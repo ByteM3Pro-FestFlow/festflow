@@ -82,7 +82,7 @@ Aplicația ia datele de la API doar dacă are un token. Fără el merge cu datel
 
 Tokenul este `MCP_TOKEN` din `infra/.env` de pe server, același pentru tot demo-ul. Pune-l în `Config/Local.xcconfig`, pe linia `API_TOKEN = `, și construiește din nou. Ajunge în aplicația instalată, deci nu o dați altcuiva.
 
-Cu server, la fiecare pornire aplicația confirmă telefonul și biletul și trimite favoriții. Așa ajung acolo și cele alese înainte, și cele pierdute dacă baza de date a fost refăcută. „Festivalul tău” rămâne gol până când serverul calculează statisticile vizitatorului (`getVisitorStats` din contract).
+Cu server, la fiecare pornire aplicația confirmă telefonul și biletul și trimite favoriții. Așa ajung acolo și cele alese înainte, și cele pierdute dacă baza de date a fost refăcută. Telefonul, biletul și favoriții pleacă din nou și fără repornire, o singură dată pentru fiecare golire a serii, când serverul refuză un eveniment cu `unknown_device` (seara golită, bază de date refăcută). Serverul poate da acest răspuns doar cât telefonul trimite poziții, deci în incintă; în afara ei, biletul și favoriții revin la următoarea salvare sau pornire. „Festivalul tău” rămâne gol până când serverul calculează statisticile vizitatorului (`getVisitorStats` din contract).
 
 ## Aplicația demo, de arătat oamenilor
 

@@ -77,6 +77,9 @@ final class AppModel {
     @ObservationIgnored private var isResending = false
     /// Înregistrarea telefonului după o golire, când nu există bilet de trimis.
     @ObservationIgnored private var deviceTask: Task<Void, Never>?
+    /// Confirmarea biletului aflată pe drum. O salvare care o înlocuiește pe alta o așteaptă pe aceasta, nu
+    /// trimite biletul a doua oară.
+    @ObservationIgnored private var confirmation: Task<Void, any Error>?
 
     private enum Key {
         static let ticket = "ticket"
@@ -166,6 +169,8 @@ final class AppModel {
         select(newTicket.eventID)
         if event.value?.id != newTicket.eventID { event = .loading }
         defaults.set(try? JSONEncoder().encode(newTicket), forKey: Key.ticket)
+        // Răspunsul pentru biletul de dinainte nu mai spune nimic despre acesta.
+        cancelConfirmation()
         ticketProblem = nil
         isTicketConfirmed = true
         // Pleacă favoriții aleși înainte de bilet. Și o listă goală se trimite: serverul poate avea încă
@@ -176,6 +181,7 @@ final class AppModel {
     /// Festivalul rămâne ales, deci programul se vede în continuare; favoriții lui se șterg odată cu biletul.
     func removeTicket() {
         saveTask?.cancel()
+        cancelConfirmation()
         isResending = false
         if let eventID = ticket?.eventID { storeFavourites([], for: eventID) }
         ticket = nil
@@ -331,7 +337,11 @@ final class AppModel {
         saveTask = Task { [service] in
             do {
                 try await Task.sleep(for: .milliseconds(400))
-                if !isTicketConfirmed { try await confirm(ticket) }
+                if !isTicketConfirmed {
+                    try await confirmOnce(ticket)
+                    // Înlocuită cât aștepta biletul: favoriții pleacă din salvarea nouă, cu lista de acum.
+                    try Task.checkCancellation()
+                }
                 try await service.saveFavourites(ids, eventID: ticket.eventID)
                 if !Task.isCancelled { favouritesSaveFailed = false }
             } catch {
@@ -343,6 +353,20 @@ final class AppModel {
             // O salvare anulată lasă încheierea celei care a înlocuit-o.
             if !Task.isCancelled { isResending = false }
         }
+    }
+
+    /// Biletul pleacă o singură dată, chiar dacă salvarea care l-a trimis e înlocuită de alta (un ecran deschis,
+    /// un favorit schimbat): confirmarea nu ține de salvare, iar salvarea nouă o așteaptă pe cea aflată pe drum.
+    private func confirmOnce(_ ticket: Ticket) async throws {
+        let task = confirmation ?? Task { try await confirm(ticket) }
+        confirmation = task
+        defer { if confirmation == task { confirmation = nil } }
+        try await task.value
+    }
+
+    private func cancelConfirmation() {
+        confirmation?.cancel()
+        confirmation = nil
     }
 
     /// Un refuz e un răspuns: se arată, iar favoriții pleacă oricum. Doar lipsa răspunsului se reîncearcă.

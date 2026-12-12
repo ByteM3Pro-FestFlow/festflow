@@ -84,7 +84,16 @@ struct ResendAfterResetTests {
         let service = RecordingService(isSampleData: false)
         let (model, ticket, favourite) = try await connectedModel(service)
         service.ticketError = FestivalServiceError.ticketInUse
+        service.ticketDelay = .milliseconds(600)
+        service.favouritesDelay = .milliseconds(600)
 
+        model.serverForgotDevice()
+        await waitUntil("biletul pleacă din nou") { !service.registeredCodes.isEmpty }
+        // Alte loturi refuzate cât biletul e încă pe drum.
+        model.serverForgotDevice()
+        model.serverForgotDevice()
+        await waitUntil("serverul refuză biletul") { model.ticketProblem != nil }
+        // Și după refuz, cât retrimiterea se încheie: tot aceeași golire.
         model.serverForgotDevice()
         model.serverForgotDevice()
         await model.waitForPendingSave()
@@ -97,6 +106,51 @@ struct ResendAfterResetTests {
         // Un refuz e un răspuns: favoriții pleacă oricum, ca la pornire.
         #expect(service.saves == [.init(artistIDs: [favourite], eventID: ticket.eventID)])
         #expect(model.ticket == ticket)
+    }
+
+    // MARK: Un ecran sau un favorit schimbat în timpul retrimiterii
+
+    /// Un ecran care se deschide reîncarcă programul și vede biletul neconfirmat: nu trimite biletul a doua oară.
+    @Test(arguments: [false, true])
+    func openingAScreenDuringTheResendSendsTheTicketOnce(ticketIsRefused: Bool) async throws {
+        let service = RecordingService(isSampleData: false)
+        let (model, ticket, favourite) = try await connectedModel(service)
+        service.ticketDelay = .milliseconds(600)
+        if ticketIsRefused { service.ticketError = FestivalServiceError.ticketInUse }
+
+        model.serverForgotDevice()
+        await waitUntil("biletul pleacă din nou") { !service.registeredCodes.isEmpty }
+        await model.loadEvent()
+        await model.waitForPendingSave()
+
+        #expect(service.calls == [
+            .ticket(ticket.code),
+            .favourites(.init(artistIDs: [favourite], eventID: ticket.eventID)),
+        ])
+        #expect((model.ticketProblem != nil) == ticketIsRefused)
+    }
+
+    /// Un favorit schimbat cât biletul e pe drum ajunge la server, după bilet, fără ca biletul să plece din nou.
+    @Test(arguments: [false, true])
+    func aFavouriteChangedDuringTheResendIsSavedAfterTheTicket(ticketIsRefused: Bool) async throws {
+        let service = RecordingService(isSampleData: false)
+        let (model, ticket, favourite) = try await connectedModel(service)
+        let another = try #require(model.event.value?.artists.first { $0.id != favourite })
+        service.ticketDelay = .milliseconds(600)
+        if ticketIsRefused { service.ticketError = FestivalServiceError.ticketInUse }
+
+        model.serverForgotDevice()
+        await waitUntil("biletul pleacă din nou") { !service.registeredCodes.isEmpty }
+        model.toggleFavourite(another)
+        await model.waitForPendingSave()
+
+        #expect(service.calls == [
+            .ticket(ticket.code),
+            .favourites(.init(artistIDs: [favourite, another.id], eventID: ticket.eventID)),
+        ])
+        #expect(model.favouriteIDs == [favourite, another.id])
+        #expect(!model.favouritesSaveFailed)
+        #expect((model.ticketProblem != nil) == ticketIsRefused)
     }
 
     // MARK: 4. O eroare de rețea se reîncearcă și nu șterge nimic

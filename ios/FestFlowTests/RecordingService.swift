@@ -27,6 +27,8 @@ final class RecordingService: FestivalService {
     var ticketDelay: Duration?
     /// Cu ce răspunde serverul la înregistrarea biletului; nil înseamnă că o primește.
     var ticketError: (any Error)?
+    /// Cât durează salvarea favoriților: retrimiterea nu s-a încheiat încă.
+    var favouritesDelay: Duration?
 
     /// Cu `isSampleData` fals, modelul se poartă ca legat la server: confirmă biletul înainte de favoriți.
     init(isSampleData: Bool = true) {
@@ -73,5 +75,6 @@ final class RecordingService: FestivalService {
         let save = Save(artistIDs: artistIDs, eventID: eventID)
         calls.append(.favourites(save))
         saves.append(save)
+        if let favouritesDelay { try await Task.sleep(for: favouritesDelay) }
     }
 }
