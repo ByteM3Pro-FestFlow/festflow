@@ -104,7 +104,7 @@ Panoul arată ca o cameră de control folosită noaptea: fundal închis, hartă 
 | Temă | Întunecată implicit: fundal `#0B0D10`, suprafețe `#14171C`, text `#E8EAED` | Se citește ușor noaptea și pe un proiector, iar harta și cifrele ies în față |
 | Cu bilet | Violet `#8B7CF6` | O singură culoare, aceeași pe hartă, în grafice și în aplicație |
 | Promenadă | Turcoaz `#2DD4BF` | Se distinge clar de violet, inclusiv pentru cei cu deficiențe de vedere a culorilor |
-| Încărcarea zonelor | Verde, galben, roșu, folosite doar pentru capacitate | Dacă roșul apare, înseamnă mereu același lucru |
+| Încărcarea zonelor | Verde tot mai intens cât zona e sub 80%, galben de la 80%, roșu de la 100%; folosite doar pentru capacitate | Se vede diferența dintre o zonă goală și una de 75%, iar galbenul și roșul apar doar când e o problemă |
 | Cifre | Font monospațiat cu cifre de lățime egală | Contoarele nu „dansează” când se schimbă valorile |
 | Mișcare | Punctele alunecă între poziții, contoarele se derulează, datele live pulsează discret | Mișcarea arată că sistemul e viu; nimic decorativ |
 
@@ -112,12 +112,12 @@ Culorile sunt o propunere de pornire și se pot schimba dintr-un singur fișier 
 
 ### Pagina panoului
 
-1. **Bara de sus:** patru cifre mari (în incintă, sosesc în 30 de minute, pleacă pe oră, starea datelor), ora simulată, viteza de derulare și eticheta „date simulate”.
+1. **Bara de sus:** patru cifre mari (în incintă, sosesc în 30 de minute, pleacă pe oră, cea mai plină zonă), viteza de derulare, ora simulată și eticheta „date simulate”, cu starea datelor lângă ea.
 2. **Stânga, două treimi din ecran:** harta, cu zonele colorate după încărcare și telefoanele ca puncte, violet sau turcoaz.
 3. **Dreapta:** graficul cu cele trei curbe ale serii, apoi cardurile pe artist, cu artistul care urmează primul.
 4. **Jos:** tabelul zonelor: oameni acum, timp mediu petrecut, tendință, numărătoarea senzorului.
 
-Harta arată zonele, aleile și cele trei intrări, fiecare cu numărul de oameni care au intrat în ultimele 30 de minute. Un punct reprezintă mai mulți oameni, cu factorul scris lângă legendă. Promenada, adică tot ce e în perimetru și nu ține de o zonă, nu are capacitate în hartă, deci apare fără grad de încărcare.
+Harta arată zonele, aleile și cele trei intrări, fiecare cu numărul de oameni care au intrat în ultimele 30 de minute. Un punct reprezintă mai mulți oameni, cu factorul scris lângă legendă. Punctele de interes (standuri, toalete, baruri, activări) apar ca pictograme. Când nu încap toate, rămân întâi cele medicale și toaletele, iar restul apar când mărești harta; filtrele de sub hartă arată o singură categorie. Ele nu au cifre, pentru că GPS-ul nu poate spune cine a fost la un stand. Promenada, adică tot ce e în perimetru și nu ține de o zonă, nu are capacitate în hartă, deci apare fără grad de încărcare.
 
 Un clic pe un artist filtrează toată pagina. Un clic pe o zonă îi arată detaliile și o marchează în tabel; filtrarea întregii pagini după zonă rămâne de făcut. Marioneta se activează dintr-un buton de pe hartă.
 

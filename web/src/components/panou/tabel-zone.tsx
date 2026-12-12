@@ -2,7 +2,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Personal } from "@/lib/personal";
 import type { ZonaId } from "@/lib/harta";
-import { nivel } from "@/lib/incarcare";
+import { intensitate, nivel } from "@/lib/incarcare";
 import { VIZITATORI_PER_ANGAJAT, afiseaza, type stareZone } from "@/lib/simulare";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +18,7 @@ function Incarcare({ valoare }: { valoare: number | null }) {
       <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
         <span
           className={cn("block h-full rounded-full transition-[width] duration-700", n.bara)}
-          style={{ width: `${Math.min(100, valoare * 100)}%` }}
+          style={{ width: `${Math.min(100, valoare * 100)}%`, opacity: 0.35 + 0.65 * intensitate(valoare) }}
         />
       </span>
     </div>
