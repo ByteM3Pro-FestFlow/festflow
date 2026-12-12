@@ -1,6 +1,5 @@
 """Serverul MCP de la /mcp: unelte subțiri peste aceleași servicii ca REST."""
 
-import hmac
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -17,6 +16,7 @@ from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
 from festflow import config
+from festflow.auth import token_matches
 from festflow.services import system
 
 log = logging.getLogger(__name__)
@@ -78,16 +78,14 @@ class McpEndpoint:
     """
 
     def __init__(self, token: str) -> None:
-        self.token = token.encode()
+        self.token = token
 
     def _allows(self, scope: Scope) -> bool:
         if not self.token:
             # Se ajunge aici doar în mediul local; vezi install().
             return True
         scheme, _, value = Headers(scope=scope).get("authorization", "").partition(" ")
-        # Starlette decodează antetele ca latin-1; compare_digest cere octeți pentru non-ASCII.
-        given = value.strip().encode("latin-1")
-        return scheme.lower() == "bearer" and hmac.compare_digest(given, self.token)
+        return scheme.lower() == "bearer" and token_matches(value, self.token)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if self._allows(scope):
