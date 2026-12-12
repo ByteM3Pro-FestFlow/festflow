@@ -8,7 +8,7 @@ import { errClass, signedPct } from "./inspector.js";
 const LOG_KIND_LABEL = {
   wave: "val", gate: "poartă", zone: "zonă", path: "alee", incident: "incident", clock: "ceas", settings: "setări",
   consistency: "consistență", staff: "personal", manual: "manual", lineup: "program", publisher: "publicare",
-  dispatcher: "dispecer", challenge: "provocare",
+  dispatcher: "dispecer", challenge: "provocare", notify: "notificare",
 };
 const EVENT_LABEL = {
   zone_enter: "intrări în zonă", zone_exit: "ieșiri din zonă", location: "locații", approach: "apropiere", sensor_readings: "citiri senzori",

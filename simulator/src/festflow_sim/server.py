@@ -269,6 +269,16 @@ class ControlRoom:
                 }
             ]
         result = e.command(c)
+        if name == "puppet" and c.get("action") == "notify":
+            # a real phone: the API is asked on the publisher's thread, the answer comes
+            # back in the log (pull_notifications)
+            if not self.publisher.enabled:
+                raise CommandError(
+                    "Notificarea pleacă prin API: pornește simulatorul cu --publish."
+                )
+            if self.publisher.waiting:
+                raise CommandError("Simulatorul nu trimite încă nimic în API: pornește rularea.")
+            self.publisher.notify_real_phone(e.agents[result["id"]].device_id)
         if name == "puppet" and c.get("action") == "move":
             moved = e.agents[result["id"]]
             if moved.external:  # a real phone: the API gets the target, the bridge follows
@@ -368,6 +378,21 @@ class ControlRoom:
             moved += 1
         return moved
 
+    def pull_notifications(self) -> int:
+        """How the activation notifications asked for real phones went, as the publisher's
+        thread heard from the API: each one is a line in the log, an error when the API
+        refused or did not answer. Returns how many were written."""
+        done = self.publisher.take_notifications()
+        e = self.engine
+        for device_id, error in done:
+            agent_id = self.real_phones.get(device_id)
+            label = e.agents[agent_id].label if agent_id is not None else "Telefonul real"
+            if error:
+                e.log("error", "notify", f"{label}: notificarea de activare nu a plecat. {error}")
+            else:
+                e.log("info", "notify", f"{label}: am cerut o notificare de activare")
+        return len(done)
+
     def _drain(self) -> None:
         e = self.engine
         if not (e.new_devices or e.outbox or e.readings_outbox or e.queue_readings_outbox):
@@ -441,6 +466,7 @@ class ControlRoom:
                 self.sync_real_phones()
                 self.sync_favorites()
                 self.pull_puppets()
+                self.pull_notifications()
                 self.advance(wall_dt)
                 self.push_autowalk()
             except Exception:  # an engine bug must be visible, not fatal

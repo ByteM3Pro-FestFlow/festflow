@@ -9,20 +9,21 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from festflow import schemas
-from festflow.models import Device, LocationEvent, Sensor, SensorReading, Zone
-from festflow.services import evening_lock
+from festflow.models import Device, LocationEvent, QueueReading, Sensor, SensorReading, Zone
+from festflow.services import evening_lock, queues
 
 # Contractul cere un `id` în fiecare refuz, dar un element stricat poate să nu aibă unul.
 NO_ID = UUID(int=0)
 
 _event = TypeAdapter(schemas.LocationEvent)
 _reading = TypeAdapter(schemas.SensorReading)
+_queue_reading = TypeAdapter(schemas.QueueReading)
 _uuid = TypeAdapter(schemas.Uuid)
 
 
-def _id_of(item: Any) -> UUID:
+def _id_of(item: Any, key: str = "id") -> UUID:
     try:
-        return _uuid.validate_python(item["id"])
+        return _uuid.validate_python(item[key])
     except (KeyError, TypeError, IndexError, ValidationError):
         return NO_ID
 
@@ -117,6 +118,46 @@ async def ingest_sensor_readings(engine: AsyncEngine, items: list[Any]) -> schem
                 insert(SensorReading)
                 .on_conflict_do_nothing(index_elements=[SensorReading.id])
                 .returning(SensorReading.id),
+                sorted(rows.values(), key=lambda row: row["id"]),
+            )
+            accepted = len(written.all())
+    return schemas.IngestResult(
+        accepted=accepted, duplicates=duplicates + len(rows) - accepted, rejected=rejected
+    )
+
+
+async def ingest_queue_readings(engine: AsyncEngine, items: list[Any]) -> schemas.IngestResult:
+    """Aceleași reguli ca la citirile senzorilor; `id`-ul unui refuz este `reading_id`."""
+    rejected: list[schemas.IngestRejection] = []
+    readings: list[schemas.QueueReading] = []
+    for item in items:
+        try:
+            readings.append(_queue_reading.validate_python(item))
+        except ValidationError:
+            rejected.append(
+                schemas.IngestRejection(id=_id_of(item, "reading_id"), reason="invalid")
+            )
+
+    known = queues.points()
+    rows: dict[UUID, dict[str, Any]] = {}
+    duplicates = 0
+    for reading in readings:
+        if reading.poi_id not in known:
+            rejected.append(schemas.IngestRejection(id=reading.reading_id, reason="unknown_poi"))
+        elif reading.reading_id in rows:
+            duplicates += 1
+        else:
+            row = dict(reading)
+            rows[reading.reading_id] = {"id": row.pop("reading_id"), **row}
+
+    accepted = 0
+    async with engine.begin() as connection:
+        await evening_lock.writing(connection)
+        if rows:
+            written = await connection.scalars(
+                insert(QueueReading)
+                .on_conflict_do_nothing(index_elements=[QueueReading.id])
+                .returning(QueueReading.id),
                 sorted(rows.values(), key=lambda row: row["id"]),
             )
             accepted = len(written.all())
