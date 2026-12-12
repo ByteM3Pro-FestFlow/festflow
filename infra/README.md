@@ -17,7 +17,7 @@ Tunelul are două rute, configurate în panoul Cloudflare (Networking → Tunnel
 | `festflow.andreinita.com` | `http://127.0.0.1:3000` |
 | `api.andreinita.com` | `http://127.0.0.1:8000` |
 
-Pe același server rulează și alte proiecte, cu tunelurile lor. Nu folosi `docker system prune` și nu opri alte servicii `cloudflared-*`.
+Pe același server rulează și alte proiecte, cu tunelurile lor. **Nu reporni Mac mini-ul sau serviciul Docker.** Nu folosi `docker system prune` și nu opri alte servicii `cloudflared-*`.
 
 ## Acces la server
 
