@@ -1,0 +1,321 @@
+"""Demo map model.
+
+Everything here is in metres, in a local frame: origin at the south-west corner,
+x towards east and y towards north (when the anchor bearing is 0).
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+Point = tuple[float, float]
+Ring = tuple[Point, ...]
+
+ZONE_TYPES = ("stage", "bar", "stand", "attraction")
+PATH_TYPES = ("promenade", "alley")
+NODE_KINDS = ("gate", "junction", "entry")
+
+_SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+class MapError(ValueError):
+    """The map source is malformed (missing key, wrong type, unknown reference)."""
+
+
+@dataclass(frozen=True)
+class Anchor:
+    """Ties the local point `local_m` to a point on the globe.
+
+    `bearing_deg` is the compass direction of the local +y axis (0 = north, 90 = east).
+    """
+
+    lat: float
+    lon: float
+    bearing_deg: float = 0.0
+    local_m: Point = (0.0, 0.0)
+
+
+@dataclass(frozen=True)
+class Rules:
+    min_zone_width_m: float = 40.0
+    min_zone_gap_m: float = 8.0
+    min_perimeter_margin_m: float = 10.0
+
+
+@dataclass(frozen=True)
+class Zone:
+    id: str
+    name: str
+    type: str
+    requires_ticket: bool
+    capacity: int
+    polygon: Ring
+    stage_name: str | None = None
+
+
+@dataclass(frozen=True)
+class Gate:
+    """An entrance: a point with a radius.
+
+    `zone_id` is what you enter through it: a zone, or the perimeter for an
+    entrance to the whole site. The gate sits on the edge of that area.
+    """
+
+    id: str
+    name: str
+    position: Point
+    radius_m: float
+    zone_id: str
+
+
+@dataclass(frozen=True)
+class Sensor:
+    id: str
+    name: str
+    gate_id: str
+    virtual: bool
+    position: Point
+
+
+@dataclass(frozen=True)
+class Node:
+    """A node of the path graph. Gates are nodes too, with the gate's id."""
+
+    id: str
+    kind: str
+    position: Point
+    zone_id: str | None = None
+
+
+@dataclass(frozen=True)
+class PathEdge:
+    from_id: str
+    to_id: str
+    type: str
+    width_m: float
+
+    @property
+    def id(self) -> str:
+        return f"{self.from_id}--{self.to_id}"
+
+
+@dataclass(frozen=True)
+class DemoMap:
+    id: str
+    name: str
+    version: int
+    width_m: float
+    height_m: float
+    anchor: Anchor
+    perimeter_id: str
+    perimeter_name: str
+    perimeter: Ring
+    zones: tuple[Zone, ...]
+    gates: tuple[Gate, ...]
+    sensors: tuple[Sensor, ...]
+    nodes: tuple[Node, ...]
+    paths: tuple[PathEdge, ...]
+    rules: Rules = field(default_factory=Rules)
+
+    def zone(self, zone_id: str) -> Zone:
+        return _by_id(self.zones, zone_id, "zone")
+
+    def gate(self, gate_id: str) -> Gate:
+        return _by_id(self.gates, gate_id, "gate")
+
+    def node(self, node_id: str) -> Node:
+        return _by_id(self.nodes, node_id, "node")
+
+    def edge_length(self, edge: PathEdge) -> float:
+        return math.dist(self.node(edge.from_id).position, self.node(edge.to_id).position)
+
+    def in_perimeter(self, point: Point) -> bool:
+        return point_in_ring(point, self.perimeter)
+
+    def zone_at(self, point: Point) -> Zone | None:
+        """The zone a point falls in, or None. Zones do not overlap."""
+        for zone in self.zones:
+            if point_in_ring(point, zone.polygon):
+                return zone
+        return None
+
+
+def _by_id(items, item_id: str, what: str):
+    for item in items:
+        if item.id == item_id:
+            return item
+    raise KeyError(f"unknown {what}: {item_id!r}")
+
+
+def is_slug(value: str) -> bool:
+    return bool(_SLUG.match(value))
+
+
+def signed_area(ring: Ring) -> float:
+    """Positive for a counter-clockwise ring."""
+    total = 0.0
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True):
+        total += x1 * y2 - x2 * y1
+    return total / 2.0
+
+
+def centroid(ring: Ring) -> Point:
+    area = signed_area(ring)
+    cx = cy = 0.0
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True):
+        cross = x1 * y2 - x2 * y1
+        cx += (x1 + x2) * cross
+        cy += (y1 + y2) * cross
+    return (cx / (6.0 * area), cy / (6.0 * area))
+
+
+def bounds(ring: Ring) -> tuple[float, float, float, float]:
+    xs = [p[0] for p in ring]
+    ys = [p[1] for p in ring]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def point_in_ring(point: Point, ring: Ring) -> bool:
+    """Ray casting. Points exactly on the boundary may fall on either side."""
+    x, y = point
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1], strict=True):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def normalise_ring(points) -> Ring:
+    """Open ring (no repeated closing point), counter-clockwise."""
+    ring = [(float(x), float(y)) for x, y in points]
+    if len(ring) > 1 and ring[0] == ring[-1]:
+        ring.pop()
+    if len(ring) < 3:
+        raise MapError("a polygon needs at least 3 points")
+    result = tuple(ring)
+    if signed_area(result) < 0:
+        result = tuple(reversed(result))
+    return result
+
+
+def _bool(value, what: str) -> bool:
+    if not isinstance(value, bool):
+        raise MapError(f"{what} must be true or false, not {value!r}")
+    return value
+
+
+def _text(value, what: str) -> str:
+    if not isinstance(value, str):
+        raise MapError(f"{what} must be a string, not {value!r}")
+    return value
+
+
+def _point(value) -> Point:
+    x, y = value
+    return (float(x), float(y))
+
+
+def load_source(path: Path | str) -> DemoMap:
+    """Read the map source (TOML, metres). Structural errors raise MapError;
+    geometric rules are checked separately by `validate`."""
+    try:
+        with open(path, "rb") as handle:
+            raw = tomllib.load(handle)
+        return _from_source(raw)
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        if isinstance(error, MapError):
+            raise
+        raise MapError(f"{path}: {type(error).__name__}: {error}") from error
+
+
+def _from_source(raw: dict) -> DemoMap:
+    meta = raw["map"]
+    anchor = raw["anchor"]
+    perimeter = raw["perimeter"]
+    graph = raw["graph"]
+
+    zones = tuple(
+        Zone(
+            id=_text(z["id"], "zone id"),
+            name=z["name"],
+            type=z["type"],
+            requires_ticket=_bool(z["requires_ticket"], f"zone {z['id']}: requires_ticket"),
+            capacity=int(z["capacity"]),
+            polygon=normalise_ring(z["polygon"]),
+            stage_name=z.get("stage_name"),
+        )
+        for z in raw["zones"]
+    )
+    gates = tuple(
+        Gate(
+            id=_text(g["id"], "gate id"),
+            name=g["name"],
+            position=_point(g["position"]),
+            radius_m=float(g["radius_m"]),
+            zone_id=g["zone"],
+        )
+        for g in raw["gates"]
+    )
+    gate_positions = {g.id: g.position for g in gates}
+    sensors = []
+    for s in raw["sensors"]:
+        if "position" in s:
+            position = _point(s["position"])
+        elif s["gate"] in gate_positions:
+            position = gate_positions[s["gate"]]
+        else:
+            raise MapError(f"sensor {s['id']!r}: unknown gate {s['gate']!r}")
+        sensors.append(
+            Sensor(
+                id=_text(s["id"], "sensor id"),
+                name=s["name"],
+                gate_id=s["gate"],
+                virtual=_bool(s["virtual"], f"sensor {s['id']}: virtual"),
+                position=position,
+            )
+        )
+    nodes = [Node(id=g.id, kind="gate", position=g.position, zone_id=g.zone_id) for g in gates]
+    nodes += [
+        Node(
+            id=_text(n["id"], "node id"),
+            kind=n["kind"],
+            position=_point(n["position"]),
+            zone_id=n.get("zone"),
+        )
+        for n in graph["nodes"]
+    ]
+    paths = tuple(
+        PathEdge(
+            from_id=_text(p["from"], "path from"),
+            to_id=_text(p["to"], "path to"),
+            type=p["type"],
+            width_m=float(p["width_m"]),
+        )
+        for p in graph["paths"]
+    )
+    return DemoMap(
+        id=_text(meta["id"], "map id"),
+        name=meta["name"],
+        version=int(meta["version"]),
+        width_m=float(meta["width_m"]),
+        height_m=float(meta["height_m"]),
+        anchor=Anchor(
+            lat=float(anchor["lat"]),
+            lon=float(anchor["lon"]),
+            bearing_deg=float(anchor.get("bearing_deg", 0.0)),
+            local_m=_point(anchor["local_m"]),
+        ),
+        perimeter_id=_text(perimeter["id"], "perimeter id"),
+        perimeter_name=perimeter["name"],
+        perimeter=normalise_ring(perimeter["polygon"]),
+        zones=zones,
+        gates=gates,
+        sensors=tuple(sensors),
+        nodes=tuple(nodes),
+        paths=paths,
+        rules=Rules(**{k: float(v) for k, v in raw.get("rules", {}).items()}),
+    )

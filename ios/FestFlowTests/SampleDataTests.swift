@@ -7,55 +7,66 @@ import Testing
 
 @MainActor
 struct SampleDataTests {
-    private let service = SampleFestivalService(now: Date(timeIntervalSince1970: 1_797_069_600)) // 12 dec. 2026, 12:00
+    private let service = SampleFestivalService()
 
-    @Test func performancesDoNotOverlapAndIDsAreUnique() async throws {
-        let event = try await service.event(id: "demo-festival")
-        #expect(event.artists.count == 15)
+    @Test func lineUpMatchesTheAnnouncedProgram() async throws {
+        let event = try await service.currentEvent()
+        #expect(event.nights.map(\.id) == ["2025-07-10", "2025-07-11", "2025-07-12", "2025-07-13"])
+        #expect(event.nights.map(\.performances.count) == [10, 11, 12, 11])
+
+        // Tabelul din docs/02, seara rulată în demo.
+        let saturday = event.nights[2]
+        #expect(saturday.date.longDayText == "Sâmbătă, 12 iulie")
+        #expect(saturday.performances.map { "\($0.start.clockText) \($0.artist.name)" } == [
+            "18:00 Badd G", "18:30 Candyboii", "19:05 Killa Fonic", "20:10 Oscar", "21:10 NAV", "22:25 Lil Tecca",
+            "00:00 A$AP Rocky", "01:30 Lil Baby", "02:45 Albert NBN", "03:20 NLE Choppa", "04:05 Lil Pump", "05:00 IAN",
+        ])
+        // Id-ul din exemplele contractului.
+        #expect(saturday.performances[6].artist.id == "asap-rocky")
+    }
+
+    @Test func performancesAreInOrderWithUniqueArtists() async throws {
+        let event = try await service.currentEvent()
+        let sets = event.nights.flatMap(\.performances)
+        #expect(Set(sets.map(\.id)).count == sets.count)
+        #expect(event.artists.count == Set(sets.map(\.artist.name)).count)
         for night in event.nights {
+            for set in night.performances { #expect(set.start < set.end) }
             for (current, next) in zip(night.performances, night.performances.dropFirst()) {
-                #expect(current.start < current.end)
                 #expect(current.end <= next.start)
             }
         }
-        #expect(event.nights[0].performances[0].start.clockText == "18:30")
-        #expect(event.nights[1].date.longDayText == "Sâmbătă, 12 decembrie")
     }
 
-    @Test func clockTimesSurviveTheAutumnTimeChange() async throws {
-        // 26 oct. 2026: seara precedentă este cea în care ora se dă înapoi.
-        let service = SampleFestivalService(now: Date(timeIntervalSince1970: 1_793_008_800))
-        let night = try #require(try await service.event(id: "demo-festival").nights.first)
-        #expect(night.date.longDayText == "Duminică, 25 octombrie")
-        #expect(night.performances.map(\.start.clockText) == ["18:30", "19:40", "21:00", "22:20", "23:50"])
-    }
-
-    @Test func zonesDoNotOverlapAndAreWideEnoughForGPS() async throws {
-        let zones = try await service.venueZones().map(\.zone)
+    @Test func zonesAreInsideThePerimeterAndDoNotOverlap() async throws {
+        let layout = try await service.venueLayout()
+        let zones = layout.zones.map(\.zone)
+        let perimeter = try #require(layout.perimeter)
         #expect(zones.count == 9)
         for zone in zones {
             let center = try #require(zone.polygon.labelPoint)
+            #expect(perimeter.contains(center))
             #expect(zones.filter { $0.polygon.contains(center) } == [zone])
-            let corners = zone.polygon.vertices
-            #expect(corners[0].distance(to: corners[1]) >= 40)
-            #expect(corners[1].distance(to: corners[2]) >= 40)
         }
     }
 
-    @Test func statisticsAddUpAcrossDays() async throws {
+    @Test func visitsAreConsistent() async throws {
         let statistics = try await service.statistics()
-        let zoneIDs = Set(try await service.venueZones().map(\.id))
-        let total = statistics.timePerZone()
-        #expect(total.allSatisfy { zoneIDs.contains($0.zoneID) })
-        #expect(total.first?.zoneID == "arena")
-        #expect(total.first?.duration == TimeInterval(238 * 60))
-        let perDay = statistics.days.flatMap { statistics.timePerZone(dayID: $0.id) }
-        let zoneSum = total.reduce(0) { $0 + $1.duration }
-        #expect(perDay.reduce(0) { $0 + $1.duration } == zoneSum)
-        #expect(statistics.timeInVenue() == statistics.days.reduce(0) { $0 + $1.timeInVenue })
+        let zoneIDs = Set(try await service.venueLayout().zones.map(\.id))
+        let nightIDs = try await service.currentEvent().nights.map(\.id)
+        #expect(statistics.days.map(\.id) == nightIDs)
         for day in statistics.days {
-            #expect(statistics.timeInVenue(dayID: day.id) >= day.zones.reduce(0) { $0 + $1.duration })
+            var previous = day.arrival
+            for visit in day.visits {
+                #expect(zoneIDs.contains(visit.zoneID))
+                #expect(visit.start >= previous)
+                #expect(visit.end > visit.start)
+                previous = visit.end
+            }
+            #expect(previous <= day.departure)
+            #expect(statistics.timePerZone(dayID: day.id).reduce(0) { $0 + $1.duration } <= day.timeInVenue)
         }
+        #expect(statistics.timeInVenue() == 1831 * 60)
     }
 
     @Test func durationsReadNaturally() {
