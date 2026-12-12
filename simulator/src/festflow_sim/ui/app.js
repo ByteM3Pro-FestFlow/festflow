@@ -539,7 +539,9 @@ function clampInt(v, a, b) {
 
 // ==================================================================== connection
 
-const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
+// Relativ la pagină, ca să meargă și când camera de control este servită sub o cale, ca /simulare/.
+const wsBase = location.pathname.replace(/[^/]*$/, "");
+const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${wsBase}ws`;
 let frameTimes = [];
 let legendDirty = true;
 

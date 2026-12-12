@@ -83,8 +83,8 @@ services:
       start_period: 30s
       start_interval: 2s
 
-  # Camera de control conduce tot demo-ul și nu cere parolă: portul rămâne pe 127.0.0.1 și nu
-  # primește niciodată o rută în tunel. Din afară se ajunge doar prin panou, cu CONTROL_PIN.
+  # Camera de control conduce tot demo-ul: portul rămâne pe 127.0.0.1 și nu primește niciodată o
+  # rută în tunel. Din afară se ajunge doar prin panou, la /simulare, cu CONTROL_PIN.
   simulator:
     build:
       context: ..
@@ -94,6 +94,8 @@ services:
     environment:
       FESTFLOW_API_URL: http://api:8000
       FESTFLOW_API_TOKEN: ${MCP_TOKEN}
+      # Cu el, camera de control se deschide și din afară, la /simulare, prin panou.
+      CONTROL_PIN: ${CONTROL_PIN:-}
     ports:
       - "127.0.0.1:8765:8765"
     depends_on:
