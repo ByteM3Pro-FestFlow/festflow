@@ -3,13 +3,20 @@ name = "festflow-simulator"
 version = "0.1.0"
 description = "Telefoane și senzori virtuali pentru FestFlow, plus harta demo"
 requires-python = ">=3.13"
-dependencies = ["shapely>=2.1"]
+dependencies = [
+    "shapely>=2.1",
+    "websockets>=14",
+]
 
 [project.scripts]
 festflow-sim = "festflow_sim.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.8"]
+dev = [
+    "jsonschema>=4",
+    "pytest>=8",
+    "ruff>=0.8",
+]
 
 [build-system]
 requires = ["hatchling"]

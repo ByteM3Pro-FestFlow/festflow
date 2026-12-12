@@ -1,0 +1,390 @@
+"""The control room server: one port for the page and for the WebSocket (PROTOCOL.md).
+
+The engine is single-threaded and owned by the asyncio loop: commands from the page and
+clock ticks never run at the same time, so a command always sees a consistent world.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import http
+import json
+import mimetypes
+import sys
+import time
+import traceback
+from pathlib import Path
+
+from websockets.asyncio.server import ServerConnection, serve
+from websockets.datastructures import Headers
+from websockets.exceptions import ConnectionClosed
+from websockets.http11 import Response
+
+from .cli_paths import MAP_DIR, SOURCE_NAME
+from .demo_map import load_source
+from .engine import CommandError, Engine, World, list_scenarios, load_lineup, load_scenario
+from .publisher import Publisher
+
+UI_DIR = Path(__file__).resolve().parent / "ui"
+TICK_S = 1 / 30
+STEP_BUDGET_S = 0.025  # how long one tick may compute before yielding to the page
+SLICE_S = 30.0  # simulated seconds per uninterrupted engine call
+SENSOR_WINDOWS = (300, 150, 60, 30, 15, 10, 5, 2, 1)
+
+
+class Client:
+    def __init__(self, ws: ServerConnection):
+        self.ws = ws
+        self.fps = 10.0
+        self.reported = False
+        self.next_frame = 0.0
+        self.log_sent = 0
+        self.watch: dict | None = None
+
+
+class ControlRoom:
+    def __init__(self, scenario_id: str, publisher: Publisher, overrides: dict | None = None):
+        self.world = World(load_source(MAP_DIR / SOURCE_NAME))
+        self.lineup = load_lineup()
+        self.publisher = publisher
+        self.clients: set[Client] = set()
+        self.run_id = 0
+        self.running = False
+        self.speed = 72.0
+        self.effective_speed = 0.0
+        self.scenario_id = scenario_id
+        self.engine: Engine
+        self._status_due = 0.0
+        self._new_run(scenario_id, overrides)
+
+    # ------------------------------------------------------------------ runs
+
+    def _new_run(self, scenario_id: str, overrides: dict | None) -> None:
+        scenario = load_scenario(scenario_id)
+        self.engine = Engine(
+            self.world, self.lineup, scenario, overrides, emit=self.publisher.wants_events
+        )
+        self.scenario_id = scenario_id
+        self.run_id += 1
+        self.running = False
+        self.publisher.reset()
+        self._sync_sensor_window()
+        self._push_clock()
+
+    def _sync_sensor_window(self) -> None:
+        """A sensor must report at least every 20 real seconds, whatever the speed."""
+        limit = max(1.0, 10.0 * self.speed)
+        self.engine.set_sensor_window(next(w for w in SENSOR_WINDOWS if w <= limit))
+
+    def _push_clock(self) -> None:
+        self.publisher.set_clock(self.engine.iso(), self.speed, self.running)
+
+    def hello(self) -> dict:
+        message = self.engine.hello()
+        message["run_id"] = self.run_id
+        message["scenario"] = self.scenario_id
+        message["scenarios"] = [
+            {"id": s.id, "name": s.name, "description": s.description} for s in list_scenarios()
+        ]
+        return message
+
+    def status(self, client: Client | None = None) -> dict:
+        e = self.engine
+        message = e.status()
+        message["run_id"] = self.run_id
+        message["clock"] = {
+            "running": self.running,
+            "speed": self.speed,
+            "effective_speed": round(self.effective_speed, 1) if self.running else 0.0,
+            "iso": e.iso(),
+            "local": e.local(),
+            "finished": e.t >= e.end_t,
+        }
+        self.publisher.phones_offline = e.network_down
+        message["publisher"] = self.publisher.stats()
+        message["watch"] = None
+        if client is not None and client.watch is not None:
+            try:
+                message["watch"] = e.inspect(client.watch)
+            except CommandError:
+                client.watch = None
+        return message
+
+    # ------------------------------------------------------------------ commands
+
+    def handle(self, client: Client, c: dict) -> list[dict]:
+        """Apply one command and return the messages for the client that sent it."""
+        e = self.engine
+        name = c.get("cmd")
+        req = c.get("req")
+        if name == "clock":
+            if "speed" in c:
+                speed = c["speed"]
+                if (
+                    isinstance(speed, bool)
+                    or not isinstance(speed, (int, float))
+                    or not 0.1 <= speed <= 3600
+                ):
+                    raise CommandError("viteza: între 0.1 și 3600")
+                self.speed = float(speed)
+                self._sync_sensor_window()
+            if "running" in c:
+                if not isinstance(c["running"], bool):
+                    raise CommandError("running trebuie true sau false")
+                self.running = c["running"] and e.t < e.end_t
+            self._push_clock()
+            return [
+                {"type": "ok", "req": req, "result": {"running": self.running, "speed": self.speed}}
+            ]
+        if name == "step":
+            seconds = c.get("seconds")
+            if (
+                isinstance(seconds, bool)
+                or not isinstance(seconds, (int, float))
+                or not 0 < seconds <= 7200
+            ):
+                raise CommandError("seconds: între 0 și 7200")
+            if self.running:
+                raise CommandError("oprește simularea înainte de a avansa pas cu pas")
+            e.run_until(min(e.end_t, e.t + seconds))
+            self._drain()
+            self._push_clock()
+            return [{"type": "ok", "req": req, "result": {"t": e.t}}]
+        if name == "restart":
+            scenario_id = c.get("scenario") or self.scenario_id
+            overrides = c.get("settings") or {}
+            if not isinstance(overrides, dict):
+                raise CommandError("settings trebuie să fie un obiect")
+            try:
+                self._new_run(scenario_id, overrides)
+            except ValueError as error:
+                raise CommandError(str(error)) from error
+            for other in self.clients:
+                other.watch = None
+                other.log_sent = 0
+            return [
+                {"type": "ok", "req": req, "result": {"run_id": self.run_id}},
+                {"_broadcast": self.hello()},
+            ]
+        if name == "inspect":
+            return [
+                {
+                    "type": "inspect",
+                    "req": req,
+                    "target": c.get("target"),
+                    "data": e.inspect(c.get("target")),
+                }
+            ]
+        if name == "watch":
+            target = c.get("target")
+            if target is not None:
+                e.inspect(target)  # validates
+            client.watch = target
+            return [{"type": "ok", "req": req, "result": {}}]
+        if name == "series":
+            message = e.series(c.get("keys"))
+            message["req"] = req
+            return [message]
+        if name == "subscribe":
+            if "fps" in c:
+                fps = c["fps"]
+                if isinstance(fps, bool) or not isinstance(fps, (int, float)) or not 1 <= fps <= 30:
+                    raise CommandError("fps: între 1 și 30")
+                client.fps = float(fps)
+            if "reported" in c:
+                client.reported = bool(c["reported"])
+            return [
+                {
+                    "type": "ok",
+                    "req": req,
+                    "result": {"fps": client.fps, "reported": client.reported},
+                }
+            ]
+        result = e.command(c)
+        out = [{"type": "ok", "req": req, "result": result}]
+        if name == "set":
+            out.append({"_broadcast": {"type": "settings", "values": dict(e.s)}})
+        return out
+
+    # ------------------------------------------------------------------ loop
+
+    def _drain(self) -> None:
+        e = self.engine
+        if not (e.new_devices or e.outbox or e.readings_outbox):
+            return
+        devices = e.device_manifest(e.new_devices) if self.publisher.wants_events else []
+        self.publisher.offer(devices, e.outbox, e.readings_outbox)
+        e.new_devices = []
+        e.outbox = []
+        e.readings_outbox = []
+
+    def advance(self, wall_dt: float) -> None:
+        e = self.engine
+        if not self.running:
+            return
+        target = min(e.end_t, e.t + wall_dt * self.speed)
+        started = time.perf_counter()
+        before = e.t
+        while e.t < target:
+            e.run_until(min(target, e.t + SLICE_S))
+            if time.perf_counter() - started > STEP_BUDGET_S:
+                break
+        achieved = (e.t - before) / wall_dt if wall_dt > 0 else 0.0
+        self.effective_speed += 0.2 * (achieved - self.effective_speed)
+        self._drain()
+        if e.t >= e.end_t:
+            self.running = False
+            e.log("info", "clock", "Seara s-a încheiat")
+            self._push_clock()
+
+    async def _send(self, client: Client, message) -> None:
+        try:
+            await client.ws.send(
+                message if isinstance(message, bytes) else json.dumps(message, ensure_ascii=False)
+            )
+        except ConnectionClosed:
+            self.clients.discard(client)
+
+    async def broadcast(self, message: dict) -> None:
+        for client in list(self.clients):
+            await self._send(client, message)
+
+    async def send_status(self) -> None:
+        for client in list(self.clients):
+            await self._send(client, self.status(client))
+            await self._send_log(client)
+
+    async def _send_log(self, client: Client) -> None:
+        entries = self.engine.log_entries
+        if client.log_sent < len(entries):
+            start = (
+                max(client.log_sent, len(entries) - 200)
+                if client.log_sent == 0
+                else client.log_sent
+            )
+            client.log_sent = len(entries)
+            await self._send(client, {"type": "log", "entries": entries[start:]})
+
+    async def loop(self) -> None:
+        last = time.perf_counter()
+        while True:
+            await asyncio.sleep(TICK_S)
+            now = time.perf_counter()
+            wall_dt, last = min(now - last, 0.25), now
+            try:
+                self.advance(wall_dt)
+            except Exception:  # an engine bug must be visible, not fatal
+                traceback.print_exc()
+                self.running = False
+                self.engine.log(
+                    "error",
+                    "consistency",
+                    "Eroare internă în motor; simularea s-a oprit (vezi consola)",
+                )
+            frames: dict[bool, bytes] = {}
+            for client in list(self.clients):
+                if now >= client.next_frame:
+                    client.next_frame = now + 1.0 / client.fps
+                    if client.reported not in frames:
+                        frames[client.reported] = self.engine.frame(client.reported)
+                    await self._send(client, frames[client.reported])
+            if now >= self._status_due:
+                self._status_due = now + 1.0
+                await self.send_status()
+
+    # ------------------------------------------------------------------ sockets
+
+    async def connection(self, ws: ServerConnection) -> None:
+        client = Client(ws)
+        self.clients.add(client)
+        try:
+            await self._send(client, self.hello())
+            await self._send(client, self.status(client))
+            await self._send_log(client)
+            async for raw in ws:
+                if isinstance(raw, bytes):
+                    continue
+                req = None
+                c: dict = {}
+                try:
+                    c = json.loads(raw)
+                    if not isinstance(c, dict):
+                        c = {}
+                        raise CommandError("comanda trebuie să fie un obiect JSON")
+                    req = c.get("req")
+                    replies = self.handle(client, c)
+                except CommandError as error:
+                    replies = [{"type": "error", "req": req, "message": str(error)}]
+                except json.JSONDecodeError:
+                    replies = [{"type": "error", "req": None, "message": "JSON nevalid"}]
+                except Exception as error:
+                    traceback.print_exc()
+                    replies = [
+                        {
+                            "type": "error",
+                            "req": req,
+                            "message": f"eroare internă: {type(error).__name__}",
+                        }
+                    ]
+                for reply in replies:
+                    if "_broadcast" in reply:
+                        await self.broadcast(reply["_broadcast"])
+                    else:
+                        await self._send(client, reply)
+                if (
+                    c.get("cmd") not in ("subscribe", "series", "inspect")
+                    or replies[0]["type"] == "error"
+                ):
+                    if c.get("cmd") == "puppet" and c.get("action") == "move":
+                        continue  # sent many times a second while dragging
+                    await self.send_status()
+        except ConnectionClosed:
+            pass
+        finally:
+            self.clients.discard(client)
+
+
+def _static(connection: ServerConnection, request):
+    """Serve the page; anything under /ws continues as a WebSocket."""
+    path = request.path.split("?", 1)[0]
+    if path == "/ws":
+        return None
+    relative = "index.html" if path in ("", "/") else path.lstrip("/")
+    target = (UI_DIR / relative).resolve()
+    if UI_DIR not in target.parents or not target.is_file():
+        return connection.respond(http.HTTPStatus.NOT_FOUND, "nu există\n")
+    body = target.read_bytes()
+    content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+    if content_type.startswith("text/") or content_type.endswith(("javascript", "json")):
+        content_type += "; charset=utf-8"
+    headers = Headers(
+        {
+            "Content-Type": content_type,
+            "Content-Length": str(len(body)),
+            "Cache-Control": "no-store",
+        }
+    )
+    return Response(200, "OK", headers, body)
+
+
+async def _serve(room: ControlRoom, host: str, port: int) -> None:
+    async with serve(
+        room.connection, host, port, process_request=_static, max_size=1 << 20, compression=None
+    ):
+        print(f"camera de control: http://{host}:{port}", flush=True)
+        await room.loop()
+
+
+def run(
+    host: str, port: int, scenario: str, publisher: Publisher, overrides: dict | None = None
+) -> int:
+    try:
+        room = ControlRoom(scenario, publisher, overrides)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    with contextlib.suppress(KeyboardInterrupt):
+        asyncio.run(_serve(room, host, port))
+    publisher.close()
+    return 0

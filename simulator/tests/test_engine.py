@@ -1,0 +1,776 @@
+"""The simulation engine: determinism, conservation, geometry, the phone rules, the
+contract events and every operator command."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import struct
+from datetime import datetime
+from pathlib import Path
+
+import jsonschema
+import numpy as np
+import pytest
+
+from festflow_sim.cli_paths import MAP_DIR, SOURCE_NAME
+from festflow_sim.demo_map import load_source
+from festflow_sim.demo_map.projection import to_wgs84
+from festflow_sim.engine import CommandError, Engine, World, load_lineup, load_scenario
+from festflow_sim.engine.core import GONE, PUPPET, QUEUE, STAFF, VISITOR, travel_seconds
+from festflow_sim.engine.scenario import local_to_t
+
+CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "schemas"
+WORLD = World(load_source(MAP_DIR / SOURCE_NAME))
+LINEUP = load_lineup()
+
+
+def make(scenario="seara-mica", emit=False, **overrides) -> Engine:
+    return Engine(WORLD, LINEUP, load_scenario(scenario), overrides, emit=emit)
+
+
+def empty(**overrides) -> Engine:
+    return make("teren-gol", **overrides)
+
+
+def failures(e: Engine) -> list:
+    return [
+        (c["id"], c["detail"])
+        for c in e.check_consistency()["checks"]
+        if not c["ok"] and c["severity"] == "error"
+    ]
+
+
+def digest(e: Engine) -> str:
+    h = hashlib.sha256(e.frame(reported=True))
+    h.update(
+        json.dumps(
+            [e.status()["totals"], e.ev_counts, e.zone_people, [g.in_total for g in e.gates]],
+            sort_keys=True,
+        ).encode()
+    )
+    return h.hexdigest()
+
+
+def at(hhmm: str) -> float:
+    return local_to_t(hhmm)
+
+
+@pytest.fixture(scope="module")
+def evening() -> Engine:
+    """A whole small evening, checked every ten simulated minutes."""
+    e = make(emit=True)
+    e.problems = []
+    e.peak_inside = 0
+    while e.t < e.end_t:
+        e.advance(600)
+        e.problems += [(e.local(), f) for f in failures(e)]
+        e.peak_inside = max(e.peak_inside, e.inside)
+    return e
+
+
+# ---------------------------------------------------------------------- determinism
+
+
+def test_same_seed_same_evening():
+    a, b = make(), make()
+    a.advance(4 * 3600)
+    b.advance(4 * 3600)
+    assert digest(a) == digest(b)
+
+
+def test_playback_granularity_does_not_change_the_evening():
+    """Advancing in one call or in thousands of uneven slices gives the same world."""
+    a, b = make(), make()
+    a.advance(3 * 3600)
+    step = 0
+    while b.t < 3 * 3600:
+        step += 1
+        b.run_until(min(3 * 3600, b.t + 0.37 + (step % 7) * 1.91))
+    assert digest(a) == digest(b)
+
+
+def test_another_seed_gives_another_evening():
+    a, b = make(seed=1), make(seed=2)
+    a.advance(3 * 3600)
+    b.advance(3 * 3600)
+    assert digest(a) != digest(b)
+
+
+# ---------------------------------------------------------------------- a whole evening
+
+
+def test_evening_stays_consistent(evening):
+    assert evening.problems == []
+
+
+def test_evening_ends_empty_and_everyone_is_accounted_for(evening):
+    e = evening
+    assert e.inside == 0 and e.queued == 0 and e.approaching == 0
+    assert e.departed + e.no_show == e.n_people == 800
+    assert 0 < e.no_show < 100
+    assert all(n == 0 for n in e.zone_people)
+    assert all(n == 0 for n in e.edge_n[: WORLD.ne]) or sum(e.edge_n) == sum(
+        1 for a in e.agents if a.kind == STAFF and a.edge >= 0
+    )
+    assert e.peak_inside > 300
+
+
+def test_site_gate_ledger_matches_population(evening):
+    e = evening
+    sites = [e.gates[i] for i in WORLD.site_gates]
+    assert sum(g.in_total for g in sites) == e.departed
+    assert sum(g.out_total for g in sites) == e.departed
+
+
+def test_every_visit_was_closed(evening):
+    for a in evening.agents:
+        if a.kind == VISITOR:
+            assert all(v[2] is not None and v[2] >= v[1] for v in a.visits)
+
+
+def test_fans_are_in_the_arena_for_their_favourite():
+    """The behaviour the forecast is meant to confirm."""
+    e = make("seara-demo", people=1500, late_share=0.0, no_show_share=0.0)
+    rocky = next(p for p in e.perfs if p.artist_id == "asap-rocky")
+    for item in e.scenario.incidents:  # this test wants the programme as announced
+        item["kind"] = "noop" if item["kind"] == "artist_delay" else item["kind"]
+    e.mode = "manual"  # no scripted incidents
+    for g in e.groups.values():
+        g.scripted = False  # still arrive
+    e.run_until((rocky.start_t + rocky.end_t) / 2)
+    fans = [a for g in e.groups.values() if rocky.index in g.favs for a in g.members]
+    present = sum(1 for a in fans if a.zone == e.arena)
+    assert len(fans) > 300
+    assert present / len(fans) > 0.85
+
+
+# ---------------------------------------------------------------------- geometry
+
+
+def test_people_walk_only_on_the_alleys_and_never_too_fast():
+    e = make(people=1200)
+    limit = max(WORLD.node_radius) + 0.05
+    top_speed = e.s["walk_speed"] * 1.5 + 1e-6
+    worst = 0.0
+    for _ in range(40):
+        e.advance(293)
+        n = len(e.agents)
+        idx = np.flatnonzero(
+            e.ONMAP[:n] & (e.ZONE[:n] == 255) & (e.INS[:n] | (e.KIND[:n] == STAFF))
+        )
+        xs, ys = e.positions(idx)
+        for x, y in zip(xs, ys, strict=True):
+            worst = max(worst, WORLD.snap_to_path(float(x), float(y))[2])
+        moving = np.flatnonzero(e.ONMAP[:n] & (e.T1[:n] > e.t))
+        dist = np.hypot(e.BX[moving] - e.AX[moving], e.BY[moving] - e.AY[moving])
+        speed = dist / (e.T1[moving] - e.T0[moving])
+        assert speed.max(initial=0.0) <= top_speed
+    assert worst <= limit
+
+
+def test_logical_zone_matches_geometry_at_many_instants():
+    e = make(people=1500)
+    for _ in range(60):
+        e.advance(97)
+        assert failures(e) == []
+
+
+def test_spots_are_inside_their_zone_and_visible_from_the_entries():
+    for zi in range(WORLD.nz):
+        xs, ys = WORLD.spots[zi][:, 0], WORLD.spots[zi][:, 1]
+        assert (WORLD.zones_of(xs, ys) == zi).all()
+        for node in WORLD.zone_entries[zi]:
+            assert len(WORLD.entry_spots[node]) > 50
+
+
+def test_vectorised_zone_lookup_agrees_with_the_map_model():
+    rng = np.random.default_rng(3)
+    xs = rng.uniform(0, WORLD.map.width_m, 4000)
+    ys = rng.uniform(0, WORLD.map.height_m, 4000)
+    zones = WORLD.zones_of(xs, ys)
+    inside = WORLD.in_perimeter(xs, ys)
+    for x, y, zi, ok in zip(xs, ys, zones, inside, strict=True):
+        expected = WORLD.map.zone_at((float(x), float(y)))
+        assert (WORLD.zones[zi].id if zi >= 0 else None) == (expected.id if expected else None)
+        assert bool(ok) == WORLD.map.in_perimeter((float(x), float(y)))
+
+
+def test_fast_projection_matches_the_reference():
+    for x, y in ((0, 0), (574, 462), (305, 166), (-40, 500)):
+        lon, lat = WORLD.to_lonlat(x, y)
+        ref_lon, ref_lat = to_wgs84(WORLD.map.anchor, (float(x), float(y)))
+        assert abs(lon - ref_lon) < 1e-9 and abs(lat - ref_lat) < 1e-9
+
+
+# ---------------------------------------------------------------------- phones
+
+
+def puppet_events(e: Engine, pid: int) -> list[dict]:
+    device = e.agents[pid].device_id
+    return [ev for ev in e.outbox if ev["device_id"] == device and ev["type"] != "location"]
+
+
+def test_visit_needs_two_minutes_and_exit_needs_two_fixes():
+    e = empty(emit=True)
+    e.command({"cmd": "set", "key": "gps_noise", "value": 0})
+    bar = WORLD.zone_polys[WORLD.zone_index["beraria"]].centroid
+    pid = e.command({"cmd": "puppet", "action": "add", "at": [bar.x, bar.y]})["id"]
+    # Fixes come every 15 s, at 15, 30, …; the first one inside is at t = 15.
+    e.run_until(134)
+    assert puppet_events(e, pid) == []
+    e.run_until(135)
+    kinds = [(ev["type"], ev["zone_id"], ev["occurred_at"]) for ev in puppet_events(e, pid)]
+    assert kinds == [("zone_enter", "perimetru", e.iso(15)), ("zone_enter", "beraria", e.iso(15))]
+
+    e.command({"cmd": "puppet", "action": "move", "id": pid, "at": [102, 361]})  # on the alley
+    e.run_until(150)  # one fix outside the zone: not yet an exit
+    assert len(puppet_events(e, pid)) == 2
+    e.command({"cmd": "puppet", "action": "move", "id": pid, "at": [bar.x, bar.y]})
+    e.run_until(165)  # back inside: the single outside fix is forgiven
+    e.command({"cmd": "puppet", "action": "move", "id": pid, "at": [102, 361]})
+    e.run_until(195)  # two consecutive fixes outside, at 180 and 195
+    last = puppet_events(e, pid)[-1]
+    assert (last["type"], last["zone_id"], last["occurred_at"]) == (
+        "zone_exit",
+        "beraria",
+        e.iso(180),
+    )
+    assert failures(e) == []
+
+
+def test_puppet_dragged_from_bar_to_stage_closes_one_visit_and_opens_the_other():
+    e = empty(emit=True)
+    e.command({"cmd": "set", "key": "gps_noise", "value": 0})
+    bar = WORLD.zone_polys[WORLD.zone_index["beraria"]].centroid
+    stage = WORLD.zone_polys[WORLD.zone_index["scena-centrala"]].centroid
+    pid = e.command({"cmd": "puppet", "action": "add", "at": [bar.x, bar.y]})["id"]
+    e.run_until(300)
+    e.command({"cmd": "puppet", "action": "move", "id": pid, "at": [stage.x, stage.y]})
+    e.run_until(600)
+    seen = [(ev["type"], ev["zone_id"]) for ev in puppet_events(e, pid)]
+    assert seen == [
+        ("zone_enter", "perimetru"),
+        ("zone_enter", "beraria"),
+        ("zone_exit", "beraria"),
+        ("zone_enter", "scena-centrala"),
+    ]
+    assert e.inspect({"agent": pid})["phone"]["zone_id"] == "scena-centrala"
+
+
+def test_puppet_outside_the_perimeter_sends_nothing():
+    e = empty(emit=True)
+    e.command({"cmd": "puppet", "action": "add", "at": [-80, 200]})
+    e.run_until(900)
+    assert e.outbox == []
+
+
+def test_fixes_worse_than_fifty_metres_are_ignored():
+    e = empty(emit=True)
+    e.command({"cmd": "set", "key": "gps_noise", "value": 5})
+    e.command({"cmd": "wave", "count": 200, "at": [300, 376], "app_share": 1})
+    e.run_until(900)
+    accuracies = {ev["position"]["accuracy_m"] for ev in e.outbox if "position" in ev}
+    assert accuracies and max(accuracies) <= 50
+    assert e.fixes_ignored > 0
+
+
+def test_gps_error_is_five_to_fifteen_metres():
+    e = make(people=2000, app_share=1.0)
+    e.run_until(at("21:00"))
+    n = len(e.agents)
+    idx = np.flatnonzero(e.ONMAP[:n] & e.APP[:n] & e.HASFIX[:n])
+    assert len(idx) > 300
+    # A fix is up to one interval old, so compare with the stored error, not the position.
+    error = np.hypot(e.ERRX[idx], e.ERRY[idx])
+    assert 5.0 < float(np.mean(error)) < 15.0
+    assert e.ACC[idx].min() >= 5.0 and e.ACC[idx].max() <= 15.0
+
+
+def test_events_respect_the_contract(evening):
+    schema = json.loads((CONTRACTS / "location-event.schema.json").read_text(encoding="utf-8"))
+    reading_schema = json.loads(
+        (CONTRACTS / "sensor-reading.schema.json").read_text(encoding="utf-8")
+    )
+    checker = jsonschema.FormatChecker()
+    validator = jsonschema.Draft202012Validator(schema, format_checker=checker)
+    events = evening.outbox
+    assert len(events) > 20000
+    for ev in events[::37] + [ev for ev in events if ev["type"] != "location"][:3000]:
+        validator.validate(ev)
+    reading_validator = jsonschema.Draft202012Validator(reading_schema, format_checker=checker)
+    for reading in evening.readings_outbox:
+        reading_validator.validate(reading)
+    ids = [ev["id"] for ev in events] + [r["id"] for r in evening.readings_outbox]
+    assert len(set(ids)) == len(ids)
+    zone_ids = {z.id for z in WORLD.zones} | {WORLD.map.perimeter_id}
+    assert {ev["zone_id"] for ev in events if "zone_id" in ev} <= zone_ids
+    assert {ev["type"] for ev in events} == {"zone_enter", "zone_exit", "location", "approach"}
+
+
+def test_each_phone_alternates_enter_and_exit(evening):
+    open_visits: dict[tuple, str] = {}
+    in_zone: dict[str, str] = {}
+    for ev in evening.outbox:
+        if ev["type"] not in ("zone_enter", "zone_exit"):
+            continue
+        key = (ev["device_id"], ev["zone_id"])
+        if ev["type"] == "zone_enter":
+            assert key not in open_visits
+            open_visits[key] = ev["occurred_at"]
+            if ev["zone_id"] != "perimetru":
+                assert ev["device_id"] not in in_zone  # one zone at a time
+                in_zone[ev["device_id"]] = ev["zone_id"]
+        else:
+            assert open_visits.pop(key) <= ev["occurred_at"]
+            if ev["zone_id"] != "perimetru":
+                assert in_zone.pop(ev["device_id"]) == ev["zone_id"]
+    assert open_visits == {} and in_zone == {}
+
+
+def test_location_points_come_every_one_to_two_minutes_from_inside(evening):
+    by_device: dict[str, list[datetime]] = {}
+    for ev in evening.outbox:
+        if ev["type"] == "location":
+            moment = datetime.strptime(ev["occurred_at"], "%Y-%m-%dT%H:%M:%SZ")
+            by_device.setdefault(ev["device_id"], []).append(moment)
+    gaps = [
+        (b - a).total_seconds()
+        for times in by_device.values()
+        for a, b in zip(times, times[1:], strict=False)
+    ]
+    assert len(gaps) > 10000
+    assert min(gaps) >= 60
+    assert sum(1 for g in gaps if g <= 135) / len(gaps) > 0.97  # the rest: left and came back
+
+
+def test_phone_counts_track_the_truth(evening):
+    """Confirmed visits lag and wobble, but the scaled estimate stays near the truth."""
+    e = make(people=3000)
+    e.run_until(at("22:00"))
+    arena = next(z for z in e.status()["zones"] if z["id"] == "arena")
+    assert arena["people"] > 300
+    assert abs(arena["estimate"] - arena["people"]) / arena["people"] < 0.2
+    assert arena["phone_false"] <= 0.05 * arena["phone_devices"] + 3
+
+
+def test_sensors_count_every_crossing_in_whole_windows(evening):
+    e = evening
+    for gate in e.gates:
+        mine = [r for r in e.readings_outbox if r["sensor_id"] == gate.info.sensor_id]
+        assert sum(r["count"] for r in mine if r["direction"] == "in") == gate.in_total
+        assert sum(r["count"] for r in mine if r["direction"] == "out") == gate.out_total
+        assert all(r["virtual"] and r["window_seconds"] == 300 for r in mine)
+        assert len(mine) == 2 * int(e.end_t // 300)
+    arena_gate = e.gates[WORLD.gate_index["poarta-arena"]]
+    assert arena_gate.in_total == e.zone_in[e.arena] > 500
+
+
+def test_sensor_window_shrinks_when_the_clock_slows_down():
+    e = empty(emit=True)
+    e.run_until(310.5)
+    e.set_sensor_window(10)
+    e.run_until(400)
+    windows = [
+        r["window_seconds"]
+        for r in e.readings_outbox
+        if r["direction"] == "in" and r["sensor_id"] == "senzor-poarta-vest"
+    ]
+    assert windows[:3] == [300, 11, 10] and set(windows[2:]) == {10}
+    assert failures(e) == []
+
+
+def test_approach_events_carry_a_usable_eta():
+    e = make(people=600, app_share=1.0, ticket_share=1.0, emit=True)
+    e.run_until(e.end_t)
+    arrived = {a.device_id: a.arrived_t for a in e.agents if a.device_id and a.arrived_t}
+    errors = []
+    for ev in e.outbox:
+        if ev["type"] != "approach" or ev["device_id"] not in arrived:
+            continue
+        assert ev["distance_m"] in Engine.APPROACH_THRESHOLDS_M
+        sent = (
+            datetime.strptime(ev["occurred_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=e.start_dt.tzinfo
+            )
+            - e.start_dt
+        ).total_seconds()
+        actual = arrived[ev["device_id"]] - sent
+        assert abs(actual - travel_seconds(ev["distance_m"])) < 240  # gate queue included
+        errors.append(
+            abs(ev["eta_seconds"] - travel_seconds(ev["distance_m"]))
+            / travel_seconds(ev["distance_m"])
+        )
+    assert len(errors) > 400
+    assert sum(errors) / len(errors) < 0.1
+
+
+# ---------------------------------------------------------------------- commands
+
+
+def test_wave_at_a_gate_enters_through_the_queue_at_the_gate_rate():
+    e = empty(staff_gate=0)
+    e.command({"cmd": "wave", "count": 600, "gate": "poarta-vest", "spread_s": 0})
+    e.advance(1)
+    assert e.queued == 600 and e.inside == 0
+    rate = 2 * e.s["gate_rate"]  # two lanes, nobody on staff
+    gate = e.gates[WORLD.gate_index["poarta-vest"]]
+    e.advance(300)
+    admitted = 600 - len(gate.queue)  # some are still walking the last metres to the gate
+    assert abs(admitted - 5 * rate) <= 1
+    assert 0 < e.inside <= admitted
+    e.command({"cmd": "gate", "id": "poarta-vest", "lanes": 8})
+    e.advance(60)
+    assert abs(600 - len(gate.queue) - (5 * rate + 8 * e.s["gate_rate"])) <= 2
+    e.advance(600)
+    assert e.inside == 600 and e.queued == 0
+    assert failures(e) == []
+
+
+def test_staff_at_a_gate_add_lanes():
+    e = empty(staff_gate=0)
+    gate = e.gates[WORLD.gate_index["poarta-est"]]
+    ids = e.command(
+        {"cmd": "staff", "action": "add", "role": "poarta", "count": 3, "gate": "poarta-est"}
+    )["ids"]
+    assert gate.staff == 3
+    e.command({"cmd": "staff", "action": "dispatch", "ids": ids[:2], "zone": "beraria"})
+    assert gate.staff == 1
+    e.advance(900)
+    assert e.zone_staff[WORLD.zone_index["beraria"]] == 2
+    e.command({"cmd": "staff", "action": "dispatch", "ids": ids[:2], "gate": "poarta-est"})
+    e.advance(900)
+    assert gate.staff == 3 and e.zone_staff[WORLD.zone_index["beraria"]] == 0
+    e.command({"cmd": "staff", "action": "remove", "ids": ids})
+    assert gate.staff == 0
+    assert failures(e) == []
+
+
+def test_closing_a_site_gate_sends_the_queue_to_the_other_one():
+    e = empty()
+    e.command({"cmd": "wave", "count": 400, "gate": "poarta-vest", "spread_s": 0})
+    e.advance(60)
+    west, east = (e.gates[WORLD.gate_index[k]] for k in ("poarta-vest", "poarta-est"))
+    # Whoever was already let through and is walking the last metres still enters.
+    let_through = west.in_total + sum(1 for a in e.agents if a.leg and a.leg[0] == "gate")
+    assert len(west.queue) > 200
+    e.command({"cmd": "gate", "id": "poarta-vest", "open": False})
+    assert len(west.queue) == 0
+    e.advance(1800)
+    assert west.in_total == let_through
+    assert east.in_total == 400 - west.in_total
+    assert e.inside + e.departed == 400
+    assert failures(e) == []
+
+
+def test_nobody_leaves_through_a_closed_gate():
+    e = empty()
+    e.command({"cmd": "wave", "count": 150, "at": [80, 406], "stay_min": 5})
+    e.command({"cmd": "gate", "id": "poarta-vest", "open": False})
+    e.advance(3600)
+    west, east = (e.gates[WORLD.gate_index[k]] for k in ("poarta-vest", "poarta-est"))
+    assert west.out_total == 0 and east.out_total == 150
+    assert failures(e) == []
+
+
+def test_closed_zone_lets_nobody_in_and_evacuation_empties_it():
+    e = empty()
+    bar = WORLD.zone_index["beraria"]
+    e.command({"cmd": "zone", "id": "beraria", "closed": True})
+    e.command(
+        {"cmd": "wave", "count": 200, "gate": "poarta-vest", "dest": "beraria", "spread_s": 0}
+    )
+    e.advance(1800)
+    assert e.zone_people[bar] == 0 and e.zone_in[bar] == 0
+    e.command({"cmd": "zone", "id": "beraria", "closed": False})
+    e.command({"cmd": "direct", "target": {"wave": 1}, "action": "goto", "zone": "beraria"})
+    e.advance(1200)
+    assert e.zone_people[bar] == 200
+    incident = e.command({"cmd": "incident", "kind": "evacuate", "zone_id": "beraria"})
+    e.advance(600)
+    assert e.zone_people[bar] == 0 and e.zone_closed[bar]
+    e.command({"cmd": "incident", "kind": "clear", "id": incident["id"]})
+    assert not e.zone_closed[bar]
+    assert failures(e) == []
+
+
+def test_capacity_is_respected():
+    e = empty()
+    theatre = WORLD.zone_index["space-theatre"]
+    e.command({"cmd": "zone", "id": "space-theatre", "capacity": 40})
+    e.command(
+        {"cmd": "wave", "count": 300, "gate": "poarta-est", "dest": "space-theatre", "spread_s": 0}
+    )
+    peak = 0
+    for _ in range(60):
+        e.advance(60)
+        peak = max(peak, e.zone_people[theatre])
+    assert peak == 40
+
+
+def test_closed_alley_is_avoided():
+    e = empty()
+    alley = WORLD.edge_index["j-nord-2--j-food-corner"]
+    e.command({"cmd": "path", "id": "j-nord-2--j-food-corner", "closed": True})
+    e.command(
+        {
+            "cmd": "wave",
+            "count": 200,
+            "gate": "poarta-vest",
+            "dest": "arena",
+            "ticket_share": 1,
+            "spread_s": 0,
+        }
+    )
+    seen = 0
+    for _ in range(80):
+        e.advance(30)
+        seen = max(seen, e.edge_n[alley])
+    assert seen == 0
+    assert e.zone_in[e.arena] == 200  # they all found the way round
+    assert failures(e) == []
+
+
+def test_directing_a_region_and_releasing_it():
+    e = empty()
+    e.command({"cmd": "wave", "count": 120, "at": [300, 376]})
+    e.advance(5)
+    result = e.command(
+        {
+            "cmd": "direct",
+            "target": {"region": {"x": 300, "y": 376, "r": 60}},
+            "action": "goto",
+            "zone": "parc-distractii",
+        }
+    )
+    assert result["affected"] == 120
+    e.advance(1500)
+    park = WORLD.zone_index["parc-distractii"]
+    assert e.zone_people[park] == 120
+    e.advance(7200)  # directed people stay until released
+    assert e.zone_people[park] == 120
+    assert (
+        e.command({"cmd": "direct", "target": {"zone": "parc-distractii"}, "action": "release"})[
+            "affected"
+        ]
+        == 120
+    )
+    e.advance(3 * 3600)
+    assert e.zone_people[park] < 120
+    assert e.command({"cmd": "direct", "target": {"all": True}, "action": "leave"})["affected"] > 0
+    e.advance(1800)
+    assert e.inside == 0 and e.departed == 120
+    assert failures(e) == []
+
+
+def test_directing_to_a_point_keeps_people_on_the_alley():
+    e = empty()
+    e.command({"cmd": "wave", "count": 40, "at": [300, 376]})
+    e.command({"cmd": "direct", "target": {"all": True}, "action": "goto", "at": [470, 120]})
+    e.advance(1800)
+    n = len(e.agents)
+    xs, ys = e.positions(np.flatnonzero(e.INS[:n]))
+    assert max(math.hypot(x - 482, y - 120) for x, y in zip(xs, ys, strict=True)) < 6
+
+
+def test_manual_mode_holds_scripted_arrivals_and_incidents():
+    e = make("seara-demo", people=600)
+    e.run_until(at("19:00"))
+    before = e.inside + e.departed
+    e.command({"cmd": "mode", "mode": "manual"})
+    e.run_until(at("22:30"))
+    assert e.inside + e.departed + e.queued == before
+    assert e.incidents == {} and not e.network_down  # the 21:30 outage did not fire
+    held = e.status()["totals"]["held"]
+    assert held > 100
+    e.command({"cmd": "wave", "count": 50, "gate": "poarta-est"})  # manual waves still enter
+    e.advance(600)
+    assert e.inside + e.departed == before + 50
+    e.command({"cmd": "mode", "mode": "auto"})
+    e.advance(900)
+    assert e.status()["totals"]["held"] == 0
+    assert e.inside + e.departed >= before + 50 + held
+    assert failures(e) == []
+
+
+def test_scripted_incidents_fire_in_auto_mode():
+    e = make("seara-demo", people=300)
+    rocky = next(p for p in e.perfs if p.artist_id == "asap-rocky")
+    planned = rocky.start_t
+    e.run_until(at("21:31"))
+    assert e.network_down
+    e.run_until(at("21:46"))
+    assert not e.network_down
+    e.run_until(at("23:41"))
+    assert rocky.start_t == planned + 900
+    later = e.perfs[rocky.index + 1]
+    assert later.start_t >= rocky.end_t + 300
+
+
+def test_artist_delay_keeps_fans_in_place_and_shifts_the_programme():
+    e = make(people=800)
+    nav = next(p for p in e.perfs if p.artist_id == "nav")
+    e.run_until(nav.start_t + 600)
+    inside_before = e.zone_people[e.arena]
+    old_end = nav.end_t
+    e.command({"cmd": "incident", "kind": "artist_delay", "performance_id": "nav", "delay_s": 1800})
+    assert nav.end_t == old_end + 1800
+    starts = [p.start_t for p in e.perfs]
+    assert starts == sorted(starts)
+    assert all(a.end_t <= b.start_t for a, b in zip(e.perfs, e.perfs[1:], strict=False))
+    e.run_until(old_end + 600)  # the set would have been over; the fans are still there
+    assert e.zone_people[e.arena] > 0.6 * inside_before
+    with pytest.raises(CommandError):
+        e.command(
+            {"cmd": "incident", "kind": "artist_delay", "performance_id": "badd-g", "delay_s": 600}
+        )
+
+
+def test_arrival_delay_moves_those_on_the_way():
+    e = make(people=600)
+    e.run_until(at("19:30"))
+    on_the_way = [
+        g
+        for g in e.groups.values()
+        if not g.arrived
+        and g.profile != "no_show"
+        and g.arrive_t - travel_seconds(g.origin_m) <= e.t
+    ]
+    planned = {g.id: g.arrive_t for g in on_the_way}
+    result = e.command({"cmd": "incident", "kind": "arrival_delay", "delay_s": 1200})
+    assert result["affected"] == sum(len(g.members) for g in on_the_way) > 0
+    e.run_until(e.end_t)
+    for g in on_the_way:
+        assert g.arrive_t == planned[g.id] + 1200
+        assert all(a.arrived_t >= g.arrive_t for a in g.members)
+
+
+def test_live_settings_take_effect_and_fixed_ones_are_refused():
+    e = empty()
+    e.command({"cmd": "wave", "count": 1, "at": [0.5, 432]})
+    e.command({"cmd": "set", "key": "walk_speed", "value": 2.0})
+    e.command({"cmd": "direct", "target": {"all": True}, "action": "goto", "at": [80, 406]})
+    a = next(x for x in e.agents if x.kind == VISITOR)
+    speed = math.hypot(e.BX[a.id] - e.AX[a.id], e.BY[a.id] - e.AY[a.id]) / (e.T1[a.id] - e.T0[a.id])
+    assert speed == pytest.approx(2.0 * a.speed)
+    with pytest.raises(CommandError):
+        e.command({"cmd": "set", "key": "people", "value": 10})
+    with pytest.raises(CommandError):
+        e.command({"cmd": "set", "key": "walk_speed", "value": 99})
+
+
+def test_congestion_slows_a_crowded_alley_and_can_be_switched_off():
+    e = empty()
+    alley = WORLD.edge_index["j-arena--poarta-arena"]
+    e.edge_n[alley] = 300  # 2.8 people per square metre
+    assert 0.1 <= e._edge_factor(alley) < 0.4
+    e.command({"cmd": "set", "key": "congestion", "value": False})
+    assert e._edge_factor(alley) == 1.0
+
+
+def test_bad_commands_are_refused_without_side_effects():
+    e = empty()
+    before = digest(e)
+    for bad in (
+        {"cmd": "nope"},
+        {"cmd": "wave", "count": 0},
+        {"cmd": "wave", "count": 10, "gate": "poarta-arena"},
+        {"cmd": "wave", "count": 10, "at": [5000, 5000]},
+        {"cmd": "gate", "id": "x", "open": False},
+        {"cmd": "gate", "id": "poarta-vest", "open": "no"},
+        {"cmd": "zone", "id": "arena", "capacity": -1},
+        {"cmd": "path", "id": "x", "closed": True},
+        {"cmd": "direct", "target": {"agents": [999999]}, "action": "leave"},
+        {"cmd": "direct", "target": {"all": True}, "action": "fly"},
+        {"cmd": "puppet", "action": "move", "id": 0, "at": [1, 1]},
+        {"cmd": "staff", "action": "add", "role": "dj"},
+        {"cmd": "incident", "kind": "earthquake"},
+        {"cmd": "mode", "mode": "turbo"},
+    ):
+        with pytest.raises(CommandError):
+            e.command(bad)
+    assert digest(e) == before and e.command_log == []
+
+
+def test_inspection_reports_what_the_engine_knows():
+    e = make(people=600)
+    e.run_until(at("21:00"))
+    a = next(x for x in e.agents if x.kind == VISITOR and x.zone >= 0 and x.app)
+    data = e.inspect({"agent": a.id})
+    assert data["zone_id"] == WORLD.zones[a.zone].id and data["state"] == a.state
+    assert data["visits"][-1]["exit_t"] is None and data["history"]
+    assert data["phone"]["in_perimeter"] in (True, False)
+    group = e.inspect({"group": data["group_id"]})
+    assert a.id in group["members"] and group["size"] == data["group_size"]
+    zone = e.inspect({"zone": data["zone_id"]})
+    assert zone["people"] == e.zone_people[a.zone]
+    assert zone["ticket_people"] + zone["promenade_people"] == zone["people"]
+    assert len(zone["series"]["people"]) == int(e.t // 60)
+    x, y = data["pos"]
+    region = e.inspect({"region": {"x": x, "y": y, "r": 1000}})
+    assert region["people"] == e.inside + e.queued
+    assert sum(region["by_zone"].values()) == region["people"]
+    gate = e.inspect({"gate": "poarta-vest"})
+    assert gate["lanes"] == gate["base_lanes"] + gate["staff"]
+    assert e.inspect({"path": "j-sud--j-arena"})["length_m"] == 28.0
+    staff = next(x for x in e.agents if x.kind == STAFF)
+    assert e.inspect({"agent": staff.id})["role"] == "staff"
+    with pytest.raises(CommandError):
+        e.inspect({"zone": "nope"})
+
+
+def test_frame_layout_matches_the_protocol():
+    e = make(people=600)
+    e.run_until(at("20:00"))
+    e.command({"cmd": "puppet", "action": "add", "at": [300, 300]})
+    e.advance(30)
+    for reported in (False, True):
+        raw = e.frame(reported)
+        kind, version, flags, n, t = struct.unpack_from("<BBHId", raw)
+        assert (kind, version, flags, t) == (1, 1, int(reported), e.t)
+        assert len(raw) == 16 + 12 * n + (4 * n if reported else 0)
+        ids = np.frombuffer(raw, "<u4", n, 16)
+        xy = np.frombuffer(raw, "<i2", 2 * n, 16 + 4 * n)
+        attr = np.frombuffer(raw, np.uint8, 4 * n, 16 + 8 * n).reshape(n, 4)
+        assert (
+            n
+            == int(e.ONMAP.sum())
+            == e.inside
+            + e.queued
+            + sum(1 for a in e.agents if a.kind in (STAFF, PUPPET) and a.state != GONE)
+        )
+        for k in (0, n // 2, n - 1):
+            a = e.agents[ids[k]]
+            x, y = e.pos(a)
+            assert abs(xy[2 * k] / 10 - x) <= 0.051 and abs(xy[2 * k + 1] / 10 - y) <= 0.051
+            assert attr[k, 1] == a.state
+            assert attr[k, 2] == (a.zone if a.zone >= 0 else 255)
+            assert bool(attr[k, 0] & 1) == a.ticket and bool(attr[k, 0] & 2) == a.app
+        assert set(attr[:, 1]) <= {1, 2, 3, 4, 5}
+        assert int((attr[:, 0] & 8 > 0).sum()) == 1
+
+
+def test_groups_stay_together():
+    e = make(people=600)
+    e.run_until(at("21:00"))
+    spreads = []
+    for g in e.groups.values():
+        members = [a for a in g.members if e.INS[a.id]]
+        if len(members) >= 2 and len({a.zone for a in members}) == 1 and members[0].zone >= 0:
+            spreads.append(1)
+        elif len(members) >= 2:
+            spreads.append(0)
+    assert len(spreads) > 50
+    assert sum(spreads) / len(spreads) > 0.6  # the rest are walking between places
+
+
+def test_queued_visitors_are_not_inside_yet():
+    e = empty(staff_gate=0)
+    e.command({"cmd": "wave", "count": 300, "gate": "poarta-vest", "spread_s": 0})
+    e.advance(30)
+    n = len(e.agents)
+    waiting = np.flatnonzero(e.ONMAP[:n] & (e.STATE[:n] == QUEUE))
+    xs, ys = e.positions(waiting)
+    assert len(waiting) > 250
+    assert not WORLD.in_perimeter(xs, ys).any()
