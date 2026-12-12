@@ -30,7 +30,7 @@ tags:
   - name: continut
     description: Eveniment, program, zone, puncte de interes.
   - name: ingestie
-    description: Evenimente de locație și citiri de senzor, în loturi idempotente.
+    description: Evenimente de locație, citiri de senzor și citiri de coadă, în loturi idempotente.
   - name: agregate
     description: Cifrele panoului. Fiecare are o unealtă MCP cu aceeași schemă de răspuns.
   - name: live
@@ -407,6 +407,57 @@ paths:
         '422':
           $ref: '#/components/responses/Invalid'
 
+  /v1/queue-readings:
+    post:
+      tags: [ingestie]
+      operationId: postQueueReadings
+      summary: Primește un lot de citiri de la senzorii de coadă de la standuri.
+      description: |
+        Câți oameni stau la coadă la un punct de interes (mâncare, băutură, toalete,
+        activări) în momentul măsurat. Idempotent după `reading_id`-ul fiecărei citiri,
+        cu aceleași reguli ca la citirile senzorilor de la porți: un răspuns 200 închide
+        lotul, o citire care nu respectă schema ajunge în `rejected` cu motivul
+        `invalid`, iar una cu un `poi_id` care nu este în harta evenimentului, cu
+        motivul `unknown_poi`. În `rejected`, `id` este `reading_id`-ul citirii. Lotul
+        are cel mult 500 de citiri. Îl apelează simulatorul, pentru senzorii lui
+        virtuali de coadă.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueueReadingBatch'
+            example:
+              readings:
+                - reading_id: 9a4e1c70-3b2d-4f6a-8c15-7d0e2b9f4a01
+                  poi_id: partener-ursus-cooler
+                  measured_at: '2025-07-12T21:40:00Z'
+                  time_basis: event
+                  waiting: 12
+                  wait_seconds: 540
+                  virtual: true
+                - reading_id: 9a4e1c70-3b2d-4f6a-8c15-7d0e2b9f4a02
+                  poi_id: toaleta-vest
+                  measured_at: '2025-07-12T21:40:00Z'
+                  time_basis: event
+                  waiting: 2
+                  virtual: true
+      responses:
+        '200':
+          description: Lotul a fost procesat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestResult'
+              example:
+                accepted: 2
+                duplicates: 0
+                rejected: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
   /v1/events/{event_id}/occupancy:
     get:
       tags: [agregate]
@@ -722,6 +773,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SensorCounts'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/queues:
+    get:
+      tags: [agregate]
+      operationId: getQueues
+      summary: Coada de acum la fiecare punct de interes care are senzor de coadă.
+      description: |
+        Câte un element pentru fiecare punct de interes care a trimis cel puțin o citire
+        în seara în curs, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
+        listă; asta nu înseamnă că este liber.
+
+        Sunt numărători într-un punct, ca la senzorii de la porți: exacte, fără
+        identitate. Nu vin din date personale, deci nu se ascund niciodată, nici sub 10
+        oameni. O coadă care tace are `status: no_data`; asta nu înseamnă coadă goală.
+        Nu are unealtă MCP în v1.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Cozile de acum.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Queues'
+              example:
+                event_id: beach-please-2025
+                as_of: '2025-07-12T21:42:00Z'
+                simulated: true
+                queues:
+                  - poi_id: partener-ursus-cooler
+                    name: Ursus Cooler
+                    category: activation
+                    zone_id: perimetru
+                    brand: Ursus
+                    waiting: 12
+                    wait_seconds: 540
+                    level: busy
+                    trend: rising
+                    measured_at: '2025-07-12T21:40:00Z'
+                    status: ok
+                  - poi_id: toaleta-vest
+                    name: Toaletă
+                    category: toilet
+                    zone_id: perimetru
+                    waiting: 2
+                    level: free
+                    trend: steady
+                    measured_at: '2025-07-12T21:40:00Z'
+                    status: ok
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1738,6 +1842,50 @@ components:
           maxItems: 1000
           items:
             $ref: '#/components/schemas/SensorReading'
+    QueueReading:
+      type: object
+      description: |
+        Coada de la un punct de interes într-un moment: câți oameni așteaptă și, dacă
+        senzorul o poate estima, cât ar aștepta cineva care se așază acum. Senzorul
+        numără toți oamenii din coadă, cu sau fără aplicație, și nu știe cine sunt.
+      required: [reading_id, poi_id, measured_at, time_basis, waiting, virtual]
+      additionalProperties: false
+      properties:
+        reading_id:
+          $ref: '#/components/schemas/Uuid'
+          description: UUID-ul citirii; după el se elimină duplicatele.
+        poi_id:
+          $ref: '#/components/schemas/Slug'
+          description: Id-ul unui punct de interes din harta evenimentului.
+        measured_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul în care a fost numărată coada.
+        time_basis:
+          $ref: '#/components/schemas/TimeBasis'
+        waiting:
+          type: integer
+          minimum: 0
+          description: Oameni la coadă în acel moment. Zero este o citire validă; un senzor căzut nu trimite nimic.
+        wait_seconds:
+          type: integer
+          minimum: 0
+          description: |
+            Așteptarea estimată pentru cineva care se așază acum la coadă, în secunde,
+            pe același ceas ca `time_basis`. Lipsește când senzorul nu o poate estima.
+        virtual:
+          type: boolean
+          description: Adevărat pentru citirile generate de simulator.
+    QueueReadingBatch:
+      type: object
+      required: [readings]
+      additionalProperties: false
+      properties:
+        readings:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/QueueReading'
     IngestResult:
       type: object
       required: [accepted, duplicates, rejected]
@@ -1763,7 +1911,8 @@ components:
           $ref: '#/components/schemas/Uuid'
         reason:
           type: string
-          enum: [unknown_device, unknown_zone, unknown_sensor, invalid]
+          enum: [unknown_device, unknown_zone, unknown_sensor, unknown_poi, invalid]
+          description: '`unknown_poi` apare doar la citirile de coadă.'
 
     # --- Agregate -------------------------------------------------------------
     Occupancy:
@@ -2285,6 +2434,82 @@ components:
           type: integer
           minimum: 0
           description: Trecerile din ultimele 5 minute.
+    Queues:
+      type: object
+      required: [event_id, as_of, simulated, queues]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+          description: Adevărat dacă ceasul este simulat sau dacă cel puțin o coadă vine de la un senzor virtual.
+        queues:
+          type: array
+          description: |
+            Punctele de interes care au trimis cel puțin o citire în seara în curs, în
+            ordinea `poi_id`.
+          items:
+            $ref: '#/components/schemas/PoiQueue'
+    PoiQueue:
+      type: object
+      description: |
+        Coada de la un punct de interes, din ultima citire de până acum, pe ceasul
+        evenimentului. Este o numărătoare într-un punct, ca la senzorii de la porți:
+        exactă, fără identitate, deci nu se ascunde sub 10 oameni.
+
+        Când `status` este `no_data`, `waiting`, `wait_seconds`, `level` și `trend` sunt
+        ultimele valori cunoscute, nu cele de acum: clientul scrie „fără date” și nu
+        arată coada ca liberă.
+      required: [poi_id, name, category, waiting, level, trend, measured_at, status]
+      properties:
+        poi_id:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        category:
+          $ref: '#/components/schemas/PoiCategory'
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: Zona care conține punctul sau perimetrul, ca în `/pois`.
+        brand:
+          type: string
+          description: Partenerul, pentru activări.
+        waiting:
+          type: integer
+          minimum: 0
+          description: Oameni la coadă la ultima citire.
+        wait_seconds:
+          type: integer
+          minimum: 0
+          description: |
+            Așteptarea estimată pentru cineva care se așază acum, din ultima citire.
+            Lipsește când citirea nu o are.
+        level:
+          type: string
+          enum: [free, moderate, busy]
+          description: |
+            Cât de aglomerat este. Din așteptarea estimată, când ultima citire o are:
+            sub 3 minute `free`, sub 8 minute `moderate`, altfel `busy`. Fără ea, din
+            `waiting`: 0–3 oameni `free`, 4–10 `moderate`, peste 10 `busy`.
+        trend:
+          type: string
+          enum: [falling, steady, rising]
+          description: |
+            Încotro merge coada: `waiting` din ultima citire față de citirea cea mai
+            apropiată de momentul cu 5 minute mai devreme, pe ceasul evenimentului,
+            dintre cele cu cel mult 10 minute mai vechi decât ultima. O diferență de cel
+            mult un om este `steady`; la fel când nu există o citire mai veche.
+        measured_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul ultimei citiri, pe ceasul evenimentului.
+        status:
+          $ref: '#/components/schemas/SensorStatus'
+          description: |
+            `ok`: există o citire din ultimele 5 minute de pe ceasul evenimentului.
+            `no_data`: nu există, deci coada nu se cunoaște și nu se arată ca liberă.
+            Cât simularea este în pauză, starea nu se schimbă.
 
     # --- Live și ceas ---------------------------------------------------------
     Clock:
