@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -195,24 +195,23 @@ async def reset(engine: AsyncEngine) -> None:
     """Golește seara. Telefoanele reale își păstrează înregistrarea, biletul și preferințele.
 
     Agentul o ia de la capăt cu modul ales de om și cu regulile organizatorului. Numerele
-    comenzilor și ale hotărârilor (`sequence`, `revision`) merg mai departe, nu de la unu.
+    comenzilor și ale deciziilor (`sequence`, `revision`) merg mai departe, nu de la unu.
     """
     virtual = select(Device.id).where(Device.virtual).scalar_subquery()
     evening = (LocationEvent, SensorReading, QueueReading, PuppetTarget, ClockAnchor)
-    # Acțiunile se șterg înaintea hotărârilor lor.
+    # Acțiunile se șterg înaintea deciziilor lor.
     agent = (OperationsSnapshot, SimulationCommand, AgentDecisionAction, AgentDecision)
     async with engine.begin() as connection:
         await evening_lock.emptying(connection)
         for table in (*evening, *agent, SituationProblem):
             await connection.execute(delete(table))
-        # Pauza și ultimele momente erau ale serii golite; `mode` rămâne.
+        # Pauza și ultimele momente erau ale serii golite; `mode` rămâne. Doar un rând care avea
+        # ceva de golit se schimbă, deci doar el primește un `updated_at` nou, pe ceasul real.
+        cleared = ("paused_code", "paused_message", "last_decision_at", "last_heartbeat_at")
         await connection.execute(
-            update(AgentState).values(
-                paused_code=None,
-                paused_message=None,
-                last_decision_at=None,
-                last_heartbeat_at=None,
-            )
+            update(AgentState)
+            .where(or_(*(getattr(AgentState, name).is_not(None) for name in cleared)))
+            .values(**dict.fromkeys(cleared), updated_at=func.now())
         )
         await connection.execute(delete(Preference).where(Preference.device_id.in_(virtual)))
         await connection.execute(delete(Ticket).where(Ticket.code.startswith(TICKET_PREFIX)))

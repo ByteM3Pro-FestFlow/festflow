@@ -32,7 +32,7 @@ def upgrade() -> None:
 
     # Comenzile pentru simulator. `sequence` îl dă doar baza (GENERATED ALWAYS) și nu o ia de la
     # capăt când se șterg rânduri. `decision_id` și `action_id` nu au cheie străină: golirea
-    # serii șterge hotărârile separat.
+    # serii șterge deciziile separat.
     op.create_table('simulation_commands',
     sa.Column('sequence', sa.BigInteger(), sa.Identity(always=True), nullable=False),
     sa.Column('id', sa.Uuid(), nullable=False),
@@ -57,9 +57,9 @@ def upgrade() -> None:
     )
     op.create_index(op.f('ix_simulation_commands_status_sequence'), 'simulation_commands', ['status', 'sequence'], unique=False)
 
-    # Hotărârile agentului. `revision` vine dintr-o secvență de sine stătătoare, nu una a
+    # Deciziile agentului. `revision` vine dintr-o secvență de sine stătătoare, nu una a
     # coloanei: serviciile iau din ea o valoare nouă la fiecare schimbare, iar ștergerea
-    # hotărârilor nu o întoarce.
+    # deciziilor nu o întoarce.
     op.execute(sa.schema.CreateSequence(sa.Sequence('agent_decision_revision_seq')))
     op.create_table('agent_decisions',
     sa.Column('id', sa.Uuid(), nullable=False),
@@ -91,7 +91,7 @@ def upgrade() -> None:
     op.create_index(op.f('ix_agent_decisions_event_id_decided_at'), 'agent_decisions', ['event_id', 'decided_at'], unique=False)
     op.create_index(op.f('ix_agent_decisions_event_id_revision'), 'agent_decisions', ['event_id', 'revision'], unique=False)
 
-    # Acțiunile unei hotărâri, șterse odată cu ea. Comenzile lor sunt numite fără cheie străină.
+    # Acțiunile unei decizii, șterse odată cu ea. Comenzile lor sunt numite fără cheie străină.
     op.create_table('agent_decision_actions',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('decision_id', sa.Uuid(), nullable=False),
@@ -111,6 +111,7 @@ def upgrade() -> None:
     sa.Column('undo_until', sa.DateTime(timezone=True), nullable=True),
     sa.Column('undone_at', sa.DateTime(timezone=True), nullable=True),
     sa.CheckConstraint("autonomy IN ('automatic', 'needs_acceptance')", name=op.f('ck_agent_decision_actions_autonomy')),
+    sa.CheckConstraint('position >= 0', name=op.f('ck_agent_decision_actions_position')),
     sa.CheckConstraint("status IN ('proposed', 'executing', 'applied', 'undoing', 'undone', 'refused', 'failed', 'rejected', 'expired')", name=op.f('ck_agent_decision_actions_status')),
     sa.ForeignKeyConstraint(['decision_id'], ['agent_decisions.id'], name=op.f('fk_agent_decision_actions_decision_id_agent_decisions'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_agent_decision_actions')),
@@ -131,7 +132,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f('ix_agent_policies_event_id_created_at'), 'agent_policies', ['event_id', 'created_at'], unique=False)
 
-    # Starea agentului, un rând pe eveniment.
+    # Starea agentului, un rând pe eveniment. Codul și mesajul pauzei vin împreună.
     op.create_table('agent_state',
     sa.Column('event_id', sa.Text(), nullable=False),
     sa.Column('mode', sa.Text(), server_default='off', nullable=False),
@@ -141,6 +142,7 @@ def upgrade() -> None:
     sa.Column('last_heartbeat_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("mode IN ('off', 'supervised', 'autonomous')", name=op.f('ck_agent_state_mode')),
+    sa.CheckConstraint('(paused_code IS NULL) = (paused_message IS NULL)', name=op.f('ck_agent_state_paused')),
     sa.ForeignKeyConstraint(['event_id'], ['events.id'], name=op.f('fk_agent_state_event_id_events')),
     sa.PrimaryKeyConstraint('event_id', name=op.f('pk_agent_state'))
     )
@@ -155,6 +157,7 @@ def upgrade() -> None:
     sa.Column('last_seen_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('agent_severity', sa.Double(), nullable=True),
     sa.Column('agent_decision_id', sa.Uuid(), nullable=True),
+    sa.CheckConstraint('agent_severity IS NULL OR agent_severity BETWEEN 0 AND 1', name=op.f('ck_situation_problems_agent_severity')),
     sa.CheckConstraint('severity BETWEEN 0 AND 1', name=op.f('ck_situation_problems_severity')),
     sa.ForeignKeyConstraint(['event_id'], ['events.id'], name=op.f('fk_situation_problems_event_id_events')),
     sa.PrimaryKeyConstraint('event_id', 'problem_id', name=op.f('pk_situation_problems'))
