@@ -2,7 +2,7 @@ from datetime import date
 
 from festflow import schemas
 from festflow.api import Engine, errors, v1_router
-from festflow.services import figures, forecast
+from festflow.services import data_quality, figures, forecast
 
 router = v1_router("agregate")
 
@@ -67,6 +67,16 @@ async def get_sensor_counts(
 )
 async def get_queues(event_id: schemas.Slug, engine: Engine) -> schemas.Queues:
     return await figures.get_queues(engine, event_id)
+
+
+@router.get(
+    "/events/{event_id}/data-quality",
+    operation_id="getDataQuality",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_data_quality(event_id: schemas.Slug, engine: Engine) -> schemas.DataQuality:
+    return await data_quality.get_data_quality(engine, event_id)
 
 
 # --- Prognoză ---
