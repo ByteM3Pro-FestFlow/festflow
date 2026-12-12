@@ -22,7 +22,7 @@ struct RecapPageView: View {
             case .profile: ProfilePage(recap: recap, isShown: isShown)
             case .summary:
                 RecapPoster(recap: recap, isSampleData: isSampleData)
-                    .clipShape(.rect(cornerRadius: 14))
+                    .clipShape(.rect(cornerRadius: Theme.Radius.card))
                     .padding(.horizontal, 34)
                     .padding(.top, 88)
                     .padding(.bottom, 92)
@@ -42,8 +42,10 @@ private struct Entering: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(isShown ? 1 : 0)
-            .offset(y: isShown ? 0 : 36)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.55).delay(Double(order) * 0.11), value: isShown)
+            .offset(y: isShown || reduceMotion ? 0 : StoryPace.entranceOffset)
+            .animation(
+                reduceMotion ? nil : StoryPace.entrance.delay(Double(order) * StoryPace.entranceStagger), value: isShown
+            )
     }
 }
 
@@ -54,7 +56,7 @@ extension View {
 
     /// Marginile comune: sus loc pentru bara de progres, jos pentru indicatorul iOS.
     fileprivate func storyMargins() -> some View {
-        padding(.horizontal, 22).padding(.top, 84).padding(.bottom, 28)
+        padding(.horizontal, Theme.Space.xl).padding(.top, 84).padding(.bottom, 28)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
@@ -100,7 +102,7 @@ private struct OpeningPage: View {
                         .entering(isShown, order: 2)
                 }
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, Theme.Space.xl)
             .padding(.bottom, 36)
         }
         .accessibilityElement(children: .combine)
@@ -140,7 +142,8 @@ private struct Marquee: View {
 
     private func offset(at date: Date) -> CGFloat {
         guard size.width > 0, !reduceMotion else { return 0 }
-        let travelled = (date.timeIntervalSinceReferenceDate * 46).truncatingRemainder(dividingBy: size.width)
+        let travelled = (date.timeIntervalSinceReferenceDate * StoryPace.marqueeSpeed)
+            .truncatingRemainder(dividingBy: size.width)
         return goesLeft ? -travelled : travelled - size.width
     }
 }
@@ -202,9 +205,9 @@ private struct NightColumns: View {
 
     var body: some View {
         let longest = nights.map(\.timeInVenue).max() ?? 1
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .bottom, spacing: Theme.Space.s) {
             ForEach(Array(nights.enumerated()), id: \.element.id) { index, night in
-                VStack(spacing: 8) {
+                VStack(spacing: Theme.Space.s) {
                     GeometryReader { proxy in
                         VStack(spacing: 6) {
                             Spacer(minLength: 0)
@@ -215,7 +218,9 @@ private struct NightColumns: View {
                                 .fill(night.id == longestID ? RecapPage.time.palette.accent : RecapPage.time.palette.foreground)
                                 .frame(height: isShown ? max(4, (proxy.size.height - 32) * night.timeInVenue / longest) : 4)
                                 .animation(
-                                    reduceMotion ? nil : .easeOut(duration: 0.7).delay(0.35 + Double(index) * 0.1),
+                                    reduceMotion
+                                        ? nil
+                                        : StoryPace.columnsGrowth.delay(StoryPace.columnsDelay + Double(index) * StoryPace.barStagger),
                                     value: isShown
                                 )
                         }
@@ -245,7 +250,7 @@ private struct TopArtistPage: View {
                 Text("Cel mai mult ai stat la")
                     .font(.title2.weight(.semibold))
                     .entering(isShown)
-                PosterEcho(text: top.artist.name, isShown: isShown).padding(.vertical, 16)
+                PosterEcho(text: top.artist.name, isShown: isShown).padding(.vertical, Theme.Space.l)
                 Text(top.duration.durationText)
                     .poster(64, relativeTo: .largeTitle, uppercase: false)
                     .entering(isShown, order: 4)
@@ -327,16 +332,16 @@ private struct RankingPage: View {
                 .minimumScaleFactor(0.5)
                 .foregroundStyle(RecapPage.ranking.palette.accent)
                 .entering(isShown)
-            Spacer(minLength: 16)
+            Spacer(minLength: Theme.Space.l)
             ForEach(Array(recap.artists.prefix(count).enumerated()), id: \.element.id) { index, entry in
                 VStack(alignment: .leading, spacing: 0) {
                     Rectangle().frame(height: 2)
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
                         Text(entry.artist.name)
                             .poster(sizes[index], relativeTo: .largeTitle)
                             .lineLimit(1)
                             .minimumScaleFactor(0.4)
-                        Spacer(minLength: 8)
+                        Spacer(minLength: Theme.Space.s)
                         Text(entry.duration.durationText)
                             .font(.callout.weight(.semibold).monospacedDigit())
                             .fixedSize()
@@ -347,7 +352,7 @@ private struct RankingPage: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Locul \(index + 1), \(entry.artist.name), \(entry.duration.spokenDuration)")
             }
-            Spacer(minLength: 16)
+            Spacer(minLength: Theme.Space.l)
             if recap.artists.count > count {
                 Text("Și încă \(recap.artists.count - count), fiecare cel puțin 10 minute.")
                     .font(.title3.weight(.medium))
@@ -373,7 +378,7 @@ private struct FavouritesPage: View {
                 .minimumScaleFactor(0.4)
                 .foregroundStyle(RecapPage.favourites.palette.accent)
                 .entering(isShown, order: 1)
-            Spacer(minLength: 16)
+            Spacer(minLength: Theme.Space.l)
             ForEach(Array(recap.favourites.prefix(6).enumerated()), id: \.element.id) { index, artist in
                 let isSeen = seen.contains(artist.id)
                 HStack(spacing: 14) {
@@ -390,7 +395,7 @@ private struct FavouritesPage: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(artist.name), \(isSeen ? "prins" : "ratat")")
             }
-            Spacer(minLength: 16)
+            Spacer(minLength: Theme.Space.l)
             Text(message(seen.count, of: recap.favourites.count))
                 .font(.title3.weight(.medium))
                 .entering(isShown, order: 8)
@@ -448,7 +453,7 @@ private struct ZonesPage: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Unde ți-ai petrecut timpul")
                 .poster(44)
-                .padding(.horizontal, 22)
+                .padding(.horizontal, Theme.Space.xl)
                 .entering(isShown)
             GeometryReader { proxy in
                 // Înălțimea fiecărui bloc este chiar partea lui din timp.
@@ -464,7 +469,7 @@ private struct ZonesPage: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.5)
                             }
-                            Spacer(minLength: 12)
+                            Spacer(minLength: Theme.Space.m)
                             Text(block.duration.durationText)
                                 .font(.headline.monospacedDigit())
                                 .minimumScaleFactor(0.7)
@@ -472,7 +477,7 @@ private struct ZonesPage: View {
                                 .fixedSize()
                         }
                         .foregroundStyle(block.foreground)
-                        .padding(.horizontal, 22)
+                        .padding(.horizontal, Theme.Space.xl)
                         .padding(.vertical, height > 120 ? 16 : 0)
                         .frame(height: height)
                         .background(block.color)
@@ -531,7 +536,7 @@ private struct NightPage: View {
         VStack(spacing: 14) {
             ForEach(Array(staysByNight.enumerated()), id: \.element.night.id) { index, entry in
                 let (night, stay) = entry
-                HStack(spacing: 12) {
+                HStack(spacing: Theme.Space.m) {
                     Text("\(night.date.weekdayCode) \(night.date.dayNumber)")
                         .poster(22, relativeTo: .headline)
                         .fixedSize()
@@ -545,7 +550,10 @@ private struct NightPage: View {
                             .frame(width: isShown ? max(2, end - start) : 2)
                             .offset(x: start)
                             .animation(
-                                reduceMotion ? nil : .easeOut(duration: 0.8).delay(0.4 + Double(index) * 0.1), value: isShown
+                                reduceMotion
+                                    ? nil
+                                    : StoryPace.staysGrowth.delay(StoryPace.staysDelay + Double(index) * StoryPace.barStagger),
+                                value: isShown
                             )
                         Rectangle().frame(width: 2).offset(x: proxy.size.width / 2 - 1)
                     }
@@ -562,7 +570,8 @@ private struct NightPage: View {
                 Text("06:00")
             }
             .font(.footnote.monospacedDigit().weight(.medium))
-            .padding(.leading, 70 * scale + 12)
+            // Sub bare: lățimea zilei și distanța de după ea, din rândurile de deasupra.
+            .padding(.leading, 70 * scale + Theme.Space.m)
             .accessibilityHidden(true)
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -618,7 +627,7 @@ private struct ProfilePage: View {
                     .font(.title3.weight(.semibold))
                     .entering(isShown, order: 3)
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, Theme.Space.xl)
             .padding(.top, 84)
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
@@ -646,10 +655,10 @@ private struct SoundRings: View {
                 Circle()
                     .strokeBorder(lineWidth: step * 0.34)
                     .frame(width: size, height: size)
-                    .scaleEffect(isShown ? 1 : 0.2)
+                    .scaleEffect(isShown || reduceMotion ? 1 : StoryPace.ringStartScale)
                     .opacity(isShown ? 1 : 0)
                     .animation(
-                        reduceMotion ? nil : .easeOut(duration: 0.9).delay(Double(ring) * 0.07), value: isShown
+                        reduceMotion ? nil : StoryPace.rings.delay(Double(ring) * StoryPace.ringStagger), value: isShown
                     )
                     .position(x: proxy.size.width / 2, y: proxy.size.height + 30)
             }

@@ -20,4 +20,8 @@ enum FeatureFlags {
         false
         #endif
     }()
+
+    /// Catalogul de festivaluri și cumpărarea biletului din aplicație. Plata este simulată. Cât e oprit,
+    /// fila „Festivaluri” dispare și biletul se adaugă doar cu codul.
+    static let ticketShop = true
 }

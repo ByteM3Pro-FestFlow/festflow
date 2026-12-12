@@ -1,0 +1,48 @@
+{
+  "source": "Inventat pentru demo. Festivalul și artiștii nu există.",
+  "note": "Același format ca beach-please-2025.json. Un interval fără artist încheie concertul dinainte.",
+  "event_id": "nopti-de-neon-2027",
+  "name": "Nopți de Neon 2027",
+  "venue": "Mamaia Nord",
+  "stage": "Scena Neon",
+  "evenings": [
+    {
+      "evening": "2027-06-18",
+      "slots": [
+        { "start": "19:00", "artist_id": "dj-faleza", "artist": "DJ Faleza" },
+        { "start": "20:00", "artist_id": "mira-volt", "artist": "Mira Volt" },
+        { "start": "21:15", "artist_id": "bas-marin", "artist": "Bas Marin" },
+        { "start": "22:30", "artist_id": "aurora-static", "artist": "Aurora Static" },
+        { "start": "00:00", "artist_id": "luna-sintetica", "artist": "Luna Sintetică" },
+        { "start": "01:30", "artist_id": "kilo-hertz", "artist": "Kilo Hertz" },
+        { "start": "03:00", "artist_id": "val-inalt", "artist": "Val Înalt" },
+        { "start": "04:30" }
+      ]
+    },
+    {
+      "evening": "2027-06-19",
+      "slots": [
+        { "start": "19:00", "artist_id": "ecou-albastru", "artist": "Ecou Albastru" },
+        { "start": "20:00", "artist_id": "sare-si-piper", "artist": "Sare & Piper" },
+        { "start": "21:15", "artist_id": "vectra-vee", "artist": "Vectra Vee" },
+        { "start": "22:30", "artist_id": "nordul-marii", "artist": "Nordul Mării" },
+        { "start": "00:00", "artist_id": "pulsar-9", "artist": "Pulsar 9" },
+        { "start": "01:30", "artist_id": "zenit-404", "artist": "Zenit 404" },
+        { "start": "03:00", "artist_id": "radu-reverb", "artist": "Radu Reverb" },
+        { "start": "04:30" }
+      ]
+    },
+    {
+      "evening": "2027-06-20",
+      "slots": [
+        { "start": "19:00", "artist_id": "cablu-rosu", "artist": "Cablu Roșu" },
+        { "start": "20:00", "artist_id": "sora-soarelui", "artist": "Sora Soarelui" },
+        { "start": "21:15", "artist_id": "tektonik-tudor", "artist": "Tektonik Tudor" },
+        { "start": "22:30", "artist_id": "ninsoare-in-iulie", "artist": "Ninsoare în Iulie" },
+        { "start": "00:00", "artist_id": "orbita-joasa", "artist": "Orbita Joasă" },
+        { "start": "01:30", "artist_id": "costa-nebuna", "artist": "Costa Nebună" },
+        { "start": "03:00" }
+      ]
+    }
+  ]
+}

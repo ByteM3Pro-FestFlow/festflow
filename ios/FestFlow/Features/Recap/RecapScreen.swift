@@ -9,9 +9,9 @@ struct RecapScreen: View {
     var body: some View {
         Group {
             switch model.venue {
-            case .loading: ProgressView("Se încarcă statisticile")
             case .failed(let message): LoadFailureView(message: message) { await model.loadVenue() }
-            case .loaded(let venue): content(venue)
+            // Aceeași ramură cât se încarcă și după: titlul stă pe loc, doar locul cifrelor se umple.
+            case .loading, .loaded: content(model.venue.value)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -23,27 +23,33 @@ struct RecapScreen: View {
         }
     }
 
-    private func content(_ venue: AppModel.VenueData) -> some View {
+    private func content(_ venue: AppModel.VenueData?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 ScreenHeader(title: "Festivalul tău", isSampleData: model.isSampleData)
-                switch model.statistics {
-                case .loading:
-                    ProgressView("Se încarcă statisticile").frame(maxWidth: .infinity)
-                case .failed(let message):
+                if case .failed(let message) = model.statistics {
                     LoadFailureView(message: message) { await model.loadVenue() }
-                case .loaded(let statistics):
+                } else if let venue, let statistics = model.statistics.value {
                     if let recap = model.recap {
                         StoryCover(recap: recap) { playing = recap }
+                        #if DEBUG
+                            .onAppear {
+                                guard DebugStory.page != nil, !DebugStory.hasOpened else { return }
+                                DebugStory.hasOpened = true
+                                playing = recap
+                            }
+                        #endif
                         NightBreakdown(venue: venue, statistics: statistics)
                     } else {
                         Text("Încă nu ai timp înregistrat. Povestea începe după prima seară în Nibiru.")
                             .foregroundStyle(Theme.secondaryText)
                     }
+                } else {
+                    RecapPlaceholder()
                 }
             }
             .padding(.horizontal, Theme.gutter)
-            .padding(.vertical, 12)
+            .padding(.vertical, Theme.Space.m)
         }
         .fullScreenCover(item: $playing) { recap in
             RecapStory(recap: recap, isSampleData: model.isSampleData)
@@ -83,16 +89,54 @@ private struct StoryCover: View {
                         .frame(width: 52, height: 52)
                         .background(palette.foreground, in: .circle)
                 }
-                .padding(.top, 22)
+                .padding(.top, Theme.Space.xl)
             }
             .foregroundStyle(palette.foreground)
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.background, in: .rect(cornerRadius: 14))
+            .background(palette.background, in: .rect(cornerRadius: Theme.Radius.card))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Ține locul copertei și al cifrelor cât se încarcă. Aceleași litere și aceleași rânduri ca ele, deci aceeași
+/// înălțime la orice mărime a textului: când sosesc datele, nimic nu sare.
+private struct RecapPlaceholder: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: -12) {
+                    ForEach(0..<3, id: \.self) { _ in Text(verbatim: "00 de ore") }
+                }
+                .poster(92, relativeTo: .largeTitle)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                Text(verbatim: "Pornește povestea").font(.headline).padding(.top, Theme.Space.xl)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface, in: .rect(cornerRadius: Theme.Radius.card))
+
+            VStack(spacing: Theme.Space.l) {
+                ForEach(0..<4, id: \.self) { _ in
+                    VStack(spacing: 7) {
+                        HStack {
+                            Text(verbatim: "Nibiru Arena")
+                            Spacer()
+                            Text(verbatim: "0 h 00 min")
+                        }
+                        Rectangle().fill(Theme.line).frame(height: 5)
+                    }
+                }
+            }
+        }
+        .loadingPlaceholder()
+        // Formele goale nu înseamnă nimic pentru VoiceOver: se citește doar ce se încarcă.
+        .accessibilityElement()
+        .accessibilityLabel("Se încarcă statisticile")
     }
 }
 
@@ -127,7 +171,7 @@ private struct NightBreakdown: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Timp în Nibiru, \(total.spokenDuration)")
 
-            VStack(spacing: 16) {
+            VStack(spacing: Theme.Space.l) {
                 ForEach(entries, id: \.zoneID) { entry in
                     if let zone = venue.zone(entry.zoneID) {
                         row(zone.name, zone.color, entry.duration, longest: longest)

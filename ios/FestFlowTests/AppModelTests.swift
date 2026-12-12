@@ -103,7 +103,11 @@ private struct StubService: FestivalService {
     }
 
     var isSampleData: Bool { true }
+    func festivals() async throws -> [Festival] { try await sample.festivals() }
     func registerTicket(code: String) async throws -> Ticket { try await sample.registerTicket(code: code) }
+    func purchaseTicket(offerID: TicketOffer.ID, eventID: FestivalEvent.ID) async throws -> Ticket {
+        try await sample.purchaseTicket(offerID: offerID, eventID: eventID)
+    }
     func event(id: FestivalEvent.ID) async throws -> FestivalEvent { try await sample.event(id: id) }
     func statistics() async throws -> VisitorStatistics { try await sample.statistics() }
     func currentEvent() async throws -> FestivalEvent { try await sample.currentEvent() }

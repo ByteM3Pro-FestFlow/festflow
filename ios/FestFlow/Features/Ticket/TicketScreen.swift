@@ -2,42 +2,69 @@ import SwiftUI
 
 struct TicketScreen: View {
     let showLineUp: () -> Void
+    /// Deschide fila „Festivaluri”, de unde se cumpără un bilet.
+    let showDiscover: () -> Void
     @Environment(AppModel.self) private var model
+    /// Crește la fiecare bilet adăugat din acest ecran. Vibrația stă aici, nu pe formular: formularul dispare
+    /// chiar în clipa în care biletul ajunge pe telefon.
+    @State private var addedTickets = 0
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: Theme.Space.xl) {
                 ScreenHeader(title: "Bilet", isSampleData: model.isSampleData)
-                if let ticket = model.ticket {
-                    RegisteredTicketView(ticket: ticket, showLineUp: showLineUp)
-                } else {
-                    TicketEntryView()
+                // Unul peste altul, nu unul sub altul: cât durează trecerea, biletul nu împinge formularul în jos.
+                ZStack(alignment: .top) {
+                    if let ticket = model.ticket {
+                        RegisteredTicketView(ticket: ticket, showLineUp: showLineUp)
+                            // Intrarea o face `appears()`, și când biletul e adăugat aici, și când vizitatorul
+                            // ajunge din cumpărare într-o filă abia deschisă; o tranziție ar dubla-o.
+                            .appears()
+                            .transition(.asymmetric(insertion: .identity, removal: .rise))
+                    } else {
+                        TicketEntryView(
+                            showDiscover: FeatureFlags.ticketShop ? showDiscover : nil,
+                            onAdded: { addedTickets += 1 }
+                        )
+                        .transition(.rise)
+                    }
                 }
+                .motion(value: model.ticket)
             }
             .padding(.horizontal, Theme.gutter)
-            .padding(.vertical, 12)
+            .padding(.vertical, Theme.Space.m)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
         .foregroundStyle(Theme.text)
+        .sensoryFeedback(Theme.Haptic.success, trigger: addedTickets)
     }
 }
 
 // MARK: - Fără bilet
 
 private struct TicketEntryView: View {
+    /// Deschide fila „Festivaluri”; nil cât magazinul de bilete e oprit.
+    let showDiscover: (() -> Void)?
+    let onAdded: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @State private var code = ""
     @State private var message: String?
+    /// Crește la fiecare cod refuzat, ca vibrația să vină și când același cod greșit e încercat din nou.
+    @State private var failures = 0
     @State private var isRegistering = false
     @State private var isScanning = false
     @State private var camera: ScannerAvailability?
     @FocusState private var isCodeFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 30) {
+        VStack(alignment: .leading, spacing: Theme.Space.xxl) {
             scanArea
+
+            // Imediat sub scanare, ca la prima vedere să se vadă ambele căi: biletul pe care îl ai și cel pe care
+            // îl poți cumpăra. Codul scris de mână e rezerva scanării și poate sta mai jos.
+            if let showDiscover { BuyTicketPrompt(showDiscover: showDiscover) }
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("Cod de pe bilet").font(.headline)
@@ -81,6 +108,7 @@ private struct TicketEntryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .sensoryFeedback(Theme.Haptic.failure, trigger: failures)
         .fullScreenCover(isPresented: $isScanning) {
             TicketScannerView { scanned in
                 code = scanned
@@ -102,7 +130,7 @@ private struct TicketEntryView: View {
                 }
                 .scanTile()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             .accessibilityLabel("Scanează biletul")
         case .cameraRefused:
             VStack(alignment: .leading, spacing: 14) {
@@ -144,8 +172,10 @@ private struct TicketEntryView: View {
             defer { isRegistering = false }
             do {
                 try await model.registerTicket(code: code)
+                onAdded()
             } catch {
                 message = error.localizedDescription
+                failures += 1
                 AccessibilityNotification.Announcement(error.localizedDescription).post()
             }
         }
@@ -155,9 +185,29 @@ private struct TicketEntryView: View {
 extension View {
     fileprivate func scanTile() -> some View {
         foregroundStyle(Theme.onAccent)
-            .padding(22)
+            .padding(Theme.Space.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.ticketed, in: .rect(cornerRadius: 14))
+            .background(Theme.ticketed, in: .rect(cornerRadius: Theme.Radius.card))
+    }
+}
+
+/// Pentru cine ajunge aici fără bilet: îl trimite la festivaluri, de unde și-l poate cumpăra.
+private struct BuyTicketPrompt: View {
+    let showDiscover: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            Text("Nu ai încă bilet?")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text("Alege festivalul și ia-ți biletul din aplicație.")
+                .font(.callout)
+                .foregroundStyle(Theme.secondaryText)
+            Button("Cumpără un bilet", action: showDiscover)
+                .buttonStyle(SecondaryButtonStyle())
+                .padding(.top, Theme.Space.xs)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -167,10 +217,11 @@ private struct RegisteredTicketView: View {
     let ticket: Ticket
     let showLineUp: () -> Void
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isConfirmingRemoval = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: Theme.Space.xl) {
             pass
             if let problem = model.ticketProblem {
                 Label(problem, systemImage: "exclamationmark.circle")
@@ -188,10 +239,17 @@ private struct RegisteredTicketView: View {
             VStack(alignment: .leading, spacing: 14) {
                 StackedPoster(lines: ticket.eventName.split(separator: " ").map(String.init), size: 74)
                 if let event = model.event.value, let first = event.nights.first, let last = event.nights.last {
-                    HStack {
-                        Text(festivalDateRange(from: first.date, to: last.date))
-                        Spacer()
-                        Text(event.venue)
+                    // Când data și locul nu mai încap alături, trec unul sub altul, întregi, în loc să rupă cuvintele.
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            Text(festivalDateRange(from: first.date, to: last.date))
+                            Spacer()
+                            Text(event.venue)
+                        }
+                        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                            Text(festivalDateRange(from: first.date, to: last.date))
+                            Text(event.venue)
+                        }
                     }
                     .font(.headline)
                 }
@@ -202,23 +260,32 @@ private struct RegisteredTicketView: View {
 
             TicketPerforation()
 
-            HStack(alignment: .bottom, spacing: 16) {
+            codeRowLayout {
                 QRCodeView(text: ticket.code)
                     .frame(width: 132, height: 132)
-                    .padding(8)
-                    .background(Theme.codeBackground, in: .rect(cornerRadius: 6))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Cu bilet").poster(34)
+                    .padding(Theme.Space.s)
+                    .background(Theme.codeBackground, in: .rect(cornerRadius: Theme.Radius.inset))
+                VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                    // Tipul biletului, când a fost cumpărat din aplicație; un cod adăugat de mână nu-l spune.
+                    WrappedPoster(ticket.offerName ?? "Cu bilet", size: 34)
                     Text(ticket.code)
                         .font(.footnote.monospaced().weight(.semibold))
                         .textSelection(.enabled)
                 }
-                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
         }
         .foregroundStyle(Theme.onAccent)
-        .background(Theme.ticketed, in: .rect(cornerRadius: 14))
+        .background(Theme.ticketed, in: .rect(cornerRadius: Theme.Radius.card))
+    }
+
+    /// Lângă QR, codul biletului ar ajunge la mărimile de accesibilitate rupt pe trei rânduri: acolo trece sub QR,
+    /// cu toată lățimea biletului.
+    private var codeRowLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.l))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: Theme.Space.l))
     }
 
     /// Primul favorit după oră, nu după preferință: spune când trebuie să fii acolo. Fără favoriți, îndemnul de a alege.
@@ -227,7 +294,7 @@ private struct RegisteredTicketView: View {
         if let night = model.event.value?.nights.first(where: { $0.performances.contains { model.isFavourite($0.artist) } }),
            let set = night.performances.first(where: { model.isFavourite($0.artist) }) {
             Button(action: showLineUp) {
-                HStack(spacing: 12) {
+                HStack(spacing: Theme.Space.m) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Primul tău favorit").font(.headline).foregroundStyle(Theme.secondaryText)
                         Text(set.artist.name).poster(54, relativeTo: .largeTitle).multilineTextAlignment(.leading)
@@ -239,9 +306,8 @@ private struct RegisteredTicketView: View {
                         .font(.title3.weight(.bold))
                         .foregroundStyle(Theme.secondaryText)
                 }
-                .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             .accessibilityElement(children: .combine)
             .accessibilityHint("Deschide programul")
         } else if model.favouriteIDs.isEmpty || model.event.value != nil {
@@ -267,5 +333,86 @@ private struct RegisteredTicketView: View {
             } message: {
                 Text("Se șterge de pe telefon împreună cu lista de favoriți. Îl poți adăuga din nou cu același cod.")
             }
+    }
+}
+
+// MARK: - Litera de afiș pe mai multe rânduri
+
+/// Tipul biletului cu litera de afiș, pe rânduri la fel de strânse ca numele festivalului de deasupra. Un `Text`
+/// obișnuit le-ar lăsa rarefiate; `StackedPoster` pune fiecare cuvânt pe rândul lui și ar lăsa „+” singur în
+/// „General Access + Camping”. Aici cuvintele se rup unde se termină rândul, la orice mărime a textului.
+private struct WrappedPoster: View {
+    let text: String
+    let size: CGFloat
+    @Environment(\.posterScale) private var scale
+
+    init(_ text: String, size: CGFloat) {
+        self.text = text
+        self.size = size
+    }
+
+    var body: some View {
+        WordRows(lineSpacing: -size * scale * Theme.Poster.lineTightening, wordSpacing: Theme.Space.s) {
+            ForEach(Array(text.split(separator: " ").enumerated()), id: \.offset) { _, word in
+                Text(word)
+                    .poster(size)
+                    .lineLimit(1)
+                    // Doar un cuvânt mai lat decât tot rândul se strânge, cât să nu fie tăiat.
+                    .minimumScaleFactor(0.7)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+}
+
+/// Așază cuvintele unul după altul și trece pe rândul următor când nu mai încap.
+private struct WordRows: Layout {
+    let lineSpacing: CGFloat
+    let wordSpacing: CGFloat
+
+    private struct Row {
+        var items: [(index: Int, size: CGSize)] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(of: subviews, width: proposal.width)
+        let height = rows.map(\.height).reduce(0, +) + lineSpacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: rows.map(\.width).max() ?? 0, height: max(height, 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(of: subviews, width: bounds.width) {
+            var x = bounds.minX
+            for item in row.items {
+                subviews[item.index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(item.size))
+                x += item.size.width + wordSpacing
+            }
+            y += row.height + lineSpacing
+        }
+    }
+
+    private func rows(of subviews: Subviews, width: CGFloat?) -> [Row] {
+        let available = width ?? .infinity
+        var rows: [Row] = []
+        var row = Row()
+        for index in subviews.indices {
+            var size = subviews[index].sizeThatFits(.unspecified)
+            if size.width > available {
+                size = subviews[index].sizeThatFits(ProposedViewSize(width: available, height: nil))
+            }
+            if !row.items.isEmpty, row.width + wordSpacing + size.width > available {
+                rows.append(row)
+                row = Row()
+            }
+            row.width += (row.items.isEmpty ? 0 : wordSpacing) + size.width
+            row.height = max(row.height, size.height)
+            row.items.append((index, size))
+        }
+        if !row.items.isEmpty { rows.append(row) }
+        return rows
     }
 }

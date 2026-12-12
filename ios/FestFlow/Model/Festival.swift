@@ -5,6 +5,35 @@ struct Ticket: Hashable, Codable, Sendable {
     let code: String
     let eventID: String
     let eventName: String
+    /// Tipul de bilet cumpărat din aplicație; nil pentru un bilet adăugat cu codul.
+    var offerName: String? = nil
+}
+
+/// Un tip de bilet pus în vânzare.
+struct TicketOffer: Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let detail: String
+    /// Prețul în lei, fără bani.
+    let priceLei: Int
+}
+
+/// Un festival din catalog: ce vede vizitatorul înainte să aibă bilet. Programul lui este un `FestivalEvent`
+/// cu același id.
+struct Festival: Identifiable, Hashable, Sendable {
+    let id: FestivalEvent.ID
+    let name: String
+    let venue: String
+    let firstNight: Date
+    let lastNight: Date
+    let tagline: String
+    /// Numele ilustrației din `Assets.xcassets/Illustrations`.
+    let artwork: String
+    /// Câteva nume din program, pentru cardul din listă.
+    let headliners: [String]
+    let offers: [TicketOffer]
+    /// Adevărat când festivalul sau datele lui sunt inventate pentru demo.
+    let isSimulated: Bool
 }
 
 struct Artist: Identifiable, Hashable, Codable, Sendable {

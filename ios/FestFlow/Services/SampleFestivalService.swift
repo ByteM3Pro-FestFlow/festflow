@@ -1,9 +1,12 @@
 import Foundation
 import LocationCore
 
-/// Datele demo, pentru când aplicația nu are un server configurat. Programul este cel anunțat pentru Main Stage la
-/// Beach, Please! 2025, iar harta este cea din `map/demo-map.geojson`, comună tuturor componentelor. Biletul și vizitele sunt inventate.
+/// Datele demo, pentru când aplicația nu are un server configurat. Festivalurile sunt cele din catalogul aplicației
+/// (`Resources/festivals.json`): primul este evenimentul demo, cu programul anunțat pentru Main Stage la
+/// Beach, Please! 2025 și cu harta din `map/demo-map.geojson`, comună tuturor componentelor; celelalte sunt inventate.
+/// Biletele, prețurile și vizitele sunt inventate.
 struct SampleFestivalService: FestivalService {
+    /// Codul biletului pentru evenimentul demo. Fiecare festival din catalog are codul lui.
     static let ticketCode = "FF-DEMO-2026"
     /// Favoriții cu care pornește aplicația demo, în ordinea preferinței. Se potrivesc cu vizitele de mai jos:
     /// la primii cinci a fost, iar Puya a început la nouă minute după ce vizitatorul a plecat.
@@ -11,29 +14,73 @@ struct SampleFestivalService: FestivalService {
     private static let stageZoneID = "arena"
 
     let isSampleData = true
-    private let lineUp: LineUpFile
+    private let catalog: FestivalCatalog
+    /// Programele, în ordinea catalogului.
+    private let lineUps: [LineUpFile]
     private let map: ZonesFile
 
-    init() {
-        // Resursele vin cu aplicația și sunt citite și în teste, deci o eroare aici e una de build.
-        lineUp = Self.resource("beach-please-2025", "json")
-        map = Self.resource("demo-map", "geojson")
+    init(catalog: FestivalCatalog = .bundled) {
+        self.catalog = catalog
+        lineUps = catalog.entries.map { BundledResource.decode($0.lineUp, "json") }
+        map = BundledResource.decode("demo-map", "geojson")
     }
 
-    var ticket: Ticket { Ticket(code: Self.ticketCode, eventID: lineUp.eventId, eventName: lineUp.name) }
+    // MARK: Catalog și bilete
+
+    func festivals() async throws -> [Festival] {
+        zip(catalog.entries, lineUps).compactMap { entry, lineUp in
+            let nights = lineUp.evenings.compactMap { Calendar.festival.date(fromDay: $0.evening) }
+            guard let first = nights.first, let last = nights.last else { return nil }
+            return Festival(
+                id: lineUp.eventId,
+                name: lineUp.name,
+                venue: lineUp.venue,
+                firstNight: first,
+                lastNight: last,
+                tagline: entry.presentation.tagline,
+                artwork: entry.presentation.artwork,
+                headliners: entry.presentation.headliners,
+                offers: entry.presentation.offers,
+                isSimulated: true
+            )
+        }
+    }
+
+    /// Biletul evenimentului demo, cu care pornește aplicația „FestFlow Demo”.
+    var ticket: Ticket {
+        Ticket(code: Self.ticketCode, eventID: lineUps.first?.eventId ?? "", eventName: lineUps.first?.name ?? "")
+    }
 
     func registerTicket(code: String) async throws -> Ticket {
         try await Task.sleep(for: .milliseconds(350))
-        guard code.uppercased() == Self.ticketCode else { throw FestivalServiceError.unknownTicket }
-        return ticket
+        guard let (entry, lineUp) = zip(catalog.entries, lineUps).first(where: { $0.0.ticketCode == code.uppercased() }) else {
+            throw FestivalServiceError.unknownTicket
+        }
+        return Ticket(code: entry.ticketCode, eventID: lineUp.eventId, eventName: lineUp.name)
+    }
+
+    /// Nu se plătește nimic: după o scurtă așteptare, vizitatorul primește biletul demo al festivalului.
+    func purchaseTicket(offerID: TicketOffer.ID, eventID: FestivalEvent.ID) async throws -> Ticket {
+        try await Task.sleep(for: .milliseconds(900))
+        guard let (entry, lineUp) = zip(catalog.entries, lineUps).first(where: { $0.1.eventId == eventID }) else {
+            throw FestivalServiceError.unknownEvent
+        }
+        guard let offer = entry.presentation.offers.first(where: { $0.id == offerID }) else {
+            throw FestivalServiceError.soldOut
+        }
+        return Ticket(code: entry.ticketCode, eventID: lineUp.eventId, eventName: lineUp.name, offerName: offer.name)
     }
 
     func event(id: FestivalEvent.ID) async throws -> FestivalEvent {
-        guard id == lineUp.eventId else { throw FestivalServiceError.unknownEvent }
-        return sampleEvent
+        guard let lineUp = lineUps.first(where: { $0.eventId == id }) else { throw FestivalServiceError.unknownEvent }
+        return event(from: lineUp)
     }
 
-    func currentEvent() async throws -> FestivalEvent { sampleEvent }
+    /// Evenimentul demo, cel cu harta și vizitele: primul din catalog.
+    func currentEvent() async throws -> FestivalEvent {
+        guard let lineUp = lineUps.first else { throw FestivalServiceError.unknownEvent }
+        return event(from: lineUp)
+    }
 
     func saveFavourites(_ artistIDs: [Artist.ID], eventID: FestivalEvent.ID) async throws {}
 
@@ -60,21 +107,23 @@ struct SampleFestivalService: FestivalService {
 
     // MARK: Program
 
-    private var sampleEvent: FestivalEvent {
+    private func event(from lineUp: LineUpFile) -> FestivalEvent {
         FestivalEvent(
             id: lineUp.eventId,
             name: lineUp.name,
             venue: lineUp.venue,
             nights: lineUp.evenings.compactMap { evening in
                 guard let date = Calendar.festival.date(fromDay: evening.evening) else { return nil }
-                return FestivalNight(id: evening.evening, date: date, performances: performances(evening, on: date))
+                return FestivalNight(
+                    id: evening.evening, date: date, performances: performances(evening, of: lineUp, on: date)
+                )
             }
         )
     }
 
     /// Se anunță doar orele de început: un concert ține până la următorul moment din program,
     /// iar ultimul până la ora 06:00, când se închide seara.
-    private func performances(_ evening: LineUpFile.Evening, on date: Date) -> [Performance] {
+    private func performances(_ evening: LineUpFile.Evening, of lineUp: LineUpFile, on date: Date) -> [Performance] {
         let starts = evening.slots.map { Self.time(Self.minutes($0.start), after: date) }
         let ends = starts.dropFirst() + [Self.time(30 * 60, after: date)]
         return zip(evening.slots, zip(starts, ends)).compactMap { slot, times in
@@ -123,7 +172,7 @@ struct SampleFestivalService: FestivalService {
             )
         }
         // Povestea se spune după festival, deci toți artiștii au cântat deja.
-        return VisitorStatistics(days: days, asOf: sampleEvent.nights.last?.performances.last?.end ?? .now)
+        return VisitorStatistics(days: days, asOf: try await currentEvent().nights.last?.performances.last?.end ?? .now)
     }
 
     // MARK: Timp
@@ -141,21 +190,6 @@ struct SampleFestivalService: FestivalService {
         let calendar = Calendar.festival
         let day = calendar.date(byAdding: .day, value: minutes / 1440, to: midnight) ?? midnight
         return calendar.date(bySettingHour: minutes % 1440 / 60, minute: minutes % 60, second: 0, of: day) ?? day
-    }
-
-    // MARK: Fișiere
-
-    private static func resource<File: Decodable>(_ name: String, _ ext: String) -> File {
-        guard let url = Bundle.main.url(forResource: name, withExtension: ext) else {
-            fatalError("Lipsește \(name).\(ext) din aplicație")
-        }
-        do {
-            let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
-            return try decoder.decode(File.self, from: Data(contentsOf: url))
-        } catch {
-            fatalError("\(name).\(ext) nu se poate citi: \(error)")
-        }
     }
 }
 

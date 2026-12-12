@@ -1,0 +1,46 @@
+{
+  "source": "Inventat pentru demo. Festivalul și artiștii nu există.",
+  "note": "Același format ca beach-please-2025.json. Un interval fără artist încheie concertul dinainte.",
+  "event_id": "foc-de-tabara-2027",
+  "name": "Foc de Tabără 2027",
+  "venue": "Râșnov",
+  "stage": "Scena Poiană",
+  "evenings": [
+    {
+      "evening": "2027-08-06",
+      "slots": [
+        { "start": "18:00", "artist_id": "lemn-dulce", "artist": "Lemn Dulce" },
+        { "start": "19:00", "artist_id": "trei-brazi", "artist": "Trei Brazi" },
+        { "start": "20:10", "artist_id": "ana-lumina", "artist": "Ana Lumină" },
+        { "start": "21:20", "artist_id": "piatra-vie", "artist": "Piatra Vie" },
+        { "start": "22:40", "artist_id": "moara-de-fum", "artist": "Moara de Fum" },
+        { "start": "00:15", "artist_id": "bruma-tarzie", "artist": "Brumă Târzie" },
+        { "start": "01:30" }
+      ]
+    },
+    {
+      "evening": "2027-08-07",
+      "slots": [
+        { "start": "18:00", "artist_id": "cararea", "artist": "Cărarea" },
+        { "start": "19:00", "artist_id": "vulpea-noua", "artist": "Vulpea Nouă" },
+        { "start": "20:10", "artist_id": "cer-senin-trio", "artist": "Cer Senin Trio" },
+        { "start": "21:20", "artist_id": "sub-cetate", "artist": "Sub Cetate" },
+        { "start": "22:40", "artist_id": "ioana-si-vantul", "artist": "Ioana și Vântul" },
+        { "start": "00:15", "artist_id": "fum-pe-vale", "artist": "Fum pe Vale" },
+        { "start": "01:30" }
+      ]
+    },
+    {
+      "evening": "2027-08-08",
+      "slots": [
+        { "start": "18:00", "artist_id": "campul-cu-maci", "artist": "Câmpul cu Maci" },
+        { "start": "19:00", "artist_id": "doi-lei", "artist": "Doi Lei" },
+        { "start": "20:10", "artist_id": "hanul-sunetelor", "artist": "Hanul Sunetelor" },
+        { "start": "21:20", "artist_id": "tudor-fara-curent", "artist": "Tudor Fără Curent" },
+        { "start": "22:40", "artist_id": "zece-chitare", "artist": "Zece Chitare" },
+        { "start": "00:15", "artist_id": "ultimul-tren-spre-nord", "artist": "Ultimul Tren spre Nord" },
+        { "start": "01:30" }
+      ]
+    }
+  ]
+}

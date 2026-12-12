@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+<defs>
+<linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="285">
+<stop offset="0" stop-color="#0B0D10"/><stop offset="1" stop-color="#4527C9"/>
+</linearGradient>
+<linearGradient id="water" gradientUnits="userSpaceOnUse" x1="0" y1="285" x2="0" y2="500">
+<stop offset="0" stop-color="#4527C9"/><stop offset="1" stop-color="#0B0D10"/>
+</linearGradient>
+<linearGradient id="sun" gradientUnits="userSpaceOnUse" x1="0" y1="190" x2="0" y2="285">
+<stop offset="0" stop-color="#8B7CF6"/><stop offset="0.45" stop-color="#FF7AB6"/><stop offset="1" stop-color="#F3EEE6"/>
+</linearGradient>
+<radialGradient id="horizonGlow" cx="0.5" cy="0.5" r="0.5">
+<stop offset="0" stop-color="#FF7AB6" stop-opacity="0.75"/><stop offset="0.45" stop-color="#8B7CF6" stop-opacity="0.35"/><stop offset="1" stop-color="#8B7CF6" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="gridFade" gradientUnits="userSpaceOnUse" x1="0" y1="285" x2="0" y2="500">
+<stop offset="0" stop-color="#2DD4BF" stop-opacity="0.15"/><stop offset="1" stop-color="#2DD4BF" stop-opacity="0.9"/>
+</linearGradient>
+</defs>
+<!-- sky (full bleed background) -->
+<rect x="0" y="0" width="800" height="500" fill="url(#sky)"/>
+<!-- stars -->
+<g><circle cx="627.9" cy="141.9" r="2.0" fill="#F3EEE6" opacity="0.85"/><circle cx="726" cy="14.1" r="1.6" fill="#F3EEE6" opacity="0.4"/><circle cx="101.4" cy="75.7" r="1.2" fill="#F3EEE6" opacity="0.6"/><circle cx="24.1" cy="40.3" r="1.6" fill="#F3EEE6" opacity="0.4"/><circle cx="721.4" cy="117.2" r="1.2" fill="#F3EEE6" opacity="0.4"/><circle cx="121.1" cy="96.4" r="1.2" fill="#F3EEE6" opacity="0.4"/><circle cx="15.4" cy="132" r="1.2" fill="#F3EEE6" opacity="0.4"/><circle cx="755.2" cy="33.2" r="1.2" fill="#F3EEE6" opacity="0.6"/><circle cx="256.1" cy="37.8" r="2.0" fill="#F3EEE6" opacity="0.85"/><circle cx="172.1" cy="141.7" r="2.0" fill="#F3EEE6" opacity="0.4"/><circle cx="760.2" cy="135.1" r="1.6" fill="#F3EEE6" opacity="0.4"/><circle cx="292.8" cy="33.2" r="1.2" fill="#F3EEE6" opacity="0.6"/><circle cx="64.3" cy="52.2" r="2.0" fill="#F3EEE6" opacity="0.85"/><circle cx="16.6" cy="104.9" r="1.6" fill="#F3EEE6" opacity="0.4"/><circle cx="58" cy="146.5" r="1.2" fill="#F3EEE6" opacity="0.85"/><circle cx="290.1" cy="66.6" r="2.0" fill="#F3EEE6" opacity="0.6"/><circle cx="21" cy="16.5" r="1.2" fill="#F3EEE6" opacity="0.85"/><circle cx="751.4" cy="37.5" r="1.2" fill="#F3EEE6" opacity="0.6"/><circle cx="279.9" cy="59.7" r="2.0" fill="#F3EEE6" opacity="0.6"/></g>
+<!-- water -->
+<rect x="0" y="285" width="800" height="215" fill="url(#water)"/>
+<ellipse cx="400" cy="285" rx="400" ry="70" fill="url(#horizonGlow)"/>
+<!-- lasers: wide soft pass, then thin bright pass -->
+<g stroke-width="12" stroke-linecap="round" opacity="0.16"><line x1="40" y1="285" x2="330" y2="0" stroke="#2DD4BF"/><line x1="40" y1="285" x2="560" y2="0" stroke="#FF7AB6"/><line x1="760" y1="285" x2="470" y2="0" stroke="#FF7AB6"/><line x1="760" y1="285" x2="240" y2="0" stroke="#2DD4BF"/></g>
+<g stroke-width="3" stroke-linecap="round" opacity="0.95"><line x1="40" y1="285" x2="330" y2="0" stroke="#2DD4BF"/><line x1="40" y1="285" x2="560" y2="0" stroke="#FF7AB6"/><line x1="760" y1="285" x2="470" y2="0" stroke="#FF7AB6"/><line x1="760" y1="285" x2="240" y2="0" stroke="#2DD4BF"/></g>
+<!-- neon sun: half disc with cut-out stripes -->
+<path d="M300,285 A100,100 0 0 1 500,285 Z" fill="url(#sun)"/>
+<polygon points="314.2,232 485.8,232 488.2,236 311.8,236" fill="url(#sky)"/>
+<polygon points="306.9,246 493.1,246 495.4,252 304.6,252" fill="url(#sky)"/>
+<polygon points="301.9,261 498.1,261 499.7,269 300.3,269" fill="url(#sky)"/>
+<polygon points="299.4,276 500.6,276 501,285 299,285" fill="url(#sky)"/>
+<!-- neon rings: soft glow underlay, then crisp stroke -->
+<g fill="none" stroke-linecap="round">
+<path d="M260,285 A140,140 0 0 1 540,285" stroke="#2DD4BF" stroke-width="25" opacity="0.2"/>
+<path d="M218,285 A182,182 0 0 1 582,285" stroke="#FF7AB6" stroke-width="25" opacity="0.2"/>
+<path d="M174,285 A226,226 0 0 1 626,285" stroke="#8B7CF6" stroke-width="25" opacity="0.2"/>
+<path d="M260,285 A140,140 0 0 1 540,285" stroke="#2DD4BF" stroke-width="9"/>
+<path d="M218,285 A182,182 0 0 1 582,285" stroke="#FF7AB6" stroke-width="9"/>
+<path d="M174,285 A226,226 0 0 1 626,285" stroke="#8B7CF6" stroke-width="9"/>
+</g>
+<!-- horizon line -->
+<rect x="0" y="281" width="800" height="14" fill="#2DD4BF" opacity="0.2"/>
+<rect x="0" y="284" width="800" height="4" fill="#2DD4BF"/>
+<!-- reflections on the water: mirrored rings and sun, cut into bands -->
+<g opacity="0.5">
+<path d="M300,289 A100,100 0 0 0 500,289 Z" fill="url(#sun)"/>
+<g fill="none" stroke-linecap="round">
+<path d="M260,289 A140,140 0 0 0 540,289" stroke="#2DD4BF" stroke-width="9"/>
+<path d="M218,289 A182,182 0 0 0 582,289" stroke="#FF7AB6" stroke-width="9"/>
+<path d="M174,289 A226,226 0 0 0 626,289" stroke="#8B7CF6" stroke-width="9"/>
+</g></g>
+<g fill="url(#water)"><rect x="0" y="300" width="800" height="5"/><rect x="0" y="313" width="800" height="6"/><rect x="0" y="328" width="800" height="8"/><rect x="0" y="346" width="800" height="10"/><rect x="0" y="368" width="800" height="13"/><rect x="0" y="394" width="800" height="17"/><rect x="0" y="426" width="800" height="22"/><rect x="0" y="462" width="800" height="30"/></g>
+<!-- grid receding to the horizon (perspective) -->
+<path d="M200,313 L0,334.8M210.5,313 L0,337.2M221.1,313 L0,339.9M231.6,313 L0,343M242.1,313 L0,346.5M252.6,313 L0,350.4M263.2,313 L0,355M273.7,313 L0,360.3M284.2,313 L0,366.6M294.7,313 L0,374.2M305.3,313 L0,383.4M315.8,313 L0,395M326.3,313 L0,409.9M336.8,313 L0,429.7M347.4,313 L0,457.4M357.9,313 L0,499M368.4,313 L100,499M378.9,313 L200,499M389.5,313 L300,499M400,313 L400,499M410.5,313 L500,499M421.1,313 L600,499M431.6,313 L700,499M442.1,313 L800,499M452.6,313 L800,457.4M463.2,313 L800,429.7M473.7,313 L800,409.9M484.2,313 L800,395M494.7,313 L800,383.4M505.3,313 L800,374.2M515.8,313 L800,366.6M526.3,313 L800,360.3M536.8,313 L800,355M547.4,313 L800,350.4M557.9,313 L800,346.5M568.4,313 L800,343M578.9,313 L800,339.9M589.5,313 L800,337.2M600,313 L800,334.8" fill="none" stroke="url(#gridFade)" stroke-width="2"/>
+<path d="M0,293.7 H800M0,302.4 H800M0,317.6 H800M0,339.8 H800M0,368.9 H800M0,405.2 H800M0,448.9 H800" fill="none" stroke="url(#gridFade)" stroke-width="2"/>
+<!-- neon triangles and diamonds -->
+<polygon points="130,96 168,162 92,162" fill="none" stroke="#FF7AB6" stroke-width="4" stroke-linejoin="round" opacity="0.9"/>
+<polygon points="700,86 724,120 700,154 676,120" fill="none" stroke="#2DD4BF" stroke-width="4" stroke-linejoin="round" opacity="0.9"/>
+</svg>

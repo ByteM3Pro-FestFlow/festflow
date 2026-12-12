@@ -1,0 +1,53 @@
+{
+  "note": "Catalogul din aplicație: cum se prezintă fiecare festival și ce bilete are. Numele, locul și serile vin din fișierul de program (`line_up`) sau de la server. Prețurile sunt inventate pentru demo. Festivalurile cu `fictional` sunt inventate cu totul, cu artiști care nu există; apar doar când aplicația merge fără server.",
+  "fallback": {
+    "tagline": "Programul și biletele, într-un singur loc.",
+    "artwork": "cover-default",
+    "headliners": [],
+    "offers": [
+      { "id": "general", "name": "Abonament General Access", "detail": "Toate serile, acces la toate scenele.", "price_lei": 599 },
+      { "id": "vip", "name": "Abonament VIP", "detail": "Toate serile, intrare separată și zonă VIP lângă scenă.", "price_lei": 1199 }
+    ]
+  },
+  "festivals": [
+    {
+      "event_id": "beach-please-2025",
+      "line_up": "beach-please-2025",
+      "ticket_code": "FF-DEMO-2026",
+      "tagline": "Patru seri de hip-hop și trap pe plaja din Costinești.",
+      "artwork": "cover-beach-please",
+      "headliners": ["A$AP Rocky", "21 Savage", "Young Thug", "Lil Baby"],
+      "offers": [
+        { "id": "general", "name": "Abonament General Access", "detail": "Patru seri, acces la toate scenele.", "price_lei": 649 },
+        { "id": "vip", "name": "Abonament VIP", "detail": "Patru seri, intrare separată și zonă VIP lângă Main Stage.", "price_lei": 1249 },
+        { "id": "camping", "name": "General Access + Camping", "detail": "Patru seri și loc de cort în campingul festivalului.", "price_lei": 899 }
+      ]
+    },
+    {
+      "event_id": "nopti-de-neon-2027",
+      "line_up": "nopti-de-neon-2027",
+      "ticket_code": "FF-NEON-2027",
+      "fictional": true,
+      "tagline": "Trei nopți de muzică electronică la malul mării. Festival inventat pentru demo.",
+      "artwork": "cover-nopti-de-neon",
+      "headliners": ["Luna Sintetică", "Pulsar 9", "Orbita Joasă"],
+      "offers": [
+        { "id": "general", "name": "Abonament General Access", "detail": "Trei nopți, acces la Scena Neon.", "price_lei": 479 },
+        { "id": "vip", "name": "Abonament VIP", "detail": "Trei nopți, terasă VIP cu vedere la scenă.", "price_lei": 949 }
+      ]
+    },
+    {
+      "event_id": "foc-de-tabara-2027",
+      "line_up": "foc-de-tabara-2027",
+      "ticket_code": "FF-FOC-2027",
+      "fictional": true,
+      "tagline": "Indie, folk și rock sub cetate, trei seri la munte. Festival inventat pentru demo.",
+      "artwork": "cover-foc-de-tabara",
+      "headliners": ["Moara de Fum", "Ioana și Vântul", "Zece Chitare"],
+      "offers": [
+        { "id": "general", "name": "Abonament General Access", "detail": "Trei seri, acces la Scena Poiană.", "price_lei": 389 },
+        { "id": "camping", "name": "General Access + Camping", "detail": "Trei seri și loc de cort în poiană.", "price_lei": 529 }
+      ]
+    }
+  ]
+}

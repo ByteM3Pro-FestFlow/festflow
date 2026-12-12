@@ -25,8 +25,11 @@ struct SampleDataTests {
         #expect(saturday.performances[6].artist.id == "asap-rocky")
     }
 
-    @Test func performancesAreInOrderWithUniqueArtists() async throws {
-        let event = try await service.currentEvent()
+    /// Pentru fiecare festival din catalog, nu doar pentru cel demo.
+    @Test(arguments: CatalogTests.eventIDs)
+    func performancesAreInOrderWithUniqueArtists(eventID: String) async throws {
+        let event = try await service.event(id: eventID)
+        #expect(!event.nights.isEmpty)
         let sets = event.nights.flatMap(\.performances)
         #expect(Set(sets.map(\.id)).count == sets.count)
         #expect(event.artists.count == Set(sets.map(\.artist.name)).count)

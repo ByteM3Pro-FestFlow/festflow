@@ -13,13 +13,13 @@ struct RecapPoster: View {
                 Spacer()
                 if isSampleData { Text("Date demo").font(.caption2.weight(.semibold)) }
             }
-            Rectangle().frame(height: 2).padding(.top, 8)
+            Rectangle().frame(height: 2).padding(.top, Theme.Space.s)
 
             StackedPoster(lines: recap.profileLines, size: 72)
                 .foregroundStyle(palette.accent)
                 .padding(.top, 10)
 
-            Spacer(minLength: 12)
+            Spacer(minLength: Theme.Space.m)
 
             VStack(alignment: .leading, spacing: -4) {
                 ForEach(recap.artists.prefix(4)) { entry in
@@ -30,7 +30,7 @@ struct RecapPoster: View {
                 }
             }
 
-            Spacer(minLength: 12)
+            Spacer(minLength: Theme.Space.m)
             Rectangle().frame(height: 2).padding(.bottom, 10)
             HStack(alignment: .top) {
                 figure(recap.timeInVenue.durationText, "în Nibiru")
@@ -70,19 +70,20 @@ struct RecapShareButton: View {
     var body: some View {
         ZStack {
             // Locul butonului există din prima, altfel pregătirea imaginii n-ar porni niciodată.
-            Color.clear.frame(height: 54)
+            Color.clear.frame(height: Theme.buttonHeight)
             if let image {
                 ShareLink(item: image, preview: SharePreview(recap.eventName, image: image)) {
                     Label("Trimite afișul", systemImage: "square.and.arrow.up")
                         .font(.headline)
                         .foregroundStyle(StoryPalette.night.background)
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(StoryPalette.night.foreground, in: .rect(cornerRadius: Theme.cornerRadius))
+                        .frame(maxWidth: .infinity, minHeight: Theme.buttonHeight)
+                        .background(StoryPalette.night.foreground, in: .rect(cornerRadius: Theme.Radius.control))
                 }
+                .buttonStyle(PressableStyle())
             }
         }
         .padding(.horizontal, 34)
-        .padding(.bottom, 16)
+        .padding(.bottom, Theme.Space.l)
         .task {
             let renderer = ImageRenderer(
                 content: RecapPoster(recap: recap, isSampleData: isSampleData)
