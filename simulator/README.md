@@ -118,9 +118,10 @@ Codul este în `engine/dispatch.py`. Totul se întâmplă pe o grilă de 30 de s
 
 | Unde | De câți oameni e nevoie |
 | --- | --- |
-| Poartă deschisă | Câte culoare trebuie ca așteptarea celor de la coadă să nu treacă de țintă și ca poarta să țină pasul cu sosirile, cele din ultimele cinci minute și cele așteptate în următoarele cinci; cel puțin minimul din setări |
+| Poartă deschisă | Câte culoare trebuie ca așteptarea celor de la coadă să nu treacă de țintă și ca poarta să țină pasul cu sosirile, cele din ultimele cinci minute și cele așteptate în următoarele cinci (fără grupurile care nu vor veni); cel puțin minimul din setări |
+| Poartă închisă cu coadă | Cât ar cere dacă s-ar redeschide acum, cel puțin minimul din setări („Poartă închisă cu coadă la …”). Închiderea unei porți nu face să dispară nici oamenii de la coada ei, nici personalul de care au nevoie. Închisă și fără coadă: nimic |
 | Zonă | Un om de securitate la un număr de vizitatori (implicit 600), de la jumătatea acestui număr în sus; încă doi la o evacuare |
-| Alee | Un steward de la 1,2 oameni pe metru pătrat, doi de la dublu. Un steward ajuns pe alee mărește viteza de mers cu un sfert, doi cu jumătate |
+| Alee | Un steward de la 1,2 oameni pe metru pătrat, doi de la dublu. Un steward ajuns pe alee mărește viteza de mers cu un sfert, doi cu jumătate. Contează și cine e trimis de mână într-un punct al aleii cât aleea are nevoie de stewarzi |
 | Incident | Câți medici sau oameni de securitate cere provocarea |
 
 **Dispecerul**, când este pornit (`dispatcher` din setări), acoperă nevoile în ordinea gravității:
@@ -131,13 +132,19 @@ Codul este în `engine/dispatch.py`. Totul se întâmplă pe o grilă de 30 de s
 4. Când nevoia dispare, omul se întoarce la postul lui de bază sau la patrulare.
 5. Pe cei trimiși de mână nu îi mută până nu sunt eliberați.
 6. Când sunt mai multe incidente deodată, fiecare primește primul om înainte ca vreunul să îl primească pe al doilea; un incident fără nimeni poate lua un om de la unul care are cel puțin doi.
-7. Un om acoperă un singur lucru: cine răspunde la un incident de lângă o poartă nu este numărat și ca un culoar al ei.
+7. Un om acoperă un singur lucru: cine răspunde la un incident de lângă o poartă nu este numărat și ca un culoar al ei; după incident redevine culoar, chiar dacă poarta este postul lui de bază.
 
 Fiecare mutare apare în jurnal cu motivul ei, de exemplu „Trimit Securitate 4 (patrulare) la Val așteptat la Acces rapid Vest: coadă 96, așteptare 1,3 min, sosiri 27/min, așteptate 273/min”.
 
 **Provocările** se pornesc din pagină sau dintr-un scenariu și se încheie cu „rezolvată” sau „pierdută”: urgență medicală, incident de securitate, val la o poartă, mulțime spre o zonă, personal redus, poartă blocată. Regulile fiecăreia sunt în `PROTOCOL.md`. Un incident nu rămâne deschis la nesfârșit: dacă nu ajunge nimeni până la termen, sau dacă cei care lucrau la el pleacă și nu mai vine nimeni în același termen, este pierdut; la sfârșitul serii, tot ce a rămas deschis este pierdut. Scenariul „Seară cu provocări” pornește dispecerul și îi dă șapte la ore fixe.
 
-**Scorul** arată cât de bine merge: partea de nevoi acoperite, minutele în care a lipsit câte un om, cea mai lungă așteptare la o poartă, provocările rezolvate și pierdute, timpul mediu de răspuns.
+**Scorul** arată cât de bine merge: partea de nevoi acoperite, minutele în care a lipsit câte un om, cea mai lungă așteptare la o poartă, minutele pierdute de cei trimiși spre altă intrare, provocările rezolvate și pierdute, timpul mediu de răspuns. Închiderea unei porți nu îmbunătățește nicio cifră:
+
+- **Așteptarea la o poartă** este coada împărțită la debit. La o poartă închisă cu coadă este cât stau oamenii deja la poarta închisă (de când s-a închis sau, dacă coada s-a format mai târziu, de atunci) plus cât ar dura coada dacă poarta s-ar redeschide acum. Asta intră în „cea mai lungă așteptare la o poartă” și în `wait_s` din tabelul porților.
+- **Minutele celor trimiși spre altă intrare** (`gate_diverted_person_minutes`): cine stă la coada unei intrări care se închide, sau ajunge la ea cât e închisă, merge 8–14 minute până la cealaltă. Minutele acestea, înmulțite cu numărul de oameni, se adună în scor; până acum nu apăreau nicăieri, pentru că oamenii erau din nou „pe drum”.
+- **Poarta blocată** (provocarea) se judecă în continuare doar după intrările rămase deschise: închiderea ei este provocarea însăși, nu greșeala dispecerului.
+
+Numerele din textele dispecerului (jurnal, nevoi, provocări) au virgulă zecimală.
 
 ### Senzorii din incintă
 

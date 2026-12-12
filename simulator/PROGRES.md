@@ -2,6 +2,39 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: scorul și prognoza dispecerului nu mai mint (#258, #260, #262, parte din #268)
+
+**Stare:** gata, cu câte un test de regresie pentru fiecare reparație, picat pe codul de dinainte și trecut după. Seara de aur (`seara-mica`) nu s-a schimbat; nicio tragere nouă din generatoarele comune.
+
+- **Închiderea porților nu mai crește scorul (#258).** O poartă închisă la care stau oameni la coadă intră în scor: așteptarea ei este cât stau deja la poarta închisă plus cât ar dura coada la redeschidere, și apare în `max_gate_wait_s` și în `gates[].wait_s`. Poarta păstrează nevoia pe care ar avea-o dacă s-ar redeschide acum, cel puțin `disp_gate_min` („Poartă închisă cu coadă la …”). Cei trimiși spre altă intrare (de la coada porții care se închide sau ajunși la ea cât e închisă) își adună minutele pierdute pe drum în cheia nouă `gate_diverted_person_minutes`, din `score` și din `series`. „Poartă blocată” se judecă tot după intrările rămase deschise.
+- **De ce nevoia porții închise nu este doar minimul.** Cu nevoia de `disp_gate_min`, în scenariul din #258 („Seară plină”, ambele intrări închise 19:00–20:00), închiderea tot ar fi îmbunătățit scorul: acoperirea medie pe oră 0,52 față de 0,43 cu porțile deschise, iar minutele-om lipsă 335 față de 437,5. Cu nevoia pe care ar avea-o poarta la redeschidere, cifrele de la 20:00 sunt:
+
+  | „Seară plină”, 19:00–20:00 | Porți deschise | O intrare închisă | Ambele închise |
+  | --- | ---: | ---: | ---: |
+  | Acoperire medie în ora închiderii | 0,428 | 0,310 | 0,197 |
+  | Minute-om lipsă | 437,5 | 501,0 | 1194,0 |
+  | Așteptarea maximă la o poartă (s) | 58 | 400 | 5794 |
+  | Minute-om pierdute pe drum spre altă intrare | 0,0 | 14573,6 | 0,0 |
+
+  Cele 5794 s, refăcute de mână: Acces rapid Vest s-a închis la 19:00, coada s-a format 15,5 s mai târziu, la 20:00 avea 1326 de oameni la 3 culoare × 12 oameni pe minut, deci 3584,5 s + 1326 ÷ 36 × 60 s = 5794,5 s.
+- **Omul de la poartă redevine culoar (#260)** după un incident la poarta lui de bază, rezolvat, pierdut sau închis de mână. Verificarea `staffing` rămâne verde.
+- **Personalul trimis de mână pe o alee aglomerată este steward (#262)** când ajunge, dacă aleea are atunci nevoie de stewarzi: e numărat la `present`, grăbește mersul, iar dispecerul nu mai trimite alții. Cine răspunde la un incident acolo nu este steward.
+- **Prognoza sosirilor:** un grup trimis spre altă intrare nu mai apare de două ori în lista celor pe drum (cu „Seară cu provocări” și Acces rapid Vest închisă la 19:31, prognoza pentru Est era cu până la 39 de oameni prea mare), iar grupurile care nu vin (cele care nu mai vin deloc și cele care ar ajunge după închidere) nu mai sunt numărate (#268).
+- **Virgulă zecimală** în textele dispecerului: jurnal, `needs[].detail`, `challenges[].text` („așteptare 1,3 min”) (#268).
+- **„Seară cu provocări”, scorul la sfârșitul serii**, înainte și după (aceeași seară, aceleași 92 de mutări, aceeași amprentă a serii):
+
+  | Cifră | Dispecer pornit, înainte | după | Dispecer oprit, înainte | după |
+  | --- | ---: | ---: | ---: | ---: |
+  | Provocări rezolvate / pierdute | 7 / 0 | 7 / 0 | 2 / 5 | 2 / 5 |
+  | Timp mediu de răspuns (s) | 145 | 145 | — | — |
+  | Așteptarea maximă la o poartă (s) | 115 | 115 | 285 | 285 |
+  | Minute-om lipsă | 126,0 | 126,0 | 2411,5 | 2411,5 |
+  | Mutări | 92 | 92 | 0 | 0 |
+  | Minute-om pierdute pe drum spre altă intrare | — | 54,9 | — | 52,2 |
+
+  Singura cifră nouă vine din „Poartă blocată” de la 00:20: cei care ajung la Acces rapid Est cât e blocată merg spre Vest. Coada de la Est era goală la 00:20, deci nimeni nu a așteptat la poarta închisă, iar provocarea se încheie ca înainte („rezolvată”, la 00:35, cu „așteptarea cea mai lungă: 0,0 min”). Prognoza fără grupurile care nu vin nu a schimbat nicio hotărâre a dispecerului în această seară.
+- **Teste:** `tests/test_dispatch.py`, secțiunea „score integrity”, plus serile întregi „Seară cu provocări”, „Seara demo” și „Seară plină”, cu dispecerul pornit, cu și fără porți închise de mână, verificate la 30 de minute.
+
 ## 13 decembrie 2026: artistul întârziat nu mai trece de închidere, valuri anunțate dinainte, comenzi programate (#135)
 
 **Stare:** gata, cu teste. Seara de aur (`seara-mica`) nu s-a schimbat; nicio tragere nouă din generatoarele comune pe drumurile pe care le rulează scenariile de azi.

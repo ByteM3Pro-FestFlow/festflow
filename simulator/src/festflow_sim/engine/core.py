@@ -245,6 +245,8 @@ class GateState:
         "epoch",
         "wait_s",
         "joined",
+        "closed_t",
+        "queued_t",
     )
 
     def __init__(self, info, lanes: int):
@@ -261,6 +263,8 @@ class GateState:
         self.epoch = 0
         self.wait_s = 0.0
         self.joined = 0  # everyone who ever joined this queue
+        self.closed_t = 0.0  # when the gate last closed
+        self.queued_t = 0.0  # when its queue last went from empty to non-empty
 
 
 def travel_seconds(distance_m: float) -> float:
@@ -726,6 +730,9 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
                 g.gate = others[0].info.index
                 g.arrive_t = self.t + self.rng.uniform(480, 840)
                 self._push(g.arrive_t, EV_ARRIVE, g, 0)
+                self.dispatch_score["gate_diverted_person_minutes"] += (
+                    size * (g.arrive_t - self.t) / 60.0
+                )
                 return
         g.arrived = True
         self.approaching -= size
@@ -746,6 +753,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         self.NEXT_T[a.id] = INF
         a.queue = info.index
         a.q_t = self.t
+        if not gate.queue:
+            gate.queued_t = self.t
         gate.queue.append(a)
         gate.joined += 1
 
@@ -946,6 +955,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
             a.q_t = self.t
             self._set_state(a, QUEUE)
             self.NEXT_T[a.id] = INF
+            if not gate.queue:
+                gate.queued_t = self.t
             gate.queue.append(a)
             gate.joined += 1
             self._kick(gate)
@@ -2023,6 +2034,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         gate.open = is_open
         gate.epoch += 1
         gate.busy = False
+        if not is_open:
+            gate.closed_t = self.t
         self.log(
             "warn" if not gate.open else "info",
             "gate",
@@ -2035,7 +2048,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         self._kick(gate)
 
     def _divert_queue(self, gate: GateState) -> None:
-        """A site gate closed: whoever queues outside walks round to another open one."""
+        """A site gate closed: whoever queues outside walks round to another open one. The
+        minutes each of them loses on the way are added to the dispatcher's score."""
         others = [
             self.gates[i]
             for i in self.world.site_gates
@@ -2053,6 +2067,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
             self.ONMAP[a.id] = False
             self._set_state(a, APPROACH)
             groups[a.group.id] = a.group
+        # A group that arrived since the forecast last pruned the list is still in it.
+        pending = {p.id for p in self._pending_groups}
         for g in groups.values():
             members = [a for a in g.members if a.state == APPROACH and a.arrived_t is None]
             self.queued -= len(members)
@@ -2062,7 +2078,11 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
                 g.gate = others[0].info.index
                 g.arrive_t = self.t + self.rng.uniform(480, 840)
                 self._push(g.arrive_t, EV_ARRIVE, g, 0)
-                self._pending_groups.append(g)
+                if g.id not in pending:
+                    self._pending_groups.append(g)
+                self.dispatch_score["gate_diverted_person_minutes"] += (
+                    len(members) * (g.arrive_t - self.t) / 60.0
+                )
             else:  # part of the group is already inside: the rest queue at the other gate
                 self.approaching -= len(members)
                 self.queued += len(members)
