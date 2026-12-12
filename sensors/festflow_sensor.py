@@ -400,7 +400,7 @@ def main() -> None:
     ap.add_argument("--api-url", default=os.environ.get("FESTFLOW_API_URL", ""),
                     help="FestFlow API; readings are sent only if this and FESTFLOW_TOKEN are set")
     ap.add_argument("--sensor-id",
-                    default=os.environ.get("FESTFLOW_SENSOR_ID", "senzor-poarta-arena"))
+                    default=os.environ.get("FESTFLOW_SENSOR_ID", "senzor-poarta-personal"))
     ap.add_argument("--record", metavar="FILE", help="also write what the sensors see to FILE (.jsonl or .jsonl.gz)")
     ap.add_argument("--note", default="", help="with --record: a note for the recording header")
     ap.add_argument("--replay", metavar="FILE", help="run a recording through the counting logic and exit")

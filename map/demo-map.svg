@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1681.5 1140" width="1681.5" height="1140" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" fill="#222">
 <rect width="1681.5" height="1140" fill="#ffffff"/>
-<text x="48" y="32" font-size="18" font-weight="700">Harta demo · 9 zone, 177 de puncte de interes, 3 senzori, la scară</text>
+<text x="48" y="32" font-size="18" font-weight="700">Harta demo · 9 zone, 177 de puncte de interes, 4 senzori, la scară</text>
 <text x="48" y="52" font-size="12" fill="#555">574 × 462 m · ancoră 43.96691° N, 28.64113° E · date simulate, nu planul oficial</text>
 <polygon points="48,954 96,1002 546,942 842,966 1114,966 1114,434 1196,374 1196,174 1156,120 936,120 888,150 528,150 480,78 48,78" fill="#f4ead6" stroke="#333" stroke-width="1.6" stroke-dasharray="7 5"/>
 <line x1="48" y1="138" x2="208" y2="190" stroke="#e3d2ad" stroke-width="28" stroke-linecap="round"/>
@@ -480,6 +480,9 @@
 <circle cx="658" cy="670" r="10" fill="#ffffff" fill-opacity="0.75" stroke="#d32f2f" stroke-width="2.4"/>
 <polygon points="658,664 664,670 658,676 652,670" fill="#111"/>
 <text x="644" y="692" font-size="11" text-anchor="end" font-weight="600">Poarta Arenei</text>
+<circle cx="694" cy="954" r="10" fill="#ffffff" fill-opacity="0.75" stroke="#d32f2f" stroke-width="2.4"/>
+<polygon points="694,948 700,954 694,960 688,954" fill="#111"/>
+<text x="680" y="976" font-size="11" text-anchor="end" font-weight="600">Intrare personal</text>
 <path d="M48 1019 V1024 H248 V1019" fill="none" stroke="#222" stroke-width="1.4"/>
 <text x="148" y="1038" font-size="11" text-anchor="middle">100 m</text>
 <g transform="rotate(-20 1182 40)">

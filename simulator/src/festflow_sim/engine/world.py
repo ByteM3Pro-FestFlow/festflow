@@ -122,6 +122,8 @@ class World:
         self.gate_index: dict[str, int] = {}
         self.gate_of_node: dict[int, int] = {}
         for g in m.gates:
+            if g.staff_only:
+                continue  # no path reaches it; its sensor is a real one
             node = self.node_index[g.id]
             edge, other = self.adj[node][0]
             gx, gy = g.position

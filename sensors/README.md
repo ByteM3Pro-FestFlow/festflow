@@ -56,10 +56,10 @@ După aceea, orice schimbare ajunge pe Pi cu aceeași comandă `deploy.sh`: copi
 ```
 FESTFLOW_API_URL=https://api.andreinita.com
 FESTFLOW_TOKEN=<tokenul API>
-FESTFLOW_SENSOR_ID=senzor-poarta-arena
+FESTFLOW_SENSOR_ID=senzor-poarta-personal
 ```
 
-`FESTFLOW_SENSOR_ID` este un senzor din harta demo. Simulatorul nu trebuie să trimită citiri virtuale pentru aceeași poartă, altfel se adună.
+`FESTFLOW_SENSOR_ID` este un senzor din harta demo. La demo unitatea stă la intrarea personalului (`senzor-poarta-personal`): simulatorul nu trimite pe nimeni și nicio citire acolo, deci panoul arată doar ce numără ea. La celelalte porți, citirile ei s-ar aduna cu cele virtuale.
 
 Fără laser (de exemplu când laserul nu răspunde), adaugă `FESTFLOW_NO_LASER=1` în același fișier: radarul numără singur, iar aplicația nu mai arată laserul ca defect. Numără o trecere când cineva ajunge de pe o parte a liniei din fața unității pe cealaltă, la cel puțin 40 cm de linie de fiecare parte, în cel mult 3 secunde. Cine stă lângă unitate și se mișcă puțin nu e numărat.
 
