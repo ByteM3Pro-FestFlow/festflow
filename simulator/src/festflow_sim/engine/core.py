@@ -29,6 +29,7 @@ from datetime import UTC, datetime, timedelta
 import numpy as np
 
 from . import settings as settings_mod
+from .dispatch import DispatchMixin
 from .observe import ObserveMixin
 from .phones import PhoneMixin
 from .scenario import CLOSING_LOCAL_HOUR, END_T, START_LOCAL_HOUR, Lineup, Scenario
@@ -55,7 +56,9 @@ NO_ZONE, DEST_EXIT, DEST_POINT, DEST_NONE = 255, 254, 253, 255
     EV_RETRY,
     EV_REFRESH,
     EV_END,
-) = range(14)
+    EV_DISPATCH,
+    EV_CHALLENGE,
+) = range(16)
 
 CLOSING_T = float(((CLOSING_LOCAL_HOUR + 24) - START_LOCAL_HOUR) * 3600)
 GROUP_SIZES = (1, 2, 3, 4, 5, 6)
@@ -66,6 +69,7 @@ DWELL_MEDIAN_S = {"bar": 1500, "stand": 1200, "attraction": 1800, "stage": 2100}
 STAFF_ROLES = {"poarta": "Poartă", "securitate": "Securitate", "medical": "Medical"}
 PROFILES = ("punctual", "late", "night_owl", "early_leaver", "no_show")
 MAX_QUEUE_SLOT_M = 7.0
+HURRY = 1.8  # how much faster than their walk staff move towards an incident
 
 
 class CommandError(ValueError):
@@ -118,6 +122,12 @@ class Agent:
         "label",
         "device_id",
         "at_post",
+        "pinned",
+        "home",
+        "need",
+        "challenge",
+        "shift",
+        "moved_t",
     )
 
     def __init__(self, aid: int, kind: int):
@@ -152,6 +162,13 @@ class Agent:
         self.label = None
         self.device_id = None
         self.at_post = False
+        # Staff only: fixed by the operator, where they belong, what they cover now.
+        self.pinned = False
+        self.home = None
+        self.need = None
+        self.challenge = None
+        self.shift: list = []
+        self.moved_t = -INF
 
 
 class Group:
@@ -211,6 +228,7 @@ class GateState:
         "busy",
         "epoch",
         "wait_s",
+        "joined",
     )
 
     def __init__(self, info, lanes: int):
@@ -226,6 +244,7 @@ class GateState:
         self.busy = False
         self.epoch = 0
         self.wait_s = 0.0
+        self.joined = 0  # everyone who ever joined this queue
 
 
 def travel_seconds(distance_m: float) -> float:
@@ -237,7 +256,7 @@ def travel_seconds(distance_m: float) -> float:
     return 300.0 + near / 5.5 + mid / 12.5 + far / 19.5
 
 
-class Engine(PhoneMixin, ObserveMixin):
+class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
     APPROACH_THRESHOLDS_M = (50000, 15000, 3000)
 
     def __init__(
@@ -328,6 +347,7 @@ class Engine(PhoneMixin, ObserveMixin):
         }
         self._init_phones()
         self._init_observe()
+        self._init_dispatch()
 
         self._refresh_routes()
         self._push(30.0, EV_REFRESH, None, 0)
@@ -487,7 +507,10 @@ class Engine(PhoneMixin, ObserveMixin):
         self.STATE[a.id] = state
 
     def _speed(self, a: Agent) -> float:
-        return max(0.2, a.speed * self.s["walk_speed"])
+        speed = a.speed * self.s["walk_speed"]
+        if a.challenge is not None:  # staff answering an incident hurry
+            speed *= HURRY
+        return max(0.2, speed)
 
     def _edge_factor(self, e: int) -> float:
         """Walking speed on an edge relative to free walking (Weidmann's curve)."""
@@ -498,7 +521,11 @@ class Engine(PhoneMixin, ObserveMixin):
             return 1.0
         if density >= 5.0:
             return 0.1
-        return max(0.1, min(1.0, 1.0 - math.exp(-1.913 * (1.0 / density - 1.0 / 5.4))))
+        factor = max(0.1, min(1.0, 1.0 - math.exp(-1.913 * (1.0 / density - 1.0 / 5.4))))
+        stewards = self.edge_stewards[e]
+        if stewards:  # someone directing the flow: up to half as fast again
+            factor = min(1.0, factor * (1.0 + 0.25 * min(stewards, 2)))
+        return factor
 
     def _refresh_routes(self) -> None:
         w = self.world
@@ -613,6 +640,7 @@ class Engine(PhoneMixin, ObserveMixin):
         self.approaching += size
         if through_gate:
             self._push(arrive_t, EV_ARRIVE, g, 0)
+            self._pending_groups.append(g)
         if ticket and g.scripted and g.profile != "no_show":
             for a in g.members:
                 if not a.app:
@@ -693,6 +721,7 @@ class Engine(PhoneMixin, ObserveMixin):
         a.queue = info.index
         a.q_t = self.t
         gate.queue.append(a)
+        gate.joined += 1
 
     def _rate_per_min(self, gate: GateState) -> float:
         return (gate.lanes + gate.staff) * self.s["gate_rate"]
@@ -892,6 +921,7 @@ class Engine(PhoneMixin, ObserveMixin):
             self._set_state(a, QUEUE)
             self.NEXT_T[a.id] = INF
             gate.queue.append(a)
+            gate.joined += 1
             self._kick(gate)
             return
         a.steps[0] = ("cross", zi)
@@ -1391,6 +1421,9 @@ class Engine(PhoneMixin, ObserveMixin):
         a = self._new_agent(STAFF)
         a.role = role
         a.post = post
+        a.home = post
+        a.need = self._post_need(a, post)
+        self.staff_list.append(a)
         a.speed = min(1.5, max(0.8, self.rng.gauss(1.1, 0.08)))
         a.label = f"{STAFF_ROLES[role]} {sum(1 for x in self.agents if x.role == role)}"
         a.arrived_t = self.t
@@ -1448,9 +1481,14 @@ class Engine(PhoneMixin, ObserveMixin):
         self._set_state(a, DWELL)
 
     def _leave_post(self, a: Agent) -> None:
-        """Call before changing `a.post`: a gate loses the lane this person was giving it."""
-        if a.at_post and a.post and a.post[0] == "gate":
-            self.gates[a.post[1]].staff -= 1
+        """Call before changing `a.post`: a gate loses the lane this person was giving it,
+        an alley its steward, a challenge one pair of hands."""
+        if a.at_post:
+            self._staff_leaving(a)
+            if a.post and a.post[0] == "gate":
+                self.gates[a.post[1]].staff -= 1
+            a.at_post = False
+            self._staff_left(a)
         a.at_post = False
 
     def _staff_go(self, a: Agent) -> None:
@@ -1466,6 +1504,9 @@ class Engine(PhoneMixin, ObserveMixin):
             goal = Goal("zone", zone=post[1], text=f"La post: {self.world.zones[post[1]].name}")
         else:
             goal = Goal("point", edge=post[1], s=post[2], text="La post pe promenadă")
+        task = self._staff_task(a)
+        if task:
+            goal.text = task
         self._note(a, goal.text)
         self._pursue(a, goal)
 
@@ -1496,11 +1537,13 @@ class Engine(PhoneMixin, ObserveMixin):
         if a.zone < 0:
             self._set_state(a, LINGER)
         if not a.at_post:
+            self._staff_arriving(a)
             a.at_post = True
             if a.post[0] == "gate":
                 gate = self.gates[a.post[1]]
                 gate.staff += 1
                 self._kick(gate)
+            self._staff_at_post(a)
 
     def _on_staff(self, a: Agent, epoch: int) -> None:
         if epoch == a.epoch and a.state != GONE:
@@ -1686,6 +1729,12 @@ class Engine(PhoneMixin, ObserveMixin):
                 f"Trafic: {hit} oameni aflați pe drum întârzie {int(delay // 60)} min",
             )
             return {"kind": kind, "affected": hit}
+        if kind == "challenge":  # a scenario line: kind = "challenge", challenge = "medical", …
+            scripted = {k: v for k, v in c.items() if k not in ("kind", "challenge")}
+            scripted["kind"] = c.get("challenge")
+            if "point" in scripted:  # `at` is the hour in a scenario file
+                scripted["at"] = scripted.pop("point")
+            return self._cmd_challenge(scripted)
         if kind == "clear":
             incident_id = c.get("id")
             if not isinstance(incident_id, int) or incident_id not in self.incidents:
@@ -1770,6 +1819,8 @@ class Engine(PhoneMixin, ObserveMixin):
             raise CommandError(str(error)) from error
         if key == "congestion":
             self._refresh_routes()
+        if key.startswith("disp"):
+            self._react()
         self.log("info", "settings", f"{spec['label']}: {self.s[key]}")
         return {"key": key, "value": self.s[key]}
 
@@ -1806,8 +1857,23 @@ class Engine(PhoneMixin, ObserveMixin):
             place = ("gate", self.world.site_gates[0])
         if place[0] == "gate" and self.gates[place[1]].info.zone >= 0:
             raise CommandError("valurile intră pe la porțile complexului, nu pe la Arena")
+        label = str(c.get("label") or f"Val manual {len(self.waves) + 1}")[:64]
+        wave_id = self._wave(count, place, ticket_share, app_share, spread, stay_s, dest, label)
+        return {"wave_id": wave_id}
+
+    def _wave(
+        self,
+        count: int,
+        place,
+        ticket_share: float,
+        app_share: float,
+        spread: float,
+        stay_s: float | None,
+        dest: int | None,
+        label: str,
+    ) -> int:
+        """Add `count` people at a site gate (through its queue) or straight inside."""
         wave_id = len(self.waves) + 1
-        label = str(c.get("label") or f"Val manual {wave_id}")[:64]
         wave = {"id": wave_id, "label": label, "created_t": self.t, "count": count, "groups": []}
         self.waves[wave_id] = wave
         made = 0
@@ -1847,7 +1913,7 @@ class Engine(PhoneMixin, ObserveMixin):
             else "promenadă"
         )
         self.log("info", "wave", f"{label}: {count} oameni la {where}")
-        return {"wave_id": wave_id}
+        return wave_id
 
     def _spawn_group_inside(self, g: Group, place) -> None:
         """Put a group straight inside the site, bypassing the gates (manual waves)."""
@@ -1885,21 +1951,27 @@ class Engine(PhoneMixin, ObserveMixin):
         if lanes is not None:
             gate.lanes = lanes
             self.log("info", "gate", f"{gate.info.name}: {gate.lanes} culoare")
-        if "open" in c and c["open"] != gate.open:
-            gate.open = c["open"]
-            gate.epoch += 1
-            gate.busy = False
-            self.log(
-                "warn" if not gate.open else "info",
-                "gate",
-                f"{gate.info.name} s-a {'deschis' if gate.open else 'închis'}",
-            )
-            if not gate.open and gate.info.zone < 0:
-                self._divert_queue(gate)
-            elif not gate.open:
-                self._turn_queue_away(gate, "are poarta închisă")
+        if "open" in c:
+            self._gate_set_open(gate, c["open"])
         self._kick(gate)
         return {"id": gate.info.id, "open": gate.open, "lanes": gate.lanes}
+
+    def _gate_set_open(self, gate: GateState, is_open: bool) -> None:
+        if is_open == gate.open:
+            return
+        gate.open = is_open
+        gate.epoch += 1
+        gate.busy = False
+        self.log(
+            "warn" if not gate.open else "info",
+            "gate",
+            f"{gate.info.name} s-a {'deschis' if gate.open else 'închis'}",
+        )
+        if not gate.open and gate.info.zone < 0:
+            self._divert_queue(gate)
+        elif not gate.open:
+            self._turn_queue_away(gate, "are poarta închisă")
+        self._kick(gate)
 
     def _divert_queue(self, gate: GateState) -> None:
         """A site gate closed: whoever queues outside walks round to another open one."""
@@ -1929,6 +2001,7 @@ class Engine(PhoneMixin, ObserveMixin):
                 g.gate = others[0].info.index
                 g.arrive_t = self.t + self.rng.uniform(480, 840)
                 self._push(g.arrive_t, EV_ARRIVE, g, 0)
+                self._pending_groups.append(g)
             else:  # part of the group is already inside: the rest queue at the other gate
                 self.approaching -= len(members)
                 self.queued += len(members)
@@ -2164,19 +2237,18 @@ class Engine(PhoneMixin, ObserveMixin):
         if action == "dispatch":
             post = self._place(c)
             for a in staff:
-                self._leave_post(a)
-                a.post = post
-                self._staff_go(a)
+                # Sent by hand: the dispatcher leaves them alone until released.
+                self._staff_assign(a, post, self._post_need(a, post), pinned=True)
             self.log("info", "staff", f"{len(staff)} oameni din personal trimiși la post nou")
+            return {"affected": len(staff)}
+        if action == "release":
+            for a in staff:
+                a.pinned = False
+            self.log("info", "staff", f"{len(staff)} oameni din personal pot fi mutați de dispecer")
             return {"affected": len(staff)}
         if action == "remove":
             for a in staff:
-                self._leave_post(a)
-                if a.zone >= 0:
-                    self.zone_staff[a.zone] -= 1
-                    a.zone = -1
-                    self.ZONE[a.id] = NO_ZONE
-                self._remove(a)
+                self._staff_off(a)
             self.log("info", "staff", f"Personal scos: {len(staff)}")
             return {"affected": len(staff)}
         raise CommandError("acțiune necunoscută")
@@ -2196,6 +2268,8 @@ class Engine(PhoneMixin, ObserveMixin):
         EV_RETRY: _on_retry,
         EV_REFRESH: _on_refresh,
         EV_END: _on_end,
+        EV_DISPATCH: DispatchMixin._on_dispatch,
+        EV_CHALLENGE: DispatchMixin._on_challenge,
     }
 
 

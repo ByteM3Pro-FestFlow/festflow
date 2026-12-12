@@ -1,0 +1,1295 @@
+"""Where staff are needed, the dispatcher that moves them there, and the challenges
+the operator throws at it.
+
+Three layers, all on a fixed grid of simulated time (every 30 s), so the result does
+not depend on the playback speed:
+
+- **Needs.** Every cycle the engine works out where staff are needed right now: lanes
+  at a gate so the wait stays under the target, guards in a zone in proportion to the
+  crowd, a steward on an alley that is jammed, medics or guards at an incident. Needs
+  are computed whether the dispatcher is on or not, so the operator always sees what
+  is missing.
+- **Dispatcher.** When on, it covers the needs in order of severity with the best
+  person available: the right role first, then the shortest walk. It never takes a
+  post below what that post itself needs, keeps people at a post for a minimum time so
+  nobody ping-pongs, leaves alone whoever the operator pinned by hand, and sends
+  people back home (or back on patrol) when the need is gone.
+- **Challenges.** Situations started by the operator or by the scenario: a medical
+  emergency, a security incident, a surge at a gate, a crowd heading for a zone, staff
+  going off shift, a gate that fails. Each has a clear outcome: resolved or failed.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+
+INF = float("inf")
+STAFF, GONE = 1, 6
+DISPATCH_INTERVAL_S = 30.0
+RATE_WINDOW = 10  # cycles: arrival rates are averaged over five minutes
+FORECAST_S = 300.0  # how far ahead the dispatcher looks at who is on the way
+KEEP_ENDED_S = 600.0
+MAX_GATE_STAFF = 12
+ROLE_NAMES = {"poarta": "poartă", "securitate": "securitate", "medical": "medical"}
+ACTIVE = ("open", "responding", "working")
+STAFFED = ("medical", "security")  # challenges answered by people on the spot
+
+CHALLENGE_SPECS = [
+    {
+        "kind": "medical",
+        "label": "Urgență medicală",
+        "description": "Cineva are nevoie de medici. Dacă nu ajunge niciunul la timp, "
+        "provocarea este pierdută.",
+        "fields": [
+            {"key": "place", "label": "Unde", "type": "place", "required": True},
+            {
+                "key": "severity",
+                "label": "Gravitate (câți medici)",
+                "type": "number",
+                "min": 1,
+                "max": 3,
+                "step": 1,
+                "default": 1,
+            },
+        ],
+    },
+    {
+        "kind": "security",
+        "label": "Incident de securitate",
+        "description": "Un conflict care cere oameni de securitate la fața locului.",
+        "fields": [
+            {"key": "place", "label": "Unde", "type": "place", "required": True},
+            {
+                "key": "guards",
+                "label": "Oameni de securitate necesari",
+                "type": "number",
+                "min": 1,
+                "max": 6,
+                "step": 1,
+                "default": 2,
+            },
+        ],
+    },
+    {
+        "kind": "gate_surge",
+        "label": "Val la o poartă",
+        "description": "Mulți oameni sosesc deodată la o intrare. Reușită: toți intră "
+        "fără ca așteptarea să treacă de limită.",
+        "fields": [
+            {"key": "gate", "label": "Poarta", "type": "gate", "required": True},
+            {
+                "key": "count",
+                "label": "Oameni",
+                "type": "number",
+                "min": 50,
+                "max": 5000,
+                "step": 50,
+                "default": 600,
+            },
+            {
+                "key": "spread_s",
+                "label": "Pe cât timp sosesc",
+                "type": "number",
+                "min": 0,
+                "max": 3600,
+                "step": 30,
+                "default": 300,
+                "unit": "s",
+            },
+        ],
+    },
+    {
+        "kind": "crowd",
+        "label": "Mulțime spre o zonă",
+        "description": "Un grup mare pornește spre o zonă, care are nevoie de mai multă "
+        "securitate.",
+        "fields": [
+            {"key": "zone", "label": "Zona", "type": "zone", "required": True},
+            {
+                "key": "count",
+                "label": "Oameni",
+                "type": "number",
+                "min": 50,
+                "max": 5000,
+                "step": 50,
+                "default": 800,
+            },
+        ],
+    },
+    {
+        "kind": "staff_shortage",
+        "label": "Personal redus",
+        "description": "O parte din personal iese din tură. Reușită: nevoile rămân "
+        "acoperite cu cei rămași.",
+        "fields": [
+            {
+                "key": "share",
+                "label": "Cât pleacă",
+                "type": "number",
+                "min": 0.05,
+                "max": 1,
+                "step": 0.05,
+                "default": 0.3,
+            },
+            {
+                "key": "role",
+                "label": "Rol",
+                "type": "select",
+                "default": "any",
+                "options": [
+                    {"value": "any", "label": "Orice rol"},
+                    {"value": "poarta", "label": "Poartă"},
+                    {"value": "securitate", "label": "Securitate"},
+                    {"value": "medical", "label": "Medical"},
+                ],
+            },
+        ],
+    },
+    {
+        "kind": "gate_failure",
+        "label": "Poartă blocată",
+        "description": "O poartă se închide un timp. Reușită: celelalte intrări fac față.",
+        "fields": [
+            {"key": "gate", "label": "Poarta", "type": "gate", "required": True},
+            {
+                "key": "duration_s",
+                "label": "Durata",
+                "type": "number",
+                "min": 60,
+                "max": 7200,
+                "step": 60,
+                "default": 900,
+                "unit": "s",
+            },
+        ],
+    },
+]
+
+
+class Need:
+    __slots__ = (
+        "id",
+        "kind",
+        "ref",
+        "label",
+        "post",
+        "roles",
+        "required",
+        "hold",
+        "severity",
+        "since_t",
+        "detail",
+        "present",
+        "en_route",
+        "challenge",
+    )
+
+    def __init__(
+        self,
+        need_id,
+        kind,
+        ref,
+        label,
+        post,
+        roles,
+        required,
+        hold,
+        severity,
+        detail,
+        challenge=None,
+    ):
+        self.id = need_id
+        self.kind = kind
+        self.ref = ref
+        self.label = label
+        self.post = post
+        self.roles = roles
+        self.required = required
+        self.hold = hold  # how many to keep before anyone is released (hysteresis)
+        self.severity = severity
+        self.detail = detail
+        self.challenge = challenge
+        self.since_t = 0.0
+        self.present = 0
+        self.en_route = 0
+
+
+class Challenge:
+    __slots__ = (
+        "id",
+        "kind",
+        "label",
+        "state",
+        "post",
+        "x",
+        "y",
+        "zone",
+        "gate",
+        "started_t",
+        "deadline_t",
+        "required",
+        "present",
+        "roles",
+        "work_s",
+        "work_done",
+        "sync_t",
+        "epoch",
+        "responders",
+        "response_s",
+        "resolved_t",
+        "progress",
+        "text",
+        "extra",
+    )
+
+    def __init__(self, cid: int, kind: str, label: str, t: float):
+        self.id = cid
+        self.kind = kind
+        self.label = label
+        self.state = "open"
+        self.post = None
+        self.x = self.y = 0.0
+        self.zone = -1
+        self.gate = -1
+        self.started_t = t
+        self.deadline_t = t
+        self.required = 0
+        self.present = 0
+        self.roles: tuple = ()
+        self.work_s = 0.0
+        self.work_done = 0.0
+        self.sync_t = t
+        self.epoch = 0
+        self.responders: set[int] = set()
+        self.response_s = None
+        self.resolved_t = None
+        self.progress = 0.0
+        self.text = ""
+        self.extra: dict = {}
+
+
+def _events():
+    from . import core
+
+    return core.EV_DISPATCH, core.EV_CHALLENGE
+
+
+class DispatchMixin:
+    def _init_dispatch(self) -> None:
+        self.staff_list: list = []
+        self.edge_stewards = [0] * self.world.ne
+        self.needs: dict[str, Need] = {}
+        self._need_since: dict[str, float] = {}
+        self.challenges: dict[int, Challenge] = {}
+        self._challenge_seq = 0
+        self.decisions: list[dict] = []
+        self._gate_joined = [deque([0], maxlen=RATE_WINDOW + 1) for _ in self.gates]
+        self._pending_groups: list = []  # groups that have not reached their gate yet
+        self.dispatch_score = {
+            "coverage": 1.0,
+            "needs_open": 0,
+            "shortfall": 0,
+            "challenges_resolved": 0,
+            "challenges_failed": 0,
+            "response_sum": 0.0,
+            "response_n": 0,
+            "max_gate_wait_s": 0.0,
+            "uncovered_staff_minutes": 0.0,
+            "moves": 0,
+        }
+        self._push(DISPATCH_INTERVAL_S, _events()[0], None, 0)
+
+    # ================================================================== staff plumbing
+
+    def _post_need(self, a, post):
+        """The standing need a post belongs to, if any."""
+        if post is None:
+            return None
+        if post[0] == "gate":
+            return f"gate:{self.gates[post[1]].info.id}"
+        if post[0] == "zone" and a.role != "medical":
+            return f"zone:{self.world.zones[post[1]].id}"
+        return None
+
+    def _post_name(self, post) -> str:
+        if post is None:
+            return "patrulare"
+        if post[0] == "gate":
+            return self.gates[post[1]].info.name
+        if post[0] == "zone":
+            return self.world.zones[post[1]].name
+        return "promenadă"
+
+    def _staff_task(self, a) -> str:
+        if a.challenge is not None and a.challenge in self.challenges:
+            return f"Răspunde la: {self.challenges[a.challenge].label}"
+        if a.need and a.need.startswith("path:"):
+            return f"Dirijează lumea pe aleea {a.need[5:]}"
+        return ""
+
+    def _staff_state(self, a) -> str:
+        if a.challenge is not None:
+            return "working" if a.at_post else "responding"
+        if a.post is None:
+            return "patrol"
+        return "post" if a.at_post else "moving"
+
+    def _staff_assign(
+        self, a, post, need_id, *, pinned=None, challenge=None, auto=False, text: str = ""
+    ) -> None:
+        """Give a staff member a new post. Every change of post goes through here."""
+        self._leave_post(a)
+        self._staff_unlink(a)
+        a.post = post
+        a.need = need_id
+        if pinned is not None:
+            a.pinned = pinned
+        if challenge is not None:
+            a.challenge = challenge.id
+            challenge.responders.add(a.id)
+        a.moved_t = self.t if auto else -INF
+        a.shift.append((self.t, text or f"Trimis la {self._post_name(post)}"))
+        if len(a.shift) > 60:
+            del a.shift[:20]
+        self._staff_go(a)
+
+    def _staff_unlink(self, a) -> None:
+        """Take a staff member off the challenge they were answering."""
+        ch = self.challenges.get(a.challenge) if a.challenge is not None else None
+        a.challenge = None
+        if ch is not None and a.id in ch.responders:
+            ch.responders.discard(a.id)
+            self._ch_reschedule(ch)
+
+    def _staff_off(self, a) -> None:
+        """Off shift: the person leaves the map for good."""
+        self._leave_post(a)
+        self._staff_unlink(a)
+        if a.zone >= 0:
+            self.zone_staff[a.zone] -= 1
+            a.zone = -1
+            self.ZONE[a.id] = 255
+        a.need = None
+        self._remove(a)
+        self.staff_list.remove(a)
+
+    def _staff_arriving(self, a) -> None:
+        """Just before `at_post` turns true."""
+        if a.challenge is None:
+            ch = self._challenge_at(a)
+            if ch is not None:  # sent there by hand: it counts as an answer
+                a.challenge = ch.id
+                a.need = f"challenge:{ch.id}"
+                ch.responders.add(a.id)
+        ch = self.challenges.get(a.challenge) if a.challenge is not None else None
+        if ch is not None:
+            self._ch_sync(ch)
+
+    def _staff_at_post(self, a) -> None:
+        """Just after `at_post` turned true."""
+        if a.need and a.need.startswith("path:") and a.post and a.post[0] == "point":
+            self.edge_stewards[a.post[1]] += 1
+        if a.moved_t > -INF:
+            a.moved_t = self.t  # the minimum stay counts from the arrival
+        ch = self.challenges.get(a.challenge) if a.challenge is not None else None
+        if ch is not None and ch.state in ACTIVE:
+            if ch.response_s is None:
+                ch.response_s = self.t - ch.started_t
+                self.log(
+                    "info",
+                    "challenge",
+                    f"{ch.label}: {a.label} a ajuns după {int(ch.response_s)} s",
+                )
+            ch.state = "working"
+            self._ch_reschedule(ch)
+
+    def _staff_leaving(self, a) -> None:
+        """Just before `at_post` turns false."""
+        if a.need and a.need.startswith("path:") and a.post and a.post[0] == "point":
+            self.edge_stewards[a.post[1]] -= 1
+        ch = self.challenges.get(a.challenge) if a.challenge is not None else None
+        if ch is not None:
+            self._ch_sync(ch)
+
+    def _staff_left(self, a) -> None:
+        """Just after `at_post` turned false."""
+        ch = self.challenges.get(a.challenge) if a.challenge is not None else None
+        if ch is not None and ch.state in ACTIVE:
+            self._ch_reschedule(ch)
+            if self._ch_present(ch) == 0:
+                ch.state = "responding" if ch.responders else "open"
+
+    def _staff_ref(self, a) -> int:
+        w = self.world
+        if a.zone >= 0:
+            return a.entry
+        if a.edge >= 0:
+            return w.edge_u[a.edge] if a.s < w.edge_len[a.edge] / 2 else w.edge_v[a.edge]
+        return a.node
+
+    def _post_nodes(self, post) -> list[int]:
+        w = self.world
+        if post[0] == "gate":
+            return [self.gates[post[1]].info.node]
+        if post[0] == "zone":
+            return w.zone_entries[post[1]]
+        return [w.edge_u[post[1]], w.edge_v[post[1]]]
+
+    def _walk_seconds(self, a, post) -> float:
+        ref = self._staff_ref(a)
+        metres = min(float(self._dist[ref, n]) for n in self._post_nodes(post))
+        return metres / max(0.3, self._speed(a))
+
+    def _staff_eta(self, a):
+        if a.at_post or a.post is None or a.state == GONE:
+            return None
+        i = a.id
+        seconds = max(0.0, float(self.T1[i]) - self.t)
+        speed = max(0.3, self._speed(a))
+        for step in a.steps:
+            if step[0] == "edge":
+                seconds += abs(step[3] - step[2]) / speed
+        return int(round(seconds))
+
+    # ================================================================== needs
+
+    def _arrival_forecast(self) -> list[float]:
+        """People per minute expected at each site gate over the next five minutes. In the
+        real system this is the ETA forecast; here the engine knows who is on the way."""
+        until = self.t + FORECAST_S
+        manual = self.mode == "manual"
+        counts = [0] * len(self.gates)
+        pending = []
+        for g in self._pending_groups:
+            if g.arrived:
+                continue
+            pending.append(g)
+            if g.arrive_t <= until and not (manual and g.scripted):
+                counts[g.gate] += len(g.members)
+        self._pending_groups = pending
+        return [count / (FORECAST_S / 60.0) for count in counts]
+
+    def _compute_needs(self) -> dict[str, Need]:
+        s = self.s
+        w = self.world
+        needs: dict[str, Need] = {}
+        target = float(s["disp_gate_wait_s"])
+        floor = int(s["disp_gate_min"])
+        forecast = self._arrival_forecast()
+        for gi, gate in enumerate(self.gates):
+            history = self._gate_joined[gi]
+            minutes = (len(history) - 1) * DISPATCH_INTERVAL_S / 60.0
+            seen = (gate.joined - history[0]) / minutes if minutes > 0 else 0.0
+            arrivals = max(seen, forecast[gi])
+            rate = self._rate_per_min(gate)
+            queue = len(gate.queue)
+            wait = queue / rate * 60.0
+            if not gate.open:
+                continue
+
+            def staff_for(limit: float, expected: float, queue=queue, gate=gate) -> int:
+                backlog = max(0.0, queue - expected * limit / 60.0)
+                needed = expected * 1.1 + backlog / 5.0  # clear the excess in five minutes
+                lanes = math.ceil(needed / s["gate_rate"] - 1e-9)
+                return min(MAX_GATE_STAFF, max(floor, lanes - gate.lanes))
+
+            required = staff_for(target, arrivals)
+            # Keep people a little longer than strictly needed, so a dip does not send
+            # them away just before the next group arrives.
+            hold = max(required, staff_for(target / 2.0, arrivals * 1.25))
+            severity = 0.2 + 0.7 * min(1.0, wait / (3.0 * target))
+            label = (
+                f"Coadă la {gate.info.name}"
+                if wait > target / 2
+                else f"Val așteptat la {gate.info.name}"
+                if required > floor
+                else f"Prezență la {gate.info.name}"
+            )
+            detail = (
+                f"coadă {queue}, așteptare {wait / 60:.1f} min, sosiri {seen:.0f}/min, "
+                f"așteptate {forecast[gi]:.0f}/min"
+            )
+            needs[f"gate:{gate.info.id}"] = Need(
+                f"gate:{gate.info.id}",
+                "gate",
+                gate.info.id,
+                label,
+                ("gate", gi),
+                ("poarta", "securitate"),
+                required,
+                hold,
+                severity,
+                detail,
+            )
+
+        per_guard = float(s["disp_people_per_guard"])
+        evacuating = {i["zone"] for i in self.incidents.values() if i["kind"] == "evacuate"}
+        for zi, zone in enumerate(w.zones):
+            people = self.zone_people[zi]
+            required = math.ceil(people / per_guard) if people >= per_guard / 2 else 0
+            kept = people * 1.25
+            hold = math.ceil(kept / per_guard) if kept >= per_guard / 2 else 0
+            severity = 0.3 + 0.2 * min(1.0, people / max(1, self.zone_capacity[zi]))
+            detail = f"{people} oameni, un om la {per_guard:.0f}"
+            label = f"Acoperire în {zone.name}"
+            if zi in evacuating and people > 0:
+                required += 2
+                hold += 2
+                severity = 0.85
+                label = f"Evacuare: {zone.name}"
+                detail = f"{people} oameni de scos"
+            if required or hold:
+                needs[f"zone:{zone.id}"] = Need(
+                    f"zone:{zone.id}",
+                    "zone",
+                    zone.id,
+                    label,
+                    ("zone", zi),
+                    ("securitate", "poarta"),
+                    required,
+                    hold,
+                    severity,
+                    detail,
+                )
+
+        threshold = float(s["disp_path_density"])
+        for e in range(w.ne):
+            if not self.edge_n[e] or self.edge_closed[e]:
+                continue
+            density = self.edge_n[e] / (w.edge_len[e] * w.edge_width[e])
+            required = 2 if density >= 2 * threshold else 1 if density >= threshold else 0
+            hold = max(required, 1 if density >= 0.6 * threshold else 0)
+            if required or hold:
+                edge_id = w.edges[e].id
+                needs[f"path:{edge_id}"] = Need(
+                    f"path:{edge_id}",
+                    "path",
+                    edge_id,
+                    f"Aglomerație pe aleea {edge_id}",
+                    ("point", e, w.edge_len[e] / 2),
+                    ("securitate", "poarta"),
+                    required,
+                    hold,
+                    0.5 + 0.2 * min(1.0, density / (2 * threshold)),
+                    f"{density:.1f} oameni pe metru pătrat",
+                )
+
+        for cid in sorted(self.challenges):
+            ch = self.challenges[cid]
+            if ch.kind in STAFFED and ch.state in ACTIVE:
+                needs[f"challenge:{cid}"] = Need(
+                    f"challenge:{cid}",
+                    ch.kind,
+                    f"challenge:{cid}",
+                    ch.label,
+                    ch.post,
+                    ch.roles,
+                    ch.required,
+                    ch.required,
+                    1.0 if ch.kind == "medical" else 0.9,
+                    ch.text,
+                    challenge=ch,
+                )
+
+        for a in self.staff_list:
+            need = needs.get(a.need) if a.need else None
+            if need is not None:
+                if a.at_post:
+                    need.present += 1
+                else:
+                    need.en_route += 1
+        for need_id, need in needs.items():
+            if need.required > need.present:
+                need.since_t = self._need_since.setdefault(need_id, self.t)
+                if need.kind in ("gate", "zone", "path"):
+                    need.severity = min(
+                        1.0,
+                        need.severity
+                        + 0.1 * min(1.0, (need.required - need.present) / need.required),
+                    )
+            else:
+                self._need_since.pop(need_id, None)
+                need.since_t = self.t
+        for need_id in [k for k in self._need_since if k not in needs]:
+            del self._need_since[need_id]
+        self.needs = needs
+        return needs
+
+    def _update_score(self, needs: dict[str, Need]) -> None:
+        score = self.dispatch_score
+        required = sum(n.required for n in needs.values())
+        covered = sum(min(n.present, n.required) for n in needs.values())
+        shortfall = required - covered
+        score["coverage"] = covered / required if required else 1.0
+        score["needs_open"] = sum(1 for n in needs.values() if n.required > n.present)
+        score["shortfall"] = shortfall
+        score["uncovered_staff_minutes"] += shortfall * DISPATCH_INTERVAL_S / 60.0
+        for gate in self.gates:
+            if gate.open and gate.queue:
+                wait = len(gate.queue) / self._rate_per_min(gate) * 60.0
+                score["max_gate_wait_s"] = max(score["max_gate_wait_s"], wait)
+
+    # ================================================================== the dispatcher
+
+    def _on_dispatch(self, _obj, _arg) -> None:
+        self._dispatch_cycle()
+        self._push(self.t + DISPATCH_INTERVAL_S, _events()[0], None, 0)
+
+    def _dispatch_cycle(self) -> None:
+        needs = self._compute_needs()
+        self._update_score(needs)
+        self._evaluate_challenges(needs)
+        if self.s["dispatcher"]:
+            self._rebalance(needs)
+        for gi, gate in enumerate(self.gates):
+            self._gate_joined[gi].append(gate.joined)
+        for cid in [
+            c
+            for c, ch in self.challenges.items()
+            if ch.resolved_t is not None and self.t - ch.resolved_t >= KEEP_ENDED_S
+        ]:
+            del self.challenges[cid]
+
+    def _decide(self, text: str, staff_ids: list[int], need_id) -> None:
+        self.decisions.append(
+            {
+                "seq": len(self.decisions) + 1,
+                "t": round(self.t, 1),
+                "text": text,
+                "staff_ids": staff_ids,
+                "need_id": need_id,
+            }
+        )
+        self.dispatch_score["moves"] += len(staff_ids)
+        self.log("info", "dispatcher", text)
+
+    def _rebalance(self, needs: dict[str, Need]) -> None:
+        t = self.t
+        min_stay = float(self.s["disp_min_stay_s"])
+        staff = [a for a in self.staff_list if not a.pinned and a.challenge is None]
+
+        def spare(a) -> bool:
+            """Can this person be taken without leaving their own post short?"""
+            if a.need is None:
+                return True
+            own = needs.get(a.need)
+            if own is None or own.hold == 0:
+                return True
+            if not a.at_post or t - a.moved_t < min_stay:
+                return False
+            return own.present + own.en_route > own.hold
+
+        def take(a) -> None:
+            own = needs.get(a.need) if a.need else None
+            if own is not None:
+                if a.at_post:
+                    own.present -= 1
+                else:
+                    own.en_route -= 1
+
+        for need in sorted(needs.values(), key=lambda n: (-n.severity, n.id)):
+            short = need.required - need.present - need.en_route
+            while short > 0:
+                pool = [a for a in staff if a.role in need.roles and a.need != need.id and spare(a)]
+                if not pool and need.challenge is not None:
+                    # An emergency may borrow from a clearly less pressing cover.
+                    pool = [
+                        a
+                        for a in staff
+                        if a.role in need.roles
+                        and a.need != need.id
+                        and a.need in needs
+                        and needs[a.need].challenge is None
+                        and needs[a.need].severity + 0.3 < need.severity
+                    ]
+                if not pool:
+                    break
+                best = min(
+                    pool,
+                    key=lambda a: (
+                        need.roles.index(a.role),
+                        self._walk_seconds(a, need.post),
+                        a.id,
+                    ),
+                )
+                came_from = self._post_name(best.post)
+                take(best)
+                text = f"Trimit {best.label} ({came_from}) la {need.label}" + (
+                    f": {need.detail}" if need.detail else ""
+                )
+                self._decide(text, [best.id], need.id)
+                self._staff_assign(
+                    best, need.post, need.id, challenge=need.challenge, auto=True, text=text
+                )
+                if need.challenge is not None and need.challenge.state == "open":
+                    need.challenge.state = "responding"
+                need.en_route += 1
+                short -= 1
+
+        # Whoever covers a need that is gone, or is clearly in excess, goes back home.
+        for a in staff:
+            if a.challenge is not None or a.need is None or a.post == a.home:
+                continue
+            own = needs.get(a.need)
+            if own is None or own.hold == 0:
+                # Nothing to cover any more. Someone already there waits a little, in
+                # case the need comes back; someone still walking turns round at once.
+                if a.at_post and t - a.moved_t < min_stay:
+                    continue
+            elif (
+                not a.at_post or t - a.moved_t < min_stay or own.present + own.en_route <= own.hold
+            ):
+                continue
+            take(a)
+            self._send_home(a, f"nu mai e nevoie la {self._post_name(a.post)}")
+
+    def _send_home(self, a, why: str) -> None:
+        home = a.home
+        if home == a.post:
+            a.need = self._post_need(a, home)
+            return
+        text = (
+            f"{a.label} se întoarce la {self._post_name(home)}: {why}"
+            if home is not None
+            else f"{a.label} revine la patrulare: {why}"
+        )
+        self._decide(text, [a.id], None)
+        self._staff_assign(a, home, self._post_need(a, home), text=text)
+
+    # ================================================================== challenges
+
+    def _challenge_at(self, a):
+        """A live incident at the post this staff member is reaching, if they fit it."""
+        post = a.post
+        for cid in sorted(self.challenges):
+            ch = self.challenges[cid]
+            if ch.kind not in STAFFED or ch.state not in ACTIVE or a.role not in ch.roles:
+                continue
+            if post == ch.post:
+                return ch
+            if post[0] == "gate" and ch.gate == post[1]:
+                return ch
+            if (
+                post[0] == "point"
+                and ch.post[0] == "point"
+                and post[1] == ch.post[1]
+                and abs(post[2] - ch.post[2]) <= 20.0
+            ):
+                return ch
+        return None
+
+    def _ch_present(self, ch: Challenge) -> int:
+        return sum(1 for sid in ch.responders if self.agents[sid].at_post)
+
+    def _ch_sync(self, ch: Challenge) -> None:
+        """Bring the work done up to now, at the rate of whoever was on the spot."""
+        if ch.kind in STAFFED and ch.state in ACTIVE:
+            rate = min(1.0, self._ch_present(ch) / ch.required) if ch.required else 0.0
+            ch.work_done = min(ch.work_s, ch.work_done + (self.t - ch.sync_t) * rate)
+            ch.progress = ch.work_done / ch.work_s if ch.work_s else 1.0
+        ch.sync_t = self.t
+
+    def _ch_reschedule(self, ch: Challenge) -> None:
+        if ch.kind not in STAFFED or ch.state not in ACTIVE:
+            return
+        self._ch_sync(ch)
+        ch.epoch += 1
+        present = self._ch_present(ch)
+        if present:
+            rate = min(1.0, present / ch.required)
+            left = (ch.work_s - ch.work_done) / rate
+            self._push(self.t + left, _events()[1], ch.id, ("done", ch.epoch))
+
+    def _on_challenge(self, cid: int, arg) -> None:
+        what, epoch = arg
+        ch = self.challenges.get(cid)
+        if ch is None or ch.state not in ACTIVE:
+            return
+        if what == "deadline":
+            if ch.response_s is None:
+                self._ch_close(ch, "failed", "nimeni nu a ajuns la timp")
+        elif what == "done":
+            if epoch != ch.epoch:
+                return
+            self._ch_sync(ch)
+            if ch.work_done >= ch.work_s - 1e-6:
+                self._ch_close(ch, "resolved", f"rezolvată în {int(self.t - ch.started_t)} s")
+            else:
+                self._ch_reschedule(ch)
+        elif what == "end":  # a failed gate comes back
+            gate = self.gates[ch.gate]
+            self._gate_set_open(gate, True)
+            self._ch_finish_gate(ch)
+
+    def _ch_close(self, ch: Challenge, state: str, text: str) -> None:
+        self._ch_sync(ch)
+        ch.state = state
+        ch.resolved_t = self.t
+        ch.text = text
+        ch.present = self._ch_present(ch) if ch.kind in STAFFED else ch.present
+        if state == "resolved":
+            ch.progress = 1.0
+        score = self.dispatch_score
+        score["challenges_resolved" if state == "resolved" else "challenges_failed"] += 1
+        if ch.response_s is not None:
+            score["response_sum"] += ch.response_s
+            score["response_n"] += 1
+        self.log(
+            "info" if state == "resolved" else "error",
+            "challenge",
+            f"{ch.label}: {'rezolvată' if state == 'resolved' else 'pierdută'} ({text})",
+        )
+        ch.extra["responders"] = sorted(ch.responders)
+        for sid in sorted(ch.responders):
+            a = self.agents[sid]
+            a.challenge = None
+            if a.pinned:
+                a.need = self._post_need(a, a.post)
+            else:
+                self._send_home(a, f"s-a încheiat „{ch.label}”")
+        ch.responders = set()
+
+    def _ch_finish_gate(self, ch: Challenge) -> None:
+        limit = float(self.s["disp_fail_wait_s"])
+        worst = ch.extra.get("max_wait", 0.0)
+        if worst > limit:
+            self._ch_close(ch, "failed", f"așteptarea a ajuns la {worst / 60:.0f} min")
+        else:
+            self._ch_close(ch, "resolved", f"așteptarea cea mai lungă: {worst / 60:.1f} min")
+
+    def _evaluate_challenges(self, needs: dict[str, Need]) -> None:
+        """Advance the challenges that are judged by what happens, not by work on site."""
+        t = self.t
+        for cid in sorted(self.challenges):
+            ch = self.challenges[cid]
+            if ch.state not in ACTIVE:
+                continue
+            extra = ch.extra
+            if ch.kind in STAFFED:
+                self._ch_sync(ch)
+                ch.present = self._ch_present(ch)
+                on_way = len(ch.responders) - ch.present
+                if ch.present:
+                    ch.text = f"{ch.present} din {ch.required} la fața locului"
+                elif on_way:
+                    etas = [self._staff_eta(self.agents[sid]) or 0 for sid in ch.responders]
+                    ch.text = f"{on_way} pe drum, primul ajunge în {min(etas)} s"
+                else:
+                    ch.text = "nimeni trimis încă"
+            elif ch.kind == "gate_surge":
+                gate = self.gates[ch.gate]
+                need = needs.get(f"gate:{gate.info.id}")
+                wait = len(gate.queue) / self._rate_per_min(gate) * 60.0 if gate.open else 0.0
+                extra["max_wait"] = max(extra.get("max_wait", 0.0), wait)
+                entered = sum(1 for a in extra["members"] if a.arrived_t is not None)
+                ch.progress = entered / len(extra["members"])
+                ch.required = need.required if need else 0
+                ch.present = gate.staff
+                self._ch_follow(ch, gate.staff > extra["base"], bool(need and need.en_route))
+                ch.text = (
+                    f"au intrat {entered} din {len(extra['members'])}, "
+                    f"așteptare {wait / 60:.1f} min"
+                )
+                if entered == len(extra["members"]):
+                    self._ch_finish_gate(ch)
+                elif t >= ch.deadline_t:
+                    self._ch_close(
+                        ch,
+                        "failed",
+                        f"după {int((t - ch.started_t) / 60)} min au intrat doar {entered}",
+                    )
+            elif ch.kind == "gate_failure":
+                gate = self.gates[ch.gate]
+                waits = [
+                    len(g.queue) / self._rate_per_min(g) * 60.0
+                    for g in self.gates
+                    if g.open and g.info.zone < 0
+                ]
+                extra["max_wait"] = max([extra.get("max_wait", 0.0)] + waits)
+                ch.progress = min(1.0, (t - ch.started_t) / extra["duration"])
+                others = [n for n in needs.values() if n.kind == "gate"]
+                ch.required = sum(n.required for n in others)
+                ch.present = sum(n.present for n in others)
+                moved = sum(g.staff for g in self.gates if g is not gate) > extra["base"]
+                self._ch_follow(ch, moved, any(n.en_route for n in others))
+                ch.state = "working"
+                ch.text = (
+                    f"închisă încă {max(0, int(ch.deadline_t - t)) // 60} min; "
+                    f"așteptarea cea mai lungă {extra['max_wait'] / 60:.1f} min"
+                )
+                if gate.open:  # reopened by hand before the end
+                    self._ch_finish_gate(ch)
+            elif ch.kind == "crowd":
+                need = needs.get(f"zone:{self.world.zones[ch.zone].id}")
+                ch.required = need.required if need else 0
+                ch.present = need.present if need else 0
+                arrived = sum(1 for a in extra["members"] if a.zone == ch.zone)
+                ch.progress = arrived / len(extra["members"])
+                self._ch_follow(ch, ch.present > extra["base"], bool(need and need.en_route))
+                ch.text = (
+                    f"{arrived} din {len(extra['members'])} au ajuns; "
+                    f"securitate {ch.present} din {ch.required}"
+                )
+                if ch.required and ch.present >= ch.required and ch.progress >= 0.5:
+                    self._ch_close(
+                        ch, "resolved", f"zona este acoperită: {ch.present} oameni de securitate"
+                    )
+                elif t >= ch.deadline_t:
+                    if ch.required > ch.present:
+                        self._ch_close(
+                            ch, "failed", f"lipsesc {ch.required - ch.present} oameni de securitate"
+                        )
+                    else:
+                        self._ch_close(ch, "resolved", "zona nu a cerut personal în plus")
+            elif ch.kind == "staff_shortage":
+                ch.required = sum(n.required for n in needs.values())
+                ch.present = sum(min(n.present, n.required) for n in needs.values())
+                short = ch.required - ch.present
+                ch.progress = ch.present / ch.required if ch.required else 1.0
+                ch.state = "working" if any(n.en_route for n in needs.values()) else "open"
+                ch.text = f"au plecat {extra['left']}; " + (
+                    f"lipsesc {short} oameni" if short else "nevoile sunt acoperite"
+                )
+                if t >= ch.started_t + 120.0 and short == 0:
+                    self._ch_close(ch, "resolved", "nevoile sunt acoperite cu cei rămași")
+                elif t >= ch.deadline_t:
+                    self._ch_close(ch, "failed", f"au rămas {short} locuri descoperite")
+
+    def _ch_follow(self, ch: Challenge, helped: bool, on_way: bool) -> None:
+        """State of a challenge that is answered through a standing need."""
+        if helped:
+            if ch.response_s is None:
+                ch.response_s = self.t - ch.started_t
+            ch.state = "working"
+        else:
+            ch.state = "responding" if on_way else "open"
+
+    # ------------------------------------------------------------------ commands
+
+    def _cmd_challenge(self, c: dict) -> dict:
+        from .core import CommandError, _number
+
+        kind = c.get("kind")
+        t = self.t
+        s = self.s
+        w = self.world
+        if kind in STAFFED:
+            place = self._place(c)
+            if place is None:
+                raise CommandError("alege un loc: o zonă, o poartă sau un punct")
+            if kind == "medical":
+                required = int(_number(c, "severity", 1, 3, 1))
+                roles, work = ("medical",), 240.0 * required
+                deadline = float(s["disp_medical_deadline_s"])
+                title = "Urgență medicală"
+            else:
+                required = int(_number(c, "guards", 1, 6, 2))
+                roles, work = ("securitate",), 300.0
+                deadline = float(s["disp_security_deadline_s"])
+                title = "Incident de securitate"
+            ch = self._new_challenge(kind, "")
+            if place[0] == "gate":  # beside the gate, on its path, not in the gate itself
+                info = self.gates[place[1]].info
+                ch.gate = place[1]
+                e = info.edge
+                back = min(4.0, w.edge_len[e] / 2)
+                place = ("point", e, back if w.edge_u[e] == info.node else w.edge_len[e] - back)
+                where = info.name
+            elif place[0] == "zone":
+                ch.zone = place[1]
+                where = w.zones[place[1]].name
+            else:
+                where = "promenadă"
+            if place[0] == "zone":
+                point = w.zone_polys[place[1]].representative_point()
+                ch.x, ch.y = point.x, point.y
+            else:
+                ch.x, ch.y = w.edge_point(place[1], place[2], 0.0, 0.0)
+            ch.post = place
+            ch.label = f"{title} la {where}" if where != "promenadă" else f"{title} pe promenadă"
+            ch.required, ch.roles, ch.work_s = required, roles, work
+            ch.deadline_t = t + deadline
+            ch.text = "nimeni trimis încă"
+            self._push(ch.deadline_t, _events()[1], ch.id, ("deadline", 0))
+        elif kind == "gate_surge":
+            gate = self._gate(c.get("gate"))
+            if gate.info.zone >= 0:
+                raise CommandError("valurile vin la intrările în complex, nu la Arena")
+            count = int(_number(c, "count", 50, 5000, 600))
+            spread = _number(c, "spread_s", 0, 3600, 300)
+            ch = self._new_challenge(kind, f"Val la {gate.info.name}: {count} oameni")
+            ch.gate = gate.info.index
+            ch.x, ch.y = float(gate.info.x), float(gate.info.y)
+            wave_id = self._wave(
+                count,
+                ("gate", gate.info.index),
+                s["ticket_share"],
+                s["app_share"],
+                spread,
+                None,
+                None,
+                ch.label,
+            )
+            ch.extra.update(
+                members=[
+                    a for gid in self.waves[wave_id]["groups"] for a in self.groups[gid].members
+                ],
+                base=gate.staff,
+                wave_id=wave_id,
+            )
+            ch.deadline_t = t + spread + 1800.0
+        elif kind == "gate_failure":
+            gate = self._gate(c.get("gate"))
+            if not gate.open:
+                raise CommandError(f"{gate.info.name} este deja închisă")
+            duration = _number(c, "duration_s", 60, 7200, 900)
+            ch = self._new_challenge(
+                kind, f"Poartă blocată: {gate.info.name}, {int(duration // 60)} min"
+            )
+            ch.gate = gate.info.index
+            ch.x, ch.y = float(gate.info.x), float(gate.info.y)
+            ch.deadline_t = t + duration
+            ch.state = "working"
+            ch.extra.update(
+                duration=duration, base=sum(g.staff for g in self.gates if g is not gate)
+            )
+            self._gate_set_open(gate, False)
+            self._push(ch.deadline_t, _events()[1], ch.id, ("end", 0))
+        elif kind == "crowd":
+            zi = self._zone(c.get("zone"))
+            count = int(_number(c, "count", 50, 5000, 800))
+            zone = w.zones[zi]
+            if self.zone_closed[zi]:
+                raise CommandError(f"{zone.name} este închisă")
+            ch = self._new_challenge(kind, f"Mulțime spre {zone.name}: {count} oameni")
+            ch.zone = zi
+            point = w.zone_polys[zi].representative_point()
+            ch.x, ch.y = point.x, point.y
+            entry = w.zone_entries[zi][0]
+            edge, other = w.adj[entry][0]
+            far = 0.0 if w.edge_u[edge] == other else w.edge_len[edge]  # the junction end
+            for next_edge, _node in w.adj[other]:  # start one alley further away, if any
+                if next_edge != edge:
+                    edge, far = (
+                        next_edge,
+                        (w.edge_len[next_edge] if w.edge_u[next_edge] == other else 0.0),
+                    )
+                    break
+            wave_id = self._wave(
+                count,
+                ("point", edge, far),
+                1.0 if zone.requires_ticket else s["ticket_share"],
+                s["app_share"],
+                0.0,
+                3600.0,
+                zi,
+                ch.label,
+            )
+            need = self.needs.get(f"zone:{zone.id}")
+            ch.extra.update(
+                members=[
+                    a for gid in self.waves[wave_id]["groups"] for a in self.groups[gid].members
+                ],
+                base=need.present if need else 0,
+                wave_id=wave_id,
+            )
+            ch.deadline_t = t + 900.0
+        elif kind == "staff_shortage":
+            share = _number(c, "share", 0.05, 1, 0.3)
+            role = c.get("role", "any")
+            if role not in ("any", "poarta", "securitate", "medical"):
+                raise CommandError("rol necunoscut")
+            eligible = [a for a in self.staff_list if role in ("any", a.role)]
+            if not eligible:
+                raise CommandError("nu există personal de acest fel")
+            leaving = self.rng.sample(eligible, max(1, round(share * len(eligible))))
+            who = "" if role == "any" else f" de la {ROLE_NAMES[role]}"
+            ch = self._new_challenge(kind, f"Personal redus: pleacă {len(leaving)} oameni{who}")
+            ch.x, ch.y = w.map.width_m / 2, w.map.height_m / 2
+            ch.deadline_t = t + 900.0
+            ch.extra["left"] = len(leaving)
+            for a in sorted(leaving, key=lambda x: x.id):
+                self._staff_off(a)
+        else:
+            raise CommandError(f"fel de provocare necunoscut: {kind}")
+        self.log("warn", "challenge", f"Provocare: {ch.label}")
+        self._react()
+        return {"challenge_id": ch.id}
+
+    def _react(self) -> None:
+        """Look at the needs right now instead of waiting for the next cycle."""
+        needs = self._compute_needs()
+        self._evaluate_challenges(needs)
+        if self.s["dispatcher"]:
+            self._rebalance(needs)
+
+    def _new_challenge(self, kind: str, label: str) -> Challenge:
+        self._challenge_seq += 1
+        ch = Challenge(self._challenge_seq, kind, label, self.t)
+        self.challenges[ch.id] = ch
+        return ch
+
+    def _cmd_challenge_clear(self, c: dict) -> dict:
+        from .core import CommandError
+
+        cid = c.get("id")
+        ch = (
+            self.challenges.get(cid) if isinstance(cid, int) and not isinstance(cid, bool) else None
+        )
+        if ch is None or ch.state not in ACTIVE:
+            raise CommandError("provocare necunoscută sau deja încheiată")
+        if ch.kind == "gate_failure":
+            self._gate_set_open(self.gates[ch.gate], True)
+        self._ch_close(ch, "resolved", "închisă de operator")
+        return {"id": ch.id}
+
+    # ================================================================== reporting
+
+    def _post_view(self, post) -> dict:
+        if post is None:
+            return {"kind": "patrol"}
+        if post[0] == "gate":
+            return {"kind": "gate", "id": self.gates[post[1]].info.id}
+        if post[0] == "zone":
+            return {"kind": "zone", "id": self.world.zones[post[1]].id}
+        return {"kind": "point"}
+
+    def staffing_status(self) -> dict:
+        score = self.dispatch_score
+        staff = []
+        for a in self.staff_list:
+            goal = a.goal
+            staff.append(
+                {
+                    "id": a.id,
+                    "role": a.role,
+                    "label": a.label,
+                    "state": self._staff_state(a),
+                    "pinned": a.pinned,
+                    "post": self._post_view(a.post),
+                    "task": goal.text if goal is not None and goal.text else "Patrulează",
+                    "need_id": a.need,
+                    "eta_s": self._staff_eta(a),
+                }
+            )
+        needs = [
+            {
+                "id": n.id,
+                "kind": n.kind,
+                "ref": n.ref,
+                "label": n.label,
+                "required": n.required,
+                "present": n.present,
+                "en_route": n.en_route,
+                "shortfall": max(0, n.required - n.present - n.en_route),
+                "severity": round(n.severity, 2),
+                "since_t": round(n.since_t, 1),
+                "detail": n.detail,
+            }
+            for n in sorted(self.needs.values(), key=lambda n: (-n.severity, n.id))
+            if n.required
+        ]
+        active = sum(1 for ch in self.challenges.values() if ch.state in ACTIVE)
+        return {
+            "auto": bool(self.s["dispatcher"]),
+            "staff": staff,
+            "needs": needs,
+            "decisions": self.decisions[-20:],
+            "score": {
+                "coverage": round(score["coverage"], 3),
+                "needs_open": score["needs_open"],
+                "staff_shortfall": score["shortfall"],
+                "challenges_open": active,
+                "challenges_resolved": score["challenges_resolved"],
+                "challenges_failed": score["challenges_failed"],
+                "avg_response_s": (
+                    round(score["response_sum"] / score["response_n"])
+                    if score["response_n"]
+                    else None
+                ),
+                "max_gate_wait_s": round(score["max_gate_wait_s"]),
+                "uncovered_staff_minutes": round(score["uncovered_staff_minutes"], 1),
+                "moves": score["moves"],
+            },
+        }
+
+    def _ch_responders(self, ch: Challenge) -> list[int]:
+        if ch.state not in ACTIVE:
+            return ch.extra.get("responders", [])
+        if ch.kind in STAFFED:
+            return sorted(ch.responders)
+        if ch.kind == "gate_surge":
+            need_id = f"gate:{self.gates[ch.gate].info.id}"
+        elif ch.kind == "crowd":
+            need_id = f"zone:{self.world.zones[ch.zone].id}"
+        else:
+            return []
+        return [a.id for a in self.staff_list if a.need == need_id]
+
+    def challenges_status(self) -> list[dict]:
+        out = []
+        for cid in sorted(self.challenges):
+            ch = self.challenges[cid]
+            if ch.kind in STAFFED and ch.state in ACTIVE:
+                self._ch_sync(ch)
+                ch.present = self._ch_present(ch)
+            item = {
+                "id": ch.id,
+                "kind": ch.kind,
+                "label": ch.label,
+                "state": ch.state,
+                "x": round(float(ch.x), 1),
+                "y": round(float(ch.y), 1),
+                "started_t": round(ch.started_t, 1),
+                "deadline_t": round(ch.deadline_t, 1),
+                "required": ch.required,
+                "present": ch.present,
+                "responders": self._ch_responders(ch),
+                "response_s": None if ch.response_s is None else round(ch.response_s),
+                "resolved_t": None if ch.resolved_t is None else round(ch.resolved_t, 1),
+                "progress": round(ch.progress, 3),
+                "text": ch.text,
+            }
+            if ch.zone >= 0:
+                item["zone_id"] = self.world.zones[ch.zone].id
+            if ch.gate >= 0:
+                item["gate_id"] = self.gates[ch.gate].info.id
+            out.append(item)
+        return out
+
+    def check_staffing(self) -> tuple[bool, str]:
+        """Independent recount of everything the staff ledgers claim."""
+        problems = []
+        at_gate = [0] * len(self.gates)
+        stewards = [0] * self.world.ne
+        for a in self.staff_list:
+            if a.state == GONE:
+                problems.append(f"#{a.id} plecat, dar în evidență")
+                continue
+            if a.at_post and a.post and a.post[0] == "gate":
+                at_gate[a.post[1]] += 1
+            if a.at_post and a.need and a.need.startswith("path:") and a.post[0] == "point":
+                stewards[a.post[1]] += 1
+            if a.challenge is not None:
+                ch = self.challenges.get(a.challenge)
+                if ch is None or ch.state not in ACTIVE or a.id not in ch.responders:
+                    problems.append(f"#{a.id} răspunde la o provocare încheiată")
+        for gi, gate in enumerate(self.gates):
+            if gate.staff != at_gate[gi]:
+                problems.append(f"{gate.info.id}: {gate.staff} în evidență, {at_gate[gi]} la post")
+        if stewards != self.edge_stewards:
+            problems.append("stewarzii de pe alei nu se potrivesc")
+        on_map = {a.id for a in self.staff_list}
+        for ch in self.challenges.values():
+            for sid in ch.responders:
+                if sid not in on_map or self.agents[sid].challenge != ch.id:
+                    problems.append(f"provocarea {ch.id}: #{sid} nu mai răspunde")
+        listed = sum(1 for a in self.agents if a.kind == STAFF and a.state != GONE)
+        if listed != len(self.staff_list):
+            problems.append(f"{listed} pe hartă, {len(self.staff_list)} în evidență")
+        return not problems, (
+            "; ".join(problems[:3])
+            if problems
+            else f"{len(self.staff_list)} oameni, posturile se potrivesc"
+        )
