@@ -23,6 +23,21 @@ Acest fișier se încarcă la fiecare sesiune, deci rămâne scurt. Detaliile st
 
 `ios/`, `backend/`, `web/`, `contracts/`, `simulator/`, `infra/`, `docs/`. Fiecare director de cod are propriul `CLAUDE.md` scurt, care se încarcă doar când lucrezi acolo și spune ce fișiere din `docs/` contează.
 
+## Adrese
+
+Serverul este Mac mini-ul; totul trece prin tunelul Cloudflare `festflow`. Clienții iau adresa din configurare, nu o scriu direct în cod, ca demo-ul să poată rula și local.
+
+| Ce | Public | Local, pe server sau pe laptop | Din alt container Docker |
+| --- | --- | --- | --- |
+| API și ingestie | `https://api.andreinita.com` | `http://127.0.0.1:8000` | `http://api:8000` |
+| Starea API-ului | `https://api.andreinita.com/health` | `http://127.0.0.1:8000/health` | `http://api:8000/health` |
+| MCP (încă neconstruit) | `https://api.andreinita.com/mcp` | `http://127.0.0.1:8000/mcp` | `http://api:8000/mcp` |
+| Panouri web | `https://festflow.andreinita.com` | `http://127.0.0.1:3000` | `http://web` |
+| PostgreSQL cu PostGIS | Nu | `127.0.0.1:5432` | `postgres:5432` |
+| Redis | Nu | `127.0.0.1:6379` | `redis:6379` |
+
+Pornirea, actualizarea și accesul SSH la server: `infra/README.md`.
+
 ## Documentație
 
 | Fișier | Citește-l când |

@@ -26,7 +26,7 @@ Cea mai mare tăietură este simulatorul: la semifinală, telefoanele virtuale n
 - [ ] Repo cu structura de directoare și contractele: formatul evenimentelor, endpoint-urile, schemele uneltelor MCP
 - [ ] Harta demo ca GeoJSON: zone, alei, porți, senzori
 - [ ] Programul Beach, Please! 2025 de pe Main Stage ca fișier de date
-- [ ] Docker Compose pe Mac mini: un API care răspunde, PostgreSQL cu PostGIS, Redis, o pagină web goală
+- [x] Docker Compose pe Mac mini: un API care răspunde, PostgreSQL cu PostGIS, Redis, o pagină web goală
 - [ ] Tunelul Cloudflare cu cele două adrese, verificat de pe un telefon cu date mobile
 - [ ] Proiectul web cu Tailwind, shadcn/ui, variabilele de temă și scheletul de dashboard instalate
 - [ ] Proiectul Xcode gol, instalat pe ambele iPhone-uri, cu permisiunea de localizare „Întotdeauna” acordată

@@ -39,10 +39,10 @@ Nu trebuie deschis niciun port de intrare pe router. Tunelul Cloudflare face doa
 | Punte senzori | Niciunul de intrare | Nu; trimite citirile la `api.andreinita.com` |
 | SSH | 4444 | Rămâne cum este azi |
 
-Ce e nevoie de la tine când începe implementarea:
+Serverul este pregătit; pașii și comenzile sunt în `infra/README.md`. Ce e nevoie de la tine când începe implementarea:
 
-- [ ] Domeniul `andreinita.com` adăugat în contul tău Cloudflare, cu DNS-ul administrat acolo
-- [ ] Un tunel cu două rute: `festflow.andreinita.com` spre portul 3000 și `api.andreinita.com` spre portul 8000
-- [ ] Tokenul tunelului pus pe Mac mini ca secret, nu în repo
-- [ ] Docker și Docker Compose pe Mac mini, cu ieșire permisă pe porturile 443 și 7844
+- [x] Domeniul `andreinita.com` adăugat în contul tău Cloudflare, cu DNS-ul administrat acolo
+- [x] Un tunel cu două rute: `festflow.andreinita.com` spre portul 3000 și `api.andreinita.com` spre portul 8000
+- [x] Tokenul tunelului pus pe Mac mini ca secret, nu în repo
+- [x] Docker și Docker Compose pe Mac mini, cu ieșire permisă pe porturile 443 și 7844
 - [ ] O cheie SSH dedicată pentru deploy

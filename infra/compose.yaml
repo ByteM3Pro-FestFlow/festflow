@@ -1,0 +1,69 @@
+# Serviciile de bază FestFlow. Merge la fel pe Mac mini și pe un laptop.
+# Porturile ascultă doar pe 127.0.0.1; în exterior se ajunge doar prin tunel.
+name: festflow
+
+services:
+  postgres:
+    # Imaginea oficială postgis/postgis nu are variantă arm64.
+    image: imresamu/postgis:17-3.6.1-alpine3.22
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: festflow
+      POSTGRES_USER: festflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?lipsește din infra/.env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U festflow -d festflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:8.6.10-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://festflow:${POSTGRES_PASSWORD}@postgres:5432/festflow
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 10s
+
+  # Pagină provizorie până există proiectul Next.js din web/.
+  web:
+    image: nginx:1-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:80"
+    volumes:
+      - ./web-placeholder:/usr/share/nginx/html:ro
+
+volumes:
+  postgres-data:
+  redis-data:

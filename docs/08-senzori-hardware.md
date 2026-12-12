@@ -3,7 +3,7 @@
 Senzorii intră în sistem pe o cale proprie, direct în backend, și apar în panoul de staff ca numărătoare reală la porți. Aplicația de iPhone nu se schimbă deloc și nu depinde de ei.
 
 1. Senzorul trimite ce știe el (un impuls, un contor, un mesaj) către un mic serviciu-punte.
-2. Puntea traduce în formatul comun: senzor, moment, număr de treceri și direcție, dacă senzorul o distinge.
+2. Puntea traduce în formatul comun: senzor, moment, număr de treceri și direcție, dacă senzorul o distinge. Trimite citirile la API, la `https://api.andreinita.com`; adresa vine din configurare.
 3. Backend-ul primește citirile la un endpoint separat de cel al telefoanelor și le scrie în `sensor_readings`.
 4. Agregarea le adună pe aceleași intervale de 5 minute ca restul datelor.
 5. Panoul de staff și serverul MCP le arată lângă estimările venite din aplicație.
