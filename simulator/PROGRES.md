@@ -2,6 +2,16 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: ce vede senzorul de la stand
+
+**Stare:** gata în camera de control. Motorul și protocolul nu s-au schimbat: pagina construiește vederea din `status.sensors`.
+
+- **Ce apare:** fereastra cozii are două file, „Coada” și „Ce vede senzorul”. A doua arată radarul unității văzut de sus (evantaiul de ±60° până la 6 m, cel mult trei oameni, cu urma lor), conul laserului cu distanța măsurată și zona numărată, după cardul „De sus” din aplicația senzorului.
+- **De unde vin oamenii:** din coada standului. `ui/unitview.js` ține capul cozii (cel mult șase oameni încap în zona numărată), după `BarQueue` din `sensors/simulate.py`. Omul de la tejghea pleacă la `service_s ÷ servers` secunde simulate (sau `service_s ÷ oameni`, când sunt mai puțini oameni decât puncte de servire), ceilalți fac un pas, iar radarul îi pierde pe o parte dintre cei opriți. Un stand închis își pierde coada.
+- **Alegerea făcută:** scena stă în pagină, nu în motor. `status` vine o dată pe secundă reală, prea rar pentru o vedere care se mișcă, iar scena nu schimbă nicio cifră a serii. Merge în timp simulat: se oprește cu ceasul și ține ritmul standului la orice viteză. Pornește din id-ul senzorului, deci același stand arată la fel pe orice calculator.
+- **Verificare:** `node tools/unit_scene_check.mjs`, 16 verificări, fără server: cel mult trei ținte și doar în evantai, laserul citește omul cel mai apropiat sau nimic, ritmul de servire, coadă goală, stand închis, salt de ceas. În Chrome fără interfață, pe „Seara demo” la 23:00: fila deschisă cu ceasul oprit și la 10×, fără erori în consolă.
+- **Neverificat:** pe un telefon și în panoul web (`/live`).
+
 ## 12 decembrie 2026: comutatorul „Merge singur” în camera de control (#157)
 
 **Stare:** gata, cu teste de protocol și verificat în pagină pe un simulator local cu un telefon real pus de mână în motor. Nu a fost încercat cu un iPhone adevărat: asta este #158.
