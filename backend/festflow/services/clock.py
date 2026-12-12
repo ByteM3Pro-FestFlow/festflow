@@ -14,7 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 @dataclass(frozen=True)
 class Clock:
+    """`now` este pe ceasul evenimentului; `wall_now`, pe cel real."""
+
     now: datetime
+    wall_now: datetime
     simulated: bool = False
 
     def to_event(self, moment: datetime, time_basis: str) -> datetime:
@@ -23,4 +26,5 @@ class Clock:
 
 
 async def current(connection: AsyncConnection) -> Clock:
-    return Clock(now=datetime.now(UTC).replace(microsecond=0))
+    now = datetime.now(UTC).replace(microsecond=0)
+    return Clock(now=now, wall_now=now)
