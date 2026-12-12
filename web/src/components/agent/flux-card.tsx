@@ -78,7 +78,7 @@ function CardActiune({ decizie: d, ales, onAlege, comenzi, onLoc }: PropsCard) {
       clasaTitlu="text-base font-semibold"
       antet={
         <>
-          <span className="flex flex-wrap items-baseline gap-x-2">
+          <span>
             <Ora d={d} apoi={locDecizie(d)} />
             {/* Deasupra butonului întins peste card, ca un clic să nu aleagă cardul. */}
             <ButonHarta decizie={d} onLoc={onLoc} className="relative z-10" />

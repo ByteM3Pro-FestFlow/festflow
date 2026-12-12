@@ -35,18 +35,27 @@ export type LaLoc = (decizie: Decizie, loc: Loc) => void;
 /** Locul deciziei, dacă harta îl poate arăta și există cine să-l arate. */
 export const locPeHarta = (d: Decizie, onLoc?: LaLoc) => (onLoc ? locDeAratat(d, CATALOG_HARTA) : null);
 
-/** „Arată pe hartă”: un buton de text, liniștit, lângă numele locului. Fără loc arătabil, nu apare. */
+/**
+ * „Arată pe hartă”: un buton de text liniștit, în culoarea rândului cu ora și locul, după un „·”, ca să se citească
+ * „21:36 · Acces rapid Vest · Arată pe hartă”. Accentul rămâne al acțiunii principale. Fără loc arătabil, nu apare.
+ */
 export function ButonHarta({ decizie, onLoc, className }: { decizie: Decizie; onLoc?: LaLoc; className?: string }) {
   const pe = locPeHarta(decizie, onLoc);
   if (!pe || !onLoc) return null;
   return (
-    <button
-      type="button"
-      onClick={() => onLoc(decizie, pe.loc)}
-      className={cn("rounded-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring", className)}
-    >
-      Arată pe hartă<span className="sr-only">: {pe.loc.nume}</span>
-    </button>
+    <span className="text-muted-foreground">
+      <span aria-hidden> · </span>
+      <button
+        type="button"
+        onClick={() => onLoc(decizie, pe.loc)}
+        className={cn(
+          "rounded-sm text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring",
+          className,
+        )}
+      >
+        Arată pe hartă<span className="sr-only">: {pe.loc.nume}</span>
+      </button>
+    </span>
   );
 }
 

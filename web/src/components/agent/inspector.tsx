@@ -83,8 +83,8 @@ function Detalii({ decizie: d, comenzi, onInchide, onLoc }: Omit<PropsInspector,
             <time className="font-mono">{d.laOra}</time> · <EtichetaStare e={eticheta(d)} />
           </p>
           {loc && (
-            <p className="flex flex-wrap items-baseline gap-x-2 text-xs">
-              <span className="text-muted-foreground">{loc.nume}</span>
+            <p className="text-xs text-muted-foreground">
+              {loc.nume}
               <ButonHarta decizie={d} onLoc={onLoc} />
             </p>
           )}
