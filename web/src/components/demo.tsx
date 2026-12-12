@@ -61,7 +61,7 @@ export function BaraDemo() {
       <section
         ref={bara}
         aria-label="Turul demo"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-foreground/15 bg-card/92 shadow-[0_-12px_32px_rgb(0_0_0/0.32)] backdrop-blur-[18px]"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-foreground/15 bg-card/92 shadow-[0_-12px_32px] shadow-background/32 backdrop-blur-[18px]"
       >
         <div aria-hidden className="h-0.5 bg-foreground/8">
           <div

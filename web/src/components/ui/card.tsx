@@ -11,7 +11,7 @@ function Card({
       data-slot="card"
       data-size={size}
       className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card/80 py-(--card-spacing) text-sm text-card-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.065),0_10px_34px_rgb(0_0_0/0.34)] ring-1 ring-foreground/8 [--card-spacing:--spacing(4)] sm:[--card-spacing:--spacing(4.5)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
+        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card/80 py-(--card-spacing) text-sm text-card-foreground inset-shadow-[0_1px_0] inset-shadow-foreground/6.5 shadow-[0_10px_34px] shadow-background/34 ring-1 ring-foreground/8 [--card-spacing:--spacing(4)] sm:[--card-spacing:--spacing(4.5)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
         className
       )}
       {...props}

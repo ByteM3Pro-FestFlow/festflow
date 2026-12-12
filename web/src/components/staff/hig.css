@@ -1,0 +1,38 @@
+/*
+ * Aplicația de staff urmează tema comună (#166) și ghidurile Apple (Human Interface Guidelines):
+ * conținutul în față, o singură culoare de accent, fără lumini, degradeuri sau umbre decorative.
+ * Regulile țin doar în interiorul `.hig`, deci pagina /live și simulatorul rămân cum sunt.
+ * Culorile, razele, literele și mărimile de text sunt cele ale panoului, din design/tokens.json.
+ */
+.hig {
+  /* Acoperă lumina colorată din fundalul paginii. */
+  background: var(--background);
+}
+
+/* Un card este un grup: suprafață plină și un contur de un pixel, fără umbră și fără linia de lumină. */
+.hig [data-slot="card"] {
+  background: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent);
+  transform: none;
+}
+.hig .lumina::before {
+  display: none;
+}
+
+/* Acțiunea principală: culoarea de accent, plină. */
+.hig [data-slot="button"].bg-linear-135 {
+  background-image: none;
+  background-color: var(--primary);
+  box-shadow: none;
+  transform: none;
+}
+.hig [data-slot="button"].bg-linear-135:hover {
+  background-color: color-mix(in srgb, var(--primary) 88%, var(--foreground));
+}
+.hig [data-slot="button"].bg-linear-135:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+}
+/* Segmentul ales dintr-un control segmentat nu are umbră colorată. */
+.hig [role="group"] > button > span.bg-primary {
+  box-shadow: none;
+}

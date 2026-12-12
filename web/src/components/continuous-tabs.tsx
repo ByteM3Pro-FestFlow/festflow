@@ -33,7 +33,7 @@ export function ContinuousTabs({
             <motion.span
               layoutId={pastila}
               transition={{ type: "spring", stiffness: 380, damping: 30, mass: 0.9 }}
-              className="absolute inset-0 rounded-full bg-primary shadow-[0_2px_10px_rgb(255_160_209/0.3)]"
+              className="absolute inset-0 rounded-full bg-primary shadow-[0_2px_10px] shadow-primary/30"
             />
           )}
           <span

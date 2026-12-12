@@ -76,7 +76,7 @@ export function InAsteptare({
   const s = situatie(cerere, acum);
   const n = s.alesi.length;
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-primary/28 bg-foreground/3 p-4 shadow-[inset_0_1px_0_rgb(255_160_209/0.12)] @md:col-span-full">
+    <li className="flex flex-col gap-3 rounded-lg border border-primary/28 bg-foreground/3 p-4 inset-shadow-[0_1px_0] inset-shadow-primary/12 @md:col-span-full">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="flex items-center gap-2 font-heading text-base font-semibold">
           <i aria-hidden className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" /> {cerere.numeZona}

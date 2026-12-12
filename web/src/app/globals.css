@@ -43,6 +43,7 @@
     --color-lejer: var(--lejer);
     --color-aproape-plin: var(--aproape-plin);
     --color-plin: var(--plin);
+    --color-angajat: var(--angajat);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -97,6 +98,7 @@
     --lejer: var(--ff-load-low);
     --aproape-plin: var(--ff-load-high);
     --plin: var(--ff-load-full);
+    --angajat: var(--ff-staff);
 }
 
 /* Linia fină de lumină de pe marginea de sus a unei cifre; culoarea vine din --lumina. */
@@ -115,7 +117,7 @@
 
 /* Fundalul hărții: o grilă rară de puncte, ca hârtia de arhitect. */
 @utility caroiaj {
-    background-image: radial-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px);
+    background-image: radial-gradient(color-mix(in srgb, var(--foreground) 6%, transparent) 1px, transparent 1px);
     background-size: 18px 18px;
 }
 

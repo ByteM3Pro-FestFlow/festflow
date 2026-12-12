@@ -416,7 +416,7 @@ function Live() {
                   {zonaAleasa.load !== undefined && ` din ${zonaAleasa.capacity?.toLocaleString("ro-RO")}`}.
                 </>
               ) : (
-                `${simulator.activa ? "Pătratele sunt personalul. " : ""}Apasă pe o zonă pentru detalii. Hartă demo, nu planul oficial.`
+                `${simulator.activa ? "Pătratele violet sunt angajații. " : ""}Apasă pe o zonă pentru detalii. Hartă demo, nu planul oficial.`
               )}
             </p>
           </div>
