@@ -33,14 +33,25 @@ Pinii sunt cei fizici de pe Pi. Urmează etichetele de pe placa radarului, nu cu
 
 ## Instalare pe Pi
 
+Codul ajunge pe Pi de pe laptop, din rădăcina repo-ului (prima dată se oprește după copiere și spune ce lipsește):
+
 ```bash
+bash sensors/deploy.sh <utilizator>@bytem3pro.local
+```
+
+Apoi, o singură dată, pe Pi:
+
+```bash
+cd ~/festflow-sensor
 bash setup.sh
 sudo reboot
 ~/festflow-sensor-env/bin/python festflow_sensor.py --check
 bash install-service.sh
 ```
 
-Pentru trimiterea la server, creează pe Pi `/etc/festflow-sensor.env` (nu intră în repo), apoi `sudo systemctl restart festflow-sensor`:
+După aceea, orice schimbare ajunge pe Pi cu aceeași comandă `deploy.sh`: copiază `sensors/` în `~/festflow-sensor` (fără aplicația de iPhone și fără teste), instalează pachetele, repornește serviciul și arată dacă radarul, laserul și trimiterea la server merg. Reglajele salvate (`settings.json`) și `/etc/festflow-sensor.env` rămân neatinse. Scriptul îl rulează un om; agenții nu fac deploy.
+
+`install-service.sh` adaugă și regula `/etc/sudoers.d/festflow-sensor`, prin care `deploy.sh` pornește, oprește și repornește serviciul fără parolă; alte comenzi sudo cer parola ca înainte. Tot el face pe Pi fișierul `/etc/festflow-sensor.env` (nu intră în repo, îl citește doar root) cu cheia pentru aplicație și o afișează o dată. Pentru trimiterea la server, adaugă în el, cu `sudo nano /etc/festflow-sensor.env`, apoi `sudo systemctl restart festflow-sensor`:
 
 ```
 FESTFLOW_API_URL=https://api.andreinita.com
@@ -50,7 +61,24 @@ FESTFLOW_SENSOR_ID=senzor-poarta-arena
 
 `FESTFLOW_SENSOR_ID` este un senzor din harta demo. Simulatorul nu trebuie să trimită citiri virtuale pentru aceeași poartă, altfel se adună.
 
-Aplicația citește datele de la `http://<nume-pi>.local:8080` (`/data`, `/set`, `/reset`). Nu are parolă: oricine din rețea poate schimba reglajele sau reseta contoarele.
+Fără laser (de exemplu când laserul nu răspunde), adaugă `FESTFLOW_NO_LASER=1` în același fișier: radarul numără singur, iar aplicația nu mai arată laserul ca defect. Numără o trecere când cineva ajunge de pe o parte a liniei din fața unității pe cealaltă, la cel puțin 40 cm de linie de fiecare parte, în cel mult 3 secunde. Cine stă lângă unitate și se mișcă puțin nu e numărat.
+
+Ora citirilor: Raspberry Pi 4 nu are ceas cu baterie, iar pornit fără internet ține ora de la ultima oprire. De aceea Pi-ul trimite doar după ce ceasul e sigur: sincronizat prin NTP sau, dacă rețeaua blochează NTP, corectat după antetul `Date` de la `/health` al API-ului. Până atunci trecerile așteaptă pe Pi cu momentul lor, iar aplicația arată „Ceasul Pi-ului nu e sincronizat”.
+
+Aplicația citește datele de la `http://<nume-pi>.local:8080/data`. Reglajele și resetarea merg doar prin `POST /set` și `POST /reset`, cu cheia din `FESTFLOW_KEY` în antetul `X-Festflow-Key`; altfel Pi-ul răspunde 401. Oricine din Wi-Fi-ul festivalului poate citi `/data`, dar nu poate goli contorul în timpul demo-ului. Fără `FESTFLOW_KEY`, doar Pi-ul însuși (127.0.0.1) poate schimba ceva, deci simulatorul de pe laptop merge fără cheie. Cheia, mai târziu: `sudo grep FESTFLOW_KEY /etc/festflow-sensor.env`.
+
+## Rețeaua
+
+Laptopul, telefonul cu aplicația și Pi-ul trebuie să fie în aceeași rețea. Pi-ul echipei se numește `bytem3pro` și se găsește ca `bytem3pro.local`.
+
+- **Aplicația găsește singură unitatea.** Unitatea se anunță în rețea ca `_festflow-senzor._tcp` (Bonjour), cu adresa IP, portul și senzorul. Dacă aplicația nu primește date de la adresa din Reglaje, trece singură pe o unitate găsită; în Reglaje, la „Găsite în rețea”, poți alege alta. Anunțul se reface când Pi-ul schimbă rețeaua și dispare când serviciul se oprește. Cere pachetul `zeroconf` (din `requirements.txt`); fără el, unitatea merge, dar adresa se scrie de mână. Pe Wi-Fi-ul sălii, anunțul poate ajunge la telefon chiar dacă conexiunile nu trec (vezi mai jos).
+
+- **Găsește Pi-ul**, de pe laptop: `python3 sensors/find_pi.py`. Întreabă rețeaua ce Raspberry Pi-uri se anunță (după adresa lor hardware) și arată adresa, dacă aplicația răspunde și comanda SSH. Pe un hotspot încearcă și fiecare adresă; pe Wi-Fi-ul mare al sălii, nu atinge dispozitivele altora.
+- **SSH fără parolă:** o dată, de pe laptop, `ssh-copy-id <utilizator>@bytem3pro.local`; cere parola Pi-ului o singură dată.
+- **Hotspotul ca rezervă:** pe Pi, o dată, `bash network.sh`. Salvează hotspotul telefonului cu prioritate mai mică decât Wi-Fi-ul sălii, deci Pi-ul trece singur pe el când nu găsește altă rețea cunoscută. Ca să treacă acum: `sudo nmcli connection up festflow-hotspot`. Dacă Pi-ul nu vede hotspotul unui iPhone, pornește „Maximizează compatibilitatea” la Hotspot personal.
+- **Datele vin pe loc.** Aplicația ține deschisă o singură conexiune (`GET /stream`), pe care Pi-ul trimite fiecare cadru radar, cel puțin o dată pe secundă. Dacă se rupe, o reface singură; abia după două încercări eșuate la rând arată că legătura s-a pierdut. `install-service.sh` oprește economia de energie a Wi-Fi-ului pe Pi, altfel cadrele ajung în rafale.
+- **Wi-Fi-ul sălii poate izola dispozitivele:** se văd prin mDNS, dar conexiunile nu trec. Atunci mută pe hotspot Pi-ul și tot ce trebuie să ajungă la el. Pe hotspot, Pi-ul are și internet pentru trimiterea la server.
+- **Din orice rețea (opțional):** Tailscale pe Pi și pe laptopuri (`curl -fsSL https://tailscale.com/install.sh | sh`, apoi `sudo tailscale up --ssh`, cu contul echipei). Așa SSH merge indiferent în ce rețea e fiecare.
 
 ## Aplicația de iPhone
 
@@ -63,9 +91,9 @@ Aplicație SwiftUI separată de cea a vizitatorilor, pentru echipa care stă lâ
 xcodegen generate && open SenzorFestFlow.xcodeproj
 ```
 
-Alege iPhone-ul (sau un simulator) și apasă Run. Instalarea pe un telefon are aceiași pași ca în `ios/README.md`. La prima pornire iOS cere acces la rețeaua locală: permite-l. În Reglaje scrie adresa Pi-ului (implicit `raspberrypi.local`; în simulator `127.0.0.1`).
+Alege iPhone-ul (sau un simulator) și apasă Run. Instalarea pe un telefon are aceiași pași ca în `ios/README.md`. La prima pornire iOS cere acces la rețeaua locală: permite-l. Aplicația caută singură unitatea în rețea; dacă nu o găsește, în Reglaje scrie adresa Pi-ului (implicit `bytem3pro.local`, Pi-ul echipei; în simulator `127.0.0.1`). Tot în Reglaje se scrie cheia pentru reglaje. Cheia stă în Keychain-ul telefonului.
 
-Telefonul și Pi-ul trebuie să fie în aceeași rețea. Dacă Wi-Fi-ul sălii nu lasă dispozitivele să se vadă între ele, leagă Pi-ul la hotspotul iPhone-ului; așa are și internet pentru trimiterea la server.
+Telefonul și Pi-ul trebuie să fie în aceeași rețea; vezi „Rețeaua”.
 
 ## Fără senzori, pe un laptop
 
@@ -75,23 +103,47 @@ python3 festflow_sensor.py --simulate --host 127.0.0.1
 
 Pornește aplicația în simulatorul de iPhone: se leagă singură la `127.0.0.1` și arată „Date demo”. Citirile trimise la server (dacă sunt setate variabilele de mai sus) au `virtual: true`.
 
+## Înregistrare și reluare
+
+Ce văd senzorii se poate înregistra la poartă și relua apoi pe laptop, fără hardware, prin aceeași logică de numărare. Așa reglajele se fac pe date reale, fără să mai stăm la poartă.
+
+```bash
+# pe Pi, cu serviciul oprit (sudo systemctl stop festflow-sensor):
+~/festflow-sensor-env/bin/python festflow_sensor.py --record poarta-1.jsonl.gz --note "poarta arena, 50 de treceri"
+# Ctrl+C la sfârșit; apoi, pe laptop:
+scp <utilizator>@<pi>.local:festflow-sensor/poarta-1.jsonl.gz sensors/tests/recordings/
+python3 sensors/festflow_sensor.py --replay sensors/tests/recordings/poarta-1.jsonl.gz --truth "in=25,out=25"
+python3 sensors/festflow_sensor.py --replay sensors/tests/recordings/poarta-1.jsonl.gz --accept
+```
+
+`--truth` scrie în înregistrare ce s-a numărat de mână, iar `--replay` arată eroarea față de el. `--accept` blochează cifrele de azi: de acum, `tests/test_recordings.py` cere ca reluarea să dea exact aceste cifre, deci pică dacă o schimbare din `gate.py` sau `bar.py` schimbă numărătoarea. Dacă schimbarea e voită (o îmbunătățire), înregistrarea se acceptă din nou. Un minut de înregistrare are cam 10 KiB comprimat. `sim-gate` și `sim-bar` din `tests/recordings/` sunt făcute de simulator (`python3 tests/test_recordings.py --make-samples`), nu de senzori reali.
+
 ## Cod și teste
 
 | Fișier | Ce ține |
 | --- | --- |
-| `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`/data`, `/set`, `/reset`) |
+| `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`GET /data`, `GET /stream` cu fiecare cadru pe loc, `POST /set`, `POST /reset` cu cheie) |
+| `deploy.sh` | Trimite codul de pe laptop pe Pi și repornește serviciul |
+| `advertise.py` | Anunțul Bonjour prin care aplicația găsește unitatea (`--no-announce` îl oprește) |
+| `find_pi.py` | Găsește Pi-ul în rețeaua laptopului |
+| `network.sh` | Pe Pi: hotspotul telefonului ca rețea de rezervă |
 | `drivers.py` | Radarul (UART, 256000 baud) și laserul (I2C) |
 | `gate.py` | Numărătoarea de la poartă |
 | `bar.py` | Logica cozii de la bar |
-| `uplink.py` | Trimiterea la API: ferestre de 5 s, semn de viață, coadă în memorie |
+| `uplink.py` | Trimiterea la API: ferestre de 5 s, semn de viață, coadă în memorie, ora verificată înainte de trimitere |
 | `simulate.py` | Scenele simulate |
+| `recording.py` | Înregistrarea și reluarea (`--record`, `--replay`) |
+| `tests/recordings/` | Înregistrările pentru testele de aur |
 | `ios/` | Aplicația de iPhone și testele ei |
 
 ```bash
 python3 tests/test_gate.py
 python3 tests/test_bar.py
 python3 tests/test_uplink.py
+python3 tests/test_recordings.py   # testele de aur
 python3 tests/test_serial.py   # cere pyserial
+python3 tests/test_advertise.py   # cere zeroconf
+python3 tests/test_stream.py
 xcodebuild test -project ios/SenzorFestFlow.xcodeproj -scheme SenzorFestFlow -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 

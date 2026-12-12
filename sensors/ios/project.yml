@@ -47,7 +47,9 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: >-
-          Aplicația citește cifrele de la senzorul FestFlow (Raspberry Pi) din aceeași rețea.
+          Aplicația găsește senzorul FestFlow (Raspberry Pi) în aceeași rețea și îi citește cifrele.
+        # Pi-ul se anunță prin Bonjour; vezi sensors/advertise.py.
+        NSBonjourServices: [_festflow-senzor._tcp]
 
   SenzorFestFlowTests:
     type: bundle.unit-test

@@ -1,21 +1,136 @@
 # Simulatorul FestFlow
 
-Telefoane și senzori virtuali, plus unealta care generează harta demo comună din `map/`. Deocamdată există harta; motorul de simulare urmează (vezi `PROGRES.md`).
+Telefoane și senzori virtuali pentru demo: motorul care derulează o seară pe harta demo, camera de control din browser din care îl conduci și unealta care generează harta comună din `map/`. Starea și deciziile sunt în [`PROGRES.md`](PROGRES.md).
 
-## Comenzi
+## Pornire
 
 Din `simulator/`, cu [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv sync                          # instalează dependențele
-uv run festflow-sim map build    # validează sursa și regenerează GeoJSON-ul, desenul și listele de puncte de interes
-uv run festflow-sim map check    # validează și verifică dacă fișierele generate sunt la zi
-uv run pytest                    # testele
-uv run ruff check . && uv run ruff format --check .
+uv sync
+uv run festflow-sim run                 # camera de control, la http://127.0.0.1:8765
 ```
+
+Rularea pornește oprită, la ora 17:00 a serii simulate; apasă „Pornește”. Alte opțiuni:
+
+```bash
+uv run festflow-sim run --scenario seara-mica --port 8766
+uv run festflow-sim run --events-out seara.jsonl          # scrie și evenimentele într-un fișier
+FESTFLOW_API_URL=http://127.0.0.1:8000 FESTFLOW_API_TOKEN=… uv run festflow-sim run --publish
+```
+
+Cu `--publish`, simulatorul trimite la API ce produc telefoanele și senzorii virtuali, pe aceeași cale ca telefoanele reale: înregistrează telefoanele, pune ceasul evenimentului și trimite loturi de cel mult 1.000, pe care le ține în coadă până la confirmare. Doar un lot refuzat cu 422 se aruncă; la orice altă eroare se reîncearcă. Tokenul vine doar din mediu, nu se scrie nicăieri.
+
+Cu `--publish --reset-api`, fiecare rulare nouă cere întâi API-ului să golească seara (`POST /v1/simulation/reset`). Fără el, datele rulării vechi rămân pe server. Folosește-l doar pe un API al tău: șterge datele simulate ale tuturor celor care îl folosesc.
+
+## Ce poți face din camera de control
+
+- **Rulezi configurații diferite.** Alegi un scenariu și apeși „Repornește”; în același dialog schimbi populația, ponderile, sămânța și personalul. Scenariile sunt fișiere în `scenarios/`.
+- **Schimbi setările din mers.** Viteza de mers, durata șederilor, atracția fiecărui fel de zonă, debitul porților, eroarea GPS și regulile telefonului se aplică imediat.
+- **Conduci timpul.** Pauză, viteze de la 1× la 720×, pași de un minut sau de zece.
+- **Treci în mod manual.** Scenariul nu mai aduce oameni și incidente; cei de pe hartă își continuă seara, iar tu adaugi ce vrei.
+- **Adaugi valuri de oameni** la o poartă sau direct într-un punct, cu pondere de bilete și de aplicație, destinație și durată de ședere.
+- **Intervii pe hartă.** Închizi și deschizi porți, zone și alei, schimbi capacități și culoare, trimiți oameni dintr-o regiune într-o zonă, îi scoți din incintă sau îi lași din nou să decidă singuri.
+- **Tragi o marionetă** cu mouse-ul și vezi vizitele ei închizându-se și deschizându-se.
+- **Muți personalul.** Personalul ajuns la o poartă îi dă culoare în plus, deci coada scade.
+- **Pornești dispecerul automat și îi dai provocări:** o urgență medicală, un val la o poartă, personal mai puțin. El mută personalul și spune de ce; tu vezi ce a rămas descoperit.
+- **Injectezi incidente:** rețea căzută, artist întârziat, evacuarea unei zone, trafic care îi întârzie pe cei aflați pe drum.
+- **Vezi harta detaliată:** cele 177 de puncte de interes din `map/` (standuri, toalete, activări ale partenerilor) ajung în pagină odată cu harta. Oamenii din simulare nu merg încă la ele.
+- **Inspectezi orice:** un om (starea, planul, favoriții, drumul, ce crede telefonul lui, istoricul), un grup, un val, o zonă, o poartă, o alee sau o regiune desenată cu Shift și tragere.
+
+Protocolul dintre pagină și motor este în [`PROTOCOL.md`](PROTOCOL.md).
+
+## Cum funcționează motorul
+
+Codul este în `src/festflow_sim/engine/`.
+
+| Fișier | Ce ține |
+| --- | --- |
+| `world.py` | Harta, așa cum îi trebuie motorului: graful de alei, locurile din zone, geometrie rapidă, rute |
+| `core.py` | Seara: sosiri, cozi la porți, mers, decizii, personal, marionete, incidente, comenzi |
+| `phones.py` | Ce ar raporta telefoanele: poziții cu eroare, regulile de vizită, evenimentele din contract |
+| `observe.py` | Ce citește camera de control: cadre, stare, inspecție, serii și verificările de consistență |
+| `settings.py`, `scenario.py` | Setările cu limitele lor; scenariile și programul |
+
+Câteva lucruri de știut:
+
+- **Fără pași de timp.** Motorul sare de la un eveniment la altul: un om termină o bucată de drum, o ședere se încheie, o poartă lasă pe cineva să treacă. Poziția dintre două evenimente este o linie dreaptă în timp. Aceeași sămânță și aceleași comenzi la aceleași ore simulate dau aceeași seară, la orice viteză de redare.
+- **Oamenii merg doar pe alei.** Fiecare are un decalaj lateral propriu, în lățimea aleii. În zone se intră și se iese doar prin nodurile de intrare; înăuntru oamenii stau în locuri și se mai mută.
+- **Grupurile decid, membrii merg.** Fiecare vizitator ține de un grup, adesea de unul singur. Cei cu bilet merg în Arena la favoriții lor, cu un avans; între concerte și pe promenadă aleg după atracția zonelor și după distanță.
+- **Aglomerația contează.** Pe o alee plină se merge mai încet (curba lui Weidmann), iar rutele o ocolesc. Zonele pline sau închise întorc oamenii din drum.
+- **Adevărul și măsurătoarea sunt separate.** Motorul știe unde este fiecare om. Telefoanele văd o poziție cu eroare de 5–15 m la fiecare 15 secunde și aplică regulile aplicației: vizită confirmată după 2 minute continue, ieșire după două poziții consecutive în afară, poziții cu precizie peste 50 m ignorate, un punct de locație la 1–2 minute. Doar cei cu aplicația trimit evenimente; senzorii de la porți îi numără pe toți.
+- **Rețeaua căzută.** În timpul unei căderi simulate, evenimentele telefoanelor așteaptă în coada offline a motorului și pleacă în ordine când rețeaua revine, exact la secunda simulată. Senzorii trimit în continuare.
+- **Publicarea nu schimbă seara.** Id-urile evenimentelor vin dintr-un generator separat de cel al deciziilor, deci seara este aceeași cu sau fără `--publish` și la orice ritm al senzorilor.
+- **Ceasul.** Timpul simulat pornește la 17:00 (14:00 UTC), cu o oră înainte de primul concert. Complexul se închide la 06:00, iar rularea se oprește la 06:30.
+
+### Dispecerul automat și provocările
+
+Codul este în `engine/dispatch.py`. Totul se întâmplă pe o grilă de 30 de secunde simulate, deci rezultatul nu depinde de viteza de redare.
+
+**Nevoile** se calculează mereu, și cu dispecerul oprit, ca să se vadă ce lipsește:
+
+| Unde | De câți oameni e nevoie |
+| --- | --- |
+| Poartă deschisă | Câte culoare trebuie ca așteptarea celor de la coadă să nu treacă de țintă și ca poarta să țină pasul cu sosirile, cele din ultimele cinci minute și cele așteptate în următoarele cinci; cel puțin minimul din setări |
+| Zonă | Un om de securitate la un număr de vizitatori (implicit 600), de la jumătatea acestui număr în sus; încă doi la o evacuare |
+| Alee | Un steward de la 1,2 oameni pe metru pătrat, doi de la dublu. Un steward ajuns pe alee mărește viteza de mers cu un sfert, doi cu jumătate |
+| Incident | Câți medici sau oameni de securitate cere provocarea |
+
+**Dispecerul**, când este pornit (`dispatcher` din setări), acoperă nevoile în ordinea gravității:
+
+1. Alege întâi după rol (la poartă: personal de poartă, apoi securitate; în zone și pe alei: securitate, apoi poartă; la urgențe medicale: doar medici), apoi pe cel care ajunge cel mai repede pe jos. Nu trimite pe cineva care nu are cum să ajungă.
+2. Nu ia de la un post ceea ce îi trebuie acelui post. Singura excepție: un incident poate lua un om de la o acoperire clar mai puțin gravă. De la o poartă cu așteptarea peste țintă nu ia pe nimeni, nici pentru un incident.
+3. Cine a ajuns la un post rămâne acolo un timp minim (implicit 5 minute), iar un post își păstrează oamenii până când nevoia scade vizibil, nu la prima fluctuație. Așa nimeni nu face naveta.
+4. Când nevoia dispare, omul se întoarce la postul lui de bază sau la patrulare.
+5. Pe cei trimiși de mână nu îi mută până nu sunt eliberați.
+6. Când sunt mai multe incidente deodată, fiecare primește primul om înainte ca vreunul să îl primească pe al doilea; un incident fără nimeni poate lua un om de la unul care are cel puțin doi.
+7. Un om acoperă un singur lucru: cine răspunde la un incident de lângă o poartă nu este numărat și ca un culoar al ei.
+
+Fiecare mutare apare în jurnal cu motivul ei, de exemplu „Trimit Securitate 4 (patrulare) la Val așteptat la Acces rapid Vest: coadă 96, așteptare 1,3 min, sosiri 27/min, așteptate 273/min”.
+
+**Provocările** se pornesc din pagină sau dintr-un scenariu și se încheie cu „rezolvată” sau „pierdută”: urgență medicală, incident de securitate, val la o poartă, mulțime spre o zonă, personal redus, poartă blocată. Regulile fiecăreia sunt în `PROTOCOL.md`. Un incident nu rămâne deschis la nesfârșit: dacă nu ajunge nimeni până la termen, sau dacă cei care lucrau la el pleacă și nu mai vine nimeni în același termen, este pierdut; la sfârșitul serii, tot ce a rămas deschis este pierdut. Scenariul „Seară cu provocări” pornește dispecerul și îi dă șapte la ore fixe.
+
+**Scorul** arată cât de bine merge: partea de nevoi acoperite, minutele în care a lipsit câte un om, cea mai lungă așteptare la o poartă, provocările rezolvate și pierdute, timpul mediu de răspuns.
+
+### Verificările de consistență
+
+La fiecare secundă reală, motorul își compară evidențele între ele și cu geometria. Rezultatul apare în colțul paginii; orice verificare picată este un defect al motorului și intră și în jurnal.
+
+| Verificare | Ce compară |
+| --- | --- |
+| `conservation` | Toți oamenii sunt undeva: pe drum, la coadă, înăuntru, plecați sau neveniți |
+| `gates` | Câți sunt înăuntru = intrări minus ieșiri pe la porțile complexului, plus cei apăruți direct |
+| `presence` | Contoarele globale = oamenii de pe hartă |
+| `zones` | Contorul fiecărei zone = oamenii aflați în ea |
+| `paths` | Contorul fiecărei alei = oamenii de pe ea |
+| `geometry` | Poziția fiecărui om cade în zona în care îl ține evidența; nimeni dinăuntru nu e în afara perimetrului |
+| `queues` | Cozile porților = oamenii cu starea „la coadă” |
+| `sensors` | Citirile trimise plus fereastra curentă = trecerile prin fiecare poartă |
+| `phone_events` | Fiecare intrare trimisă de un telefon are o ieșire sau o vizită încă deschisă |
+| `liveness` | Fiecare om de pe hartă are un pas următor programat |
+| `clock` | Niciun eveniment nu a rămas în urma ceasului |
+| `staffing` | Personalul fiecărei porți și stewarzii fiecărei alei = oamenii aflați la acele posturi; fiecare om care răspunde la o provocare ține de una încă deschisă și nu este numărat și ca un culoar; nicio provocare nu are mai mulți oameni decât cere |
+| `capacity` | Avertisment: nicio zonă peste capacitate |
+
+## Scenarii și program
+
+- `scenarios/*.toml`: numele, descrierea, setările schimbate față de cele implicite și incidentele programate (`at`, ora locală). Un fișier nou apare singur în lista din pagină.
+- `data/lineup.toml`: programul de pe Main Stage din ziua 3 a Beach, Please! 2025, ținut în demo în Nibiru Arena. Orele de început sunt cele anunțate; orele de sfârșit și popularitatea sunt presupuneri pentru simulare.
+
+## Comenzi de dezvoltare
+
+```bash
+uv run pytest                           # testele, inclusiv seara de aur
+uv run ruff check . && uv run ruff format --check .
+node tools/ui_smoke.mjs                 # verifică protocolul pe un server pornit
+uv run festflow-sim map build           # regenerează GeoJSON-ul, desenul și listele de puncte de interes
+uv run festflow-sim map check
+```
+
+Seara de aur (`tests/golden/seara-mica.json`) ține cifrele scenariului „Seară mică”. Dacă schimbi cu intenție comportamentul motorului, regenerează-le cu `FESTFLOW_UPDATE_GOLDEN=1 uv run pytest tests/test_server.py` și verifică diferența înainte de commit.
 
 ## Harta demo
 
-Harta comună stă în [`map/`](../map/README.md), la rădăcina repo-ului, ca toate componentele să o poată citi: fișierul de folosit este `map/demo-map.geojson`, iar formatul, zonele și regulile sunt descrise în `map/README.md`. Aici, în `simulator/`, stau doar unealta care o generează (`festflow-sim map build`, din `src/festflow_sim/demo_map/`) și testele ei.
+Harta comună stă în [`map/`](../map/README.md), la rădăcina repo-ului, ca toate componentele să o poată citi: fișierul de folosit este `map/demo-map.geojson`, iar formatul, zonele și regulile sunt descrise în `map/README.md`. Aici, în `simulator/`, stau doar unealta care o generează (`src/festflow_sim/demo_map/`) și testele ei.
 
 Simulatorul caută harta în `map/` sau, dacă este setată, la calea din variabila `FESTFLOW_MAP_DIR` (de exemplu în Docker).

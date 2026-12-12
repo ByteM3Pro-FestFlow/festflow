@@ -1,0 +1,448 @@
+"""The control room's command handling, the publisher's delivery rules and the golden
+evening."""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from festflow_sim.engine import CommandError
+from festflow_sim.publisher import Publisher
+from festflow_sim.server import Client, ControlRoom
+from test_engine import at, failures, make
+
+GOLDEN = Path(__file__).parent / "golden" / "seara-mica.json"
+
+
+@pytest.fixture
+def room() -> ControlRoom:
+    return ControlRoom("seara-mica", Publisher())
+
+
+def test_hello_and_status_have_the_protocol_fields(room):
+    hello = room.hello()
+    assert hello["protocol"] == 1 and hello["run_id"] == 1 and hello["scenario"] == "seara-mica"
+    assert {s["id"] for s in hello["scenarios"]} >= {"seara-demo", "seara-mica", "teren-gol"}
+    assert len(hello["map"]["zones"]) == 9 and len(hello["map"]["paths"]) == 33
+    assert [z["index"] for z in hello["map"]["zones"]] == list(range(9))
+    assert len(hello["lineup"]) == 12 and hello["lineup"][0]["start_t"] == 3600
+    assert all(
+        {"key", "label", "group", "type", "live", "value"} <= set(s) for s in hello["settings"]
+    )
+    status = room.status(Client(None))
+    assert set(status) >= {
+        "type",
+        "run_id",
+        "t",
+        "clock",
+        "mode",
+        "totals",
+        "zones",
+        "promenade",
+        "gates",
+        "paths",
+        "now_playing",
+        "next_up",
+        "incidents",
+        "publisher",
+        "events",
+        "consistency",
+        "watch",
+    }
+    assert status["clock"] == {
+        "running": False,
+        "speed": 72.0,
+        "effective_speed": 0.0,
+        "iso": "2025-07-12T14:00:00Z",
+        "local": "17:00",
+        "finished": False,
+    }
+    json.dumps(hello), json.dumps(status)  # plain JSON all the way down
+
+
+def test_hello_carries_the_points_of_interest(room):
+    world = room.hello()["map"]
+    pois, categories = world["pois"], world["poi_categories"]
+    assert len(pois) == 177 and len({p["id"] for p in pois}) == 177
+    assert [c["id"] for c in categories] == [
+        "toilet",
+        "food",
+        "drink",
+        "shop",
+        "activation",
+        "attraction",
+        "service",
+        "medical",
+    ]
+    assert sum(c["count"] for c in categories) == 177
+    assert {c["id"]: c["count"] for c in categories}["toilet"] == 3
+    assert all(c["label"] and c["count"] > 0 for c in categories)
+    known = {c["id"] for c in categories}
+    zone_ids = {z["id"] for z in world["zones"]} | {world["perimeter"]["id"]}
+    for poi in pois:
+        assert {"id", "name", "category", "x", "y", "zone_id"} <= set(poi)
+        assert set(poi) <= {
+            "id",
+            "name",
+            "category",
+            "x",
+            "y",
+            "zone_id",
+            "brand",
+            "legend",
+            "legend_section",
+        }
+        assert None not in poi.values()
+        assert poi["category"] in known and poi["zone_id"] in zone_ids
+        assert room.world.map.in_perimeter((poi["x"], poi["y"]))
+        zone = room.world.map.zone_at((poi["x"], poi["y"]))
+        assert poi["zone_id"] == (zone.id if zone else world["perimeter"]["id"])
+    red_bull = [p for p in pois if p.get("brand") == "Red Bull"]
+    assert len(red_bull) == 3 and all(p["category"] == "activation" for p in red_bull)
+    # The detailed map changed nothing the engine walks on.
+    assert (len(world["zones"]), len(world["gates"]), len(world["nodes"]), len(world["paths"])) == (
+        9,
+        3,
+        32,
+        33,
+    )
+
+
+def test_clock_step_watch_series_and_subscribe(room):
+    client = Client(None)
+    assert room.handle(client, {"cmd": "clock", "running": True, "speed": 720, "req": 1}) == [
+        {"type": "ok", "req": 1, "result": {"running": True, "speed": 720.0}}
+    ]
+    room.advance(1.0)  # one real second at 720×, within the per-tick compute budget
+    assert 0 < room.engine.t <= 720
+    with pytest.raises(CommandError):
+        room.handle(client, {"cmd": "step", "seconds": 60})  # only while paused
+    room.handle(client, {"cmd": "clock", "running": False})
+    t = room.engine.t
+    room.handle(client, {"cmd": "step", "seconds": 600})
+    assert room.engine.t == t + 600
+    room.handle(client, {"cmd": "watch", "target": {"zone": "arena"}})
+    assert room.status(client)["watch"]["kind"] == "zone"
+    room.handle(client, {"cmd": "watch", "target": None})
+    assert room.status(client)["watch"] is None
+    series = room.handle(client, {"cmd": "series", "keys": ["inside", "zone:arena"], "req": 5})[0]
+    assert series["req"] == 5 and set(series["data"]) == {"inside", "zone:arena"}
+    assert len(series["data"]["inside"]) == int(room.engine.t // 60)
+    room.handle(client, {"cmd": "subscribe", "fps": 30, "reported": True})
+    assert (client.fps, client.reported) == (30.0, True)
+    for bad in (
+        {"cmd": "clock", "speed": 0},
+        {"cmd": "step", "seconds": -1},
+        {"cmd": "subscribe", "fps": 500},
+        {"cmd": "watch", "target": {"zone": "x"}},
+    ):
+        with pytest.raises(CommandError):
+            room.handle(client, bad)
+
+
+def test_restart_starts_a_fresh_paused_run_with_new_settings(room):
+    client = Client(None)
+    room.handle(client, {"cmd": "clock", "running": True})
+    room.handle(client, {"cmd": "wave", "count": 50, "gate": "poarta-vest"})
+    replies = room.handle(
+        client,
+        {"cmd": "restart", "scenario": "teren-gol", "settings": {"staff_gate": 4, "seed": 7}},
+    )
+    hello = replies[1]["_broadcast"]
+    assert hello["type"] == "hello" and hello["run_id"] == 2 and hello["scenario"] == "teren-gol"
+    assert room.engine.t == 0 and not room.running and room.engine.n_people == 0
+    assert room.engine.s["staff_gate"] == 4 and room.engine.s["seed"] == 7
+    with pytest.raises(CommandError):
+        room.handle(client, {"cmd": "restart", "scenario": "nu-exista"})
+    with pytest.raises(CommandError):
+        room.handle(client, {"cmd": "restart", "settings": {"people": -5}})
+    assert room.run_id == 2  # a refused restart leaves the run alone
+
+
+def test_sensor_window_follows_the_speed(room):
+    client = Client(None)
+    for speed, window in ((72, 300), (10, 60), (1, 10), (0.1, 1), (720, 300)):
+        room.handle(client, {"cmd": "clock", "speed": speed})
+        assert room.engine.sensor_window_s == window
+        assert window / speed <= 20 or window == 1  # a reading at least every 20 real seconds
+
+
+# ---------------------------------------------------------------------- publisher
+
+
+class FakeApi:
+    def __init__(self):
+        self.calls: list[tuple[str, str, dict, str]] = []
+        self.fail = 0
+        self.status = 200
+        self.delay = 0.0
+        self.in_flight = 0
+        self.seen: set[str] = set()
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def _handle(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(length)) if length else {}
+                outer.in_flight += 1
+                time.sleep(outer.delay)
+                outer.in_flight -= 1
+                if outer.fail > 0 or outer.status != 200:
+                    outer.fail = max(0, outer.fail - 1)
+                    self.send_response(503 if outer.status == 200 else outer.status)
+                    self.end_headers()
+                    return
+                outer.calls.append(
+                    (self.command, self.path, body, self.headers.get("Authorization", ""))
+                )
+                items = body.get("events") or body.get("readings") or []
+                new = [i["id"] for i in items if i.get("id") not in outer.seen]
+                outer.seen.update(new)
+                reply = json.dumps(
+                    {"accepted": len(new), "duplicates": len(items) - len(new), "rejected": []}
+                ).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(reply)))
+                self.end_headers()
+                self.wfile.write(reply)
+
+            do_POST = do_PUT = _handle  # noqa: N815
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def paths(self) -> list[str]:
+        return [path for _, path, _, _ in self.calls]
+
+
+def wait_for(condition, seconds=15.0):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if condition():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_publisher_delivers_everything_once_in_batches_through_failures():
+    api = FakeApi()
+    publisher = Publisher(api.url, "tok-test", "beach-please-2025", timeout=2.0)
+    e = make(people=400, app_share=1.0, emit=True)
+    publisher.set_clock(e.iso(), 72, True)
+    e.run_until(at("19:30"))
+    devices = e.device_manifest(e.new_devices)
+    events, readings = e.outbox, e.readings_outbox
+    assert len(events) > 2500 and len(devices) == 400
+    api.fail = 3  # the API is down for the first three calls
+    publisher.offer(devices, events, readings)
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    publisher.close()
+
+    assert all(auth == "Bearer tok-test" for _, _, _, auth in api.calls)
+    paths = api.paths()
+    assert paths[0] == "/v1/simulation/clock" and api.calls[0][0] == "PUT"
+    first_events = paths.index("/v1/location-events")
+    assert "/v1/simulation/devices" in paths[:first_events]  # phones exist before their events
+    sent_devices = [
+        d for _, p, b, _ in api.calls if p == "/v1/simulation/devices" for d in b["devices"]
+    ]
+    assert sent_devices == devices
+    assert all(
+        b["event_id"] == "beach-please-2025"
+        for _, p, b, _ in api.calls
+        if p == "/v1/simulation/devices"
+    )
+    batches = [b["events"] for _, p, b, _ in api.calls if p == "/v1/location-events"]
+    assert all(1 <= len(batch) <= 1000 for batch in batches)
+    assert [ev for batch in batches for ev in batch] == events  # complete and in order
+    sent_readings = [
+        r for _, p, b, _ in api.calls if p == "/v1/sensor-readings" for r in b["readings"]
+    ]
+    assert sent_readings == readings
+    stats = publisher.stats()
+    assert (stats["sent_events"], stats["sent_readings"], stats["sent_devices"]) == (
+        len(events),
+        len(readings),
+        400,
+    )
+    assert stats["errors"] >= 1 and stats["online"]
+
+
+def test_restart_during_a_send_does_not_eat_the_new_run():
+    """A batch of the old run is on the wire when the new run begins."""
+    api = FakeApi()
+    api.delay = 0.4
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=5.0)
+    old = [{"id": f"old-{k}"} for k in range(1500)]
+    publisher.offer([], old, [])
+    assert wait_for(lambda: api.in_flight > 0)
+    publisher.reset()
+    new_devices = [{"device_id": f"dev-{k}"} for k in range(30)]
+    new = [{"id": f"new-{k}"} for k in range(600)]
+    publisher.offer(new_devices, new, [])
+    api.delay = 0.0
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    publisher.close()
+    delivered = [
+        ev["id"] for _, p, b, _ in api.calls if p == "/v1/location-events" for ev in b["events"]
+    ]
+    assert [i for i in delivered if i.startswith("new-")] == [ev["id"] for ev in new]
+    assert len([i for i in delivered if i.startswith("old-")]) <= 1000  # only what had left
+    devices = [d for _, p, b, _ in api.calls if p == "/v1/simulation/devices" for d in b["devices"]]
+    assert devices == new_devices
+    assert "pop from an empty deque" not in publisher.stats()["last_error"]
+
+
+@pytest.mark.parametrize("reset_remote", [False, True])
+def test_a_new_run_always_starts_with_its_phones(reset_remote):
+    """Whatever was on the wire at restart, the new run's events never go out before
+    its devices (or before the remote reset, when that is on)."""
+    api = FakeApi()
+    api.delay = 0.3
+    publisher = Publisher(
+        api.url, "tok", "beach-please-2025", timeout=5.0, reset_remote=reset_remote
+    )
+    publisher.offer([{"device_id": "old-d"}], [{"id": "old-e"}], [])
+    assert wait_for(lambda: api.in_flight > 0)  # the old run's devices are being sent
+    publisher.reset()
+    publisher.set_clock("2025-07-12T14:00:00Z", 72, True)
+    publisher.offer([{"device_id": "new-d"}], [{"id": "new-e"}], [{"id": "new-r"}])
+    api.delay = 0.0
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    publisher.close()
+
+    def first(path, key, value):
+        return next(
+            k
+            for k, (_, p, b, _) in enumerate(api.calls)
+            if p == path and any(value in str(item) for item in b.get(key, []))
+        )
+
+    devices = first("/v1/simulation/devices", "devices", "new-d")
+    assert devices < first("/v1/location-events", "events", "new-e")
+    assert devices < first("/v1/sensor-readings", "readings", "new-r")
+    assert not any("old-e" in str(b) for _, _, b, _ in api.calls)  # dropped with the old run
+    paths = api.paths()
+    if reset_remote:
+        assert paths.index("/v1/simulation/reset") < paths.index("/v1/simulation/clock") < devices
+    else:
+        assert "/v1/simulation/reset" not in paths
+
+
+def test_only_an_unreadable_batch_is_dropped():
+    api = FakeApi()
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)
+    events = [{"id": f"e-{k}"} for k in range(5)]
+    api.status = 404  # a wrong address: keep everything and keep trying
+    publisher.offer([], events, [])
+    assert wait_for(lambda: not publisher.stats()["online"])
+    assert publisher.stats()["queued_events"] == 5 and publisher.stats()["rejected"] == 0
+    api.status = 422  # the server cannot read the batch: it would never pass
+    assert wait_for(lambda: publisher.stats()["queued_events"] == 0)
+    assert publisher.stats()["rejected"] == 5 and api.calls == []
+    publisher.close()
+
+
+def test_reset_api_is_called_before_the_new_run_is_sent():
+    api = FakeApi()
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0, reset_remote=True)
+    publisher.reset()
+    publisher.set_clock("2025-07-12T14:00:00Z", 72, False)
+    publisher.offer([{"device_id": "d"}], [{"id": "e"}], [])
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    publisher.close()
+    assert api.paths() == [
+        "/v1/simulation/reset",
+        "/v1/simulation/clock",
+        "/v1/simulation/devices",
+        "/v1/location-events",
+    ]
+    quiet = FakeApi()
+    plain = Publisher(quiet.url, "tok", "beach-please-2025", timeout=2.0)
+    plain.reset()
+    plain.offer([], [{"id": "e"}], [])
+    assert wait_for(lambda: plain.stats()["queued"] == 0)
+    plain.close()
+    assert "/v1/simulation/reset" not in quiet.paths()
+
+
+def test_outage_holds_phone_events_exactly_and_releases_them_in_order():
+    """The hold happens in simulated time, so it is exact at any playback speed."""
+    e = make(people=400, app_share=1.0, emit=True)
+    start, seconds = at("19:00"), 900
+    e.run_until(start)
+    before = len(e.outbox)
+    e.command({"cmd": "incident", "kind": "network_outage", "duration_s": seconds})
+    e.run_until(start + seconds - 1)
+    assert len(e.outbox) == before  # nothing leaves the phones
+    held = list(e.offline_queue)
+    assert len(held) > 500
+    assert len(e.readings_outbox) == 2 * 3 * int(e.t // 300)  # sensors keep reporting
+    e.run_until(start + seconds)
+    assert e.offline_queue == [] and not e.network_down
+    assert e.outbox[before : before + len(held)] == held  # filled in afterwards, in order
+    inside_outage = [
+        ev for ev in held if e.iso(start) <= ev["occurred_at"] < e.iso(start + seconds)
+    ]
+    assert len(inside_outage) > 0.9 * len(held)  # the rest are visits dated at their first fix
+
+
+def test_events_out_file_gets_every_event(tmp_path):
+    out = tmp_path / "events.jsonl"
+    publisher = Publisher(events_out=out)
+    assert publisher.wants_events and not publisher.enabled
+    e = make(people=100, app_share=1.0, emit=True)
+    e.run_until(at("18:30"))
+    publisher.offer([], e.outbox, e.readings_outbox)
+    publisher.close()
+    lines = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert len(lines) == len(e.outbox) + len(e.readings_outbox)
+    assert lines[0] == e.outbox[0]
+
+
+# ---------------------------------------------------------------------- golden evening
+
+
+def golden_figures() -> dict:
+    """The fixed small evening, reduced to figures a person can read in a diff."""
+    e = make("seara-mica")
+    figures: dict = {"scenario": "seara-mica", "seed": e.s["seed"], "moments": {}}
+    for moment in ("19:00", "21:00", "23:00", "00:30", "02:00", "04:00", "06:30"):
+        e.run_until(at(moment))
+        assert failures(e) == []
+        status = e.status()
+        totals = status["totals"]
+        figures["moments"][moment] = {
+            "approaching": totals["approaching"],
+            "inside": totals["inside"],
+            "ticket_inside": totals["ticket_inside"],
+            "departed": totals["departed"],
+            "zones": {z["id"]: z["people"] for z in status["zones"]},
+            "phone_devices": {z["id"]: z["phone_devices"] for z in status["zones"]},
+            "gates_in": {g["id"]: g["in_total"] for g in status["gates"]},
+        }
+    figures["events"] = dict(e.ev_counts)
+    figures["no_show"] = e.no_show
+    return figures
+
+
+def test_golden_evening():
+    """The fixed evening gives the same figures run after run. If the engine's behaviour
+    changes on purpose, regenerate with FESTFLOW_UPDATE_GOLDEN=1 and review the diff."""
+    figures = golden_figures()
+    if os.environ.get("FESTFLOW_UPDATE_GOLDEN"):
+        GOLDEN.write_text(
+            json.dumps(figures, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+    assert figures == json.loads(GOLDEN.read_text(encoding="utf-8"))
