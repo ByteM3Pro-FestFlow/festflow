@@ -30,7 +30,7 @@ Tot ce este în perimetru și nu ține de o zonă este promenadă cu acces liber
 
 Porți, fiecare cu senzorul ei: `poarta-vest` (accesul rapid dinspre calea ferată, în nord-vest), `poarta-est` (accesul rapid dinspre mare, în sud-est), amândouă pe perimetru, și `poarta-arena`.
 
-### Cine folosește harta și cum
+## Cine folosește harta și cum
 
 Harta este doar date comune: forme, id-uri, nume, bilet sau acces liber, capacitate. Fiecare componentă își construiește peste ea propria logică și propriul aspect; nimic din acestea nu stă în fișier.
 
@@ -49,7 +49,7 @@ De reținut:
 
 Starea la 12 decembrie 2026: aplicația iOS desenează încă zone de probă scrise în cod, după prima schemă a hărții, și trebuie trecută pe zonele din API. Backend-ul și panoul nu au încă nimic legat de zone.
 
-### Formatul GeoJSON
+## Formatul GeoJSON
 
 Un singur `FeatureCollection`, cu coordonate `[lon, lat]`. Fiecare element are `properties.kind` și `properties.id`. Id-urile sunt unice în cadrul unui `kind`: o poartă apare și ca `gate`, și ca `path_node`, cu același id.
 
@@ -66,11 +66,11 @@ Membrul `festflow` de la rădăcină ține `map_id`, `map_name`, `version`, `sim
 
 Zonele nu se suprapun: un punct cade în cel mult o zonă. Aleile trec printre zone și ating doar marginea zonei în care duc.
 
-### Mutarea hărții
+## Mutarea hărții
 
 Ancora din `[anchor]` leagă un punct al hărții (accesul Vest) de locul lui real de pe glob, iar `bearing_deg = 20` rotește harta ca pe teren. Pentru un loc deschis de lângă hackathon se schimbă `lat`, `lon` și `bearing_deg`, apoi se regenerează harta (vezi mai jos). Testul din `simulator/` care verifică așezarea peste Nibiru trebuie actualizat odată cu ancora.
 
-### Reguli verificate
+## Reguli verificate
 
 `map build` refuză să scrie o hartă care încalcă o regulă, iar testele din `simulator/` verifică același lucru:
 
@@ -80,7 +80,7 @@ Ancora din `[anchor]` leagă un punct al hărții (accesul Vest) de locul lui re
 - fiecare zonă are cel puțin o intrare legată de alei, graful de alei este conex și cel puțin o poartă stă pe perimetru;
 - aleile nu trec prin alte zone; porțile stau pe marginea zonei lor; fiecare senzor stă în raza porții lui.
 
-### Cum se schimbă harta
+## Cum se schimbă harta
 
 Se editează doar `demo-map.toml`, apoi se regenerează celelalte două fișiere cu unealta din `simulator/`:
 
