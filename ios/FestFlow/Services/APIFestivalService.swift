@@ -282,6 +282,13 @@ final class APIFestivalService: FestivalService {
         )
     }
 
+    /// DE LEGAT AICI: cozile de la standuri. Operația nu este încă în `contracts/openapi.yaml` din `main`.
+    /// Când ajunge acolo: se adaugă în filtrul din `Tools/APIGenerator/openapi-generator-config.yaml`, se rulează
+    /// `scripts/generate-api.sh`, iar aici răspunsul se traduce câmp cu câmp în `QueueReading`
+    /// (`poi_id`, `waiting`, `wait_seconds`, `level`, `trend`; `status` proaspăt devine `isFresh`).
+    /// Restul (regula, lista, notificarea) citește deja `QueueReading` și nu se schimbă.
+    func activationQueues() async throws -> [QueueReading] { [] }
+
     // MARK: Statistici
 
     /// Serverul răspunde pe câte o seară. Serile în care vizitatorul nu a fost lipsesc din poveste.

@@ -41,6 +41,26 @@ final class LocationEngine: NSObject {
         var approach = ApproachTracker()
         /// Opțională: starea scrisă de o versiune mai veche nu o are.
         var nearby: NearbyActivations?
+        /// Opțională din același motiv.
+        var interests: InterestNudges?
+    }
+
+    /// Ce se știe acum despre aglomerație, pentru activările de interes: încărcarea zonelor și cozile de la standuri.
+    struct CrowdSample: Sendable {
+        var loads: [Zone.ID: Double]
+        var asOf: Date
+        var queues: [QueueReading]
+    }
+
+    /// Ce îi trebuie motorului ca să anunțe o activare de interes mai liberă. Totul rămâne pe telefon.
+    struct InterestSource {
+        /// Identificatorul telefonului, doar pentru întârzierea proprie lui.
+        var deviceID: String
+        /// Alegerile vizitatorului pentru seara dată.
+        var interests: (String) -> [InterestNudges.Interest]
+        /// Recitește aglomerația de la server; nil dacă nu a răspuns niciodată.
+        var crowd: () async -> CrowdSample?
+        var onNudge: (InterestNudges.Nudge) -> Void
     }
 
     /// Cât în afara cercului se mai urmărește continuu, ca o plecare să fie confirmată.
@@ -73,6 +93,10 @@ final class LocationEngine: NSObject {
     /// Activările de pe hartă și cine află când vizitatorul ajunge lângă una. Rămâne pe telefon.
     @ObservationIgnored private let activations: [Activation]
     @ObservationIgnored private let onNearby: (NearbyActivations.Announcement) -> Void
+    /// Nil când activările de interes sunt oprite.
+    @ObservationIgnored private let interestSource: InterestSource?
+    /// Ultima poziție precisă, pentru verificările de interes dintre două poziții.
+    @ObservationIgnored private var lastPreciseFix: LocationFix?
     @ObservationIgnored private let log = Logger(subsystem: "FestFlow", category: "localizare")
 
     @ObservationIgnored private let manager = CLLocationManager()
@@ -112,8 +136,10 @@ final class LocationEngine: NSObject {
     init(
         service: any TrackingService, store: any EventStore, stateURL: URL,
         hasTicket: @escaping () -> Bool, onDelivery: @escaping () async -> Void,
-        activations: [Activation] = [], onNearby: @escaping (NearbyActivations.Announcement) -> Void = { _ in }
+        activations: [Activation] = [], onNearby: @escaping (NearbyActivations.Announcement) -> Void = { _ in },
+        interests: InterestSource? = nil
     ) {
+        interestSource = interests
         self.service = service
         self.store = store
         self.stateURL = stateURL
@@ -155,6 +181,7 @@ final class LocationEngine: NSObject {
                 self.apply()
                 self.flush()
                 await self.compareWithServer()
+                await self.sampleCrowd()
                 try? await Task.sleep(for: .seconds(self.isForeground ? 10 : 30))
             }
         }
@@ -194,6 +221,7 @@ final class LocationEngine: NSObject {
         guard abs(jump) > Self.restartJump || flowsAsBefore && jump < -Self.backwardJump else { return }
         // Altă rulare a serii: activările se pot anunța din nou.
         saved.nearby = nil
+        saved.interests = nil
         announceAgain(because: "ora serii a sărit")
     }
 
@@ -371,6 +399,8 @@ final class LocationEngine: NSObject {
         lastPoint = point
         record(saved.visits.observe(fix, in: plan.venue, clock: saved.clock))
         nearby(fix, plan: plan, evening: evening)
+        lastPreciseFix = fix.horizontalAccuracy >= 0 && fix.horizontalAccuracy <= LocationFix.maximumAccuracy ? fix : nil
+        nudge(plan: plan, evening: evening)
         saveSoon()
         showPlace()
         approach(location, at: point, plan: plan, evening: evening)
@@ -408,6 +438,47 @@ final class LocationEngine: NSObject {
         log.info("Activare în apropiere: \(found.activation.id, privacy: .public)")
         onNearby(found)
     }
+
+    /// La fiecare citire a aglomerației: o ține minte și verifică din nou activările de interes. Fără interese
+    /// alese nu cere nimic de la server.
+    private func sampleCrowd() async {
+        guard FeatureFlags.interestNudges, let interestSource, let plan = saved.plan, let evening,
+            !interestSource.interests(evening.id).isEmpty, let sample = await interestSource.crowd()
+        else { return }
+        var rule = saved.interests ?? InterestNudges()
+        rule.record(loads: sample.loads, asOf: sample.asOf, evening: evening.id)
+        rule.record(queues: sample.queues, at: saved.clock.eventTime(at: .now), evening: evening.id)
+        saved.interests = rule
+        nudge(plan: plan, evening: evening)
+    }
+
+    /// O activare aleasă de vizitator e mai liberă și destul de aproape (`InterestNudges`). Poziția e ultima precisă,
+    /// nu mai veche de două minute; fără ea nu se anunță nimic. Liniștea de 10 minute e comună cu activările
+    /// din apropiere, în ambele sensuri.
+    private func nudge(plan: TrackingPlan, evening: TrackingPlan.Evening) {
+        guard FeatureFlags.interestNudges, let interestSource else { return }
+        let interests = interestSource.interests(evening.id)
+        guard !interests.isEmpty else { return }
+        let now = Date.now
+        let point = lastPreciseFix.flatMap { now.timeIntervalSince($0.timestamp) <= 120 ? $0.point : nil }
+        let eventTime = saved.clock.eventTime(at: now)
+        var rule = saved.interests ?? InterestNudges()
+        let found = rule.observe(
+            point, isInside: saved.visits.isInside(plan.venue), at: eventTime, evening: evening.id,
+            deviceID: interestSource.deviceID, interests: interests, lastAnnouncement: saved.nearby?.lastAnnouncement)
+        saved.interests = rule
+        guard let found else { return }
+        var nearby = saved.nearby ?? NearbyActivations()
+        nearby.noteAnnouncement(at: eventTime, evening: evening.id)
+        saved.nearby = nearby
+        // Pe disc imediat: după o repornire, aceeași activare nu se mai anunță.
+        save()
+        log.info("Activare de interes mai liberă: \(found.activation.id, privacy: .public)")
+        interestSource.onNudge(found)
+    }
+
+    /// Seara de acum, pentru lista de activări: id-ul și orele între care se alege intervalul.
+    var tonight: TrackingPlan.Evening? { evening }
 
     /// Doar cu bilet, și doar pe drumul spre incintă: după ce telefonul a fost înăuntru, în seara aceea nu mai
     /// pleacă niciun prag, nici la plecarea acasă.

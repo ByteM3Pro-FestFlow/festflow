@@ -43,6 +43,11 @@ public struct InterestNudges: Hashable, Sendable, Codable {
         /// Mersul estimat până la ea, în secunde.
         public let walk: TimeInterval
 
+        public init(activation: Activation, walk: TimeInterval) {
+            self.activation = activation
+            self.walk = walk
+        }
+
         /// Minute întregi de mers, cel puțin unul: „3 min de mers”.
         public var walkMinutes: Int { max(1, Int((walk / 60).rounded())) }
     }

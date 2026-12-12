@@ -1,4 +1,5 @@
 import Foundation
+import LocationCore
 import SwiftUI
 
 enum LoadState<Value> {
@@ -26,6 +27,8 @@ final class AppModel {
     private(set) var statistics: LoadState<VisitorStatistics> = .loading
     /// Aglomerația pe zone, de la server; nil fără server sau până la primul răspuns.
     private(set) var crowding: Crowding?
+    /// Cozile de la standurile activărilor, după id-ul activării; gol cât serverul nu le servește.
+    private(set) var queues: [Activation.ID: QueueReading] = [:]
     /// Artiștii favoriți ai fiecărui festival, în ordinea preferinței. Cei aleși înainte de bilet rămân pe telefon
     /// și pleacă la server odată cu el.
     private var favouritesByEvent: [FestivalEvent.ID: [Artist.ID]] = [:]
@@ -254,8 +257,12 @@ final class AppModel {
 
     /// Recitește aglomerația. La o eroare rămâne ultimul răspuns: harta e orientativă, nu se golește la o sincopă.
     func refreshCrowding() async {
-        guard showsCrowding, let fresh = try? await service.crowding() else { return }
-        crowding = fresh
+        guard showsCrowding else { return }
+        async let readings = try? service.activationQueues()
+        if let fresh = try? await service.crowding() { crowding = fresh }
+        if let readings = await readings {
+            queues = Dictionary(readings.map { ($0.poiID, $0) }, uniquingKeysWith: { _, last in last })
+        }
     }
 
     /// SwiftUI anulează încărcarea când ecranul dispare; asta nu e o eroare de arătat.

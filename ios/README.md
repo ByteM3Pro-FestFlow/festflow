@@ -177,14 +177,19 @@ Deasupra hărții, comutatorul „Zone / Aglomerație” schimbă ce spun culori
 - Fără server (datele din aplicație, „FestFlow Demo”) comutatorul lipsește.
 - Pentru capturi în Simulator: `-FFTab map -FFColoring crowding`.
 
-### Activările care te interesează (doar regula, încă nelegată de ecrane)
+### Activările care te interesează
 
-`InterestNudges`, în `LocationCore`, hotărăște când merită anunțat vizitatorul că o activare aleasă de el e mai liberă. Deocamdată există doar regula și testele ei; lista de activări cu „Mă interesează” și interval, păstrarea lor pe telefon, notificarea și legătura cu motorul de localizare nu sunt construite.
+Sub hartă, rândul „Activări care te interesează” deschide lista celor 23 de activări ale partenerilor, cu numele, brandul și zona. Vizitatorul marchează „Mă interesează” și, dacă vrea, un interval din seara aceasta, din sfert în sfert de oră. Când una e mai liberă și destul de aproape, primește o notificare locală: „Essence e mai liber acum · 3 min de mers”.
 
-- Anunță doar dacă: vizitatorul e în incintă, cu poziție cunoscută; ora serii e în intervalul ales (sau oricând, fără interval); zona activării e „Liber” și, din ultimele trei citiri, ultima nu e peste prima; mersul (linia dreaptă × 1,3, la 1,2 m/s) ține sub 6 minute.
-- Aglomerația unei activări este încărcarea zonei care o conține. Pe promenadă e necunoscută, deci nu se anunță niciodată.
+- **Alegerile** (`ActivationInterests`) stau doar pe telefon, în `UserDefaults`, pentru o singură seară. Nu pleacă la server și nu promit nimic în schimb.
+- **Regula** este `InterestNudges`, în `LocationCore`. Anunță doar dacă: vizitatorul e în incintă, cu poziție precisă de cel mult două minute; ora serii e în intervalul ales (sau oricând, fără interval); activarea e liberă și nu se umple; mersul (linia dreaptă × 1,3, la 1,2 m/s) ține sub 6 minute.
+- **Aglomerația** ajunge la regulă printr-un `CrowdSignal`, din două surse. Coada de la stand (`QueueReading`: `poi_id`, `waiting`, `wait_seconds`, `level`, `trend`, `status`), când e proaspătă, are întâietate: se anunță la `level == free` și `trend != rising`. Altfel contează încărcarea zonei: „Liber” și, din ultimele trei citiri, ultima nu peste prima. Fără niciuna, necunoscut, deci niciun anunț.
+- **Cozile nu vin încă de la server.** Operația nu e în contractul din `main`; locul unde se leagă este `APIFestivalService.activationQueues()`, marcat „DE LEGAT AICI”. Până atunci, cele 19 activări de pe promenadă nu au aglomerație cunoscută și nu se anunță; se pot alege, iar lista le arată fără cifră.
+- **Când se verifică:** la fiecare poziție și la fiecare citire a aglomerației, pe care motorul de localizare o cere la 10 secunde cu aplicația în față (30 în fundal), doar cât există alegeri.
+- **Notificarea** trece prin `ActivationNotifier`, cu același acord separat. La apăsare se deschide Harta, cu activarea marcată; rândul ei apare sub hartă și fără permisiunea de notificări.
+- Merge doar cu server și cu urmărirea pornită (`FeatureFlags.interestNudges`). Pentru capturi: `-FFTab map -FFInterests partener-essence`.
 - Fiecare telefon așteaptă o întârziere proprie de 0–4 minute ale serii, scoasă din identificatorul lui și al activării, apoi verifică din nou. E doar o împrăștiere: coordonarea adevărată cere serverul și nu e construită.
-- Cel mult un anunț pe activare pe seară și unul la 10 minute ale serii, împreună cu activările din apropiere (`lastAnnouncement`).
+- Cel mult un anunț pe activare pe seară și unul la 10 minute ale serii, liniște comună, în ambele sensuri, cu activările din apropiere.
 
 ### Activările din apropiere
 

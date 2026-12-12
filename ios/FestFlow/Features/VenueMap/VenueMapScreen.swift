@@ -31,6 +31,7 @@ private struct VenueContent: View {
     @State private var selectedZoneID: VenueZone.ID?
     @State private var isExplainingLocation = false
     @State private var coloring = MapColoring.access
+    @State private var isChoosingInterests = false
 
     /// Aglomerația de arătat: doar cât e aleasă și serverul a răspuns măcar o dată.
     private var crowding: Crowding? { coloring == .crowding ? model.crowding : nil }
@@ -52,7 +53,7 @@ private struct VenueContent: View {
             if let venue {
                 VenueMap(
                     layout: venue.layout, selectedZoneID: $selectedZoneID, showsPosition: permission.access.showsPosition,
-                    activation: notifier?.announcement?.activation, crowding: crowding
+                    activation: notifier?.marked, crowding: crowding
                 )
             } else {
                 Theme.line
@@ -63,6 +64,7 @@ private struct VenueContent: View {
             panel
         }
         .sheet(isPresented: $isExplainingLocation) { LocationPermissionView() }
+        .sheet(isPresented: $isChoosingInterests) { ActivationInterestsView() }
         // Cât fila e pe ecran și aplicația în față; la întoarcere pornește din nou, cu o citire imediată.
         .task(id: scenePhase) {
             guard model.showsCrowding, scenePhase == .active else { return }
@@ -95,6 +97,8 @@ private struct VenueContent: View {
         VStack(alignment: .leading, spacing: 14) {
             if let zone = selectedZoneID.flatMap({ venue?.zone($0) }) {
                 selected(zone)
+            } else if let notifier, let nudge = notifier.nudge {
+                InterestNudgeRow(nudge: nudge) { notifier.dismiss() }
             } else if let notifier, let found = notifier.announcement {
                 ActivationRow(found: found) { notifier.dismiss() }
             } else if coloring == .crowding {
@@ -104,6 +108,7 @@ private struct VenueContent: View {
             }
             Rectangle().fill(Theme.line).frame(height: 1)
             LocationStatusRow { isExplainingLocation = true }
+            InterestsEntryRow { isChoosingInterests = true }
             if let notifier, notifier.authorization == .notAsked {
                 NotificationPermissionRow { await notifier.requestAuthorization() }
             }
