@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ARTISTI, ora } from "@/lib/program";
-import { afiseaza, stareArtist } from "@/lib/simulare";
+import { ora } from "@/lib/program";
+import { type CardArtist, afiseaza } from "@/lib/simulare";
 import { cn } from "@/lib/utils";
 
 const STARI = [
@@ -18,10 +18,21 @@ function cand(start: number, t: number) {
   return m < 60 ? `în ${m} min` : `în ${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-export const Artisti = memo(function Artisti({ timp, ales, onAlege }: { timp: number; ales: number | null; onAlege: (i: number) => void }) {
+export const Artisti = memo(function Artisti({
+  artisti,
+  timp,
+  ales,
+  onAlege,
+}: {
+  artisti: CardArtist[];
+  timp: number;
+  ales: number | null;
+  /** Lipsește când cifrele vin de pe server: API-ul nu poate arăta doar fanii unui artist. */
+  onAlege?: (i: number) => void;
+}) {
   // Întâi cine urmează, apoi restul; cel de pe scenă rămâne la final, ca reper.
-  const urmeaza = ARTISTI.map((_, i) => i).filter((i) => ARTISTI[i].start > timp);
-  const peScena = ARTISTI.findIndex((a) => a.start <= timp && timp < a.final);
+  const urmeaza = artisti.map((_, i) => i).filter((i) => artisti[i].start > timp);
+  const peScena = artisti.findIndex((a) => a.start <= timp && timp < a.final);
   const lista = [...urmeaza.slice(0, 3), ...(peScena >= 0 ? [peScena] : [])];
   // Artistul ales rămâne vizibil și după ce iese din listă.
   if (ales !== null && !lista.includes(ales)) lista.push(ales);
@@ -32,18 +43,18 @@ export const Artisti = memo(function Artisti({ timp, ales, onAlege }: { timp: nu
         <CardTitle>Artiștii care urmează</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
-        {lista.length === 0 && <p className="text-sm text-muted-foreground">Programul s-a încheiat.</p>}
+        {lista.length === 0 && <p className="text-sm text-muted-foreground">{artisti.length === 0 ? "Serverul nu dă încă cifrele pe artiști." : "Programul s-a încheiat."}</p>}
         {lista.map((i) => {
-          const a = ARTISTI[i];
-          const s = stareArtist(i, timp);
+          const a = artisti[i];
           return (
             <button
               key={a.id}
               type="button"
               aria-pressed={ales === i}
-              onClick={() => onAlege(i)}
+              disabled={!onAlege}
+              onClick={() => onAlege?.(i)}
               className={cn(
-                "flex flex-col gap-2 rounded-lg bg-muted/50 p-3 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                "flex flex-col gap-2 rounded-lg bg-muted/50 p-3 text-left outline-none transition-colors enabled:hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
                 ales === i && "bg-muted ring-2 ring-bilet",
               )}
             >
@@ -53,20 +64,20 @@ export const Artisti = memo(function Artisti({ timp, ales, onAlege }: { timp: nu
                   {ora(a.start)}, {cand(a.start, timp)}
                 </span>
                 <span className="ml-auto text-sm text-muted-foreground">
-                  <span className="font-mono text-base text-foreground">{afiseaza(s.total)}</span> l-au ales
+                  <span className="font-mono text-base text-foreground">{afiseaza(a.total)}</span> l-au ales
                 </span>
               </span>
               <span className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden>
                 {STARI.map((x) =>
-                  s[x.cheie] > 0 ? <span key={x.cheie} className={x.culoare} style={{ flexGrow: s[x.cheie] }} /> : null,
+                  a[x.cheie] ? <span key={x.cheie} className={x.culoare} style={{ flexGrow: a[x.cheie] ?? 0 }} /> : null,
                 )}
               </span>
               <span className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 {STARI.map((x) =>
-                  s[x.cheie] > 0 ? (
+                  a[x.cheie] || a[x.cheie] === null ? (
                     <span key={x.cheie} className="flex items-center gap-1.5">
                       <i className={cn("size-2 rounded-full", x.culoare)} />
-                      <span className="font-mono text-foreground">{afiseaza(s[x.cheie])}</span> {x.nume}
+                      <span className="font-mono text-foreground">{afiseaza(a[x.cheie])}</span> {x.nume}
                     </span>
                   ) : null,
                 )}

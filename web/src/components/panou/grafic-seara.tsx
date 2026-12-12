@@ -5,7 +5,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis }
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
+import { SEARA_MIN, ora } from "@/lib/program";
 import { type PunctCurba, afiseaza } from "@/lib/simulare";
 
 const serii = {
@@ -22,10 +22,10 @@ function Semn({ culoare, intrerupt }: { culoare: string; intrerupt?: boolean }) 
   );
 }
 
-export const GraficSeara = memo(function GraficSeara({ puncte, acum, artist }: { puncte: PunctCurba[]; acum: number; artist: number | null }) {
+export const GraficSeara = memo(function GraficSeara({ puncte, acum, artist }: { puncte: PunctCurba[]; acum: number; artist: { nume: string; start: number } | null }) {
   const varf = puncte
     .filter((p) => p.corectat !== null)
-    .reduce((a, b) => ((b.corectat ?? 0) > (a.corectat ?? 0) ? b : a));
+    .reduce<PunctCurba | null>((a, b) => ((b.corectat ?? 0) > (a?.corectat ?? 0) ? b : a), null);
   const peOra = puncte.filter((p) => p.min % 60 === 0);
 
   return (
@@ -33,7 +33,9 @@ export const GraficSeara = memo(function GraficSeara({ puncte, acum, artist }: {
       <CardHeader>
         <CardTitle>Publicul cu bilet de-a lungul serii</CardTitle>
         <CardDescription>
-          {varf.min > acum
+          {puncte.length === 0
+            ? "Serverul nu dă încă prognoza serii"
+            : varf && varf.min > acum
             ? `Vârful care urmează: ${afiseaza(varf.corectat ?? 0)} de oameni, la ${ora(varf.min)}`
             : "Vârful serii a trecut; incinta se golește"}
         </CardDescription>
@@ -63,10 +65,10 @@ export const GraficSeara = memo(function GraficSeara({ puncte, acum, artist }: {
             />
             {artist !== null && (
               <ReferenceLine
-                x={ARTISTI[artist].start}
+                x={artist.start}
                 stroke="var(--muted-foreground)"
                 strokeDasharray="6 4"
-                label={{ value: ARTISTI[artist].nume, position: "top", fill: "var(--muted-foreground)", fontSize: 12 }}
+                label={{ value: artist.nume, position: "top", fill: "var(--muted-foreground)", fontSize: 12 }}
               />
             )}
             <ReferenceLine
@@ -74,7 +76,7 @@ export const GraficSeara = memo(function GraficSeara({ puncte, acum, artist }: {
               stroke="var(--foreground)"
               label={artist === null ? { value: "acum", position: "top", fill: "var(--foreground)", fontSize: 12 } : undefined}
             />
-            <Line dataKey="prezis" stroke="var(--prezis)" strokeWidth={2} dot={false} isAnimationActive={false} />
+            <Line dataKey="prezis" connectNulls stroke="var(--prezis)" strokeWidth={2} dot={false} isAnimationActive={false} />
             <Area dataKey="masurat" stroke="var(--bilet)" strokeWidth={2} fill="var(--bilet)" fillOpacity={0.1} isAnimationActive={false} />
             <Line dataKey="corectat" stroke="var(--bilet)" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
           </ComposedChart>
