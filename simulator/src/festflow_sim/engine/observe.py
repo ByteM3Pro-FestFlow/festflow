@@ -639,7 +639,16 @@ class ObserveMixin:
             ],
             "history": [{"t": round(t, 1), "text": text} for t, text in a.history[-40:]],
             "manual": a.manual is not None,
+            "external": bool(a.external),
+            "autowalk": None,
         }
+        walk = self.autowalk_info(a)
+        if walk is not None:  # a real phone: what its own walk is doing
+            data["autowalk"] = walk
+            data["favorites"] = walk["favorites"]
+            if walk["on"]:
+                data["activity"] = walk["activity"] or data["activity"]
+                data["dest"] = self._dest_name(self.autowalks[a.id].goal)
         if a.kind == STAFF:
             data["staff_role"] = a.role
             data["at_post"] = a.at_post

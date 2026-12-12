@@ -73,6 +73,7 @@ Cu `--speed N`, seara merge cu N× până la prima schimbare din scenariu (20:00
 - **Adaugi valuri de oameni** la o poartă sau direct într-un punct, cu pondere de bilete și de aplicație, destinație și durată de ședere.
 - **Intervii pe hartă.** Închizi și deschizi porți, zone și alei, schimbi capacități și culoare, trimiți oameni dintr-o regiune într-o zonă, îi scoți din incintă sau îi lași din nou să decidă singuri.
 - **Tragi o marionetă** cu mouse-ul și vezi vizitele ei închizându-se și deschizându-se.
+- **Lași un iPhone real să meargă singur.** Selectezi marcajul telefonului și pornești comutatorul „Merge singur” din fila „Detalii”: marcajul pleacă pe alei și se oprește în zone, după favoriții aleși în aplicație. Cât merge singur are un inel verde care se rotește, iar inspectorul arată unde merge și până când stă. Dacă îl tragi cu mouse-ul, rămâne unde l-ai lăsat, comutatorul trece pe oprit și inspectorul spune de ce. Comutatorul apare doar la telefoanele reale; timpul real minim al unei opriri este setarea „Oprirea minimă a unui telefon real care merge singur”.
 - **Muți personalul.** Personalul ajuns la o poartă îi dă culoare în plus, deci coada scade.
 - **Pornești dispecerul automat și îi dai provocări:** o urgență medicală, un val la o poartă, personal mai puțin. El mută personalul și spune de ce; tu vezi ce a rămas descoperit.
 - **Injectezi incidente:** rețea căzută, artist întârziat, evacuarea unei zone, trafic care îi întârzie pe cei aflați pe drum.
@@ -94,6 +95,7 @@ Codul este în `src/festflow_sim/engine/`.
 | `phones.py` | Ce ar raporta telefoanele: poziții cu eroare, regulile de vizită, evenimentele din contract |
 | `observe.py` | Ce citește camera de control: cadre, stare, inspecție, serii și verificările de consistență |
 | `queues.py` | Senzorii de coadă: câte unul la fiecare stand la care se stă la rând sau lumea se oprește |
+| `autowalk.py` | Mersul automat al unui telefon real: marcajul lui merge singur prin festival, ca un vizitator |
 | `settings.py`, `scenario.py` | Setările cu limitele lor; scenariile și programul |
 
 Câteva lucruri de știut:
@@ -162,6 +164,35 @@ De știut:
 - **Cozile sunt un strat peste seară.** Oamenii de pe hartă nu merg la stand și nu stau la rând; cozile doar se trag din mulțimea din jur. De aceea au generatorul lor de numere: aceeași sămânță dă aceeași seară cu sau fără ele, iar seara de aur nu se schimbă.
 - **Cifrele sunt presupuneri pentru simulare,** nu măsurători: ritmurile, timpii de servire și răbdarea sunt alese ca să dea cozi credibile pe harta demo, cu 6.000 de oameni. În „Seară plină” (15.000) barurile de lângă Arena sunt copleșite și mulți renunță.
 - **Nu se trimit la API.** Până când contractul primește o citire de coadă (issue #29), cifrele se văd doar în camera de control.
+
+### Telefonul real care merge singur
+
+Un iPhone real, listat de API, este în simulator doar un marcaj: nu este om, nu are telefon simulat, iar simulatorul nu trimite niciun eveniment pentru el. Până acum se mișca numai tras cu mouse-ul. Cu mersul automat pornit, motorul îl trage el: alege ținta, iar evenimentele pleacă în continuare de la telefon. Recapitularea din aplicație are nevoie de o seară întreagă de date, iar așa nu mai trebuie să stea un om să plimbe telefonul.
+
+| | Regula |
+| --- | --- |
+| Pornire | Oprit implicit. Se pornește pe fiecare telefon în parte, cu comutatorul „Merge singur” din camera de control (comanda `puppet`, acțiunea `auto`) |
+| Ținte | Ca un vizitator: după artiștii favoriți și oră, cu opriri la bar, la mâncare, la atracții și la scenă. Folosește chiar codul de decizie al vizitatorilor |
+| Favoriți | `Engine.autowalk_favorites(id, [artist_id, …])`. Cu cel puțin un favorit din programul serii, telefonul este tratat ca telefon cu bilet; fără, rămâne în zonele cu acces liber |
+| Mers | Doar pe alei, cu viteză de pieton. În zonă se oprește în treimea de locuri cea mai depărtată de margine |
+| Opriri | Cât ale unui vizitator, dar cel puțin cât îi trebuie telefonului adevărat să confirme vizita: 2 minute pe ceasul serii și un timp real, setarea „Oprirea minimă a unui telefon real care merge singur” (implicit 20 s). La 72×, asta înseamnă cel puțin 24 de minute simulate |
+| Favorit aproape | Dacă până la plecarea spre favorit nu mai încape o oprire întreagă, telefonul se plimbă pe promenadă în loc să intre într-o zonă |
+| Poarta unei zone | Nu stă la coadă. Așteaptă la poartă cât ar dura oamenii din față, cel mult 5 minute |
+| Tras cu mouse-ul | Mersul automat se oprește pentru acel telefon și pornește din nou doar la cerere |
+| Sfârșitul serii | Rămâne până aproape de închidere, merge la o ieșire și se oprește acolo |
+
+Mulțimea nu observă telefonul. Marcajul nu este numărat nicăieri (zone, alei, cozi, senzori), iar toate tragerile la sorți vin dintr-un generator propriu, pornit din `device_id`. `tests/test_autowalk.py` arată că seara mulțimii este identică, eveniment cu eveniment, cu telefonul mergând sau stând, și că același telefon face același drum la fiecare rulare.
+
+Viteza de redare contează doar pentru opririle telefonului: serverul i-o dă motorului cu `set_playback_speed`.
+
+Cu `--publish`, mersul ajunge la telefonul adevărat și folosește favoriții lui:
+
+- **Ținte spre punte.** Locul în care a ajuns marcajul pleacă spre API pe același drum ca o mutare cu mouse-ul (`POST /v1/simulation/puppets/{device_id}/move`), de unde îl ia puntea de pe Mac. Pleacă cel mult o țintă la 2 secunde reale pentru fiecare telefon, cât de des citește și puntea, și numai ținta cea mai nouă; un telefon care stă pe loc nu mai trimite nimic. Ținta trimisă de simulator și citită înapoi din `GET /v1/simulation/puppets` nu este o mutare nouă și nu oprește mersul.
+- **O mână oprește mersul.** O mutare făcută în panoul web sau în camera de control oprește mersul automat al acelui telefon.
+- **Favoriți din API.** Simulatorul citește `GET /v1/devices/{device_id}/events/{event_id}/preferences` când apare telefonul și apoi o dată pe minut real, deci un artist ales în aplicație se vede în traseu în cel mult un minut. Un răspuns 404 înseamnă „niciun favorit”; la orice altă eroare rămâne ce se știa, iar simularea nu așteaptă răspunsul.
+- **Simulatorul tot nu vorbește în numele telefonului.** Nu îl înregistrează și nu trimite evenimente de locație pentru el.
+
+Fără `--publish`, sau cât API-ul nu răspunde, mersul continuă doar pe harta simulatorului și nu se strânge nicio coadă de ținte vechi.
 
 ### Verificările de consistență
 
