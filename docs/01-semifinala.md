@@ -1,10 +1,149 @@
-# Planul pentru semifinală: 10 ore, în desfășurare
+# Planul pentru semifinală: agentul de operațiuni
 
-Hackathonul a început pe 12 decembrie 2026. Orele din acest plan se numără de la start.
+Hackathonul a început pe 12 decembrie 2026. În seara aceleiași zile produsul s-a schimbat: nu mai prezentăm un panou cu fluxul mulțimii, ci un agent AI de operațiuni supravegheat de om (decizia și motivele ei sunt în `docs/00-rezumat-decizii.md`). Acest fișier ține planul nou. Planul dinainte rămâne la sfârșit, pentru că explică tot codul care există.
 
-În 10 ore nu se construiește tot planul. Se construiește un singur fir cap-coadă care se vede: telefoane care se mișcă pe hartă, cifre care se schimbă live, o prognoză a orelor de vârf care se confirmă pe parcurs și Claude care răspunde cu aceleași cifre. Restul fișierelor din `docs/` descriu produsul complet: ia din ele detaliile de care ai nevoie, dar construiește doar varianta de semifinală de mai jos.
+Se construiește un singur fir cap-coadă care se vede: agentul observă pe cifre o problemă care urmează, hotărăște, omul acceptă dintr-o apăsare, mulțimea de pe hartă reacționează, iar scorul serii arată diferența. Restul fișierelor din `docs/` descriu produsul complet: ia din ele detaliile de care ai nevoie, dar construiește doar ce este în tabelul de mai jos.
 
-## Ce intră și ce se amână
+## Ce intră acum și ce așteaptă
+
+| Piesă | Intră acum | Așteaptă (pentru finală) |
+| --- | --- | --- |
+| Agentul | Bucla din backend pe API-ul Claude: declanșatoare din detectorul de situații, context compact construit de cod, acțiuni doar prin unelte, rezultatul măsurat după zece minute ale serii | Învățare din serile trecute, mai multe evenimente deodată |
+| Cifrele pentru agent | Tabloul operațional primit de la simulator, personalul necesar pe fiecare poartă, detectorul de situații, toate calculate de cod | Praguri reglate pe date reale |
+| Limite și autonomie | Limitele în cod, cele două trepte de autonomie, anularea, expirarea propunerilor neacceptate | Jurnal de audit pe utilizator |
+| Supraveghere | O pagină în aplicația de staff: fluxul de decizii cu Acceptă, Respinge și Anulează, modul agentului, cardurile porților, scorul, chatul | Autentificare reală, istoric pe mai multe seri |
+| Simulator | Trimite tabloul operațional, execută comenzile agentului și ale omului, arată cine a dat fiecare comandă, vizitatorii reacționează la notificări, seara `seara-agent`, scorul în trei moduri; la urmă și opțional, „ce-ar fi dacă” (S7) | — |
+| Zone de apropiere | În contract, pe hartă, în simulator, în backend și în panou; pe telefon, potrivirea se face pe dispozitiv | Test pe teren cu GPS real |
+| MCP | Unelte de citire pentru situație, personalul pe poartă, tabloul operațional și decizii | Unelte de acțiune, acceptarea deciziilor din Claude |
+| Demo | Scenariul în cinci momente, prezentarea adusă la zi, varianta locală pe laptop, lista pentru oameni | — |
+
+Tot ce era deja construit rămâne în `main` și merge mai departe: aplicația iOS, ingestia, cifrele, prognoza, hărțile, cele șase unelte MCP de citire. Ce era amânat pentru finală în planul vechi rămâne amânat.
+
+## Cum se lucrează în pivot
+
+Patru fire de lucru merg în paralel. Fiecare director are un singur fir care scrie în el; alt fir lucrează acolo doar după ce anunță exact fișierele:
+
+| Fir | Directoare | Ce livrează |
+| --- | --- | --- |
+| Agent | `contracts/`, `backend/` | Contractele C1 și C2, cifrele pentru agent, limitele, bucla agentului, chatul, uneltele MCP |
+| Simulator | `simulator/`, `map/` | Legătura cu backendul, seara `seara-agent`, scorul, zonele de apropiere pe hartă și în motor |
+| Rest | `web/`, `ios/`, `docs/`, `design/`, `infra/` | Documentația pivotului, pagina de supraveghere, zonele de apropiere pe telefon și în panou, demo-ul |
+| Restanțe | `sensors/`, `.github/`, trierea issue-urilor | CI pe PR-uri, seara de aur în testele backendului, defectele vechi, vânătoarea de defecte pe `main` |
+
+Fiecare task trece prin aceiași pași: specificație cu criterii de acceptare numerotate, implementare cu testele scrise întâi, verificare de către alt agent cu context curat, rularea comenzilor de verificare pe ramura unită cu `main`, apoi integrare. Un PR care atinge contracte, migrări, autentificare, cod de localizare sau date personale primește și un al doilea verificator, Fable. După două verificări picate, taskul trece la arbitru (Fable). Pe durata pivotului, aceste reguli înlocuiesc varianta scurtă din `docs/12-agenti-ci.md`.
+
+Două contracte leagă firele. Până când unul este înghețat, cine îl consumă lucrează la ce nu depinde de el.
+
+| Interfață | Ce conține | O definește | O folosesc |
+| --- | --- | --- | --- |
+| **C1** Operațiuni și agent | Tabloul operațional, coada de comenzi, personalul pe poartă, situația, deciziile, modul, regulile permanente, chatul, uneltele MCP noi | Agent | Simulator, Rest |
+| **C2** Zone de apropiere | Zona pe evenimentul `approach`, zonele în hartă, sosirile pe poartă | Agent | Simulator, Rest |
+
+Pe lângă ele, firul Simulator definește harta cu zonele de apropiere (după C2) și ce face fiecare comandă, cu motivele ei de refuz (odată cu C1).
+
+Starea la scrierea acestui fișier (13 decembrie, după miezul nopții): niciunul dintre cele două contracte nu este încă în `main`. Numele de endpoint-uri și de unelte din `docs/13-mcp.md` sunt cele din ciorna C1 și se aduc la zi când contractul intră.
+
+## Valurile
+
+După fiecare val, `main` ține un demo care merge. Ramurile de domeniu intră în `main` prin PR cel târziu la două ore.
+
+| Val | Agent | Simulator | Rest |
+| --- | --- | --- | --- |
+| 0 | Contractul C1 | Testul de determinism și jurnalul de comenzi; #135; seara `seara-agent`; scorul; reacția vizitatorilor la o notificare; cine a dat comanda | Pivotul în `CLAUDE.md` și `docs/` |
+| 1 | O singură migrare pentru tot; tabloul operațional; coada de comenzi; personalul pe poartă; detectorul de situații; #62 și #65 | Trimite tabloul operațional; execută comenzile din coadă; fila „Agent” din camera de control; punctul de verificare K1 | Pagina de supraveghere pe date de probă, în spatele unui flag oprit |
+| 2 | Limitele și executorul; API-ul de decizii; bucla agentului; chatul; uneltele MCP | Punctele de verificare K2 și K3 | Pagina legată la backend; chatul; personalul citit din backend; turul „Demo”; testul de fum al paginii |
+| 3 | Contractul C2; sosirile pe poartă din zonele de apropiere (#103); evaluarea în trei moduri; latența măsurată | Zonele de apropiere pe hartă (#102) și în motor (#105); vederea „Pe drum” | Zonele de apropiere pe telefon (#104) și în panou (#106); #76 |
+| 4 | — | „Ce-ar fi dacă”, dacă rămâne timp | Scenariul de demo (#95), prezentarea, varianta locală (#96), lista pentru oameni |
+
+Firul de restanțe lucrează în afara valurilor: întâi B1–B4, apoi caută defecte în `main` după fiecare val.
+
+Puncte de verificare între fire:
+
+| Punct | Ce se rulează | Trece când |
+| --- | --- | --- |
+| **K1** Tablou operațional și coadă de comenzi | Backend local, simulatorul cu `--publish` spre el, seara `seara-agent` | Backendul arată tabloul operațional; o comandă pusă în coadă este aplicată de simulator și confirmată; una refuzată se întoarce cu motivul |
+| **K2** Bucla agentului | La fel, cu agentul pornit pe un model înregistrat | Apare o decizie, comanda ei se aplică pe hartă, rezultatul este măsurat |
+| **K3** Supraveghere | La fel, cu panoul pornit | Fluxul arată decizia; Acceptă, Respinge și Anulează merg; trecerea agentului pe „Oprit” oprește deciziile noi |
+| **K4** Personal pe poartă din zonele de apropiere | La fel, cu zonele de apropiere în hartă | Pe fiecare poartă, sosirile, necesarul și prezenții se potrivesc între adevărul din simulator și backend, într-o toleranță pe care firele Agent și Simulator o stabilesc și o scriu aici |
+| **K5** Demo | Scenariul de demo, cap-coadă, de două ori | Nicio intervenție de mână, în niciuna dintre rulări |
+
+## Taskuri și modele
+
+Implementarea și verificarea se fac cu Opus 5.5 (`claude-opus-5-5`). La taskurile complexe, proiectarea, invarianții și cazurile de test le scrie întâi Fable (`claude-fable-5-2`); unde scrie „Fable”, și implementarea e a lui. „+V2” înseamnă al doilea verificator, Fable, obligatoriu. Unde eticheta `model:` a unui issue spune altceva, hotărăște acest tabel.
+
+| Nr. | Task | Model | Val |
+| --- | --- | --- | --- |
+| C1 | Contractul de operațiuni și agent | Fable, +V2 | 0 |
+| A0 | Migrarea unică: tabloul operațional, coada de comenzi, deciziile, regulile permanente, modul | Fable, +V2 | 1 |
+| A1 | Tabloul operațional: primire, citire, vechime | Opus 5.5 | 1 |
+| A2 | Coada de comenzi: punere, citire pe secvență, rezultate, expirare | Opus 5.5 | 1 |
+| A3 | Personalul necesar pe poartă, cu aceeași regulă ca dispecerul | Proiectare Fable, Opus 5.5, +V2 | 1 |
+| A4 | Detectorul de situații, cu praguri exacte | Proiectare Fable, Opus 5.5 | 1 |
+| A5 | Restanțe: `/data-quality` (#62) și `get_pois` (#65) | Opus 5.5 | 1 |
+| A6 | Limitele și executorul, fără model: permis, cere accept sau refuzat; comanda inversă pentru anulare | Proiectare Fable, Opus 5.5, +V2 | 2 |
+| A7 | API-ul de decizii: listă, accept, respingere, anulare, mod, reguli permanente, mesajul live `decision` | Opus 5.5 | 2 |
+| A8 | Bucla agentului pe API-ul Claude | Fable, +V2 | 2 |
+| A9 | Chatul: răspuns în flux, doar unelte de citire | Opus 5.5 | 2 |
+| A10 | Uneltele MCP noi, peste aceleași servicii | Opus 5.5 | 2 |
+| C2 | Contractul zonelor de apropiere | Fable, +V2 | 3 |
+| A11 | Sosirile pe poartă din zonele de apropiere (#103), evaluarea în trei moduri, latența | Proiectare Fable, Opus 5.5, +V2 | 3 |
+| S0 | Testul de determinism și jurnalul de comenzi | Proiectare Fable, Opus 5.5, +V2 | 0 |
+| S8 | Un artist întârziat nu mai împinge concertele peste închidere (#135) | Opus 5.5 | 0 |
+| S4 | Seara `seara-agent` (#134) | Proiectare Fable, Opus 5.5 | 0 |
+| S5 | Scorul rulat fără interfață și valorile de referință păstrate | Opus 5.5 | 0 |
+| S3 | Vizitatorii cu aplicație reacționează la o notificare | Proiectare Fable, Opus 5.5 | 0–1 |
+| S9 | Cine a dat comanda: regulă, agent sau om, în jurnal și pe hartă | Opus 5.5 | 0 |
+| S1 | Trimiterea tabloului operațional către backend | Opus 5.5 | 1 |
+| S2 | Executarea comenzilor din coadă, cu motivele de refuz | Proiectare Fable, Opus 5.5, +V2 | 1 |
+| S10 | Fila „Agent” din camera de control | Opus 5.5 | 1 |
+| S6 | Zonele de apropiere pe hartă (#102) și în motor (#105), vederea „Pe drum” | Proiectare Fable, Opus 5.5 | 3 |
+| S7 | „Ce-ar fi dacă”: ramificarea serii și diferența de scor | Fable | 4, opțional |
+| R0 | Pivotul în `CLAUDE.md` și `docs/` | Fable, +V2 | 0 |
+| R1 | Fluxul de decizii | Proiectare Fable, Opus 5.5 | 1 |
+| R2 | Modul agentului și starea lui, regulile permanente | Opus 5.5 | 1 |
+| R3 | Cardurile porților | Opus 5.5 | 1 |
+| R4 | Banda de scor | Opus 5.5 | 1 |
+| R5 | Legătura dintre o decizie și hartă | Opus 5.5 | 1 |
+| R6 | Datele reale în pagină, prin rutele serverului Next.js | Opus 5.5, +V2 | 2 |
+| R7 | Chatul, ca sertar | Opus 5.5 | 2 |
+| R8 | Personalul citit din backend; calculul din browser rămâne doar rezervă | Opus 5.5 | 2 |
+| R9 | Turul „Demo” pe povestea nouă | Opus 5.5 | 2 |
+| R10 | Testul de fum al paginii de supraveghere | Opus 5.5 | 2 |
+| R11 | Zona de apropiere pe telefon (#104) | Proiectare Fable, Opus 5.5, +V2 | 3 |
+| R12 | Vederea „Pe drum” în panou (#106) | Opus 5.5 | 3 |
+| R13 | Aplicația retrimite biletul și favoriții după golirea serii (#76) | Opus 5.5 | 3 |
+| R14 | Scenariul de demo (#95) | Fable | 4 |
+| R15 | Prezentarea | Opus 5.5 | 4 |
+| R16 | Varianta locală de rezervă (#96) | Opus 5.5 | 4 |
+| R17 | Lista pentru oameni | Fable | 4 |
+| B1–B4 | CI pe PR-uri (#94), uplinkul senzorului (#93), seara de aur în testele backendului (#67), seara implicită (#69) | Opus 5.5; regulile de comparare din #67 le scrie Fable; +V2 pe CI, pe #67 și pe contract | În afara valurilor |
+
+## Ce se taie, dacă nu ajunge timpul
+
+În această ordine: „ce-ar fi dacă”, zonele de apropiere pe telefon (le ține locul simulatorul), chatul, acțiunile care ajung la vizitatori.
+
+Nu se taie: cifrele corecte, fluxul de decizii cu Acceptă și Anulează, limitele din cod, scorul în trei moduri și eticheta „Date simulate”.
+
+## Ce poate face doar un om
+
+Niciun task nu așteaptă după acestea; se pregătește tot ce se poate în jurul lor.
+
+- Pornirea Docker pe laptopul de lucru și instalarea XcodeGen.
+- Cheia API-ului Claude în mediul backendului, pe Mac mini și local pentru o rulare pe viu. Cheia nu intră niciodată în repo.
+- Actualizarea serviciilor de pe Mac mini: agenții nu fac deploy.
+- Instalarea aplicației pe iPhone-uri și testele pe telefon (#73, #74, #77), adăugarea MCP în Claude (#97), repetițiile (#98).
+
+## Planul dinaintea pivotului
+
+Tot ce urmează este planul inițial, de 10 ore, pe care s-a construit codul din `main`. Rămâne aici ca istoric: explică de ce arată componentele așa. Unde pivotul schimbă ceva, scrie mai jos.
+
+- Din taskul 18, scenariul de demo este înlocuit de R14 și de seara `seara-agent` (S4); scenariul de aur (`seara-mica`) rămâne neschimbat.
+- Taskul 25 (turul butonului „Demo”) rămâne în cod și este rescris pe povestea nouă în R9.
+- Taskul 16 (uneltele MCP de citire) este continuat de A5 și A10.
+- Taskul 23 (inelele de distanță) este continuat de zonele de apropiere (#101–#106).
+- Redistribuirea personalului calculată în browser (panoul din taskurile 9 și 15) devine rezervă: cifrele vin din backend după R8.
+
+### Ce intra și ce se amâna
 
 | Piesă | Varianta de semifinală | Rămâne pentru finală |
 | --- | --- | --- |
@@ -21,7 +160,7 @@ Hackathonul a început pe 12 decembrie 2026. Orele din acest plan se numără de
 
 Cea mai mare tăietură este simulatorul: la semifinală, telefoanele virtuale nu rulează același cod ca iPhone-ul, ci produc același format de evenimente. Este suficient pentru demo și elimină riscul de a porni Swift pe Linux sub presiune.
 
-## Baza: ce e gata și ce se termină acum
+### Baza: ce era gata
 
 Punctele nebifate blochează restul, deci se fac primele, în paralel. Contractele au prioritate: ingestia, simulatorul, panoul și aplicația depind de ele.
 
@@ -39,7 +178,7 @@ Punctele nebifate blochează restul, deci se fac primele, în paralel. Contracte
 
 Cine termină un punct îl bifează aici, în același PR.
 
-## Cele 10 ore
+### Cele 10 ore
 
 | Interval | Ce se construiește | Ce trebuie să meargă la final |
 | --- | --- | --- |
@@ -54,7 +193,7 @@ Ce se taie primul, dacă rămânem în urmă: senzorul real, apoi ETA de pe iPho
 
 Regula care ține planul în picioare: la fiecare două ore, `main` conține un demo care merge. Dacă un interval întârzie, se taie din ce urmează, nu din ultima oră de repetiții.
 
-## Taskuri și modele
+### Taskurile inițiale și modelele lor
 
 Taskurile complexe merg la agenți Fable (`claude-fable-5-2`), restul la agenți Opus 5.5 (`claude-opus-5-5`). Un task este complex dacă îndeplinește cel puțin una dintre condiții:
 
