@@ -7,6 +7,7 @@ COPY web/package.json web/package-lock.json ./
 COPY web/scripts ./scripts
 RUN npm ci --no-audit --no-fund
 COPY map /app/map
+COPY design/generated/tokens.css /app/design/generated/tokens.css
 COPY web ./
 RUN npm run build
 

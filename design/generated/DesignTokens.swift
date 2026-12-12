@@ -18,6 +18,8 @@ nonisolated enum DesignTokens {
     static let textSecondary: (light: UInt32, dark: UInt32) = (0x616075, 0xA0A0B4)
     /// Acțiunea principală și elementul selectat.
     static let brand: (light: UInt32, dark: UInt32) = (0xBE185D, 0xFFA0D1)
+    /// Capătul degradeului de pe butoane și de pe bilet.
+    static let brandEnd: (light: UInt32, dark: UInt32) = (0xB3206F, 0xF3A6E4)
     /// Text pe culoarea de brand.
     static let onBrand: (light: UInt32, dark: UInt32) = (0xFFFFFF, 0x18101D)
     /// Vizitator cu bilet.
