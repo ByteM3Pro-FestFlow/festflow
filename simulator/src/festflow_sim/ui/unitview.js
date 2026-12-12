@@ -11,6 +11,8 @@
 // The scene runs in simulated time, so it stops with the clock and keeps the stand's
 // pace at any speed. Nothing here touches the DOM except `drawUnitView`.
 
+import { FONT, T, alpha } from "./theme.js";
+
 export const UNIT = {
   hw: 800, // half the width of the counted zone, mm
   len: 4500, // its length along the line, mm
@@ -191,19 +193,20 @@ export class UnitScene {
 
 // ---------------------------------------------------------------- drawing
 
+// The people the radar sees are plain white marks, the laser is the view's one accent.
 const COLOR = {
-  fan: "rgba(110, 168, 254, 0.06)",
-  grid: "#222e3c",
-  label: "#7f8da0",
-  zone: "rgba(163, 177, 194, 0.7)",
-  spot: "rgba(79, 209, 139, 0.16)",
-  laserHit: "rgba(79, 209, 139, 0.45)",
-  laserFree: "rgba(79, 209, 139, 0.08)",
-  target: "#6ea8fe",
-  targetEdge: "#0a0e13",
-  unit: "#e6ecf3",
+  fan: alpha(T.dim, 0.07),
+  grid: T.line,
+  label: T.faint,
+  zone: alpha(T.dim, 0.7),
+  spot: alpha(T.brand, 0.12),
+  laserHit: alpha(T.brand, 0.5),
+  laserFree: alpha(T.brand, 0.1),
+  target: T.text,
+  targetEdge: T.bg,
+  unit: T.text,
 };
-const FONT = "10.5px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const LABEL_FONT = `10.5px ${FONT}`;
 
 /**
  * Draw the radar from above on a `w` × `h` canvas (CSS pixels): the unit at the bottom,
@@ -245,7 +248,7 @@ export function drawUnitView(ctx, w, h, frame, trail = []) {
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  ctx.font = FONT;
+  ctx.font = LABEL_FONT;
   ctx.fillStyle = COLOR.label;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -274,7 +277,7 @@ export function drawUnitView(ctx, w, h, frame, trail = []) {
   ctx.fill();
 
   trail.forEach((targets, age) => {
-    ctx.fillStyle = `rgba(110, 168, 254, ${0.1 + (0.35 * age) / Math.max(1, trail.length)})`;
+    ctx.fillStyle = alpha(COLOR.target, 0.1 + (0.35 * age) / Math.max(1, trail.length));
     for (const t of targets) {
       ctx.beginPath();
       ctx.arc(...pt(t.x, t.y), 3, 0, 2 * Math.PI);

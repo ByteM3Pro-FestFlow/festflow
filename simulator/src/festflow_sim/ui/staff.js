@@ -3,14 +3,15 @@
 
 import { FLAG } from "./protocol.js";
 import { esc, fmt } from "./dom.js";
+import { T } from "./theme.js";
 
 /** Shape first, colour second: the shape alone must tell the role. */
 export const ROLE_STYLE = {
-  poarta: { shape: "square", color: "#c08bff", letter: "P" },
-  securitate: { shape: "diamond", color: "#4f8cff", letter: "S" },
-  medical: { shape: "cross", color: "#ff4d5e", letter: "M" },
+  poarta: { shape: "square", color: T.staff, letter: "P" },
+  securitate: { shape: "diamond", color: T.staff, letter: "S" },
+  medical: { shape: "cross", color: T.staff, letter: "M" },
 };
-const OTHER_STYLE = { shape: "circle", color: "#d16bff", letter: "" };
+const OTHER_STYLE = { shape: "circle", color: T.staff, letter: "" };
 
 export function roleStyle(role) {
   return ROLE_STYLE[role] ?? OTHER_STYLE;
@@ -74,7 +75,7 @@ export function roleIcon(role, size = 14) {
     case "cross": { const a = R * 1.15, b = R * 0.42; d = `<path d="M${c - b} ${c - a}H${c + b}V${c - b}H${c + a}V${c + b}H${c + b}V${c + a}H${c - b}V${c + b}H${c - a}V${c - b}H${c - b}Z"/>`; break; }
     default: d = `<circle cx="${c}" cy="${c}" r="${R}"/>`;
   }
-  return `<svg class="ricon" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><g fill="${st.color}" stroke="#05070a" stroke-width="1.4" paint-order="stroke">${d}</g></svg>`;
+  return `<svg class="ricon" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><g fill="${st.color}" stroke="${T.bg}" stroke-width="1.4" paint-order="stroke">${d}</g></svg>`;
 }
 
 function postFromInspect(p) {

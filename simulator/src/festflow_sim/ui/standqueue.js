@@ -9,12 +9,12 @@ import { fmtDuration } from "./protocol.js";
 import { categoryLabel, poiGlyph, poiIcon } from "./poi.js";
 import { pref, setPref } from "./prefs.js";
 import { ROW, WAIT_BAD_S, WAIT_WARN_S, standAt, standCommand, waitLevel } from "./sensors.js";
+import { FONT, T, alpha } from "./theme.js";
 import { UNIT, UnitScene, drawUnitView, standLine } from "./unitview.js";
 
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-const LEVEL_COLOR = { "": "#4fd18b", warn: "#f5b031", bad: "#ff5468" };
-const BADGE_FILL = { "": "#243044", warn: "#f5b031", bad: "#ff5468" };
-const BADGE_TEXT = { "": "#e6ecf3", warn: "#0a0e13", bad: "#0a0e13" };
+const LEVEL_COLOR = { "": T.ok, warn: T.warn, bad: T.bad };
+const BADGE_FILL = { "": T.raised2, warn: T.warn, bad: T.bad };
+const BADGE_TEXT = { "": T.text, warn: T.onFill, bad: T.onFill };
 
 // ---------------------------------------------------------------- map layer
 
@@ -81,7 +81,7 @@ function badge(ctx, x, y, text, level, small) {
   ctx.fillStyle = BADGE_FILL[level];
   ctx.fill();
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = "rgba(4,6,10,0.9)";
+  ctx.strokeStyle = T.halo;
   ctx.stroke();
   ctx.fillStyle = BADGE_TEXT[level];
   person(ctx, x + 8, y, 0.8);
@@ -101,10 +101,10 @@ function person(ctx, x, y, k = 1) {
 function closedMark(ctx, x, y) {
   ctx.beginPath();
   ctx.arc(x, y, 6, 0, Math.PI * 2);
-  ctx.fillStyle = "#ff5468";
+  ctx.fillStyle = T.bad;
   ctx.fill();
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = "rgba(4,6,10,0.9)";
+  ctx.strokeStyle = T.halo;
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(x - 2.6, y - 2.6);
@@ -112,7 +112,7 @@ function closedMark(ctx, x, y) {
   ctx.moveTo(x + 2.6, y - 2.6);
   ctx.lineTo(x - 2.6, y + 2.6);
   ctx.lineWidth = 1.8;
-  ctx.strokeStyle = "#0a0e13";
+  ctx.strokeStyle = T.bg;
   ctx.stroke();
 }
 
@@ -130,7 +130,7 @@ function lineOfDots(ctx, cx, top, queue, perPerson, step) {
   // a dark plate under the line, so it reads over the crowd
   ctx.beginPath();
   ctx.roundRect(x0 - r - 2.5, top, (cols - 1) * step + 2 * r + 5, (rows - 1) * step + 2 * r + 5, 4);
-  ctx.fillStyle = "rgba(6,9,14,0.78)";
+  ctx.fillStyle = alpha(T.bg, 0.78);
   ctx.fill();
   for (let i = 0; i < n; i++) {
     const row = Math.floor(i / DOTS_PER_ROW);
@@ -350,7 +350,7 @@ export class QueuePopup {
       ${control ? `<div class="qpop-acts"><button class="btn btn-sm" data-act="toggle">${open ? "Închide standul" : "Deschide standul"}</button>
         <button class="btn btn-sm" data-act="less" title="Servește cu unul mai puțin deodată"${servers <= 1 ? " disabled" : ""}>− servire</button>
         <button class="btn btn-sm" data-act="more" title="Servește cu unul mai mult deodată"${servers >= 40 ? " disabled" : ""}>+ servire</button></div>` : ""}
-      <div class="qpop-foot">DATE SIMULATE · ${esc(sensor.id)}</div>
+      <div class="qpop-foot">Date simulate · ${esc(sensor.id)}</div>
       <i class="qpop-arrow"></i>`;
   }
 
