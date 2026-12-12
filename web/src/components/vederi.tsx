@@ -13,7 +13,7 @@ const VEDERI = [
 export function Marca() {
   return (
     <h1 className="flex items-center gap-2.5 font-heading text-lg">
-      <i aria-hidden className="grid size-7 shrink-0 place-items-center rounded-[10px] bg-linear-135 from-primary via-(--ff-glow) via-55% to-promenada text-sm font-bold text-primary-foreground not-italic shadow-[0_4px_18px_rgb(255_160_209/0.3)]">F</i>
+      <i aria-hidden className="grid size-7 shrink-0 place-items-center rounded-[10px] bg-linear-135 from-primary via-(--ff-glow) via-55% to-promenada text-sm font-bold text-primary-foreground not-italic shadow-[0_4px_18px] shadow-primary/30">F</i>
       FestFlow
     </h1>
   );

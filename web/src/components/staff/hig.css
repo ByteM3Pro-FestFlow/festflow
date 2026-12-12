@@ -1,18 +1,12 @@
 /*
- * Aplicația de staff urmează ghidurile Apple (Human Interface Guidelines), cerute de tema comună (#166):
+ * Aplicația de staff urmează tema comună (#166) și ghidurile Apple (Human Interface Guidelines):
  * conținutul în față, o singură culoare de accent, fără lumini, degradeuri sau umbre decorative.
  * Regulile țin doar în interiorul `.hig`, deci pagina /live și simulatorul rămân cum sunt.
- * Culorile, razele și mărimile vin tot din design/tokens.json.
+ * Culorile, razele, literele și mărimile de text sunt cele ale panoului, din design/tokens.json.
  */
 .hig {
-  /* Litera sistemului: San Francisco pe Mac și pe iPhone. */
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, "Helvetica Neue", sans-serif;
-  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Helvetica Neue", sans-serif;
-  --font-label: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
-  font-family: var(--font-text);
   /* Acoperă lumina colorată din fundalul paginii. */
   background: var(--background);
-  -webkit-font-smoothing: antialiased;
 }
 
 /* Un card este un grup: suprafață plină și un contur de un pixel, fără umbră și fără linia de lumină. */
