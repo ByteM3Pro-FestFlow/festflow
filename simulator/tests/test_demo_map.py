@@ -1,4 +1,4 @@
-"""The demo map: decisions from docs/09, geometric rules, export and round trip."""
+"""The demo map: the layout taken from the official map, geometric rules, export, round trip."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def collection(demo_map):
     return to_geojson(demo_map)
 
 
-# --- Decisions from docs/09-simulator-harta-demo.md ---------------------------
+# --- The layout: docs/09 and the official map ---------------------------------
 
 
 def test_map_respects_every_rule(demo_map):
@@ -47,50 +47,77 @@ def test_map_respects_every_rule(demo_map):
 
 
 def test_nine_zones_three_sensors(demo_map):
-    assert len(demo_map.zones) == 9
+    assert [z.id for z in demo_map.zones] == [
+        "arena",
+        "scena-centrala",
+        "beraria",
+        "the-fool",
+        "hype-play",
+        "parc-distractii",
+        "muzeul-planetelor",
+        "space-theatre",
+        "food-corner",
+    ]
     assert len(demo_map.sensors) == 3
 
 
-def test_complex_is_650_by_300_metres(demo_map):
-    assert (demo_map.width_m, demo_map.height_m) == (650, 300)
-    assert bounds(demo_map.perimeter) == (0, 0, 650, 300)
+def test_site_size(demo_map):
+    assert (demo_map.width_m, demo_map.height_m) == (574, 462)
+    assert bounds(demo_map.perimeter) == (0, 0, 574, 462)
+    # The real site has about 205,000 m2; the official drawing is a little more generous.
+    assert 200_000 < signed_area(demo_map.perimeter) < 240_000
 
 
-def test_promenade_is_44_metres_wide_and_spans_the_complex(demo_map):
-    min_x, min_y, max_x, max_y = bounds(demo_map.zone("promenada").polygon)
-    assert max_y - min_y == 44
-    assert (min_x, max_x) == (0, 650)
+def test_every_zone_clears_the_gps_threshold(demo_map):
+    widths = {z.id: _min_width(Polygon(z.polygon)) for z in demo_map.zones}
+    assert min(widths.values()) >= 40
+    assert min(widths, key=widths.get) == "the-fool"
 
 
-def test_smallest_zone_is_almost_100_metres_wide(demo_map):
-    widths = {z.id: _min_width(Polygon(z.polygon)) for z in demo_map.zones if z.type != "promenade"}
-    assert 95 <= min(widths.values()) < 100
-    # Everything, promenade included, clears the 30-40 m GPS threshold.
-    assert all(_min_width(Polygon(z.polygon)) >= 40 for z in demo_map.zones)
+def test_only_the_arena_and_the_comedy_hall_need_a_ticket(demo_map):
+    assert {z.id for z in demo_map.zones if z.requires_ticket} == {"arena", "the-fool"}
 
 
-def test_only_arena_and_comedy_hall_need_a_ticket(demo_map):
-    assert {z.id for z in demo_map.zones if z.requires_ticket} == {"arena", "sala-comedie"}
+def test_zones_sit_where_the_official_map_puts_them(demo_map):
+    centre = {z.id: Polygon(z.polygon).centroid for z in demo_map.zones}
+    # North side, west to east: amusement park, then the central stage in the north-east corner.
+    assert centre["parc-distractii"].y > 380 and centre["scena-centrala"].y > 380
+    assert centre["parc-distractii"].x < centre["scena-centrala"].x
+    # West side: the beer hall above the planet museum.
+    assert centre["beraria"].x < 100 and centre["muzeul-planetelor"].x < 200
+    assert centre["beraria"].y > centre["muzeul-planetelor"].y
+    # South side: the Arena in the middle, Hype Play to its east.
+    assert centre["arena"].y < 150 and centre["hype-play"].y < 150
+    assert centre["muzeul-planetelor"].x < centre["arena"].x < centre["hype-play"].x
+    # Centre: food corner, then the space theatre, then The Fool, going south to the Arena.
+    assert (
+        centre["food-corner"].y
+        > centre["space-theatre"].y
+        > centre["the-fool"].y
+        > centre["arena"].y
+    )
 
 
-def test_main_stage_is_in_the_arena(demo_map):
-    assert demo_map.zone("arena").stage_name == "Scena centrală"
-
-
-def test_sensors_sit_at_both_promenade_entrances_and_the_arena_gate(demo_map):
-    assert {s.gate_id for s in demo_map.sensors} == {"poarta-vest", "poarta-est", "poarta-arena"}
-    assert demo_map.gate("poarta-vest").zone_id == "promenada"
-    assert demo_map.gate("poarta-est").zone_id == "promenada"
+def test_two_site_entrances_and_the_arena_gate_each_with_a_sensor(demo_map):
+    assert {s.gate_id for s in demo_map.sensors} == {
+        "poarta-nord-vest",
+        "poarta-sud-est",
+        "poarta-arena",
+    }
+    assert demo_map.gate("poarta-nord-vest").zone_id is None
+    assert demo_map.gate("poarta-sud-est").zone_id is None
     assert demo_map.gate("poarta-arena").zone_id == "arena"
     for sensor in demo_map.sensors:
         assert sensor.position == demo_map.gate(sensor.gate_id).position
+        assert sensor.virtual is True
 
-
-def test_promenade_gates_are_on_the_perimeter(demo_map):
     perimeter = Polygon(demo_map.perimeter)
-    for gate_id in ("poarta-vest", "poarta-est"):
+    for gate_id in ("poarta-nord-vest", "poarta-sud-est"):
         point = ShapelyPoint(demo_map.gate(gate_id).position)
         assert perimeter.exterior.distance(point) == pytest.approx(0, abs=1e-9)
+    # North-west entrance on the west edge near the top, south-east one on the east edge.
+    assert demo_map.gate("poarta-nord-vest").position == (0, 432)
+    assert demo_map.gate("poarta-sud-est").position == (533, 58)
 
 
 # --- Paths --------------------------------------------------------------------
@@ -115,28 +142,41 @@ def _shortest(demo_map, start: str, goal: str) -> float:
     return best[goal]
 
 
-def test_promenade_axis_runs_gate_to_gate(demo_map):
-    assert _shortest(demo_map, "poarta-vest", "poarta-est") == pytest.approx(650)
-    axis = sum(demo_map.edge_length(p) for p in demo_map.paths if p.type == "promenade")
-    assert axis == pytest.approx(650)
-
-
-def test_every_zone_hangs_off_the_promenade_by_one_short_alley(demo_map):
-    alleys = [p for p in demo_map.paths if p.type == "alley"]
-    assert len(alleys) == len(demo_map.zones) - 1
-    reached = set()
-    for alley in alleys:
-        start, end = demo_map.node(alley.from_id), demo_map.node(alley.to_id)
-        assert start.kind == "junction"
-        assert end.kind in ("entry", "gate")
-        assert demo_map.edge_length(alley) == pytest.approx(40)  # 22 m of promenade + 18 m gap
-        reached.add(end.zone_id)
-    assert reached == {z.id for z in demo_map.zones if z.type != "promenade"}
+def test_walk_across_the_site_from_gate_to_gate(demo_map):
+    # North boulevard, then east boulevard; each leg added by hand from the source.
+    legs = [84.12, 31.83, 52.47, 123, 131, 30.59, 68.26, 56, 109, 98, 54.42]
+    assert _shortest(demo_map, "poarta-nord-vest", "poarta-sud-est") == pytest.approx(
+        sum(legs), abs=0.05
+    )
 
 
 def test_walk_from_the_bar_to_the_stage(demo_map):
-    # terasa-baruri (x=422) -> promenade -> Arena gate (x=260): 40 + 162 + 40 m.
-    assert _shortest(demo_map, "in-terasa-baruri", "poarta-arena") == pytest.approx(242)
+    # Beer hall -> west alley -> central axis -> Arena gate: 13 + 55 + 175 + 85 + 46 + 28 + 9 m.
+    assert _shortest(demo_map, "in-beraria", "poarta-arena") == pytest.approx(411)
+
+
+def test_every_zone_has_a_way_in(demo_map):
+    entries: dict[str, int] = {}
+    for node in demo_map.nodes:
+        if node.zone_id:
+            entries[node.zone_id] = entries.get(node.zone_id, 0) + 1
+    assert entries == {
+        "arena": 1,
+        "scena-centrala": 1,
+        "beraria": 1,
+        "the-fool": 1,
+        "hype-play": 1,
+        "parc-distractii": 1,
+        "muzeul-planetelor": 2,
+        "space-theatre": 1,
+        "food-corner": 2,
+    }
+    for zone in demo_map.zones:
+        assert _shortest(demo_map, "poarta-nord-vest", _entry(demo_map, zone.id)) < 900
+
+
+def _entry(demo_map, zone_id: str) -> str:
+    return next(n.id for n in demo_map.nodes if n.zone_id == zone_id)
 
 
 # --- Which zone is a point in -------------------------------------------------
@@ -145,13 +185,19 @@ def test_walk_from_the_bar_to_the_stage(demo_map):
 @pytest.mark.parametrize(
     ("point", "expected"),
     [
-        ((260, 240), "arena"),
-        ((260, 150), "promenada"),
-        ((60, 240), "sala-comedie"),
-        ((422, 60), "terasa-baruri"),
-        ((260, 181), None),  # the alley between the promenade and the Arena
-        ((20, 280), None),  # the cut corner of the comedy hall
-        ((140, 280), None),  # the cut corner of the Arena
+        ((300, 100), "arena"),
+        ((480, 390), "scena-centrala"),
+        ((60, 360), "beraria"),
+        ((400, 200), "the-fool"),
+        ((420, 100), "hype-play"),
+        ((150, 420), "parc-distractii"),
+        ((150, 200), "muzeul-planetelor"),
+        ((385, 250), "space-theatre"),
+        ((350, 310), "food-corner"),
+        ((277, 300), None),  # on the central axis: promenade
+        ((150, 60), None),  # the south-west lawn
+        ((60, 280), None),  # the notch in the planet museum, below the beer hall
+        ((460, 320), None),  # past the slanted edge of the food corner
     ],
 )
 def test_zone_at(demo_map, point, expected):
@@ -161,21 +207,24 @@ def test_zone_at(demo_map, point, expected):
 
 
 def test_points_outside_the_perimeter(demo_map):
-    assert not demo_map.in_perimeter((-5, 150))
-    assert not demo_map.in_perimeter((5, 5))  # outside the cut south-west corner
-    assert demo_map.zone_at((-5, 150)) is None
+    assert not demo_map.in_perimeter((-5, 432))
+    assert not demo_map.in_perimeter((560, 100))  # east of the south-east entrance
+    assert not demo_map.in_perimeter((300, 440))  # the notch in the north edge
+    assert demo_map.zone_at((-5, 432)) is None
 
 
 def test_zone_at_agrees_with_shapely_on_a_grid(demo_map):
     polygons = {z.id: Polygon(z.polygon) for z in demo_map.zones}
-    for x in range(-10, 661, 7):
-        for y in range(-10, 311, 7):
+    perimeter = Polygon(demo_map.perimeter)
+    for x in range(-10, 585, 7):
+        for y in range(-10, 473, 7):
             point = (x + 0.37, y + 0.41)
             expected = next(
                 (zid for zid, poly in polygons.items() if poly.contains(ShapelyPoint(point))), None
             )
             zone = demo_map.zone_at(point)
             assert (zone.id if zone else None) == expected, point
+            assert demo_map.in_perimeter(point) == perimeter.contains(ShapelyPoint(point)), point
 
 
 # --- Validation catches broken maps -------------------------------------------
@@ -186,40 +235,48 @@ def _with_zone(demo_map, zone_id, **changes):
     return replace(demo_map, zones=zones)
 
 
+def _with_node(demo_map, node_id, **changes):
+    nodes = tuple(replace(n, **changes) if n.id == node_id else n for n in demo_map.nodes)
+    return replace(demo_map, nodes=nodes)
+
+
 def _problems(demo_map) -> str:
     return "\n".join(validate(demo_map))
 
 
 def test_validate_rejects_a_zone_narrower_than_the_gps_threshold(demo_map):
-    broken = _with_zone(
-        demo_map, "beraria", polygon=((408, 190), (440, 190), (440, 288), (408, 288))
+    narrow = ((37, 327), (70, 327), (70, 388), (37, 388))
+    assert "zone beraria: narrower than 40 m" in _problems(
+        _with_zone(demo_map, "beraria", polygon=narrow)
     )
-    assert "zone beraria: narrower than 40 m" in _problems(broken)
+    # An L of two 25 m arms: its bounding rectangle is wide, the zone itself is not.
+    l_shape = ((37, 327), (89, 327), (89, 352), (62, 352), (62, 388), (37, 388))
+    assert "zone beraria: narrower than 40 m" in _problems(
+        _with_zone(demo_map, "beraria", polygon=l_shape)
+    )
 
 
 def test_validate_rejects_zones_too_close_and_overlapping(demo_map):
     close = _with_zone(
-        demo_map, "beraria", polygon=((396, 190), (518, 190), (518, 288), (396, 288))
+        demo_map, "space-theatre", polygon=((355, 224), (414, 224), (414, 271), (355, 271))
     )
-    assert "zones arena and beraria are 8.0 m apart" in _problems(close)
+    assert "zones the-fool and space-theatre are 3.0 m apart" in _problems(close)
     overlapping = _with_zone(
-        demo_map, "beraria", polygon=((380, 190), (518, 190), (518, 288), (380, 288))
+        demo_map, "space-theatre", polygon=((355, 215), (414, 215), (414, 271), (355, 271))
     )
-    assert "zones arena and beraria overlap" in _problems(overlapping)
+    assert "zones the-fool and space-theatre overlap" in _problems(overlapping)
 
 
 def test_validate_rejects_a_zone_outside_or_too_close_to_the_perimeter(demo_map):
     outside = _with_zone(
-        demo_map, "beraria", polygon=((408, 190), (518, 190), (518, 310), (408, 310))
+        demo_map, "beraria", polygon=((-10, 327), (89, 327), (89, 388), (-10, 388))
     )
     assert "zone beraria: extends outside the perimeter" in _problems(outside)
-    close = _with_zone(
-        demo_map, "beraria", polygon=((408, 190), (518, 190), (518, 295), (408, 295))
-    )
+    close = _with_zone(demo_map, "beraria", polygon=((5, 327), (89, 327), (89, 388), (5, 388)))
     assert "zone beraria: 5.0 m from the perimeter" in _problems(close)
 
 
-def test_validate_rejects_a_disconnected_zone_and_a_misplaced_node(demo_map):
+def test_validate_rejects_a_disconnected_zone_and_a_misplaced_entry(demo_map):
     without_alley = replace(
         demo_map, paths=tuple(p for p in demo_map.paths if p.to_id != "in-beraria")
     )
@@ -227,72 +284,58 @@ def test_validate_rejects_a_disconnected_zone_and_a_misplaced_node(demo_map):
     assert "node in-beraria: not connected" in problems
     assert "zone beraria: no gate or entry node" in problems
 
-    moved = replace(
-        demo_map,
-        nodes=tuple(
-            replace(n, position=(463, 200)) if n.id == "in-beraria" else n for n in demo_map.nodes
-        ),
-    )
-    problems = _problems(moved)
+    problems = _problems(_with_node(demo_map, "in-beraria", position=(80, 361)))
     assert "node in-beraria: an entry must lie on the edge of its zone" in problems
-    assert "path j-beraria--in-beraria: runs inside zone beraria for 10.0 m" in problems
+    assert "path j-beraria--in-beraria: runs inside zone beraria for 9.0 m" in problems
 
 
-def test_validate_rejects_a_path_through_another_zone_and_unknown_references(demo_map):
-    # An alley from the comedy hall straight to the beer hall runs along the Arena's edge.
-    shortcut = replace(demo_map.paths[-1], from_id="in-sala-comedie", to_id="in-beraria")
+def test_validate_rejects_paths_and_junctions_inside_zones_or_outside_the_site(demo_map):
+    # A shortcut from the west roundabout to the south alley cuts through the planet museum.
+    shortcut = replace(demo_map.paths[0], from_id="j-rond-vest", to_id="j-sud")
     crossing = replace(demo_map, paths=demo_map.paths + (shortcut,))
-    assert "path in-sala-comedie--in-beraria: crosses zone arena for 256.0 m" in _problems(crossing)
+    assert "path j-rond-vest--j-sud: crosses zone muzeul-planetelor for" in _problems(crossing)
 
-    sensors = (replace(demo_map.sensors[0], gate_id="poarta-nord"),) + demo_map.sensors[1:]
-    assert "unknown gate 'poarta-nord'" in _problems(replace(demo_map, sensors=sensors))
+    inside = _with_node(demo_map, "j-beraria", position=(60, 361))
+    assert "node j-beraria: a junction must lie outside zone beraria" in _problems(inside)
 
-    duplicate = replace(demo_map, zones=demo_map.zones + (demo_map.zones[0],))
-    assert "zone id 'promenada' is used 2 times" in _problems(duplicate)
-
-
-def test_validate_rejects_thin_non_convex_zones(demo_map):
-    # An L of two 30 m arms: its bounding rectangle is wide, the zone itself is not.
-    l_shape = ((408, 190), (518, 190), (518, 220), (438, 220), (438, 288), (408, 288))
-    assert "zone beraria: narrower than 40 m" in _problems(
-        _with_zone(demo_map, "beraria", polygon=l_shape)
-    )
+    outside = _with_node(demo_map, "j-est-3", position=(545, 77))
+    problems = _problems(outside)
+    assert "node j-est-3: a junction must lie inside the perimeter" in problems
+    assert "path j-est-2--j-est-3: leaves the perimeter" in problems
 
 
-def _with_node(demo_map, node_id, **changes):
-    nodes = tuple(replace(n, **changes) if n.id == node_id else n for n in demo_map.nodes)
-    return replace(demo_map, nodes=nodes)
-
-
-def test_validate_rejects_misplaced_nodes_gates_and_sensors(demo_map):
-    off_axis = _with_node(demo_map, "j-beraria", position=(463, 180))
-    assert "node j-beraria: a junction must lie on the promenade" in _problems(off_axis)
-    assert "path j-terasa-baruri--j-beraria: a promenade path must stay on the promenade" in (
-        _problems(off_axis)
-    )
-
-    fake_gate = _with_node(demo_map, "in-beraria", kind="gate", position=(463, 181))
+def test_validate_rejects_misplaced_gates_and_sensors(demo_map):
+    fake_gate = _with_node(demo_map, "in-beraria", kind="gate")
     assert "node in-beraria: a gate node must have the id of a gate" in _problems(fake_gate)
 
-    moved_gate_node = _with_node(demo_map, "poarta-arena", position=(260, 200))
+    moved_gate_node = _with_node(demo_map, "poarta-arena", position=(305, 180))
     assert "node poarta-arena: does not match the gate with the same id" in _problems(
         moved_gate_node
     )
 
-    gates = tuple(
-        replace(g, position=(260, 230)) if g.id == "poarta-arena" else g for g in demo_map.gates
+    def with_gate(gate_id, **changes):
+        gates = tuple(replace(g, **changes) if g.id == gate_id else g for g in demo_map.gates)
+        return replace(demo_map, gates=gates)
+
+    assert "gate poarta-arena: 16.0 m away from the edge of zone arena" in _problems(
+        with_gate("poarta-arena", position=(305, 150))
     )
-    assert "gate poarta-arena: 40.0 m away from the edge of zone arena" in _problems(
-        replace(demo_map, gates=gates)
+    assert "gate poarta-nord-vest: 10.0 m away from the perimeter" in _problems(
+        with_gate("poarta-nord-vest", position=(10, 432))
+    )
+    assert "gate poarta-arena: unknown zone 'stadion'" in _problems(
+        with_gate("poarta-arena", zone_id="stadion")
     )
 
-    sensors = (replace(demo_map.sensors[0], position=(100, 150)),) + demo_map.sensors[1:]
-    assert "sensor senzor-poarta-vest: 100.0 m away from gate poarta-vest" in _problems(
+    only_arena_gate = replace(demo_map, gates=(demo_map.gate("poarta-arena"),))
+    assert "map: no gate on the perimeter" in _problems(only_arena_gate)
+
+    sensors = (replace(demo_map.sensors[0], position=(100, 432)),) + demo_map.sensors[1:]
+    assert "sensor senzor-poarta-nord-vest: 100.0 m away from gate poarta-nord-vest" in _problems(
         replace(demo_map, sensors=sensors)
     )
-
-    outside = _with_node(demo_map, "in-targ", position=(570, -20))
-    assert "path j-targ--in-targ: leaves the perimeter" in _problems(outside)
+    sensors = (replace(demo_map.sensors[0], gate_id="poarta-nord"),) + demo_map.sensors[1:]
+    assert "unknown gate 'poarta-nord'" in _problems(replace(demo_map, sensors=sensors))
 
 
 def test_validate_rejects_bad_metadata(demo_map):
@@ -306,20 +349,22 @@ def test_validate_rejects_bad_metadata(demo_map):
     assert "zone id 'Berăria Mare' is not a lowercase-dash slug" in _problems(
         _with_zone(demo_map, "beraria", id="Berăria Mare")
     )
-    assert "zone beraria: unknown type 'pub'" in _problems(
-        _with_zone(demo_map, "beraria", type="pub")
+    assert "zone beraria: unknown type 'promenade'" in _problems(
+        _with_zone(demo_map, "beraria", type="promenade")
     )
     assert "zone beraria: capacity must be positive" in _problems(
         _with_zone(demo_map, "beraria", capacity=0)
     )
-    bow_tie = ((408, 190), (518, 288), (518, 190), (408, 288))
+    bow_tie = ((37, 327), (89, 388), (89, 327), (37, 388))
     assert "zone beraria: polygon is not valid" in _problems(
         _with_zone(demo_map, "beraria", polygon=bow_tie)
     )
     dangling = demo_map.paths + (replace(demo_map.paths[-1], to_id="in-nicaieri"),)
-    assert "path j-zona-mancare--in-nicaieri: unknown node" in _problems(
+    assert "path j-hype-play--in-nicaieri: unknown node" in _problems(
         replace(demo_map, paths=dangling)
     )
+    duplicate = replace(demo_map, zones=demo_map.zones + (demo_map.zones[0],))
+    assert "zone id 'arena' is used 2 times" in _problems(duplicate)
 
 
 # --- Projection ---------------------------------------------------------------
@@ -339,12 +384,13 @@ def test_anchor_maps_to_itself(demo_map):
     assert (lon, lat) == (demo_map.anchor.lon, demo_map.anchor.lat)
 
 
-def test_distances_survive_the_projection(demo_map):
-    per_lon, per_lat = _metres_per_degree(demo_map.anchor.lat)
-    west = to_wgs84(demo_map.anchor, (0, 150))
-    east = to_wgs84(demo_map.anchor, (650, 150))
-    south = to_wgs84(demo_map.anchor, (325, 0))
-    north = to_wgs84(demo_map.anchor, (325, 300))
+def test_distances_survive_the_projection():
+    anchor = Anchor(lat=43.9643, lon=28.643, bearing_deg=0.0, local_m=(325.0, 150.0))
+    per_lon, per_lat = _metres_per_degree(anchor.lat)
+    west = to_wgs84(anchor, (0, 150))
+    east = to_wgs84(anchor, (650, 150))
+    south = to_wgs84(anchor, (325, 0))
+    north = to_wgs84(anchor, (325, 300))
     # x grows towards east, y towards north, and metres stay metres to within 2 cm.
     assert (east[0] - west[0]) * per_lon == pytest.approx(650, abs=0.02)
     assert (north[1] - south[1]) * per_lat == pytest.approx(300, abs=0.02)
@@ -362,7 +408,7 @@ def test_bearing_turns_the_map_clockwise():
     assert lon == pytest.approx(28.0, abs=1e-9)
 
 
-@pytest.mark.parametrize("bearing", [0.0, 37.5, 90.0, 213.0])
+@pytest.mark.parametrize("bearing", [0.0, 20.0, 90.0, 213.0])
 def test_projection_round_trip(bearing):
     anchor = Anchor(lat=43.9643, lon=28.643, bearing_deg=bearing, local_m=(325.0, 150.0))
     for point in [(0.0, 0.0), (650.0, 300.0), (12.0, 256.0), (325.0, 150.0)]:
@@ -370,7 +416,37 @@ def test_projection_round_trip(bearing):
         assert back == pytest.approx(point, abs=1e-6)
 
 
+def test_the_map_lies_on_the_real_site_turned_twenty_degrees(demo_map):
+    assert demo_map.anchor.bearing_deg == 20.0
+    north_west = to_wgs84(demo_map.anchor, demo_map.gate("poarta-nord-vest").position)
+    south_east = to_wgs84(demo_map.anchor, demo_map.gate("poarta-sud-est").position)
+    per_lon, per_lat = _metres_per_degree(demo_map.anchor.lat)
+    east = (south_east[0] - north_west[0]) * per_lon
+    north = (south_east[1] - north_west[1]) * per_lat
+    # The two entrances are 651 m apart; on the ground the line between them heads
+    # south-east at 145 degrees: 125 degrees on the drawing plus the 20 degree turn.
+    assert math.hypot(east, north) == pytest.approx(math.hypot(533, 374), abs=0.05)
+    assert math.degrees(math.atan2(east, north)) == pytest.approx(
+        math.degrees(math.atan2(533, -374)) + 20.0, abs=0.01
+    )
+
+    # Bounding box of the "Nibiru" venue in OpenStreetMap (Costinești), December 2026.
+    osm_south, osm_north, osm_west, osm_east = 43.9616746, 43.9669280, 28.6386665, 28.6475507
+    points = [g.position for g in demo_map.gates]
+    points += [tuple(Polygon(z.polygon).centroid.coords[0]) for z in demo_map.zones]
+    for point in points:
+        lon, lat = to_wgs84(demo_map.anchor, point)
+        assert osm_west <= lon <= osm_east, point
+        assert osm_south <= lat <= osm_north, point
+
+
 # --- GeoJSON ------------------------------------------------------------------
+
+
+def _features(collection, kind):
+    return {
+        f["properties"]["id"]: f for f in collection["features"] if f["properties"]["kind"] == kind
+    }
 
 
 def test_geojson_structure(demo_map, collection):
@@ -409,38 +485,28 @@ def test_geojson_structure(demo_map, collection):
             assert min_lat <= lat <= max_lat
 
 
-def test_geojson_default_anchor_sits_on_the_nibiru_site(collection):
-    # Bounding box of the "Nibiru" venue in OpenStreetMap (Costinești), December 2026.
-    osm_south, osm_north, osm_west, osm_east = 43.9616746, 43.9669280, 28.6386665, 28.6475507
-    min_lon, min_lat, max_lon, max_lat = collection["bbox"]
-    assert osm_west <= min_lon and max_lon <= osm_east
-    assert osm_south <= min_lat and max_lat <= osm_north
-
-
 def test_geojson_zone_properties(collection):
-    zones = {
-        f["properties"]["id"]: f["properties"]
-        for f in collection["features"]
-        if f["properties"]["kind"] == "zone"
-    }
+    zones = {zone_id: f["properties"] for zone_id, f in _features(collection, "zone").items()}
     assert zones["arena"] == {
         "kind": "zone",
         "id": "arena",
-        "name": "Arena",
+        "name": "Nibiru Arena",
         "zone_type": "stage",
         "requires_ticket": True,
         "capacity": 30000,
-        "area_m2": 24064,
-        "stage_name": "Scena centrală",
+        "area_m2": 132 * 116,
     }
-    assert zones["promenada"]["area_m2"] == 650 * 44
-    assert "stage_name" not in zones["beraria"]
-
-
-def _features(collection, kind):
-    return {
-        f["properties"]["id"]: f for f in collection["features"] if f["properties"]["kind"] == kind
+    assert zones["the-fool"]["requires_ticket"] is True
+    assert zones["scena-centrala"] == {
+        "kind": "zone",
+        "id": "scena-centrala",
+        "name": "Scena centrală",
+        "zone_type": "stage",
+        "requires_ticket": False,
+        "capacity": 5000,
+        "area_m2": 6115,
     }
+    assert {p["zone_type"] for p in zones.values()} == {"stage", "bar", "stand", "attraction"}
 
 
 def test_geojson_gates_sensors_and_paths(demo_map, collection):
@@ -451,19 +517,21 @@ def test_geojson_gates_sensors_and_paths(demo_map, collection):
 
     gates = _features(collection, "gate")
     assert {g: f["properties"]["radius_m"] for g, f in gates.items()} == {
-        "poarta-vest": 22.0,
-        "poarta-est": 22.0,
+        "poarta-nord-vest": 20.0,
+        "poarta-sud-est": 20.0,
         "poarta-arena": 20.0,
     }
-    assert metres(gates["poarta-vest"]["geometry"]["coordinates"]) == pytest.approx(
-        (0, 150), abs=0.02
-    )
-    assert metres(gates["poarta-est"]["geometry"]["coordinates"]) == pytest.approx(
-        (650, 150), abs=0.02
-    )
-    assert metres(gates["poarta-arena"]["geometry"]["coordinates"]) == pytest.approx(
-        (260, 190), abs=0.02
-    )
+    assert "zone_id" not in gates["poarta-nord-vest"]["properties"]
+    assert "zone_id" not in gates["poarta-sud-est"]["properties"]
+    assert gates["poarta-arena"]["properties"]["zone_id"] == "arena"
+    for gate_id, expected in {
+        "poarta-nord-vest": (0, 432),
+        "poarta-sud-est": (533, 58),
+        "poarta-arena": (305, 166),
+    }.items():
+        assert metres(gates[gate_id]["geometry"]["coordinates"]) == pytest.approx(
+            expected, abs=0.02
+        )
     for sensor in _features(collection, "sensor").values():
         gate = gates[sensor["properties"]["gate_id"]]
         assert sensor["geometry"]["coordinates"] == gate["geometry"]["coordinates"]
@@ -483,10 +551,11 @@ def test_geojson_gates_sensors_and_paths(demo_map, collection):
         "id": "j-arena--poarta-arena",
         "path_type": "alley",
         "width_m": 12.0,
-        "length_m": 40.0,
+        "length_m": 9.0,
         "from": "j-arena",
         "to": "poarta-arena",
     }
+    assert paths["j-nord-2--j-food-corner"]["properties"]["path_type"] == "promenade"
 
 
 def test_geojson_perimeter_circle_and_bbox(demo_map, collection):
@@ -504,17 +573,15 @@ def test_geojson_perimeter_circle_and_bbox(demo_map, collection):
     ]
 
 
-def test_svg_draws_north_at_the_top(demo_map):
+def test_svg_draws_the_top_of_the_official_map_at_the_top(demo_map):
     svg = to_svg(demo_map)
-    arena = svg.index(">Arena<")
-    promenade = svg.index(">Promenada ")
-    playground = svg.index(">Locul de joacă<")
 
-    def y_of(position: int) -> float:
+    def y_of(label: str) -> float:
+        position = svg.index(f">{label}<")
         start = svg.rindex(' y="', 0, position) + 4
         return float(svg[start : svg.index('"', start)])
 
-    assert y_of(arena) < y_of(promenade) < y_of(playground)
+    assert y_of("Parcul de distracții") < y_of("Food Corner") < y_of("Nibiru Arena")
 
 
 def test_geojson_round_trip_to_metres(demo_map, collection):
@@ -557,6 +624,9 @@ def test_committed_files_are_up_to_date(demo_map, collection):
     assert (DATA_DIR / "demo-map.svg").read_text(encoding="utf-8") == to_svg(demo_map)
 
 
+SPACE_THEATRE = "polygon = [[355, 271], [414, 271], [414, 229], [355, 229]]"
+
+
 def test_cli_build_and_check(tmp_path: Path, capsys):
     source = tmp_path / "demo-map.toml"
     source.write_text(SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
@@ -568,32 +638,29 @@ def test_cli_build_and_check(tmp_path: Path, capsys):
     ).read_text(encoding="utf-8")
 
     # A source that breaks a rule is refused and nothing is rewritten.
-    broken = source.read_text(encoding="utf-8").replace(
-        "polygon = [[408, 190], [518, 190], [518, 288], [408, 288]]",
-        "polygon = [[390, 190], [518, 190], [518, 288], [390, 288]]",
-    )
-    source.write_text(broken, encoding="utf-8")
+    text = source.read_text(encoding="utf-8")
+    assert SPACE_THEATRE in text
+    source.write_text(text.replace(SPACE_THEATRE, SPACE_THEATRE.replace("229", "224")), "utf-8")
     before = (tmp_path / "demo-map.geojson").read_bytes()
     assert main(["map", "build", "--source", str(source)]) == 1
-    assert "zones arena and beraria are 2.0 m apart" in capsys.readouterr().err
+    assert "zones the-fool and space-theatre are 3.0 m apart" in capsys.readouterr().err
     assert (tmp_path / "demo-map.geojson").read_bytes() == before
 
 
 @pytest.mark.parametrize(
-    ("change", "message"),
+    ("old", "new", "message"),
     [
-        (
-            lambda text: text.replace("requires_ticket = true", 'requires_ticket = "false"', 1),
-            "requires_ticket must be true or false",
-        ),
-        (lambda text: text.replace('id = "beraria"', "id = 5"), "zone id must be a string"),
-        (lambda text: text.replace("[graph]", "[graph"), "TOMLDecodeError"),
-        (lambda text: text.replace('zone = "arena"', ""), "KeyError: 'zone'"),
+        ("requires_ticket = true", 'requires_ticket = "false"', "requires_ticket must be true or"),
+        ('id = "beraria"', "id = 5", "zone id must be a string"),
+        ("[graph]", "[graph", "TOMLDecodeError"),
+        ("radius_m = 20.0", "", "KeyError: 'radius_m'"),
     ],
 )
-def test_cli_reports_a_malformed_source(tmp_path: Path, capsys, change, message):
+def test_cli_reports_a_malformed_source(tmp_path: Path, capsys, old, new, message):
+    text = SOURCE.read_text(encoding="utf-8")
+    assert old in text
     source = tmp_path / "demo-map.toml"
-    source.write_text(change(SOURCE.read_text(encoding="utf-8")), encoding="utf-8")
+    source.write_text(text.replace(old, new, 1), encoding="utf-8")
     assert main(["map", "build", "--source", str(source)]) == 1
     assert message in capsys.readouterr().err
     assert not (tmp_path / "demo-map.geojson").exists()

@@ -33,7 +33,7 @@ def validate(m: DemoMap) -> list[str]:
 
     problems += _check_extent(m)
     problems += _check_zones(m, perimeter, zone_polygons)
-    problems += _check_gates_and_sensors(m, zone_polygons)
+    problems += _check_gates_and_sensors(m, perimeter, zone_polygons)
     problems += _check_graph(m, perimeter, zone_polygons)
     return problems
 
@@ -89,7 +89,7 @@ def _check_zones(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -
             problems.append(f"zone {zone.id}: capacity must be positive")
         if poly.difference(perimeter).area > _TOLERANCE_M:
             problems.append(f"zone {zone.id}: extends outside the perimeter")
-        elif zone.type != "promenade":
+        else:
             margin = poly.distance(perimeter.exterior)
             if margin < rules.min_perimeter_margin_m - _TOLERANCE_M:
                 problems.append(
@@ -127,20 +127,24 @@ def _min_width(poly: Polygon) -> float:
     return min(side_a, side_b)
 
 
-def _check_gates_and_sensors(m: DemoMap, polygons: dict[str, Polygon]) -> list[str]:
+def _check_gates_and_sensors(
+    m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]
+) -> list[str]:
     problems = []
     gate_ids = {g.id for g in m.gates}
     for gate in m.gates:
         if gate.radius_m <= 0:
             problems.append(f"gate {gate.id}: radius must be positive")
-        if gate.zone_id not in polygons:
+        if gate.zone_id is None:
+            edge, where = perimeter.exterior, "the perimeter"
+        elif gate.zone_id in polygons:
+            edge, where = polygons[gate.zone_id].exterior, f"the edge of zone {gate.zone_id}"
+        else:
             problems.append(f"gate {gate.id}: unknown zone {gate.zone_id!r}")
             continue
-        distance = polygons[gate.zone_id].exterior.distance(ShapelyPoint(gate.position))
+        distance = edge.distance(ShapelyPoint(gate.position))
         if distance > _TOLERANCE_M:
-            problems.append(
-                f"gate {gate.id}: {distance:.1f} m away from the edge of zone {gate.zone_id}"
-            )
+            problems.append(f"gate {gate.id}: {distance:.1f} m away from {where}")
     gates = {g.id: g for g in m.gates}
     for sensor in m.sensors:
         if sensor.gate_id not in gate_ids:
@@ -160,7 +164,7 @@ def _check_graph(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -
     problems = []
     nodes = {n.id: n for n in m.nodes}
     gates = {g.id: g for g in m.gates}
-    promenade = [polygons[z.id].buffer(_TOLERANCE_M) for z in m.zones if z.type == "promenade"]
+    padded_perimeter = perimeter.buffer(_TOLERANCE_M)
 
     for node in m.nodes:
         point = ShapelyPoint(node.position)
@@ -173,8 +177,11 @@ def _check_graph(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -
             elif gate.position != node.position or gate.zone_id != node.zone_id:
                 problems.append(f"node {node.id}: does not match the gate with the same id")
         elif node.kind == "junction":
-            if not any(p.covers(point) for p in promenade):
-                problems.append(f"node {node.id}: a junction must lie on the promenade")
+            inside = [zid for zid, poly in polygons.items() if poly.distance(point) < _TOLERANCE_M]
+            if inside:
+                problems.append(f"node {node.id}: a junction must lie outside zone {inside[0]}")
+            elif not padded_perimeter.covers(point):
+                problems.append(f"node {node.id}: a junction must lie inside the perimeter")
         elif node.kind == "entry":
             if node.zone_id not in polygons:
                 problems.append(f"node {node.id}: unknown zone {node.zone_id!r}")
@@ -182,7 +189,6 @@ def _check_graph(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -
                 problems.append(f"node {node.id}: an entry must lie on the edge of its zone")
 
     adjacency: dict[str, set[str]] = {node_id: set() for node_id in nodes}
-    padded_perimeter = perimeter.buffer(_TOLERANCE_M)
     for path in m.paths:
         if path.from_id not in nodes or path.to_id not in nodes:
             problems.append(f"path {path.id}: unknown node")
@@ -200,18 +206,13 @@ def _check_graph(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -
         line = LineString([nodes[path.from_id].position, nodes[path.to_id].position])
         if not padded_perimeter.covers(line):
             problems.append(f"path {path.id}: leaves the perimeter")
-        if path.type == "promenade":
-            if not any(p.covers(line) for p in promenade):
-                problems.append(f"path {path.id}: a promenade path must stay on the promenade")
-        else:
-            targets = {nodes[path.from_id].zone_id, nodes[path.to_id].zone_id}
-            for zone in m.zones:
-                if zone.type == "promenade":
-                    continue
-                inside = line.intersection(polygons[zone.id]).length
-                if inside > _TOLERANCE_M:
-                    where = "runs inside" if zone.id in targets else "crosses"
-                    problems.append(f"path {path.id}: {where} zone {zone.id} for {inside:.1f} m")
+        # Paths run between zones; they only touch the edge of the zone they lead to.
+        targets = {nodes[path.from_id].zone_id, nodes[path.to_id].zone_id}
+        for zone in m.zones:
+            inside = line.intersection(polygons[zone.id]).length
+            if inside > _TOLERANCE_M:
+                where = "runs inside" if zone.id in targets else "crosses"
+                problems.append(f"path {path.id}: {where} zone {zone.id} for {inside:.1f} m")
 
     if nodes:
         start = next(iter(nodes))
@@ -227,6 +228,8 @@ def _check_graph(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -
                 problems.append(f"node {node_id}: not connected to the rest of the path graph")
 
     reachable = {n.zone_id for n in m.nodes if n.kind in ("entry", "gate") and adjacency[n.id]}
+    if not any(g.zone_id is None for g in m.gates):
+        problems.append("map: no gate on the perimeter, so nobody can enter the site")
     for zone in m.zones:
         if zone.id not in reachable:
             problems.append(f"zone {zone.id}: no gate or entry node connects it to the paths")

@@ -23,17 +23,19 @@ Pentru al treilea fel, iPhone-ul trebuie pornit din Xcode, de pe un Mac cu macOS
 
 ## Harta
 
-Fără planul oficial, demo-ul folosește o hartă proprie, construită după același model ca Nibiru: o promenadă cu acces liber, locații cu bilet lipite de ea și atracții de o parte și de alta. Nu pretinde că e harta lor, dar dovedește exact cazul lor.
+Demo-ul folosește o hartă proprie, reconstituită după harta oficială NIBIRU 2026 ([nibiru.net/harta](https://nibiru.net/harta)): aceleași locații, aceleași două intrări și aceleași alei principale, simplificate în zone destul de mari pentru GPS. Nu este planul oficial, dar echipa Nibiru își recunoaște complexul în ea.
 
 ![Harta demo · 9 zone, 3 senzori, la scară](../simulator/data/demo-map.svg)
 
 Cum e gândită:
 
-- **La scară.** Complexul are cam 650 pe 300 m. Cea mai mică zonă are aproape 100 m lățime, iar promenada 44 m, deci toate sunt peste pragul de 30–40 m cerut de GPS.
-- **Două publicuri.** Arena și Sala de comedie cer bilet; restul e acces liber. Un telefon fără bilet care intră în Arena e un caz de test, nu o eroare.
-- **Trei senzori.** Câte unul la cele două intrări de pe promenadă și unul la poarta Arenei. La demo, unul dintre ei este cel real.
+- **La scară, pe locul real.** Complexul are cam 575 pe 460 m și este așezat peste conturul real de lângă Costinești, rotit cu 20° față de nord, ca pe harta oficială. Cea mai mică zonă, The Fool, are 41 m lățime, deci toate sunt peste pragul de 30–40 m cerut de GPS.
+- **Nouă zone.** Nibiru Arena, Scena centrală, Berăria, The Fool, Hype Play, Parcul de distracții, Muzeul Planetelor, Space Theatre și Food Corner. Standurile lipite din Food Corner și Fashion Street sunt o singură zonă.
+- **Două publicuri.** Arena și The Fool (sala de comedie) cer bilet; restul e acces liber. Un telefon fără bilet care intră în Arena e un caz de test, nu o eroare.
+- **Promenada.** Tot ce este în perimetru și nu ține de o zonă este promenadă cu acces liber.
+- **Trei senzori.** Câte unul la cele două intrări în complex (Nord-Vest și Sud-Est) și unul la poarta Arenei. La demo, unul dintre ei este cel real.
 - **Perimetrul.** Linia întreruptă este geofence-ul: în afara ei, un vizitator fără bilet nu este urmărit deloc.
-- **Aleile.** Promenada este axa; fiecare zonă se leagă de ea printr-o alee scurtă. Telefoanele virtuale merg doar pe alei, cu viteză de pieton și cu o eroare GPS adăugată de 5–15 m.
+- **Aleile.** Bulevardul de nord, bulevardul de est și axa centrală leagă cele două intrări; fiecare zonă se leagă de ele printr-o alee scurtă. Telefoanele virtuale merg doar pe alei, cu viteză de pieton și cu o eroare GPS adăugată de 5–15 m.
 
 Harta este definită în metri, față de un punct de ancorare, și se exportă ca GeoJSON pentru aplicație, simulator și panouri. Ancora se poate muta: pe coasta de lângă Costinești, ca să arate ca locul real, sau peste un spațiu deschis de lângă hackathon, ca cele două iPhone-uri să poată fi plimbate efectiv prin zone.
 

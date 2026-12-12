@@ -13,18 +13,18 @@ _MARGIN = 48.0
 _TOP = 78.0
 _BOTTOM = 112.0
 
+_GROUND = "#f4ead6"
+_WALKWAY = "#e3d2ad"
 _ZONE_FILL = {
-    "promenade": "#ecdfc0",
     "stage": "#d7c3ee",
     "bar": "#f7cd9c",
     "stand": "#c3e3c1",
     "attraction": "#bcdcf3",
 }
 _ZONE_LABEL = {
-    "promenade": "promenadă",
     "stage": "scenă",
     "bar": "bar",
-    "stand": "stand",
+    "stand": "standuri",
     "attraction": "atracție",
 }
 _TICKET_STROKE = "#7b1fa2"
@@ -40,7 +40,7 @@ def _thousands(value: int) -> str:
     return f"{value:,}".replace(",", ".")
 
 
-def to_svg(m: DemoMap, scale: float = 1.5) -> str:
+def to_svg(m: DemoMap, scale: float = 2.0) -> str:
     width = m.width_m * scale + 2 * _MARGIN
     height = _TOP + m.height_m * scale + _BOTTOM
 
@@ -82,18 +82,20 @@ def to_svg(m: DemoMap, scale: float = 1.5) -> str:
     out.append(text(_MARGIN, 32, title, 18, font_weight="700"))
     out.append(text(_MARGIN, 52, subtitle, 12, fill="#555"))
 
-    # Ground and perimeter.
+    # The site: everything inside the perimeter that is not a zone is promenade.
     out.append(
-        f'<polygon points="{pts(m.perimeter)}" fill="#f6f4ee" stroke="#333" '
+        f'<polygon points="{pts(m.perimeter)}" fill="{_GROUND}" stroke="#333" '
         f'stroke-width="1.6" stroke-dasharray="7 5"/>'
     )
 
-    # Alleys under the zones, so only the stretch between promenade and zone shows.
+    # Walkways first, zones on top.
     for path in m.paths:
-        if path.type != "alley":
-            continue
         ends = m.node(path.from_id).position, m.node(path.to_id).position
-        out.append(line(*ends, f'stroke="#cdbf9c" stroke-width="{_num(path.width_m * scale)}"'))
+        style = f'stroke="{_WALKWAY}" stroke-width="{_num(path.width_m * scale)}"'
+        out.append(line(*ends, style + ' stroke-linecap="round"'))
+    for path in m.paths:
+        ends = m.node(path.from_id).position, m.node(path.to_id).position
+        out.append(line(*ends, 'stroke="#8a7f66" stroke-width="1" stroke-dasharray="2 4"'))
 
     for zone in m.zones:
         stroke, stroke_width = ("#555", "1")
@@ -103,11 +105,6 @@ def to_svg(m: DemoMap, scale: float = 1.5) -> str:
             f'<polygon points="{pts(zone.polygon)}" fill="{_ZONE_FILL[zone.type]}" '
             f'stroke="{stroke}" stroke-width="{stroke_width}" stroke-linejoin="round"/>'
         )
-
-    # Path centre lines and nodes.
-    for path in m.paths:
-        ends = m.node(path.from_id).position, m.node(path.to_id).position
-        out.append(line(*ends, 'stroke="#8a7f66" stroke-width="1" stroke-dasharray="2 4"'))
     for node in m.nodes:
         if node.kind != "gate":
             x, y = node.position
@@ -128,7 +125,7 @@ def to_svg(m: DemoMap, scale: float = 1.5) -> str:
         out.append(_diamond(gx, gy, 6))
         out.append(_gate_label(m, gate.position, gate.name, sx, sy, text))
 
-    out += _scale_bar(m, sx, sy, scale, text)
+    out += _scale_bar(sx, sy, scale, text)
     out += _north_arrow(m, width, text)
     out += _legend(m, sy, text)
     out.append("</svg>")
@@ -138,20 +135,26 @@ def to_svg(m: DemoMap, scale: float = 1.5) -> str:
 def _zone_label(zone: Zone, sx, sy, scale: float, text) -> list[str]:
     min_x, min_y, max_x, max_y = bounds(zone.polygon)
     cx, cy = centroid(zone.polygon)
-    size = f"{_num(max_x - min_x)} × {_num(max_y - min_y)} m"
+    x, y = sx(cx), sy(cy)
     access = "cu bilet" if zone.requires_ticket else "acces liber"
     capacity = f"cap. {_thousands(zone.capacity)}"
-    x, y = sx(cx), sy(cy)
-    if (max_y - min_y) * scale < 90:  # a thin zone: one line, above the centre line
-        line = f"{zone.name} · {size} · {access} · {capacity}"
-        return [text(x, y - 9, line, 12, text_anchor="middle", font_weight="600")]
-    lines = [text(x, y - 12, zone.name, 13, text_anchor="middle", font_weight="700")]
-    if zone.stage_name:
-        lines.append(text(x, y + 3, zone.stage_name, 11, text_anchor="middle", font_style="italic"))
-        y += 14
-    lines.append(text(x, y + 4, size, 11, text_anchor="middle", fill="#444"))
-    lines.append(text(x, y + 18, f"{access} · {capacity}", 11, text_anchor="middle", fill="#444"))
-    return lines
+    size = f"{_num(max_x - min_x)} × {_num(max_y - min_y)} m"
+    if (max_x - min_x) * scale < 140:  # a narrow zone: short lines
+        return [
+            text(x, y - 10, zone.name, 12, text_anchor="middle", font_weight="700"),
+            text(x, y + 5, access, 10, text_anchor="middle", fill="#444"),
+            text(x, y + 18, capacity, 10, text_anchor="middle", fill="#444"),
+        ]
+    if (max_y - min_y) * scale < 100:  # a low zone: two lines
+        return [
+            text(x, y - 3, zone.name, 13, text_anchor="middle", font_weight="700"),
+            text(x, y + 13, f"{access} · {capacity}", 11, text_anchor="middle", fill="#444"),
+        ]
+    return [
+        text(x, y - 12, zone.name, 14, text_anchor="middle", font_weight="700"),
+        text(x, y + 5, size, 11, text_anchor="middle", fill="#444"),
+        text(x, y + 20, f"{access} · {capacity}", 11, text_anchor="middle", fill="#444"),
+    ]
 
 
 def _diamond(x: float, y: float, r: float) -> str:
@@ -161,16 +164,14 @@ def _diamond(x: float, y: float, r: float) -> str:
 
 
 def _gate_label(m: DemoMap, position: Point, name: str, sx, sy, text) -> str:
-    """Gate names sit in the free strip next to the gate, away from the map edge."""
+    """Gate names sit beside the gate, on the side that keeps them on the drawing."""
     x, y = sx(position[0]), sy(position[1])
-    if position[0] <= 0:
-        return text(x + 6, y + 50, name, 11, font_weight="600")
-    if position[0] >= m.width_m:
-        return text(x - 6, y + 50, name, 11, text_anchor="end", font_weight="600")
-    return text(x + 14, y + 18, name, 11, font_weight="600")
+    if position[0] > m.width_m / 2:
+        return text(x - 14, y + 22, name, 11, text_anchor="end", font_weight="600")
+    return text(x + 14, y - 12, name, 11, font_weight="600")
 
 
-def _scale_bar(m: DemoMap, sx, sy, scale: float, text) -> list[str]:
+def _scale_bar(sx, sy, scale: float, text) -> list[str]:
     x, y = sx(0), sy(0) + 22
     length = 100 * scale
     return [
@@ -187,7 +188,7 @@ def _north_arrow(m: DemoMap, width: float, text) -> list[str]:
         f'<path d="M{_num(x)} {_num(y - 22)} L{_num(x + 8)} {_num(y + 8)} L{_num(x)} {_num(y + 2)} '
         f'L{_num(x - 8)} {_num(y + 8)} Z" fill="#222"/>',
         "</g>",
-        text(x - 16, y + 6, "N", 13, text_anchor="end", font_weight="700"),
+        text(x - 22, y + 6, "N", 13, text_anchor="end", font_weight="700"),
     ]
 
 
@@ -195,12 +196,13 @@ def _legend(m: DemoMap, sy, text) -> list[str]:
     out = []
     y = sy(0) + 62
     x = _MARGIN
-    for zone_type in dict.fromkeys(z.type for z in m.zones):
+    swatches = [(_ZONE_FILL[t], _ZONE_LABEL[t]) for t in dict.fromkeys(z.type for z in m.zones)]
+    swatches.append((_GROUND, "promenadă (acces liber)"))
+    for fill, label in swatches:
         out.append(
             f'<rect x="{_num(x)}" y="{_num(y - 11)}" width="16" height="14" '
-            f'fill="{_ZONE_FILL[zone_type]}" stroke="#555"/>'
+            f'fill="{fill}" stroke="#555"/>'
         )
-        label = _ZONE_LABEL[zone_type]
         out.append(text(x + 22, y, label, 11))
         x += 46 + 6.6 * len(label)
     y += 26
@@ -219,7 +221,7 @@ def _legend(m: DemoMap, sy, text) -> list[str]:
     x += 164
     out.append(
         f'<line x1="{_num(x)}" y1="{_num(y - 4)}" x2="{_num(x + 26)}" y2="{_num(y - 4)}" '
-        f'stroke="#cdbf9c" stroke-width="8"/>'
+        f'stroke="{_WALKWAY}" stroke-width="9"/>'
     )
     out.append(
         f'<line x1="{_num(x)}" y1="{_num(y - 4)}" x2="{_num(x + 26)}" y2="{_num(y - 4)}" '

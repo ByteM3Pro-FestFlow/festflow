@@ -230,7 +230,7 @@ def from_geojson(collection: dict) -> DemoMap:
                 name=f["properties"]["name"],
                 position=local(f["geometry"]["coordinates"]),
                 radius_m=f["properties"]["radius_m"],
-                zone_id=f["properties"]["zone_id"],
+                zone_id=f["properties"].get("zone_id"),
             )
             for f in by_kind.get("gate", [])
         ),

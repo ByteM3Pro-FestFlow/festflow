@@ -1,158 +1,167 @@
 # Harta demo FestFlow — sursa, în metri.
 #
-# Sistemul local: originea în colțul sud-vest, x spre est, y spre nord (la bearing 0).
+# Urmează harta oficială NIBIRU 2026 (nibiru.net/harta): aceleași locații, aceleași
+# două intrări și aceleași alei principale, simplificate în zone destul de mari
+# pentru GPS. Este o reconstituire pentru demo, nu planul oficial.
+#
+# Sistemul local: originea în colțul sud-vest, x spre dreapta hărții oficiale și
+# y în sus. Harta oficială este rotită cu circa 20° față de nord; ancora de mai jos
+# o așază pe locul real.
+#
 # Din acest fișier se generează `demo-map.geojson` (WGS84) și `demo-map.svg`:
 #     uv run festflow-sim map build
-# Nu edita fișierele generate de mână. Deciziile din spate: docs/09-simulator-harta-demo.md.
+# Nu edita fișierele generate de mână. Vezi și docs/09-simulator-harta-demo.md.
 
 [map]
 id = "harta-demo"
 name = "Harta demo FestFlow"
-version = 1
-width_m = 650
-height_m = 300
+version = 2
+width_m = 574
+height_m = 462
 
-# Ancora leagă punctul `local_m` (centrul hărții) de un punct de pe glob.
-# Implicit: centrul complexului Nibiru din OpenStreetMap (Costinești). Pentru un loc
-# deschis de lângă hackathon se schimbă doar lat/lon/bearing și se regenerează.
+# Ancora leagă punctul `local_m` (accesul Nord-Vest) de locul lui real de pe glob.
 # bearing_deg = direcția busolei spre care arată axa y locală (0 = nord, 90 = est).
+# Pentru un loc deschis de lângă hackathon se schimbă lat, lon și bearing_deg.
 [anchor]
-lat = 43.9643
-lon = 28.6430
-bearing_deg = 0.0
-local_m = [325.0, 150.0]
+lat = 43.96691
+lon = 28.641131
+bearing_deg = 20.0
+local_m = [0, 432]
 
 # Reguli verificate de `festflow-sim map check` și de teste.
 [rules]
 min_zone_width_m = 40.0        # pragul de 30–40 m cerut de GPS
-min_zone_gap_m = 15.0          # eroarea GPS simulată este de 5–15 m
-min_perimeter_margin_m = 10.0  # nu se aplică promenadei, care atinge perimetrul la porți
+min_zone_gap_m = 8.0           # locațiile reale sunt apropiate; sub atât devin o singură zonă
+min_perimeter_margin_m = 10.0
 
-# Geofence-ul: în afara lui, un vizitator fără bilet nu este urmărit deloc.
+# Geofence-ul: conturul complexului. În afara lui, un vizitator fără bilet nu este
+# urmărit deloc. Tot ce este înăuntru și nu ține de o zonă este promenadă.
 [perimeter]
 id = "perimetru"
-name = "Perimetru"
-polygon = [[40, 0], [610, 0], [650, 40], [650, 260], [610, 300], [40, 300], [0, 260], [0, 40]]
+name = "Promenada Nibiru"
+polygon = [[0, 462], [216, 462], [240, 426], [420, 426], [444, 441], [554, 441], [574, 414], [574, 314], [533, 284], [533, 18], [397, 18], [249, 30], [24, 0], [0, 24]]
 
 # --- Zone -------------------------------------------------------------------
-# type: promenade | stage | bar | stand | attraction
+# type: stage | bar | stand | attraction
 # capacity: presupuneri pentru demo (oameni reali, nu telefoane).
 
-[[zones]]
-id = "promenada"
-name = "Promenada"
-type = "promenade"
-requires_ticket = false
-capacity = 8000
-polygon = [[0, 128], [650, 128], [650, 172], [0, 172]]
-
-# Latura de nord, de la vest la est.
-
-[[zones]]
-id = "sala-comedie"
-name = "Sala de comedie"
-type = "stage"
-requires_ticket = true
-capacity = 1500
-polygon = [[12, 190], [112, 190], [112, 288], [44, 288], [12, 256]]
-
+# A pe harta oficială. Festivalurile cu bilet; programul Main Stage se ține aici.
 [[zones]]
 id = "arena"
-name = "Arena"
+name = "Nibiru Arena"
 type = "stage"
-stage_name = "Scena centrală"  # scena din program (Main Stage) se află în această zonă
 requires_ticket = true
 capacity = 30000
-polygon = [[132, 190], [388, 190], [388, 256], [356, 288], [164, 288], [132, 256]]
+polygon = [[238, 166], [370, 166], [370, 50], [238, 50]]
 
+# B: Nibiru Central Stage, cu acces liber.
+[[zones]]
+id = "scena-centrala"
+name = "Scena centrală"
+type = "stage"
+requires_ticket = false
+capacity = 5000
+polygon = [[423, 411], [474, 422], [542, 385], [533, 358], [480, 352], [423, 364]]
+
+# C.
 [[zones]]
 id = "beraria"
-name = "Berăria"
+name = "Berăria Nibiru"
 type = "bar"
 requires_ticket = false
-capacity = 1500
-polygon = [[408, 190], [518, 190], [518, 288], [408, 288]]
+capacity = 1000
+polygon = [[37, 388], [89, 388], [89, 327], [37, 327]]
 
+# D: sala de stand-up comedy, cu bilet separat.
 [[zones]]
-id = "zona-mancare"
-name = "Zona de mâncare"
-type = "stand"
+id = "the-fool"
+name = "The Fool"
+type = "stage"
+requires_ticket = true
+capacity = 800
+polygon = [[363, 221], [456, 221], [456, 180], [363, 180]]
+
+# E: locul de joacă.
+[[zones]]
+id = "hype-play"
+name = "Hype Play"
+type = "attraction"
 requires_ticket = false
 capacity = 1500
-polygon = [[538, 190], [638, 190], [638, 256], [606, 288], [538, 288]]
+polygon = [[382, 168], [460, 168], [460, 58], [382, 58]]
 
-# Latura de sud, de la vest la est.
-
+# F.
 [[zones]]
 id = "parc-distractii"
 name = "Parcul de distracții"
 type = "attraction"
 requires_ticket = false
-capacity = 3000
-polygon = [[44, 12], [212, 12], [212, 110], [12, 110], [12, 44]]
+capacity = 1500
+polygon = [[107, 450], [201, 450], [201, 397], [107, 397]]
 
+# G, împreună cu Expo Reptile (L) și The Bus (T), aflate în același parc.
 [[zones]]
-id = "loc-joaca"
-name = "Locul de joacă"
+id = "muzeul-planetelor"
+name = "Muzeul Planetelor"
 type = "attraction"
 requires_ticket = false
-capacity = 1000
-polygon = [[232, 12], [342, 12], [342, 110], [232, 110]]
+capacity = 3000
+polygon = [[38, 255], [101, 255], [101, 296], [229, 296], [229, 157], [145, 118], [38, 118]]
 
-# Mai multe baruri lipite, tratate ca o singură zonă.
+# I și Piațeta Nibiru (V).
 [[zones]]
-id = "terasa-baruri"
-name = "Terasa cu baruri"
-type = "bar"
+id = "space-theatre"
+name = "Space Theatre"
+type = "attraction"
 requires_ticket = false
-capacity = 2000
-polygon = [[362, 12], [482, 12], [482, 110], [362, 110]]
+capacity = 500
+polygon = [[355, 271], [414, 271], [414, 229], [355, 229]]
 
+# Semicercul de standuri cu mâncare și Fashion Street: multe standuri lipite, o singură zonă.
 [[zones]]
-id = "targ"
-name = "Târgul de standuri"
+id = "food-corner"
+name = "Food Corner"
 type = "stand"
 requires_ticket = false
-capacity = 1500
-polygon = [[502, 12], [606, 12], [638, 44], [638, 110], [502, 110]]
+capacity = 3000
+polygon = [[286, 343], [382, 355], [435, 326], [468, 289], [468, 280], [286, 280]]
 
 # --- Porți și senzori ---------------------------------------------------------
 # O poartă este un punct cu rază (geofence circular) și devine automat nod în
-# graful de alei, cu același id. `zone` = zona în care intri prin ea.
+# graful de alei, cu același id. Fără `zone`, poarta este o intrare în complex și
+# stă pe perimetru; cu `zone`, este intrarea în acea zonă.
 
 [[gates]]
-id = "poarta-vest"
-name = "Poarta Vest"
-position = [0, 150]
-radius_m = 22.0
-zone = "promenada"
+id = "poarta-nord-vest"
+name = "Acces rapid Nord-Vest"
+position = [0, 432]
+radius_m = 20.0
 
 [[gates]]
-id = "poarta-est"
-name = "Poarta Est"
-position = [650, 150]
-radius_m = 22.0
-zone = "promenada"
+id = "poarta-sud-est"
+name = "Acces rapid Sud-Est"
+position = [533, 58]
+radius_m = 20.0
 
 [[gates]]
 id = "poarta-arena"
 name = "Poarta Arenei"
-position = [260, 190]
+position = [305, 166]
 radius_m = 20.0
 zone = "arena"
 
 # Toți senzorii sunt virtuali până se știe la ce poartă stă cel real.
 
 [[sensors]]
-id = "senzor-poarta-vest"
-name = "Senzor Poarta Vest"
-gate = "poarta-vest"
+id = "senzor-poarta-nord-vest"
+name = "Senzor Acces rapid Nord-Vest"
+gate = "poarta-nord-vest"
 virtual = true
 
 [[sensors]]
-id = "senzor-poarta-est"
-name = "Senzor Poarta Est"
-gate = "poarta-est"
+id = "senzor-poarta-sud-est"
+name = "Senzor Acces rapid Sud-Est"
+gate = "poarta-sud-est"
 virtual = true
 
 [[sensors]]
@@ -162,46 +171,80 @@ gate = "poarta-arena"
 virtual = true
 
 # --- Alei ---------------------------------------------------------------------
-# Promenada este axa (y = 150); fiecare zonă se leagă de ea printr-o alee scurtă.
-# kind: junction = pe axa promenadei, entry = pe marginea zonei `zone`.
+# kind: junction = răscruce, între zone; entry = pe marginea zonei `zone`.
+# type: promenade = alee principală; alley = alee scurtă spre o zonă.
 
 [graph]
 nodes = [
-  { id = "j-sala-comedie", kind = "junction", position = [62, 150] },
-  { id = "j-parc-distractii", kind = "junction", position = [112, 150] },
-  { id = "j-arena", kind = "junction", position = [260, 150] },
-  { id = "j-loc-joaca", kind = "junction", position = [287, 150] },
-  { id = "j-terasa-baruri", kind = "junction", position = [422, 150] },
-  { id = "j-beraria", kind = "junction", position = [463, 150] },
-  { id = "j-targ", kind = "junction", position = [570, 150] },
-  { id = "j-zona-mancare", kind = "junction", position = [588, 150] },
-  { id = "in-sala-comedie", kind = "entry", position = [62, 190], zone = "sala-comedie" },
-  { id = "in-parc-distractii", kind = "entry", position = [112, 110], zone = "parc-distractii" },
-  { id = "in-loc-joaca", kind = "entry", position = [287, 110], zone = "loc-joaca" },
-  { id = "in-terasa-baruri", kind = "entry", position = [422, 110], zone = "terasa-baruri" },
-  { id = "in-beraria", kind = "entry", position = [463, 190], zone = "beraria" },
-  { id = "in-targ", kind = "entry", position = [570, 110], zone = "targ" },
-  { id = "in-zona-mancare", kind = "entry", position = [588, 190], zone = "zona-mancare" },
+  { id = "j-nord-vest", kind = "junction", position = [80, 406] },
+  { id = "j-nord-1", kind = "junction", position = [102, 383] },
+  { id = "j-beraria", kind = "junction", position = [102, 361] },
+  { id = "j-rond-vest", kind = "junction", position = [102, 306] },
+  { id = "j-parc-distractii", kind = "junction", position = [154, 376] },
+  { id = "j-nord-2", kind = "junction", position = [277, 376] },
+  { id = "j-scena-centrala", kind = "junction", position = [408, 376] },
+  { id = "j-nord-est", kind = "junction", position = [414, 346] },
+  { id = "j-est-1", kind = "junction", position = [482, 340] },
+  { id = "j-food-corner-est", kind = "junction", position = [482, 284] },
+  { id = "j-est-2", kind = "junction", position = [482, 175] },
+  { id = "j-est-3", kind = "junction", position = [482, 77] },
+  { id = "j-food-corner", kind = "junction", position = [277, 306] },
+  { id = "j-gradini", kind = "junction", position = [277, 221] },
+  { id = "j-rond-gradini", kind = "junction", position = [301, 221] },
+  { id = "j-sud", kind = "junction", position = [277, 175] },
+  { id = "j-arena", kind = "junction", position = [305, 175] },
+  { id = "j-the-fool", kind = "junction", position = [397, 175] },
+  { id = "j-hype-play", kind = "junction", position = [426, 175] },
+  { id = "in-beraria", kind = "entry", position = [89, 361], zone = "beraria" },
+  { id = "in-parc-distractii", kind = "entry", position = [154, 397], zone = "parc-distractii" },
+  { id = "in-scena-centrala", kind = "entry", position = [423, 379], zone = "scena-centrala" },
+  { id = "in-food-corner", kind = "entry", position = [286, 306], zone = "food-corner" },
+  { id = "in-food-corner-est", kind = "entry", position = [468, 284], zone = "food-corner" },
+  { id = "in-muzeul-planetelor", kind = "entry", position = [118, 296], zone = "muzeul-planetelor" },
+  { id = "in-muzeul-planetelor-est", kind = "entry", position = [229, 175], zone = "muzeul-planetelor" },
+  { id = "in-space-theatre", kind = "entry", position = [355, 246], zone = "space-theatre" },
+  { id = "in-the-fool", kind = "entry", position = [397, 180], zone = "the-fool" },
+  { id = "in-hype-play", kind = "entry", position = [426, 168], zone = "hype-play" },
 ]
 
 paths = [
-  # Axa promenadei, de la Poarta Vest la Poarta Est.
-  { from = "poarta-vest", to = "j-sala-comedie", type = "promenade", width_m = 44.0 },
-  { from = "j-sala-comedie", to = "j-parc-distractii", type = "promenade", width_m = 44.0 },
-  { from = "j-parc-distractii", to = "j-arena", type = "promenade", width_m = 44.0 },
-  { from = "j-arena", to = "j-loc-joaca", type = "promenade", width_m = 44.0 },
-  { from = "j-loc-joaca", to = "j-terasa-baruri", type = "promenade", width_m = 44.0 },
-  { from = "j-terasa-baruri", to = "j-beraria", type = "promenade", width_m = 44.0 },
-  { from = "j-beraria", to = "j-targ", type = "promenade", width_m = 44.0 },
-  { from = "j-targ", to = "j-zona-mancare", type = "promenade", width_m = 44.0 },
-  { from = "j-zona-mancare", to = "poarta-est", type = "promenade", width_m = 44.0 },
-  # Aleile scurte dintre promenadă și zone.
-  { from = "j-sala-comedie", to = "in-sala-comedie", type = "alley", width_m = 8.0 },
-  { from = "j-parc-distractii", to = "in-parc-distractii", type = "alley", width_m = 8.0 },
+  # Bulevardul de nord: de la accesul Nord-Vest la Scena centrală.
+  { from = "poarta-nord-vest", to = "j-nord-vest", type = "promenade", width_m = 14.0 },
+  { from = "j-nord-vest", to = "j-nord-1", type = "promenade", width_m = 14.0 },
+  { from = "j-nord-1", to = "j-parc-distractii", type = "promenade", width_m = 14.0 },
+  { from = "j-parc-distractii", to = "j-nord-2", type = "promenade", width_m = 14.0 },
+  { from = "j-nord-2", to = "j-scena-centrala", type = "promenade", width_m = 14.0 },
+  { from = "j-scena-centrala", to = "j-nord-est", type = "promenade", width_m = 14.0 },
+  { from = "j-nord-est", to = "j-est-1", type = "promenade", width_m = 14.0 },
+  # Bulevardul de est: de la Scena centrală la accesul Sud-Est.
+  { from = "j-est-1", to = "j-food-corner-est", type = "promenade", width_m = 14.0 },
+  { from = "j-food-corner-est", to = "j-est-2", type = "promenade", width_m = 14.0 },
+  { from = "j-est-2", to = "j-est-3", type = "promenade", width_m = 14.0 },
+  { from = "j-est-3", to = "poarta-sud-est", type = "promenade", width_m = 14.0 },
+  # Axa centrală nord-sud, de la bulevardul de nord până deasupra Arenei.
+  { from = "j-nord-2", to = "j-food-corner", type = "promenade", width_m = 14.0 },
+  { from = "j-food-corner", to = "j-gradini", type = "promenade", width_m = 14.0 },
+  { from = "j-gradini", to = "j-sud", type = "promenade", width_m = 14.0 },
+  # Aleea de vest, pe lângă Berărie, și legătura ei cu axa centrală.
+  { from = "j-nord-1", to = "j-beraria", type = "promenade", width_m = 10.0 },
+  { from = "j-beraria", to = "j-rond-vest", type = "promenade", width_m = 10.0 },
+  { from = "j-rond-vest", to = "j-food-corner", type = "promenade", width_m = 10.0 },
+  # Aleea de sud, pe deasupra Arenei, până la bulevardul de est.
+  { from = "j-sud", to = "j-arena", type = "promenade", width_m = 12.0 },
+  { from = "j-arena", to = "j-the-fool", type = "promenade", width_m = 12.0 },
+  { from = "j-the-fool", to = "j-hype-play", type = "promenade", width_m = 12.0 },
+  { from = "j-hype-play", to = "j-est-2", type = "promenade", width_m = 12.0 },
+  # Aleile scurte spre zone.
+  { from = "j-beraria", to = "in-beraria", type = "alley", width_m = 6.0 },
+  { from = "j-parc-distractii", to = "in-parc-distractii", type = "alley", width_m = 6.0 },
+  { from = "j-scena-centrala", to = "in-scena-centrala", type = "alley", width_m = 10.0 },
+  { from = "j-food-corner", to = "in-food-corner", type = "alley", width_m = 6.0 },
+  { from = "j-food-corner-est", to = "in-food-corner-est", type = "alley", width_m = 6.0 },
+  { from = "j-rond-vest", to = "in-muzeul-planetelor", type = "alley", width_m = 6.0 },
+  { from = "j-sud", to = "in-muzeul-planetelor-est", type = "alley", width_m = 6.0 },
+  { from = "j-gradini", to = "j-rond-gradini", type = "alley", width_m = 6.0 },
+  { from = "j-rond-gradini", to = "in-space-theatre", type = "alley", width_m = 6.0 },
   { from = "j-arena", to = "poarta-arena", type = "alley", width_m = 12.0 },
-  { from = "j-loc-joaca", to = "in-loc-joaca", type = "alley", width_m = 8.0 },
-  { from = "j-terasa-baruri", to = "in-terasa-baruri", type = "alley", width_m = 8.0 },
-  { from = "j-beraria", to = "in-beraria", type = "alley", width_m = 8.0 },
-  { from = "j-targ", to = "in-targ", type = "alley", width_m = 8.0 },
-  { from = "j-zona-mancare", to = "in-zona-mancare", type = "alley", width_m = 8.0 },
+  { from = "j-the-fool", to = "in-the-fool", type = "alley", width_m = 6.0 },
+  { from = "j-hype-play", to = "in-hype-play", type = "alley", width_m = 6.0 },
 ]

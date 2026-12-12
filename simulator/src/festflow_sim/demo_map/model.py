@@ -15,7 +15,7 @@ from pathlib import Path
 Point = tuple[float, float]
 Ring = tuple[Point, ...]
 
-ZONE_TYPES = ("promenade", "stage", "bar", "stand", "attraction")
+ZONE_TYPES = ("stage", "bar", "stand", "attraction")
 PATH_TYPES = ("promenade", "alley")
 NODE_KINDS = ("gate", "junction", "entry")
 
@@ -42,7 +42,7 @@ class Anchor:
 @dataclass(frozen=True)
 class Rules:
     min_zone_width_m: float = 40.0
-    min_zone_gap_m: float = 15.0
+    min_zone_gap_m: float = 8.0
     min_perimeter_margin_m: float = 10.0
 
 
@@ -59,13 +59,17 @@ class Zone:
 
 @dataclass(frozen=True)
 class Gate:
-    """An entrance: a point with a radius. `zone_id` is the zone you enter through it."""
+    """An entrance: a point with a radius.
+
+    `zone_id` is the zone you enter through it; None for an entrance to the whole
+    site, which sits on the perimeter.
+    """
 
     id: str
     name: str
     position: Point
     radius_m: float
-    zone_id: str
+    zone_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -252,7 +256,7 @@ def _from_source(raw: dict) -> DemoMap:
             name=g["name"],
             position=_point(g["position"]),
             radius_m=float(g["radius_m"]),
-            zone_id=g["zone"],
+            zone_id=g.get("zone"),
         )
         for g in raw["gates"]
     )
