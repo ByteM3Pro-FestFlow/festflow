@@ -26,6 +26,7 @@ import { GraficSeara } from "./grafic-seara";
 import { CENTRE } from "./harta";
 import { Nevoi } from "./nevoi";
 import { Silueta } from "./mici";
+import { Senzori } from "./senzori";
 import { ZoneDePromovat } from "./promovare";
 import { Sondaj } from "./sondaj";
 import { TabelZone } from "./tabel-zone";
