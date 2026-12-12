@@ -41,6 +41,8 @@ targets:
       - path: ../design/generated/DesignTokens.swift
       - path: ../design/fonts
         buildPhase: resources
+      # Pictogramele hărții, aceleași ca în panou.
+      - path: ../design/generated/Pictograme.xcassets
     dependencies:
       - package: LocationCore
       - package: SyncQueue

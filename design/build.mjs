@@ -1,6 +1,7 @@
 // Scoate din tokens.json fișierele pentru fiecare aplicație: `node design/build.mjs`.
 // Cu `--check` nu scrie nimic, ci spune dacă fișierele generate au rămas în urmă.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const cale = (f) => fileURLToPath(new URL(f, import.meta.url));
@@ -68,20 +69,60 @@ ${Object.entries(radius).map(([n, r]) => `    static let ${n}Radius: Double = ${
 }
 `;
 
+// Pictogramele hărții, aceleași în toate aplicațiile: catalog pentru iPhone, modul pentru simulator.
+const pictograme = readdirSync(cale("pictograme")).filter((f) => f.endsWith(".svg")).sort().map((f) => ({
+  id: f.slice(0, -4),
+  svg: readFileSync(cale(`pictograme/${f}`), "utf8").replaceAll("\r\n", "\n"),
+}));
+const json = (x) => `${JSON.stringify(x, null, 2)}\n`;
+const info = { author: "xcode", version: 1 };
+const catalog = pictograme.flatMap(({ id, svg }) => [
+  [`generated/Pictograme.xcassets/harta-${id}.imageset/${id}.svg`, svg],
+  [`generated/Pictograme.xcassets/harta-${id}.imageset/Contents.json`, json({
+    images: [{ filename: `${id}.svg`, idiom: "universal" }],
+    info,
+    properties: { "preserves-vector-representation": true, "template-rendering-intent": "template" },
+  })],
+]);
+const modul = `// ${NOTA}
+
+/** Conținutul fiecărui SVG de 24 pe 24, desenat doar din linii. */
+export const PICTOGRAME = {
+${pictograme.map(({ id, svg }) => `  ${JSON.stringify(id)}: ${JSON.stringify(svg.match(/<svg[^>]*>(.*)<\/svg>/s)[1])},`).join("\n")}
+};
+`;
+
+// Simulatorul servește doar fișierele din ui/, deci își ține copiile lui, scrise tot de aici.
+const UI = "../simulator/src/festflow_sim/ui/stil";
+const litere = readdirSync(cale("fonts")).map((f) => [`${UI}/${f}`, readFileSync(cale(`fonts/${f}`))]);
+
+const text = (x) => (typeof x === "string" ? x : x.toString("latin1"));
 let vechi = false;
-for (const [f, continut] of [["generated/tokens.css", css], ["generated/DesignTokens.swift", swift]]) {
-  if (!process.argv.includes("--check")) writeFileSync(cale(f), continut);
-  else {
-    let peDisc = "";
-    try {
-      peDisc = readFileSync(cale(f), "utf8").replaceAll("\r\n", "\n");
-    } catch {
-      // Lipsește, deci e în urmă.
-    }
-    if (peDisc !== continut) {
-      vechi = true;
-      console.error(`design/${f} e în urmă: rulează \`node design/build.mjs\`.`);
-    }
+for (const [f, continut] of [
+  ["generated/tokens.css", css],
+  ["generated/DesignTokens.swift", swift],
+  ["generated/pictograme.js", modul],
+  ["generated/Pictograme.xcassets/Contents.json", json({ info })],
+  ...catalog,
+  [`${UI}/tokens.css`, css],
+  [`${UI}/pictograme.js`, modul],
+  ...litere,
+]) {
+  if (!process.argv.includes("--check")) {
+    mkdirSync(dirname(cale(f)), { recursive: true });
+    writeFileSync(cale(f), continut);
+    continue;
+  }
+  let peDisc = "";
+  try {
+    const citit = readFileSync(cale(f));
+    peDisc = typeof continut === "string" ? citit.toString("utf8").replaceAll("\r\n", "\n") : text(citit);
+  } catch {
+    // Lipsește, deci e în urmă.
+  }
+  if (peDisc !== text(continut)) {
+    vechi = true;
+    console.error(`design/${f} e în urmă: rulează \`node design/build.mjs\`.`);
   }
 }
 process.exit(vechi ? 1 : 0);

@@ -33,7 +33,7 @@ struct SampleFestivalService: FestivalService {
     func saveFavourites(_ artistIDs: [Artist.ID], eventID: FestivalEvent.ID) async throws {}
 
     func venueLayout() async throws -> VenueLayout {
-        // Fișierul ține și porți, senzori și alei; pe harta vizitatorului intră doar perimetrul și zonele.
+        // Porțile, aleile și punctele de interes din același fișier le citește `VenueDetails`.
         let shapes = map.features.filter { ["perimeter", "zone"].contains($0.properties.kind) }.map { feature in
             // GeoJSON scrie [lon, lat].
             (feature.properties, GeoPolygon(vertices: (feature.geometry.coordinates.first ?? []).map {
@@ -50,6 +50,17 @@ struct SampleFestivalService: FestivalService {
                     requiresTicket: properties.requiresTicket ?? false
                 )
             }
+        )
+    }
+
+    /// Cifrele din simularea panoului, sâmbătă la 23:54.
+    func venueActivity() async throws -> VenueActivity {
+        VenueActivity(
+            loads: [
+                "arena": 0.64, "scena-centrala": 0.36, "beraria": 0.70, "sala-comedie": 0.31, "loc-joaca": 0.62,
+                "parc-distractii": 0.42, "muzeul-planetelor": 0.06, "space-theatre": 0.50, "food-corner": 0.80,
+            ],
+            entries: ["poarta-vest": 4900, "poarta-est": 4075, "poarta-arena": 8050]
         )
     }
 
