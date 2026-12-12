@@ -1,0 +1,14 @@
+# Generat de XcodeGen din project.yml
+*.xcodeproj
+FestFlow/Info.plist
+
+# Configurarea fiecărui laptop
+Config/Local.xcconfig
+
+# Build
+.build/
+DerivedData/
+Packages/*/Package.resolved
+.swiftpm/
+.DS_Store
+xcuserdata/
