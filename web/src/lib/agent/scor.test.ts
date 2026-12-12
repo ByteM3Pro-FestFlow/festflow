@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TABLOU_PROBA } from "./date-proba.ts";
-import { COLOANE, ETICHETE, arataScor, celule, randuri } from "./scor.ts";
+import { COLOANE, ETICHETE, arataScor, celule, randuri, valoareSiUnitate } from "./scor.ts";
 import type { Scor, TreiScoruri } from "./tipuri.ts";
 
 const scor = (s: Partial<Scor> = {}): Scor => ({
@@ -30,12 +30,25 @@ const trei = (t: Partial<TreiScoruri> = {}): TreiScoruri => ({
 });
 
 test("cele patru celule: valoarea de acum și ambele referințe", () => {
+  const ref = (doar: string, fara: string) => [
+    { nume: "doar dispecer", valoare: doar },
+    { nume: "fără dispecer", valoare: fara },
+  ];
   assert.deepEqual(celule(trei()), [
-    { eticheta: "Acoperire medie", acum: "94%", referinte: ["doar dispecer 86%", "fără dispecer 70%"] },
-    { eticheta: "Minute-om neacoperite", acum: "38 min-om", referinte: ["doar dispecer 96 min-om", "fără dispecer 212 min-om"] },
-    { eticheta: "Cea mai lungă așteptare la poartă", acum: "9 min", referinte: ["doar dispecer 11 min", "fără dispecer 19 min"] },
-    { eticheta: "Incidente pierdute", acum: "0", referinte: ["doar dispecer 1", "fără dispecer 3"] },
+    { eticheta: "Acoperire medie", acum: "94%", referinte: ref("86%", "70%") },
+    { eticheta: "Minute-om neacoperite", acum: "38 min-om", referinte: ref("96 min-om", "212 min-om") },
+    { eticheta: "Cea mai lungă așteptare la poartă", acum: "9 min", referinte: ref("11 min", "19 min") },
+    { eticheta: "Incidente pierdute", acum: "0", referinte: ref("1", "3") },
   ]);
+});
+
+test("valoarea și unitatea se despart doar la „min-om”, ca o unitate să nu se rupă la cratimă", () => {
+  assert.deepEqual(valoareSiUnitate("1.234.567 min-om"), ["1.234.567", "min-om"]);
+  assert.deepEqual(valoareSiUnitate("38 min-om"), ["38", "min-om"]);
+  assert.deepEqual(valoareSiUnitate("94%"), ["94%", null]);
+  assert.deepEqual(valoareSiUnitate("1 min 35 s"), ["1 min 35 s", null]);
+  assert.deepEqual(valoareSiUnitate("–"), ["–", null]);
+  assert.deepEqual(valoareSiUnitate("prea puțini"), ["prea puțini", null]);
 });
 
 test("fără rulări de referință, celulele au doar valoarea de acum", () => {

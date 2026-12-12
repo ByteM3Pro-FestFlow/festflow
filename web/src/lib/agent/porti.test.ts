@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TABLOU_PROBA } from "./date-proba.ts";
-import { aspectPoarta, faraTablou, linieCoada, textAngajati, textLipsa, textSosiri, textSursa } from "./porti.ts";
+import { aspectPoarta, esteCuvant, faraTablou, linieCoada, textAngajati, textLipsa, textSosiri, textSursa } from "./porti.ts";
 import type { PoartaPersonal } from "./tipuri.ts";
 
 /** O poartă publică, deschisă și la zi; fiecare test schimbă doar ce verifică. */
@@ -134,7 +134,7 @@ test("datele de probă: fiecare poartă are textele ei, fără zero în locul un
   const [vest, est, arena] = ["poarta-vest", "poarta-est", "poarta-arena"].map((id) => TABLOU_PROBA.porti.find((p) => p.id === id)!);
   assert.equal(textLipsa(vest)?.text, "Lipsesc 2");
   assert.equal(textLipsa(est)?.text, "1 în plus");
-  assert.equal(textLipsa(arena)?.text, "Acoperit");
+  assert.equal(textLipsa(arena)?.text, "Acoperit cu cei pe drum");
   assert.equal(textSosiri(est.sosescIn15), "prea puțini");
   assert.equal(est.sursa, "impartire");
   assert.equal(textSursa(est).text, "Estimare · date vechi de 6 min");
@@ -178,4 +178,35 @@ test("cifrele porții nu arată niciodată „NaN”, o cifră negativă imposib
   assert.equal(textLipsa(poarta({ lipsa: -2 }))?.text, "2 în plus");
   assert.equal(textLipsa(poarta({ lipsa: Number.NaN })), null);
   assert.equal(textLipsa(poarta({ lipsa: Number.POSITIVE_INFINITY })), null);
+});
+
+test("lipsa se scrie ca orice cifră, cu punct la mii, și se rotunjește la un om întreg înainte de text", () => {
+  assert.equal(textLipsa(poarta({ lipsa: 2111 }))?.text, "Lipsesc 2.111");
+  assert.equal(textLipsa(poarta({ lipsa: -2111 }))?.text, "2.111 în plus");
+  assert.equal(textLipsa(poarta({ lipsa: 1.6 }))?.text, "Lipsesc 2");
+  assert.equal(textLipsa(poarta({ lipsa: 1.4 }))?.text, "Lipsește 1");
+  assert.equal(textLipsa(poarta({ lipsa: 0.4 }))?.text, "Acoperit");
+  assert.equal(textLipsa(poarta({ lipsa: -0.4 }))?.text, "Acoperit");
+  assert.equal(textLipsa(poarta({ lipsa: -1.6 }))?.text, "2 în plus");
+});
+
+test("acoperit doar cu cei aflați pe drum: „Acoperit cu cei pe drum”", () => {
+  // Arena: 9 din 12, 3 pe drum.
+  assert.deepEqual(textLipsa(poarta({ necesari: 12, prezenti: 9, peDrum: 3, lipsa: 0 })), { text: "Acoperit cu cei pe drum", ton: "discret" });
+  // Și când cei pe drum sunt mai mulți decât trebuie, dar prezenții tot nu ajung.
+  assert.equal(textLipsa(poarta({ necesari: 12, prezenti: 9, peDrum: 4, lipsa: -1 }))?.text, "Acoperit cu cei pe drum");
+  // Prezenții ajung singuri: rămâne „Acoperit” sau „N în plus”, chiar cu oameni pe drum.
+  assert.equal(textLipsa(poarta({ necesari: 12, prezenti: 12, peDrum: 2, lipsa: 0 }))?.text, "Acoperit");
+  assert.equal(textLipsa(poarta({ necesari: 12, prezenti: 13, peDrum: 2, lipsa: -1 }))?.text, "1 în plus");
+  // Fără nimeni pe drum, lipsa de la backend decide.
+  assert.equal(textLipsa(poarta({ necesari: 12, prezenti: 9, peDrum: 0, lipsa: 0 }))?.text, "Acoperit");
+});
+
+test("„prea puțini” și „fără date” sunt cuvinte, nu cifre; liniuța și numerele sunt cifre", () => {
+  assert.equal(esteCuvant("prea puțini"), true);
+  assert.equal(esteCuvant("fără date"), true);
+  assert.equal(esteCuvant("860"), false);
+  assert.equal(esteCuvant("10.234 / 12.345"), false);
+  assert.equal(esteCuvant("–"), false);
+  assert.equal(esteCuvant("– / –"), false);
 });

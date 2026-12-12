@@ -1,11 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { ChevronDown, ChevronUp, FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { COLOANE, arataScor, celule, randuri } from "@/lib/agent/scor";
+import { COLOANE, arataScor, celule, randuri, valoareSiUnitate } from "@/lib/agent/scor";
 import type { TreiScoruri } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +16,17 @@ function Separator({ className }: { className?: string }) {
   return (
     <span aria-hidden className={cn("font-normal text-muted-foreground", className)}>
       ·
+    </span>
+  );
+}
+
+/** O valoare cu unitatea ei: numărul nu se rupe, iar unitatea, mai mică, poate trece sub el întreagă. */
+function Valoare({ text, numar }: { text: string; numar: string }) {
+  const [n, unitate] = valoareSiUnitate(text);
+  return (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+      <span className={cn("whitespace-nowrap", numar)}>{n}</span>
+      {unitate && <span className="text-xs whitespace-nowrap">{unitate}</span>}
     </span>
   );
 }
@@ -84,7 +95,9 @@ export function BandaScor({ scor }: PropsScor) {
             <div className="flex flex-col gap-2 tabular-nums md:hidden">
               <div aria-hidden className={cn("grid gap-x-3 text-xs text-muted-foreground", GRILA[coloane.length])}>
                 {coloane.map((c) => (
-                  <span key={c}>{c}</span>
+                  <span key={c} className="min-w-0">
+                    {c}
+                  </span>
                 ))}
               </div>
               <dl className="flex flex-col divide-y divide-foreground/8 border-t border-foreground/8">
@@ -93,9 +106,9 @@ export function BandaScor({ scor }: PropsScor) {
                     <dt className="text-xs text-muted-foreground">{r.eticheta}</dt>
                     <dd className={cn("grid gap-x-3 text-sm", GRILA[coloane.length])}>
                       {r.valori.map((v, i) => (
-                        <span key={coloane[i]}>
+                        <span key={coloane[i]} className="min-w-0">
                           <span className="sr-only">{coloane[i]}: </span>
-                          {v}
+                          <Valoare text={v} numar="" />
                         </span>
                       ))}
                     </dd>
@@ -137,13 +150,23 @@ export function BandaScor({ scor }: PropsScor) {
         ) : (
           <dl className="grid grid-cols-2 gap-x-5 gap-y-2 sm:grid-cols-[repeat(4,auto)] sm:justify-between">
             {cel.map((c) => (
-              <div key={c.eticheta} className="flex flex-col">
-                <dt className="text-xs text-muted-foreground sm:whitespace-nowrap">{c.eticheta}</dt>
-                <dd className="font-heading text-2xl tabular-nums">{c.acum}</dd>
+              <div key={c.eticheta} className="flex min-w-0 flex-col">
+                <dt className="text-xs text-muted-foreground">{c.eticheta}</dt>
+                <dd>
+                  <Valoare text={c.acum} numar="font-heading text-2xl tabular-nums" />
+                </dd>
                 {c.referinte && (
+                  // Se poate rupe între numele rulării și valoare, niciodată în valoare.
                   <dd className="flex flex-wrap gap-x-1 text-xs text-muted-foreground">
-                    <span className="whitespace-nowrap">{c.referinte[0]} ·</span>
-                    <span className="whitespace-nowrap">{c.referinte[1]}</span>
+                    {c.referinte.map((r, i) => (
+                      <Fragment key={r.nume}>
+                        <span>{r.nume}</span>
+                        <span className="whitespace-nowrap">
+                          {r.valoare}
+                          {i === 0 && " ·"}
+                        </span>
+                      </Fragment>
+                    ))}
                   </dd>
                 )}
               </div>

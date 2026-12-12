@@ -1,5 +1,5 @@
 import { Card } from "@/components/ui/card";
-import { type Ton, aspectPoarta, linieCoada, textAngajati, textLipsa, textSosiri, textSursa } from "@/lib/agent/porti";
+import { type Ton, aspectPoarta, esteCuvant, linieCoada, textAngajati, textLipsa, textSosiri, textSursa } from "@/lib/agent/porti";
 import type { PoartaPersonal } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +14,15 @@ const TON: Record<Ton, string> = {
   vechi: "text-aproape-plin",
 };
 
-/** O poartă: sosirile din 15 minute, angajații față de necesar și câți lipsesc. Toate cifrele vin de la backend. */
+/** Rolul cifrei mari: îi dă și înălțimea rândului, deci un cuvânt mai mic din ea stă pe aceeași linie de bază. */
+const CIFRA = "font-heading text-3xl whitespace-nowrap tabular-nums xl:text-4xl";
+
+/** „prea puțini” sau „fără date” sunt cuvinte: un pas mai mici, în aceeași cutie și pe aceeași linie de bază ca o cifră. */
+function Valoare({ text }: { text: string }) {
+  return esteCuvant(text) ? <span className="text-2xl leading-none">{text}</span> : <>{text}</>;
+}
+
+/** O poartă: din 15 minute, angajații față de necesar și câți lipsesc. Toate cifrele vin de la backend. */
 function Poarta({ p }: { p: PoartaPersonal }) {
   const lipsa = textLipsa(p);
   const angajati = textAngajati(p);
@@ -31,17 +39,18 @@ function Poarta({ p }: { p: PoartaPersonal }) {
             <p className={cn("text-sm whitespace-nowrap", aspect.rest === "estompat" ? TON.discret : TON[lipsa.ton])}>{lipsa.text}</p>
           )}
         </div>
-        <dl className="mt-1.5 grid grid-cols-2 gap-x-4">
-          <div className="flex min-w-0 flex-col-reverse">
-            <dt className="mt-0.5 text-xs text-muted-foreground">sosesc în 15 min</dt>
-            <dd className={cn("font-heading text-3xl tabular-nums xl:text-4xl", aspect.sosiri === "estompat" && "text-muted-foreground")}>
-              {textSosiri(p.sosescIn15)}
+        {/* Cele două cifre stau pe un rând care se rupe: angajații trec sub sosiri când nu încap amândouă. */}
+        <dl className="mt-1.5 flex flex-wrap items-end gap-x-6 gap-y-2">
+          <div className="flex flex-col-reverse">
+            <dt className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">sosesc în 15 min</dt>
+            <dd className={cn(CIFRA, aspect.sosiri === "estompat" && "text-muted-foreground")}>
+              <Valoare text={textSosiri(p.sosescIn15)} />
             </dd>
           </div>
-          <div className="flex min-w-0 flex-col-reverse">
-            <dt className="mt-0.5 text-xs text-muted-foreground">{angajati.eticheta}</dt>
-            <dd className={cn("font-heading text-3xl whitespace-nowrap tabular-nums xl:text-4xl", aspect.angajati === "angajat" ? "text-angajat" : "text-muted-foreground")}>
-              {angajati.text}
+          <div className="flex flex-col-reverse">
+            <dt className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">{angajati.eticheta}</dt>
+            <dd className={cn(CIFRA, aspect.angajati === "angajat" ? "text-angajat" : "text-muted-foreground")}>
+              <Valoare text={angajati.text} />
             </dd>
           </div>
         </dl>
@@ -67,7 +76,7 @@ export function CarduriPorti({ porti }: PropsPorti) {
           <p className="text-sm text-muted-foreground">Nicio poartă în tabloul operațional.</p>
         </Card>
       ) : (
-        <ul className="grid gap-3 md:grid-cols-3">
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(17rem,100%),1fr))] gap-3">
           {porti.map((p) => (
             <Poarta key={p.id} p={p} />
           ))}

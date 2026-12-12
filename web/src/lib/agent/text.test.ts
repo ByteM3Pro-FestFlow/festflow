@@ -51,6 +51,9 @@ test("duratele și procentele scorului", () => {
   assert.equal(textProcent(0.29), "29%");
   assert.equal(textProcent(0.57), "57%");
   assert.equal(textProcent(1), "100%");
+  // Niciodată peste „100%”.
+  assert.equal(textProcent(1.2), "100%");
+  assert.equal(textProcent(37), "100%");
   assert.equal(textProcent(0), "0%");
   assert.equal(textProcent(-0), "0%");
   assert.equal(textProcent(Number.NaN), "–");

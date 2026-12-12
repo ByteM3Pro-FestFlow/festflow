@@ -15,15 +15,23 @@ type Tablou = Pick<PoartaPersonal, "deschisa" | "necesari" | "prezenti" | "lipsa
 export const faraTablou = (p: Tablou): boolean =>
   p.deschisa === null && p.necesari === null && p.prezenti === null && p.lipsa === null;
 
-/** Câți angajați lipsesc la poartă, cum spune backendul. `null` când doar lipsa nu se știe. */
-export function textLipsa(p: Tablou): { text: string; ton: Ton } | null {
+const numar = (n: number | null): n is number => n !== null && Number.isFinite(n);
+
+/**
+ * Câți angajați lipsesc la poartă, cum spune backendul, rotunjit la un om întreg. `null` când doar lipsa nu se știe.
+ * Când poarta e acoperită doar datorită celor aflați pe drum, o spune: prezenții încă nu ajung.
+ */
+export function textLipsa(p: Tablou & Pick<PoartaPersonal, "peDrum">): { text: string; ton: Ton } | null {
   if (faraTablou(p)) return { text: "Fără date", ton: "discret" };
   if (p.deschisa === false) return { text: "Închisă", ton: "discret" };
   // O lipsă care nu e număr nu se arată; altfel semnul ei spune ce lipsește sau ce e în plus.
-  if (p.lipsa === null || !Number.isFinite(p.lipsa)) return null;
-  if (p.lipsa > 0) return { text: p.lipsa === 1 ? "Lipsește 1" : `Lipsesc ${p.lipsa}`, ton: "lipsa" };
-  if (p.lipsa === 0) return { text: "Acoperit", ton: "discret" };
-  return { text: `${-p.lipsa} în plus`, ton: "discret" };
+  if (!numar(p.lipsa)) return null;
+  const lipsa = Math.round(p.lipsa) + 0;
+  if (lipsa > 0) return { text: lipsa === 1 ? "Lipsește 1" : `Lipsesc ${lipsa.toLocaleString("ro-RO")}`, ton: "lipsa" };
+  const cuCeiPeDrum = numar(p.prezenti) && numar(p.necesari) && numar(p.peDrum) && p.prezenti < p.necesari && p.peDrum > 0;
+  if (cuCeiPeDrum) return { text: "Acoperit cu cei pe drum", ton: "discret" };
+  if (lipsa === 0) return { text: "Acoperit", ton: "discret" };
+  return { text: `${(-lipsa).toLocaleString("ro-RO")} în plus`, ton: "discret" };
 }
 
 /** Câți vizitatori sosesc în 15 minute: un grup sub 10 este „prea puțini”, chiar dacă vine ca valoare. */
@@ -79,3 +87,6 @@ export function linieCoada(p: Pick<PoartaPersonal, "coada" | "asteptareSec" | "p
   else if (p.peDrum !== null && p.peDrum > 0) parti.push(`${textNumar(p.peDrum)} pe drum`);
   return parti.join(" · ");
 }
+
+/** Un text arătat în locul unei cifre care e de fapt un cuvânt („prea puțini”, „fără date”): se scrie mai mic. */
+export const esteCuvant = (text: string): boolean => !/[\d–]/.test(text);

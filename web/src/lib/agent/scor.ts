@@ -31,11 +31,13 @@ export const FARA_SCOR = "Simulatorul nu a trimis încă un scor.";
 /** Mesajul de arătat în locul scorului, sau `null` când există un scor. */
 export const arataScor = (t: TreiScoruri | null): string | null => (t?.acum ? null : FARA_SCOR);
 
+export type Referinta = { nume: "doar dispecer" | "fără dispecer"; valoare: string };
+
 export type Celula = {
   eticheta: string;
   acum: string;
-  /** „doar dispecer 86%”, „fără dispecer 71%”; `null` fără rulări de referință. */
-  referinte: [string, string] | null;
+  /** Numele rulării și valoarea ei, separat, ca rândul să se poată rupe între ele; `null` fără rulări de referință. */
+  referinte: [Referinta, Referinta] | null;
 };
 
 /** Cele patru cifre din banda strânsă. `null` cât nu există un scor. */
@@ -45,8 +47,22 @@ export function celule(t: TreiScoruri | null): Celula[] | null {
   return [ACOPERIRE, NEACOPERITE, ASTEPTARE, PIERDUTE].map((m) => ({
     eticheta: m.eticheta,
     acum: m.text(acum),
-    referinte: referinte ? [`doar dispecer ${m.text(referinte.doarDispecer)}`, `fără dispecer ${m.text(referinte.faraDispecer)}`] : null,
+    referinte: referinte
+      ? [
+          { nume: "doar dispecer", valoare: m.text(referinte.doarDispecer) },
+          { nume: "fără dispecer", valoare: m.text(referinte.faraDispecer) },
+        ]
+      : null,
   }));
+}
+
+/**
+ * Desparte „1.234.567 min-om” în număr și unitate, ca pe un rând îngust unitatea să treacă sub număr întreagă, nu
+ * ruptă la cratimă. Celelalte texte rămân întregi.
+ */
+export function valoareSiUnitate(text: string): [string, string | null] {
+  const m = /^(.+) (min-om)$/.exec(text);
+  return m ? [m[1], m[2]] : [text, null];
 }
 
 /** Coloanele tabelului: rularea de acum și, dacă există, cele două de referință. */

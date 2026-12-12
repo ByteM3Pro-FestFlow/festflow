@@ -35,12 +35,12 @@ export function textSecunde(sec: number): string {
 }
 
 /**
- * O parte din 1, ca procent întreg rotunjit în jos: 0,94 → „94%”, 0,995 → „99%”; „100%” doar de la 1 în sus.
+ * O parte din 1, ca procent întreg rotunjit în jos: 0,94 → „94%”, 0,995 → „99%”; „100%” doar de la 1 în sus, niciodată mai mult.
  * O valoare care nu e număr sau e negativă este o liniuță.
  */
 export const textProcent = (x: number) =>
   // Epsilonul ține 0,29 × 100 = 28,999… la 29.
-  bun(x) ? `${Math.floor(x * 100 + 1e-9) + 0}%` : "–";
+  bun(x) ? `${Math.min(100, Math.floor(x * 100 + 1e-9)) + 0}%` : "–";
 
 // Ce cere atenție întâi: o propunere, apoi ce rulează, apoi ce a mers prost; la urmă ce s-a încheiat.
 const ORDINE: StareActiune[] = ["propusa", "in_executie", "esuata", "refuzata", "aplicata", "anulata", "respinsa", "expirata"];
