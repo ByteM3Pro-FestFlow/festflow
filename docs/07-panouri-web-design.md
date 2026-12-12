@@ -22,6 +22,7 @@ Panoul este același pentru ambele roluri; diferă ce poate face fiecare. Userul
 | --- | --- | --- |
 | Cifre, hartă, grafic, artiști, zone | Da | Da |
 | „Unde e nevoie de oameni”, cu redistribuirea | Da | Nu |
+| „Zone de promovat”, cu trimiterea voluntarilor și oprirea notificărilor automate | Da | Nu |
 | Numărul de angajați pe zonă | Îl modifică | Îl vede |
 | Sondajul „Poți merge la …?” | Vede răspunsurile | Răspunde „Pot merge” sau „Nu pot” |
 | Ceasul și viteza simulării | Le controlează | Vede ora |
@@ -36,7 +37,43 @@ Panoul este același pentru ambele roluri; diferă ce poate face fiecare. Userul
 
 Dacă nicio zonă nu are oameni în plus, panoul spune câți trebuie luați din rezervă. O zonă are cel mult o cerere deschisă, iar oamenii ceruți într-o cerere nu mai sunt oferiți în alta.
 
-**În demo:** rolul se alege la intrare, fără parolă, deci separarea nu este o măsură de securitate. Până există endpoint-urile din `docs/06-backend.md`, cererile și răspunsurile stau în browser: se văd între taburile aceluiași browser, nu între două telefoane. O parte din colegi răspund simulat; răspunsurile date de oameni reali au prioritate.
+### Voluntari pentru zonele care pierd public
+
+Când scade engagement-ul unei zone (definiția este în `docs/02-indicatori-si-prognoza.md`), adminul poate trimite voluntari să o promoveze. Voluntarii sunt un grup separat de angajați: nu țin de o zonă și nu intră în necesarul de personal.
+
+1. Cardul „Zone de promovat” arată zona, cât a scăzut și câți oameni lipsesc față de cât era de așteptat.
+2. Panoul propune de la doi la patru voluntari, câte unul la 100 de oameni pierduți, și locul în care să stea: cea mai plină zonă cu acces liber, dacă trece de 60% din capacitate, altfel promenada. Așa se și eliberează un loc aglomerat.
+3. Adminul apasă „Întreabă voluntarii”. Ei primesc același fel de sondaj ca angajații: „Poți promova …?”, cu „Pot” sau „Nu pot”.
+4. Adminul confirmă, iar cei aleși văd unde merg și ce zonă promovează.
+5. Cât durează misiunea, cardul arată engagement-ul zonei față de nivelul de dinaintea scăderii, nu față de ultima oră: altfel zona ar părea revenită doar pentru că și ultima oră a fost slabă. Adminul apasă „Încheie misiunea”, iar voluntarii redevin liberi.
+
+Voluntarii invită oamenii și le spun ce găsesc în zonă; nu oferă recompense, conform deciziei din `docs/00-rezumat-decizii.md`.
+
+**În demo:** seara simulată are un incident scris în scenariu: Muzeul Planetelor își pierde publicul după 22:40 și și-l recapătă treptat după 01:00, cu sau fără voluntari. Publicul simulat nu reacționează la voluntari, deci demo-ul arată detectarea și trimiterea lor, nu efectul. Efectul se măsoară abia cu simulatorul sau cu date reale.
+
+### Notificări automate pentru participanți când scade o activare
+
+Când scade engagement-ul unei activări, participanții din apropiere primesc automat o notificare care îi invită acolo. Nimeni nu trebuie să o confirme. O activare este o atracție sau un stand cu zonă proprie pe hartă; fără zonă proprie, engagement-ul ei nu se poate măsura. Scăderea se stabilește cu aceeași regulă ca la voluntari, iar cele două se pot folosi împreună.
+
+1. Înainte de eveniment, adminul scrie textul notificării pentru fiecare activare și alege dacă trimiterea automată este pornită. O activare fără text nu trimite nimic.
+2. Când scăderea ține cel puțin 10 minute, serverul trimite notificarea. Pragul de timp este provizoriu și evită trimiterea la o variație de moment.
+3. Participantul vede notificarea pe telefon, de exemplu „Muzeul Planetelor e liber acum, la câteva minute de tine”. La apăsare, aplicația deschide pagina activării, cu locul pe hartă.
+4. Cardul „Zone de promovat” arată că notificarea a plecat, când și la câți participanți, apoi engagement-ul activării față de nivelul de dinaintea scăderii. Tot de acolo, adminul poate opri trimiterea automată, pentru o activare sau pentru toate.
+
+Cine o primește:
+
+- doar cine a acceptat notificări despre activări și este acum în incintă;
+- cine se află în altă zonă decât activarea, cu prioritate în zonele aglomerate;
+- nu și cei cărora le cântă chiar atunci un artist favorit;
+- cel mult o notificare de acest fel pe oră de persoană și una pe seară pentru aceeași activare. Limitele sunt provizorii și se schimbă din admin.
+
+Textul spune ce găsește participantul acolo și nu promite recompense. Pentru că nu o verifică nimeni înainte, notificarea nu se trimite dacă activarea este închisă, dacă datele sunt mai vechi de câteva minute sau dacă ar ajunge la mai puțin de 10 persoane. Dacă între timp activarea trece de 50% din capacitate, trimiterea se oprește, ca să nu mutăm aglomerația dintr-un loc în altul.
+
+**Stare:** cerință pentru produs, încă neconstruită. Are nevoie de endpoint-uri în contracte, de trimitere prin serviciul de notificări Apple și de acordul separat din `docs/10-gdpr-app-store.md`.
+
+### Limitele variantei din demo
+
+Rolul se alege la intrare, fără parolă, deci separarea nu este o măsură de securitate. Până există endpoint-urile din `docs/06-backend.md`, cererile și răspunsurile stau în browser: se văd între taburile aceluiași browser, nu între două telefoane. O parte din colegi răspund simulat; răspunsurile date de oameni reali au prioritate.
 
 ## Panoul de admin
 
@@ -46,9 +83,9 @@ Panoul de admin configurează tot ce văd celelalte două aplicații și produce
 | --- | --- |
 | Evenimente și line-up | Creare festival sau zi de promenadă, artiști, scene, ore |
 | Editor de zone | Desenarea poligoanelor pe hartă, tip și capacitate pentru fiecare, praguri de distanță pentru ETA |
-| Atracții | Titlu, descriere, galerie foto, program, legarea de o zonă |
+| Atracții | Titlu, descriere, galerie foto, program, legarea de o zonă, textul notificării automate |
 | Bilete | Generare de coduri QR pentru demo; import dintr-un sistem extern prin adaptor |
-| Praguri și personal | Raportul vizitatori per angajat și pragurile de alertă |
+| Praguri și personal | Raportul vizitatori per angajat, pragurile de alertă, pornirea notificărilor automate și limitele lor pe participant |
 | Rapoarte | Curba de ocupare, retenția după fiecare artist, timp petrecut pe zonă, promenadă vs. bilet, prognoză față de realitate, export CSV |
 | Simulator | Pornește și controlează telefoanele și senzorii virtuali: scenariu, viteză de derulare, mutarea unui telefon cu mouse-ul pe hartă |
 

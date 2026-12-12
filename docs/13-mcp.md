@@ -17,12 +17,12 @@ Serverul MCP este pentru client: echipa Nibiru își conectează propriul Claude
 | `get_arrival_forecast` | Câți ajung în următoarele 15, 30, 60 de minute |
 | `get_departure_curve` | Cum s-a golit incinta într-o noapte și câți au rămas după fiecare artist |
 | `get_dwell_stats` | Cât se stă într-o zonă sau la o atracție, pe interval |
-| `get_zone_engagement` | Cât de căutată e o zonă: vizite, timp mediu, câți trec pe lângă și câți se opresc |
+| `get_zone_engagement` | Cât de căutată e o zonă: vizite, timp mediu, câți trec pe lângă și câți se opresc; cât a scăzut față de ora dinainte și dacă merită promovată |
 | `get_zone_flows` | De unde vin oamenii într-o zonă și unde merg după |
 | `get_gate_counts` | Trecerile numărate de senzori la fiecare intrare, lângă estimarea din aplicație |
 | `get_artist_forecast` | Audiența estimată la un concert și orele de vârf ale serii, din preferințe și ETA |
 | `get_staffing_recommendation` | Câți oameni de personal sunt necesari pe zonă și oră |
-| `get_staffing_requests` | Ce cereri de redistribuire sunt deschise și câți au răspuns că pot, că nu pot sau nu au răspuns; doar totaluri, fără nume |
+| `get_staffing_requests` | Ce cereri de redistribuire și de promovare sunt deschise și câți au răspuns că pot, că nu pot sau nu au răspuns; doar totaluri, fără nume |
 | `compare_events` | Două evenimente sau două seri, pe același indicator |
 | `get_data_quality` | Cât de proaspete sunt datele, mărimea eșantionului, factorul de scalare, dacă datele sunt simulate |
 | `list_alerts` | Alertele active și istoricul lor |
@@ -40,7 +40,9 @@ Toate cer confirmarea unui om înainte de execuție.
 | `run_simulation` | Pornește un scenariu în simulator, de exemplu „ce se întâmplă dacă mutăm artistul la 23:00” |
 | `export_report` | Generează raportul unui eveniment |
 | `draft_content` | Pregătește o atracție sau o modificare de program ca ciornă, publicată doar de admin |
-| `notify_visitors` | Notificare către vizitatorii dintr-o zonă, de exemplu „barul de lângă scenă e liber”; cea mai sensibilă, deci ultima implementată |
+| `notify_visitors` | Notificare către vizitatorii dintr-o zonă, de exemplu „barul de lângă scenă e liber”; respectă acordul și limitele din `docs/07-panouri-web-design.md`; cea mai sensibilă, deci ultima implementată |
+
+Notificările pentru activările cărora le scade engagement-ul nu trec prin MCP: le trimite automat serverul, după regulile din `docs/07-panouri-web-design.md`. Confirmarea se cere doar când notificarea pornește dintr-o conversație cu Claude.
 
 ## Resurse și prompturi
 
