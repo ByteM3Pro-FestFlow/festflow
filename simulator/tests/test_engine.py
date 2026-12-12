@@ -7,6 +7,7 @@ import dataclasses
 import hashlib
 import json
 import math
+import random
 import struct
 from datetime import datetime
 from pathlib import Path
@@ -706,7 +707,7 @@ def test_scripted_incidents_fire_in_auto_mode():
     e.run_until(at("23:41"))
     assert rocky.start_t == planned + 900
     later = e.perfs[rocky.index + 1]
-    assert later.start_t >= rocky.end_t + 300
+    assert later.start_t == rocky.end_t  # back to back, as in the lineup: no gap added
 
 
 def test_artist_delay_keeps_fans_in_place_and_shifts_the_programme():
@@ -726,6 +727,120 @@ def test_artist_delay_keeps_fans_in_place_and_shifts_the_programme():
         e.command(
             {"cmd": "incident", "kind": "artist_delay", "performance_id": "badd-g", "delay_s": 600}
         )
+
+
+def programme(e: Engine) -> list[tuple[float, float]]:
+    return [(p.start_t, p.end_t) for p in e.perfs]
+
+
+def hours(e: Engine, perf) -> tuple[str, str]:
+    return e.local(perf.start_t), e.local(perf.end_t)
+
+
+def assert_programme_holds(e: Engine) -> None:
+    """The invariants of the programme after any accepted delay."""
+    original = {p.performance_id: p.end_t - p.start_t for p in LINEUP.performances}
+    ids = [p.performance_id for p in e.perfs]
+    assert ids == [p.performance_id for p in LINEUP.performances]  # order unchanged
+    for a, b in zip(e.perfs, e.perfs[1:], strict=False):
+        assert a.end_t <= b.start_t
+    for p in e.perfs:
+        assert p.start_t < p.end_t <= e.closing_t
+        if p.start_t + original[p.performance_id] <= e.closing_t:  # still fits: full length
+            assert p.end_t - p.start_t == original[p.performance_id]
+
+
+def delay(e: Engine, performance_id: str, seconds: float) -> dict:
+    return e.command(
+        {
+            "cmd": "incident",
+            "kind": "artist_delay",
+            "performance_id": performance_id,
+            "delay_s": seconds,
+        }
+    )
+
+
+def test_a_delayed_headliner_does_not_push_the_evening_past_closing():
+    """#135: in `seara-demo`, A$AP Rocky is 15 minutes late. The concerts after him follow
+    back to back, without an extra gap, and the last one is cut at closing time."""
+    e = make("seara-demo")
+    rocky = next(p for p in e.perfs if p.artist_id == "asap-rocky")
+    checks = (at("23:00"), at("23:45"), at("03:00"), at("05:50"))
+    for moment in checks:
+        e.run_until(moment)
+        assert failures(e) == []
+    e.run_until(e.end_t)
+    assert_programme_holds(e)
+    by_id = {p.performance_id: p for p in e.perfs}
+    assert hours(e, by_id["lil-baby"]) == ("01:45", "03:00")
+    assert hours(e, by_id["ian"]) == ("05:15", "06:00")
+    assert e.perfs[-1].end_t == e.closing_t
+    for p, planned in zip(e.perfs, LINEUP.performances, strict=True):
+        if p.index < rocky.index:  # before the delayed one: never changed
+            assert (p.start_t, p.end_t) == (planned.start_t, planned.end_t)
+        elif p is not e.perfs[-1]:  # back to back in the lineup: everything moves 15 min
+            assert (p.start_t, p.end_t) == (planned.start_t + 900, planned.end_t + 900)
+    assert failures(e) == []
+
+
+def test_a_gap_in_the_programme_absorbs_a_delay():
+    """Killa Fonic ends at 19:45 and Oscar starts at 20:10: 25 minutes of slack."""
+    e = empty()
+    planned = programme(e)
+    killa = next(p for p in e.perfs if p.artist_id == "killa-fonic")
+    delay(e, "killa-fonic", 600)
+    assert hours(e, killa) == ("19:15", "19:55")
+    assert programme(e)[killa.index + 1 :] == planned[killa.index + 1 :]
+    assert_programme_holds(e)
+
+    e = empty()
+    killa = e.perfs[killa.index]
+    oscar = e.perfs[killa.index + 1]
+    delay(e, "killa-fonic", 1800)
+    assert hours(e, killa) == ("19:35", "20:15")
+    assert hours(e, oscar) == ("20:15", "20:50")  # moved 5 minutes, not 30, no added gap
+    assert programme(e)[oscar.index + 1 :] == planned[oscar.index + 1 :]  # NAV at 21:10
+    assert_programme_holds(e)
+
+
+def test_delays_in_a_row_keep_the_programme_whole():
+    e = empty()
+    delay(e, "nav", 1800)
+    assert_programme_holds(e)
+    delay(e, "lil-pump", 1200)
+    assert_programme_holds(e)
+    # Many delays, accepted or refused, from a fixed sequence: the invariants always hold.
+    rng = random.Random(135)
+    accepted = 0
+    for _ in range(40):
+        p = rng.choice(e.perfs)
+        before = programme(e)
+        try:
+            delay(e, p.performance_id, rng.choice((60, 300, 600, 900, 1800)))
+            accepted += 1
+        except CommandError:
+            assert programme(e) == before
+        assert_programme_holds(e)
+    assert accepted > 5
+
+
+def test_a_delay_that_leaves_no_time_before_closing_is_refused_and_changes_nothing():
+    e = make(people=300)
+    e.run_until(at("20:00"))
+    before, state, logged = programme(e), digest(e), len(e.log_entries)
+    lil_pump = e.perfs[-2]
+    with pytest.raises(CommandError, match=lil_pump.name):
+        delay(e, lil_pump.performance_id, 7200)
+    assert programme(e) == before
+    assert digest(e) == state and len(e.log_entries) == logged and e.command_log == []
+    # IAN could keep its whole hour only past closing: cut, but kept at 10 minutes or more.
+    with pytest.raises(CommandError, match="IAN"):
+        delay(e, "lil-pump", 3600)  # Lil Pump 05:05–06:00, IAN would have nothing left
+    assert programme(e) == before
+    delay(e, "lil-pump", 900)
+    assert hours(e, e.perfs[-1]) == ("05:15", "06:00")
+    assert_programme_holds(e)
 
 
 def test_arrival_delay_moves_those_on_the_way():

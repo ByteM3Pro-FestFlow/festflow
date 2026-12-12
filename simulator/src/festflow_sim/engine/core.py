@@ -1707,14 +1707,21 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
             if p.end_t <= self.t:
                 raise CommandError(f"{p.name} a terminat deja")
             delay = _number(c, "delay_s", 60, 7200)
-            shift = delay
+            # The whole new programme first: a refused delay changes nothing. Later sets
+            # move only as far as the one before pushes them (a gap absorbs the delay) and
+            # none runs past closing.
+            moved, end = [], None
             for q in self.perfs[p.index :]:
-                if q is not p:
-                    shift = max(0.0, self.perfs[q.index - 1].end_t + 300 - q.start_t)
-                if shift <= 0:
-                    break
-                q.start_t += shift
-                q.end_t += shift
+                length = q.end_t - q.start_t
+                start = q.start_t + (delay if q is p else max(0.0, end - q.start_t))
+                end = min(start + length, self.closing_t)
+                if end - start < min(length, 600.0):
+                    raise CommandError(
+                        f"întârzierea ar lăsa {q.name} fără timp până la închidere"
+                    )
+                moved.append((q, start, end))
+            for q, start, end in moved:
+                q.start_t, q.end_t = start, end
             self.log(
                 "warn",
                 "lineup",
