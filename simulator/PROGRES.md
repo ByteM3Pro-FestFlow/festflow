@@ -33,6 +33,7 @@ Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
   | Minute-om pierdute pe drum spre altă intrare | — | 54,9 | — | 52,2 |
 
   Singura cifră nouă vine din „Poartă blocată” de la 00:20: cei care ajung la Acces rapid Est cât e blocată merg spre Vest. Coada de la Est era goală la 00:20, deci nimeni nu a așteptat la poarta închisă, iar provocarea se încheie ca înainte („rezolvată”, la 00:35, cu „așteptarea cea mai lungă: 0,0 min”). Prognoza fără grupurile care nu vin nu a schimbat nicio hotărâre a dispecerului în această seară.
+- **Reperele** `baselines/seara-provocari.on.json` și `.off.json`, regenerate cu `festflow-sim score --write-baseline`, au ieșit identice octet cu octet cu cele de dinainte: seara și hotărârile sunt aceleași, iar `score.py` nu citește încă `gate_diverted_person_minutes` (cheia intră în tabela de scor într-un pas următor). Pornit / oprit, înainte și după: acoperire medie 0,979 / 0,532, minute-om lipsă 126,0 / 2411,5, așteptarea maximă la porți 115 / 285 s, oameni × minute la coadă 1468 / 2764, provocări rezolvate 7 / 2 și pierdute 0 / 5, mutări 92 / 0.
 - **Teste:** `tests/test_dispatch.py`, secțiunea „score integrity”, plus serile întregi „Seară cu provocări”, „Seara demo” și „Seară plină”, cu dispecerul pornit, cu și fără porți închise de mână, verificate la 30 de minute.
 
 ## 13 decembrie 2026: scorul unei seri, fără camera de control (#239, pasul S5a)
