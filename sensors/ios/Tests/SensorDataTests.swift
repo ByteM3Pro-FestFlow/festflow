@@ -44,6 +44,7 @@ struct SensorDataTests {
                               txt: ["addr": "192.168.83.246", "port": "8080", "id": "senzor-poarta-arena", "host": "bytem3pro.local"])
         #expect(pi?.address == "192.168.83.246:8080")
         #expect(pi?.sensorId == "senzor-poarta-arena")
+        #expect(pi?.host == "bytem3pro.local")
         #expect(FoundPi.from(name: "x", txt: ["host": "bytem3pro.local"])?.address == "bytem3pro.local:8080",
                 "without an address, the .local name and the default port")
         #expect(FoundPi.from(name: "x", txt: ["id": "senzor-poarta-vest"]) == nil, "nothing to connect to")
@@ -62,6 +63,25 @@ struct SensorDataTests {
         model.discovered([other])
         #expect(model.address == arena.address, "connected and working: it stays")
         #expect(model.found == [other])
+    }
+
+    /// Pe telefon, „bytem3pro.local” a mers, apoi a tăcut; anunțul sosise deja, deci nu se mai schimba nimic.
+    @Test func switchesToTheAnnouncedAddressWhenThePiStopsAnswering() {
+        let model = SensorModel()
+        model.address = "bytem3pro.local"
+        model.record(try! SensorData.decode(Data(gateJSON.utf8)))
+        let vest = FoundPi(name: "FestFlow senzor-poarta-vest (alt-pi)", sensorId: "senzor-poarta-vest",
+                           address: "192.168.83.250:8080", host: "alt-pi.local")
+        let arena = FoundPi(name: "FestFlow senzor-poarta-arena (bytem3pro)", sensorId: "senzor-poarta-arena",
+                            address: "192.168.83.246:8080", host: "bytem3pro.local")
+        model.discovered([vest, arena])
+        #expect(model.address == "bytem3pro.local", "the name works: it stays")
+        model.missed(); model.missed()
+        #expect(model.address == "bytem3pro.local", "two misses are not lost yet")
+        model.missed()
+        #expect(model.address == arena.address, "lost: the same Pi, at the address it announced, not the first one found")
+        model.missed(); model.missed(); model.missed()
+        #expect(model.address == arena.address, "the announced address is silent too: it does not jump to another gate")
     }
 
     @Test func decodesBar() throws {

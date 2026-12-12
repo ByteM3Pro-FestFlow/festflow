@@ -8,6 +8,8 @@ nonisolated struct FoundPi: Equatable, Hashable, Sendable, Identifiable {
     let sensorId: String
     /// Ce se scrie în Reglaje: „192.168.83.246:8080”.
     let address: String
+    /// Numele .local al Pi-ului, „bytem3pro.local”: același Pi, scris altfel în Reglaje.
+    var host = ""
 
     var id: String { name }
 
@@ -17,7 +19,7 @@ nonisolated struct FoundPi: Equatable, Hashable, Sendable, Identifiable {
         guard let host = [txt["addr"], txt["host"]].compactMap({ $0 }).first(where: { !$0.isEmpty }) else {
             return nil
         }
-        return FoundPi(name: name, sensorId: txt["id"] ?? "", address: "\(host):\(port)")
+        return FoundPi(name: name, sensorId: txt["id"] ?? "", address: "\(host):\(port)", host: txt["host"] ?? "")
     }
 }
 

@@ -88,12 +88,23 @@ final class SensorModel {
     }
 
     /// Se leagă singur la un Pi găsit în rețea: la prima pornire sau când cel de la adresa curentă tace.
+    /// Se cheamă când se schimbă anunțurile și când adresa curentă nu mai răspunde.
     func discovered(_ pis: [FoundPi]) {
         found = pis
         guard data == nil || isLost,
-              !pis.contains(where: { $0.address == address }),
-              let first = pis.first else { return }
-        address = first.address
+              !pis.contains(where: { $0.address == address }) else { return }
+        // Întâi același Pi: „bytem3pro.local” devine adresa IP pe care a anunțat-o el.
+        let host = PiAddress.url(address, path: "data")?.host?.lowercased()
+        let same = pis.first { !$0.host.isEmpty && $0.host.lowercased() == host }
+        guard let pick = same ?? pis.first else { return }
+        address = pick.address
+    }
+
+    /// O cerere fără răspuns. Numele .local poate înceta să răspundă pe Wi-Fi-ul sălii,
+    /// deci după a treia la rând aplicația încearcă adresa anunțată în rețea.
+    func missed() {
+        failures += 1
+        if isLost { discovered(found) }
     }
 
     func set(_ name: String, _ value: String) async {
@@ -130,6 +141,7 @@ final class SensorModel {
         let asked = address
         guard let url = PiAddress.url(asked, path: path, query: query) else {
             failures = 3
+            discovered(found)
             return
         }
         do {
@@ -147,7 +159,7 @@ final class SensorModel {
             if change { keyRejected = false }
             record(fresh)
         } catch {
-            if !Task.isCancelled, asked == address { failures += 1 }
+            if !Task.isCancelled, asked == address { missed() }
         }
     }
 }
