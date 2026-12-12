@@ -223,6 +223,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
   // Decizia aleasă în „Agent” rămâne aleasă cât omul se uită pe hartă.
   const [decizieAleasa, setDecizieAleasa] = useState<string | null>(null);
   const textBara = useRef<HTMLParagraphElement>(null);
+  const cuHartaEl = useRef<HTMLDivElement>(null);
   const spreHarta = useRef(false);
   const spreCard = useRef<string | null>(null);
   const tura = !admin && cont ? situatiaTurei(cont, seara.cereri) : null;
@@ -451,7 +452,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                     <div className="flex min-w-0 flex-col gap-4">
                       {peEcran === "acum" && <Cifre {...seara.situatie} istoric={seara.istoric} zone={seara.zone} filtrat={artist !== null} />}
                       {cuHarta && (
-                        <div className="flex min-w-0 flex-col gap-2">
+                        <div ref={cuHartaEl} className="flex min-w-0 flex-col gap-2">
                           {dinDecizie && (
                             <div className="flex scroll-mt-40 flex-wrap lg:scroll-mt-20 items-center gap-x-2 gap-y-1 rounded-lg bg-card py-1.5 pr-1.5 pl-3 text-sm ring-1 ring-foreground/8">
                               <p ref={textBara} tabIndex={-1} className="min-w-0 flex-1 outline-none">
@@ -465,7 +466,11 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                                 size="icon-lg"
                                 className="size-11 lg:size-8"
                                 aria-label="Închide evidențierea"
-                                onClick={() => setZonaAleasa(null)}
+                                onClick={() => {
+                                  // Butonul dispare: focusul rămâne pe hartă, nu cade pe <body>.
+                                  cuHartaEl.current?.querySelector<HTMLElement>("[data-harta]")?.focus({ preventScroll: true });
+                                  setZonaAleasa(null);
+                                }}
                               >
                                 <X />
                               </Button>
