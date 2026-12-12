@@ -66,6 +66,7 @@ export function ZoneDePromovat({
   lista,
   masoara,
   liberi,
+  server,
   cereri,
   acum,
   onIntreaba,
@@ -77,6 +78,8 @@ export function ZoneDePromovat({
   /** Engagement-ul zonei acum, față de nivelul de dinaintea cererii. */
   masoara: (c: Cerere) => Engagement | undefined;
   liberi: number;
+  /** Restul panoului e legat la server, dar engagement-ul nu există încă acolo. */
+  server: boolean;
   cereri: Cerere[];
   acum: number;
   onIntreaba: (p: Promovare) => void;
@@ -91,7 +94,7 @@ export function ZoneDePromovat({
     <Card>
       <CardHeader>
         <CardTitle>Zone de promovat</CardTitle>
-        <CardDescription>Unde a scăzut engagement-ul. Angajați fără zonă fixă, disponibili: {liberi}</CardDescription>
+        <CardDescription>Unde a scăzut engagement-ul. Angajați fără zonă fixă, disponibili: {liberi}{server && ". Cardul acesta e încă simulat în browser."}</CardDescription>
       </CardHeader>
       <CardContent>
         {noi.length + deschise.length + misiuni.length === 0 ? (

@@ -3,11 +3,21 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Personal } from "@/lib/personal";
 import type { ZonaId } from "@/lib/harta";
 import { intensitate, nivel } from "@/lib/incarcare";
-import { VIZITATORI_PER_ANGAJAT, afiseaza, type stareZone } from "@/lib/simulare";
+import { VIZITATORI_PER_ANGAJAT, type StareZona, afiseaza } from "@/lib/simulare";
 import { cn } from "@/lib/utils";
 
-function Incarcare({ valoare }: { valoare: number | null }) {
-  if (valoare === null) return <span className="text-xs text-muted-foreground">fără capacitate în hartă</span>;
+function tendinta(t: StareZona["tendinta"]) {
+  if (t === null) return "–";
+  if (t === "up") return "crește";
+  if (t === "down") return "scade";
+  if (t === "flat" || Math.abs(t) < 10) return "stabil";
+  return `${t > 0 ? "+" : "−"}${Math.abs(t).toLocaleString("ro-RO")}`;
+}
+
+function Incarcare({ zona: { incarcare: valoare, capacitate } }: { zona: StareZona }) {
+  if (valoare === null) {
+    return <span className="text-xs text-muted-foreground">{capacitate === null ? "fără capacitate în hartă" : "–"}</span>;
+  }
   const n = nivel(valoare);
   return (
     <div className="flex flex-col gap-1">
@@ -29,14 +39,17 @@ export function TabelZone({
   zone,
   ales,
   filtrat,
+  server,
   editabil,
   personal,
   onPersonal,
 }: {
-  zone: ReturnType<typeof stareZone>;
+  zone: StareZona[];
   /** Zona aleasă pe hartă. */
   ales: ZonaId | null;
   filtrat: boolean;
+  /** Cifrele vin de pe server: fără prognoză pe zone și cu tendința față de acum 15 minute. */
+  server: boolean;
   /** Doar adminul schimbă numărul de angajați. */
   editabil: boolean;
   personal: Personal;
@@ -47,8 +60,8 @@ export function TabelZone({
       <CardHeader>
         <CardTitle>Zone</CardTitle>
         <CardDescription>
-          {editabil && "Scrie câți angajați sunt în fiecare zonă. "}Necesarul e de 1 angajat la {VIZITATORI_PER_ANGAJAT} de vizitatori, pentru ora
-          următoare.
+          {editabil && "Scrie câți angajați sunt în fiecare zonă. "}Necesarul e de 1 angajat la {VIZITATORI_PER_ANGAJAT} de vizitatori, pentru{" "}
+          {server ? "câți sunt acum" : "ora următoare"}.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -58,7 +71,7 @@ export function TabelZone({
               <TableHead>Zonă</TableHead>
               <TableHead className="text-right">Oameni</TableHead>
               {!filtrat && <TableHead className="min-w-34">Încărcare</TableHead>}
-              <TableHead className="text-right whitespace-normal">Față de acum 30 min</TableHead>
+              <TableHead className="text-right whitespace-normal">Față de acum {server ? 15 : 30} min</TableHead>
               <TableHead className="text-right whitespace-normal">Timp mediu</TableHead>
               {!filtrat && <TableHead className="text-right">Angajați</TableHead>}
               {!filtrat && <TableHead className="text-right whitespace-normal">Treceri senzor</TableHead>}
@@ -72,11 +85,11 @@ export function TabelZone({
                   <TableCell className="text-right font-mono text-base tabular-nums">{afiseaza(z.oameni)}</TableCell>
                   {!filtrat && (
                     <TableCell>
-                      <Incarcare valoare={z.incarcare} />
+                      <Incarcare zona={z} />
                     </TableCell>
                   )}
                   <TableCell className="text-right font-mono tabular-nums">
-                    {Math.abs(z.tendinta) < 10 ? "stabil" : `${z.tendinta > 0 ? "+" : "−"}${Math.abs(z.tendinta).toLocaleString("ro-RO")}`}
+                    {tendinta(z.tendinta)}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {z.timpMediu === null ? "–" : `${z.timpMediu} min`}
@@ -98,13 +111,13 @@ export function TabelZone({
                       ) : (
                         <span className="text-base">{personal[z.id]}</span>
                       )}
-                      <span className="ml-2 inline-block w-12 text-left text-muted-foreground">din {z.necesar}</span>
+                      <span className="ml-2 inline-block w-12 text-left text-muted-foreground">{z.necesar !== null && `din ${z.necesar}`}</span>
                     </TableCell>
                   )}
                   {!filtrat && (
                     <TableCell className="text-right font-mono tabular-nums">
                       {z.treceri === null ? (
-                        <span className="font-sans text-muted-foreground">fără senzor</span>
+                        <span className="font-sans text-muted-foreground">{z.senzor ? "fără date" : "fără senzor"}</span>
                       ) : (
                         z.treceri.toLocaleString("ro-RO")
                       )}

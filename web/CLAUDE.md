@@ -5,9 +5,9 @@ Citește: `docs/07-panouri-web-design.md`. Pentru ce înseamnă cifrele: `docs/0
 - Next.js cu TypeScript, Tailwind CSS, shadcn/ui, piese din Watermelon UI, MapLibre GL, Playwright.
 - Culorile, razele și spațierile stau într-un singur fișier de variabile; nu scrie o culoare direct într-o componentă.
 - Componentele de bază se instalează o dată; taskurile doar le compun.
-- Panourile rulează pe portul 3000 și sunt publice la `https://festflow.andreinita.com`. Codul din browser apelează `https://api.andreinita.com`; codul de pe serverul Next.js, din Docker, apelează `http://api:8000`. Ambele vin din variabile de mediu.
+- Panourile rulează pe portul 3000 și sunt publice la `https://festflow.andreinita.com`. Browserul nu apelează direct API-ul, ca să nu ajungă tokenul în el: citește `/api/server` și `/api/server/live`, iar serverul Next.js cere datele de la `API_URL` (implicit `https://api.andreinita.com`; în Docker `http://api:8000`) cu `API_TOKEN`. Pe laptop, cele două stau în `web/.env.local`, care nu intră în repo.
 - Serviciul `web` din `infra/compose.yaml` servește acum o pagină provizorie; proiectul Next.js îl înlocuiește.
-- Clientul API se generează din `contracts/` cu `openapi-typescript`.
+- Tipurile API-ului se generează din `contracts/` cu `npm run api`; `src/lib/api/schema.d.ts` nu se editează de mână.
 - Orice cifră din panou are o unealtă MCP corespondentă (testul de paritate din CI).
 - Fiecare PR de interfață atașează o captură de ecran.
 - Două roluri: `/admin` (redistribuirea personalului) și `/user` (sondajul angajatului). Regulile sunt în `docs/07`, secțiunea „Roluri”.

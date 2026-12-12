@@ -1,6 +1,6 @@
 "use client";
 
-// Fluxul live al API-ului (contracts/openapi.yaml, `streamLive`), prin ruta /api/live.
+// Fluxul live al API-ului (contracts/openapi.yaml, `streamLive`), prin ruta /api/server/live.
 import { useCallback, useEffect, useReducer, useState } from "react";
 import type { components } from "./api/schema";
 import { type Punct, ZONE, type ZonaId } from "./harta";
@@ -135,7 +135,7 @@ async function citeste(semnal: AbortSignal, trimite: (m: Mesaj) => void) {
   semnal.addEventListener("abort", opreste);
   let garda = setTimeout(opreste, TACERE_MS);
   try {
-    const raspuns = await fetch("/api/live", { signal: inchide.signal });
+    const raspuns = await fetch("/api/server/live", { signal: inchide.signal });
     if (!raspuns.ok || !raspuns.body) throw new Error(`HTTP ${raspuns.status}`);
     const cititor = raspuns.body.pipeThrough(new TextDecoderStream()).getReader();
     let rest = "";
@@ -195,7 +195,7 @@ export function useMarionete() {
   const [lista, setLista] = useState<Marioneta[]>([]);
   const reia = useCallback(async () => {
     try {
-      const raspuns = await fetch("/api/marionete");
+      const raspuns = await fetch("/api/server/marionete");
       if (raspuns.ok) setLista(await raspuns.json());
     } catch {
       // Rămâne ultima listă; legătura pierdută se vede din flux.
@@ -213,7 +213,7 @@ export function useMarionete() {
   /** Spune dacă mutarea a ajuns la server. */
   const muta = useCallback(async (id: string, [lon, lat]: Punct) => {
     try {
-      const raspuns = await fetch(`/api/marionete/${id}/muta`, { method: "POST", body: JSON.stringify({ lat, lon }) });
+      const raspuns = await fetch(`/api/server/marionete/${id}/muta`, { method: "POST", body: JSON.stringify({ lat, lon }) });
       if (!raspuns.ok) return false;
       const mutata: Schemas["Puppet"] = await raspuns.json();
       setLista((l) => l.map((m) => (m.device_id === id ? { ...m, ...mutata } : m)));
