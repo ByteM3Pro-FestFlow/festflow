@@ -121,6 +121,50 @@ Harta arată zonele, aleile și cele trei intrări, fiecare cu numărul de oamen
 
 Un clic pe un artist filtrează toată pagina. Un clic pe o zonă îi arată detaliile și o marchează în tabel; filtrarea întregii pagini după zonă rămâne de făcut. Marioneta se activează dintr-un buton de pe hartă.
 
+### Câți oameni sunt unde și cine tocmai a venit
+
+**Cerință:** panoul arată câți oameni sunt în fiecare zonă și te face să simți că vin și pleacă. Când cineva intră într-o zonă, se vede. Nu se știe și nu se arată cine este: fără nume, fără identificator, fără traseu.
+
+**Câți sunt.** Numărul stă direct pe zonă, pe hartă, nu doar în tabel. Sub 10 telefoane scrie „sub 10”, iar zero rămâne zero.
+
+**Cine vine.** Sosirile se adună pe zonă, o dată pe secundă, și apar în trei feluri:
+
+| Ce s-a întâmplat în ultima secundă | Ce se vede |
+| --- | --- |
+| Au intrat cel puțin 10 telefoane | Conturul zonei se luminează, „+14” se ridică din zonă, contorul se derulează |
+| Au intrat între 1 și 9 | Conturul se luminează mai slab, cu textul „a venit cineva”, fără cifră |
+| A intrat un telefon de-al nostru, controlat (marionetă sau iPhone) | Punctul lui are etichetă, iar zona anunță „iPhone 1 a intrat în Berăria Nibiru” |
+
+Plecările se văd mai discret, doar prin contor și printr-o estompare scurtă. Nu folosesc roșu, care înseamnă numai aglomerație.
+
+**Fluxul „Se întâmplă acum”.** O listă scurtă lângă hartă, cu ultimele 5–6 momente: „Arena · +14”, „Berăria Nibiru · a venit cineva”. Un clic pe un rând marchează zona pe hartă.
+
+De ce adunate: în seara demo a simulatorului, cele 2.114 telefoane fac circa 21.500 de vizite în zone. Derulate în 10 minute, sunt în jur de 35 pe secundă; o animație pentru fiecare ar fi doar zgomot. La viteză mică, același mecanism arată sosirile aproape una câte una.
+
+**Ce nu se arată niciodată:**
+
+- nume, vârstă, cod de bilet sau identificatorul telefonului;
+- legătura dintre două momente, de exemplu „cine a plecat de la Berărie este acum în Arena”;
+- textul „a venit cineva” la o zonă cu mai puțin de 10 telefoane: într-un loc aproape gol, cine este acolo ar putea recunoaște omul.
+
+Telefoanele controlate sunt excepția, pentru că sunt ale echipei și nu aparțin unui vizitator.
+
+**De unde vin datele.** Fluxul live are ocuparea, dar ea arată doar diferența: 12 intrări și 12 ieșiri dau zero. Propunerea este un mesaj nou în `GET /v1/events/{event_id}/live`, calculat pe server din vizite, ca browserul să nu primească niciodată cifra ascunsă:
+
+```json
+{
+  "as_of": "2025-07-12T21:00:00Z",
+  "window_seconds": 72,
+  "zones": [
+    { "zone_id": "arena", "entered": { "hidden": false, "value": 14 }, "left": { "hidden": true } }
+  ]
+}
+```
+
+`entered` și `left` folosesc schema `Count` din contract, care ascunde deja valorile de la 1 la 9. Numele propus este `zone_activity`. Pleacă o dată pe secundă reală, iar `window_seconds` spune cât a trecut între timp pe ceasul evenimentului, aici la viteza 72. Este o schimbare de contract, deci un PR separat.
+
+**Gata înseamnă:** fără să citească nimic, cineva care privește panoul spune în 5 secunde unde sunt cei mai mulți oameni și unde tocmai au venit alții.
+
 ### De unde vine fiecare piesă
 
 | Piesă | Sursă |
