@@ -244,8 +244,13 @@ private struct RegisteredTicketView: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityHint("Deschide programul")
-        } else {
+        } else if model.favouriteIDs.isEmpty || model.event.value != nil {
             Button("Alege artiștii favoriți", action: showLineUp).buttonStyle(PrimaryButtonStyle())
+        } else if case .failed(let message) = model.event {
+            // Are favoriți, dar programul nu a venit: îndemnul de a alege ar părea că s-au pierdut.
+            LoadFailureView(message: message) { await model.loadEvent() }
+        } else {
+            ProgressView("Se încarcă programul").frame(maxWidth: .infinity)
         }
     }
 

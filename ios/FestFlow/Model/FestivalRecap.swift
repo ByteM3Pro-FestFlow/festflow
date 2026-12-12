@@ -86,6 +86,9 @@ struct FestivalRecap: Identifiable, Hashable, Sendable {
         return favourites.filter { seen.contains($0.id) }
     }
 
+    /// Fals când serverul a dat doar totaluri: atunci nu știm ce artiști au fost prinși, deci nici care au fost ratați.
+    var knowsVisits: Bool { nights.contains { !$0.visits.isEmpty } }
+
     var longestNight: VisitorStatistics.Day? { nights.max { $0.timeInVenue < $1.timeInVenue } }
 
     /// Seara cu plecarea cea mai târzie pe ceas, nu cea mai recentă.

@@ -17,6 +17,8 @@ final class AppModel {
     private(set) var ticket: Ticket?
     private(set) var event: LoadState<FestivalEvent> = .loading
     private(set) var venue: LoadState<VenueData> = .loading
+    /// Separat de hartă: dacă statisticile nu vin, harta se vede oricum.
+    private(set) var statistics: LoadState<VisitorStatistics> = .loading
     /// Artiștii favoriți, în ordinea preferinței.
     private(set) var favouriteIDs: [Artist.ID] = []
     /// Adevărat când ultima ordine nu a ajuns la server; rămâne salvată pe telefon.
@@ -26,7 +28,6 @@ final class AppModel {
 
     struct VenueData {
         let layout: VenueLayout
-        let statistics: VisitorStatistics
         let event: FestivalEvent
 
         var zones: [VenueZone] { layout.zones }
@@ -125,17 +126,30 @@ final class AppModel {
     }
 
     func loadVenue() async {
+        async let statistics: Void = loadStatistics()
+        await loadLayout()
+        await statistics
+    }
+
+    private func loadLayout() async {
         if venue.value == nil { venue = .loading }
         do {
             async let layout = service.venueLayout()
-            async let statistics = service.statistics()
             async let event = service.currentEvent()
-            venue = .loaded(VenueData(
-                layout: try await layout, statistics: try await statistics, event: try await event
-            ))
+            venue = .loaded(VenueData(layout: try await layout, event: try await event))
         } catch {
             guard venue.value == nil, !Self.isCancellation(error) else { return }
             venue = .failed(error.localizedDescription)
+        }
+    }
+
+    private func loadStatistics() async {
+        if statistics.value == nil { statistics = .loading }
+        do {
+            statistics = .loaded(try await service.statistics())
+        } catch {
+            guard statistics.value == nil, !Self.isCancellation(error) else { return }
+            statistics = .failed(error.localizedDescription)
         }
     }
 
@@ -153,9 +167,9 @@ final class AppModel {
 
     /// Povestea festivalului; nil până se încarcă datele sau cât nu există nicio seară.
     var recap: FestivalRecap? {
-        guard let venue = venue.value else { return nil }
+        guard let venue = venue.value, let statistics = statistics.value else { return nil }
         return FestivalRecap(
-            event: venue.event, zones: venue.zones, statistics: venue.statistics, favourites: favouriteArtists
+            event: venue.event, zones: venue.zones, statistics: statistics, favourites: favouriteArtists
         )
     }
 

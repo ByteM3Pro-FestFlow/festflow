@@ -54,6 +54,11 @@ struct APIFestivalServiceTests {
         await #expect(throws: expected) { try await service.registerTicket(code: "X") }
     }
 
+    @Test func lowercaseCodeIsSentAsPrinted() async throws {
+        _ = try await service.registerTicket(code: "ff-demo-0001")
+        #expect(await server.requests.contains { $0.line.hasSuffix("/tickets") && $0.body.contains("FF-DEMO-0001") })
+    }
+
     @Test func phoneRegistrationIsRetriedAfterAFailure() async throws {
         let service = service
         await server.disconnect(true)
@@ -164,6 +169,18 @@ struct APIFestivalServiceTests {
         #expect(queries.map { $0.suffix(18) } == ["evening=2025-07-12", "evening=2025-07-13"])
     }
 
+    @Test func mapLoadsWhenStatisticsFail() async {
+        await server.fail("evening=2025-07-12", status: 500)
+        let model = AppModel(service: service, defaults: defaults)
+        await model.loadVenue()
+        #expect(model.venue.value?.zones.map(\.id) == ["arena"])
+        #expect(model.recap == nil)
+        guard case .failed = model.statistics else {
+            Issue.record("Eroarea statisticilor nu s-a văzut")
+            return
+        }
+    }
+
     @Test func wholeAppStateLoadsFromTheServer() async throws {
         let model = AppModel(service: service, defaults: defaults)
         try await model.registerTicket(code: "FF-DEMO-2026")
@@ -175,7 +192,7 @@ struct APIFestivalServiceTests {
         #expect(model.isSampleData)
         #expect(!model.isOffline)
         let recap = try #require(model.recap)
-        #expect(RecapPage.pages(for: recap) == [.opening, .time, .favourites, .zones, .profile, .summary])
+        #expect(RecapPage.pages(for: recap) == [.opening, .time, .zones, .profile, .summary])
         #expect(recap.stagePercent == 75)
     }
 }

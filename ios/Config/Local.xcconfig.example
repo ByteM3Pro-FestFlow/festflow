@@ -4,7 +4,7 @@
 // API_TOKEN = 
 
 // API local, din Simulator:
-API_BASE_URL = http:/$()/127.0.0.1:8000
+// API_BASE_URL = http:/$()/127.0.0.1:8000
 // API local, de pe un iPhone din aceeași rețea (numele Mac-ului, cu .local):
 // API_BASE_URL = http:/$()/nume-mac.local:8000
 

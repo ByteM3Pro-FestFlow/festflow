@@ -27,12 +27,19 @@ struct RecapScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 ScreenHeader(title: "Festivalul tău", isSampleData: model.isSampleData)
-                if let recap = model.recap {
-                    StoryCover(recap: recap) { playing = recap }
-                    NightBreakdown(venue: venue)
-                } else {
-                    Text("Încă nu ai timp înregistrat. Povestea începe după prima seară în Nibiru.")
-                        .foregroundStyle(Theme.secondaryText)
+                switch model.statistics {
+                case .loading:
+                    ProgressView("Se încarcă statisticile").frame(maxWidth: .infinity)
+                case .failed(let message):
+                    LoadFailureView(message: message) { await model.loadVenue() }
+                case .loaded(let statistics):
+                    if let recap = model.recap {
+                        StoryCover(recap: recap) { playing = recap }
+                        NightBreakdown(venue: venue, statistics: statistics)
+                    } else {
+                        Text("Încă nu ai timp înregistrat. Povestea începe după prima seară în Nibiru.")
+                            .foregroundStyle(Theme.secondaryText)
+                    }
                 }
             }
             .padding(.horizontal, Theme.gutter)
@@ -92,18 +99,19 @@ private struct StoryCover: View {
 /// Cât timp a petrecut vizitatorul în fiecare zonă, în total sau pe seri.
 private struct NightBreakdown: View {
     let venue: AppModel.VenueData
+    let statistics: VisitorStatistics
     @State private var dayID: VisitorStatistics.Day.ID?
 
     var body: some View {
-        let entries = venue.statistics.timePerZone(dayID: dayID)
-        let total = venue.statistics.timeInVenue(dayID: dayID)
+        let entries = statistics.timePerZone(dayID: dayID)
+        let total = statistics.timeInVenue(dayID: dayID)
         let promenade = max(0, total - entries.reduce(0) { $0 + $1.duration })
         let longest = max(promenade, entries.first?.duration ?? 0)
 
         VStack(alignment: .leading, spacing: 18) {
             NightPicker(
-                items: [.init(id: nil, top: "Toate", bottom: "\(venue.statistics.days.count)", spoken: "Toate serile")]
-                    + venue.statistics.days.map {
+                items: [.init(id: nil, top: "Toate", bottom: "\(statistics.days.count)", spoken: "Toate serile")]
+                    + statistics.days.map {
                         .init(id: Optional($0.id), top: $0.date.weekdayCode, bottom: $0.date.dayNumber, spoken: $0.date.longDayText)
                     },
                 selection: $dayID

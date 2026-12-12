@@ -24,8 +24,11 @@ final class APIFestivalService: FestivalService {
         // fiecare dată, ca o bază de date refăcută între timp să nu pară un bilet inexistent.
         registration = nil
         try await registerDevice()
+        // Codurile de pe bilete sunt cu majuscule, iar serverul le compară exact.
         let response = try await call {
-            try await self.client.registerTicket(path: .init(deviceId: self.deviceID), body: .json(.init(code: code)))
+            try await self.client.registerTicket(
+                path: .init(deviceId: self.deviceID), body: .json(.init(code: code.uppercased()))
+            )
         }
         let ticket: Components.Schemas.Ticket
         switch response {
@@ -194,6 +197,8 @@ final class APIFestivalService: FestivalService {
 
     /// Serverul răspunde pe câte o seară. Serile în care vizitatorul nu a fost lipsesc din poveste.
     func statistics() async throws -> VisitorStatistics {
+        // Un telefon uitat de server ar primi 404 pe fiecare seară, adică „nu ai fost”.
+        registration = nil
         try await registerDevice()
         let event = try await fetchCurrentEvent()
         var days: [VisitorStatistics.Day] = []
