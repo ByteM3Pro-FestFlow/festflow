@@ -266,4 +266,3 @@
     {"type": "Feature", "properties": {"kind": "poi", "id": "caravana-medici", "name": "Caravana cu medici", "category": "medical", "zone_id": "perimetru", "legend_section": "Facilități"}, "geometry": {"type": "Point", "coordinates": [28.6458158, 43.9631203]}}
   ]
 }
-

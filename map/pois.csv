@@ -1,5 +1,5 @@
 id,name,category,brand,legend,legend_section,zone_id,lat,lon,x_m,y_m,footprint_m
-toaleta-vest,Toaletă,toilet,,,Facilități,perimetru,43.9662863,28.6410952,21.0,365.9,"[17.0, 30.0]"
+toaleta-vest,Toaleta,toilet,,,Facilități,perimetru,43.9662863,28.6410952,21.0,365.9,"[17.0, 30.0]"
 toaleta-nord,Toaletă,toilet,,,Facilități,perimetru,43.9653776,28.645736,405.5,398.4,"[29.0, 16.0]"
 toaleta-arena,Toaletă,toilet,,,Facilități,arena,43.9633158,28.6441321,362.9,139.1,
 mancare-american-ice-cream,American Ice Cream,food,,1,Food Corner,perimetru,43.9657557,28.6427784,168.1,356.7,
