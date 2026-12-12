@@ -11,7 +11,16 @@ from tests.test_figures import EVENT, PATH, PERIMETER, Night, enter, leave, stam
 from tests.test_mcp import TOKEN, serve, with_client
 
 # Uneltele din contract care nu au încă un serviciu în spate (vezi docs/13-mcp.md).
-WITHOUT_SERVICE: set[str] = set()
+# Uneltele agentului de operațiuni sunt în contract, dar serviciile lor intră pe rând.
+WITHOUT_SERVICE = {
+    "get_operations",
+    "get_gate_staffing",
+    "get_situation",
+    "list_decisions",
+    "get_decision",
+    "get_agent_state",
+    "list_policies",
+}
 
 # Unealta, argumentele ei și ruta REST cu parametrii care trebuie să dea același răspuns.
 CASES = [
