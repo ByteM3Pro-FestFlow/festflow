@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { type Cerere, confirma, creeazaCerere, rezervati } from "@/lib/cereri";
+import type { ZonaId } from "@/lib/harta";
 import { nevoi } from "@/lib/personal";
 import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
 import { TELEFOANE, cifre, curbe, stareZone, telefoaneleFanilor } from "@/lib/simulare";
@@ -15,7 +16,7 @@ import { reiaDemo, schimba, schimbaCeasul, useDemo } from "@/lib/stare-demo";
 import { Artisti } from "./artisti";
 import { Cifre } from "./cifre";
 import { GraficSeara } from "./grafic-seara";
-import { LocHarta } from "./loc-harta";
+import { Harta } from "./harta";
 import { Nevoi } from "./nevoi";
 import { Sondaj } from "./sondaj";
 import { TabelZone } from "./tabel-zone";
@@ -35,6 +36,7 @@ export function Panou({ rol }: { rol: Rol }) {
   const { timp, acum, live, ceas, personal, cereri } = useDemo();
   const [artist, setArtist] = useState<number | null>(null);
   const alege = useCallback((i: number) => setArtist((a) => (a === i ? null : i)), []);
+  const [zonaAleasa, setZonaAleasa] = useState<ZonaId | null>(null);
   const admin = rol === "admin";
 
   const fani = useMemo(() => telefoaneleFanilor(artist), [artist]);
@@ -141,9 +143,16 @@ export function Panou({ rol }: { rol: Rol }) {
 
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="flex min-w-0 flex-col gap-4">
-            <LocHarta />
+            <Harta
+              zone={zone}
+              telefoane={fani}
+              filtrat={artist !== null}
+              ales={zonaAleasa}
+              onAlege={(z) => setZonaAleasa((a) => (a === z ? null : z))}
+            />
             <TabelZone
               zone={zone}
+              ales={zonaAleasa}
               filtrat={artist !== null}
               editabil={admin}
               personal={personal}

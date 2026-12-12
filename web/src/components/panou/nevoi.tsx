@@ -10,9 +10,13 @@ import { cn } from "@/lib/utils";
 const procent = (x: number) => `${Math.round(x * 100)}%`;
 const angajati = (n: number) => (n === 1 ? "1 angajat" : `${n} angajați`);
 
+/** Primele nume, ca o zonă cu mulți angajați să nu umple cardul. */
+const nume = (alesi: { nume: string }[]) =>
+  alesi.slice(0, 4).map((r) => r.nume).join(", ") + (alesi.length > 4 ? ` și încă ${alesi.length - 4}` : "");
+
 function Zona({ nevoie, onIntreaba }: { nevoie: Nevoie; onIntreaba: () => void }) {
   const { zona, prezenti, lipsa, mutari, neacoperit } = nevoie;
-  const n = nivel(Math.max(zona.incarcare, zona.incarcareOra));
+  const n = nivel(Math.max(zona.incarcare ?? 0, zona.incarcareOra ?? 0));
   return (
     <li className="flex flex-col gap-3 rounded-lg bg-muted/60 p-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -25,11 +29,13 @@ function Zona({ nevoie, onIntreaba }: { nevoie: Nevoie; onIntreaba: () => void }
         </p>
       </div>
       <p className="text-2xl font-semibold tracking-tight">Mai trebuie {angajati(lipsa)}</p>
-      <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-        Plină <span className="font-mono text-foreground">{procent(zona.incarcare)}</span> acum
-        <ArrowRight aria-hidden className="size-3.5" />
-        <span className="font-mono text-foreground">{procent(zona.incarcareOra)}</span> peste o oră
-      </p>
+      {zona.incarcare !== null && zona.incarcareOra !== null && (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          Plină <span className="font-mono text-foreground">{procent(zona.incarcare)}</span> acum
+          <ArrowRight aria-hidden className="size-3.5" />
+          <span className="font-mono text-foreground">{procent(zona.incarcareOra)}</span> peste o oră
+        </p>
+      )}
       <ul className="text-sm">
         {mutari.map((m) => (
           <li key={m.de}>
@@ -82,7 +88,7 @@ function InAsteptare({
         {s.grupuri.map((g) => (
           <li key={g.de}>
             {g.nume}, <span className="font-mono">{g.alesi.length}</span> din <span className="font-mono">{g.cati}</span>
-            {g.alesi.length > 0 && <span className="text-muted-foreground">: {g.alesi.map((r) => r.nume).join(", ")}</span>}
+            {g.alesi.length > 0 && <span className="text-muted-foreground">: {nume(g.alesi)}</span>}
           </li>
         ))}
       </ul>

@@ -1,0 +1,62 @@
+// Harta comună din map/demo-map.geojson. Când există API-ul, perimetrul și zonele vin din
+// GET /v1/events/{event_id}/zones, cu aceleași proprietăți.
+import date from "../../../map/demo-map.geojson";
+
+export type Punct = [number, number];
+type Element =
+  | { properties: { kind: "perimeter"; id: string; name: string }; geometry: { coordinates: Punct[][] } }
+  | {
+      properties: { kind: "zone"; id: string; name: string; requires_ticket: boolean; capacity: number };
+      geometry: { coordinates: Punct[][] };
+    }
+  | { properties: { kind: "gate"; id: string; zone_id: string }; geometry: { coordinates: Punct } }
+  | { properties: { kind: "sensor"; id: string; gate_id: string }; geometry: { coordinates: Punct } }
+  | { properties: { kind: "path_node"; id: string; zone_id?: string }; geometry: { coordinates: Punct } }
+  | {
+      properties: { kind: "path"; from: string; to: string; path_type: string; width_m: number };
+      geometry: { coordinates: Punct[] };
+    };
+
+const harta = date as { bbox: [number, number, number, number]; features: Element[] };
+export const elemente = <K extends Element["properties"]["kind"]>(kind: K) =>
+  harta.features.filter((e) => e.properties.kind === kind) as Extract<Element, { properties: { kind: K } }>[];
+
+export const CADRU = harta.bbox;
+export const PERIMETRU = elemente("perimeter")[0];
+
+const porti = elemente("gate");
+const cuSenzor = new Set(
+  elemente("sensor").map((s) => porti.find((p) => p.properties.id === s.properties.gate_id)?.properties.zone_id),
+);
+
+export type ZonaId = string;
+export type Zona = {
+  id: ZonaId;
+  nume: string;
+  bilet: boolean;
+  /** Promenada nu are capacitate în hartă, deci nici încărcare. */
+  capacitate: number | null;
+  senzor: boolean;
+  contur: Punct[];
+};
+
+/** Zonele din hartă, apoi promenada: tot ce e în perimetru și nu ține de o zonă. */
+export const ZONE: Zona[] = [
+  ...elemente("zone").map(({ properties: p, geometry }) => ({
+    id: p.id,
+    nume: p.name,
+    bilet: p.requires_ticket,
+    capacitate: p.capacity,
+    senzor: cuSenzor.has(p.id),
+    contur: geometry.coordinates[0],
+  })),
+  {
+    id: PERIMETRU.properties.id,
+    nume: PERIMETRU.properties.name,
+    bilet: false,
+    capacitate: null,
+    senzor: cuSenzor.has(PERIMETRU.properties.id),
+    contur: PERIMETRU.geometry.coordinates[0],
+  },
+];
+export const PROMENADA: ZonaId = PERIMETRU.properties.id;

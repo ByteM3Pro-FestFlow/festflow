@@ -1,14 +1,16 @@
 // Date simulate pentru schița panoului, până există contractele și API-ul.
 // Toate cifrele ies din aceleași telefoane virtuale, deci se potrivesc între ele.
+import { PROMENADA, type Punct, ZONE, type ZonaId } from "./harta";
 import { ARTISTI, SEARA_MIN } from "./program";
+import { type Etapa, itinerar, pozitie } from "./trasee";
 
 /** Câți oameni reprezintă un telefon (factorul de scalare din docs/02). */
-export const SCALARE = 5;
+export const SCALARE = 25;
 /** Valoare provizorie; în produs vine din panoul de admin. */
-export const VIZITATORI_PER_ANGAJAT = 75;
+export const VIZITATORI_PER_ANGAJAT = 250;
 const PAS = 15;
-const TELEFOANE_BILET = 1200;
-const TELEFOANE_PROMENADA = 420;
+const TELEFOANE_BILET = 2400;
+const TELEFOANE_PROMENADA = 840;
 
 export type Telefon = {
   id: number;
@@ -20,17 +22,8 @@ export type Telefon = {
   porneste: number;
   soseste: number;
   pleaca: number;
+  etape: Etapa[];
 };
-
-// Numele vin din docs; capacitățile sunt provizorii până la harta demo.
-export const ZONE = [
-  { id: "arena", nume: "Arena", capacitate: 2500, senzor: true },
-  { id: "centrala", nume: "Scena centrală", capacitate: 800, senzor: false },
-  { id: "promenada", nume: "Promenada", capacitate: 1000, senzor: true },
-  { id: "baruri", nume: "Baruri", capacitate: 700, senzor: false },
-  { id: "comedie", nume: "Sala de comedie", capacitate: 200, senzor: false },
-] as const;
-export type ZonaId = (typeof ZONE)[number]["id"];
 
 function generator(samanta: number) {
   let a = samanta;
@@ -42,6 +35,8 @@ function generator(samanta: number) {
   };
 }
 
+type Plan = Omit<Telefon, "etape">;
+
 function creeazaTelefoane(): Telefon[] {
   const r = generator(20250712);
   const normal = (medie: number, abatere: number) =>
@@ -51,7 +46,7 @@ function creeazaTelefoane(): Telefon[] {
     return candidati.find((i) => (x -= ARTISTI[i].popularitate) <= 0) ?? candidati[0];
   };
 
-  const cuBilet = Array.from({ length: TELEFOANE_BILET }, (_, id): Telefon => {
+  const cuBilet = Array.from({ length: TELEFOANE_BILET }, (_, id): Plan => {
     const principal = alege(ARTISTI.map((_, i) => i));
     const favoriti = new Set([principal]);
     const aproape = ARTISTI.flatMap((a, i) =>
@@ -79,7 +74,7 @@ function creeazaTelefoane(): Telefon[] {
   });
 
   // Fără bilet nu există urmărire în afara perimetrului, deci nici ETA.
-  const promenada = Array.from({ length: TELEFOANE_PROMENADA }, (_, i): Telefon => {
+  const promenada = Array.from({ length: TELEFOANE_PROMENADA }, (_, i): Plan => {
     const soseste = Math.max(0, normal(170, 110));
     const pleaca = soseste + 40 + r() * 170;
     return {
@@ -93,32 +88,71 @@ function creeazaTelefoane(): Telefon[] {
       pleaca,
     };
   });
-  return [...cuBilet, ...promenada];
+  return [...cuBilet, ...promenada].map((p) => ({
+    ...p,
+    etape: itinerar(p.soseste, p.pleaca, (t) => destinatie(p, t), generator(p.id + 1)),
+  }));
 }
-
-export const TELEFOANE = creeazaTelefoane();
 
 const inauntru = (p: Telefon, t: number) => p.soseste <= t && t < p.pleaca;
 const oameni = (telefoane: number) => Math.round(telefoane * SCALARE);
 const numara = (lista: Telefon[], test: (p: Telefon) => boolean) =>
   lista.reduce((n, p) => n + (test(p) ? 1 : 0), 0);
 
-type Impartire = Partial<Record<ZonaId, number>>;
-const LA_FAVORIT: Impartire = { arena: 0.9, baruri: 0.1 };
-const INTRE_CONCERTE: Impartire = { arena: 0.4, baruri: 0.22, centrala: 0.18, promenada: 0.14, comedie: 0.06 };
-const FARA_BILET: Impartire = { promenada: 0.5, centrala: 0.25, baruri: 0.25 };
+const LA_FAVORIT = Object.entries<number>({ arena: 0.92, "food-corner": 0.04, beraria: 0.02, [PROMENADA]: 0.02 });
+const INTRE_CONCERTE = Object.entries<number>({
+  arena: 0.7,
+  "food-corner": 0.08,
+  "scena-centrala": 0.06,
+  [PROMENADA]: 0.04,
+  "muzeul-planetelor": 0.03,
+  beraria: 0.025,
+  "parc-distractii": 0.02,
+  "loc-joaca": 0.02,
+  "sala-comedie": 0.02,
+  "space-theatre": 0.005,
+});
+const FARA_BILET = Object.entries<number>({
+  "scena-centrala": 0.27,
+  [PROMENADA]: 0.18,
+  "food-corner": 0.15,
+  "muzeul-planetelor": 0.13,
+  "loc-joaca": 0.09,
+  "parc-distractii": 0.09,
+  beraria: 0.06,
+  "space-theatre": 0.03,
+});
+/** Cât din timpul petrecut înăuntru e mers pe alei, deci promenadă, oriunde ar vrea omul să ajungă. */
+const PE_DRUM = { bilet: 0.1, faraBilet: 0.2 };
 
 /** Cum se împart pe zone cei ca telefonul dat, la momentul t. */
-function impartire(p: Telefon, t: number): Impartire {
+function impartire(p: Plan, t: number): [ZonaId, number][] {
   if (!p.bilet) return FARA_BILET;
   const cantaFavorit = p.favoriti.some((i) => ARTISTI[i].start <= t && t < ARTISTI[i].final);
   return cantaFavorit ? LA_FAVORIT : INTRE_CONCERTE;
 }
 
-function zonaLa(p: Telefon, t: number): ZonaId {
-  let x = generator(p.id * 7919 + Math.floor(t / 30) * 104729)();
-  const parti = Object.entries(impartire(p, t)) as [ZonaId, number][];
+/** Unde vrea să fie telefonul la momentul t; se răzgândește cel mult o dată la 30 de minute sau când cântă un favorit. */
+function destinatie(p: Plan, t: number): ZonaId {
+  let x = generator(p.id * 7919 + Math.floor((t + (p.id % 30)) / 30) * 104729)();
+  const parti = impartire(p, t);
   return (parti.find(([, parte]) => (x -= parte) < 0) ?? parti[0])[0];
+}
+
+export const TELEFOANE = creeazaTelefoane();
+
+const etapaLa = (p: Telefon, t: number) => (inauntru(p, t) ? p.etape.find((e) => t < e.pana) : undefined);
+
+export type PunctHarta = { pct: Punct; bilet: boolean };
+
+/** Pozițiile de pe hartă, cu aceleași date ca `LiveDot` din contracte. */
+export function puncteHarta(lista: Telefon[], t: number): PunctHarta[] {
+  const puncte: PunctHarta[] = [];
+  for (const p of lista) {
+    const e = etapaLa(p, t);
+    if (e) puncte.push({ pct: pozitie(e, t, ((p.id % 21) - 10) / 10), bilet: p.bilet });
+  }
+  return puncte;
 }
 
 export function telefoaneleFanilor(artist: number | null) {
@@ -191,9 +225,10 @@ function prognozaZone(lista: Telefon[], t: number, s: number) {
   for (const p of lista) {
     const prezenta = p.bilet ? pondere(p, t, s) : inauntru(p, t) ? 1 : 0;
     if (prezenta === 0) continue;
-    for (const [zona, parte] of Object.entries(impartire(p, s)) as [ZonaId, number][]) {
-      asteptati.set(zona, (asteptati.get(zona) ?? 0) + prezenta * parte);
-    }
+    const peDrum = p.bilet ? PE_DRUM.bilet : PE_DRUM.faraBilet;
+    const adauga = (zona: ZonaId, parte: number) => asteptati.set(zona, (asteptati.get(zona) ?? 0) + prezenta * parte);
+    adauga(PROMENADA, peDrum);
+    for (const [zona, parte] of impartire(p, s)) adauga(zona, parte * (1 - peDrum));
   }
   return asteptati;
 }
@@ -203,36 +238,19 @@ export function stareZone(lista: Telefon[], t: number) {
   const acum = new Map<ZonaId, number>();
   const inainte = new Map<ZonaId, number>();
   const vizite = new Map<ZonaId, { minute: number; numar: number }>();
-  const intrariArena = new Set<number>();
+  const plus = (m: Map<ZonaId, number>, z?: ZonaId) => z && m.set(z, (m.get(z) ?? 0) + 1);
   let intrariPerimetru = 0;
 
   for (const p of lista) {
     if (p.soseste > t) continue;
     intrariPerimetru++;
-    if (inauntru(p, t)) acum.set(zonaLa(p, t), (acum.get(zonaLa(p, t)) ?? 0) + 1);
-    if (inauntru(p, t - 30)) {
-      const z = zonaLa(p, t - 30);
-      inainte.set(z, (inainte.get(z) ?? 0) + 1);
+    plus(acum, etapaLa(p, t)?.zona);
+    plus(inainte, etapaLa(p, t - 30)?.zona);
+    for (const e of p.etape) {
+      if (e.de >= t) break;
+      const v = vizite.get(e.zona) ?? { minute: 0, numar: 0 };
+      vizite.set(e.zona, { minute: v.minute + Math.min(t, e.pana) - e.de, numar: v.numar + 1 });
     }
-    // Vizitele: intervale consecutive în aceeași zonă, până acum sau până la plecare.
-    const sfarsit = Math.min(t, p.pleaca);
-    let zona: ZonaId | null = null;
-    let inceput = p.soseste;
-    const inchide = (la: number) => {
-      if (!zona || la <= inceput) return;
-      const v = vizite.get(zona) ?? { minute: 0, numar: 0 };
-      vizite.set(zona, { minute: v.minute + la - inceput, numar: v.numar + 1 });
-      if (zona === "arena") intrariArena.add(p.id);
-    };
-    for (let s = p.soseste; s < sfarsit; s += 5) {
-      const z = zonaLa(p, s);
-      if (z !== zona) {
-        inchide(s);
-        zona = z;
-        inceput = s;
-      }
-    }
-    inchide(sfarsit);
   }
 
   return ZONE.map((z) => {
@@ -240,12 +258,12 @@ export function stareZone(lista: Telefon[], t: number) {
     const nOra = oameni(pesteOra.get(z.id) ?? 0);
     const v = vizite.get(z.id);
     // Senzorul numără toate trecerile, deci puțin peste estimarea din aplicație.
-    const treceri = z.id === "arena" ? intrariArena.size : intrariPerimetru;
+    const treceri = z.id === PROMENADA ? intrariPerimetru : (v?.numar ?? 0);
     return {
       ...z,
       oameni: n,
-      incarcare: n / z.capacitate,
-      incarcareOra: nOra / z.capacitate,
+      incarcare: z.capacitate && n / z.capacitate,
+      incarcareOra: z.capacitate && nOra / z.capacitate,
       timpMediu: v ? Math.round(v.minute / v.numar) : null,
       tendinta: n - oameni(inainte.get(z.id) ?? 0),
       treceri: z.senzor ? Math.round(treceri * SCALARE * 1.04) : null,

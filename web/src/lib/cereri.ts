@@ -1,6 +1,6 @@
 // O cerere de redistribuire: adminul întreabă cine poate merge într-o zonă, angajații răspund.
+import type { ZonaId } from "./harta";
 import type { Nevoie, Personal } from "./personal";
-import type { ZonaId } from "./simulare";
 
 export type Angajat = { id: string; nume: string; zona: ZonaId };
 export type Raspuns = { id: string; nume: string; zona: ZonaId; poate: boolean; la: number; simulat: boolean };

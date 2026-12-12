@@ -7,7 +7,7 @@ import type { Cerere } from "./cereri";
 import { PERSONAL_INITIAL, type Personal } from "./personal";
 import { SEARA_MIN } from "./program";
 
-const CHEIE = "festflow-demo-v1";
+const CHEIE = "festflow-demo-v2";
 const START = 320;
 
 type Stare = {
@@ -68,6 +68,9 @@ function aboneaza(f: () => void) {
 
 const minutLa = (c: Stare["ceas"], real: number) =>
   Math.min(SEARA_MIN, c.ruleaza ? c.baza + (Math.max(0, real - c.laReal) / 1000) * c.viteza : c.baza);
+
+/** Minutul din seară, cu zecimale, pentru ce se mișcă la fiecare cadru. */
+export const minutAcum = () => minutLa(citeste().ceas, Date.now());
 
 export function schimba(f: (s: Stare) => Partial<Stare>) {
   const s = citeste();

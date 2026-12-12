@@ -17,6 +17,12 @@ npm run build
 
 Ca să testezi fluxul, deschide `/admin` și `/user` în două taburi ale aceluiași browser.
 
-Deocamdată nu există API în spate. Publicul vine din `src/lib/simulare.ts`, iar ceasul, personalul și cererile stau în `localStorage`, prin `src/lib/stare-demo.ts`; aceste două module se înlocuiesc cu clientul generat din `contracts/`. Locul hărții live este `src/components/panou/loc-harta.tsx`.
+Deocamdată nu există API în spate. Publicul vine din `src/lib/simulare.ts`, iar ceasul, personalul și cererile stau în `localStorage`, prin `src/lib/stare-demo.ts`; aceste două module se înlocuiesc cu clientul generat din `contracts/`.
+
+## Harta
+
+`src/lib/harta.ts` citește harta comună din `map/demo-map.geojson`: zonele, capacitățile și perimetrul nu sunt scrise în `web/`. Desenul este în `src/components/panou/harta.tsx`, cu MapLibre GL și fără hartă de fundal de pe internet. `src/lib/trasee.ts` plimbă telefoanele simulate pe alei; cu API-ul, pozițiile vin din fluxul live (`LiveDot`).
+
+MapLibre își pornește worker-ul din `public/maplibre/`, copiat automat la `npm install`. Pentru că harta stă în afara directorului `web/`, o imagine Docker a panoului are nevoie de rădăcina repo-ului ca context de build.
 
 Culorile, razele și spațierile se schimbă doar în `src/app/globals.css`.

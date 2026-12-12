@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { seteazaAngajat, useAngajat } from "@/lib/angajat";
 import { type Angajat, type Cerere, raspunde } from "@/lib/cereri";
+import { ZONE, type ZonaId } from "@/lib/harta";
 import { ora } from "@/lib/program";
-import { ZONE, type ZonaId } from "@/lib/simulare";
 import { schimba } from "@/lib/stare-demo";
 
 const numeZona = (id: ZonaId) => ZONE.find((z) => z.id === id)?.nume ?? id;
@@ -27,7 +27,7 @@ function CineEsti() {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             const nume = String(f.get("nume")).trim();
-            if (nume) seteazaAngajat({ id: crypto.randomUUID(), nume, zona: f.get("zona") as ZonaId });
+            if (nume) seteazaAngajat({ id: crypto.randomUUID(), nume, zona: String(f.get("zona")) });
           }}
         >
           <label className="flex flex-col gap-1 text-sm" htmlFor="angajat-nume">
@@ -36,7 +36,7 @@ function CineEsti() {
           </label>
           <label className="flex flex-col gap-1 text-sm" htmlFor="angajat-zona">
             Zona în care ești
-            <select id="angajat-zona" name="zona" defaultValue="centrala" className={camp}>
+            <select id="angajat-zona" name="zona" defaultValue="scena-centrala" className={camp}>
               {ZONE.map((z) => (
                 <option key={z.id} value={z.id}>{z.nume}</option>
               ))}

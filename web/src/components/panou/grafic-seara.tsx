@@ -56,7 +56,7 @@ export const GraficSeara = memo(function GraficSeara({ puncte, acum, artist }: {
               tickLine={false}
               axisLine={false}
             />
-            <YAxis width={44} tickCount={5} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toLocaleString("ro-RO")} />
+            <YAxis width={52} tickCount={5} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toLocaleString("ro-RO")} />
             <ChartTooltip
               isAnimationActive={false}
               content={<ChartTooltipContent indicator="line" labelFormatter={(_, p) => ora(p?.[0]?.payload?.min ?? 0)} />}

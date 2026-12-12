@@ -80,7 +80,9 @@ Culorile sunt o propunere de pornire și se pot schimba dintr-un singur fișier 
 3. **Dreapta:** graficul cu cele trei curbe ale serii, apoi cardurile pe artist, cu artistul care urmează primul.
 4. **Jos:** tabelul zonelor: oameni acum, timp mediu petrecut, tendință, numărătoarea senzorului.
 
-Un clic pe o zonă sau pe un artist filtrează toată pagina. Marioneta se activează dintr-un buton de pe hartă.
+Pe hartă, un punct reprezintă mai mulți oameni, cu factorul scris lângă legendă. Promenada, adică tot ce e în perimetru și nu ține de o zonă, nu are capacitate în hartă, deci apare fără grad de încărcare.
+
+Un clic pe un artist filtrează toată pagina. Un clic pe o zonă îi arată detaliile și o marchează în tabel; filtrarea întregii pagini după zonă rămâne de făcut. Marioneta se activează dintr-un buton de pe hartă.
 
 ### De unde vine fiecare piesă
 

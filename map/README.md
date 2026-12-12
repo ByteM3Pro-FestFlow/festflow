@@ -47,7 +47,7 @@ De reținut:
 - **Aleile sunt doar pentru simulator.** Conform `contracts/README.md`, aleile și nodurile nu trec prin API; aplicația și panoul nu le văd.
 - **O singură logică se repetă: în ce zonă cade un punct.** O au aplicația (`LocationCore`), simulatorul (`DemoMap.zone_at`) și, eventual, backend-ul, iar răspunsurile trebuie să coincidă. Harta ajută prin faptul că zonele nu se suprapun, dar un punct aflat exact pe o margine poate fi judecat diferit. Planul complet scapă de repetare rulând în simulator codul de localizare al aplicației; la semifinală sunt implementări separate.
 
-Starea la 12 decembrie 2026: aplicația iOS desenează încă zone de probă scrise în cod, după prima schemă a hărții, și trebuie trecută pe zonele din API. Backend-ul și panoul nu au încă nimic legat de zone.
+Starea la 12 decembrie 2026: aplicația iOS desenează încă zone de probă scrise în cod, după prima schemă a hărții, și trebuie trecută pe zonele din API. Panoul citește fișierul direct, până când zonele vin din API. Backend-ul nu are încă nimic legat de zone.
 
 ## Formatul GeoJSON
 
