@@ -22,3 +22,19 @@ API_TOKEN = MCP_TOKEN
 # După câte minute de tăcere a telefonului, pe ceasul evenimentului, se încheie o vizită fără
 # ieșire. Căderea de rețea din demo ține 15 minute și nu trebuie să golească panoul.
 VISIT_SILENCE_MINUTES = int(os.environ.get("VISIT_SILENCE_MINUTES", "30"))
+
+# Limitele agentului de operațiuni (`festflow/services/guardrails.py`). Secundele sunt pe ceasul
+# evenimentului, în afară de AGENT_PROPOSAL_REAL_SECONDS și AGENT_UNDO_REAL_SECONDS, care sunt
+# secunde reale.
+AGENT_MAX_STAFF_PER_MOVE = int(os.environ.get("AGENT_MAX_STAFF_PER_MOVE", "4"))
+AGENT_MIN_STAFF_GATE = int(os.environ.get("AGENT_MIN_STAFF_GATE", "1"))
+AGENT_MIN_STAFF_SECURITY = int(os.environ.get("AGENT_MIN_STAFF_SECURITY", "1"))
+AGENT_MIN_STAFF_MEDICAL = int(os.environ.get("AGENT_MIN_STAFF_MEDICAL", "1"))
+AGENT_POST_COOLDOWN_SECONDS = int(os.environ.get("AGENT_POST_COOLDOWN_SECONDS", "300"))
+AGENT_NOTIFICATION_TARGET_SECONDS = int(os.environ.get("AGENT_NOTIFICATION_TARGET_SECONDS", "900"))
+AGENT_NOTIFICATION_WINDOW_SECONDS = int(os.environ.get("AGENT_NOTIFICATION_WINDOW_SECONDS", "3600"))
+AGENT_NOTIFICATIONS_PER_WINDOW = int(os.environ.get("AGENT_NOTIFICATIONS_PER_WINDOW", "6"))
+AGENT_PROPOSAL_EVENT_SECONDS = int(os.environ.get("AGENT_PROPOSAL_EVENT_SECONDS", "600"))
+AGENT_PROPOSAL_REAL_SECONDS = int(os.environ.get("AGENT_PROPOSAL_REAL_SECONDS", "60"))
+AGENT_UNDO_EVENT_SECONDS = int(os.environ.get("AGENT_UNDO_EVENT_SECONDS", "1800"))
+AGENT_UNDO_REAL_SECONDS = int(os.environ.get("AGENT_UNDO_REAL_SECONDS", "120"))
