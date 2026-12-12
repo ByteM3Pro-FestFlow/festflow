@@ -151,7 +151,7 @@ La prima rulare, scriptul creează `infra/.env` din `.env.example`, cu `POSTGRES
 
 ### La demo
 
-Din rădăcina repo-ului (din alt director, cu calea scriptului, de exemplu `~/festflow/infra/local.sh`):
+Din rădăcina repo-ului: `infra/local.sh porneste`; din alt director, cu calea întreagă spre fișier.
 
 ```bash
 infra/local.sh porneste   # construiește, pornește și așteaptă să fie totul sănătos
@@ -218,7 +218,7 @@ Partea cu MCP din demo nu merge în rezervă: claude.ai are nevoie de adresa pub
 
 ### Agentul de operațiuni
 
-Agentul nu este încă în `main`, iar secțiunea „Agent” din panou este deocamdată doar pe `feat/web`; Compose trece de acum variabilele, ca să meargă când ajung. După planul din `docs/13-mcp.md`, agentul din rezervă ar cere în `infra/.env` `AGENT_ENABLED=1` și `ANTHROPIC_API_KEY` (cheia doar acolo, niciodată în repo), plus `AGENT_UI=1` pentru secțiunea din `/admin`; restul setărilor lui au valori implicite în backend. Cu internet ar rula ca pe server; fără internet n-ar ajunge la model și ar apărea „în pauză”, iar dispecerul, simulatorul și panoul ar merge mai departe. Neverificat încă.
+Codul din backend care citește `AGENT_ENABLED` și `ANTHROPIC_API_KEY` nu este încă în `main`, iar secțiunea „Agent” din panou este deocamdată doar pe `feat/web`; Compose trece de acum variabilele, ca să meargă când ajung. Agentul din rezervă ar porni cu `AGENT_ENABLED=1` și `ANTHROPIC_API_KEY` în `infra/.env` (cheia doar acolo, niciodată în repo), plus `AGENT_UI=1` pentru secțiunea din `/admin`; celelalte setări ale lui ar avea valori implicite. După planul din `docs/13-mcp.md`, cu internet ar rula ca pe server, iar fără internet n-ar ajunge la model și ar apărea „în pauză”, cu dispecerul, simulatorul și panoul mergând mai departe. Neverificat încă.
 
 ### Ce nu s-a măsurat încă
 

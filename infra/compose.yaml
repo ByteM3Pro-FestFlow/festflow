@@ -70,7 +70,7 @@ services:
       # răspunde 401 la panou, la simulator și la telefoane, deci Compose nu pornește deloc.
       MCP_TOKEN: ${MCP_TOKEN:?lipsește din infra/.env}
       # Trecute de acum pentru agentul de operațiuni, care nu este încă în main (docs/13-mcp.md):
-      # AGENT_ENABLED=1 îl pornește, iar cheia o citește SDK-ul din mediu.
+      # AGENT_ENABLED=1 l-ar porni, iar cheia ar citi-o SDK-ul din mediu.
       AGENT_ENABLED: ${AGENT_ENABLED:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:

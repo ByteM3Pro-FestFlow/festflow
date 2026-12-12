@@ -65,9 +65,14 @@ verifica_versiune_compose() {
   v=$(docker compose version --short 2>/dev/null) \
     || eroare "nu găsesc Docker Compose (docker compose version). Instalează sau actualizează Docker Desktop."
   v=${v#v}
+  case $v in
+    [0-9]*.[0-9]*) ;;
+    *) eroare "nu pot citi versiunea Docker Compose: „${v}”. Rezerva cere 2.24.4 sau mai nou; verifică cu docker compose version." ;;
+  esac
   IFS=. read -r maj min pat _ <<<"$v.0.0"
   maj=${maj%%[!0-9]*}; min=${min%%[!0-9]*}; pat=${pat%%[!0-9]*}
-  maj=${maj:-0}; min=${min:-0}; pat=${pat:-0}
+  # Baza 10 forțată: o parte cu zero în față nu se citește ca număr octal.
+  maj=$((10#${maj:-0})); min=$((10#${min:-0})); pat=$((10#${pat:-0}))
   if (( maj < 2 || (maj == 2 && (min < 24 || (min == 24 && pat < 4))) )); then
     eroare "Docker Compose $v este prea vechi: rezerva cere 2.24.4 sau mai nou. Actualizează Docker Desktop."
   fi
@@ -124,9 +129,9 @@ verifica_valori_env() {
     echo "Scriptul nu schimbă un infra/.env existent. Adaugă în el, de mână:"
     for nume in "${lipsa[@]}"; do
       case $nume in
-        POSTGRES_PASSWORD) echo "  POSTGRES_PASSWORD=<openssl rand -hex 24; dacă baza există deja, parola cu care a fost creată>" ;;
-        MCP_TOKEN) echo "  MCP_TOKEN=<openssl rand -hex 32>" ;;
-        CONTROL_PIN) echo "  CONTROL_PIN=<6 cifre>" ;;
+        POSTGRES_PASSWORD) echo "  POSTGRES_PASSWORD=<rezultatul comenzii: openssl rand -hex 24; dacă baza există deja, parola cu care a fost creată>" ;;
+        MCP_TOKEN) echo "  MCP_TOKEN=<rezultatul comenzii: openssl rand -hex 32>" ;;
+        CONTROL_PIN) echo "  CONTROL_PIN=<6 cifre alese de tine>" ;;
       esac
     done
   } >&2
@@ -203,7 +208,7 @@ imagini_exista() {
 }
 
 avertisment_imagini_vechi() {
-  echo "ATENȚIE: build-ul a picat; rulează imaginile construite înainte, fără ultimele schimbări din repo:"
+  echo "ATENȚIE: build-ul a picat; rulează imaginile construite înainte, poate fără ultimele schimbări din repo:"
   local imagine
   for imagine in "${IMAGINI[@]}"; do
     echo "  $imagine, construită la $(docker image inspect -f '{{.Created}}' "$imagine" 2>/dev/null || echo '?')"
