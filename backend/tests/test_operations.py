@@ -18,7 +18,6 @@ from festflow.services.clock import Anchor, Clock
 from tests.conftest import REPO
 from tests.test_figures import EVENT, PATH, Night
 from tests.test_live import Stream, moment
-from tests.test_queues import start
 
 EXAMPLES = REPO / "contracts/examples"
 VALID = sorted((EXAMPLES / "operations").glob("*.json"))
@@ -390,12 +389,23 @@ def test_after_60_real_seconds_the_picture_is_old_but_kept(api, database):
 
 
 def test_paused_time_does_not_age_the_picture(api, database):
-    # Ceasul a pornit acum 15 minute reale și s-a oprit acum 10 minute. Tabloul a sosit cu 10
-    # secunde înainte de oprire: are 10 secunde, nu 610.
-    start(database, 900, "2025-07-12T15:00:00Z", 10)
-    start(database, 600, "2025-07-12T15:50:00Z", 10, running=False)
+    # Ceasul a pornit acum 15 minute reale și s-a oprit acum 10 minute. Tabloul a sosit cu 10,5
+    # secunde înainte de oprire: are 10 secunde, nu 610. Toate momentele pornesc de la același
+    # „acum”, deci vârsta nu depinde de cât durează testul: după oprire nu se mai numără nimic.
+    now = datetime.now(UTC)
+    anchors = [
+        (now - timedelta(seconds=900), moment("2025-07-12T15:00:00Z"), True),
+        (now - timedelta(seconds=600), moment("2025-07-12T15:50:00Z"), False),
+    ]
+    for wall, event, running in anchors:
+        database.execute(
+            "INSERT INTO clock_anchors (wall, event, speed, running) VALUES (%s, %s, 10, %s)",
+            (wall, event, running),
+        )
     put(api, peak())
-    received(database, 610)
+    database.execute(
+        "UPDATE operations_snapshots SET received_at = %s", (now - timedelta(seconds=610.5),)
+    )
     answer = get(api)
     assert (answer["status"], answer["age_seconds"]) == ("ok", 10)
 
