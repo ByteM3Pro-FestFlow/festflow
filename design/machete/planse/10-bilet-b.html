@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1460x1220">
+<title>Bilet: fără bilet, se verifică, eroare</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, razele și distanțele vin din variabilele kitului. */
+
+/* Forma biletului, aceeași ca pe planșa 10-bilet-a, ca ecranul să nu sară când sosește biletul. */
+.ticket { position: relative; flex: none; overflow: hidden; border-radius: var(--r-card); }
+.ticket .top { padding: var(--xl) var(--xl) var(--l); display: flex; flex-direction: column; gap: var(--m); }
+.ticket .meta { display: flex; justify-content: space-between; align-items: center; gap: var(--m); height: 22px; }
+.ticket .perf { position: relative; height: var(--xl); display: flex; align-items: center; padding: 0 var(--xl); }
+.ticket .perf::before, .ticket .perf::after { content: ""; position: absolute; top: 0; width: var(--xl); height: var(--xl); border-radius: 50%; background: var(--bg); }
+.ticket .perf::before { left: calc(-1 * var(--m)); }
+.ticket .perf::after { right: calc(-1 * var(--m)); }
+.ticket .perf i { flex: 1; height: 2px; opacity: .4;
+  background: repeating-linear-gradient(90deg, currentColor 0 var(--s), transparent var(--s) calc(2 * var(--s) - var(--xs) / 2)); }
+.ticket .bottom { padding: var(--l) var(--xl) var(--xl); display: flex; flex-direction: column; align-items: center; gap: var(--m); }
+.ticket .type { display: flex; flex-direction: column; align-items: center; gap: var(--s); }
+
+/* Biletul care se încarcă: piesele de încărcare din kit (.skel), pe forma biletului. */
+.ticket.loading { background: var(--surface); color: var(--text2); box-shadow: inset 0 0 0 1px var(--line); }
+.ticket.loading .perf::before, .ticket.loading .perf::after { box-shadow: inset 0 0 0 1px var(--line); }
+.names { display: flex; flex-direction: column; gap: var(--s); }
+.skel.name { height: 39px; width: 84%; }
+.skel.name.short { width: 30%; }
+.qr-wait { width: 211px; height: 211px; border-radius: var(--r-inner); background: var(--raised);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--m); color: var(--text2); }
+
+/* Câmpul pentru cod: lipsește din kit, e construit din variabilele lui (contur „control”, rază de câmp). */
+.field { display: flex; align-items: center; min-height: var(--button); padding-left: var(--l); border-radius: var(--r-control);
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--control); }
+.field .ph { flex: 1; color: var(--text2); }
+.field .btn { width: auto; min-height: var(--hit); }
+.hint { margin-top: var(--s); }
+.hint b { color: var(--text); font-weight: 600; }
+
+.empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s); padding-top: var(--xl); }
+.empty img { margin-bottom: var(--s); }
+.empty .t-body { max-width: 300px; }
+.empty .btn { margin-top: var(--l); }
+.buy .lead-icon { color: var(--brand); }
+.top-gap { margin-top: var(--s); }
+</style>
+</head>
+<body class="board">
+<h1>„Bilet”: fără bilet, se verifică, eroare</h1>
+<p class="sub">Stările din jurul biletului, cu piesele comune: starea goală cu desen, forma de încărcare a biletului și eroarea cu o singură acțiune.</p>
+
+<div class="rand" style="margin-top:32px">
+<!-- ======================= fără bilet ======================= -->
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Bilet</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="empty">
+        <img src="assets/spot-ticket.svg" width="160" height="160" alt="">
+        <span class="t-title">Încă nu ai bilet pe telefon</span>
+        <span class="t-body t2">Scanează codul QR de pe bilet sau scrie codul de sub el.</span>
+        <div class="btn primary"><i class="sf" style="--s:url(../kit/symbols/qrcode.viewfinder.png)"></i>Scanează biletul</div>
+      </div>
+      <div class="section">Cod de pe bilet</div>
+      <div class="field"><span class="t-lead ph">Codul de sub QR</span><span class="btn link small disabled">Adaugă</span></div>
+      <span class="t-body t2 hint">Pentru demo, folosește <b class="num">FF-DEMO-2026</b>.</span>
+      <div class="section">Nu ai încă bilet?</div>
+      <div class="card flush buy"><div class="row">
+        <span class="lead-icon"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i></span>
+        <div class="main"><div class="t-heading">Cumpără un bilet</div><div class="t-body">Alege festivalul din aplicație.</div></div>
+        <span class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></span>
+      </div></div>
+    </div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><span class="issue">#176</span><b>Fără bilet · starea goală</b>scanare, cod scris de mână, cumpărare din „Festivaluri”</figcaption>
+</figure>
+
+<!-- ======================= se verifică biletul ======================= -->
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Bilet</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="ticket loading top-gap">
+        <div class="top">
+          <div class="names"><div class="skel name"></div><div class="skel name short"></div></div>
+          <div class="meta"><div class="skel line" style="width:30%"></div><div class="skel line" style="width:26%"></div></div>
+        </div>
+        <div class="perf"><i></i></div>
+        <div class="bottom">
+          <div class="qr-wait"><span class="spin"></span><span class="t-body">Se verifică biletul</span></div>
+          <div class="type"><div class="skel line" style="width:72px"></div><div class="skel line" style="width:120px"></div></div>
+        </div>
+      </div>
+      <div class="section"><div class="skel line" style="width:132px"></div></div>
+      <div class="card flush"><div class="row">
+        <span class="lead-icon skel"></span>
+        <div class="main" style="display:flex;flex-direction:column;gap:var(--s)"><div class="skel line" style="width:40%"></div><div class="skel line" style="width:62%"></div></div>
+      </div></div>
+    </div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><span class="issue">#176</span><b>Se verifică biletul</b>forma biletului, fără salt la sosire; VoiceOver: „Se încarcă”; pulsul se oprește cu „Reducere mișcare”</figcaption>
+</figure>
+
+<!-- ======================= eroare ======================= -->
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Bilet</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="state">
+        <div class="art"><i class="sf" style="--s:url(../kit/symbols/wifi.exclamationmark.png)"></i></div>
+        <span class="t-title">Biletul nu a putut fi verificat</span>
+        <span class="t-body">Nu am ajuns la server. Verifică internetul și încearcă din nou.</span>
+        <div class="btn primary"><i class="sf" style="--s:url(../kit/symbols/arrow.clockwise.png)"></i>Încearcă din nou</div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><span class="issue">#176</span><b>Eroare</b>ce s-a întâmplat și o singură acțiune</figcaption>
+</figure>
+</div>
+</body>
+</html>

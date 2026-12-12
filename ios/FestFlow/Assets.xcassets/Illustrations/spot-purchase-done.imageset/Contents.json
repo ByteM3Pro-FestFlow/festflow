@@ -1,5 +1,12 @@
 {
-  "images" : [ { "filename" : "spot-purchase-done.svg", "idiom" : "universal" } ],
+  "images" : [
+    { "filename" : "spot-purchase-done-light.svg", "idiom" : "universal" },
+    {
+      "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ],
+      "filename" : "spot-purchase-done.svg",
+      "idiom" : "universal"
+    }
+  ],
   "info" : { "author" : "xcode", "version" : 1 },
   "properties" : { "preserves-vector-representation" : true }
 }

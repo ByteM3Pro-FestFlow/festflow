@@ -1,0 +1,328 @@
+{
+ "viewBox": [
+  0,
+  0,
+  370,
+  330
+ ],
+ "nota": "Coordonate în unitățile viewBox-ului din harta.svg. cx/cy = centrul zonei, pentru etichetă.",
+ "zone": [
+  {
+   "id": "arena",
+   "name": "Nibiru Arena",
+   "tip": "stage",
+   "cu_bilet": true,
+   "capacitate": 30000,
+   "cx": 173.3,
+   "cy": 237.5,
+   "latime": 87,
+   "inaltime": 82
+  },
+  {
+   "id": "scena-centrala",
+   "name": "Scena centrală",
+   "tip": "stage",
+   "cu_bilet": false,
+   "capacitate": 5000,
+   "cx": 310.8,
+   "cy": 132.8,
+   "latime": 63,
+   "inaltime": 46
+  },
+  {
+   "id": "beraria",
+   "name": "Berăria Nibiru",
+   "tip": "bar",
+   "cu_bilet": false,
+   "capacitate": 1000,
+   "cx": 98.2,
+   "cy": 69.5,
+   "latime": 37,
+   "inaltime": 40
+  },
+  {
+   "id": "sala-comedie",
+   "name": "The Fool",
+   "tip": "stage",
+   "cu_bilet": true,
+   "capacitate": 800,
+   "cx": 242.9,
+   "cy": 210.5,
+   "latime": 54,
+   "inaltime": 37
+  },
+  {
+   "id": "loc-joaca",
+   "name": "Hype Play",
+   "tip": "attraction",
+   "cu_bilet": false,
+   "capacitate": 1500,
+   "cx": 232.7,
+   "cy": 256.3,
+   "latime": 59,
+   "inaltime": 69
+  },
+  {
+   "id": "parc-distractii",
+   "name": "Parcul de distracții",
+   "tip": "attraction",
+   "cu_bilet": false,
+   "capacitate": 1500,
+   "cx": 155.7,
+   "cy": 53.1,
+   "latime": 57,
+   "inaltime": 43
+  },
+  {
+   "id": "muzeul-planetelor",
+   "name": "Muzeul Planetelor",
+   "tip": "attraction",
+   "cu_bilet": false,
+   "capacitate": 3000,
+   "cx": 103.4,
+   "cy": 152.6,
+   "latime": 128,
+   "inaltime": 97
+  },
+  {
+   "id": "space-theatre",
+   "name": "Space Theatre",
+   "tip": "attraction",
+   "cu_bilet": false,
+   "capacitate": 500,
+   "cx": 239.4,
+   "cy": 181.3,
+   "latime": 37,
+   "inaltime": 32
+  },
+  {
+   "id": "food-corner",
+   "name": "Food Corner",
+   "tip": "stand",
+   "cu_bilet": false,
+   "capacitate": 3000,
+   "cx": 252.2,
+   "cy": 150.9,
+   "latime": 93,
+   "inaltime": 64
+  }
+ ],
+ "porti": [
+  {
+   "id": "poarta-vest",
+   "name": "Acces rapid Vest",
+   "x": 80.3,
+   "y": 20.9
+  },
+  {
+   "id": "poarta-est",
+   "name": "Acces rapid Est",
+   "x": 278.7,
+   "y": 303.9
+  },
+  {
+   "id": "poarta-arena",
+   "name": "Poarta Arenei",
+   "x": 184.4,
+   "y": 208.8
+  },
+  {
+   "id": "poarta-personal",
+   "name": "Intrare personal",
+   "x": 167.5,
+   "y": 282.8
+  }
+ ],
+ "activari": [
+  {
+   "name": "Ursus Cooler",
+   "x": 165.5,
+   "y": 95.5,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Ursus Sports Bar",
+   "x": 182.4,
+   "y": 102,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Ursus Remix",
+   "x": 304.2,
+   "y": 193.1,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Lidl",
+   "x": 145.5,
+   "y": 123.4,
+   "zone_id": "muzeul-planetelor"
+  },
+  {
+   "name": "Coca Cola",
+   "x": 96.7,
+   "y": 106.7,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Glo Hilo Join the Circle",
+   "x": 150.6,
+   "y": 214.6,
+   "zone_id": "arena"
+  },
+  {
+   "name": "BT",
+   "x": 117.4,
+   "y": 118.3,
+   "zone_id": "muzeul-planetelor"
+  },
+  {
+   "name": "eMAG",
+   "x": 130.4,
+   "y": 88.3,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Essence",
+   "x": 125.2,
+   "y": 93.4,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Sprite",
+   "x": 133.7,
+   "y": 95,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Bump App",
+   "x": 142.4,
+   "y": 103.2,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Takis",
+   "x": 136.3,
+   "y": 106.7,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Bumbu",
+   "x": 146.5,
+   "y": 112,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Oppo",
+   "x": 154,
+   "y": 115.6,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Velo",
+   "x": 154.7,
+   "y": 96.8,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Head & Shoulders + Old Spice",
+   "x": 160.5,
+   "y": 103.3,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Jagermeister",
+   "x": 172.2,
+   "y": 160.3,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Stay Fit",
+   "x": 171.7,
+   "y": 167.9,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Red Bull",
+   "x": 140.8,
+   "y": 88.7,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Red Bull",
+   "x": 165.4,
+   "y": 182,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Red Bull",
+   "x": 299,
+   "y": 207.3,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Kent",
+   "x": 233.6,
+   "y": 191.7,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Promotors",
+   "x": 261.5,
+   "y": 150.6,
+   "zone_id": "food-corner"
+  }
+ ],
+ "medical": [
+  {
+   "name": "Spital",
+   "x": 65.2,
+   "y": 91.5,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Spital",
+   "x": 301.1,
+   "y": 118,
+   "zone_id": "scena-centrala"
+  },
+  {
+   "name": "Spital",
+   "x": 161.9,
+   "y": 190.6,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Spital",
+   "x": 270.8,
+   "y": 268.9,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Caravana cu medici",
+   "x": 280.3,
+   "y": 244.2,
+   "zone_id": "perimetru"
+  }
+ ],
+ "toalete": [
+  {
+   "name": "Toaletă",
+   "x": 78.7,
+   "y": 57.7,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Toaletă",
+   "x": 276.9,
+   "y": 111.2,
+   "zone_id": "perimetru"
+  },
+  {
+   "name": "Toaletă",
+   "x": 208.4,
+   "y": 232.7,
+   "zone_id": "arena"
+  }
+ ]
+}

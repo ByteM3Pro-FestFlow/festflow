@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1910x2180">
+<title>12 · Program</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, mărimile de text, razele și distanțele vin din kit. */
+.lineup > * { flex: none; }
+.lineup > .state { flex: 1; }
+.state img { margin-bottom: var(--s); }
+.festival { margin-top: calc(-1 * var(--xs)); }
+.lineup .nights { margin: var(--m) 0 var(--s); }
+/* Ora și numele stau pe aceeași linie de bază; steaua e centrată pe literele mari, ca un simbol SF lângă text. */
+.bl { display: flex; align-items: baseline; gap: var(--m); }
+.bl .t-time { width: 48px; flex: none; color: var(--text2); }
+.bl .t-title { min-width: 0; }
+.fav .t-title { color: var(--brand); }
+.foot { padding: var(--l) 0 var(--xl); }
+/* Derulat: titlul de secțiune rămâne fixat sub bară, rândurile trec pe sub el. */
+.pinned { position: relative; }
+.pinned .stuck { position: absolute; z-index: 5; top: 0; left: 0; right: 0; padding: var(--s) var(--l); background: var(--bar);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-bottom: 1px solid var(--line); }
+.pinned .under { margin-top: var(--s); }
+/* Marginea de jos a derulării (iOS 26): conținutul se estompează sub bara de file, nu iese pe lângă ea. */
+.screen::after { content: ""; position: absolute; z-index: 24; left: 0; right: 0; bottom: 0; height: 130px; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--bg) 35%); }
+/* Decupaj: doar partea de sus a unui telefon, estompată spre planșă. */
+.crop { height: 500px; overflow: hidden; padding: 10px 10px 0; margin: -10px -10px 0;
+  -webkit-mask-image: linear-gradient(to bottom, black 72%, transparent); mask-image: linear-gradient(to bottom, black 72%, transparent); }
+/* „Ai ales”, în ordinea preferinței. */
+.rank .idx { min-width: var(--xl); color: var(--brand); }
+.rank .main .t-time { color: var(--text2); }
+.rank { gap: var(--s); }
+/* Se încarcă: forma ține rolul de text al textului pe care îl înlocuiește. */
+.sk > .skel.line { display: inline-block; vertical-align: middle; }
+.skel.icon { display: block; width: 22px; height: 22px; border-radius: var(--r-pill); }
+.nights.loading > div { gap: var(--xs); }
+.nights > div.all > span { display: inline-flex; align-items: center; gap: var(--xs); }
+.nights > div.all > span .sf { width: 12px; height: 12px; margin: 0; color: inherit; }
+.nights > .vsep { width: 1px; align-self: stretch; margin: var(--m) 0; background: var(--control); flex: none; }
+.nights > div.all { margin-right: 0; }
+</style>
+</head>
+<body class="board">
+<h1>„Program”: seara, favoriții și stările</h1>
+<p class="sub">Propunerea pentru #178 pe iPhone 17 (402 × 874). Conținutul e programul demo din aplicație, Beach, Please! 2025 pe Main Stage, cu cei șase favoriți cu care pornește aplicația.</p>
+<div class="rand" style="margin-top:32px">
+<figure>
+<div class="phone ">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed lineup"><div class="t-body em t2 festival">Beach, Please! 2025</div><div class="nights"><div class="all"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>6</b></div><i class="vsep"></i><div class="on"><span>joi</span><b>10</b></div><div><span>vin</span><b>11</b></div><div><span>sâm</span><b>12</b></div><div><span>dum</span><b>13</b></div></div><div class="row"><div class="main bl"><span class="t-time">18:00</span><span class="t-title">Cojo</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">18:35</span><span class="t-title">YNY Sebi</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">19:30</span><span class="t-title">IDK</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">21:15</span><span class="t-title">Swae Lee</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row fav"><div class="main bl"><span class="t-time">22:30</span><span class="t-title">Yeat</span></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span></div><div class="section">După miezul nopții</div><div class="row"><div class="main bl"><span class="t-time">00:20</span><span class="t-title">Young Thug</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">01:45</span><span class="t-title">Lancey Foux</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">02:55</span><span class="t-title">Lazer Dim 700</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">03:35</span><span class="t-title">Rava</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">04:25</span><span class="t-title">MGK666</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="t-body t2 foot">Programul anunțat pentru Main Stage.</div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#178</span>Seara de joi · tema închisă</b>Titlul mare și „Date simulate”, festivalul sub titlu. Favoritul: steaua plină <i>și</i> numele roz.</figcaption>
+</figure>
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed lineup"><div class="t-body em t2 festival">Beach, Please! 2025</div><div class="nights"><div class="all"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>6</b></div><i class="vsep"></i><div class="on"><span>joi</span><b>10</b></div><div><span>vin</span><b>11</b></div><div><span>sâm</span><b>12</b></div><div><span>dum</span><b>13</b></div></div><div class="row"><div class="main bl"><span class="t-time">18:00</span><span class="t-title">Cojo</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">18:35</span><span class="t-title">YNY Sebi</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">19:30</span><span class="t-title">IDK</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">21:15</span><span class="t-title">Swae Lee</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row fav"><div class="main bl"><span class="t-time">22:30</span><span class="t-title">Yeat</span></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span></div><div class="section">După miezul nopții</div><div class="row"><div class="main bl"><span class="t-time">00:20</span><span class="t-title">Young Thug</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">01:45</span><span class="t-title">Lancey Foux</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">02:55</span><span class="t-title">Lazer Dim 700</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">03:35</span><span class="t-title">Rava</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time">04:25</span><span class="t-title">MGK666</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="t-body t2 foot">Programul anunțat pentru Main Stage.</div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#178</span>Seara de joi · tema deschisă</b>Aceleași piese; roz închis pe hârtie, numele favorit are 5,6 : 1 pe fundal.</figcaption>
+</figure>
+<figure>
+<div class="phone ">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed lineup"><div class="t-body em t2 festival">Beach, Please! 2025</div><div class="nights"><div class="all on"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>6</b></div><i class="vsep"></i><div><span>joi</span><b>10</b></div><div><span>vin</span><b>11</b></div><div><span>sâm</span><b>12</b></div><div><span>dum</span><b>13</b></div></div><div class="row rank"><span class="t-title num idx">1</span><div class="main"><div class="t-title">A$AP Rocky</div><div class="t-time t2">seara de sâmbătă, 00:00</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div><div class="sep"></div><div class="row rank"><span class="t-title num idx">2</span><div class="main"><div class="t-title">Yeat</div><div class="t-time t2">seara de joi, 22:30</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div><div class="sep"></div><div class="row rank"><span class="t-title num idx">3</span><div class="main"><div class="t-title">Ken Carson</div><div class="t-time t2">seara de duminică, 00:00</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div><div class="sep"></div><div class="row rank"><span class="t-title num idx">4</span><div class="main"><div class="t-title">21 Savage</div><div class="t-time t2">seara de vineri, 00:00</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div><div class="sep"></div><div class="row rank"><span class="t-title num idx">5</span><div class="main"><div class="t-title">INNA</div><div class="t-time t2">seara de duminică, 20:40</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div><div class="sep"></div><div class="row rank"><span class="t-title num idx">6</span><div class="main"><div class="t-title">Puya</div><div class="t-time t2">seara de vineri, 03:40</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div><div class="t-body t2 foot">Ordinea contează: adunată cu a celorlalți, arată la ce ore vine lumea. În versiunea demo rămâne pe telefon.</div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#178</span>„Ai ales” · în ordinea ta, ca acum</b>Locul, seara și ora; mânerul mută favoritul. Ordinea pleacă spre prognoză, deci rămâne.</figcaption>
+</figure>
+<figure>
+<div class="phone ">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed lineup"><div class="t-body em t2 festival">Beach, Please! 2025</div><div class="nights"><div class="all on"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>6</b></div><i class="vsep"></i><div><span>joi</span><b>10</b></div><div><span>vin</span><b>11</b></div><div><span>sâm</span><b>12</b></div><div><span>dum</span><b>13</b></div></div><div class="section">Seara de joi, 10 iulie</div><div class="row fav"><div class="main bl"><span class="t-time">22:30</span><span class="t-title">Yeat</span></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span></div><div class="section">Seara de vineri, 11 iulie</div><div class="row fav"><div class="main bl"><span class="t-time">00:00</span><span class="t-title">21 Savage</span></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span></div><div class="sep"></div><div class="row fav"><div class="main bl"><span class="t-time">03:40</span><span class="t-title">Puya</span></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span></div><div class="section">Seara de sâmbătă, 12 iulie</div><div class="row fav"><div class="main bl"><span class="t-time">00:00</span><span class="t-title">A$AP Rocky</span></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span></div><div class="section">Seara de duminică, 13 iulie</div><div class="row fav"><div class="main bl"><span class="t-time">20:40</span><span class="t-title">INNA</span></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span></div><div class="sep"></div><div class="row fav"><div class="main bl"><span class="t-time">00:00</span><span class="t-title">Ken Carson</span></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span></div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#178</span>„Ai ales” · pe seri</b>Varianta grupată pe seri, cu rândul din program. Pierde ordinea: de ales una dintre ele.</figcaption>
+</figure>
+</div>
+<div class="rand" style="margin-top:40px">
+<figure>
+<div class="phone ">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed lineup"><div class="t-body em t2 festival">Beach, Please! 2025</div><div class="nights"><div class="all on"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>0</b></div><i class="vsep"></i><div><span>joi</span><b>10</b></div><div><span>vin</span><b>11</b></div><div><span>sâm</span><b>12</b></div><div><span>dum</span><b>13</b></div></div><div class="state"><img src="assets/spot-favourites.svg" width="160" height="160" alt=""><span class="t-title">Pe cine nu ratezi?</span><span class="t-body">Apasă steaua de lângă artiști, apoi pune-i în ordine aici.</span></div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#178</span><span class="issue">#171</span>„Ai ales” · niciun favorit</b>Ce lipsește și ce poți face. Fără buton: stelele sunt pe rândurile fiecărei seri.</figcaption>
+</figure>
+<figure>
+<div class="phone ">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed lineup"><div class="t-body sk festival">&#8203;<span class="skel line" style="width:150px"></span></div><div class="nights loading"><div class="all"><span>&#8203;<span class="skel line" style="width:14px"></span></span><b>&#8203;<span class="skel line" style="width:14px"></span></b></div><div><span>&#8203;<span class="skel line" style="width:22px"></span></span><b>&#8203;<span class="skel line" style="width:26px"></span></b></div><div><span>&#8203;<span class="skel line" style="width:22px"></span></span><b>&#8203;<span class="skel line" style="width:26px"></span></b></div><div><span>&#8203;<span class="skel line" style="width:22px"></span></span><b>&#8203;<span class="skel line" style="width:26px"></span></b></div><div><span>&#8203;<span class="skel line" style="width:22px"></span></span><b>&#8203;<span class="skel line" style="width:26px"></span></b></div></div><div class="row"><div class="main bl"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="t-title sk">&#8203;<span class="skel line" style="width:42%"></span></span></div><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="t-title sk">&#8203;<span class="skel line" style="width:30%"></span></span></div><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="t-title sk">&#8203;<span class="skel line" style="width:18%"></span></span></div><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="t-title sk">&#8203;<span class="skel line" style="width:36%"></span></span></div><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="t-title sk">&#8203;<span class="skel line" style="width:22%"></span></span></div><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="t-title sk">&#8203;<span class="skel line" style="width:48%"></span></span></div><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="t-title sk">&#8203;<span class="skel line" style="width:34%"></span></span></div><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><div class="main bl"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="t-title sk">&#8203;<span class="skel line" style="width:26%"></span></span></div><span class="icon-btn"><span class="skel icon"></span></span></div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#178</span><span class="issue">#171</span>Se încarcă</b>Forma selectorului și a rândurilor, cu locul stelei: la sosire nimic nu sare din loc.</figcaption>
+</figure>
+<figure>
+<div class="phone ">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed"><div class="state"><img src="assets/spot-festival.svg" width="160" height="160" alt=""><span class="t-title">Alege un festival</span><span class="t-body">Îi vezi programul și îți alegi artiștii pe care nu vrei să-i ratezi, chiar înainte de bilet.</span><div class="btn primary">Vezi festivalurile</div></div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#178</span><span class="issue">#171</span>Niciun festival ales</b>O singură acțiune, butonul principal: deschide fila Festivaluri, ca acum.</figcaption>
+</figure>
+</div>
+</body>
+</html>

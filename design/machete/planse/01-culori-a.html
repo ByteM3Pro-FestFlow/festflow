@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1828x1540">
+<title>Culori: paleta pe cele două teme</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, literele, razele și distanțele vin din kit. */
+.grila { display: grid; grid-template-columns: repeat(4, 402px); column-gap: 36px; align-items: stretch; }
+.grup > figure, .grup > .pereche { flex: 1; }
+.grup > figure > .pan { flex: 1; }
+.pan > .jos { margin-top: auto; }
+.grup { display: flex; flex-direction: column; }
+.grup.lat { grid-column: span 2; }
+.grup > h2 { margin-top: 40px; }
+.grup > .nota { margin: -12px 0 20px; }
+.pereche { display: flex; gap: 36px; align-items: stretch; }
+.pereche > figure > .pan { flex: 1; }
+.board figure { align-items: stretch; }
+.board figcaption { align-self: center; }
+
+/* Panoul: o suprafață reală a temei, cât un ecran de iPhone. */
+.pan { width: 402px; background: var(--bg); color: var(--text); border-radius: var(--r-card); padding: var(--l); display: flex; flex-direction: column; gap: var(--m); -webkit-font-smoothing: antialiased; }
+.pan-head { display: flex; align-items: center; gap: var(--s); min-height: var(--hit); }
+.pan-head .t-body { margin-left: auto; }
+
+/* Mostra de culoare. */
+.sw { width: var(--hit); height: var(--hit); border-radius: var(--r-small); flex: none; box-shadow: inset 0 0 0 1px var(--line); display: grid; place-items: center; }
+.sw.gol { box-shadow: none; outline: 1px dashed var(--control); outline-offset: -1px; }
+.sw.pe-roz { background: linear-gradient(135deg, var(--brand), var(--brand-end)); color: var(--on-brand); }
+.hex { flex-direction: column; align-items: flex-end !important; gap: 0 !important; text-align: right; }
+.hex .t-time { color: var(--text); }
+.card.flush .row { align-items: center; }
+
+/* Încărcarea zonelor. */
+.scala { display: flex; flex-direction: column; gap: var(--s); }
+.praguri { position: relative; height: 16px; margin-top: var(--xs); }
+.praguri > span { position: absolute; top: 0; translate: -50%; }
+.segmente { display: flex; height: var(--s); border-radius: var(--r-pill); overflow: hidden; margin-bottom: var(--xs); }
+.segmente > i { display: block; }
+.legenda { display: flex; flex-wrap: wrap; gap: var(--s) var(--l); }
+.legenda > span { display: inline-flex; align-items: center; gap: var(--s); }
+
+/* Harta cu punctul „ești aici”. */
+.harta { position: relative; }
+.harta .here { position: absolute; translate: -50% -50%; }
+.harta .eticheta { position: absolute; translate: -50% -50%; color: var(--text); }
+.harta .eticheta.langa { translate: 0 -50%; }
+
+/* Regula „o culoare are un singur sens”. */
+/* Valori vechi, arătate doar ca „astăzi”: nu fac parte din temă. */
+.azi { --violet-vechi: #8b7cf6; --turcoaz-vechi: #2dd4bf; }
+.chip.vechi { color: var(--bg); background: var(--violet-vechi); box-shadow: none; }
+.chip.vechi-prom { color: var(--turcoaz-vechi); }
+.comp { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s); }
+.comp.trei { grid-template-columns: 1fr 1fr 1fr; }
+.mini { border-radius: var(--r-inner); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: var(--m); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s); }
+.mini .t-label { color: var(--text2); }
+.sageata { display: flex; align-items: center; gap: var(--s); color: var(--text2); }
+.sageata .sf { width: 17px; height: 17px; }
+.linie-regula { display: flex; align-items: center; gap: var(--s); flex-wrap: wrap; }
+</style>
+</head>
+<body class="board">
+<h1>Culori: o singură paletă, pe tema închisă și pe cea deschisă</h1>
+<p class="sub">Negru cald cu roz, din <code>design/tokens.json</code>. Tema închisă e pe iPhone, în panou și în simulator; tema deschisă e doar pe iPhone, după setarea sistemului. Fiecare mostră stă pe suprafața ei reală.</p>
+
+<div class="grila">
+<!-- ======================= Suprafețe și text ======================= -->
+<section class="grup lat">
+<h2>Suprafețe și text</h2>
+<div class="pereche">
+<figure>
+<div class="pan">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/moon.fill.png)"></i><span class="t-heading">Tema închisă</span><span class="t-body t2">iPhone, panou, simulator</span></div>
+  <div class="card flush">
+    <div class="row"><span class="sw" style="background:var(--bg)"></span><div class="main"><div class="t-lead">Fundalul ecranului</div><div class="t-body">Sub tot ce e pe ecran</div></div><div class="end hex"><span class="t-time">#07070A</span><span class="t-label">background</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--surface)"></span><div class="main"><div class="t-lead">Card</div><div class="t-body">Carduri, foi, panouri</div></div><div class="end hex"><span class="t-time">#111117</span><span class="t-label">surface</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--raised)"></span><div class="main"><div class="t-lead">Pe card</div><div class="t-body">Ce stă pe un card</div></div><div class="end hex"><span class="t-time">#18181F</span><span class="t-label">surfaceRaised</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--line)"></span><div class="main"><div class="t-lead">Linie</div><div class="t-body">Separatoare, contururi</div></div><div class="end hex"><span class="t-time">#22222A</span><span class="t-label">line</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--control)"></span><div class="main"><div class="t-lead">Contur de control</div><div class="t-body">Câmpuri, butoane, alei</div></div><div class="end hex"><span class="t-time">#3A3A45</span><span class="t-label">control</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--text)"></span><div class="main"><div class="t-lead">Text</div><div class="t-body">Textul principal</div></div><div class="end hex"><span class="t-time">#F5F5F8</span><span class="t-label">text</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--text2)"></span><div class="main"><div class="t-lead">Text secundar</div><div class="t-body">Explicații și etichete</div></div><div class="end hex"><span class="t-time">#A0A0B4</span><span class="t-label">textSecondary</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--glow)"></span><div class="main"><div class="t-lead">Lumină de fundal</div><div class="t-body">Doar decor, în panou</div></div><div class="end hex"><span class="t-time">#C1A5FC</span><span class="t-label">glow</span></div></div>
+  </div>
+</div>
+<figcaption><span class="issue">#166</span>Suprafețe și text · tema închisă</figcaption>
+</figure>
+
+<figure>
+<div class="pan light">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/sun.max.fill.png)"></i><span class="t-heading">Tema deschisă</span><span class="t-body t2">doar iPhone</span></div>
+  <div class="card flush">
+    <div class="row"><span class="sw" style="background:var(--bg)"></span><div class="main"><div class="t-lead">Fundalul ecranului</div><div class="t-body">Sub tot ce e pe ecran</div></div><div class="end hex"><span class="t-time">#F8F6FA</span><span class="t-label">background</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--surface)"></span><div class="main"><div class="t-lead">Card</div><div class="t-body">Carduri, foi, panouri</div></div><div class="end hex"><span class="t-time">#FFFFFF</span><span class="t-label">surface</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--raised)"></span><div class="main"><div class="t-lead">Pe card</div><div class="t-body">Ce stă pe un card</div></div><div class="end hex"><span class="t-time">#F3F1F6</span><span class="t-label">surfaceRaised</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--line)"></span><div class="main"><div class="t-lead">Linie</div><div class="t-body">Separatoare, contururi</div></div><div class="end hex"><span class="t-time">#E9E7EE</span><span class="t-label">line</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--control)"></span><div class="main"><div class="t-lead">Contur de control</div><div class="t-body">Câmpuri, butoane, alei</div></div><div class="end hex"><span class="t-time">#B4B2C0</span><span class="t-label">control</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--text)"></span><div class="main"><div class="t-lead">Text</div><div class="t-body">Textul principal</div></div><div class="end hex"><span class="t-time">#171620</span><span class="t-label">text</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--text2)"></span><div class="main"><div class="t-lead">Text secundar</div><div class="t-body">Explicații și etichete</div></div><div class="end hex"><span class="t-time">#616075</span><span class="t-label">textSecondary</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw gol"></span><div class="main"><div class="t-lead">Lumină de fundal</div><div class="t-body">Nu apare pe iPhone</div></div><div class="end hex"><span class="t-time">—</span><span class="t-label">glow</span></div></div>
+  </div>
+</div>
+<figcaption><span class="issue">#166</span>Suprafețe și text · tema deschisă</figcaption>
+</figure>
+</div>
+</section>
+
+<!-- ======================= Sensuri ======================= -->
+<section class="grup lat">
+<h2>Sensuri</h2>
+<div class="pereche">
+<figure>
+<div class="pan">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/moon.fill.png)"></i><span class="t-heading">Tema închisă</span><span class="t-body t2">iPhone, panou, simulator</span></div>
+  <div class="card flush">
+    <div class="row"><span class="sw" style="background:var(--brand)"></span><div class="main"><div class="t-lead">Acțiunea principală</div><div class="t-body">Butonul, elementul ales</div></div><div class="end hex"><span class="t-time">#FFA0D1</span><span class="t-label">brand</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--ticket)"></span><div class="main"><div class="t-lead">Cu bilet</div><div class="t-body">Vizitator și zonă cu bilet</div></div><div class="end hex"><span class="t-time">#FFA0D1</span><span class="t-label">ticket</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--brand-end)"></span><div class="main"><div class="t-lead">Capătul degradeului</div><div class="t-body">Abia vizibil, pe buton</div></div><div class="end hex"><span class="t-time">#F3A6E4</span><span class="t-label">brandEnd</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw pe-roz"><span class="t-heading">Aa</span></span><div class="main"><div class="t-lead">Text pe roz</div><div class="t-body">Pe butonul principal</div></div><div class="end hex"><span class="t-time">#18101D</span><span class="t-label">onBrand</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--promenade)"></span><div class="main"><div class="t-lead">Promenadă</div><div class="t-body">Fără bilet, acces liber</div></div><div class="end hex"><span class="t-time">#BCE7FF</span><span class="t-label">promenade</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--staff)"></span><div class="main"><div class="t-lead">Angajați</div><div class="t-body">Doar panou și simulator</div></div><div class="end hex"><span class="t-time">#9B78F5</span><span class="t-label">staff</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--forecast)"></span><div class="main"><div class="t-lead">Prognoză</div><div class="t-body">Din preferințe, în panou</div></div><div class="end hex"><span class="t-time">#85858E</span><span class="t-label">forecast</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--error)"></span><div class="main"><div class="t-lead">Eroare</div><div class="t-body">Și acțiunea distructivă</div></div><div class="end hex"><span class="t-time">#F2666E</span><span class="t-label">error</span></div></div>
+  </div>
+</div>
+<figcaption><span class="issue">#166</span>Sensuri · tema închisă</figcaption>
+</figure>
+
+<figure>
+<div class="pan light">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/sun.max.fill.png)"></i><span class="t-heading">Tema deschisă</span><span class="t-body t2">doar iPhone</span></div>
+  <div class="card flush">
+    <div class="row"><span class="sw" style="background:var(--brand)"></span><div class="main"><div class="t-lead">Acțiunea principală</div><div class="t-body">Butonul, elementul ales</div></div><div class="end hex"><span class="t-time">#BE185D</span><span class="t-label">brand</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--ticket)"></span><div class="main"><div class="t-lead">Cu bilet</div><div class="t-body">Vizitator și zonă cu bilet</div></div><div class="end hex"><span class="t-time">#BE185D</span><span class="t-label">ticket</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--brand-end)"></span><div class="main"><div class="t-lead">Capătul degradeului</div><div class="t-body">Abia vizibil, pe buton</div></div><div class="end hex"><span class="t-time">#B3206F</span><span class="t-label">brandEnd</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw pe-roz"><span class="t-heading">Aa</span></span><div class="main"><div class="t-lead">Text pe roz</div><div class="t-body">Pe butonul principal</div></div><div class="end hex"><span class="t-time">#FFFFFF</span><span class="t-label">onBrand</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--promenade)"></span><div class="main"><div class="t-lead">Promenadă</div><div class="t-body">Mai închisă: 4,83:1</div></div><div class="end hex"><span class="t-time">#0A759E</span><span class="t-label">promenade</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw gol"></span><div class="main"><div class="t-lead">Angajați</div><div class="t-body">Nu apare pe iPhone</div></div><div class="end hex"><span class="t-time">—</span><span class="t-label">staff</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw gol"></span><div class="main"><div class="t-lead">Prognoză</div><div class="t-body">Nu apare pe iPhone</div></div><div class="end hex"><span class="t-time">—</span><span class="t-label">forecast</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--error)"></span><div class="main"><div class="t-lead">Eroare</div><div class="t-body">Și acțiunea distructivă</div></div><div class="end hex"><span class="t-time">#B3261E</span><span class="t-label">error</span></div></div>
+  </div>
+</div>
+<figcaption><span class="issue">#166</span>Sensuri · tema deschisă</figcaption>
+</figure>
+</div>
+</section>
+
+<!-- ======================= Încărcarea zonelor ======================= -->
+<section class="grup">
+<h2>Încărcarea zonelor</h2>
+<figure>
+<div class="pan">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/display.png)"></i><span class="t-heading">Doar pentru capacitate</span><span class="t-body t2">panou, simulator</span></div>
+  <div class="card flush">
+    <div class="row"><span class="sw" style="background:var(--load-low)"></span><div class="main"><div class="t-lead">Sub 80%</div><div class="t-body">Sub 80% din capacitate</div></div><div class="end hex"><span class="t-time">#4A9A36</span><span class="t-label">loadLow</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--load-high)"></span><div class="main"><div class="t-lead">Aproape plin</div><div class="t-body">Între 80% și 100%</div></div><div class="end hex"><span class="t-time">#DDBB63</span><span class="t-label">loadHigh</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--load-full)"></span><div class="main"><div class="t-lead">Peste capacitate</div><div class="t-body">100% sau mai mult</div></div><div class="end hex"><span class="t-time">#F2666E</span><span class="t-label">loadFull</span></div></div>
+  </div>
+  <div class="card scala">
+    <span class="t-body em">Pragurile, din capacitatea zonei</span>
+    <div class="praguri t-label t2"><span style="left:0;translate:0">0%</span><span style="left:66.667%">80%</span><span style="left:83.333%">100%</span><span style="left:100%;translate:-100%">120%</span></div>
+    <div class="segmente"><i style="flex:80;background:var(--load-low)"></i><i style="flex:20;background:var(--load-high)"></i><i style="flex:20;background:var(--load-full)"></i></div>
+    <div class="legenda">
+      <span class="t-body" style="color:var(--load-low)"><i class="dot"></i><span style="color:var(--text)">Sub 80%</span></span>
+      <span class="t-body" style="color:var(--load-high)"><i class="dot"></i><span style="color:var(--text)">Aproape plin</span></span>
+      <span class="t-body" style="color:var(--load-full)"><i class="dot"></i><span style="color:var(--text)">Peste capacitate</span></span>
+    </div>
+  </div>
+  <p class="t-body t2 jos">Nu apar deloc în aplicația de iPhone. Roșul are aceeași valoare ca eroarea. Lângă culoare stă mereu cuvântul, ca sensul să nu depindă doar de ea.</p>
+</div>
+<figcaption><span class="issue">#166</span>Încărcarea zonelor · tema închisă</figcaption>
+</figure>
+</section>
+
+<!-- ======================= Doar pe iPhone ======================= -->
+<section class="grup lat">
+<h2>Doar pe iPhone</h2>
+<div class="pereche">
+<figure>
+<div class="pan">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/moon.fill.png)"></i><span class="t-heading">Tema închisă</span><span class="t-body t2">Harta, Bilet</span></div>
+  <div class="card flush harta">
+<svg class="map" viewBox="112 158 180 108" xmlns="http://www.w3.org/2000/svg">
+  <path class="perim" d="M6.0,224.2L13.6,240.5L131.6,266.4L203.4,299.2L271.4,323.9L319.8,191.3L345.8,183.8L364.0,134.0L358.9,116.9L303.9,97.0L289.2,100.1L199.2,67.5L193.7,45.2L85.7,6.0L6.0,224.2Z"/>
+  <path class="alee promenade" stroke-width="7.5" d="M80.3,20.9L115.5,48.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M115.5,48.4L122.3,63.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M122.3,63.9L147.1,76.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M147.1,76.8L208.6,99.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L274.1,122.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.1,122.8L271.6,138.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M271.6,138.9L304.5,154.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M304.5,154.2L294.3,182.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M294.3,182.1L274.5,236.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.5,236.4L256.7,285.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M256.7,285.2L278.7,303.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="7.5" d="M195.8,134.0L180.4,176.3"/>
+  <path class="alee promenade" stroke-width="7.5" d="M180.4,176.3L172.0,199.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M122.3,63.9L118.3,74.8"/>
+  <path class="alee promenade" stroke-width="5.3" d="M118.3,74.8L108.3,102.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M108.3,102.2L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M172.0,199.2L186.0,204.3"/>
+  <path class="alee promenade" stroke-width="6.4" d="M186.0,204.3L232.0,221.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M232.0,221.0L246.5,226.2"/>
+  <path class="alee promenade" stroke-width="6.4" d="M246.5,226.2L274.5,236.4"/>
+  <path class="alee alley" stroke-width="3.2" d="M118.3,74.8L111.8,72.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M147.1,76.8L150.9,66.3"/>
+  <path class="alee alley" stroke-width="5.3" d="M274.1,122.8L282.1,124.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M195.8,134.0L200.3,135.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M294.3,182.1L287.3,179.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M108.3,102.2L114.5,110.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M172.0,199.2L148.0,190.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M180.4,176.3L192.4,180.7"/>
+  <path class="alee alley" stroke-width="3.2" d="M192.4,180.7L223.9,178.0"/>
+  <path class="alee alley" stroke-width="6.4" d="M186.0,204.3L184.4,208.8"/>
+  <path class="alee alley" stroke-width="3.2" d="M232.0,221.0L232.9,218.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M246.5,226.2L245.2,229.7"/>
+  <path class="zona bilet" data-id="arena" d="M129.7,254.4L195.7,278.4L216.9,220.6L150.9,196.6L129.7,254.4Z"/>
+  <path class="zona prom" data-id="scena-centrala" d="M279.4,131.5L305.7,147.9L333.3,154.5L342.7,142.7L315.5,111.9L287.9,108.1L279.4,131.5Z"/>
+  <path class="zona prom" data-id="beraria" d="M79.7,80.0L105.6,89.4L116.8,59.0L90.7,49.6L79.7,80.0Z"/>
+  <path class="zona bilet" data-id="sala-comedie" d="M215.9,212.3L262.4,229.2L269.9,208.8L223.4,191.9L215.9,212.3Z"/>
+  <path class="zona prom" data-id="loc-joaca" d="M203.2,276.6L242.2,290.7L262.2,235.9L223.2,221.8L203.2,276.6Z"/>
+  <path class="zona prom" data-id="parc-distractii" d="M127.4,57.8L174.4,74.8L184.0,48.4L137.0,31.4L127.4,57.8Z"/>
+  <path class="zona prom" data-id="muzeul-planetelor" d="M42.1,184.3L95.6,203.7L144.7,199.5L170.0,130.2L106.0,107.0L98.5,127.5L67.0,116.0L42.1,184.3Z"/>
+  <path class="zona prom" data-id="space-theatre" d="M220.8,186.5L250.3,197.2L258.0,176.2L228.5,165.5L220.8,186.5Z"/>
+  <path class="zona prom" data-id="food-corner" d="M195.6,148.5L286.6,181.6L288.2,177.1L278.5,152.6L257.3,128.6L207.1,117.2L195.6,148.5Z"/>
+  <circle class="poarta" data-id="poarta-vest" cx="80.3" cy="20.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-est" cx="278.7" cy="303.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-arena" cx="184.4" cy="208.8" r="3.5"/>
+  <circle class="poarta" data-id="poarta-personal" cx="167.5" cy="282.8" r="3.5"/>
+</svg>
+    <span class="t-label eticheta" style="left:126px;top:163px">Nibiru Arena</span>
+    <i class="here" style="left:133px;top:61px"></i>
+    <span class="t-label eticheta langa" style="left:150px;top:61px">Ești aici</span>
+  </div>
+  <div class="card flush">
+    <div class="row"><span class="sw"><i class="here"></i></span><div class="main"><div class="t-lead">Ești aici</div><div class="t-body">Albastrul din Hărți</div></div><div class="end hex"><span class="t-time">#4C9BFF</span><span class="t-label">position</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--qr-bg);color:var(--qr-ink)"><i class="sf" style="--s:url(../kit/symbols/qrcode.png)"></i></span><div class="main"><div class="t-lead">Codul QR</div><div class="t-body">Negru pe alb, mereu</div></div><div class="end hex"><span class="t-time">#07070A</span><span class="t-label">pe #FFFFFF</span></div></div>
+  </div>
+  <p class="t-body t2 jos">Punctul e albastru, ca în Hărți, ca să nu pară o zonă cu bilet. Codul QR rămâne negru pe alb și pe tema închisă, altfel unele scanere îl refuză.</p>
+</div>
+<figcaption><span class="issue">#166</span>Punctul „ești aici” și codul QR · tema închisă</figcaption>
+</figure>
+
+<figure>
+<div class="pan light">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/sun.max.fill.png)"></i><span class="t-heading">Tema deschisă</span><span class="t-body t2">Harta, Bilet</span></div>
+  <div class="card flush harta">
+<svg class="map" viewBox="112 158 180 108" xmlns="http://www.w3.org/2000/svg">
+  <path class="perim" d="M6.0,224.2L13.6,240.5L131.6,266.4L203.4,299.2L271.4,323.9L319.8,191.3L345.8,183.8L364.0,134.0L358.9,116.9L303.9,97.0L289.2,100.1L199.2,67.5L193.7,45.2L85.7,6.0L6.0,224.2Z"/>
+  <path class="alee promenade" stroke-width="7.5" d="M80.3,20.9L115.5,48.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M115.5,48.4L122.3,63.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M122.3,63.9L147.1,76.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M147.1,76.8L208.6,99.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L274.1,122.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.1,122.8L271.6,138.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M271.6,138.9L304.5,154.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M304.5,154.2L294.3,182.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M294.3,182.1L274.5,236.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.5,236.4L256.7,285.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M256.7,285.2L278.7,303.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="7.5" d="M195.8,134.0L180.4,176.3"/>
+  <path class="alee promenade" stroke-width="7.5" d="M180.4,176.3L172.0,199.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M122.3,63.9L118.3,74.8"/>
+  <path class="alee promenade" stroke-width="5.3" d="M118.3,74.8L108.3,102.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M108.3,102.2L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M172.0,199.2L186.0,204.3"/>
+  <path class="alee promenade" stroke-width="6.4" d="M186.0,204.3L232.0,221.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M232.0,221.0L246.5,226.2"/>
+  <path class="alee promenade" stroke-width="6.4" d="M246.5,226.2L274.5,236.4"/>
+  <path class="alee alley" stroke-width="3.2" d="M118.3,74.8L111.8,72.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M147.1,76.8L150.9,66.3"/>
+  <path class="alee alley" stroke-width="5.3" d="M274.1,122.8L282.1,124.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M195.8,134.0L200.3,135.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M294.3,182.1L287.3,179.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M108.3,102.2L114.5,110.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M172.0,199.2L148.0,190.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M180.4,176.3L192.4,180.7"/>
+  <path class="alee alley" stroke-width="3.2" d="M192.4,180.7L223.9,178.0"/>
+  <path class="alee alley" stroke-width="6.4" d="M186.0,204.3L184.4,208.8"/>
+  <path class="alee alley" stroke-width="3.2" d="M232.0,221.0L232.9,218.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M246.5,226.2L245.2,229.7"/>
+  <path class="zona bilet" data-id="arena" d="M129.7,254.4L195.7,278.4L216.9,220.6L150.9,196.6L129.7,254.4Z"/>
+  <path class="zona prom" data-id="scena-centrala" d="M279.4,131.5L305.7,147.9L333.3,154.5L342.7,142.7L315.5,111.9L287.9,108.1L279.4,131.5Z"/>
+  <path class="zona prom" data-id="beraria" d="M79.7,80.0L105.6,89.4L116.8,59.0L90.7,49.6L79.7,80.0Z"/>
+  <path class="zona bilet" data-id="sala-comedie" d="M215.9,212.3L262.4,229.2L269.9,208.8L223.4,191.9L215.9,212.3Z"/>
+  <path class="zona prom" data-id="loc-joaca" d="M203.2,276.6L242.2,290.7L262.2,235.9L223.2,221.8L203.2,276.6Z"/>
+  <path class="zona prom" data-id="parc-distractii" d="M127.4,57.8L174.4,74.8L184.0,48.4L137.0,31.4L127.4,57.8Z"/>
+  <path class="zona prom" data-id="muzeul-planetelor" d="M42.1,184.3L95.6,203.7L144.7,199.5L170.0,130.2L106.0,107.0L98.5,127.5L67.0,116.0L42.1,184.3Z"/>
+  <path class="zona prom" data-id="space-theatre" d="M220.8,186.5L250.3,197.2L258.0,176.2L228.5,165.5L220.8,186.5Z"/>
+  <path class="zona prom" data-id="food-corner" d="M195.6,148.5L286.6,181.6L288.2,177.1L278.5,152.6L257.3,128.6L207.1,117.2L195.6,148.5Z"/>
+  <circle class="poarta" data-id="poarta-vest" cx="80.3" cy="20.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-est" cx="278.7" cy="303.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-arena" cx="184.4" cy="208.8" r="3.5"/>
+  <circle class="poarta" data-id="poarta-personal" cx="167.5" cy="282.8" r="3.5"/>
+</svg>
+    <span class="t-label eticheta" style="left:126px;top:163px">Nibiru Arena</span>
+    <i class="here" style="left:133px;top:61px"></i>
+    <span class="t-label eticheta langa" style="left:150px;top:61px">Ești aici</span>
+  </div>
+  <div class="card flush">
+    <div class="row"><span class="sw"><i class="here"></i></span><div class="main"><div class="t-lead">Ești aici</div><div class="t-body">Albastrul din Hărți</div></div><div class="end hex"><span class="t-time">#0A6CFF</span><span class="t-label">position</span></div></div><div class="sep"></div>
+    <div class="row"><span class="sw" style="background:var(--qr-bg);color:var(--qr-ink)"><i class="sf" style="--s:url(../kit/symbols/qrcode.png)"></i></span><div class="main"><div class="t-lead">Codul QR</div><div class="t-body">Negru pe alb, mereu</div></div><div class="end hex"><span class="t-time">#07070A</span><span class="t-label">pe #FFFFFF</span></div></div>
+  </div>
+  <p class="t-body t2 jos">Punctul e albastru, ca în Hărți, ca să nu pară o zonă cu bilet. Codul QR rămâne negru pe alb și pe tema închisă, altfel unele scanere îl refuză.</p>
+</div>
+<figcaption><span class="issue">#166</span>Punctul „ești aici” și codul QR · tema deschisă</figcaption>
+</figure>
+</div>
+</section>
+
+<!-- ======================= O culoare, un singur sens ======================= -->
+<section class="grup">
+<h2>O culoare are un singur sens</h2>
+<figure>
+<div class="pan azi">
+  <div class="pan-head"><span class="t-heading">„Cu bilet”, astăzi și în propunere</span></div>
+  <p class="t-body t2" style="margin-top:calc(-1 * var(--s))">Același sens are aceeași culoare în aplicație, în panou și în simulator.</p>
+
+  <span class="t-body em t2">Astăzi: două culori</span>
+  <div class="comp">
+    <div class="mini"><span class="t-label">iPhone</span><span class="chip vechi">Cu bilet</span><span class="t-time t2">#8B7CF6</span></div>
+    <div class="mini"><span class="t-label">Panou</span><span class="chip ticket">Cu bilet</span><span class="t-time t2">#FFA0D1</span></div>
+  </div>
+
+  <div class="sageata"><i class="sf" style="--s:url(../kit/symbols/arrow.down.png)"></i><span class="t-body">Propunerea: roz peste tot</span></div>
+
+  <div class="comp trei">
+    <div class="mini"><span class="t-label">iPhone închis</span><span class="chip ticket">Cu bilet</span><span class="t-time t2">#FFA0D1</span></div>
+    <div class="mini light"><span class="t-label">iPhone deschis</span><span class="chip ticket">Cu bilet</span><span class="t-time t2">#BE185D</span></div>
+    <div class="mini"><span class="t-label">Panou</span><span class="chip ticket">Cu bilet</span><span class="t-time t2">#FFA0D1</span></div>
+  </div>
+
+  <div class="sep" style="margin:var(--xs) 0"></div>
+  <span class="t-body em t2">La fel, promenada</span>
+  <div class="linie-regula">
+    <span class="chip vechi-prom">Promenadă</span><span class="t-time t2">#2DD4BF</span>
+    <i class="sf s t2" style="--s:url(../kit/symbols/arrow.right.png)"></i>
+    <span class="chip prom">Promenadă</span><span class="t-time t2">#BCE7FF</span>
+  </div>
+</div>
+<figcaption><span class="issue">#166</span>Regula „o culoare are un singur sens”</figcaption>
+</figure>
+</section>
+</div>
+</body>
+</html>

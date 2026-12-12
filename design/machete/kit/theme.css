@@ -1,0 +1,295 @@
+/* Kitul machetelor FestFlow: tema unică propusă în #166, ca variabile și piese gata făcute.
+   Machetele NU își scriu propriile culori, mărimi, raze sau distanțe: le iau de aici.
+   1 px = 1 pt de iPhone. Tema închisă e implicită; clasa .light pe .phone dă tema deschisă. */
+
+/* ---------- Litere ---------- */
+/* iPhone: doar litera sistemului (SF Pro), cu stilurile de text din iOS. */
+/* Litera de afiș (SF Pro comprimat, negru, majuscule) rămâne doar în poveste, pe coperta poveștii și pe bilet. */
+@font-face { font-family: "SF Poster"; src: url("file:///System/Library/Fonts/SFNS.ttf"); font-weight: 1 1000; font-stretch: 30% 150%; }
+/* Panou și simulator. */
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 600; src: url("fonts/PlusJakartaSans-SemiBold.ttf"); }
+@font-face { font-family: "Inter"; font-weight: 400; src: url("fonts/Inter-Regular.ttf"); }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("fonts/Inter-Medium.ttf"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("fonts/Inter-SemiBold.ttf"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url("fonts/JetBrainsMono-Medium.ttf"); }
+
+/* ---------- Culori: tema închisă ---------- */
+:root, .dark {
+  --bg: #07070a;            /* fundalul ecranului */
+  --surface: #111117;       /* carduri */
+  --raised: #18181f;        /* ce stă pe un card */
+  --line: #22222a;          /* separatoare, conturul cardului */
+  --control: #3a3a45;       /* conturul butoanelor secundare și al câmpurilor */
+  --text: #f5f5f8;
+  --text2: #a0a0b4;         /* explicații, etichete */
+  --brand: #ffa0d1;         /* acțiunea principală, elementul selectat, „cu bilet” */
+  --brand-end: #f3a6e4;     /* capătul degradeului abia vizibil de pe butonul principal și de pe bilet */
+  --on-brand: #18101d;      /* text pe roz */
+  --ticket: #ffa0d1;        /* „cu bilet” */
+  --promenade: #bce7ff;     /* promenadă, acces liber */
+  --staff: #9b78f5;         /* angajați, prognoza corectată (doar panou și simulator) */
+  --forecast: #85858e;
+  --load-low: #4a9a36;      /* încărcarea zonelor: doar pentru capacitate */
+  --load-high: #ddbb63;
+  --load-full: #f2666e;
+  --error: #f2666e;
+  --position: #4c9bff;      /* punctul „ești aici”, albastrul din Hărți */
+  --glow: #c1a5fc;          /* doar lumină de fundal */
+  --qr-bg: #ffffff;         /* codul QR rămâne închis pe deschis pe ambele teme */
+  --qr-ink: #07070a;
+  --glass: rgb(34 34 40 / .78);          /* bara de file a sistemului */
+  --glass-line: rgb(255 255 255 / .12);
+  --bar: rgb(7 7 10 / .82);              /* bara de navigare, la derulare */
+  --track: rgb(245 245 248 / .1);        /* partea neumplută a unei bare */
+  --scrim: rgb(0 0 0 / .5);              /* în spatele unei foi */
+  color-scheme: dark;
+}
+
+/* ---------- Culori: tema deschisă (doar iPhone) ---------- */
+.light {
+  --bg: #f8f6fa;
+  --surface: #ffffff;
+  --raised: #f3f1f6;
+  --line: #e9e7ee;
+  --control: #b4b2c0;
+  --text: #171620;
+  --text2: #616075;
+  --brand: #be185d;
+  --brand-end: #b3206f;
+  --on-brand: #ffffff;
+  --ticket: #be185d;
+  --promenade: #0a759e;   /* propunere: mai închis decât #0b7fab din tokeni, ca textul să aibă 4,5:1 și pe fundal */
+  --staff: #4c35b8;
+  --forecast: #6b7280;
+  --load-low: #0a7d1d;
+  --load-high: #8a5a00;
+  --load-full: #b3261e;
+  --error: #b3261e;
+  --position: #0a6cff;
+  --glass: rgb(255 255 255 / .8);
+  --glass-line: rgb(23 22 32 / .08);
+  --bar: rgb(248 246 250 / .86);
+  --track: rgb(23 22 32 / .08);
+  --scrim: rgb(0 0 0 / .32);
+  color-scheme: light;
+}
+
+/* ---------- Mărimi comune ---------- */
+:root {
+  /* Distanțe: grilă de 4 pt. Marginea laterală a ecranului este --l. */
+  --xs: 4px; --s: 8px; --m: 12px; --l: 16px; --xl: 24px; --xxl: 32px;
+  /* Raze. */
+  --r-card: 18px; --r-inner: 14px; --r-control: 12px; --r-small: 8px; --r-pill: 999px;
+  /* Durate (se scriu în machete doar ca text explicativ). */
+  --quick: .18s; --standard: .3s; --emphasized: .55s;
+  /* Înălțimi. */
+  --hit: 44px;      /* suprafața minimă de atingere */
+  --button: 50px;   /* butonul mare */
+  --sf: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --poster: "SF Poster", -apple-system, system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+/* ---------- Planșa pe care stau telefoanele ---------- */
+body.board {
+  background: #16161b; color: #f5f5f8; font: 400 15px/20px var(--sf);
+  padding: 48px 56px; -webkit-font-smoothing: antialiased;
+}
+.board > h1 { font: 700 34px/41px var(--sf); letter-spacing: -.02em; }
+.board > .sub { color: #a0a0b4; font-size: 17px; line-height: 24px; margin-top: 6px; max-width: 980px; }
+.board h2 { font: 700 22px/28px var(--sf); margin: 48px 0 20px; }
+.board .rand { display: flex; flex-wrap: wrap; gap: 40px 36px; align-items: flex-start; }
+.board figure { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.board figcaption { color: #a0a0b4; font: 400 15px/20px var(--sf); text-align: center; max-width: 402px; }
+.board figcaption b { color: #f5f5f8; font-weight: 600; display: block; }
+.board .issue { display: inline-block; font: 600 12px/16px var(--sf); color: #18101d; background: #ffa0d1; border-radius: 999px; padding: 2px 8px; margin-right: 6px; vertical-align: 2px; }
+.board .nota { color: #a0a0b4; font-size: 15px; line-height: 21px; max-width: 760px; }
+.board .nota b { color: #f5f5f8; }
+
+/* ---------- Telefonul ---------- */
+/* iPhone 17: 402 × 874 pt. Variante: .se (375 × 667, cel mai mic) și .max (440 × 956, Pro Max). */
+.phone {
+  position: relative; width: 402px; height: 874px; flex: none; overflow: hidden;
+  border-radius: 56px; background: var(--bg); color: var(--text);
+  font: 400 17px/22px var(--sf); letter-spacing: -.01em;
+  outline: 9px solid #000; box-shadow: 0 0 0 10px #3a3a45, 0 30px 80px rgb(0 0 0 / .5);
+  margin: 10px; -webkit-font-smoothing: antialiased;
+  display: flex; flex-direction: column;
+}
+.phone.max { width: 440px; height: 956px; border-radius: 62px; }
+.phone.se { width: 375px; height: 667px; border-radius: 0; }
+.phone.se .island { display: none; }
+.phone.se .status { height: 20px; padding: 0 8px; font-size: 12px; }
+.phone.se .status .ora { font-size: 12px; }
+.phone.se .home { display: none; }
+
+/* Bara de stare: 9:41, semnal complet, baterie plină. */
+.status {
+  flex: none; height: 59px; padding: 19px 34px 0 52px; display: flex; justify-content: space-between; align-items: flex-start;
+  position: relative; z-index: 30; color: var(--text);
+}
+.status .ora { font: 600 17px/22px var(--sf); }
+.status .dreapta { display: flex; gap: 6px; align-items: center; height: 22px; }
+.status .dreapta .sf { width: 20px; height: 20px; }
+.status .dreapta .sf.bat { width: 28px; height: 28px; }
+.island { position: absolute; z-index: 40; top: 12px; left: 50%; translate: -50%; width: 124px; height: 36px; border-radius: 20px; background: #000; }
+.home { position: absolute; z-index: 40; bottom: 8px; left: 50%; translate: -50%; width: 140px; height: 5px; border-radius: 3px; background: var(--text); opacity: .9; }
+
+/* Conținutul ecranului: tot ce e între bara de stare și marginea de jos. */
+.screen { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.scroll { flex: 1; min-height: 0; overflow: hidden; padding: 0 var(--l); display: flex; flex-direction: column; }
+.scroll.tabbed { padding-bottom: 100px; }
+
+/* ---------- Pictograme SF Symbols ---------- */
+/* <i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>; mărimea din width/height, culoarea din color. */
+.sf { display: inline-block; flex: none; width: 22px; height: 22px; background: currentColor;
+  -webkit-mask: var(--s) center / contain no-repeat; mask: var(--s) center / contain no-repeat; }
+.sf.s { width: 17px; height: 17px; } .sf.l { width: 28px; height: 28px; } .sf.xl { width: 44px; height: 44px; }
+
+/* ---------- Roluri de text pe iPhone (opt) ---------- */
+/* Fiecare e legat de un stil de text din iOS, deci crește cu mărimea aleasă în sistem. */
+.t-screen  { font: 700 34px/41px var(--sf); letter-spacing: -.02em; }                       /* .largeTitle  – titlul ecranului */
+.t-figure  { font: 700 34px/41px var(--sf); letter-spacing: -.02em; font-variant-numeric: tabular-nums; } /* .largeTitle – cifra mare */
+.t-title   { font: 700 22px/28px var(--sf); letter-spacing: -.015em; }                      /* .title2      – mesajul principal al unui card */
+.t-heading { font: 600 17px/22px var(--sf); letter-spacing: -.01em; }                       /* .headline    – titlul unui card, butoane */
+.t-lead    { font: 400 17px/22px var(--sf); letter-spacing: -.01em; }                       /* .body        – numele unei zone, rând de listă */
+.t-body    { font: 400 15px/20px var(--sf); letter-spacing: -.005em; }                      /* .subheadline – explicații */
+.t-label   { font: 500 12px/16px var(--sf); letter-spacing: 0; }                            /* .caption     – etichete, legende */
+.t-time    { font: 400 15px/20px var(--sf); font-variant-numeric: tabular-nums; }           /* .subheadline cu cifre egale – ore, durate, prețuri */
+.em { font-weight: 600; }
+.t2 { color: var(--text2); }
+.c-brand { color: var(--brand); } .c-ticket { color: var(--ticket); } .c-prom { color: var(--promenade); } .c-error { color: var(--error); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- Litera de afiș: doar poveste, coperta poveștii, numele festivalului pe bilet ---------- */
+.p { font-family: var(--poster); font-weight: 900; font-variation-settings: "wdth" 30, "wght" 900; text-transform: uppercase; letter-spacing: 0; }
+.p-figure { font-size: 180px; line-height: .82; }   /* cifra uriașă a unui cadru */
+.p-hero   { font-size: 84px;  line-height: .86; }   /* mesajul unui cadru */
+.p-title  { font-size: 48px;  line-height: .9; }    /* titlu de cadru, numele de pe bilet */
+.p-line   { font-size: 30px;  line-height: 1; }     /* rânduri de afiș: artiști, zile */
+
+/* ---------- Bara de navigare a sistemului ---------- */
+/* Titlu mare: sus e în conținut; la derulare se strânge în bară (vezi .nav.inline). */
+.nav { flex: none; height: 44px; padding: 0 var(--l); display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 20; }
+.nav .title { position: absolute; left: 0; right: 0; text-align: center; font: 600 17px/22px var(--sf); pointer-events: none; }
+.nav.inline { background: var(--bar); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-bottom: 1px solid var(--line); }
+.nav .back { display: flex; align-items: center; gap: 3px; color: var(--brand); font: 400 17px/22px var(--sf); min-height: var(--hit); margin-left: -6px; }
+.nav .back .sf { width: 22px; height: 22px; }
+.large { flex: none; padding: 3px var(--l) var(--s); display: flex; align-items: center; justify-content: space-between; gap: var(--m); }
+/* Butonul rotund din bară (închide, distribuie): 44 × 44 la atingere, 30 la vedere. */
+.round { width: var(--hit); height: var(--hit); display: grid; place-items: center; flex: none; }
+.round > span { width: 30px; height: 30px; border-radius: 50%; background: var(--raised); display: grid; place-items: center; color: var(--text2); box-shadow: inset 0 0 0 1px var(--line); }
+.round .sf { width: 14px; height: 14px; }
+
+/* ---------- „Date simulate” ---------- */
+.sim { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: var(--r-pill); flex: none;
+  font: 600 12px/16px var(--sf); color: var(--text2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text2) 50%, transparent); white-space: nowrap; }
+.sim.on-color { color: currentColor; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 55%, transparent); }
+
+/* ---------- Bara de file a sistemului (iOS 26: plutitoare, de sticlă) ---------- */
+.tabs { position: absolute; z-index: 25; left: 21px; right: 21px; bottom: 21px; height: 62px; padding: 4px; display: flex;
+  border-radius: 31px; background: var(--glass); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px var(--glass-line), 0 8px 30px rgb(0 0 0 / .28); }
+.tabs > div { flex: 1; min-width: 0; border-radius: 27px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  font: 600 10px/12px var(--sf); letter-spacing: 0; color: var(--text); white-space: nowrap; }
+.tabs > div .sf { width: 25px; height: 25px; }
+.tabs > div.on { color: var(--brand); background: color-mix(in srgb, var(--text) 10%, transparent); }
+.phone.se .tabs { left: 12px; right: 12px; bottom: 10px; }
+
+/* ---------- Butoane ---------- */
+/* Patru stiluri: principal, secundar, legătură, distructiv. Stări: normal, .pressed, .disabled, .loading. */
+.btn { display: flex; align-items: center; justify-content: center; gap: var(--s); width: 100%; min-height: var(--button); padding: 0 var(--xl);
+  border-radius: var(--r-pill); font: 600 17px/22px var(--sf); letter-spacing: -.01em; text-align: center; flex: none; }
+.btn .sf { width: 19px; height: 19px; }
+.btn.primary { background: linear-gradient(135deg, var(--brand), var(--brand-end)); color: var(--on-brand); }
+.btn.secondary { color: var(--text); box-shadow: inset 0 0 0 1px var(--control); }
+.btn.link { color: var(--brand); min-height: var(--hit); }
+.btn.destructive { color: var(--error); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error) 45%, transparent); }
+.btn.pressed { transform: scale(.97); opacity: .8; }
+.btn.disabled { background: var(--raised); color: var(--text2); box-shadow: none; opacity: 1; }
+.btn.link.disabled, .btn.secondary.disabled, .btn.destructive.disabled { background: none; opacity: .5; }
+.btn.secondary.disabled { box-shadow: inset 0 0 0 1px var(--control); color: var(--text); }
+.btn.destructive.disabled { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error) 45%, transparent); color: var(--error); }
+.btn.link.disabled { color: var(--brand); }
+.btn.small { width: auto; min-height: 36px; padding: 0 var(--l); font: 600 15px/20px var(--sf); }
+/* „Se încarcă”: rotița ține locul textului, butonul își păstrează lățimea. */
+.spin { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, currentColor 28%, transparent); border-top-color: currentColor; flex: none; }
+/* Butonul doar cu pictogramă: 44 × 44. */
+.icon-btn { width: var(--hit); height: var(--hit); display: grid; place-items: center; flex: none; color: var(--text2); }
+.icon-btn.on { color: var(--brand); }
+
+/* ---------- Card, rând, titlu de secțiune, separator ---------- */
+.card { background: var(--surface); border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--line); padding: var(--l); }
+.card.flush { padding: 0; overflow: hidden; }
+.inner { background: var(--raised); border-radius: var(--r-inner); padding: var(--m); }
+.row { display: flex; align-items: center; gap: var(--m); min-height: 52px; padding: var(--s) 0; }
+.card.flush .row { padding: var(--s) var(--l); }
+.row .main { flex: 1; min-width: 0; }
+.row .main > .t-body, .row .main > .t-label { color: var(--text2); }
+.row .end { flex: none; color: var(--text2); display: flex; align-items: center; gap: var(--s); }
+.row .chev { width: 13px; height: 13px; color: var(--control); }
+.row .lead-icon { width: 30px; height: 30px; border-radius: var(--r-small); background: var(--raised); display: grid; place-items: center; flex: none; color: var(--text); }
+.row .lead-icon .sf { width: 17px; height: 17px; }
+.sep { height: 1px; background: var(--line); flex: none; }
+.card.flush .sep { margin-left: var(--l); }
+.section { display: flex; align-items: baseline; justify-content: space-between; padding: var(--xl) 0 var(--s); font: 600 15px/20px var(--sf); color: var(--text2); }
+
+/* ---------- Etichete pastilă ---------- */
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: var(--r-pill); font: 600 12px/16px var(--sf); white-space: nowrap; flex: none;
+  color: var(--text); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+.chip .sf { width: 13px; height: 13px; }
+.chip.ticket { color: var(--on-brand); background: var(--ticket); box-shadow: none; }
+.chip.prom { color: var(--promenade); }
+/* Punctul din legendă: culoarea nu stă niciodată singură, lângă el e mereu un cuvânt. */
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: currentColor; flex: none; }
+
+/* ---------- Bare ---------- */
+.bar { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: 2px; background: var(--ticket); }
+.bar > i.prom { background: var(--promenade); }
+
+/* ---------- Selectorul de seară ---------- */
+.nights { display: flex; gap: 6px; flex: none; }
+.nights > div { flex: 1; min-width: 56px; min-height: 60px; border-radius: var(--r-control); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; color: var(--text); }
+.nights > div > span { font: 500 12px/16px var(--sf); color: var(--text2); }
+.nights > div > b { font: 600 20px/24px var(--sf); font-variant-numeric: tabular-nums; }
+.nights > div.on { background: var(--brand); color: var(--on-brand); box-shadow: none; }
+.nights > div.on > span { color: var(--on-brand); font-weight: 700; }
+.nights > div.on > b { font-weight: 800; }
+/* Căsuța care nu e o seară („Ai ales”, „Toate”): pictogramă în loc de zi și un spațiu după ea. */
+.nights > div.all { margin-right: 6px; }
+.nights > div.all .sf { width: 14px; height: 14px; margin: 1px 0; color: var(--text2); }
+.nights > div.all.on .sf { color: var(--on-brand); }
+
+/* ---------- Stări: se încarcă, gol, eroare ---------- */
+.skel { background: var(--raised); border-radius: var(--r-small); }
+.skel.line { height: 14px; } .skel.cover { aspect-ratio: 8 / 5; border-radius: var(--r-card); }
+.state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--s); padding: var(--xl); }
+.state .art { width: 120px; height: 120px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); display: grid; place-items: center; margin-bottom: var(--s); color: var(--text2); }
+.state .art .sf { width: 48px; height: 48px; }
+.state .t-body { color: var(--text2); max-width: 280px; }
+.state .btn { width: auto; min-width: 200px; margin-top: var(--m); }
+
+/* ---------- Foaie (sheet) ---------- */
+.dim { position: absolute; inset: 0; background: var(--scrim); z-index: 50; }
+.sheet { position: absolute; z-index: 60; left: 0; right: 0; bottom: 0; background: var(--surface); border-radius: 38px 38px 0 0; padding: 0 var(--l) 34px; display: flex; flex-direction: column;
+  box-shadow: 0 -1px 0 var(--line); }
+.sheet .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--control); margin: 6px auto 0; flex: none; }
+.sheet .head { display: flex; align-items: center; justify-content: space-between; min-height: 52px; margin-right: -8px; }
+.sheet .card, .sheet .nights > div { background: var(--raised); }
+
+/* Zona de jos cu acțiunea principală, peste zona sigură. */
+.dock { flex: none; padding: var(--m) var(--l) 34px; background: var(--bar); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s); }
+
+/* ---------- Harta demo (kit/harta.svg, pusă direct în pagină) ---------- */
+/* „Cu bilet”: roz, contur plin. Promenadă: albastru deschis, contur întrerupt. Se deosebesc și fără culoare. */
+.map { display: block; width: 100%; height: auto; overflow: visible; }
+.map .perim { fill: color-mix(in srgb, var(--text) 4%, transparent); stroke: var(--control); stroke-width: 1; stroke-dasharray: 3 4; }
+.map .alee { fill: none; stroke: var(--line); stroke-linecap: round; stroke-linejoin: round; }
+.map .zona.bilet { fill: color-mix(in srgb, var(--ticket) 24%, transparent); stroke: var(--ticket); stroke-width: 1.5; stroke-linejoin: round; }
+.map .zona.prom { fill: color-mix(in srgb, var(--promenade) 13%, transparent); stroke: var(--promenade); stroke-width: 1.2; stroke-dasharray: 4 3; stroke-linejoin: round; }
+.map .poarta { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; }
+/* Punctul „ești aici”: albastrul din Hărți, cu inel alb. */
+.here { width: 18px; height: 18px; border-radius: 50%; background: var(--position); border: 3px solid #fff; box-shadow: 0 0 0 8px color-mix(in srgb, var(--position) 22%, transparent); }

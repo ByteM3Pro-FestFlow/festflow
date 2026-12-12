@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1910x1640">
+<title>05 · Stări: se încarcă, gol, eroare · tema deschisă</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, mărimile de text, razele și distanțele vin din kit. */
+
+.scroll > *:not(.state) { flex: none; }
+/* Forma de încărcare stă într-un rând de text cu rolul textului pe care îl ține: are înălțimea lui. */
+.sk > .skel.line { display: inline-block; vertical-align: middle; }
+.skel.icon { display: block; width: 22px; height: 22px; border-radius: var(--r-pill); }
+.skel.btnshape { height: var(--button); border-radius: var(--r-pill); }
+.cards { display: flex; flex-direction: column; gap: var(--xxl); padding-top: var(--s); }
+.fcard { display: flex; flex-direction: column; gap: var(--m); }
+.fcard .txt { display: flex; flex-direction: column; gap: var(--xs); }
+.lineup .row { min-height: 56px; }
+.lineup .t-time { width: 48px; flex: none; }
+/* Lipsă în kit: pe tema deschisă, --raised (#f3f1f6) pe fundal (#f8f6fa) abia se vede. Formele folosesc aici --track,
+   translucid, care se vede la fel pe fundal, pe card și pe ce stă pe card, pe ambele teme. */
+.skel { background: var(--track); }
+.nights.loading > div { background: var(--track); box-shadow: none; }
+.nights.loading .vsep { visibility: hidden; }
+.state img { margin-bottom: var(--s); }
+
+/* Banda cu piesele de încărcare, pe fundalul temei. */
+.strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--xxl); background: var(--bg); color: var(--text);
+  border-radius: var(--r-card); padding: var(--xl); box-shadow: inset 0 0 0 1px var(--line); width: 1796px; margin: 0 auto; }
+.strip .piece { display: flex; flex-direction: column; gap: var(--m); min-width: 0; }
+.strip .piece > .t-body { color: var(--text2); }
+.strip .frame { flex: none; }
+.strip .card.demo { display: flex; flex-direction: column; gap: var(--s); }
+.pulse { display: flex; flex-direction: column; gap: var(--m); }
+.pulse .step { display: flex; align-items: center; gap: var(--m); }
+.pulse .step .t-label { width: 92px; flex: none; color: var(--text2); }
+.pulse .step .skel { flex: 1; height: var(--xl); }
+.board h2.strip-h { margin-top: 40px; }
+
+</style>
+</head>
+<body class="board">
+<h1>Se încarcă, gol, eroare · tema deschisă</h1>
+<p class="sub">Aceleași trei stări pe toate ecranele: aceleași roluri de text (Titlu, Text), aceleași distanțe și butonul principal al temei, în loc de butonul <code>.bordered</code> al sistemului. Starea goală și eroarea stau în mijlocul spațiului de deasupra barei de file.</p>
+<div class="rand" style="margin-top:32px">
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivaluri</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="cards"><div class="fcard"><div class="skel cover"></div><div class="txt">
+          <div class="t-title sk">&#8203;<span class="skel line" style="width:58%"></span></div>
+          <div class="t-body sk">&#8203;<span class="skel line" style="width:46%"></span></div></div></div><div class="fcard"><div class="skel cover"></div><div class="txt">
+          <div class="t-title sk">&#8203;<span class="skel line" style="width:58%"></span></div>
+          <div class="t-body sk">&#8203;<span class="skel line" style="width:46%"></span></div></div></div><div class="fcard"><div class="skel cover"></div><div class="txt">
+          <div class="t-title sk">&#8203;<span class="skel line" style="width:58%"></span></div>
+          <div class="t-body sk">&#8203;<span class="skel line" style="width:46%"></span></div></div></div></div>
+    </div>
+<div class="tabs">
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#171</span>Se încarcă · Festivaluri</b>Coperta și două rânduri de text, la înălțimea lor reală. Titlul și „Date simulate” sunt deja la locul lor.</figcaption>
+</figure>
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed lineup">
+      <div class="nights loading" style="margin:var(--s) 0 var(--m)"><div></div><i class="vsep"></i><div></div><div></div><div></div><div></div></div>
+      <div class="row"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="main t-title sk">&#8203;<span class="skel line" style="width:55%"></span></span><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="main t-title sk">&#8203;<span class="skel line" style="width:38%"></span></span><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="main t-title sk">&#8203;<span class="skel line" style="width:22%"></span></span><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="main t-title sk">&#8203;<span class="skel line" style="width:46%"></span></span><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="main t-title sk">&#8203;<span class="skel line" style="width:30%"></span></span><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="main t-title sk">&#8203;<span class="skel line" style="width:52%"></span></span><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="main t-title sk">&#8203;<span class="skel line" style="width:42%"></span></span><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><span class="t-time sk">&#8203;<span class="skel line" style="width:40px"></span></span><span class="main t-title sk">&#8203;<span class="skel line" style="width:34%"></span></span><span class="icon-btn"><span class="skel icon"></span></span></div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#171</span>Se încarcă · Program</b>Selectorul și rândurile programului, cu locul stelei. Pulsul: 0,9 s, oprit de „Reducere mișcare”.</figcaption>
+</figure>
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="state">
+        <img src="assets/spot-festival-light.svg" width="160" height="160" alt="">
+        <span class="t-title">Alege un festival</span>
+        <span class="t-body">Îi vezi programul și îți alegi artiștii pe care nu vrei să-i ratezi, chiar înainte de bilet.</span>
+        <div class="btn primary">Vezi festivalurile</div>
+      </div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#171</span>Gol · Program, niciun festival ales</b>Desenul, ce lipsește (titlu), ce poți face (text) și o singură acțiune, butonul principal.</figcaption>
+</figure>
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivaluri</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="state">
+        <div class="art"><i class="sf" style="--s:url(../kit/symbols/wifi.exclamationmark.png)"></i></div>
+        <span class="t-title">Festivalurile nu s-au încărcat</span>
+        <span class="t-body">Nu am ajuns la server. Verifică internetul și încearcă din nou.</span>
+        <div class="btn primary">Încearcă din nou</div>
+      </div>
+    </div>
+<div class="tabs">
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#171</span>Eroare · Festivaluri</b>Ce s-a întâmplat, în cuvintele aplicației, și o singură acțiune: „Încearcă din nou”, tot butonul principal.</figcaption>
+</figure>
+</div>
+<h2 class="strip-h">Formele de încărcare, gata făcute · tema deschisă</h2>
+<div class="strip light"><div class="piece">
+      <span class="t-heading">Rând de listă</span>
+      <div class="frame lineup"><div class="row"><span class="t-time sk" style="width:48px">&#8203;<span class="skel line" style="width:40px"></span></span><span class="main t-title sk">&#8203;<span class="skel line" style="width:55%"></span></span><span class="icon-btn"><span class="skel icon"></span></span></div><div class="sep"></div><div class="row"><span class="t-time sk" style="width:48px">&#8203;<span class="skel line" style="width:40px"></span></span><span class="main t-title sk">&#8203;<span class="skel line" style="width:38%"></span></span><span class="icon-btn"><span class="skel icon"></span></span></div></div>
+      <span class="t-body">56 pt, cât rândul din program: ora, numele pe rolul <i>Titlu</i>, locul stelei de 44 × 44.</span>
+    </div><div class="piece">
+      <span class="t-heading">Card</span>
+      <div class="frame card demo">
+        <div class="t-heading sk">&#8203;<span class="skel line" style="width:44%"></span></div>
+        <div class="t-body sk">&#8203;<span class="skel line" style="width:92%"></span></div>
+        <div class="t-body sk">&#8203;<span class="skel line" style="width:64%"></span></div>
+        <div class="skel btnshape" style="margin-top:var(--s)"></div>
+      </div>
+      <span class="t-body">Fundalul, conturul și raza cardului adevărat; înăuntru, rândurile de text și locul butonului.</span>
+    </div><div class="piece">
+      <span class="t-heading">Copertă</span>
+      <div class="frame skel cover"></div>
+      <span class="t-body">Proporția desenelor, 8 : 5, cu raza cardului (18).</span>
+    </div><div class="piece">
+      <span class="t-heading">Pulsul</span>
+      <div class="frame pulse">
+        <div class="step"><span class="t-label">0 s · 100 %</span><span class="skel"></span></div>
+        <div class="step"><span class="t-label">0,45 s</span><span class="skel" style="opacity:.72"></span></div>
+        <div class="step"><span class="t-label">0,9 s · 45 %</span><span class="skel" style="opacity:.45"></span></div>
+      </div>
+      <span class="t-body">Toate formele se estompează împreună, dus-întors, câte 0,9 s, fără sfârșit. Cu „Reducere mișcare” pulsul nu pornește: formele stau la 100 %.</span>
+      <span class="t-body">VoiceOver nu citește formele: tot locul e un singur element, „Se încarcă programul” sau „Se încarcă festivalurile”.</span>
+    </div></div>
+</body>
+</html>

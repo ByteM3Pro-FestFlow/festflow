@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1908x1200">
+<title>22 · Cumpărare, drumul</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Fără culori, mărimi de text, raze sau distanțe noi. */
+
+/* Bara de stare rămâne deasupra umbrei, iar bara „acasă” deasupra foii, ca pe iPhone. */
+.phone > .status { z-index: 55; }
+.phone > .home { z-index: 70; }
+.rand + .rand { margin-top: 48px; }
+
+/* Pagina festivalului, în spatele foii (simplificată). */
+.page { gap: var(--m); padding-top: var(--xs); }
+.page .cover { border-radius: var(--r-card); overflow: hidden; aspect-ratio: 8 / 5; background: var(--raised); flex: none; }
+.page .cover img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.page .meta { display: flex; align-items: center; justify-content: space-between; gap: var(--m); }
+
+/* Foaia: capul cu înapoi, titlu și închide. */
+.sheet .head .lead { display: flex; align-items: center; gap: var(--xs); min-width: 0; }
+.sheet .head .lead .round:first-child { margin-left: -8px; }
+.sheet .head .round.off { opacity: .5; }
+.sheet .body { display: flex; flex-direction: column; }
+/* Aceeași înălțime pe toți pașii (cea a pasului celui mai înalt): butonul principal nu se mută între pași. */
+.phone > .sheet { top: 282px; }
+.sheet > .btn.primary { margin-top: auto; }
+
+/* Rezumatul festivalului din capul pasului 1. */
+.fest { display: flex; align-items: center; gap: var(--m); padding: var(--xs) 0 var(--s); }
+.fest img { width: 72px; height: 45px; border-radius: var(--r-small); object-fit: cover; flex: none; background: var(--raised); }
+.fest .txt { display: flex; flex-direction: column; min-width: 0; }
+
+/* Ofertele, ca rânduri de ales. */
+.offers { display: flex; flex-direction: column; gap: var(--s); }
+.offer { display: flex; align-items: flex-start; gap: var(--m); padding: var(--m) var(--l) var(--m) var(--m); }
+.offer.on { box-shadow: inset 0 0 0 2px var(--brand); }
+.offer .radio { width: 36px; height: 36px; margin: -7px -4px -7px -4px; color: var(--text2); }
+.offer.on .radio { color: var(--brand); }
+.offer .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--xs); }
+.offer .top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s); }
+.offer .t-time { color: var(--text); }
+.hint { display: flex; align-items: center; gap: var(--s); margin: var(--m) 0 var(--l); }
+.hint .sf, .row .sf { width: 22px; height: 22px; }
+
+/* Pasul 2: rezumat, total, anunțul plății simulate. */
+.sheet .card.flush .row { padding: var(--m) var(--l); }
+.row .main > span { display: block; }
+.row .end .t-time { color: var(--text); }
+.total { display: flex; align-items: baseline; justify-content: space-between; padding: var(--l) 0 var(--m); }
+.notice { display: flex; align-items: flex-start; gap: var(--s); border-radius: var(--r-inner); padding: var(--m); box-shadow: inset 0 0 0 1px var(--control); margin-bottom: var(--l); }
+.notice .sf { width: 22px; height: 22px; margin-top: -1px; }
+.notice.err { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error) 45%, transparent); }
+.notice .txt { display: flex; flex-direction: column; gap: var(--xs); }
+
+/* Reușita. */
+.done { align-items: center; text-align: center; }
+.done img { display: block; margin: 0 auto var(--s); }
+.done > .t-body { max-width: 300px; margin: var(--s) auto var(--l); }
+.done .card { text-align: left; align-self: stretch; }
+.code { display: flex; justify-content: space-between; align-items: baseline; padding-top: var(--m); margin-top: var(--m); border-top: 1px solid var(--line); }
+.paid { display: flex; align-items: center; justify-content: center; gap: var(--s); margin: var(--m) 0; }
+.paid .sf { width: 22px; height: 22px; }
+
+</style>
+</head>
+<body class="board">
+<h1>Cumpărarea biletului: alegi, vezi totalul, confirmi</h1>
+<p class="sub">Foaia se deschide peste pagina festivalului, cu mâner, buton de închidere și înălțimea conținutului. Fiecare pas are o singură acțiune principală.</p>
+<div class="rand" style="margin-top:32px">
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="nav"><span class="back"><i class="sf" style="--s:url(../kit/symbols/chevron.left.png)"></i>Festivaluri</span></div>
+    <div class="scroll tabbed page">
+      <div class="cover"><img src="assets/cover-beach-please.svg" alt=""></div>
+      <span class="t-screen">Beach, Please! 2025</span>
+      <div class="meta"><span class="t-heading">10–13 iulie · Costinești</span><span class="sim">Date simulate</span></div>
+      <span class="t-body t2">Patru seri de hip-hop și trap pe plaja din Costinești.</span>
+    </div>
+    <div class="tabs"><div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div><div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div><div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div><div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div><div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div></div>
+  </div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="head"><span class="t-title">Cumpără un bilet</span><span class="round"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span></div>
+    <div class="fest"><img src="assets/cover-beach-please.svg" alt=""><div class="txt"><span class="t-heading">Beach, Please! 2025</span><span class="t-body t2">10–13 iulie · Costinești</span></div></div>
+    <div class="section" style="padding-top:var(--l)">Alege biletul</div>
+    <div class="offers">
+        <div class="card offer on">
+          <i class="sf radio" style="--s:url(../kit/symbols/checkmark.circle.fill.png)"></i>
+          <div class="txt"><div class="top"><span class="t-heading">Abonament General Access</span><span class="t-time em">649 lei</span></div><span class="t-body t2">Patru seri, acces la toate scenele.</span></div>
+        </div>
+        <div class="card offer">
+          <i class="sf radio" style="--s:url(../kit/symbols/circle.png)"></i>
+          <div class="txt"><div class="top"><span class="t-heading">Abonament VIP</span><span class="t-time em">1.249 lei</span></div><span class="t-body t2">Patru seri, intrare separată și zonă VIP lângă Main Stage.</span></div>
+        </div>
+        <div class="card offer">
+          <i class="sf radio" style="--s:url(../kit/symbols/circle.png)"></i>
+          <div class="txt"><div class="top"><span class="t-heading">General Access + Camping</span><span class="t-time em">899 lei</span></div><span class="t-body t2">Patru seri și loc de cort în campingul festivalului.</span></div>
+        </div>
+    </div>
+    <div class="hint t-body t2"><i class="sf" style="--s:url(../kit/symbols/iphone.png)"></i>Primești un singur bilet, legat de acest telefon.</div>
+    <div class="btn primary">Continuă</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#182</span>1 · Alegi biletul</b>o ofertă aleasă: contur roz și bifă plină · o singură acțiune: „Continuă”</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="nav"><span class="back"><i class="sf" style="--s:url(../kit/symbols/chevron.left.png)"></i>Festivaluri</span></div>
+    <div class="scroll tabbed page">
+      <div class="cover"><img src="assets/cover-beach-please.svg" alt=""></div>
+      <span class="t-screen">Beach, Please! 2025</span>
+      <div class="meta"><span class="t-heading">10–13 iulie · Costinești</span><span class="sim">Date simulate</span></div>
+      <span class="t-body t2">Patru seri de hip-hop și trap pe plaja din Costinești.</span>
+    </div>
+    <div class="tabs"><div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div><div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div><div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div><div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div><div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div></div>
+  </div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="head"><span class="lead"><span class="round"><span><i class="sf" style="--s:url(../kit/symbols/chevron.left.png)"></i></span></span><span class="t-title">Verifică comanda</span></span><span class="round"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span></div>
+    <div class="fest"><img src="assets/cover-beach-please.svg" alt=""><div class="txt"><span class="t-heading">Beach, Please! 2025</span><span class="t-body t2">10–13 iulie · Costinești</span></div></div>
+    <div class="card flush" style="margin-top:var(--s)">
+      <div class="row"><span class="main"><span class="t-heading">Abonament General Access</span><span class="t-body">Patru seri, acces la toate scenele.</span></span><span class="end"><span class="t-time em">649 lei</span></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t2"><i class="sf" style="--s:url(../kit/symbols/iphone.png)"></i></span><span class="main"><span class="t-body">Un singur bilet, legat de acest telefon.</span></span></div>
+    </div>
+    <div class="total"><span class="t-heading">Total</span><span class="t-figure">649 lei</span></div>
+    <div class="notice"><i class="sf" style="--s:url(../kit/symbols/info.circle.png)"></i><span class="t-body"><span class="em">Plată simulată, pentru demo:</span> nu se încasează nimic și nu îți cerem datele cardului.</span></div>
+
+    <div class="btn primary">Confirmă comanda · 649 lei</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#182</span>2 · Vezi totalul</b>„Plată simulată” la vedere, lângă total · acțiunea: „Confirmă comanda”</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="nav"><span class="back"><i class="sf" style="--s:url(../kit/symbols/chevron.left.png)"></i>Festivaluri</span></div>
+    <div class="scroll tabbed page">
+      <div class="cover"><img src="assets/cover-beach-please.svg" alt=""></div>
+      <span class="t-screen">Beach, Please! 2025</span>
+      <div class="meta"><span class="t-heading">10–13 iulie · Costinești</span><span class="sim">Date simulate</span></div>
+      <span class="t-body t2">Patru seri de hip-hop și trap pe plaja din Costinești.</span>
+    </div>
+    <div class="tabs"><div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div><div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div><div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div><div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div><div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div></div>
+  </div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="head"><span class="lead"><span class="round off"><span><i class="sf" style="--s:url(../kit/symbols/chevron.left.png)"></i></span></span><span class="t-title">Verifică comanda</span></span><span class="round off"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span></div>
+    <div class="fest"><img src="assets/cover-beach-please.svg" alt=""><div class="txt"><span class="t-heading">Beach, Please! 2025</span><span class="t-body t2">10–13 iulie · Costinești</span></div></div>
+    <div class="card flush" style="margin-top:var(--s)">
+      <div class="row"><span class="main"><span class="t-heading">Abonament General Access</span><span class="t-body">Patru seri, acces la toate scenele.</span></span><span class="end"><span class="t-time em">649 lei</span></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t2"><i class="sf" style="--s:url(../kit/symbols/iphone.png)"></i></span><span class="main"><span class="t-body">Un singur bilet, legat de acest telefon.</span></span></div>
+    </div>
+    <div class="total"><span class="t-heading">Total</span><span class="t-figure">649 lei</span></div>
+    <div class="notice"><i class="sf" style="--s:url(../kit/symbols/info.circle.png)"></i><span class="t-body"><span class="em">Plată simulată, pentru demo:</span> nu se încasează nimic și nu îți cerem datele cardului.</span></div>
+
+    <div class="btn primary"><span class="spin"></span></div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#182</span>3 · Confirmi: se încarcă</b>butonul își ține lățimea · înapoi și închide sunt oprite: nu se poate închide cât se confirmă comanda</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="nav"><span class="back"><i class="sf" style="--s:url(../kit/symbols/chevron.left.png)"></i>Festivaluri</span></div>
+    <div class="scroll tabbed page">
+      <div class="cover"><img src="assets/cover-beach-please.svg" alt=""></div>
+      <span class="t-screen">Beach, Please! 2025</span>
+      <div class="meta"><span class="t-heading">10–13 iulie · Costinești</span><span class="sim">Date simulate</span></div>
+      <span class="t-body t2">Patru seri de hip-hop și trap pe plaja din Costinești.</span>
+    </div>
+    <div class="tabs"><div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div><div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div><div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div><div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div><div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div></div>
+  </div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="head"><span></span><span class="round"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span></div>
+    <div class="body done">
+      <img src="assets/spot-purchase-done.svg" width="160" height="160" alt="">
+      <span class="t-title">Ai bilet!</span>
+      <span class="t-body t2">Comanda e confirmată. Biletul e pe acest telefon, în fila Bilet.</span>
+      <div class="card">
+        <span class="t-heading" style="display:block">Abonament General Access</span>
+        <span class="t-body t2">Beach, Please! 2025 · 10–13 iulie</span>
+        <div class="code"><span class="t-body t2">Codul biletului</span><span class="t-heading num">FF-DEMO-2026</span></div>
+      </div>
+      <div class="paid t-body t2"><i class="sf" style="--s:url(../kit/symbols/info.circle.png)"></i>Plată simulată: nu s-a încasat nimic.</div>
+    </div>
+    <div class="btn primary">Vezi biletul</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#182</span>4 · Reușită</b>desenul spot-purchase-done · intrare Theme.Motion.emphasized · vibrație: reușită</figcaption>
+</figure>
+</div>
+</body>
+</html>

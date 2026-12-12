@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1828x1380">
+<title>Butoane: patru stiluri, patru stări</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Butoanele sunt cele din kit, neschimbate. */
+.rand.patru { gap: 36px; flex-wrap: nowrap; align-items: stretch; }
+.board figure { align-items: stretch; }
+.board figcaption { align-self: center; }
+.board h2 { margin-top: 40px; }
+.pan { width: 402px; flex: 1; background: var(--bg); color: var(--text); border-radius: var(--r-card); padding: var(--l) var(--l) var(--xl); display: flex; flex-direction: column; gap: var(--l); -webkit-font-smoothing: antialiased; }
+.pan-head { display: flex; flex-direction: column; gap: var(--xs); padding: var(--xs) 0; }
+.pan .t2 { color: var(--text2); }
+.stare { display: flex; flex-direction: column; gap: var(--s); }
+.slot { min-height: var(--button); display: flex; align-items: center; }
+.meta { display: flex; justify-content: space-between; align-items: baseline; gap: var(--m); }
+</style>
+</head>
+<body class="board">
+<h1>Butoane: patru stiluri, patru stări</h1>
+<p class="sub">Fiecare buton e o pastilă de 50 pt, cu textul pe rolul „titlu de card”. Pe „se încarcă”, rotița ține locul textului, butonul își păstrează lățimea și nu mai poate fi apăsat. Lățimea de 370 pt e cea a unui buton pe tot ecranul, cu marginile de 16.</p>
+<h2>Tema închisă</h2>
+<div class="rand patru">
+<figure>
+<div class="pan">
+  <div class="pan-head"><span class="t-heading">Principal</span><span class="t-body t2">O singură acțiune principală pe ecran sau pe card</span></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Normal</span><span class="t-label t2">roz, degradeu abia vizibil</span></div><div class="slot"><div class="btn primary ">Cumpără bilet</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Apăsat</span><span class="t-label t2">scară 0,97 · opacitate 0,8</span></div><div class="slot"><div class="btn primary pressed">Cumpără bilet</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Dezactivat</span><span class="t-label t2">fundal pe card, text secundar</span></div><div class="slot"><div class="btn primary disabled">Cumpără bilet</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Se încarcă</span><span class="t-label t2">rotița, aceeași lățime</span></div><div class="slot"><div class="btn primary" aria-label="Cumpără bilet, se încarcă"><span class="spin"></span></div></div></div>
+</div>
+<figcaption><span class="issue">#169</span>Principal · tema închisă</figcaption>
+</figure>
+<figure>
+<div class="pan">
+  <div class="pan-head"><span class="t-heading">Secundar</span><span class="t-body t2">A doua acțiune, lângă cea principală</span></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Normal</span><span class="t-label t2">contur de control</span></div><div class="slot"><div class="btn secondary ">Scrie codul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Apăsat</span><span class="t-label t2">scară 0,97 · opacitate 0,8</span></div><div class="slot"><div class="btn secondary pressed">Scrie codul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Dezactivat</span><span class="t-label t2">opacitate 0,5</span></div><div class="slot"><div class="btn secondary disabled">Scrie codul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Se încarcă</span><span class="t-label t2">rotița, aceeași lățime</span></div><div class="slot"><div class="btn secondary" aria-label="Scrie codul, se încarcă"><span class="spin"></span></div></div></div>
+</div>
+<figcaption><span class="issue">#169</span>Secundar · tema închisă</figcaption>
+</figure>
+<figure>
+<div class="pan">
+  <div class="pan-head"><span class="t-heading">Legătură</span><span class="t-body t2">Doar text, pentru acțiuni mici</span></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Normal</span><span class="t-label t2">text roz, fără contur</span></div><div class="slot"><div class="btn link ">Schimbă festivalul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Apăsat</span><span class="t-label t2">scară 0,97 · opacitate 0,8</span></div><div class="slot"><div class="btn link pressed">Schimbă festivalul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Dezactivat</span><span class="t-label t2">opacitate 0,5</span></div><div class="slot"><div class="btn link disabled">Schimbă festivalul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Se încarcă</span><span class="t-label t2">rotița, aceeași lățime</span></div><div class="slot"><div class="btn link" aria-label="Schimbă festivalul, se încarcă"><span class="spin"></span></div></div></div>
+</div>
+<figcaption><span class="issue">#169</span>Legătură · tema închisă</figcaption>
+</figure>
+<figure>
+<div class="pan">
+  <div class="pan-head"><span class="t-heading">Distructiv</span><span class="t-body t2">Elimină ceva; cere confirmare</span></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Normal</span><span class="t-label t2">roșu, contur estompat</span></div><div class="slot"><div class="btn destructive ">Elimină biletul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Apăsat</span><span class="t-label t2">scară 0,97 · opacitate 0,8</span></div><div class="slot"><div class="btn destructive pressed">Elimină biletul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Dezactivat</span><span class="t-label t2">opacitate 0,5</span></div><div class="slot"><div class="btn destructive disabled">Elimină biletul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Se încarcă</span><span class="t-label t2">rotița, aceeași lățime</span></div><div class="slot"><div class="btn destructive" aria-label="Elimină biletul, se încarcă"><span class="spin"></span></div></div></div>
+</div>
+<figcaption><span class="issue">#169</span>Distructiv · tema închisă</figcaption>
+</figure>
+</div>
+<h2>Tema deschisă</h2>
+<div class="rand patru">
+<figure>
+<div class="pan light">
+  <div class="pan-head"><span class="t-heading">Principal</span><span class="t-body t2">O singură acțiune principală pe ecran sau pe card</span></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Normal</span><span class="t-label t2">roz, degradeu abia vizibil</span></div><div class="slot"><div class="btn primary ">Cumpără bilet</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Apăsat</span><span class="t-label t2">scară 0,97 · opacitate 0,8</span></div><div class="slot"><div class="btn primary pressed">Cumpără bilet</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Dezactivat</span><span class="t-label t2">fundal pe card, text secundar</span></div><div class="slot"><div class="btn primary disabled">Cumpără bilet</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Se încarcă</span><span class="t-label t2">rotița, aceeași lățime</span></div><div class="slot"><div class="btn primary" aria-label="Cumpără bilet, se încarcă"><span class="spin"></span></div></div></div>
+</div>
+<figcaption><span class="issue">#169</span>Principal · tema deschisă</figcaption>
+</figure>
+<figure>
+<div class="pan light">
+  <div class="pan-head"><span class="t-heading">Secundar</span><span class="t-body t2">A doua acțiune, lângă cea principală</span></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Normal</span><span class="t-label t2">contur de control</span></div><div class="slot"><div class="btn secondary ">Scrie codul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Apăsat</span><span class="t-label t2">scară 0,97 · opacitate 0,8</span></div><div class="slot"><div class="btn secondary pressed">Scrie codul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Dezactivat</span><span class="t-label t2">opacitate 0,5</span></div><div class="slot"><div class="btn secondary disabled">Scrie codul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Se încarcă</span><span class="t-label t2">rotița, aceeași lățime</span></div><div class="slot"><div class="btn secondary" aria-label="Scrie codul, se încarcă"><span class="spin"></span></div></div></div>
+</div>
+<figcaption><span class="issue">#169</span>Secundar · tema deschisă</figcaption>
+</figure>
+<figure>
+<div class="pan light">
+  <div class="pan-head"><span class="t-heading">Legătură</span><span class="t-body t2">Doar text, pentru acțiuni mici</span></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Normal</span><span class="t-label t2">text roz, fără contur</span></div><div class="slot"><div class="btn link ">Schimbă festivalul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Apăsat</span><span class="t-label t2">scară 0,97 · opacitate 0,8</span></div><div class="slot"><div class="btn link pressed">Schimbă festivalul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Dezactivat</span><span class="t-label t2">opacitate 0,5</span></div><div class="slot"><div class="btn link disabled">Schimbă festivalul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Se încarcă</span><span class="t-label t2">rotița, aceeași lățime</span></div><div class="slot"><div class="btn link" aria-label="Schimbă festivalul, se încarcă"><span class="spin"></span></div></div></div>
+</div>
+<figcaption><span class="issue">#169</span>Legătură · tema deschisă</figcaption>
+</figure>
+<figure>
+<div class="pan light">
+  <div class="pan-head"><span class="t-heading">Distructiv</span><span class="t-body t2">Elimină ceva; cere confirmare</span></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Normal</span><span class="t-label t2">roșu, contur estompat</span></div><div class="slot"><div class="btn destructive ">Elimină biletul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Apăsat</span><span class="t-label t2">scară 0,97 · opacitate 0,8</span></div><div class="slot"><div class="btn destructive pressed">Elimină biletul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Dezactivat</span><span class="t-label t2">opacitate 0,5</span></div><div class="slot"><div class="btn destructive disabled">Elimină biletul</div></div></div>
+  <div class="stare"><div class="meta"><span class="t-body em">Se încarcă</span><span class="t-label t2">rotița, aceeași lățime</span></div><div class="slot"><div class="btn destructive" aria-label="Elimină biletul, se încarcă"><span class="spin"></span></div></div></div>
+</div>
+<figcaption><span class="issue">#169</span>Distructiv · tema deschisă</figcaption>
+</figure>
+</div>
+</body>
+</html>

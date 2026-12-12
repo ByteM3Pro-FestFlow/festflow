@@ -14,7 +14,8 @@ enum ScannerAvailability {
     }
 }
 
-/// Camera pe tot ecranul; se închide singură la primul cod QR citit.
+/// Camera pe tot ecranul; se închide singură la primul cod QR citit. Ecranul camerei rămâne închis la culoare
+/// pe ambele teme; doar starea fără cameră urmează tema.
 struct TicketScannerView: View {
     let onCode: (String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -24,34 +25,68 @@ struct TicketScannerView: View {
         NavigationStack {
             Group {
                 if let failure {
-                    ContentUnavailableView("Camera s-a oprit", systemImage: "video.slash", description: Text(failure))
+                    SymbolStateView(symbol: Symbol.cameraOff, title: "Camera s-a oprit", message: failure) {
+                        Button("Scrie codul") { dismiss() }.buttonStyle(.primary)
+                    }
+                    .background(Theme.background)
                 } else {
                     DataScanner(
                         onCode: { code in
                             onCode(code)
                             dismiss()
                         },
-                        onFailure: { failure = "Închide și introdu codul de pe bilet." }
+                        onFailure: { failure = "Închide și scrie codul de pe bilet." }
                     )
                     .ignoresSafeArea()
-                    .overlay(alignment: .bottom) {
-                        Text("Îndreaptă camera spre codul QR de pe bilet")
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(Theme.text)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(Theme.surface, in: .capsule)
-                            .padding(.bottom, 24)
-                    }
+                    .overlay { ScanTarget().environment(\.colorScheme, .dark) }
+                    .toolbarColorScheme(.dark, for: .navigationBar)
                 }
             }
+            .navigationTitle("Scanează biletul")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Închide") { dismiss() }
+                    Button { dismiss() } label: { Label("Închide", systemImage: Symbol.close) }
                 }
             }
         }
     }
+}
+
+/// Ținta scanării: cele patru colțuri ale zonei în care trebuie să stea codul și, sub ea, ce e de făcut.
+private struct ScanTarget: View {
+    var body: some View {
+        VStack(spacing: Theme.Space.xl) {
+            RoundedRectangle(cornerRadius: Theme.Radius.inner)
+                .strokeBorder(Theme.text, lineWidth: 3)
+                // Din contur rămân doar colțurile.
+                .mask {
+                    Rectangle()
+                        .overlay {
+                            Rectangle().padding(.horizontal, Theme.Space.xxl).blendMode(.destinationOut)
+                            Rectangle().padding(.vertical, Theme.Space.xxl).blendMode(.destinationOut)
+                        }
+                        .compositingGroup()
+                }
+                .aspectRatio(1, contentMode: .fit)
+                .containerRelativeFrame(.horizontal) { width, _ in width * 0.64 }
+                .accessibilityHidden(true)
+            Text("Îndreaptă camera spre codul QR de pe bilet")
+                .font(Theme.TextRole.label.font.weight(.semibold))
+                .foregroundStyle(Theme.text)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, Theme.Space.l)
+                .padding(.vertical, Theme.Space.s)
+                .background(Theme.surface, in: .capsule)
+                .overlay { Capsule().strokeBorder(Theme.line) }
+                .padding(.horizontal, Theme.gutter)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+#Preview("Ținta scanării") {
+    ScanTarget().frame(maxWidth: .infinity, maxHeight: .infinity).background(StoryPalette.night.background).environment(\.colorScheme, .dark)
 }
 
 private struct DataScanner: UIViewControllerRepresentable {

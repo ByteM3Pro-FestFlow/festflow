@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1828x1430">
+<title>Text pe panou, distanțe, raze și durate</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, razele și distanțele vin din kit;
+   excepția numită mai jos sunt rolurile de text ale panoului, luate din design/tokens.json. */
+.doua { display: flex; gap: 36px; align-items: stretch; margin-top: 40px; }
+.coloana { flex: 1; display: flex; flex-direction: column; gap: 36px; min-width: 0; }
+.board figure { align-items: stretch; flex: 1; }
+.board figcaption { align-self: center; max-width: none; }
+.pan { flex: 1; background: var(--bg); color: var(--text); border-radius: var(--r-card); padding: var(--l) var(--xl) var(--xl); display: flex; flex-direction: column; gap: var(--m); -webkit-font-smoothing: antialiased; }
+.pan-head { display: flex; align-items: center; gap: var(--s); min-height: var(--hit); }
+.pan-head .t-body { margin-left: auto; }
+.pan .t2 { color: var(--text2); }
+
+/* Rolurile de text ale panoului și simulatorului: mărimile vin din design/tokens.json, nu din kit. */
+.w-figure  { font: 600 27px/30px "Plus Jakarta Sans"; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.w-title   { font: 600 19px/25px "Plus Jakarta Sans"; letter-spacing: -.02em; }
+.w-heading { font: 600 15px/21px "Plus Jakarta Sans"; letter-spacing: -.01em; }
+.w-lead    { font: 500 14px/20px "Inter"; }
+.w-body    { font: 400 13px/19px "Inter"; }
+.w-label   { font: 400 12px/16px "Inter"; }
+.w-mono    { font: 500 12px/16px "JetBrains Mono"; }
+.familii { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--m); }
+.familii .card { display: flex; flex-direction: column; gap: var(--xs); }
+.familii .card > :first-child { margin-bottom: var(--s); }
+.roluri-web .r { display: grid; grid-template-columns: 1fr 260px; gap: var(--l); align-items: center; padding: var(--m) 0; }
+.roluri-web .r .meta { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+
+/* Distanțe. */
+.dist .r { display: grid; grid-template-columns: 40px 40px 40px 200px 1fr; gap: var(--l); align-items: center; min-height: 52px; }
+.dist .slot { height: var(--xxl); display: flex; align-items: center; }
+.dist .bloc { height: var(--xxl); background: var(--brand); }
+.dist .lung { height: var(--s); background: color-mix(in srgb, var(--brand) 45%, transparent); border-radius: var(--r-pill); }
+
+/* Raze. */
+.raze { display: flex; gap: var(--xl); align-items: flex-end; padding-top: var(--s); }
+.raze figure { gap: var(--m); align-items: center; flex: none; }
+.raze .forma { background: var(--raised); box-shadow: inset 0 0 0 1px var(--control); display: grid; place-items: center; color: var(--text2); }
+.raze .eti { display: flex; flex-direction: column; align-items: center; text-align: center; }
+
+.raze-light { background: var(--bg); color: var(--text); border-radius: var(--r-inner); padding: var(--l); margin-top: auto; }
+.raze-light .raze { padding-top: var(--s); align-items: center; }
+.pan > .raze { padding-bottom: var(--l); }
+
+/* Durate. */
+.durate .r { display: grid; grid-template-columns: 200px 560px; gap: var(--xl); align-items: center; padding: var(--m) 0; }
+.durate svg { display: block; overflow: visible; }
+.durate .grila-t { stroke: var(--line); stroke-width: 1; }
+.durate .tinta { stroke: var(--control); stroke-width: 1; stroke-dasharray: 3 3; }
+.durate .curba { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.durate .capat { fill: var(--brand); }
+.durate .estompare { fill: url(#estompare); }
+.axa { display: grid; grid-template-columns: 200px 560px; gap: var(--xl); }
+.axa .gradatii { position: relative; height: 16px; }
+.axa .gradatii span { position: absolute; translate: -50%; white-space: nowrap; }
+</style>
+</head>
+<body class="board">
+<h1>Text pe panou, distanțe, raze și durate</h1>
+<p class="sub">Panoul și simulatorul păstrează literele lor, pe tema închisă. Distanțele, razele și duratele sunt aceleași pe iPhone, în panou și în simulator.</p>
+
+<div class="doua">
+<div class="coloana">
+
+<!-- ======================= litere panou ======================= -->
+<figure>
+<div class="pan">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/display.png)"></i><span class="t-heading">Panou și simulator: trei litere, șase roluri</span><span class="t-body">doar tema închisă</span></div>
+  <div class="familii">
+    <div class="card"><span class="w-figure">Aa Șș Țț</span><span class="t-heading">Plus Jakarta Sans</span><span class="t-body t2">600 · titluri și cifre mari</span></div>
+    <div class="card"><span class="w-figure" style="font-family:Inter">Aa Șș Țț</span><span class="t-heading">Inter</span><span class="t-body t2">400, 500, 600 · restul textului</span></div>
+    <div class="card"><span class="w-figure" style="font-family:'JetBrains Mono';font-weight:500">21:40</span><span class="t-heading">JetBrains Mono</span><span class="t-body t2">500 · ore, etichete pe hartă</span></div>
+  </div>
+  <div class="roluri-web">
+    <div class="r"><span class="w-figure">21:40</span><div class="meta"><span class="t-body em">Cifră mare</span><span class="t-time t2">Jakarta 27/30 · 600</span></div></div><div class="sep"></div>
+    <div class="r"><span class="w-title">Unde e nevoie de oameni</span><div class="meta"><span class="t-body em">Titlu</span><span class="t-time t2">Jakarta 19/25 · 600</span></div></div><div class="sep"></div>
+    <div class="r"><span class="w-heading">Cea mai plină zonă</span><div class="meta"><span class="t-body em">Titlu de card</span><span class="t-time t2">Jakarta 15/21 · 600</span></div></div><div class="sep"></div>
+    <div class="r"><span class="w-lead">Berăria Nibiru</span><div class="meta"><span class="t-body em">Rând</span><span class="t-time t2">Inter 14/20 · 500</span></div></div><div class="sep"></div>
+    <div class="r"><span class="w-body t2">Sosiri pe zone. Nu știm și nu arătăm cine este.</span><div class="meta"><span class="t-body em">Text</span><span class="t-time t2">Inter 13/19 · 400</span></div></div><div class="sep"></div>
+    <div class="r"><span class="w-label t2">Date simulate · Prea puțini</span><div class="meta"><span class="t-body em">Etichetă</span><span class="t-time t2">Inter 12/16 · 400</span></div></div>
+  </div>
+</div>
+<figcaption><span class="issue">#166</span>Literele panoului și ale simulatorului, din <code>design/tokens.json</code></figcaption>
+</figure>
+
+<!-- ======================= raze ======================= -->
+<figure>
+<div class="pan">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/square.on.square.png)"></i><span class="t-heading">Raze</span><span class="t-body">iPhone și panou</span></div>
+  <div class="raze">
+    <figure><div class="forma" style="width:170px;height:112px;border-radius:var(--r-card);background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)"><div class="forma" style="width:130px;height:60px;border-radius:var(--r-inner);box-shadow:none"><span class="t-label">bloc 14</span></div></div><div class="eti"><span class="t-heading">Card · 18</span><span class="t-body t2">și blocul din el · 14</span></div></figure>
+    <figure><div class="forma" style="width:170px;height:var(--hit);border-radius:var(--r-control);justify-content:start;padding:0 var(--m)"><span class="t-body">Cod de pe bilet</span></div><div class="eti"><span class="t-heading">Câmp, căsuță · 12</span><span class="t-body t2">selectorul de seară</span></div></figure>
+    <figure><div class="forma" style="width:var(--hit);height:var(--hit);border-radius:var(--r-small);color:var(--text)"><i class="sf s" style="--s:url(../kit/symbols/ticket.png)"></i></div><div class="eti"><span class="t-heading">Mici · 8</span><span class="t-body t2">pictograma din rând</span></div></figure>
+    <figure><div class="forma" style="width:130px;height:var(--hit);border-radius:var(--r-pill);color:var(--text)"><span class="t-heading">Schimbă</span></div><div class="eti"><span class="t-heading">Pastilă</span><span class="t-body t2">butoane, etichete</span></div></figure>
+  </div>
+  <div class="raze-light light"><span class="t-label t2">Tema deschisă</span><div class="raze">
+    <figure><div class="forma" style="width:170px;height:112px;border-radius:var(--r-card);background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)"><div class="forma" style="width:130px;height:60px;border-radius:var(--r-inner);box-shadow:none"><span class="t-label">bloc 14</span></div></div></figure>
+    <figure><div class="forma" style="width:170px;height:var(--hit);border-radius:var(--r-control);justify-content:start;padding:0 var(--m)"><span class="t-body">Cod de pe bilet</span></div></figure>
+    <figure><div class="forma" style="width:var(--hit);height:var(--hit);border-radius:var(--r-small);color:var(--text)"><i class="sf s" style="--s:url(../kit/symbols/ticket.png)"></i></div></figure>
+    <figure><div class="forma" style="width:130px;height:var(--hit);border-radius:var(--r-pill);color:var(--text)"><span class="t-heading">Schimbă</span></div></figure>
+  </div></div>
+</div>
+<figcaption><span class="issue">#166</span>Razele, de la card la pastilă</figcaption>
+</figure>
+</div>
+
+<div class="coloana">
+<!-- ======================= distanțe ======================= -->
+<figure>
+<div class="pan dist">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/ruler.png)"></i><span class="t-heading">Distanțe: grilă de 4</span><span class="t-body">mărimea reală · bara de 6 ori mai lungă</span></div>
+  <div class="r"><span class="t-heading">xs</span><span class="t-time">4</span><span class="slot"><i class="bloc" style="width:var(--xs)"></i></span><i class="lung" style="width:calc(var(--xs) * 6)"></i><span class="t-body t2">Între o cifră și eticheta ei</span></div><div class="sep"></div>
+  <div class="r"><span class="t-heading">s</span><span class="t-time">8</span><span class="slot"><i class="bloc" style="width:var(--s)"></i></span><i class="lung" style="width:calc(var(--s) * 6)"></i><span class="t-body t2">Între pictogramă și text, într-un grup</span></div><div class="sep"></div>
+  <div class="r"><span class="t-heading">m</span><span class="t-time">12</span><span class="slot"><i class="bloc" style="width:var(--m)"></i></span><i class="lung" style="width:calc(var(--m) * 6)"></i><span class="t-body t2">Între piesele unui rând, în blocul de pe card</span></div><div class="sep"></div>
+  <div class="r"><span class="t-heading">l</span><span class="t-time">16</span><span class="slot"><i class="bloc" style="width:var(--l)"></i></span><i class="lung" style="width:calc(var(--l) * 6)"></i><span class="t-body t2"><b class="em" style="color:var(--text)">Marginea ecranului</b>, interiorul cardului</span></div><div class="sep"></div>
+  <div class="r"><span class="t-heading">xl</span><span class="t-time">24</span><span class="slot"><i class="bloc" style="width:var(--xl)"></i></span><i class="lung" style="width:calc(var(--xl) * 6)"></i><span class="t-body t2">Deasupra unui titlu de secțiune</span></div><div class="sep"></div>
+  <div class="r"><span class="t-heading">xxl</span><span class="t-time">32</span><span class="slot"><i class="bloc" style="width:var(--xxl)"></i></span><i class="lung" style="width:calc(var(--xxl) * 6)"></i><span class="t-body t2">Între blocuri mari, sus în cadrele poveștii</span></div>
+</div>
+<figcaption><span class="issue">#166</span>Distanțele: 4, 8, 12, 16, 24, 32</figcaption>
+</figure>
+
+<!-- ======================= durate ======================= -->
+<figure>
+<div class="pan durate">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/timer.png)"></i><span class="t-heading">Durate de mișcare</span><span class="t-body">Theme.Motion</span></div>
+  <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="estompare" x1="0" x2="1"><stop offset="0" stop-color="var(--text)" stop-opacity="0"/><stop offset="1" stop-color="var(--text)" stop-opacity="1"/></linearGradient></defs></svg>
+  <div class="r"><div><span class="t-heading">Rapid · <span class="num">0,18 s</span></span><br><span class="t-body t2">Răspuns la atingere: un buton apăsat, o stea bifată</span></div>
+    <svg width="560" height="64"><line class="grila-t" x1="0.0" x2="0.0" y1="0" y2="64"/><line class="grila-t" x1="93.3" x2="93.3" y1="0" y2="64"/><line class="grila-t" x1="186.7" x2="186.7" y1="0" y2="64"/><line class="grila-t" x1="280.0" x2="280.0" y1="0" y2="64"/><line class="grila-t" x1="373.3" x2="373.3" y1="0" y2="64"/><line class="grila-t" x1="466.7" x2="466.7" y1="0" y2="64"/><line class="grila-t" x1="560.0" x2="560.0" y1="0" y2="64"/><line class="tinta" x1="0" x2="560" y1="12" y2="12"/><path class="curba" d="M0.0,64.0 L2.8,62.5 L5.6,61.1 L8.4,59.7 L11.2,58.3 L14.0,57.0 L16.8,55.7 L19.6,54.3 L22.4,53.0 L25.2,51.7 L28.0,50.5 L30.8,49.2 L33.6,48.0 L36.4,46.7 L39.2,45.5 L42.0,44.3 L44.8,43.2 L47.6,42.0 L50.4,40.9 L53.2,39.7 L56.0,38.6 L58.8,37.5 L61.6,36.4 L64.4,35.4 L67.2,34.3 L70.0,33.3 L72.8,32.3 L75.6,31.3 L78.4,30.3 L81.2,29.3 L84.0,28.4 L86.8,27.5 L89.6,26.6 L92.4,25.7 L95.2,24.8 L98.0,24.0 L100.8,23.2 L103.6,22.4 L106.4,21.6 L109.2,20.8 L112.0,20.1 L114.8,19.4 L117.6,18.7 L120.4,18.1 L123.2,17.5 L126.0,16.9 L128.8,16.3 L131.6,15.7 L134.4,15.2 L137.2,14.8 L140.0,14.3 L142.8,13.9 L145.6,13.5 L148.4,13.2 L151.2,12.9 L154.0,12.6 L156.8,12.4 L159.6,12.2 L162.4,12.1 L165.2,12.0 L168.0,12.0"/><circle class="capat" cx="168" cy="12" r="4"/></svg></div><div class="sep"></div>
+  <div class="r"><div><span class="t-heading">Obișnuit · <span class="num">0,3 s</span></span><br><span class="t-body t2">Schimbare de stare: o selecție, un conținut înlocuit</span></div>
+    <svg width="560" height="64"><line class="grila-t" x1="0.0" x2="0.0" y1="0" y2="64"/><line class="grila-t" x1="93.3" x2="93.3" y1="0" y2="64"/><line class="grila-t" x1="186.7" x2="186.7" y1="0" y2="64"/><line class="grila-t" x1="280.0" x2="280.0" y1="0" y2="64"/><line class="grila-t" x1="373.3" x2="373.3" y1="0" y2="64"/><line class="grila-t" x1="466.7" x2="466.7" y1="0" y2="64"/><line class="grila-t" x1="560.0" x2="560.0" y1="0" y2="64"/><line class="tinta" x1="0" x2="560" y1="12" y2="12"/><path class="curba" d="M0.0,64.0 L4.7,63.7 L9.3,63.0 L14.0,61.9 L18.7,60.4 L23.3,58.7 L28.0,56.8 L32.7,54.8 L37.3,52.7 L42.0,50.5 L46.7,48.2 L51.3,46.0 L56.0,43.8 L60.7,41.7 L65.3,39.6 L70.0,37.5 L74.7,35.5 L79.3,33.7 L84.0,31.9 L88.7,30.2 L93.3,28.6 L98.0,27.1 L102.7,25.7 L107.3,24.3 L112.0,23.1 L116.7,22.0 L121.3,20.9 L126.0,19.9 L130.7,19.1 L135.3,18.2 L140.0,17.5 L144.7,16.8 L149.3,16.2 L154.0,15.6 L158.7,15.1 L163.3,14.7 L168.0,14.3 L172.7,13.9 L177.3,13.6 L182.0,13.3 L186.7,13.0 L191.3,12.8 L196.0,12.6 L200.7,12.5 L205.3,12.3 L210.0,12.2 L214.7,12.1 L219.3,12.0 L224.0,11.9 L228.7,11.9 L233.3,11.8 L238.0,11.8 L242.7,11.7 L247.3,11.7 L252.0,11.7 L256.7,11.7 L261.3,11.7 L266.0,11.7 L270.7,11.7 L275.3,11.7 L280.0,11.7"/><circle class="capat" cx="280" cy="11.7" r="4"/></svg></div><div class="sep"></div>
+  <div class="r"><div><span class="t-heading">Accentuat · <span class="num">0,55 s</span>, arc</span><br><span class="t-body t2">Momente rare: biletul tocmai cumpărat</span></div>
+    <svg width="560" height="64"><line class="grila-t" x1="0.0" x2="0.0" y1="0" y2="64"/><line class="grila-t" x1="93.3" x2="93.3" y1="0" y2="64"/><line class="grila-t" x1="186.7" x2="186.7" y1="0" y2="64"/><line class="grila-t" x1="280.0" x2="280.0" y1="0" y2="64"/><line class="grila-t" x1="373.3" x2="373.3" y1="0" y2="64"/><line class="grila-t" x1="466.7" x2="466.7" y1="0" y2="64"/><line class="grila-t" x1="560.0" x2="560.0" y1="0" y2="64"/><line class="tinta" x1="0" x2="560" y1="12" y2="12"/><path class="curba" d="M0.0,64.0 L8.6,63.7 L17.1,63.0 L25.7,61.8 L34.2,60.3 L42.8,58.5 L51.3,56.6 L59.9,54.4 L68.4,52.1 L77.0,49.8 L85.6,47.4 L94.1,45.0 L102.7,42.6 L111.2,40.3 L119.8,38.0 L128.3,35.8 L136.9,33.6 L145.4,31.6 L154.0,29.6 L162.6,27.8 L171.1,26.0 L179.7,24.4 L188.2,22.9 L196.8,21.5 L205.3,20.2 L213.9,19.0 L222.4,17.9 L231.0,16.9 L239.6,16.0 L248.1,15.2 L256.7,14.5 L265.2,13.8 L273.8,13.3 L282.3,12.8 L290.9,12.3 L299.4,12.0 L308.0,11.7 L316.6,11.4 L325.1,11.2 L333.7,11.0 L342.2,10.8 L350.8,10.7 L359.3,10.6 L367.9,10.6 L376.4,10.5 L385.0,10.5 L393.6,10.5 L402.1,10.5 L410.7,10.6 L419.2,10.6 L427.8,10.7 L436.3,10.7 L444.9,10.8 L453.4,10.8 L462.0,10.9 L470.6,11.0 L479.1,11.0 L487.7,11.1 L496.2,11.2 L504.8,11.2 L513.3,11.3"/><circle class="capat" cx="513.3" cy="11.3" r="4"/></svg></div><div class="sep"></div>
+  <div class="r"><div><span class="t-heading">Reducere mișcare · <span class="num">0,2 s</span></span><br><span class="t-body t2">Doar estompare, fără deplasare și fără arc</span></div>
+    <svg width="560" height="64"><line class="grila-t" x1="0.0" x2="0.0" y1="0" y2="64"/><line class="grila-t" x1="93.3" x2="93.3" y1="0" y2="64"/><line class="grila-t" x1="186.7" x2="186.7" y1="0" y2="64"/><line class="grila-t" x1="280.0" x2="280.0" y1="0" y2="64"/><line class="grila-t" x1="373.3" x2="373.3" y1="0" y2="64"/><line class="grila-t" x1="466.7" x2="466.7" y1="0" y2="64"/><line class="grila-t" x1="560.0" x2="560.0" y1="0" y2="64"/><line class="tinta" x1="0" x2="560" y1="12" y2="12"/><rect class="estompare" x="0" y="20" width="186.7" height="24" style="rx:var(--xs)"/><circle class="capat" cx="186.7" cy="32" r="4"/></svg></div>
+  <div class="axa"><span></span><div class="gradatii t-label t2"><span style="left:0.0px">0</span><span style="left:93.3px">0,1</span><span style="left:186.7px">0,2</span><span style="left:280.0px">0,3</span><span style="left:373.3px">0,4</span><span style="left:466.7px">0,5</span><span style="left:560.0px">0,6 s</span></div></div>
+</div>
+<figcaption><span class="issue">#166</span>Duratele: valoarea animată în timp, linia punctată e ținta</figcaption>
+</figure>
+</div>
+</div>
+</body>
+</html>

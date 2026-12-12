@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="0 0 360 360">
+  <!-- spot-festival: o scenă cu fascicule de lumină și două corturi cu fanioane. Paleta temei FestFlow. -->
+  <defs>
+    <linearGradient id="fA" gradientUnits="userSpaceOnUse" x1="180" y1="150" x2="180" y2="30">
+      <stop offset="0" stop-color="#4C35B8" stop-opacity="0.8"/><stop offset="1" stop-color="#4C35B8" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="fL" gradientUnits="userSpaceOnUse" x1="140" y1="160" x2="40" y2="70">
+      <stop offset="0" stop-color="#BE185D" stop-opacity="0.8"/><stop offset="1" stop-color="#BE185D" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="fR" gradientUnits="userSpaceOnUse" x1="220" y1="160" x2="320" y2="70">
+      <stop offset="0" stop-color="#BE185D" stop-opacity="0.8"/><stop offset="1" stop-color="#BE185D" stop-opacity="0.22"/>
+    </linearGradient>
+  </defs>
+  <circle cx="34" cy="46" r="7" fill="#4C35B8"/>
+  <circle cx="330" cy="40" r="6" fill="#BE185D"/>
+  <path d="M30 111 Q33.08 118.92 41 122 Q33.08 125.08 30 133 Q26.92 125.08 19 122 Q26.92 118.92 30 111 Z" fill="#C1A5FC"/>
+  <path d="M332 107 Q335.08 114.92 343 118 Q335.08 121.08 332 129 Q328.92 121.08 321 118 Q328.92 114.92 332 107 Z" fill="#4C35B8"/>
+  <polygon points="180,150 140,28 220,28" fill="url(#fA)"/>
+  <polygon points="146,162 26,128 52,62" fill="url(#fL)"/>
+  <polygon points="214,162 334,128 308,62" fill="url(#fR)"/>
+  <rect x="22" y="286" width="316" height="26" rx="13" fill="#4C35B8"/>
+  <line x1="62" y1="230" x2="62" y2="196" stroke="#C1A5FC" stroke-width="5" stroke-linecap="round"/>
+  <polygon points="65,198 86,206 65,214" fill="#C1A5FC" stroke="#C1A5FC" stroke-width="4" stroke-linejoin="round"/>
+  <polygon points="32,288 62,236 92,288" fill="#BE185D" stroke="#BE185D" stroke-width="9" stroke-linejoin="round"/>
+  <polygon points="52,290 62,266 72,290" fill="#18101D"/>
+  <line x1="298" y1="230" x2="298" y2="196" stroke="#BE185D" stroke-width="5" stroke-linecap="round"/>
+  <polygon points="295,198 274,206 295,214" fill="#BE185D" stroke="#BE185D" stroke-width="4" stroke-linejoin="round"/>
+  <polygon points="268,288 298,236 328,288" fill="#C1A5FC" stroke="#C1A5FC" stroke-width="9" stroke-linejoin="round"/>
+  <polygon points="288,290 298,266 308,290" fill="#18101D"/>
+  <path d="M96 286 V210 A84 76 0 0 1 264 210 V286 Z" fill="#C1A5FC"/>
+  <path d="M124 286 V214 A56 50 0 0 1 236 214 V286 Z" fill="#18101D"/>
+  <circle cx="138" cy="164" r="7" fill="#F8F6FA"/>
+  <circle cx="180" cy="150" r="7" fill="#F8F6FA"/>
+  <circle cx="222" cy="164" r="7" fill="#F8F6FA"/>
+  <rect x="144" y="246" width="12" height="32" rx="6" fill="#4C35B8"/>
+  <rect x="162" y="226" width="12" height="52" rx="6" fill="#BE185D"/>
+  <rect x="180" y="208" width="12" height="70" rx="6" fill="#C1A5FC"/>
+  <rect x="198" y="232" width="12" height="46" rx="6" fill="#BE185D"/>
+  <rect x="216" y="252" width="12" height="26" rx="6" fill="#C1A5FC"/>
+  <rect x="86" y="276" width="188" height="18" rx="6" fill="#F8F6FA"/>
+  <rect x="86" y="288" width="188" height="12" rx="6" fill="#BE185D"/>
+</svg>

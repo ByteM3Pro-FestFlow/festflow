@@ -6,16 +6,17 @@ struct VenueMapScreen: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Group {
-            switch model.venue {
-            case .failed(let message): LoadFailureView(message: message) { await model.loadVenue() }
-            // Aceeași ramură cât se încarcă și după, ca explicația localizării deschisă între timp să rămână deschisă.
-            case .loading, .loaded: VenueContent(venue: model.venue.value)
+        NavigationStack {
+            Group {
+                switch model.venue {
+                case .failed(let message): LoadFailureView(message: message) { await model.loadVenue() }
+                // Aceeași ramură cât se încarcă și după, ca explicația localizării deschisă între timp să rămână deschisă.
+                case .loading, .loaded: VenueContent(venue: model.venue.value)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .screenTitle("Harta", isSampleData: model.isSampleData)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.background)
-        .foregroundStyle(Theme.text)
         .task { await model.loadVenue() }
     }
 }
@@ -38,29 +39,27 @@ private struct VenueContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeader(title: "Harta", isSampleData: model.isSampleData)
-                .padding(.horizontal, Theme.gutter)
-                .padding(.top, Theme.Space.m)
-                .padding(.bottom, Theme.Space.s)
             if model.showsCrowding {
                 Picker("Ce arată culorile", selection: $coloring) {
                     ForEach(MapColoring.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .padding(.horizontal, Theme.gutter)
-                .padding(.bottom, Theme.Space.s)
+                .screenGutter()
+                .padding(.vertical, Theme.Space.s)
             }
+            Separator()
             if let venue {
                 VenueMap(
                     layout: venue.layout, selectedZoneID: $selectedZoneID, showsPosition: permission.access.showsPosition,
                     activation: notifier?.marked, crowding: crowding
                 )
             } else {
-                Theme.line
+                Theme.surface
                     .loadingPlaceholder()
                     .accessibilityElement()
                     .accessibilityLabel("Se încarcă harta")
             }
+            Separator()
             panel
         }
         .sheet(isPresented: $isExplainingLocation) { LocationPermissionView() }
@@ -80,6 +79,12 @@ private struct VenueContent: View {
         }
         #endif
         #if DEBUG
+        // `-FFZone <id>`: zona aleasă la pornire, pentru capturi în Simulator.
+        .onChange(of: venue == nil, initial: true) { _, isLoading in
+            if !isLoading, let id = UserDefaults.standard.string(forKey: "FFZone") { selectedZoneID = id }
+        }
+        #endif
+        #if DEBUG
         .onAppear {
             // `-FFLocation YES`: explicația localizării se deschide la pornire, pentru capturi în Simulator.
             guard UserDefaults.standard.bool(forKey: "FFLocation"), !Self.debugHasExplained else { return }
@@ -93,31 +98,36 @@ private struct VenueContent: View {
     private static var debugHasExplained = false
     #endif
 
+    /// Sub hartă: legenda sau ce e ales acum, apoi rândurile de localizare și de activări. Nimic nu stă peste hartă.
     private var panel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let zone = selectedZoneID.flatMap({ venue?.zone($0) }) {
-                selected(zone)
-            } else if let notifier, let nudge = notifier.nudge {
-                InterestNudgeRow(nudge: nudge) { notifier.dismiss() }
-            } else if let notifier, let found = notifier.announcement {
-                ActivationRow(found: found) { notifier.dismiss() }
-            } else if coloring == .crowding {
-                CrowdingLegend(crowding: model.crowding)
-            } else {
-                MapLegend()
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                if let zone = selectedZoneID.flatMap({ venue?.zone($0) }) {
+                    selected(zone)
+                } else if let notifier, let nudge = notifier.nudge {
+                    InterestNudgeRow(nudge: nudge) { notifier.dismiss() }
+                } else if let notifier, let found = notifier.announcement {
+                    ActivationRow(found: found) { notifier.dismiss() }
+                } else if coloring == .crowding {
+                    CrowdingLegend(crowding: model.crowding)
+                } else {
+                    MapLegend()
+                }
             }
-            Rectangle().fill(Theme.line).frame(height: 1)
+            .padding(.bottom, Theme.Space.m)
+            Separator().padding(.bottom, Theme.Space.xs)
             LocationStatusRow { isExplainingLocation = true }
             InterestsEntryRow { isChoosingInterests = true }
             if let notifier, notifier.authorization == .notAsked {
                 NotificationPermissionRow { await notifier.requestAuthorization() }
             }
             if FeatureFlags.trackingCheckpoint, let checkpoint = engine?.checkpoint {
-                CheckpointView(checkpoint: checkpoint)
+                CheckpointView(checkpoint: checkpoint).padding(.top, Theme.Space.s)
             }
         }
-        .padding(.horizontal, Theme.gutter)
-        .padding(.vertical, 14)
+        .screenGutter()
+        .padding(.top, Theme.Space.m)
+        .padding(.bottom, Theme.Space.s)
         .background(Theme.background)
     }
 
@@ -125,33 +135,61 @@ private struct VenueContent: View {
         // Fără statistici încărcate nu știm dacă a fost aici, deci spunem doar accesul.
         let visit = model.statistics.value.map { statistics in
             statistics.timePerZone().first { $0.zoneID == zone.id }
-                .map { " Ai stat aici \($0.duration.durationText)." } ?? " Încă n-ai fost aici."
+                .map { "Ai stat aici \($0.duration.durationText)." } ?? "Încă n-ai fost aici."
         }
         // Treapta față de cea mai aglomerată zonă de acum, aceeași ca pe hartă.
         let level = crowding.map { $0.relativeLevels[zone.id] }
-        return HStack(alignment: .top, spacing: Theme.Space.m) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(zone.name)
-                    .poster(44)
-                    .foregroundStyle(level?.color ?? zone.color)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                if let crowding, let level {
-                    Label(Self.crowdText(crowding.zones[zone.id], level: level), systemImage: level.symbol)
-                        .font(.callout.weight(.semibold))
+        return MapCard(title: zone.name, closeLabel: "Închide zona") { selectedZoneID = nil } content: {
+            if let crowding, let level {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
+                    Image(systemName: level.symbol).foregroundStyle(level.color).accessibilityHidden(true)
+                    Text(Self.crowdText(crowding.zones[zone.id], level: level))
                 }
-                Text("\(zone.requiresTicket ? "Cu bilet" : "Acces liber").\(visit ?? "")")
-                    .font(.callout)
-                    .foregroundStyle(Theme.secondaryText)
+                .font(Theme.TextRole.body.font.weight(.semibold))
             }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            Button { selectedZoneID = nil } label: {
-                Image(systemName: "xmark").font(.body.weight(.bold)).frame(width: 44, height: 44).contentShape(.rect)
+            // Pastila și textul stau pe un rând cât încap; la text mare, textul coboară sub pastilă.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.Space.s) { access(of: zone, visit: visit) }
+                VStack(alignment: .leading, spacing: Theme.Space.xs) { access(of: zone, visit: visit) }
             }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("Închide zona")
         }
+    }
+
+    @ViewBuilder private func access(of zone: VenueZone, visit: String?) -> some View {
+        if zone.requiresTicket {
+            Chip(text: "Cu bilet", symbol: Symbol.ticket, kind: .ticket)
+        } else {
+            Chip(text: "Acces liber", symbol: zone.symbol, kind: .promenade)
+        }
+        if let visit {
+            Text(visit).textRole(.body).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Cardul care ia locul legendei: zona aleasă sau o activare. Titlu, butonul de închidere și ce e de spus dedesubt.
+struct MapCard<Content: View>: View {
+    let title: String
+    let closeLabel: String
+    let close: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            HStack(alignment: .center, spacing: Theme.Space.s) {
+                Text(title)
+                    .textRole(.title)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                RoundIconButton(symbol: Symbol.close, label: closeLabel, action: close)
+            }
+            // Butonul are 44 pt la atingere și 30 la vedere: cercul lui se aliniază cu marginea cardului.
+            .padding(.top, -Theme.Space.xs)
+            .padding(.trailing, -Theme.Space.s)
+            content
+        }
+        .card()
     }
 }
 
@@ -193,7 +231,6 @@ private struct VenueMap: View {
     let crowding: Crowding?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var camera: MapCameraPosition
-    private let placements: [VenueZone.ID: ZoneMarker.NamePlacement]
 
     init(
         layout: VenueLayout, selectedZoneID: Binding<VenueZone.ID?>, showsPosition: Bool, activation: Activation?,
@@ -202,7 +239,6 @@ private struct VenueMap: View {
         self.layout = layout
         self.activation = activation
         self.crowding = crowding
-        placements = Self.placements(of: layout.zones)
         self.showsPosition = showsPosition
         _selectedZoneID = selectedZoneID
         _camera = State(initialValue: Self.overview(of: layout))
@@ -211,27 +247,40 @@ private struct VenueMap: View {
     var body: some View {
         // O singură comparație între zone la fiecare desenare.
         let levels = crowding?.relativeLevels
+        GeometryReader { proxy in
+            map(levels: levels, placements: Self.placements(of: layout, in: proxy.size, levels: levels))
+        }
+    }
+
+    private func map(
+        levels: [VenueZone.ID: RelativeCrowdLevel]?, placements: [VenueZone.ID: ZoneMarker.Placement]
+    ) -> some View {
         Map(position: $camera) {
             // Promenada: tot ce e în perimetru și nu e zonă.
             if let perimeter = layout.perimeter {
                 MapPolygon(coordinates: perimeter.vertices.map(CLLocationCoordinate2D.init))
-                    .foregroundStyle(Theme.open.opacity(0.08))
-                    .stroke(Theme.open.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+                    .foregroundStyle(Theme.text.opacity(0.04))
+                    .stroke(Theme.outline, style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
             }
             ForEach(layout.zones) { zone in
                 let level = levels.map { $0[zone.id] }
                 let color = level?.color ?? zone.color
                 // Aglomerația se citește din umplere, deci e mai plină decât culoarea accesului; o zonă
                 // aproape goală sau fără date rămâne ștearsă.
-                let fill = zone.id == selectedZoneID ? 0.6 : level == nil ? 0.28
+                let isSelected = zone.id == selectedZoneID
+                let fill = isSelected ? 0.5 : level == nil ? (zone.requiresTicket ? 0.24 : 0.13)
                     : level == .some(nil) ? 0.18 : level == .some(.nearlyEmpty) ? 0.3 : 0.5
+                // Accesul se citește și fără culoare: contur plin la zonele cu bilet, întrerupt la promenadă.
                 MapPolygon(coordinates: zone.zone.polygon.vertices.map(CLLocationCoordinate2D.init))
                     .foregroundStyle(color.opacity(fill))
-                    .stroke(color, lineWidth: zone.id == selectedZoneID ? 3 : 1.5)
+                    .stroke(color, style: StrokeStyle(
+                        lineWidth: isSelected ? 3 : zone.requiresTicket ? 1.5 : 1.2, lineJoin: .round,
+                        dash: zone.requiresTicket ? [] : [4, 3]))
                 if let label = zone.zone.polygon.labelPoint {
                     Annotation(zone.name, coordinate: CLLocationCoordinate2D(label), anchor: .center) {
                         Button { selectedZoneID = selectedZoneID == zone.id ? nil : zone.id } label: {
-                            ZoneMarker(zone: zone, placement: placements[zone.id] ?? .below, level: level)
+                            ZoneMarker(
+                                zone: zone, placement: placements[zone.id] ?? .init(), level: level, isSelected: isSelected)
                         }
                         .buttonStyle(PressableStyle())
                         .accessibilityLabel("\(zone.name), \(zone.accessText)\(level.map { ", \($0.name.lowercased())" } ?? "")")
@@ -266,7 +315,7 @@ private struct VenueMap: View {
         }
         .onChange(of: activation, initial: true) { _, activation in
             guard selectedZoneID == nil else { return }
-            withAnimation(.easeOut(duration: 0.4)) {
+            withAnimation(reduceMotion ? nil : Theme.Motion.standard) {
                 camera = activation.map(Self.surroundings) ?? Self.overview(of: layout)
             }
         }
@@ -279,103 +328,173 @@ private struct VenueMap: View {
             margin: 1)
     }
 
-    /// Numele stă sub simbol; dacă acolo e simbolul altei zone, trece deasupra, iar dacă nici acolo nu are loc,
-    /// apare doar la apăsare.
-    private static func placements(of zones: [VenueZone]) -> [VenueZone.ID: ZoneMarker.NamePlacement] {
-        let centers = zones.compactMap { zone in zone.zone.polygon.labelPoint.map { (zone.id, $0) } }
-        func isBlocked(_ id: VenueZone.ID, _ center: GeoPoint, above: Bool) -> Bool {
-            centers.contains { otherID, other in
-                let aside = center.distance(to: GeoPoint(latitude: center.latitude, longitude: other.longitude))
-                let along = center.distance(to: GeoPoint(latitude: other.latitude, longitude: center.longitude))
-                return otherID != id && (other.latitude > center.latitude) == above && aside < 50 && along < 68
-            }
+    /// Unde stă eticheta fiecărei zone pe harta întreagă, ca două etichete să nu se acopere: pe centrul zonei, apoi
+    /// mutată într-o parte, în sus sau în jos; dacă nicăieri nu are loc, rămâne doar pictograma, iar numele apare
+    /// la apăsare. Zonele cu bilet își aleg locul primele.
+    private static func placements(
+        of layout: VenueLayout, in size: CGSize, levels: [VenueZone.ID: RelativeCrowdLevel]?
+    ) -> [VenueZone.ID: ZoneMarker.Placement] {
+        let frame = mapRect(around: overviewVertices(of: layout), margin: overviewMargin)
+        guard let frame, frame.width > 0, frame.height > 0, size.width > 0, size.height > 0 else { return [:] }
+        let scale = min(size.width / frame.width, size.height / frame.height)
+        let gap = Theme.Space.xs / 2
+        var taken: [CGRect] = []
+        var placements: [VenueZone.ID: ZoneMarker.Placement] = [:]
+        // Întâi zonele cu bilet, apoi cele mai întinse: dacă una rămâne fără nume, să fie una mică.
+        let byImportance = layout.zones.sorted {
+            $0.requiresTicket != $1.requiresTicket ? $0.requiresTicket : extent(of: $0) > extent(of: $1)
         }
-        return Dictionary(uniqueKeysWithValues: centers.map { id, center in
-            (id, !isBlocked(id, center, above: false) ? .below : !isBlocked(id, center, above: true) ? .above : .hidden)
-        })
+        for zone in byImportance {
+            guard let label = zone.zone.polygon.labelPoint else { continue }
+            let point = MKMapPoint(CLLocationCoordinate2D(label))
+            let centre = CGPoint(
+                x: size.width / 2 + (point.x - frame.midX) * scale, y: size.height / 2 + (point.y - frame.midY) * scale)
+            let chip = ZoneMarker.size(of: zone.name, level: levels.map { $0[zone.id] })
+            func rect(_ offset: CGSize, _ size: CGSize) -> CGRect {
+                CGRect(
+                    x: centre.x + offset.width - size.width / 2, y: centre.y + offset.height - size.height / 2,
+                    width: size.width, height: size.height
+                ).insetBy(dx: -gap, dy: -gap)
+            }
+            // Mutată într-o parte, eticheta începe sau se termină pe centrul zonei.
+            let aside = (chip.width - ZoneMarker.iconOnly.width) / 2
+            let offsets = [
+                CGSize.zero, CGSize(width: aside, height: 0), CGSize(width: -aside, height: 0),
+                CGSize(width: 0, height: -chip.height), CGSize(width: 0, height: chip.height),
+                CGSize(width: aside, height: -chip.height), CGSize(width: -aside, height: -chip.height),
+                CGSize(width: aside, height: chip.height), CGSize(width: -aside, height: chip.height),
+            ]
+            let free = offsets.first { offset in
+                let rect = rect(offset, chip)
+                return rect.minX >= 0 && rect.maxX <= size.width && !taken.contains { $0.intersects(rect) }
+            }
+            placements[zone.id] = .init(offset: free ?? .zero, showsName: free != nil)
+            taken.append(rect(free ?? .zero, free == nil ? ZoneMarker.iconOnly : chip))
+        }
+        return placements
+    }
+
+    /// Aria zonei pe hartă, doar pentru comparația dintre zone.
+    private static func extent(of zone: VenueZone) -> Double {
+        let points = zone.zone.polygon.vertices.map { MKMapPoint(CLLocationCoordinate2D($0)) }
+        return abs(zip(points, points.dropFirst() + points.prefix(1)).reduce(0) { $0 + $1.0.x * $1.1.y - $1.1.x * $1.0.y }) / 2
+    }
+
+    private static let overviewMargin = 1.06
+
+    private static func overviewVertices(of layout: VenueLayout) -> [GeoPoint] {
+        layout.perimeter?.vertices ?? layout.zones.flatMap(\.zone.polygon.vertices)
     }
 
     private static func overview(of layout: VenueLayout) -> MapCameraPosition {
-        region(around: layout.perimeter?.vertices ?? layout.zones.flatMap(\.zone.polygon.vertices), margin: 1.06)
+        region(around: overviewVertices(of: layout), margin: overviewMargin)
     }
 
     private static func region(around vertices: [GeoPoint], margin: Double) -> MapCameraPosition {
+        mapRect(around: vertices, margin: margin).map { .rect($0) } ?? .automatic
+    }
+
+    private static func mapRect(around vertices: [GeoPoint], margin: Double) -> MKMapRect? {
         let points = vertices.map { MKMapPoint(CLLocationCoordinate2D($0)) }
-        guard let first = points.first else { return .automatic }
+        guard let first = points.first else { return nil }
         let rect = points.reduce(MKMapRect(origin: first, size: .init())) {
             $0.union(MKMapRect(origin: $1, size: .init()))
         }
-        return .rect(rect.insetBy(dx: -rect.width * (margin - 1) / 2, dy: -rect.height * (margin - 1) / 2))
+        return rect.insetBy(dx: -rect.width * (margin - 1) / 2, dy: -rect.height * (margin - 1) / 2)
     }
 }
 
-/// Simbolul și numele zonei, pe harta însăși. Textul nu crește cu setarea de text mare, ca să nu iasă
-/// din poligon; VoiceOver citește numele și accesul.
+/// Eticheta zonei, pe harta însăși: pictograma și numele pe un fundal care lasă harta să se vadă. Zonele cu bilet
+/// au pictograma biletului, celelalte pe a locului; cât harta arată aglomerația, pictograma și al doilea rând spun
+/// treapta. Textul nu crește cu setarea de text mare, ca să nu acopere harta; VoiceOver citește numele și accesul.
 private struct ZoneMarker: View {
-    enum NamePlacement { case below, above, hidden }
+    /// Cât e mutată eticheta față de centrul zonei și dacă are loc și numele.
+    struct Placement {
+        var offset = CGSize.zero
+        var showsName = true
+    }
+
+    /// Lățimea etichetei fără nume: pictograma și marginile ei.
+    static var iconOnly: CGSize {
+        CGSize(width: symbolWidth + 2 * Theme.Space.s, height: lineHeight + 2 * Theme.Space.xs)
+    }
+
+    private static var symbolWidth: CGFloat { 14 }
+    private static var font: UIFont {
+        .systemFont(ofSize: CGFloat(DesignTokens.textLabel.size), weight: .semibold)
+    }
+    private static var lineHeight: CGFloat { font.lineHeight }
+
+    /// Mărimea etichetei cu nume, pentru așezarea pe hartă. Textul are mărime fixă, deci se poate măsura dinainte.
+    static func size(of name: String, level: RelativeCrowdLevel??) -> CGSize {
+        let width = ([name] + (level.map { [$0.shortName] } ?? []))
+            .map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return CGSize(
+            width: iconOnly.width + Theme.Space.xs + width.rounded(.up),
+            height: iconOnly.height + (level == nil ? 0 : lineHeight))
+    }
 
     let zone: VenueZone
-    let placement: NamePlacement
+    let placement: Placement
     /// Treapta de aglomerație, cât harta o arată: nil în afara ei, `.some(nil)` pentru o zonă fără date.
     var level: RelativeCrowdLevel?? = nil
-    static let badgeSize: CGFloat = 20
+    var isSelected = false
 
     var body: some View {
-        // Simbolul rămâne fix în centrul zonei, oriunde ar sta numele.
-        let isAbove = placement == .above
-        Image(systemName: level?.symbol ?? zone.symbol)
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(Theme.onAccent)
-            .frame(width: Self.badgeSize, height: Self.badgeSize)
-            .background(
-                level?.color ?? zone.color,
-                in: VenueZone.accessShape(requiresTicket: zone.requiresTicket, size: Self.badgeSize))
-            .overlay(alignment: isAbove ? .bottom : .top) {
-                // Pornește de pe simbol și îl ocolește cu înălțimea lui.
-                if placement != .hidden { name.offset(y: isAbove ? -21 : 21) }
-            }
-            .frame(width: 44, height: 44)
-            .contentShape(.rect)
-    }
-
-    private var name: some View {
-        VStack(spacing: 0) {
-            Text(zone.name)
-                .font(.system(size: 13, weight: .heavy).width(.compressed))
-                .textCase(.uppercase)
-                .lineLimit(2)
-            // Treapta în cuvinte, sub nume: culoarea singură nu ajunge.
-            if let level {
-                Text(level.shortName)
-                    .font(.system(size: 12, weight: .semibold).width(.condensed))
-                    .lineLimit(2)
+        // Unde eticheta ar sta peste a altei zone rămâne doar pictograma; numele apare la apăsare.
+        let showsName = placement.showsName || isSelected
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
+            Image(systemName: level?.symbol ?? (zone.requiresTicket ? Symbol.ticket : zone.symbol))
+                .imageScale(.small)
+                .foregroundStyle(isSelected ? onTint : tint)
+            if showsName {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(zone.name).fontWeight(.semibold)
+                    // Treapta în cuvinte, sub nume: culoarea singură nu ajunge.
+                    if let level {
+                        Text(level.shortName).foregroundStyle(isSelected ? onTint : Theme.secondaryText)
+                    }
+                }
+                .lineLimit(1)
             }
         }
-        .foregroundStyle(Theme.text)
-        .multilineTextAlignment(.center)
-        .frame(width: 68)
-        .fixedSize(horizontal: false, vertical: true)
+        .font(Theme.TextRole.label.font)
+        .foregroundStyle(isSelected ? onTint : Theme.text)
+        .padding(.horizontal, Theme.Space.s)
+        .padding(.vertical, Theme.Space.xs)
+        .background(isSelected ? tint : Theme.background.opacity(0.7), in: .rect(cornerRadius: Theme.Radius.small))
+        .fixedSize()
+        .dynamicTypeSize(.large)
+        .frame(minWidth: Theme.hitTarget, minHeight: Theme.hitTarget)
+        .contentShape(.rect)
+        .offset(placement.showsName ? placement.offset : .zero)
     }
+
+    private var tint: Color { level?.color ?? zone.color }
+    private var onTint: Color { level == nil && zone.requiresTicket ? Theme.onBrand : Theme.onAccent }
 }
 
-/// Unde e vizitatorul. Punctul obișnuit al hărții ar sta ascuns sub simbolul zonei, deci inelul îl înconjoară,
-/// iar eticheta stă deasupra.
+/// Unde e vizitatorul: punctul albastru din Hărți, cu eticheta „Tu” deasupra, ca să se vadă și lângă eticheta unei zone.
 private struct PositionMarker: View {
+    private static let size: CGFloat = 18
+
     var body: some View {
         Circle()
-            .fill(Theme.position.opacity(0.25))
-            .stroke(Theme.position, lineWidth: 4)
-            .overlay { Circle().fill(Theme.position).frame(width: 12, height: 12) }
-            .frame(width: 38, height: 38)
+            .fill(Theme.position)
+            .strokeBorder(Theme.onAccent, lineWidth: 3)
+            .frame(width: Self.size, height: Self.size)
+            .padding(Theme.Space.s)
+            .background(Theme.position.opacity(0.22), in: .circle)
             .overlay(alignment: .top) {
                 Text("Tu")
-                    .font(.system(size: 15, weight: .heavy))
+                    .font(Theme.TextRole.label.font.weight(.bold))
                     .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
+                    .padding(.horizontal, Theme.Space.s)
+                    .padding(.vertical, Theme.Space.xs / 2)
                     .background(Theme.position, in: .capsule)
                     .fixedSize()
-                    .offset(y: -30)
+                    .dynamicTypeSize(.large)
+                    .alignmentGuide(.top) { $0[.bottom] + Theme.Space.xs }
             }
             // Apăsarea trece la zona de dedesubt.
             .allowsHitTesting(false)
@@ -384,28 +503,30 @@ private struct PositionMarker: View {
     }
 }
 
-/// Activarea anunțată: aceeași formă ca poziția vizitatorului, în culoarea textului, ca să nu se confunde cu zonele.
+/// Activarea anunțată: în culoarea textului, ca să nu se confunde cu zonele și nici cu poziția vizitatorului.
 private struct ActivationMarker: View {
     let name: String
 
+    private static let size: CGFloat = 30
+
     var body: some View {
-        Image(systemName: "megaphone.fill")
-            .font(.system(size: 15, weight: .bold))
+        Image(systemName: Symbol.activation)
+            .font(Theme.TextRole.label.font.weight(.bold))
             .foregroundStyle(Theme.background)
-            .frame(width: 34, height: 34)
+            .frame(width: Self.size, height: Self.size)
             .background(Theme.text, in: .circle)
-            .overlay { Circle().stroke(Theme.background, lineWidth: 2) }
+            .overlay { Circle().strokeBorder(Theme.background, lineWidth: 2) }
             .overlay(alignment: .bottom) {
                 Text(name)
-                    .font(.system(size: 15, weight: .heavy).width(.compressed))
-                    .textCase(.uppercase)
+                    .font(Theme.TextRole.label.font.weight(.semibold))
                     .foregroundStyle(Theme.background)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(Theme.text, in: .capsule)
+                    .padding(.horizontal, Theme.Space.s)
+                    .padding(.vertical, Theme.Space.xs)
+                    .background(Theme.text, in: .rect(cornerRadius: Theme.Radius.small))
                     .fixedSize()
-                    .offset(y: 30)
+                    .alignmentGuide(.bottom) { $0[.top] - Theme.Space.xs }
             }
+            .dynamicTypeSize(.large)
             .allowsHitTesting(false)
             .accessibilityElement()
             .accessibilityLabel("Activare: \(name)")
@@ -422,45 +543,48 @@ extension VenueZone {
     var color: Color { requiresTicket ? Theme.ticketed : Theme.open }
     var accessText: String { requiresTicket ? "cu bilet" : "acces liber" }
 
-    /// Forma simbolului: pătrat pentru zonele cu bilet, cerc pentru cele libere. Violetul și turcoazul au aproape
-    /// aceeași luminozitate, deci fără formă cine nu deosebește culorile nu vede accesul. Colțul crește cu mărimea,
-    /// ca simbolul din legendă să aibă aceeași formă cu cel de pe hartă.
-    static func accessShape(requiresTicket: Bool, size: CGFloat) -> AnyShape {
-        requiresTicket
-            ? AnyShape(RoundedRectangle(cornerRadius: Theme.Radius.inset * size / ZoneMarker.badgeSize))
-            : AnyShape(Circle())
-    }
-
+    /// Pictograma locului. Zonele cu bilet poartă pe hartă pictograma biletului, deci aceasta apare la celelalte.
     var symbol: String {
         switch kind {
-        case .stage: "music.mic"
-        case .bar: "wineglass"
-        case .stand: "bag"
-        case .attraction: "sparkles"
-        case .promenade: "figure.walk"
+        case .stage: Symbol.stage
+        case .bar: Symbol.bar
+        case .stand: Symbol.stand
+        case .attraction: Symbol.attraction
+        case .promenade: Symbol.promenade
         }
     }
 }
 
+/// Legenda accesului: aceleași două contururi ca pe hartă, plin pentru „Cu bilet” și întrerupt pentru promenadă.
 private struct MapLegend: View {
-    /// Simbolul crește cu textul, ca să rămână lângă el ca mărime.
-    @ScaledMetric(relativeTo: .callout) private var symbolSize: CGFloat = 12
+    private static let swatch = CGSize(width: 22, height: 16)
 
     var body: some View {
-        HStack(spacing: 18) {
-            entry("Cu bilet", requiresTicket: true)
-            entry("Acces liber, promenadă", requiresTicket: false)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.Space.xl) { entries }
+            VStack(alignment: .leading, spacing: Theme.Space.s) { entries }
         }
-        .font(.callout)
+        .textRole(.body)
+        .foregroundStyle(Theme.text)
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder private var entries: some View {
+        entry("Cu bilet", requiresTicket: true)
+        entry("Promenadă, acces liber", requiresTicket: false)
+    }
+
     private func entry(_ text: String, requiresTicket: Bool) -> some View {
-        HStack(spacing: 7) {
-            VenueZone.accessShape(requiresTicket: requiresTicket, size: symbolSize)
-                .fill(requiresTicket ? Theme.ticketed : Theme.open)
-                .frame(width: symbolSize, height: symbolSize)
-            Text(text)
+        let color = requiresTicket ? Theme.ticketed : Theme.open
+        return HStack(spacing: Theme.Space.s) {
+            Rectangle()
+                .fill(color.opacity(requiresTicket ? 0.24 : 0.13))
+                .strokeBorder(color, style: StrokeStyle(lineWidth: 1.5, dash: requiresTicket ? [] : [4, 3]))
+                .frame(width: Self.swatch.width, height: Self.swatch.height)
+            if requiresTicket {
+                Image(systemName: Symbol.ticket).imageScale(.small).foregroundStyle(color)
+            }
+            Text(text).lineLimit(1)
         }
     }
 }
@@ -473,23 +597,10 @@ private struct ActivationRow: View {
     let close: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(found.activation.name)
-                    .poster(44)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                Text("Activare a unui partener, la \(ActivationNotifier.distanceText(found.distance)) de tine.")
-                    .font(.callout)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            Button(action: close) {
-                Image(systemName: "xmark").font(.body.weight(.bold)).frame(width: 44, height: 44).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Închide activarea")
+        MapCard(title: found.activation.name, closeLabel: "Închide activarea", close: close) {
+            Text("Activare a unui partener, la \(ActivationNotifier.distanceText(found.distance)) de tine.")
+                .textRole(.body)
+                .foregroundStyle(Theme.secondaryText)
         }
     }
 }
@@ -499,26 +610,13 @@ private struct NotificationPermissionRow: View {
     let request: () async -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "bell.badge")
-                .font(.title3)
-                .foregroundStyle(Theme.secondaryText)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Activări lângă tine").font(.body.weight(.semibold))
-                Text("Te anunțăm când ești lângă o activare a unui partener. Nu pleacă nimic de pe telefon.")
-                    .font(.callout)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            Button("Permite") { Task { await request() } }
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.ticketed)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.rect)
-                .buttonStyle(.plain)
+        ListRow(
+            title: "Activări lângă tine",
+            subtitle: "Te anunțăm când ești lângă o activare a unui partener. Nu pleacă nimic de pe telefon.",
+            titleRole: .heading, symbol: Symbol.notifications
+        ) {
+            Button("Permite") { Task { await request() } }.buttonStyle(.link)
         }
-        .frame(minHeight: 44)
     }
 }
 
@@ -533,7 +631,7 @@ private struct CheckpointView: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let age = checkpoint.deliveredAt.map { max(0, Int(context.date.timeIntervalSince($0))) }
             let isFresh = age.map { $0 <= 90 } ?? false
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: Theme.Space.s) {
                 step("Aici", checkpoint.place, isDone: true)
                 step("Confirmat", checkpoint.isConfirmed ? "numărat" : "se verifică", isDone: checkpoint.isConfirmed)
                 step(
@@ -546,11 +644,11 @@ private struct CheckpointView: View {
 
     private func step(_ title: String, _ detail: String, isDone: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label(title, systemImage: isDone ? "checkmark.circle.fill" : "circle.dotted")
-                .font(.footnote.weight(.semibold))
+            Label(title, systemImage: isDone ? Symbol.done : Symbol.pending)
+                .font(Theme.TextRole.label.font.weight(.semibold))
                 .foregroundStyle(isDone ? Theme.open : Theme.secondaryText)
             Text(detail)
-                .font(.footnote.monospacedDigit())
+                .font(Theme.TextRole.label.font.monospacedDigit())
                 .foregroundStyle(Theme.text)
                 .lineLimit(2)
         }
@@ -568,27 +666,11 @@ private struct LocationStatusRow: View {
     @Environment(LocationEngine.self) private var engine: LocationEngine?
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: permission.access.showsPosition ? "location.fill" : "location.slash")
-                    .font(.title3)
-                    .foregroundStyle(permission.access.showsPosition ? Theme.open : Theme.secondaryText)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.body.weight(.semibold))
-                    Text(detail)
-                        .font(.callout)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .frame(minHeight: 44)
-            .contentShape(.rect)
-        }
-        .buttonStyle(PressableStyle())
+        ListRow(
+            title: title, subtitle: detail, titleRole: .heading,
+            symbol: permission.access.showsPosition ? Symbol.location : Symbol.locationOff,
+            symbolTint: permission.access.showsPosition ? Theme.position : Theme.text,
+            showsDisclosure: true, action: action)
     }
 
     private var title: String {
@@ -597,7 +679,7 @@ private struct LocationStatusRow: View {
         }
         return switch permission.access {
         case .notAsked: "Vezi unde ești pe hartă"
-        case .whileUsing: "Localizare: în timpul utilizării"
+        case .whileUsing: "Localizare: când folosești aplicația"
         case .always: "Localizare: întotdeauna"
         case .refused, .restricted: "Localizarea e oprită"
         }

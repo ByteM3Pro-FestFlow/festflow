@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1828x1170">
+<title>Piese comune: card, rând, secțiune, separator</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare și cote. Piesele sunt cele din kit, neschimbate,
+   cu o excepție numită mai jos: starea apăsată a rândului. */
+.rand.trei { gap: 36px; flex-wrap: nowrap; align-items: stretch; margin-top: 40px; }
+.board figure { align-items: stretch; }
+.board figure.lat { flex: 1; }
+.board figcaption { align-self: center; max-width: none; }
+.pan { width: 402px; flex: 1; background: var(--bg); color: var(--text); border-radius: var(--r-card); padding: var(--l) var(--l) var(--xl); display: flex; flex-direction: column; -webkit-font-smoothing: antialiased; }
+.pan-head { display: flex; align-items: center; gap: var(--s); min-height: var(--hit); }
+.pan-head .t-body { margin-left: auto; }
+.pan .t2 { color: var(--text2); }
+.recap { display: flex; flex-direction: column; gap: var(--s); }
+.recap .t-figure { margin-bottom: var(--xs); }
+.zona { display: flex; flex-direction: column; gap: var(--s); padding: var(--xs) 0; }
+.linie { display: flex; justify-content: space-between; align-items: baseline; gap: var(--m); }
+.lineup .t-time { width: 48px; color: var(--text2); }
+.lineup .fav .t-title { color: var(--brand); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s); }
+.bare { display: flex; flex-direction: column; gap: var(--m); padding: var(--s) 0; }
+
+/* Starea apăsată a rândului: valorile din Theme.Motion (pressedScale, pressedOpacity); kitul le are doar pe .btn. */
+.row.apasat { transform: scale(.97); opacity: .8; }
+
+/* Măsuri. */
+.pan.masuri { width: auto; overflow: hidden; }
+.grila { display: grid; grid-template-columns: 402px 1fr; margin: 0 calc(-1 * var(--l)) calc(-1 * var(--xl)); flex: 1; }
+.grila > .st { padding: 0 var(--l) var(--xl); position: relative;
+  background: linear-gradient(90deg, var(--banda) 0 var(--l), transparent var(--l) calc(100% - var(--l)), var(--banda) calc(100% - var(--l)));
+  border-left: 1px dashed var(--control); border-right: 1px dashed var(--control); }
+.masuri { --banda: color-mix(in srgb, var(--brand) 16%, transparent); }
+.grila > .st.sus { display: flex; justify-content: space-between; align-items: flex-start; padding: var(--s) var(--l); }
+.grila > .dr { display: flex; flex-direction: column; gap: var(--xs); padding: var(--s) var(--l) var(--xl) 160px; }
+.val { display: inline-block; background: var(--text); color: var(--bg); border-radius: var(--r-small); padding: 0 var(--xs); white-space: nowrap; }
+.cotat { position: relative; }
+.cotat::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(100% + var(--l) + var(--m)); width: var(--s); border: 1px solid var(--text2); border-left: 0; }
+.cotat::after { content: attr(data-cota); position: absolute; /* aceeași literă ca .t-label: un pseudo-element nu poate lua clasa */ top: 50%; translate: 0 -50%; left: calc(100% + var(--l) + var(--m) + var(--m) + var(--xs));
+  font: 500 12px/16px var(--sf); background: var(--text); color: var(--bg); border-radius: var(--r-small); padding: 0 var(--xs); white-space: nowrap; }
+.card.flush .row.cotat::before { left: calc(100% + var(--l) + var(--m)); }
+.card.flush { overflow: visible; }
+.interior-ghid { position: absolute; inset: var(--l); border: 1px dashed var(--control); border-radius: var(--r-small); pointer-events: none; }
+</style>
+</head>
+<body class="board">
+<h1>Piese comune: card, rând de listă, titlu de secțiune, separator</h1>
+<p class="sub">Aceleași piese pe ambele teme, cu conținutul aplicației, apoi cu măsurile lor. Marginea laterală e 16 peste tot; un rând care se apasă are cel puțin 44 de înălțime.</p>
+<div class="rand trei">
+<figure>
+<div class="pan">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/moon.fill.png)"></i><span class="t-heading">Tema închisă</span></div>
+  <div class="section" style="padding-top:var(--s)">Unde ți-ai petrecut timpul</div>
+  <div class="card recap"><span class="t-heading">În Nibiru</span><span class="t-figure">30 h 31 min</span><div class="zona"><div class="linie"><span class="t-lead">Nibiru Arena</span><span class="t-time t2">20 h 8 min</span></div><div class="bar"><i class="" style="width:100%"></i></div></div><div class="zona"><div class="linie"><span class="t-lead">Food Corner</span><span class="t-time t2">1 h 38 min</span></div><div class="bar"><i class="prom" style="width:8%"></i></div></div><div class="zona"><div class="linie"><span class="t-lead">Promenadă și alei</span><span class="t-time t2">4 h 47 min</span></div><div class="bar"><i class="prom" style="width:24%"></i></div></div></div>
+  <div class="section">Bilete</div>
+  <div class="card flush"><div class="row"><div class="main"><div class="t-lead">Abonament General Access</div><div class="t-body">Patru seri, acces la toate scenele.</div></div><div class="end"><span class="t-time">649 lei</span></div></div><div class="sep"></div><div class="row"><div class="main"><div class="t-lead">General Access + Camping</div><div class="t-body">Patru seri și loc de cort</div></div><div class="end"><span class="t-time">899 lei</span></div></div></div>
+  <div class="card flush" style="margin-top:var(--l)"><div class="row"><span class="lead-icon"><i class="sf " style="--s:url(../kit/symbols/location.fill.png)"></i></span><div class="main"><div class="t-lead">Localizare: în timpul utilizării</div><div class="t-body">Poți trece la „Întotdeauna”</div></div><div class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></div></div></div>
+  <div class="section">După miezul nopții</div>
+  <div class="lineup"><div class="row fav"><span class="t-time">00:20</span><span class="main t-title">Young Thug</span><span class="icon-btn on"><i class="sf " style="--s:url(../kit/symbols/star.fill.png)"></i></span></div><div class="sep"></div><div class="row"><span class="t-time">01:45</span><span class="main t-title">Lancey Foux</span><span class="icon-btn"><i class="sf " style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><span class="t-time">02:55</span><span class="main t-title">Lazer Dim 700</span><span class="icon-btn"><i class="sf " style="--s:url(../kit/symbols/star.png)"></i></span></div></div>
+  <div style="margin-top:var(--xl)"><div class="chips"><span class="chip ticket">Cu bilet</span><span class="chip prom"><i class="sf " style="--s:url(../kit/symbols/figure.walk.png)"></i>Promenadă</span><span class="chip"><i class="sf " style="--s:url(../kit/symbols/star.fill.png)"></i>Ales</span><span class="sim">Date simulate</span></div></div>
+</div>
+<figcaption><span class="issue">#170</span>Piesele pe un ecran · tema închisă</figcaption>
+</figure>
+<figure>
+<div class="pan light">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/sun.max.fill.png)"></i><span class="t-heading">Tema deschisă</span></div>
+  <div class="section" style="padding-top:var(--s)">Unde ți-ai petrecut timpul</div>
+  <div class="card recap"><span class="t-heading">În Nibiru</span><span class="t-figure">30 h 31 min</span><div class="zona"><div class="linie"><span class="t-lead">Nibiru Arena</span><span class="t-time t2">20 h 8 min</span></div><div class="bar"><i class="" style="width:100%"></i></div></div><div class="zona"><div class="linie"><span class="t-lead">Food Corner</span><span class="t-time t2">1 h 38 min</span></div><div class="bar"><i class="prom" style="width:8%"></i></div></div><div class="zona"><div class="linie"><span class="t-lead">Promenadă și alei</span><span class="t-time t2">4 h 47 min</span></div><div class="bar"><i class="prom" style="width:24%"></i></div></div></div>
+  <div class="section">Bilete</div>
+  <div class="card flush"><div class="row"><div class="main"><div class="t-lead">Abonament General Access</div><div class="t-body">Patru seri, acces la toate scenele.</div></div><div class="end"><span class="t-time">649 lei</span></div></div><div class="sep"></div><div class="row"><div class="main"><div class="t-lead">General Access + Camping</div><div class="t-body">Patru seri și loc de cort</div></div><div class="end"><span class="t-time">899 lei</span></div></div></div>
+  <div class="card flush" style="margin-top:var(--l)"><div class="row"><span class="lead-icon"><i class="sf " style="--s:url(../kit/symbols/location.fill.png)"></i></span><div class="main"><div class="t-lead">Localizare: în timpul utilizării</div><div class="t-body">Poți trece la „Întotdeauna”</div></div><div class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></div></div></div>
+  <div class="section">După miezul nopții</div>
+  <div class="lineup"><div class="row fav"><span class="t-time">00:20</span><span class="main t-title">Young Thug</span><span class="icon-btn on"><i class="sf " style="--s:url(../kit/symbols/star.fill.png)"></i></span></div><div class="sep"></div><div class="row"><span class="t-time">01:45</span><span class="main t-title">Lancey Foux</span><span class="icon-btn"><i class="sf " style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><span class="t-time">02:55</span><span class="main t-title">Lazer Dim 700</span><span class="icon-btn"><i class="sf " style="--s:url(../kit/symbols/star.png)"></i></span></div></div>
+  <div style="margin-top:var(--xl)"><div class="chips"><span class="chip ticket">Cu bilet</span><span class="chip prom"><i class="sf " style="--s:url(../kit/symbols/figure.walk.png)"></i>Promenadă</span><span class="chip"><i class="sf " style="--s:url(../kit/symbols/star.fill.png)"></i>Ales</span><span class="sim">Date simulate</span></div></div>
+</div>
+<figcaption><span class="issue">#170</span>Piesele pe un ecran · tema deschisă</figcaption>
+</figure>
+<figure class="lat">
+<div class="pan masuri">
+  <div class="pan-head"><i class="sf s" style="--s:url(../kit/symbols/ruler.png)"></i><span class="t-heading">Măsuri</span><span class="t-body t2">Linia punctată e marginea ecranului; benzile sunt marginile de 16</span></div>
+  <div class="grila">
+<div class="st sus"><span class="val t-label">← 16</span><span class="val t-label">16 →</span></div><div class="dr"></div>
+<div class="st"><div class="cotat" data-cota="24 + 20 + 8"><div class="section" style="padding-top:var(--xl)">Unde ți-ai petrecut timpul</div></div></div><div class="dr"><span class="t-heading">Titlu de secțiune</span><span class="t-body t2">15 semialdin, în culoarea secundară. 24 deasupra, 8 dedesubt.</span></div>
+<div class="st"><div class="card recap cotat interior" data-cota="rază 18 · interior 16"><i class="interior-ghid"></i><span class="t-heading">În Nibiru</span><span class="t-figure">30 h 31 min</span><div class="zona"><div class="linie"><span class="t-lead">Nibiru Arena</span><span class="t-time t2">20 h 8 min</span></div><div class="bar"><i class="" style="width:100%"></i></div></div></div></div><div class="dr"><span class="t-heading">Card</span><span class="t-body t2">Fundal de card, contur de 1 pt în culoarea liniei, rază 18, 16 înăuntru (linia punctată).</span></div>
+<div class="st"><div class="card flush"><div class="row cotat" data-cota="simplu · 58"><div class="main"><div class="t-lead">Beach, Please! 2025</div><div class="t-body">Festivalul ales</div></div></div><div class="sep cotat-sep"></div><div class="row cotat" data-cota="cu valoare · 58"><div class="main"><div class="t-lead">Abonament General Access</div><div class="t-body">Patru seri, acces la toate scenele.</div></div><div class="end"><span class="t-time">649 lei</span></div></div><div class="sep"></div><div class="row cotat" data-cota="pictogramă · 58"><span class="lead-icon"><i class="sf " style="--s:url(../kit/symbols/location.fill.png)"></i></span><div class="main"><div class="t-lead">Localizare: în timpul utilizării</div><div class="t-body">Poți trece la „Întotdeauna”</div></div><div class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></div></div><div class="sep"></div><div class="cotat" data-cota="apăsat · 58"><div class="row apasat"><span class="lead-icon"><i class="sf " style="--s:url(../kit/symbols/location.fill.png)"></i></span><div class="main"><div class="t-lead">Localizare: în timpul utilizării</div><div class="t-body">Poți trece la „Întotdeauna”</div></div><div class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></div></div></div></div></div><div class="dr"><span class="t-heading">Rândul de listă</span><span class="t-body t2">Text principal (17) și secundar (15); la capăt o valoare, un buton mic sau săgeata. Cel puțin 52 de înălțime, niciodată sub 44. Pictograma: 30, rază 8. Separatorul: 1 pt, de la 16. Apăsat: scară 0,97, opacitate 0,8. VoiceOver citește rândul ca un singur element.</span></div>
+<div class="st"><div class="cotat" data-cota="26"><div class="chips"><span class="chip ticket">Cu bilet</span><span class="chip prom"><i class="sf " style="--s:url(../kit/symbols/figure.walk.png)"></i>Promenadă</span><span class="chip"><i class="sf " style="--s:url(../kit/symbols/star.fill.png)"></i>Ales</span><span class="sim">Date simulate</span></div></div></div><div class="dr"><span class="t-heading">Etichete pastilă</span><span class="t-body t2">26 de înălțime, 12 semialdin, pastilă. Lângă culoare stă mereu cuvântul.</span></div>
+<div class="st"><div class="bare"><div class="cotat" data-cota="4"><div class="bar"><i style="width:100%"></i></div></div><div class="bar"><i class="prom" style="width:24%"></i></div></div></div><div class="dr"><span class="t-heading">Bara de 4</span><span class="t-body t2">4 pt, rază 2. Roz pentru „Cu bilet”, albastru pentru promenadă.</span></div>
+  </div>
+</div>
+<figcaption><span class="issue">#170</span>Măsuri: marginea de 16 și rândurile de cel puțin 44</figcaption>
+</figure>
+</div>
+</body>
+</html>

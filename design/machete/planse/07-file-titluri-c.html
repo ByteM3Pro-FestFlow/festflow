@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1910x1800">
+<title>07 · Bara de file și pictogramele</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, mărimile de text, razele și distanțele vin din kit. */
+
+.tb { position: relative; width: 375px; height: 82px; background: var(--bg); border-radius: var(--r-card); overflow: visible; }
+.tb .tabs { left: 12px; right: 12px; bottom: 10px; }
+.closeup { background: var(--bg); color: var(--text); border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--line);
+  padding: var(--xl); display: flex; flex-direction: column; gap: var(--m); }
+.closeup > .t-body { color: var(--text2); max-width: 760px; }
+.z2 { zoom: 2; position: relative; margin: var(--xl) 0 var(--xxl); }
+.m { position: absolute; color: var(--position); font: 600 12px/16px var(--sf); white-space: nowrap; }
+.m.h { border-top: 1px solid currentColor; }
+.m.h::before, .m.h::after { content: ""; position: absolute; top: -4px; height: 7px; border-left: 1px solid currentColor; }
+.m.h::before { left: 0; } .m.h::after { right: 0; }
+.m.h span { position: absolute; top: var(--xs); left: 50%; translate: -50% 0; }
+.m.h.up span { top: auto; bottom: var(--xs); }
+.bars { display: grid; grid-template-columns: 1fr 1fr; gap: var(--xl); }
+
+.symtab { display: flex; flex-direction: column; gap: var(--xl); }
+.tabsyms { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--m); }
+.tabsym { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-inner); padding: var(--l);
+  display: flex; flex-direction: column; gap: var(--s); align-items: flex-start; }
+.tabsym .pair { display: flex; gap: var(--l); align-items: center; }
+.tabsym .pair .on { color: var(--brand); }
+.tabsym .pair .sf { width: 28px; height: 28px; }
+.mono { font-family: "JetBrains Mono", ui-monospace, monospace; letter-spacing: 0; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--m); }
+.sym { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-inner); padding: var(--m) var(--l);
+  display: flex; gap: var(--m); align-items: center; min-height: 72px; }
+.sym .glyphs { width: 64px; flex: none; display: flex; gap: var(--s); align-items: center; justify-content: center; }
+.sym .glyphs .sf { width: 28px; height: 28px; }
+.sym .glyphs .sf.brand { color: var(--brand); }
+.sym .glyphs .sf.pos { color: var(--position); }
+.sym .glyphs .sf.err { color: var(--error); }
+.sym .txt { display: flex; flex-direction: column; min-width: 0; }
+.sym .txt .t-label { color: var(--text2); }
+.sym.warn { box-shadow: inset 0 0 0 1px var(--load-high); }
+.sym.warn .t-label.w { color: var(--load-high); }
+.board h2 { margin-top: 40px; }
+
+</style>
+</head>
+<body class="board">
+<h1>Bara de file și pictogramele</h1>
+<p class="sub">#175 și #174. Etichetele filelor pe cel mai îngust iPhone și setul de SF Symbols propus, câte unul pentru fiecare sens, desenate cu glifele adevărate.</p>
+<h2>Bara de file la 375 pt</h2>
+<div class="bars"><div class="closeup">
+      <span class="t-heading">Bara de file pe iPhone SE (375 pt) · tema închisă · mărită de 2 ori</span>
+      <div class="z2"><div class="tb"><div class="tabs">
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div></div>
+        <div class="m h up" id="lab0" style="top:0; left:0; width:0"><span></span></div>
+        <div class="m h" id="cell0" style="top:86px; left:0; width:0"><span></span></div>
+      </div>
+      <span class="t-body">Fiecare filă are aproape 69 pt; „Festivaluri”, cea mai lungă etichetă, are mai puțin (măsura de sus). Nicio etichetă nu se taie și nu se strânge.</span>
+    </div><div class="closeup light">
+      <span class="t-heading">Bara de file pe iPhone SE (375 pt) · tema deschisă · mărită de 2 ori</span>
+      <div class="z2"><div class="tb light"><div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div></div>
+        <div class="m h up" id="lab1" style="top:0; left:0; width:0"><span></span></div>
+        <div class="m h" id="cell1" style="top:86px; left:0; width:0"><span></span></div>
+      </div>
+      <span class="t-body">Fiecare filă are aproape 69 pt; „Festivaluri”, cea mai lungă etichetă, are mai puțin (măsura de sus). Nicio etichetă nu se taie și nu se strânge.</span>
+    </div></div>
+<h2>Pictogramele filelor</h2>
+<div class="closeup"><div class="tabsyms"><div class="tabsym"><div class="pair"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i><i class="sf on" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i></div>
+        <span class="t-heading">Festivaluri</span><span class="t-label mono t2">rectangle.stack · rectangle.stack.fill</span><span class="t-label t2">catalogul, cardurile</span></div><div class="tabsym"><div class="pair"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i><i class="sf on" style="--s:url(../kit/symbols/ticket.fill.png)"></i></div>
+        <span class="t-heading">Bilet</span><span class="t-label mono t2">ticket · ticket.fill</span><span class="t-label t2">biletul de pe telefon</span></div><div class="tabsym"><div class="pair"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i><i class="sf on" style="--s:url(../kit/symbols/music.note.list.png)"></i></div>
+        <span class="t-heading">Program</span><span class="t-label mono t2">music.note.list</span><span class="t-label t2">fără variantă plină</span></div><div class="tabsym"><div class="pair"><i class="sf" style="--s:url(../kit/symbols/map.png)"></i><i class="sf on" style="--s:url(../kit/symbols/map.fill.png)"></i></div>
+        <span class="t-heading">Harta</span><span class="t-label mono t2">map · map.fill</span><span class="t-label t2">harta și zonele</span></div><div class="tabsym"><div class="pair"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i><i class="sf on" style="--s:url(../kit/symbols/sparkles.png)"></i></div>
+        <span class="t-heading">Al tău</span><span class="t-label mono t2">sparkles</span><span class="t-label t2">fără variantă plină</span></div></div>
+  <span class="t-body">Cinci forme diferite: teanc, bilet, listă cu notă, hartă, scântei. În stânga cum arată fila, în dreapta fila aleasă: varianta plină o pune sistemul, unde există.</span></div>
+<h2>Un sens, o pictogramă</h2>
+<div class="closeup"><div class="grid"><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i><i class="sf brand" style="--s:url(../kit/symbols/star.fill.png)"></i></div><div class="txt">
+        <span class="t-heading">Favorit</span><span class="t-label mono">star · star.fill</span><span class="t-label">gol, ales</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i></div><div class="txt">
+        <span class="t-heading">Bilet, „Cu bilet”</span><span class="t-label mono">ticket</span><span class="t-label">pe etichete pline: ticket.fill</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/map.png)"></i></div><div class="txt">
+        <span class="t-heading">Hartă</span><span class="t-label mono">map</span><span class="t-label">„Vezi pe hartă”</span></div></div><div class="sym"><div class="glyphs"><i class="sf pos" style="--s:url(../kit/symbols/location.fill.png)"></i></div><div class="txt">
+        <span class="t-heading">Localizare pornită</span><span class="t-label mono">location.fill</span><span class="t-label">albastrul din Hărți</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/location.slash.png)"></i></div><div class="txt">
+        <span class="t-heading">Localizare oprită</span><span class="t-label mono">location.slash</span><span class="t-label">rândul de localizare</span></div></div><div class="sym"><div class="glyphs"><i class="sf err" style="--s:url(../kit/symbols/exclamationmark.triangle.png)"></i></div><div class="txt">
+        <span class="t-heading">Eroare</span><span class="t-label mono">exclamationmark.triangle</span><span class="t-label">în loc de exclamationmark.circle</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/wifi.exclamationmark.png)"></i></div><div class="txt">
+        <span class="t-heading">Fără rețea</span><span class="t-label mono">wifi.exclamationmark</span><span class="t-label">starea de eroare la încărcare</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></div><div class="txt">
+        <span class="t-heading">Închide</span><span class="t-label mono">xmark</span><span class="t-label">foi, zona aleasă</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/chevron.left.png)"></i></div><div class="txt">
+        <span class="t-heading">Înapoi</span><span class="t-label mono">chevron.left</span><span class="t-label">îl pune bara sistemului</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/chevron.right.png)"></i></div><div class="txt">
+        <span class="t-heading">Mai departe</span><span class="t-label mono">chevron.right</span><span class="t-label">rânduri care deschid ceva</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/square.and.arrow.up.png)"></i></div><div class="txt">
+        <span class="t-heading">Distribuie</span><span class="t-label mono">square.and.arrow.up</span><span class="t-label">afișul poveștii</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/camera.png)"></i></div><div class="txt">
+        <span class="t-heading">Cameră</span><span class="t-label mono">camera</span><span class="t-label">accesul la cameră</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/qrcode.viewfinder.png)"></i></div><div class="txt">
+        <span class="t-heading">Scanează biletul</span><span class="t-label mono">qrcode.viewfinder</span><span class="t-label">cititorul de cod</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/gearshape.png)"></i></div><div class="txt">
+        <span class="t-heading">Setări</span><span class="t-label mono">gearshape</span><span class="t-label">deschide Setări</span></div></div><div class="sym"><div class="glyphs"><i class="sf brand" style="--s:url(../kit/symbols/checkmark.circle.fill.png)"></i></div><div class="txt">
+        <span class="t-heading">Reușită</span><span class="t-label mono">checkmark.circle.fill</span><span class="t-label">bilet cumpărat, pas făcut</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/clock.png)"></i></div><div class="txt">
+        <span class="t-heading">Oră</span><span class="t-label mono">clock</span><span class="t-label">ora unui concert</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/play.fill.png)"></i></div><div class="txt">
+        <span class="t-heading">Pornește povestea</span><span class="t-label mono">play.fill</span><span class="t-label">cardul poveștii</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></div><div class="txt">
+        <span class="t-heading">Mută în listă</span><span class="t-label mono">line.3.horizontal</span><span class="t-label">mânerul pus de sistem</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/bell.badge.png)"></i></div><div class="txt">
+        <span class="t-heading">Activări, notificări</span><span class="t-label mono">bell.badge</span><span class="t-label">acordul pentru notificări</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/figure.walk.png)"></i></div><div class="txt">
+        <span class="t-heading">Promenadă</span><span class="t-label mono">figure.walk</span><span class="t-label">acces liber, alei</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/music.mic.png)"></i></div><div class="txt">
+        <span class="t-heading">Scenă</span><span class="t-label mono">music.mic</span><span class="t-label">zonele de tip scenă</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/wineglass.png)"></i></div><div class="txt">
+        <span class="t-heading">Bar</span><span class="t-label mono">wineglass</span><span class="t-label">zonele de tip bar</span></div></div><div class="sym"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/fork.knife.png)"></i></div><div class="txt">
+        <span class="t-heading">Mâncare</span><span class="t-label mono">fork.knife</span><span class="t-label">standurile (azi bag)</span></div></div><div class="sym warn"><div class="glyphs"><i class="sf" style="--s:url(../kit/symbols/balloon.2.png)"></i></div><div class="txt">
+        <span class="t-heading">Atracție</span><span class="t-label mono">balloon.2</span><span class="t-label w">azi sparkles, ca fila „Al tău”</span></div></div></div>
+  <span class="t-body">Lista stă în <code>Design/</code>, câte un nume pentru fiecare sens; ecranele nu mai scriu numele ca text. Nicio pictogramă nu stă singură: are etichetă pentru VoiceOver.
+  Conturul auriu marchează o schimbare propusă: atracțiile de pe hartă folosesc azi <code>sparkles</code>, aceeași pictogramă ca fila „Al tău”.</span></div>
+<script>
+for (const k of [0, 1]) {
+  const z = document.querySelectorAll('.z2')[k];
+  const tab = z.querySelector('.tabs > div');
+  const zr = z.getBoundingClientRect(), tr = tab.getBoundingClientRect();
+  const r = document.createRange(); r.selectNodeContents(tab.lastChild); const lr = r.getBoundingClientRect();
+  // Coordonatele sunt deja mărite de 2 ori; în interiorul .z2 se lucrează în puncte.
+  const lab = document.getElementById('lab' + k), cell = document.getElementById('cell' + k);
+  lab.style.left = ((lr.left - zr.left) / 2) + 'px'; lab.style.width = (lr.width / 2) + 'px'; lab.style.top = ((tr.top - zr.top) / 2 - 6) + 'px';
+  lab.querySelector('span').textContent = (lr.width / 2).toFixed(0) + ' pt';
+  cell.style.left = ((tr.left - zr.left) / 2) + 'px'; cell.style.width = (tr.width / 2) + 'px';
+  cell.querySelector('span').textContent = (tr.width / 2).toFixed(1).replace('.', ',') + ' pt';
+}
+</script>
+</body>
+</html>

@@ -10,9 +10,8 @@ struct TicketScreen: View {
     @State private var addedTickets = 0
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Space.xl) {
-                ScreenHeader(title: "Bilet", isSampleData: model.isSampleData)
+        NavigationStack {
+            ScrollView {
                 // Unul peste altul, nu unul sub altul: cât durează trecerea, biletul nu împinge formularul în jos.
                 ZStack(alignment: .top) {
                     if let ticket = model.ticket {
@@ -30,13 +29,13 @@ struct TicketScreen: View {
                     }
                 }
                 .motion(value: model.ticket)
+                .screenGutter()
+                .padding(.top, Theme.Space.s)
+                .padding(.bottom, Theme.Space.xl)
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.vertical, Theme.Space.m)
+            .scrollDismissesKeyboard(.interactively)
+            .screenTitle("Bilet", isSampleData: model.isSampleData)
         }
-        .scrollDismissesKeyboard(.interactively)
-        .background(Theme.background)
-        .foregroundStyle(Theme.text)
         .sensoryFeedback(Theme.Haptic.success, trigger: addedTickets)
     }
 }
@@ -58,53 +57,29 @@ private struct TicketEntryView: View {
     @State private var camera: ScannerAvailability?
     @FocusState private var isCodeFocused: Bool
 
+    private static var illustrationSize: CGFloat { 150 }
+    private static var fieldHeight: CGFloat { 50 }
+
+    private var trimmedCode: String { code.trimmingCharacters(in: .whitespaces) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xxl) {
-            scanArea
+        VStack(alignment: .leading, spacing: 0) {
+            intro
+            scanArea.padding(.top, Theme.Space.l)
 
-            // Imediat sub scanare, ca la prima vedere să se vadă ambele căi: biletul pe care îl ai și cel pe care
-            // îl poți cumpăra. Codul scris de mână e rezerva scanării și poate sta mai jos.
-            if let showDiscover { BuyTicketPrompt(showDiscover: showDiscover) }
+            SectionTitle("Cod de pe bilet")
+            codeField
+            codeNote.padding(.top, Theme.Space.s)
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Cod de pe bilet").font(.headline)
-                TextField("Codul de sub QR", text: $code)
-                    .font(.body.monospaced())
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .focused($isCodeFocused)
-                    .onSubmit { register(code) }
-                    .onChange(of: code) { message = nil }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 50)
-                    .background(Theme.surface, in: .rect(cornerRadius: Theme.cornerRadius))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Theme.cornerRadius)
-                            .strokeBorder(message == nil ? Theme.line : Theme.error)
-                    }
-                    .accessibilityLabel("Cod de pe bilet")
-
-                if let message {
-                    Label(message, systemImage: "exclamationmark.circle")
-                        .font(.callout)
-                        .foregroundStyle(Theme.error)
-                } else if model.isOffline {
-                    Text("Pentru demo, folosește \(SampleFestivalService.ticketCode).")
-                        .font(.callout)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-
-                Button { register(code) } label: {
-                    if isRegistering {
-                        ProgressView().tint(Theme.text).accessibilityLabel("Se verifică biletul")
-                    } else {
-                        Text("Adaugă biletul")
-                    }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(isRegistering || code.trimmingCharacters(in: .whitespaces).isEmpty)
-                .padding(.top, 6)
+            // Sub scanare și cod, ca la prima vedere să se vadă ambele căi: biletul pe care îl ai și cel pe care
+            // îl poți cumpăra.
+            if let showDiscover {
+                SectionTitle("Nu ai încă bilet?")
+                ListRow(
+                    title: "Cumpără un bilet", subtitle: "Alege festivalul din aplicație.", titleRole: .heading,
+                    symbol: Symbol.festivals, symbolTint: Theme.brand, showsDisclosure: true, action: showDiscover
+                )
+                .rowCard()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -117,38 +92,92 @@ private struct TicketEntryView: View {
         }
     }
 
+    /// Starea goală: desenul, ce lipsește și ce se poate face.
+    private var intro: some View {
+        VStack(spacing: Theme.Space.s) {
+            Artwork(name: Illustration.noTicket, contentMode: .fit)
+                .frame(width: Self.illustrationSize, height: Self.illustrationSize)
+                .padding(.bottom, Theme.Space.s)
+            Text("Încă nu ai bilet pe telefon")
+                .textRole(.title)
+                .accessibilityAddTraits(.isHeader)
+            Text("Scanează codul QR de pe bilet sau scrie codul de sub el.")
+                .textRole(.body)
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.top, Theme.Space.l)
+    }
+
     @ViewBuilder
     private var scanArea: some View {
         switch camera {
         case nil, .ready:
-            Button(action: scan) {
-                VStack(alignment: .leading, spacing: 34) {
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(.system(size: 84, weight: .light))
-                        .accessibilityHidden(true)
-                    StackedPoster(lines: ["Scanează", "biletul"], size: 92)
-                }
-                .scanTile()
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("Scanează biletul")
+            Button(action: scan) { Label("Scanează biletul", systemImage: Symbol.scan) }
+                .buttonStyle(.primary)
         case .cameraRefused:
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Camera e oprită").poster(52, relativeTo: .largeTitle)
-                Text("Pornește accesul la cameră din Setări sau scrie codul mai jos.").font(.body.weight(.medium))
-                Button("Deschide Setări") {
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                Label("Camera e oprită", systemImage: Symbol.cameraOff).textRole(.heading)
+                Text("Pornește accesul la cameră din Configurări sau scrie codul mai jos.")
+                    .textRole(.body)
+                    .foregroundStyle(Theme.secondaryText)
+                Button("Deschide Configurări") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
-                .font(.headline)
-                .frame(minHeight: 44)
+                .buttonStyle(.secondary(isSmall: true))
+                .padding(.top, Theme.Space.xs)
             }
-            .scanTile()
+            .card()
         case .unsupported:
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Scrie codul").poster(64, relativeTo: .largeTitle)
-                Text("Scanarea nu merge pe acest dispozitiv. Codul e sub QR-ul de pe bilet.").font(.body.weight(.medium))
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                Label("Scrie codul", systemImage: Symbol.cameraOff).textRole(.heading)
+                Text("Scanarea nu merge pe acest dispozitiv. Codul e sub QR-ul de pe bilet.")
+                    .textRole(.body)
+                    .foregroundStyle(Theme.secondaryText)
             }
-            .scanTile()
+            .card()
+        }
+    }
+
+    /// Câmpul și acțiunea lui, „Adaugă”, în același contur.
+    private var codeField: some View {
+        HStack(spacing: Theme.Space.s) {
+            TextField("Codul de sub QR", text: $code)
+                .font(Theme.TextRole.lead.font)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .focused($isCodeFocused)
+                .onSubmit { register(code) }
+                .onChange(of: code) { message = nil }
+                .accessibilityLabel("Cod de pe bilet")
+            Button("Adaugă") { register(code) }
+                .buttonStyle(.link(isLoading: isRegistering))
+                .fixedSize()
+                .disabled(isRegistering || trimmedCode.isEmpty)
+                .accessibilityLabel(isRegistering ? "Se verifică biletul" : "Adaugă biletul")
+        }
+        .padding(.leading, Theme.Space.l)
+        .padding(.trailing, Theme.Space.xs)
+        .frame(minHeight: Self.fieldHeight)
+        .background(Theme.surface, in: .rect(cornerRadius: Theme.Radius.control))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.control)
+                .strokeBorder(message == nil ? Theme.outline : Theme.error)
+        }
+    }
+
+    @ViewBuilder
+    private var codeNote: some View {
+        if let message {
+            Label(message, systemImage: Symbol.warning)
+                .textRole(.body)
+                .foregroundStyle(Theme.error)
+        } else if model.isOffline {
+            Text("Pentru demo, folosește \(Text(SampleFestivalService.ticketCode).fontWeight(.semibold).foregroundStyle(Theme.text)).")
+                .textRole(.body)
+                .foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -182,110 +211,85 @@ private struct TicketEntryView: View {
     }
 }
 
-extension View {
-    fileprivate func scanTile() -> some View {
-        foregroundStyle(Theme.onAccent)
-            .padding(Theme.Space.xl)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.ticketed, in: .rect(cornerRadius: Theme.Radius.card))
-    }
-}
-
-/// Pentru cine ajunge aici fără bilet: îl trimite la festivaluri, de unde și-l poate cumpăra.
-private struct BuyTicketPrompt: View {
-    let showDiscover: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Text("Nu ai încă bilet?")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            Text("Alege festivalul și ia-ți biletul din aplicație.")
-                .font(.callout)
-                .foregroundStyle(Theme.secondaryText)
-            Button("Cumpără un bilet", action: showDiscover)
-                .buttonStyle(SecondaryButtonStyle())
-                .padding(.top, Theme.Space.xs)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 // MARK: - Cu bilet
 
 private struct RegisteredTicketView: View {
     let ticket: Ticket
     let showLineUp: () -> Void
     @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isConfirmingRemoval = false
 
+    /// Latura codului QR. Marginea albă din jur e `Theme.Space.xl`, peste cele patru module cerute de standard.
+    private static var codeSize: CGFloat { 148 }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xl) {
+        VStack(alignment: .leading, spacing: 0) {
             pass
             if let problem = model.ticketProblem {
-                Label(problem, systemImage: "exclamationmark.circle")
-                    .font(.callout)
+                Label(problem, systemImage: Symbol.warning)
+                    .textRole(.body)
                     .foregroundStyle(Theme.error)
+                    .padding(.top, Theme.Space.m)
             }
             nextFavourite
-            removal
+            removal.padding(.top, Theme.Space.s)
         }
         .task(id: ticket) { await model.loadEvent() }
     }
 
+    /// Biletul, ca un singur obiect: numele festivalului pe litera de afiș, datele și locul, apoi codul QR pe alb,
+    /// tipul și codul biletului.
     private var pass: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                StackedPoster(lines: ticket.eventName.split(separator: " ").map(String.init), size: 74)
+            VStack(alignment: .leading, spacing: Theme.Space.m) {
+                WrappedPoster(ticket.eventName, role: .title)
                 if let event = model.event.value, let first = event.nights.first, let last = event.nights.last {
                     // Când data și locul nu mai încap alături, trec unul sub altul, întregi, în loc să rupă cuvintele.
                     ViewThatFits(in: .horizontal) {
                         HStack {
-                            Text(festivalDateRange(from: first.date, to: last.date))
-                            Spacer()
+                            Text(festivalDateRange(from: first.date, to: last.date)).monospacedDigit()
+                            Spacer(minLength: Theme.Space.m)
                             Text(event.venue)
                         }
                         VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                            Text(festivalDateRange(from: first.date, to: last.date))
+                            Text(festivalDateRange(from: first.date, to: last.date)).monospacedDigit()
                             Text(event.venue)
                         }
                     }
-                    .font(.headline)
+                    .textRole(.heading)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
+            .padding([.top, .horizontal], Theme.Space.xl)
+            .padding(.bottom, Theme.Space.l)
 
             TicketPerforation()
 
-            codeRowLayout {
+            VStack(spacing: Theme.Space.m) {
                 QRCodeView(text: ticket.code)
-                    .frame(width: 132, height: 132)
-                    .padding(Theme.Space.s)
-                    .background(Theme.codeBackground, in: .rect(cornerRadius: Theme.Radius.inset))
-                VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                    .frame(width: Self.codeSize, height: Self.codeSize)
+                    .padding(Theme.Space.xl)
+                    .background(Theme.codeBackground, in: .rect(cornerRadius: Theme.Radius.inner))
+                VStack(spacing: 0) {
                     // Tipul biletului, când a fost cumpărat din aplicație; un cod adăugat de mână nu-l spune.
-                    WrappedPoster(ticket.offerName ?? "Cu bilet", size: 34)
+                    Text(ticket.offerName ?? "Cu bilet").textRole(.heading)
                     Text(ticket.code)
-                        .font(.footnote.monospaced().weight(.semibold))
+                        .textRole(.time)
+                        .opacity(0.72)
                         .textSelection(.enabled)
                 }
+                .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
+            .frame(maxWidth: .infinity)
+            .padding(.top, Theme.Space.l)
+            .padding([.bottom, .horizontal], Theme.Space.xl)
         }
-        .foregroundStyle(Theme.onAccent)
-        .background(Theme.ticketed, in: .rect(cornerRadius: Theme.Radius.card))
-    }
-
-    /// Lângă QR, codul biletului ar ajunge la mărimile de accesibilitate rupt pe trei rânduri: acolo trece sub QR,
-    /// cu toată lățimea biletului.
-    private var codeRowLayout: AnyLayout {
-        typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.l))
-            : AnyLayout(HStackLayout(alignment: .bottom, spacing: Theme.Space.l))
+        .foregroundStyle(Theme.onBrand)
+        .background(
+            LinearGradient(colors: [Theme.brand, Theme.brandEnd], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: .rect(cornerRadius: Theme.Radius.card)
+        )
+        .accessibilityElement(children: .contain)
     }
 
     /// Primul favorit după oră, nu după preferință: spune când trebuie să fii acolo. Fără favoriți, îndemnul de a alege.
@@ -293,43 +297,40 @@ private struct RegisteredTicketView: View {
     private var nextFavourite: some View {
         if let night = model.event.value?.nights.first(where: { $0.performances.contains { model.isFavourite($0.artist) } }),
            let set = night.performances.first(where: { model.isFavourite($0.artist) }) {
-            Button(action: showLineUp) {
-                HStack(spacing: Theme.Space.m) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Primul tău favorit").font(.headline).foregroundStyle(Theme.secondaryText)
-                        Text(set.artist.name).poster(54, relativeTo: .largeTitle).multilineTextAlignment(.leading)
-                        Text("seara de \(night.date.weekdayName), \(set.start.clockText)")
-                            .font(.body.monospacedDigit())
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityElement(children: .combine)
+            SectionTitle("Primul tău favorit")
+            ListRow(
+                title: set.artist.name, subtitle: "seara de \(night.date.weekdayName), \(set.start.clockText)",
+                titleRole: .heading, symbol: Symbol.favouriteOn, symbolTint: Theme.brand, showsDisclosure: true,
+                action: showLineUp
+            )
+            .rowCard()
             .accessibilityHint("Deschide programul")
         } else if model.favouriteIDs.isEmpty || model.event.value != nil {
-            Button("Alege artiștii favoriți", action: showLineUp).buttonStyle(PrimaryButtonStyle())
+            Button("Alege artiștii favoriți", action: showLineUp)
+                .buttonStyle(.primary)
+                .padding(.top, Theme.Space.xl)
         } else if case .failed(let message) = model.event {
             // Are favoriți, dar programul nu a venit: îndemnul de a alege ar părea că s-au pierdut.
-            LoadFailureView(message: message) { await model.loadEvent() }
+            LoadFailureView(title: "Programul nu s-a încărcat", message: message) { await model.loadEvent() }
         } else {
-            ProgressView("Se încarcă programul").frame(maxWidth: .infinity)
+            LoadingView(label: "Se încarcă programul") {
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    LoadingLine(width: 140).padding(.top, Theme.Space.xl)
+                    LoadingCard(showsButton: false)
+                }
+            }
         }
     }
 
     private var removal: some View {
-        Button("Elimină biletul de pe telefon", role: .destructive) { isConfirmingRemoval = true }
-            .font(.callout)
-            .foregroundStyle(Theme.secondaryText)
-            .frame(maxWidth: .infinity, minHeight: 44)
+        Button("Elimină biletul de pe telefon") { isConfirmingRemoval = true }
+            .buttonStyle(.destructiveLink)
+            .frame(maxWidth: .infinity)
             .confirmationDialog(
                 "Elimini biletul?", isPresented: $isConfirmingRemoval, titleVisibility: .visible
             ) {
                 Button("Elimină biletul", role: .destructive) { model.removeTicket() }
-                Button("Păstrează", role: .cancel) {}
+                Button("Renunță", role: .cancel) {}
             } message: {
                 Text("Se șterge de pe telefon împreună cu lista de favoriți. Îl poți adăuga din nou cu același cod.")
             }
@@ -338,24 +339,24 @@ private struct RegisteredTicketView: View {
 
 // MARK: - Litera de afiș pe mai multe rânduri
 
-/// Tipul biletului cu litera de afiș, pe rânduri la fel de strânse ca numele festivalului de deasupra. Un `Text`
-/// obișnuit le-ar lăsa rarefiate; `StackedPoster` pune fiecare cuvânt pe rândul lui și ar lăsa „+” singur în
-/// „General Access + Camping”. Aici cuvintele se rup unde se termină rândul, la orice mărime a textului.
+/// Numele festivalului cu litera de afiș, pe rânduri strânse. Un `Text` obișnuit le-ar lăsa rarefiate, iar
+/// `StackedPoster` pune fiecare cuvânt pe rândul lui. Aici cuvintele se rup unde se termină rândul, la orice
+/// mărime a textului.
 private struct WrappedPoster: View {
     let text: String
-    let size: CGFloat
+    let role: Theme.PosterRole
     @Environment(\.posterScale) private var scale
 
-    init(_ text: String, size: CGFloat) {
+    init(_ text: String, role: Theme.PosterRole) {
         self.text = text
-        self.size = size
+        self.role = role
     }
 
     var body: some View {
-        WordRows(lineSpacing: -size * scale * Theme.Poster.lineTightening, wordSpacing: Theme.Space.s) {
+        WordRows(lineSpacing: -role.size * scale * Theme.Poster.lineTightening, wordSpacing: Theme.Space.s) {
             ForEach(Array(text.split(separator: " ").enumerated()), id: \.offset) { _, word in
                 Text(word)
-                    .poster(size)
+                    .poster(role)
                     .lineLimit(1)
                     // Doar un cuvânt mai lat decât tot rândul se strânge, cât să nu fie tăiat.
                     .minimumScaleFactor(0.7)

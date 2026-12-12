@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1696x3880">
+<title>Ilustrații: coperte și stări goale în paleta temei</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, literele, razele și distanțele vin din kit. */
+.perechi { display: grid; grid-template-columns: repeat(2, auto); gap: 40px 48px; justify-content: start; }
+.pereche { display: flex; gap: var(--m); align-items: flex-start; }
+.cov { display: block; width: 370px; aspect-ratio: 8 / 5; border-radius: var(--r-card); object-fit: cover; }
+.placa { border-radius: var(--r-card); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); padding: var(--l); display: grid; place-items: center; }
+.placa img { display: block; height: 180px; }
+/* Panoul pe care stau cardurile și stările: fundalul ecranului, pe o temă sau alta. */
+.tema { background: var(--bg); color: var(--text); border-radius: var(--r-card); padding: var(--xl); display: flex; gap: var(--l); align-items: flex-start; }
+.tema + .tema { margin-top: var(--xl); }
+.eticheta { display: flex; gap: var(--s); align-items: center; margin-bottom: var(--m); }
+.fcard { width: 370px; display: flex; flex-direction: column; gap: var(--xs); }
+.fcard .cov { margin-bottom: var(--s); }
+.ecran { width: 370px; height: 470px; display: flex; flex-direction: column; border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--line); }
+.ecran .state img { display: block; height: 180px; margin-bottom: var(--s); }
+.coloane { display: flex; gap: 48px; align-items: flex-start; }
+.coloane .nota { flex: 1; }
+.nota + .nota { margin-top: var(--m); }
+</style>
+</head>
+<body class="board">
+<h1>Ilustrații: coperte și stări goale în paleta temei</h1>
+<p class="sub"><span class="issue">#191</span>Cele opt desene din <code>Assets.xcassets/Illustrations</code>, refăcute pe culorile din #166. Aceleași subiecte, aceleași nume. Copertele rămân 8:5; desenele pentru stările goale au o variantă pentru fiecare temă.</p>
+
+<!-- ======================= 1. vechi și nou ======================= -->
+<h2>Înainte și acum: copertele</h2>
+<div class="perechi">
+  <div class="pereche">
+    <figure><img class="cov" src="assets/vechi/cover-beach-please.png"><figcaption><b>cover-beach-please · înainte</b>violet și turcoaz</figcaption></figure>
+    <figure><img class="cov" src="assets/cover-beach-please.svg"><figcaption><b>cover-beach-please · acum</b>domină rozul #FFA0D1</figcaption></figure>
+  </div>
+  <div class="pereche">
+    <figure><img class="cov" src="assets/vechi/cover-nopti-de-neon.png"><figcaption><b>cover-nopti-de-neon · înainte</b>violet și turcoaz</figcaption></figure>
+    <figure><img class="cov" src="assets/cover-nopti-de-neon.svg"><figcaption><b>cover-nopti-de-neon · acum</b>domină indigoul #4C35B8</figcaption></figure>
+  </div>
+  <div class="pereche">
+    <figure><img class="cov" src="assets/vechi/cover-foc-de-tabara.png"><figcaption><b>cover-foc-de-tabara · înainte</b>violet și turcoaz</figcaption></figure>
+    <figure><img class="cov" src="assets/cover-foc-de-tabara.svg"><figcaption><b>cover-foc-de-tabara · acum</b>domină lila #C1A5FC</figcaption></figure>
+  </div>
+  <div class="pereche">
+    <figure><img class="cov" src="assets/vechi/cover-default.png"><figcaption><b>cover-default · înainte</b>violet și turcoaz</figcaption></figure>
+    <figure><img class="cov" src="assets/cover-default.svg"><figcaption><b>cover-default · acum</b>domină albastrul deschis #BCE7FF</figcaption></figure>
+  </div>
+</div>
+
+<h2>Înainte și acum: desenele pentru stările goale</h2>
+<div class="perechi">
+  <div class="pereche">
+    <figure><div class="placa"><img src="assets/vechi/spot-ticket.png"></div><figcaption><b>spot-ticket · înainte</b>480 × 320</figcaption></figure>
+    <figure><div class="placa"><img src="assets/spot-ticket.svg"></div><figcaption><b>acum · închisă</b>360 × 360</figcaption></figure>
+    <figure><div class="placa light"><img src="assets/spot-ticket-light.svg"></div><figcaption><b>acum · deschisă</b>spot-ticket-light</figcaption></figure>
+  </div>
+  <div class="pereche">
+    <figure><div class="placa"><img src="assets/vechi/spot-favourites.png"></div><figcaption><b>spot-favourites · înainte</b>480 × 320</figcaption></figure>
+    <figure><div class="placa"><img src="assets/spot-favourites.svg"></div><figcaption><b>acum · închisă</b>360 × 360</figcaption></figure>
+    <figure><div class="placa light"><img src="assets/spot-favourites-light.svg"></div><figcaption><b>acum · deschisă</b>spot-favourites-light</figcaption></figure>
+  </div>
+  <div class="pereche">
+    <figure><div class="placa"><img src="assets/vechi/spot-festival.png"></div><figcaption><b>spot-festival · înainte</b>480 × 320</figcaption></figure>
+    <figure><div class="placa"><img src="assets/spot-festival.svg"></div><figcaption><b>acum · închisă</b>360 × 360</figcaption></figure>
+    <figure><div class="placa light"><img src="assets/spot-festival-light.svg"></div><figcaption><b>acum · deschisă</b>spot-festival-light</figcaption></figure>
+  </div>
+  <div class="pereche">
+    <figure><div class="placa"><img src="assets/vechi/spot-purchase-done.png"></div><figcaption><b>spot-purchase-done · înainte</b>480 × 320</figcaption></figure>
+    <figure><div class="placa"><img src="assets/spot-purchase-done.svg"></div><figcaption><b>acum · închisă</b>360 × 360</figcaption></figure>
+    <figure><div class="placa light"><img src="assets/spot-purchase-done-light.svg"></div><figcaption><b>acum · deschisă</b>spot-purchase-done-light</figcaption></figure>
+  </div>
+</div>
+
+<!-- ======================= 2. copertele în catalog ======================= -->
+<h2>Copertele în catalog, la mărimea din aplicație (370 × 231), cu titlul sub copertă</h2>
+<div class="tema dark">
+  <div class="fcard">
+    <img class="cov" src="assets/cover-beach-please.svg">
+    <span class="t-title">Beach, Please! 2025</span>
+    <span class="t-body em">10–13 iulie 2025 · Costinești</span>
+    <span class="t-body t2">Patru seri de hip-hop și trap pe plaja din Costinești.</span>
+  </div>
+  <div class="fcard">
+    <img class="cov" src="assets/cover-nopti-de-neon.svg">
+    <span class="t-title">Nopți de Neon 2027</span>
+    <span class="t-body em">18–20 iunie 2027 · Mamaia Nord</span>
+    <span class="t-body t2">Trei nopți de muzică electronică la malul mării. Festival inventat pentru demo.</span>
+  </div>
+  <div class="fcard">
+    <img class="cov" src="assets/cover-foc-de-tabara.svg">
+    <span class="t-title">Foc de Tabără 2027</span>
+    <span class="t-body em">6–8 august 2027 · Râșnov</span>
+    <span class="t-body t2">Indie, folk și rock sub cetate, trei seri la munte. Festival inventat pentru demo.</span>
+  </div>
+  <div class="fcard">
+    <img class="cov" src="assets/cover-default.svg">
+    <span class="t-title">Festival</span>
+    <span class="t-body em">Fără desen propriu în catalog</span>
+    <span class="t-body t2">Programul și biletele, într-un singur loc.</span>
+  </div>
+</div>
+<div class="tema light">
+  <div class="fcard">
+    <img class="cov" src="assets/cover-beach-please.svg">
+    <span class="t-title">Beach, Please! 2025</span>
+    <span class="t-body em">10–13 iulie 2025 · Costinești</span>
+    <span class="t-body t2">Patru seri de hip-hop și trap pe plaja din Costinești.</span>
+  </div>
+  <div class="fcard">
+    <img class="cov" src="assets/cover-nopti-de-neon.svg">
+    <span class="t-title">Nopți de Neon 2027</span>
+    <span class="t-body em">18–20 iunie 2027 · Mamaia Nord</span>
+    <span class="t-body t2">Trei nopți de muzică electronică la malul mării. Festival inventat pentru demo.</span>
+  </div>
+  <div class="fcard">
+    <img class="cov" src="assets/cover-foc-de-tabara.svg">
+    <span class="t-title">Foc de Tabără 2027</span>
+    <span class="t-body em">6–8 august 2027 · Râșnov</span>
+    <span class="t-body t2">Indie, folk și rock sub cetate, trei seri la munte. Festival inventat pentru demo.</span>
+  </div>
+  <div class="fcard">
+    <img class="cov" src="assets/cover-default.svg">
+    <span class="t-title">Festival</span>
+    <span class="t-body em">Fără desen propriu în catalog</span>
+    <span class="t-body t2">Programul și biletele, într-un singur loc.</span>
+  </div>
+</div>
+
+<!-- ======================= 3. stările goale ======================= -->
+<h2>Stările goale, pe tema închisă și pe cea deschisă (desenul la 180 pt înălțime, ca în <code>EmptyStateView</code>)</h2>
+<div class="tema dark">
+  <div class="ecran"><div class="state">
+    <img src="assets/spot-ticket.svg">
+    <span class="t-title">Cine cântă afli cu biletul.</span>
+    <span class="t-body">Adaugă-l și îți alegi artiștii pe care nu vrei să-i ratezi.</span>
+    <div class="btn primary">Adaugă biletul</div>
+  </div></div>
+  <div class="ecran"><div class="state">
+    <img src="assets/spot-festival.svg">
+    <span class="t-title">Alege un festival</span>
+    <span class="t-body">Îi vezi programul și îți alegi artiștii pe care nu vrei să-i ratezi, chiar înainte de bilet.</span>
+    <div class="btn primary">Vezi festivalurile</div>
+  </div></div>
+  <div class="ecran"><div class="state">
+    <img src="assets/spot-favourites.svg">
+    <span class="t-title">Pe cine nu ratezi?</span>
+    <span class="t-body">Apasă steaua de lângă artiști, apoi pune-i în ordine aici.</span>
+  </div></div>
+  <div class="ecran"><div class="state">
+    <img src="assets/spot-purchase-done.svg">
+    <span class="t-title">Ai bilet!</span>
+    <span class="t-body">Comanda e confirmată. Biletul e pe acest telefon, în fila Bilet.</span>
+    <div class="btn primary">Vezi biletul</div>
+  </div></div>
+</div>
+<div class="tema light">
+  <div class="ecran"><div class="state">
+    <img src="assets/spot-ticket-light.svg">
+    <span class="t-title">Cine cântă afli cu biletul.</span>
+    <span class="t-body">Adaugă-l și îți alegi artiștii pe care nu vrei să-i ratezi.</span>
+    <div class="btn primary">Adaugă biletul</div>
+  </div></div>
+  <div class="ecran"><div class="state">
+    <img src="assets/spot-festival-light.svg">
+    <span class="t-title">Alege un festival</span>
+    <span class="t-body">Îi vezi programul și îți alegi artiștii pe care nu vrei să-i ratezi, chiar înainte de bilet.</span>
+    <div class="btn primary">Vezi festivalurile</div>
+  </div></div>
+  <div class="ecran"><div class="state">
+    <img src="assets/spot-favourites-light.svg">
+    <span class="t-title">Pe cine nu ratezi?</span>
+    <span class="t-body">Apasă steaua de lângă artiști, apoi pune-i în ordine aici.</span>
+  </div></div>
+  <div class="ecran"><div class="state">
+    <img src="assets/spot-purchase-done-light.svg">
+    <span class="t-title">Ai bilet!</span>
+    <span class="t-body">Comanda e confirmată. Biletul e pe acest telefon, în fila Bilet.</span>
+    <div class="btn primary">Vezi biletul</div>
+  </div></div>
+</div>
+
+<!-- ======================= 4. note ======================= -->
+<h2>Ce leagă seria</h2>
+<div class="coloane">
+  <div>
+    <p class="nota"><b>Doar culorile temei.</b> Negru cald, cerneală, roz, orhidee, albastru deschis, lila, indigo, magenta și hârtie. Fără verde, auriu sau roșu: în produs ele înseamnă doar încărcarea zonelor.</p>
+    <p class="nota"><b>Aceeași gramatică.</b> Forme plate, colțuri rotunjite, cel mult un degradeu în două trepte (cerul). Orizontul stă la 60% din înălțime pe toate copertele; sclipirea în patru colțuri și punctele apar pe toate opt desenele.</p>
+  </div>
+  <div>
+    <p class="nota"><b>Copertele.</b> 800 × 500 (8:5), până la margine, fără colțuri și fără text; aplicația le rotunjește. Fiecare are altă culoare dominantă, ca lista să se citească dintr-o privire. Treimea de jos e liniștită: mare, apă, pământ sau podea, deci titlul de sub copertă nu concurează cu ea.</p>
+    <p class="nota"><b>Stările goale.</b> 360 × 360, fundal transparent. Pe tema deschisă rozul pal devine magenta #BE185D, iar albastrul deschis devine indigo #4C35B8. Aceeași scenă apare pe copertă și în spot-festival; același bilet în spot-ticket și spot-purchase-done.</p>
+  </div>
+</div>
+</body>
+</html>

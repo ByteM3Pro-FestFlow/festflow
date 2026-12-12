@@ -425,23 +425,30 @@ private struct ZonesPage: View {
     }
 
     private var blocks: [Block] {
-        let palettes = [StoryPalette.lilac, .sea, .rose]
+        // Culorile hărții: roz pentru zonele cu bilet, albastru deschis și lila pentru cele cu acces liber.
+        let shown = 3
         // Promenada intră la rând cu zonele, deci blocurile adunate dau tot timpul din Nibiru.
-        var places = recap.zones.map { (id: $0.id, name: $0.zone.name, duration: $0.duration) }
+        var places = recap.zones.map {
+            (id: $0.id, name: $0.zone.name, duration: $0.duration, requiresTicket: $0.zone.requiresTicket)
+        }
         if recap.promenadeTime >= 60 {
-            places.append((id: "promenada", name: "Promenadă și alei", duration: recap.promenadeTime))
+            places.append((id: "promenada", name: "Promenadă și alei", duration: recap.promenadeTime, requiresTicket: false))
         }
         places.sort { $0.duration > $1.duration }
-        var result = zip(places, palettes).map { place, palette in
-            Block(id: place.id, name: place.name, duration: place.duration, color: palette.background, foreground: palette.foreground)
+        var free = [StoryPalette.sky, .lilac].makeIterator()
+        var result = places.prefix(shown).map { place in
+            let palette = place.requiresTicket ? StoryPalette.pink : free.next() ?? .lilac
+            return Block(
+                id: place.id, name: place.name, duration: place.duration, color: palette.background,
+                foreground: palette.foreground)
         }
-        let rest = places.dropFirst(palettes.count)
+        let rest = places.dropFirst(shown)
         if let first = rest.first {
             result.append(Block(
                 id: "rest",
                 name: rest.count == 1 ? first.name : "Alte \(counted(rest.count, one: "loc", many: "locuri"))",
                 duration: rest.reduce(0) { $0 + $1.duration },
-                color: StoryPalette.sand.background, foreground: StoryPalette.sand.foreground
+                color: StoryPalette.paper.background, foreground: StoryPalette.paper.foreground
             ))
         }
         return result
