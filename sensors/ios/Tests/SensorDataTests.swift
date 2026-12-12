@@ -32,6 +32,13 @@ struct SensorDataTests {
         #expect(try SensorData.decode(Data(gateJSON.utf8)).uplink?.clock == nil, "an older Pi without the field still decodes")
     }
 
+    @Test func decodesARadarOnlyUnit() throws {
+        let radarOnly = gateJSON.replacingOccurrences(of: #""laser":{"ok":true,"mm":9999}"#,
+                                                      with: #""laser":{"ok":false,"mm":9999,"present":false}"#)
+        #expect(try SensorData.decode(Data(radarOnly.utf8)).laser.mounted == false)
+        #expect(try SensorData.decode(Data(gateJSON.utf8)).laser.mounted, "an older Pi without the field has a laser")
+    }
+
     @Test func decodesBar() throws {
         let data = try SensorData.decode(Data(barJSON.utf8))
         #expect(data.cfg.mode == .bar)

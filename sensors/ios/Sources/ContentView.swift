@@ -41,7 +41,7 @@ struct ContentView: View {
                                 Warning(text: "Legătura cu Pi-ul s-a pierdut. Cifrele de mai jos sunt vechi.")
                             } else if model.keyRejected {
                                 Warning(text: "Pi-ul a refuzat schimbarea. Scrie cheia în Reglaje.")
-                            } else if !data.radar.ok && !data.laser.ok {
+                            } else if !data.radar.ok && (!data.laser.mounted || !data.laser.ok) {
                                 Warning(text: "Senzorii nu trimit date. Verifică cablajul.")
                             } else if data.uplink?.clock == "" {
                                 Warning(text: "Ceasul Pi-ului nu e sincronizat: trecerile așteaptă pe Pi și nu pleacă la server.")
@@ -110,7 +110,9 @@ struct StatusRow: View {
     var body: some View {
         HStack(spacing: 6) {
             chip("Radar", ok: lost ? nil : data.radar.ok)
-            chip("Laser", ok: lost ? nil : data.laser.ok)
+            if data.laser.mounted {
+                chip("Laser", ok: lost ? nil : data.laser.ok)
+            }
             chip("Server", ok: lost ? nil : data.uplink?.ok)
             Spacer(minLength: 0)
         }

@@ -61,6 +61,8 @@ FESTFLOW_SENSOR_ID=senzor-poarta-arena
 
 `FESTFLOW_SENSOR_ID` este un senzor din harta demo. Simulatorul nu trebuie să trimită citiri virtuale pentru aceeași poartă, altfel se adună.
 
+Fără laser (de exemplu când laserul nu răspunde), adaugă `FESTFLOW_NO_LASER=1` în același fișier: radarul numără singur, iar aplicația nu mai arată laserul ca defect. Numără o trecere când cineva ajunge de pe o parte a liniei din fața unității pe cealaltă, la cel puțin 40 cm de linie de fiecare parte, în cel mult 3 secunde. Cine stă lângă unitate și se mișcă puțin nu e numărat.
+
 Ora citirilor: Raspberry Pi 4 nu are ceas cu baterie, iar pornit fără internet ține ora de la ultima oprire. De aceea Pi-ul trimite doar după ce ceasul e sigur: sincronizat prin NTP sau, dacă rețeaua blochează NTP, corectat după antetul `Date` de la `/health` al API-ului. Până atunci trecerile așteaptă pe Pi cu momentul lor, iar aplicația arată „Ceasul Pi-ului nu e sincronizat”.
 
 Aplicația citește datele de la `http://<nume-pi>.local:8080/data`. Reglajele și resetarea merg doar prin `POST /set` și `POST /reset`, cu cheia din `FESTFLOW_KEY` în antetul `X-Festflow-Key`; altfel Pi-ul răspunde 401. Oricine din Wi-Fi-ul festivalului poate citi `/data`, dar nu poate goli contorul în timpul demo-ului. Fără `FESTFLOW_KEY`, doar Pi-ul însuși (127.0.0.1) poate schimba ceva, deci simulatorul de pe laptop merge fără cheie. Cheia, mai târziu: `sudo grep FESTFLOW_KEY /etc/festflow-sensor.env`.

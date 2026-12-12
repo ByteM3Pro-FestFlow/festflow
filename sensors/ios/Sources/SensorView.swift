@@ -10,7 +10,9 @@ struct SensorView: View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 StatTile(value: "\(data.radar.targets.count)", label: "ținte radar", color: Theme.position)
-                StatTile(value: laserText, label: "laser", color: Theme.open)
+                if data.laser.mounted {
+                    StatTile(value: laserText, label: "laser", color: Theme.open)
+                }
                 StatTile(value: "\(Int(data.radar.fps.rounded()))/s", label: "cadre radar")
             }
 
@@ -21,7 +23,9 @@ struct SensorView: View {
                     .environment(\.colorScheme, .dark)
                 HStack(spacing: 14) {
                     legend("figure.stand", Theme.position, "om văzut de radar")
-                    legend("circle.circle", Theme.open, "conul laserului")
+                    if data.laser.mounted {
+                        legend("circle.circle", Theme.open, "conul laserului")
+                    }
                     legend("square.dashed", Theme.secondaryText, "zona numărată")
                 }
                 .font(.caption2)
@@ -33,23 +37,33 @@ struct SensorView: View {
                     .aspectRatio(1.55, contentMode: .fit)
             }
 
-            Card(title: "Distanța măsurată de laser") {
-                DepthChart(history: model.laserHistory, config: data.cfg)
-                    .frame(height: 140)
-                HStack {
-                    Text("acum 20 s")
-                    Spacer()
-                    Text("acum")
+            if data.laser.mounted {
+                Card(title: "Distanța măsurată de laser") {
+                    DepthChart(history: model.laserHistory, config: data.cfg)
+                        .frame(height: 140)
+                    HStack {
+                        Text("acum 20 s")
+                        Spacer()
+                        Text("acum")
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(Theme.secondaryText)
                 }
-                .font(.caption2)
-                .foregroundStyle(Theme.secondaryText)
             }
 
-            Text("Radarul vede cel mult trei oameni, până la 6 m, în ±60°. Laserul VL53L0X măsoară o singură distanță, în fața lui, până la 2 m; nu dă o imagine de adâncime.")
+            Text(footnote)
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var footnote: String {
+        let radar = "Radarul vede cel mult trei oameni, până la 6 m, în ±60°."
+        guard data.laser.mounted else {
+            return radar + " Unitatea rulează fără laser: radarul numără singur trecerile, când un om ajunge de pe o parte a liniei pe cealaltă."
+        }
+        return radar + " Laserul VL53L0X măsoară o singură distanță, în fața lui, până la 2 m; nu dă o imagine de adâncime."
     }
 
     private var laserText: String {
@@ -140,7 +154,9 @@ private struct CameraView: View {
                         .position(x: 62, y: cam.horizon - cam.length(2000 - Pinhole.eyeMM, z: wall) + 12)
                 }
 
-                laser(cam)
+                if data.laser.mounted {
+                    laser(cam)
+                }
 
                 if !data.radar.ok {
                     Text("Radarul nu trimite date")
@@ -274,7 +290,8 @@ private struct CameraView: View {
     private var accessibilityText: String {
         let people = data.radar.targets.map { Format.metres(Int(hypot(Double($0.x), Double($0.y)))) }
         let laser = data.laser.ok && data.laser.mm < SensorModel.laserRangeMM ? Format.metres(data.laser.mm) : "nimic"
-        return "Vederea unității: \(people.count) oameni văzuți de radar\(people.isEmpty ? "" : ", la " + people.joined(separator: ", ")). Laserul vede \(laser)."
+        let seen = "Vederea unității: \(people.count) oameni văzuți de radar\(people.isEmpty ? "" : ", la " + people.joined(separator: ", "))."
+        return data.laser.mounted ? seen + " Laserul vede \(laser)." : seen
     }
 }
 

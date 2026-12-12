@@ -142,7 +142,7 @@ class Unit:
                 "sim": self.sim,
                 "radar": {"ok": radar, "fps": round(self.fps, 1), "fw": self.fw,
                           "t": [{"x": t["x"], "y": t["y"], "s": t["s"]} for t in self.targets] if radar else []},
-                "laser": {"ok": laser, "mm": self.tof_mm},
+                "laser": {"ok": laser, "mm": self.tof_mm, "present": self.gate.laser_present},
                 "cfg": dict(self.cfg),
                 "uplink": self.uplink.status() if self.uplink else None,
             }
@@ -348,7 +348,8 @@ def main() -> None:
     ap.add_argument("--baud", type=int, default=256000)
     ap.add_argument("--host", default="0.0.0.0", help="address the app connects to")
     ap.add_argument("--http-port", type=int, default=8080)
-    ap.add_argument("--no-laser", action="store_true", help="run without the VL53L0X")
+    ap.add_argument("--no-laser", action="store_true", default=os.environ.get("FESTFLOW_NO_LASER") == "1",
+                    help="run without the VL53L0X, radar only (or FESTFLOW_NO_LASER=1)")
     ap.add_argument("--simulate", action="store_true", help="simulated sensors")
     ap.add_argument("--check", action="store_true", help="test the wiring and exit")
     ap.add_argument("--settings", default=str(HERE / "settings.json"))
@@ -399,7 +400,9 @@ def main() -> None:
                 log(f"Radar ready, firmware {fw}.")
         except Exception as e:
             log(f"Radar not available on {args.port}: {e}  (run with --check)")
-        if not args.no_laser:
+        if args.no_laser:
+            log("No laser (--no-laser / FESTFLOW_NO_LASER=1): the radar counts alone.")
+        else:
             try:
                 laser = Laser(unit.on_laser)
                 unit.set_laser_present()
