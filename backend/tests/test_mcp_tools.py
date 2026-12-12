@@ -7,13 +7,12 @@ import pytest
 from festflow import config
 from festflow.mcp_server import CONTRACT
 from tests.conftest import REPO
-from tests.test_figures import EVENT, PATH, PERIMETER, Night, enter, leave
+from tests.test_figures import EVENT, PATH, PERIMETER, Night, enter, leave, stamp
 from tests.test_mcp import TOKEN, serve, with_client
 
 # Uneltele din contract care nu au încă un serviciu în spate (vezi docs/13-mcp.md).
-WITHOUT_SERVICE = {"get_data_quality", "get_pois"}
 # Uneltele agentului de operațiuni sunt în contract, dar serviciile lor intră pe rând.
-WITHOUT_SERVICE |= {
+WITHOUT_SERVICE = {
     "get_operations",
     "get_gate_staffing",
     "get_situation",
@@ -39,6 +38,8 @@ CASES = [
     ("get_arrival_forecast", {}, "arrivals", {}),
     ("get_artist_forecast", {}, "forecast", {}),
     ("get_artist_forecast", {"artist_id": "nav"}, "forecast", {"artist_id": "nav"}),
+    ("get_data_quality", {}, "data-quality", {}),
+    ("get_data_quality", {"event_id": EVENT}, "data-quality", {}),
 ]
 
 
@@ -77,9 +78,38 @@ def test_the_evening_has_visible_figures(evening):
     assert data["inside"]["total"]["hidden"] is False
 
 
-def test_unknown_event_is_a_tool_error(evening):
+def test_data_quality_is_not_empty(evening):
+    # Altfel egalitatea de mai sus ar compara doar un răspuns fără evenimente.
     _, url = evening
-    result = call(url, "get_live_occupancy", {"event_id": "nu-exista"})
+    data = call(url, "get_data_quality", {}).structured_content
+    # Ultimul eveniment al serii este ieșirea din berărie de la 21:10: 1 h 50 min până la 23:00.
+    assert (data["last_event_at"], data["freshness_seconds"]) == (stamp("21:10"), 6600)
+    # Toți au tăcut de mai mult de 30 de minute, deci nimeni nu mai este socotit înăuntru.
+    assert data["sample"] == {
+        "active_devices": {"hidden": False, "value": 0},
+        "devices_inside": {"hidden": False, "value": 0},
+    }
+    assert data["min_group_size"] == 10
+    assert "device_id" not in json.dumps(data)
+
+
+def test_data_quality_without_events(api, monkeypatch):
+    night = Night(api, monkeypatch)
+    night.now("23:00")
+    monkeypatch.setattr(config, "MCP_TOKEN", TOKEN)
+    with serve() as url:
+        result = call(url, "get_data_quality", {})
+    assert not result.is_error, result.content
+    data = result.structured_content
+    assert data == night.get(f"{PATH}/data-quality")
+    assert "last_event_at" not in data and "freshness_seconds" not in data
+    assert {scale["basis"] for scale in data["scaling"]} == {"none"}
+
+
+@pytest.mark.parametrize("name", ["get_live_occupancy", "get_data_quality"])
+def test_unknown_event_is_a_tool_error(evening, name):
+    _, url = evening
+    result = call(url, name, {"event_id": "nu-exista"})
     assert result.is_error
     assert "Evenimentul nu există." in result.content[0].text
 

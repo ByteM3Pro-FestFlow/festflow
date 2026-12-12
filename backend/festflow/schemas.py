@@ -306,6 +306,36 @@ class ZoneCollection(Output):
     features: list[ZoneFeature]
 
 
+class PointGeometry(Output):
+    type: Literal["Point"]
+    coordinates: LonLat
+
+
+class PoiProperties(Output):
+    kind: Literal["poi"]
+    id: Slug
+    name: str
+    category: PoiCategory
+    zone_id: Slug
+    brand: str = None
+    legend: str = None
+    legend_section: str = None
+    footprint_m: Annotated[
+        list[Annotated[float, Field(gt=0)]], Field(min_length=2, max_length=2)
+    ] = None
+
+
+class PoiFeature(Output):
+    type: Literal["Feature"]
+    geometry: PointGeometry
+    properties: PoiProperties
+
+
+class PoiCollection(Output):
+    type: Literal["FeatureCollection"]
+    features: list[PoiFeature]
+
+
 # --- Ingestie ---
 
 
@@ -491,6 +521,30 @@ class ScalingFactor(Output):
 
 
 SensorStatus = Literal["ok", "no_data"]
+
+
+class SampleSize(Output):
+    active_devices: Count
+    devices_inside: Count
+
+
+class SensorHealth(Output):
+    sensor_id: Slug
+    status: SensorStatus
+    virtual: bool
+    last_reading_at: Timestamp = None
+
+
+class DataQuality(Output):
+    event_id: Slug
+    as_of: Timestamp
+    simulated: bool
+    min_group_size: int
+    last_event_at: Timestamp = None
+    freshness_seconds: Counted = None
+    sample: SampleSize
+    scaling: list[ScalingFactor]
+    sensors: list[SensorHealth]
 
 
 class PoiQueue(Output):
