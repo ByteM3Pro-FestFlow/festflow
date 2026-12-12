@@ -146,7 +146,9 @@
           "$ref": "#/$defs/Slug"
         },
         "name": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 80,
+          "description": "Numele porții din hartă, de exemplu „Acces rapid Vest”."
         },
         "open": {
           "type": "boolean"
@@ -154,12 +156,14 @@
         "lanes": {
           "type": "integer",
           "minimum": 0,
+          "maximum": 100,
           "description": "Culoarele deschise acum; `base_lanes` plus `staff`."
         },
         "base_lanes": {
           "type": "integer",
-          "minimum": 0,
-          "description": "Culoarele care merg fără angajați în plus, de la 1 la 40; se schimbă cu `set_gate_lanes`."
+          "minimum": 1,
+          "maximum": 40,
+          "description": "Culoarele care merg fără angajați în plus; se schimbă cu `set_gate_lanes`."
         },
         "staff": {
           "type": "integer",
@@ -198,8 +202,9 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "#/$defs/Slug",
-          "description": "Unic în rulare, de exemplu `incident-3`."
+          "type": "string",
+          "pattern": "^incident-[0-9]{1,9}$",
+          "description": "Unic în rulare, de exemplu `incident-3`. Doar un număr de ordine."
         },
         "kind": {
           "$ref": "#/$defs/IncidentKind"
@@ -251,7 +256,7 @@
         "text": {
           "type": "string",
           "maxLength": 200,
-          "description": "Starea în cuvinte, de exemplu „2 medici pe drum, primul ajunge în 70 s”."
+          "description": "Starea în cuvinte, de exemplu „2 medici pe drum, primul ajunge în 70 s”.\nDoar numere și roluri, niciodată ceva despre o persoană.\n"
         }
       }
     },
@@ -387,7 +392,7 @@
         "label": {
           "type": "string",
           "maxLength": 120,
-          "description": "De ce este nevoie de oameni aici, pe scurt, de exemplu „Coadă la Acces rapid Vest”."
+          "description": "De ce este nevoie de oameni aici, pe scurt, de exemplu „Coadă la Acces rapid\nVest”. Felul nevoii și locul, niciodată ceva despre o persoană.\n"
         },
         "required": {
           "type": "integer",
@@ -476,12 +481,12 @@
         "needs_open": {
           "type": "integer",
           "minimum": 0,
-          "description": "Câte locuri au acum mai puțini oameni decât le trebuie."
+          "description": "Câte locuri au `shortfall` peste zero, adică necesarul lor nu este acoperit nici cu cei aflați pe drum."
         },
         "staff_shortfall": {
           "type": "integer",
           "minimum": 0,
-          "description": "Câți oameni lipsesc acum, fără cei aflați pe drum."
+          "description": "Suma `shortfall` a tuturor locurilor."
         },
         "incidents_open": {
           "type": "integer",
