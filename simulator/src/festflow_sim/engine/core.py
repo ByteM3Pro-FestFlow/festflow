@@ -262,6 +262,9 @@ class Engine(PhoneMixin, ObserveMixin):
         self.mode = "auto"
         self.rng = random.Random(int(self.s["seed"]))
         self.nprng = np.random.default_rng(int(self.s["seed"]))
+        # Ids never draw from the generators that drive behaviour: whether events are
+        # emitted, and how many, must not change the evening.
+        self.id_rng = random.Random(int(self.s["seed"]) * 1_000_003 + 0x5EED)
         self.start_dt = datetime.strptime(lineup.start_iso, "%Y-%m-%dT%H:%M:%SZ").replace(
             tzinfo=UTC
         )
@@ -313,6 +316,7 @@ class Engine(PhoneMixin, ObserveMixin):
         self.log_entries: list[dict] = []
         self.command_log: list[dict] = []
         self.outbox: list[dict] = []
+        self.offline_queue: list[dict] = []  # phone events held during a network outage
         self.readings_outbox: list[dict] = []
         self.ev_counts = {
             "zone_enter": 0,
@@ -648,6 +652,14 @@ class Engine(PhoneMixin, ObserveMixin):
             for a in g.members:
                 self._set_state(a, GONE)
             return
+        if g.scripted and self.t >= self.closing_t:  # too late: the site has closed
+            g.arrived = True
+            g.profile = "no_show"
+            self.approaching -= size
+            self.no_show += size
+            for a in g.members:
+                self._set_state(a, GONE)
+            return
         if self.mode == "manual" and g.scripted:
             self.held.append(g)
             return
@@ -697,8 +709,7 @@ class Engine(PhoneMixin, ObserveMixin):
             return
         zi = gate.info.zone
         if zi >= 0 and self.zone_people[zi] >= self.zone_capacity[zi]:
-            gate.busy = True  # full: look again shortly
-            self._push(self.t + 10.0, EV_ADMIT, gate, gate.epoch)
+            self._turn_queue_away(gate, "este plină")
             return
         a = gate.queue.popleft()
         a.queue = -1
@@ -818,8 +829,14 @@ class Engine(PhoneMixin, ObserveMixin):
         elif kind == "in":
             self._try_enter(a, step[1])
         elif kind == "cross":
+            zi = step[1]
+            if a.kind != STAFF and (
+                self.zone_closed[zi] or self.zone_people[zi] >= self.zone_capacity[zi]
+            ):  # it closed or filled up during the last steps to the edge
+                self._bounce(a, zi, "este închisă" if self.zone_closed[zi] else "este plină")
+                return
             a.steps.pop(0)
-            self._cross(a, step[1])
+            self._cross(a, zi)
         elif kind == "out":
             a.steps.pop(0)
             a.leg = ("out",)
@@ -858,9 +875,15 @@ class Engine(PhoneMixin, ObserveMixin):
         if self.zone_closed[zi]:
             self._bounce(a, zi, "este închisă")
             return
+        if self.zone_people[zi] >= self.zone_capacity[zi]:
+            self._bounce(a, zi, "este plină")
+            return
         gi = self.zone_gate[zi]
         if gi >= 0:
             gate = self.gates[gi]
+            if not gate.open:
+                self._bounce(a, zi, "are poarta închisă")
+                return
             a.steps.pop(0)
             a.queue = gi
             a.q_t = self.t
@@ -868,9 +891,6 @@ class Engine(PhoneMixin, ObserveMixin):
             self.NEXT_T[a.id] = INF
             gate.queue.append(a)
             self._kick(gate)
-            return
-        if self.zone_people[zi] >= self.zone_capacity[zi]:
-            self._bounce(a, zi, "este plină")
             return
         a.steps[0] = ("cross", zi)
         self._next_step(a)
@@ -908,6 +928,10 @@ class Engine(PhoneMixin, ObserveMixin):
         a.zone = zi
         a.entry = a.node
         self.ZONE[a.id] = zi
+        gi = w.gate_of_node.get(a.node)
+        if gi is not None:  # the sensor at a zone gate counts whoever passes, staff too
+            self.gates[gi].in_total += 1
+            self.gates[gi].win_in += 1
         if a.kind == STAFF:
             self.zone_staff[zi] += 1
         else:
@@ -917,10 +941,6 @@ class Engine(PhoneMixin, ObserveMixin):
             self._note(a, f"A intrat în {w.zones[zi].name}")
             if not a.ticket and w.zones[zi].requires_ticket:
                 self.ticketless_entries += 1
-            gi = w.gate_of_node.get(a.node)
-            if gi is not None:
-                self.gates[gi].in_total += 1
-                self.gates[gi].win_in += 1
         seen = w.entry_spots[a.entry]
         sx, sy = w.spots[zi][seen[self.rng.randrange(len(seen))]]
         x, y = self.pos(a)
@@ -962,6 +982,10 @@ class Engine(PhoneMixin, ObserveMixin):
         a.zone = -1
         a.node = a.entry
         self.ZONE[a.id] = NO_ZONE
+        gi = self.world.gate_of_node.get(a.entry)
+        if gi is not None:
+            self.gates[gi].out_total += 1
+            self.gates[gi].win_out += 1
         if a.kind == STAFF:
             self.zone_staff[zi] -= 1
             return
@@ -971,19 +995,20 @@ class Engine(PhoneMixin, ObserveMixin):
         visit[2] = self.t
         self.dwell_sum[zi] += self.t - visit[1]
         self.dwell_n[zi] += 1
-        gi = self.world.gate_of_node.get(a.entry)
-        if gi is not None:
-            self.gates[gi].out_total += 1
-            self.gates[gi].win_out += 1
 
     def _exit_site(self, a: Agent, gate: GateState) -> None:
         if not gate.open and a.kind != STAFF:
             a.steps = []
             self._note(a, f"{gate.info.name} este închisă")
-            if a.manual is not None:
-                self._hold(a, 60.0)
-            else:
+            if a.manual is None:
                 self._group_decide(a.group)
+                return
+            other = self._exit_goal(a.group)  # told to leave: try another open gate
+            if other.kind == "exit" and other.gate != gate.info.index:
+                a.manual = other
+                self._pursue(a, other)
+            else:
+                self._hold(a, 60.0)
             return
         gate.out_total += 1
         gate.win_out += 1
@@ -1001,6 +1026,7 @@ class Engine(PhoneMixin, ObserveMixin):
         self.ONMAP[a.id] = False
         self.INS[a.id] = False
         self.MAN[a.id] = False
+        self.ZONE[a.id] = NO_ZONE
         self._set_state(a, GONE)
         self.NEXT_T[a.id] = INF
         self.DEST[a.id] = DEST_NONE
@@ -1200,8 +1226,10 @@ class Engine(PhoneMixin, ObserveMixin):
         return self.gates[g.gate].info.node
 
     def _zone_usable(self, g: Group, zi: int) -> bool:
+        gi = self.zone_gate[zi]
         return (
             not self.zone_closed[zi]
+            and (gi < 0 or self.gates[gi].open)
             and g.avoid.get(zi, 0.0) <= self.t
             and self.zone_people[zi] < self.zone_capacity[zi]
         )
@@ -1536,8 +1564,12 @@ class Engine(PhoneMixin, ObserveMixin):
         self._sensor_epoch += 1
         self._push(float(math.ceil(self.t + 1e-9)), EV_SENSOR, None, self._sensor_epoch)
 
+    def _sink(self) -> list[dict]:
+        """Where a phone's event goes now: out, or into the offline queue."""
+        return self.offline_queue if self.network_down else self.outbox
+
     def _uuid(self) -> str:
-        return str(uuid.UUID(int=self.rng.getrandbits(128), version=4))
+        return str(uuid.UUID(int=self.id_rng.getrandbits(128), version=4))
 
     # ================================================================== incidents
 
@@ -1561,7 +1593,14 @@ class Engine(PhoneMixin, ObserveMixin):
         if incident["kind"] == "network_outage":
             self.network_down = any(i["kind"] == "network_outage" for i in self.incidents.values())
             if not self.network_down:
-                self.log("info", "incident", "Rețeaua a revenit; cozile offline se golesc")
+                held = len(self.offline_queue)
+                self.outbox.extend(self.offline_queue)
+                self.offline_queue = []
+                self.log(
+                    "info",
+                    "incident",
+                    f"Rețeaua a revenit; {held} evenimente pleacă din cozile offline",
+                )
         elif incident["kind"] == "evacuate":
             zi = incident["zone"]
             self.zone_closed[zi] = False
@@ -1587,7 +1626,8 @@ class Engine(PhoneMixin, ObserveMixin):
                 kind, f"Rețea căzută {int(seconds // 60)} min", self.t + seconds
             )
         if kind == "artist_delay":
-            p = next((x for x in self.perfs if x.performance_id == c.get("performance_id")), None)
+            wanted = c.get("performance_id")
+            p = next((x for x in self.perfs if x.performance_id == wanted), None)
             if p is None:
                 raise CommandError("concert necunoscut")
             if p.end_t <= self.t:
@@ -1641,7 +1681,7 @@ class Engine(PhoneMixin, ObserveMixin):
             return {"kind": kind, "affected": hit}
         if kind == "clear":
             incident_id = c.get("id")
-            if incident_id not in self.incidents:
+            if not isinstance(incident_id, int) or incident_id not in self.incidents:
                 raise CommandError("incident necunoscut")
             self._clear_incident(incident_id)
             return {"cleared": incident_id}
@@ -1649,15 +1689,18 @@ class Engine(PhoneMixin, ObserveMixin):
 
     def _flush_zone_gate(self, zi: int) -> None:
         gi = self.zone_gate[zi]
-        if gi < 0:
-            return
-        waiting = list(self.gates[gi].queue)
-        self.gates[gi].queue.clear()
+        if gi >= 0:
+            self._turn_queue_away(self.gates[gi], "este închisă")
+
+    def _turn_queue_away(self, gate: GateState, why: str) -> None:
+        """Everyone queuing at a zone gate gives up and decides again."""
+        waiting = list(gate.queue)
+        gate.queue.clear()
         for a in waiting:
             a.queue = -1
         for a in waiting:
             if a.queue == -1 and a.state == QUEUE:
-                self._bounce(a, zi, "este închisă")
+                self._bounce(a, gate.info.zone, why)
 
     # ================================================================== commands
 
@@ -1672,19 +1715,23 @@ class Engine(PhoneMixin, ObserveMixin):
         return result
 
     def _zone(self, zone_id) -> int:
-        zi = self.world.zone_index.get(zone_id)
+        zi = self.world.zone_index.get(zone_id) if isinstance(zone_id, str) else None
         if zi is None:
             raise CommandError(f"zonă necunoscută: {zone_id}")
         return zi
 
     def _gate(self, gate_id) -> GateState:
-        gi = self.world.gate_index.get(gate_id)
+        gi = self.world.gate_index.get(gate_id) if isinstance(gate_id, str) else None
         if gi is None:
             raise CommandError(f"poartă necunoscută: {gate_id}")
         return self.gates[gi]
 
     def _agent(self, agent_id) -> Agent:
-        if not isinstance(agent_id, int) or not 0 <= agent_id < len(self.agents):
+        if (
+            isinstance(agent_id, bool)
+            or not isinstance(agent_id, int)
+            or not 0 <= agent_id < len(self.agents)
+        ):
             raise CommandError(f"om necunoscut: {agent_id}")
         return self.agents[agent_id]
 
@@ -1707,7 +1754,7 @@ class Engine(PhoneMixin, ObserveMixin):
 
     def _cmd_set(self, c: dict) -> dict:
         key = c.get("key")
-        spec = settings_mod.BY_KEY.get(key)
+        spec = settings_mod.BY_KEY.get(key) if isinstance(key, str) else None
         if spec is None or not spec["live"]:
             raise CommandError(f"setarea {key} nu se poate schimba în timpul rulării")
         try:
@@ -1824,25 +1871,26 @@ class Engine(PhoneMixin, ObserveMixin):
 
     def _cmd_gate(self, c: dict) -> dict:
         gate = self._gate(c.get("id"))
-        if "lanes" in c:
-            gate.lanes = int(_number(c, "lanes", 1, 40))
+        # Validate everything first: a refused command changes nothing.
+        lanes = int(_number(c, "lanes", 1, 40)) if "lanes" in c else None
+        if "open" in c and not isinstance(c["open"], bool):
+            raise CommandError("open trebuie true sau false")
+        if lanes is not None:
+            gate.lanes = lanes
             self.log("info", "gate", f"{gate.info.name}: {gate.lanes} culoare")
-        if "open" in c:
-            if not isinstance(c["open"], bool):
-                raise CommandError("open trebuie true sau false")
-            if c["open"] != gate.open:
-                gate.open = c["open"]
-                gate.epoch += 1
-                gate.busy = False
-                self.log(
-                    "warn" if not gate.open else "info",
-                    "gate",
-                    f"{gate.info.name} s-a {'deschis' if gate.open else 'închis'}",
-                )
-                if not gate.open and gate.info.zone < 0:
-                    self._divert_queue(gate)
-                elif not gate.open:
-                    self._flush_closed_zone_gate(gate)
+        if "open" in c and c["open"] != gate.open:
+            gate.open = c["open"]
+            gate.epoch += 1
+            gate.busy = False
+            self.log(
+                "warn" if not gate.open else "info",
+                "gate",
+                f"{gate.info.name} s-a {'deschis' if gate.open else 'închis'}",
+            )
+            if not gate.open and gate.info.zone < 0:
+                self._divert_queue(gate)
+            elif not gate.open:
+                self._turn_queue_away(gate, "are poarta închisă")
         self._kick(gate)
         return {"id": gate.info.id, "open": gate.open, "lanes": gate.lanes}
 
@@ -1860,6 +1908,8 @@ class Engine(PhoneMixin, ObserveMixin):
         groups: dict[int, Group] = {}
         for a in waiting:
             a.queue = -1
+            if a.app:  # the phone walks away from this gate: close what it had open
+                self._phone_depart(a)
             self.ONMAP[a.id] = False
             self._set_state(a, APPROACH)
             groups[a.group.id] = a.group
@@ -1879,27 +1929,21 @@ class Engine(PhoneMixin, ObserveMixin):
                     self._join_site_queue(a, others[0])
                 self._kick(others[0])
 
-    def _flush_closed_zone_gate(self, gate: GateState) -> None:
-        waiting = list(gate.queue)
-        gate.queue.clear()
-        for a in waiting:
-            a.queue = -1
-        for a in waiting:
-            if a.state == QUEUE:
-                self._bounce(a, gate.info.zone, "are poarta închisă")
-
     def _cmd_zone(self, c: dict) -> dict:
         zi = self._zone(c.get("id"))
         name = self.world.zones[zi].name
-        if "capacity" in c:
-            self.zone_capacity[zi] = int(_number(c, "capacity", 0, 200000))
-            self.log("info", "zone", f"{name}: capacitate {self.zone_capacity[zi]}")
-        if "pull" in c:
-            self.zone_pull[zi] = _number(c, "pull", 0, 5)
-            self.log("info", "zone", f"{name}: atracție ×{self.zone_pull[zi]:g}")
+        # Validate everything first: a refused command changes nothing.
+        capacity = int(_number(c, "capacity", 0, 200000)) if "capacity" in c else None
+        pull = _number(c, "pull", 0, 5) if "pull" in c else None
+        if "closed" in c and not isinstance(c["closed"], bool):
+            raise CommandError("closed trebuie true sau false")
+        if capacity is not None:
+            self.zone_capacity[zi] = capacity
+            self.log("info", "zone", f"{name}: capacitate {capacity}")
+        if pull is not None:
+            self.zone_pull[zi] = pull
+            self.log("info", "zone", f"{name}: atracție ×{pull:g}")
         if "closed" in c:
-            if not isinstance(c["closed"], bool):
-                raise CommandError("closed trebuie true sau false")
             self.zone_closed[zi] = c["closed"]
             self.log(
                 "warn" if c["closed"] else "info",
@@ -1916,7 +1960,7 @@ class Engine(PhoneMixin, ObserveMixin):
         }
 
     def _cmd_path(self, c: dict) -> dict:
-        e = self.world.edge_index.get(c.get("id"))
+        e = self.world.edge_index.get(c.get("id")) if isinstance(c.get("id"), str) else None
         if e is None:
             raise CommandError(f"alee necunoscută: {c.get('id')}")
         if not isinstance(c.get("closed"), bool):
@@ -1937,14 +1981,16 @@ class Engine(PhoneMixin, ObserveMixin):
         if not isinstance(target, dict):
             raise CommandError("țintă lipsă")
         if "agents" in target:
+            if not isinstance(target["agents"], list):
+                raise CommandError("agents trebuie să fie o listă de id-uri")
             return [self._agent(i) for i in target["agents"]]
         if "group" in target:
-            g = self.groups.get(target["group"])
+            g = self.groups.get(target["group"]) if isinstance(target["group"], int) else None
             if g is None:
                 raise CommandError("grup necunoscut")
             return list(g.members)
         if "wave" in target:
-            wave = self.waves.get(target["wave"])
+            wave = self.waves.get(target["wave"]) if isinstance(target["wave"], int) else None
             if wave is None:
                 raise CommandError("val necunoscut")
             return [a for gid in wave["groups"] for a in self.groups[gid].members]
@@ -1982,7 +2028,10 @@ class Engine(PhoneMixin, ObserveMixin):
             text = "trimiși spre ieșire"
 
             def make(a):
-                return self._exit_goal(a.group)
+                goal = self._exit_goal(a.group)
+                if goal.kind != "exit":  # every gate is closed: wait at their own one
+                    goal = Goal("exit", gate=a.group.gate, text="Așteaptă deschiderea unei porți")
+                return goal
 
         elif action == "goto":
             place = self._place(c)
@@ -2056,7 +2105,7 @@ class Engine(PhoneMixin, ObserveMixin):
             a.arrived_t = self.t
             self.FLAGS[a.id] = F_PUPPET | F_APP | (F_TICKET if a.ticket else 0)
             self._register_phone(a)
-            self._stand(a, x, y)
+            self._place_puppet(a, x, y)
             self.ONMAP[a.id] = True
             self._set_state(a, LINGER)
             self._note(a, "Marionetă adăugată")
@@ -2067,7 +2116,7 @@ class Engine(PhoneMixin, ObserveMixin):
             raise CommandError("nu este o marionetă")
         if action == "move":
             x, y = _point(c.get("at"))
-            self._stand(a, x, y)
+            self._place_puppet(a, x, y)
             return {"id": a.id}
         if action == "remove":
             self._remove(a)
@@ -2075,11 +2124,17 @@ class Engine(PhoneMixin, ObserveMixin):
             return {"id": a.id}
         raise CommandError("acțiune necunoscută")
 
+    def _place_puppet(self, a: Agent, x: float, y: float) -> None:
+        """A puppet goes wherever it is dropped; its true zone is plain geometry."""
+        self._stand(a, x, y)
+        zi = self.world.zone_at(x, y)
+        self.ZONE[a.id] = zi if zi >= 0 else NO_ZONE
+
     def _cmd_staff(self, c: dict) -> dict:
         action = c.get("action")
         if action == "add":
             role = c.get("role")
-            if role not in STAFF_ROLES:
+            if not isinstance(role, str) or role not in STAFF_ROLES:
                 raise CommandError("rol necunoscut")
             count = int(_number(c, "count", 1, 200, 1))
             post = self._place(c)

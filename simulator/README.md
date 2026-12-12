@@ -19,7 +19,9 @@ uv run festflow-sim run --events-out seara.jsonl          # scrie și evenimente
 FESTFLOW_API_URL=http://127.0.0.1:8000 FESTFLOW_API_TOKEN=… uv run festflow-sim run --publish
 ```
 
-Cu `--publish`, simulatorul trimite la API ce produc telefoanele și senzorii virtuali, pe aceeași cale ca telefoanele reale. Tokenul vine doar din mediu, nu se scrie nicăieri.
+Cu `--publish`, simulatorul trimite la API ce produc telefoanele și senzorii virtuali, pe aceeași cale ca telefoanele reale: înregistrează telefoanele, pune ceasul evenimentului și trimite loturi de cel mult 1.000, pe care le ține în coadă până la confirmare. Doar un lot refuzat cu 422 se aruncă; la orice altă eroare se reîncearcă. Tokenul vine doar din mediu, nu se scrie nicăieri.
+
+Cu `--publish --reset-api`, fiecare rulare nouă cere întâi API-ului să golească seara (`POST /v1/simulation/reset`). Fără el, datele rulării vechi rămân pe server. Folosește-l doar pe un API al tău: șterge datele simulate ale tuturor celor care îl folosesc.
 
 ## Ce poți face din camera de control
 
@@ -55,6 +57,8 @@ Câteva lucruri de știut:
 - **Grupurile decid, membrii merg.** Fiecare vizitator ține de un grup, adesea de unul singur. Cei cu bilet merg în Arena la favoriții lor, cu un avans; între concerte și pe promenadă aleg după atracția zonelor și după distanță.
 - **Aglomerația contează.** Pe o alee plină se merge mai încet (curba lui Weidmann), iar rutele o ocolesc. Zonele pline sau închise întorc oamenii din drum.
 - **Adevărul și măsurătoarea sunt separate.** Motorul știe unde este fiecare om. Telefoanele văd o poziție cu eroare de 5–15 m la fiecare 15 secunde și aplică regulile aplicației: vizită confirmată după 2 minute continue, ieșire după două poziții consecutive în afară, poziții cu precizie peste 50 m ignorate, un punct de locație la 1–2 minute. Doar cei cu aplicația trimit evenimente; senzorii de la porți îi numără pe toți.
+- **Rețeaua căzută.** În timpul unei căderi simulate, evenimentele telefoanelor așteaptă în coada offline a motorului și pleacă în ordine când rețeaua revine, exact la secunda simulată. Senzorii trimit în continuare.
+- **Publicarea nu schimbă seara.** Id-urile evenimentelor vin dintr-un generator separat de cel al deciziilor, deci seara este aceeași cu sau fără `--publish` și la orice ritm al senzorilor.
 - **Ceasul.** Timpul simulat pornește la 17:00 (14:00 UTC), cu o oră înainte de primul concert. Complexul se închide la 06:00, iar rularea se oprește la 06:30.
 
 ### Verificările de consistență

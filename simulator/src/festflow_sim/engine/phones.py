@@ -9,7 +9,9 @@ noisy position every `fix_interval` seconds and applies the same rules as the ap
   continuous presence, and is dated at the first fix inside;
 - an exit is confirmed by two consecutive fixes outside, and is dated at the first one;
 - fixes with a reported accuracy worse than 50 m are ignored;
-- inside the perimeter, a location point is sent every 1–2 minutes.
+- inside the perimeter, a location point is sent every 1–2 minutes;
+- during a simulated network outage the events wait in the phones' offline queue and
+  leave, in order, when the network is back.
 
 All devices are processed together, vectorised, on a fixed grid of simulated time, so
 the result does not depend on the playback speed.
@@ -175,20 +177,26 @@ class PhoneMixin:
             self.per_exit += 1
             self._emit_zone(i, "zone_exit", PERIMETER, self.PER_OUT_T[i], self.POX[i], self.POY[i])
 
-        # --- location points, only from inside the perimeter
-        due = inside & (t >= self.NEXT_LOC[idx])
+        # --- location points: only from a confirmed stay inside the perimeter, so a
+        # phone never reports a position before its perimeter visit exists
+        due = inside & self.PER_CONF[idx] & (t >= self.NEXT_LOC[idx])
         sel = idx[due]
         if len(sel):
+            # Points go out on the fix grid, so leave room for the wait until the next
+            # fix: the gap between two points stays within 1–2 minutes.
             mean = float(s["location_interval"])
-            self.NEXT_LOC[sel] = t + self.nprng.uniform(mean * 2 / 3, mean * 4 / 3, len(sel))
+            low = mean * 2 / 3
+            high = max(low, mean * 4 / 3 - float(s["fix_interval"]))
+            self.NEXT_LOC[sel] = t + self.nprng.uniform(low, high, len(sel))
             self.ev_counts["location"] += len(sel)
             self.EVN[sel] += 1
             if self.emit:
                 when = self.iso(t)
                 agents = self.agents
                 lx, ly = rx[due], ry[due]
+                sink = self._sink()
                 for m, i in enumerate(sel):
-                    self.outbox.append(
+                    sink.append(
                         {
                             "id": self._uuid(),
                             "device_id": agents[i].device_id,
@@ -211,7 +219,7 @@ class PhoneMixin:
             zone_id = (
                 self.world.map.perimeter_id if zone == PERIMETER else self.world.zones[zone].id
             )
-            self.outbox.append(
+            self._sink().append(
                 {
                     "id": self._uuid(),
                     "device_id": self.agents[i].device_id,
@@ -227,7 +235,7 @@ class PhoneMixin:
         self.ev_counts["approach"] += 1
         self.EVN[a.id] += 1
         if self.emit:
-            self.outbox.append(
+            self._sink().append(
                 {
                     "id": self._uuid(),
                     "device_id": a.device_id,

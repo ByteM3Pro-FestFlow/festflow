@@ -102,8 +102,11 @@ class ControlRoom:
             "local": e.local(),
             "finished": e.t >= e.end_t,
         }
-        self.publisher.phones_offline = e.network_down
-        message["publisher"] = self.publisher.stats()
+        publisher = self.publisher.stats()
+        # During a simulated outage the phones' events wait in the engine's offline queue.
+        publisher["phones_offline"] = e.network_down
+        publisher["queued_events"] += len(e.offline_queue)
+        message["publisher"] = publisher
         message["watch"] = None
         if client is not None and client.watch is not None:
             try:
@@ -120,19 +123,20 @@ class ControlRoom:
         name = c.get("cmd")
         req = c.get("req")
         if name == "clock":
+            # Validate everything first: a refused command changes nothing.
+            speed = c.get("speed")
+            if "speed" in c and (
+                isinstance(speed, bool)
+                or not isinstance(speed, (int, float))
+                or not 0.1 <= speed <= 3600
+            ):
+                raise CommandError("viteza: între 0.1 și 3600")
+            if "running" in c and not isinstance(c["running"], bool):
+                raise CommandError("running trebuie true sau false")
             if "speed" in c:
-                speed = c["speed"]
-                if (
-                    isinstance(speed, bool)
-                    or not isinstance(speed, (int, float))
-                    or not 0.1 <= speed <= 3600
-                ):
-                    raise CommandError("viteza: între 0.1 și 3600")
                 self.speed = float(speed)
                 self._sync_sensor_window()
             if "running" in c:
-                if not isinstance(c["running"], bool):
-                    raise CommandError("running trebuie true sau false")
                 self.running = c["running"] and e.t < e.end_t
             self._push_clock()
             return [
