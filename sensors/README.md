@@ -1,0 +1,107 @@
+# Senzorul FestFlow
+
+Un Raspberry Pi 4 cu un radar HLK-LD2450 și un laser VL53L0X, fără camere, plus o aplicație de iPhone care citește cifrele de la el (`ios/`, în acest director). Are două moduri, alese din aplicație:
+
+| Mod | Ce face | Unde ajung cifrele |
+| --- | --- | --- |
+| **Poartă** | Numără trecerile, cu sensul (intrare sau ieșire) | În aplicație și la API (`POST /v1/sensor-readings`) |
+| **Coadă la bar** | Numără oamenii la coadă, serviții și estimează așteptarea | Doar în aplicație; contractele nu au date de coadă |
+
+## Cum se montează
+
+```
+POARTĂ (privită de sus)                 COADĂ LA BAR
+
+  perete ───────────────────             o   o   o   [comandă] |BAR|
+    afară   ──►  om  ──►   înăuntru                               ▲ radar + laser pe tejghea,
+  ──────────────▲────────────               privesc în lungul cozii, la 1–1,5 m
+           radar + laser, privesc de-a curmezișul
+```
+
+La poartă, trecerea trebuie să fie mai îngustă de circa 1,2 m (raza utilă a laserului). Laserul numără, radarul spune în ce parte a mers omul. Dacă sensul iese invers, pornește „Inversează intrare / ieșire” din Reglaje.
+
+## Cablaj
+
+Pinii sunt cei fizici de pe Pi. Urmează etichetele de pe placa radarului, nu culorile firelor.
+
+| Radar LD2450 | Pi 4 | | Laser VL53L0X | Pi 4 |
+| --- | --- | --- | --- | --- |
+| 5V | pin 2 | | VIN | pin 1 (3,3 V, nu 5 V) |
+| GND | pin 6 | | GND | pin 9 |
+| TX | pin 10 (RXD) | | SDA | pin 3 |
+| RX | pin 8 (TXD) | | SCL | pin 5 |
+
+## Instalare pe Pi
+
+```bash
+bash setup.sh
+sudo reboot
+~/festflow-sensor-env/bin/python festflow_sensor.py --check
+bash install-service.sh
+```
+
+Pentru trimiterea la server, creează pe Pi `/etc/festflow-sensor.env` (nu intră în repo), apoi `sudo systemctl restart festflow-sensor`:
+
+```
+FESTFLOW_API_URL=https://api.andreinita.com
+FESTFLOW_TOKEN=<tokenul API>
+FESTFLOW_SENSOR_ID=senzor-poarta-arena
+```
+
+`FESTFLOW_SENSOR_ID` este un senzor din harta demo. Simulatorul nu trebuie să trimită citiri virtuale pentru aceeași poartă, altfel se adună.
+
+Aplicația citește datele de la `http://<nume-pi>.local:8080` (`/data`, `/set`, `/reset`). Nu are parolă: oricine din rețea poate schimba reglajele sau reseta contoarele.
+
+## Aplicația de iPhone
+
+Aplicație SwiftUI separată de cea a vizitatorilor, pentru echipa care stă lângă senzor. Are două file:
+
+- **Numărare:** modul ales pe Pi (poartă sau coadă la bar) și cifrele lui.
+- **Senzori:** ce văd senzorii, fără numărătoare: oamenii văzuți de radar, ca dintr-o cameră pusă în locul unității și de sus, conul laserului cu distanța măsurată și zona pe care o numără modul activ. Folosește-o la montaj, ca să îndrepți unitatea. Folosește culorile din `ios/FestFlow/Design/Theme.swift` și semnarea din `ios/Config/Base.xcconfig`. Ai nevoie de Xcode și XcodeGen. Din `sensors/ios/`:
+
+```bash
+xcodegen generate && open SenzorFestFlow.xcodeproj
+```
+
+Alege iPhone-ul (sau un simulator) și apasă Run. Instalarea pe un telefon are aceiași pași ca în `ios/README.md`. La prima pornire iOS cere acces la rețeaua locală: permite-l. În Reglaje scrie adresa Pi-ului (implicit `raspberrypi.local`; în simulator `127.0.0.1`).
+
+Telefonul și Pi-ul trebuie să fie în aceeași rețea. Dacă Wi-Fi-ul sălii nu lasă dispozitivele să se vadă între ele, leagă Pi-ul la hotspotul iPhone-ului; așa are și internet pentru trimiterea la server.
+
+## Fără senzori, pe un laptop
+
+```bash
+python3 festflow_sensor.py --simulate --host 127.0.0.1
+```
+
+Pornește aplicația în simulatorul de iPhone: se leagă singură la `127.0.0.1` și arată „Date demo”. Citirile trimise la server (dacă sunt setate variabilele de mai sus) au `virtual: true`.
+
+## Cod și teste
+
+| Fișier | Ce ține |
+| --- | --- |
+| `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`/data`, `/set`, `/reset`) |
+| `drivers.py` | Radarul (UART, 256000 baud) și laserul (I2C) |
+| `gate.py` | Numărătoarea de la poartă |
+| `bar.py` | Logica cozii de la bar |
+| `uplink.py` | Trimiterea la API: ferestre de 5 s, semn de viață, coadă în memorie |
+| `simulate.py` | Scenele simulate |
+| `ios/` | Aplicația de iPhone și testele ei |
+
+```bash
+python3 tests/test_gate.py
+python3 tests/test_bar.py
+python3 tests/test_uplink.py
+python3 tests/test_serial.py   # cere pyserial
+xcodebuild test -project ios/SenzorFestFlow.xcodeproj -scheme SenzorFestFlow -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+Dacă schimbi forma răspunsului `/data`, schimbă și `ios/Sources/SensorData.swift` și exemplele din testele ei.
+
+## Limite
+
+- Codul nu a fost încă rulat pe senzorii reali, iar aplicația nu a fost încă instalată pe un iPhone: pragurile din `gate.py` și `bar.py`, semnul axei x a radarului și citirea laserului trebuie verificate pe Pi.
+- Doi oameni unul lângă altul pot fi numărați ca unul.
+- Radarul vede cel mult trei ținte; o coadă de peste 4–6 oameni iese subnumărată.
+- Coada de citiri netrimise stă în memorie: se pierde dacă Pi-ul repornește.
+- Laserul VL53L0X măsoară o singură distanță, nu o imagine de adâncime. O imagine reală ar cere un senzor ToF cu mai multe zone, de exemplu VL53L5CX (8×8).
+- Vederea „din unitate” presupune unitatea la 1,2 m și oameni de 1,75 m; arată unde sunt oamenii, nu cum arată.
