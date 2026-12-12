@@ -5,6 +5,12 @@ hundred random-walking dots on the real demo map. Not a simulation: numbers are
 only shaped like the real ones.
 
     cd simulator && uv run python tools/mock_server.py [--port 8765] [--n 400]
+
+It also plays the automatic dispatcher and the challenges from PROTOCOL.md
+("Dispecerul automat și provocările") in a toy form, so the page can be built
+before the engine has them: `hello.challenges`, `status.staffing`,
+`status.challenges`, and the `challenge`, `challenge_clear` and `staff release`
+commands.
 """
 
 from __future__ import annotations
@@ -42,6 +48,15 @@ SETTINGS = [
         "live": True,
         "value": 1.15,
         "help": "Viteza medie a unui pieton.",
+    },
+    {
+        "key": "dispatcher",
+        "label": "Dispecer automat",
+        "group": "Dispecer",
+        "type": "bool",
+        "live": True,
+        "value": True,
+        "help": "Mută singur personalul acolo unde e nevoie.",
     },
     {
         "key": "gps_error_m",
@@ -120,6 +135,64 @@ LINEUP = [
 ]
 
 
+CHALLENGES = [
+    {
+        "kind": "medical",
+        "label": "Urgență medicală",
+        "description": "Cineva are nevoie de un medic.",
+        "fields": [
+            {"key": "place", "label": "Unde", "type": "place", "required": True},
+            {
+                "key": "severity",
+                "label": "Gravitate",
+                "type": "number",
+                "min": 1,
+                "max": 3,
+                "step": 1,
+                "default": 1,
+            },
+        ],
+    },
+    {
+        "kind": "fight",
+        "label": "Scandal",
+        "description": "Securitatea trebuie să ajungă repede.",
+        "fields": [
+            {"key": "place", "label": "Unde", "type": "place", "required": True},
+            {
+                "key": "people",
+                "label": "Oameni de securitate",
+                "type": "number",
+                "min": 1,
+                "max": 6,
+                "step": 1,
+                "default": 2,
+            },
+        ],
+    },
+    {
+        "kind": "gate_rush",
+        "label": "Val la poartă",
+        "description": "Un autocar descarcă lume la o intrare.",
+        "fields": [
+            {"key": "gate", "label": "Poarta", "type": "gate", "required": True},
+            {
+                "key": "count",
+                "label": "Oameni",
+                "type": "number",
+                "min": 50,
+                "max": 2000,
+                "step": 50,
+                "default": 600,
+            },
+        ],
+    },
+]
+CHALLENGE_ROLE = {"medical": "medical", "fight": "securitate", "gate_rush": "poarta"}
+ROLE_NAME = {"poarta": "Poartă", "securitate": "Securitate", "medical": "Medical"}
+STAFF_SPEED = 2.0  # m/s simulated, straight lines: it is a mock
+
+
 class Sim:
     def __init__(self, n: int, run_id: int = 1) -> None:
         self.run_id = run_id
@@ -141,6 +214,17 @@ class Sim:
         self.last_min = -1
         for _ in range(n):
             self.add_agent(self.random_point())
+        self.challenges: list[dict] = []
+        self.decisions: list[dict] = []
+        self.resolved = self.failed = 0
+        self.response_times: list[float] = []
+        for g in DM.gates:
+            for _ in range(2):
+                self.add_staff("poarta", g.position, {"kind": "gate", "id": g.id})
+        for _ in range(6):
+            self.add_staff("securitate", self.random_point(), {"kind": "patrol"})
+        for z in ("arena", "beraria"):
+            self.add_staff("medical", centroid(DM.zone(z).polygon), {"kind": "zone", "id": z})
         self.add_log("info", "clock", f"Rulare nouă ({n} oameni, mock)")
 
     def random_point(self):
@@ -168,6 +252,255 @@ class Sim:
         self.agents.append(a)
         return a
 
+    def add_staff(self, role, p, post):
+        a = self.add_agent(p, flags=4 | 2, state=3)
+        n = sum(1 for s in self.staff() if s.get("role") == role) + 1
+        a.update(role=role, label=f"{ROLE_NAME[role]} {n}", post=post, pinned=False)
+        a.update(staff_state="patrol" if post["kind"] == "patrol" else "post", target=None)
+        a.update(challenge=None)
+        return a
+
+    def staff(self):
+        return [a for a in self.agents if a.get("role")]
+
+    def post_xy(self, post):
+        if post.get("kind") == "gate":
+            return DM.gate(post["id"]).position
+        if post.get("kind") == "zone":
+            return centroid(DM.zone(post["id"]).polygon)
+        return post.get("at")
+
+    def send(self, a, xy, state):
+        a["target"], a["staff_state"] = (xy[0], xy[1]), state
+
+    def place_xy(self, msg):
+        if msg.get("gate"):
+            return DM.gate(msg["gate"]).position
+        if msg.get("zone"):
+            return centroid(DM.zone(msg["zone"]).polygon)
+        return tuple(msg["at"])
+
+    def start_challenge(self, msg):
+        kind = msg["kind"]
+        if kind not in CHALLENGE_ROLE:
+            raise ValueError(f"provocare necunoscută: {kind}")
+        if kind == "gate_rush":
+            msg = {**msg, "gate": msg.get("gate") or DM.gates[0].id}
+        x, y = self.place_xy(msg)
+        required = {
+            "medical": 1 + int(msg.get("severity", 1)) // 2,
+            "fight": int(msg.get("people", 2)),
+        }
+        c = {
+            "id": len(self.challenges) + 1,
+            "kind": kind,
+            "label": next(k["label"] for k in CHALLENGES if k["kind"] == kind),
+            "state": "open",
+            "x": round(x, 1),
+            "y": round(y, 1),
+            "started_t": self.t,
+            "deadline_t": self.t + 300,
+            "required": required.get(kind, 2),
+            "present": 0,
+            "responders": [],
+            "response_s": None,
+            "resolved_t": None,
+            "progress": 0.0,
+            "text": "Nimeni trimis încă",
+        }
+        for k in ("zone", "gate"):
+            if msg.get(k):
+                c[f"{k}_id"] = msg[k]
+                name = DM.zone(msg[k]).name if k == "zone" else DM.gate(msg[k]).name
+                c["label"] += f" la {name}"
+        if kind == "gate_rush":
+            for _ in range(min(400, int(msg.get("count", 600)) // 4)):
+                self.add_agent((x + random.gauss(0, 8), y + random.gauss(0, 8)))
+        self.challenges.append(c)
+        self.add_log("warn", "challenge", f"Provocare: {c['label']}")
+        return c["id"]
+
+    def dispatch(self, dt):
+        """The toy dispatcher: nearest free staff of the right role, straight lines."""
+        for c in self.challenges:
+            if c["state"] not in ("open", "responding", "working"):
+                continue
+            role = CHALLENGE_ROLE[c["kind"]]
+            if self.values.get("dispatcher") and len(c["responders"]) < c["required"]:
+                free = [
+                    a
+                    for a in self.staff()
+                    if a["role"] == role and not a["pinned"] and a["challenge"] is None
+                ]
+                free.sort(key=lambda a: math.hypot(a["x"] - c["x"], a["y"] - c["y"]))
+                for a in free[: c["required"] - len(c["responders"])]:
+                    a["challenge"] = c["id"]
+                    self.send(a, (c["x"], c["y"]), "responding")
+                    c["responders"].append(a["id"])
+                    self.decisions.append(
+                        {
+                            "seq": len(self.decisions) + 1,
+                            "t": self.t,
+                            "text": f"Trimit {a['label']} la {c['label']}",
+                            "staff_ids": [a["id"]],
+                            "need_id": f"challenge:{c['id']}",
+                        }
+                    )
+            crew = [a for a in self.staff() if a["challenge"] == c["id"]]
+            c["present"] = sum(1 for a in crew if a["staff_state"] == "working")
+            if c["present"] and c["response_s"] is None:
+                c["response_s"] = round(self.t - c["started_t"])
+                self.response_times.append(c["response_s"])
+            if c["present"] >= c["required"]:
+                c["state"] = "working"
+                c["progress"] = min(1.0, c["progress"] + dt / 180)
+                c["text"] = f"{c['present']} oameni lucrează"
+                if c["progress"] >= 1:
+                    self.finish(c, "resolved")
+            elif crew:
+                c["state"] = "responding"
+                eta = max(math.hypot(a["x"] - c["x"], a["y"] - c["y"]) / STAFF_SPEED for a in crew)
+                c["text"] = f"{len(crew)} pe drum, ajung în {round(eta)} s"
+            if c["state"] == "open" and self.t > c["deadline_t"]:
+                self.finish(c, "failed")
+        self.challenges = [
+            c for c in self.challenges if c["resolved_t"] is None or self.t - c["resolved_t"] < 600
+        ]
+
+    def finish(self, c, state):
+        c["state"], c["resolved_t"] = state, self.t
+        c["text"] = "Rezolvată" if state == "resolved" else "Nimeni n-a ajuns la timp"
+        if state == "resolved":
+            self.resolved += 1
+        else:
+            self.failed += 1
+        for a in self.staff():
+            if a["challenge"] == c["id"]:
+                a["challenge"] = None
+                self.send(a, self.post_xy(a["post"]) or (a["x"], a["y"]), "moving")
+        self.add_log(
+            "info" if state == "resolved" else "warn", "challenge", f"{c['label']}: {c['text']}"
+        )
+
+    def move_staff(self, dt):
+        for a in self.staff():
+            if not a["target"]:
+                continue
+            tx, ty = a["target"]
+            d = math.hypot(tx - a["x"], ty - a["y"])
+            step = STAFF_SPEED * dt
+            if d <= step:
+                a["x"], a["y"], a["target"] = tx, ty, None
+                at_challenge = a["staff_state"] == "responding"
+                a["staff_state"] = "working" if at_challenge else "post"
+            else:
+                a["x"] += (tx - a["x"]) / d * step
+                a["y"] += (ty - a["y"]) / d * step
+
+    def staffing(self):
+        rows, needs = [], []
+        for a in self.staff():
+            ch = next((c for c in self.challenges if c["id"] == a["challenge"]), None)
+            post = a["post"]
+            task = (
+                f"Răspunde: {ch['label']}"
+                if ch
+                else "Patrulează"
+                if post["kind"] == "patrol"
+                else f"La post: {self.post_name(post)}"
+            )
+            eta = None
+            if a["target"]:
+                eta = round(
+                    math.hypot(a["target"][0] - a["x"], a["target"][1] - a["y"]) / STAFF_SPEED
+                )
+            rows.append(
+                {
+                    "id": a["id"],
+                    "role": a["role"],
+                    "label": a["label"],
+                    "state": a["staff_state"],
+                    "pinned": a["pinned"],
+                    "post": {k: v for k, v in post.items() if k in ("kind", "id")},
+                    "task": task,
+                    "need_id": f"challenge:{ch['id']}" if ch else None,
+                    "eta_s": eta,
+                }
+            )
+        for g in DM.gates:
+            crew = [a for a in self.staff() if a["post"].get("id") == g.id]
+            present = sum(1 for a in crew if a["staff_state"] == "post")
+            rush = any(
+                c["kind"] == "gate_rush" and c.get("gate_id") == g.id and c["state"] != "resolved"
+                for c in self.challenges
+            )
+            required = 4 if rush else 2
+            en_route = len(crew) - present
+            short = max(0, required - present - en_route)
+            needs.append(
+                {
+                    "id": f"gate:{g.id}",
+                    "kind": "gate",
+                    "ref": g.id,
+                    "label": f"Coadă la {g.name}",
+                    "required": required,
+                    "present": present,
+                    "en_route": en_route,
+                    "shortfall": short,
+                    "severity": round(short / required, 2),
+                    "since_t": self.t,
+                    "detail": "val de oameni" if rush else "",
+                }
+            )
+        for c in self.challenges:
+            if c["state"] in ("resolved", "failed"):
+                continue
+            en_route = len(c["responders"]) - c["present"]
+            short = max(0, c["required"] - c["present"] - en_route)
+            needs.append(
+                {
+                    "id": f"challenge:{c['id']}",
+                    "kind": "medical" if c["kind"] == "medical" else "security",
+                    "ref": f"challenge:{c['id']}",
+                    "label": c["label"],
+                    "required": c["required"],
+                    "present": c["present"],
+                    "en_route": en_route,
+                    "shortfall": short,
+                    "severity": 1.0 if short else 0.5,
+                    "since_t": c["started_t"],
+                    "detail": c["text"],
+                }
+            )
+        needs.sort(key=lambda n: -n["severity"])
+        covered = sum(1 for n in needs if n["shortfall"] == 0)
+        times = self.response_times
+        return {
+            "auto": bool(self.values.get("dispatcher")),
+            "staff": rows,
+            "needs": needs,
+            "decisions": self.decisions[-30:],
+            "score": {
+                "coverage": round(covered / len(needs), 2) if needs else 1.0,
+                "needs_open": sum(1 for n in needs if n["shortfall"]),
+                "challenges_open": sum(
+                    1 for c in self.challenges if c["state"] not in ("resolved", "failed")
+                ),
+                "challenges_resolved": self.resolved,
+                "challenges_failed": self.failed,
+                "avg_response_s": round(sum(times) / len(times)) if times else None,
+                "max_gate_wait_s": 90,
+                "uncovered_staff_minutes": 0.0,
+            },
+        }
+
+    def post_name(self, post):
+        if post.get("kind") == "gate":
+            return DM.gate(post["id"]).name
+        if post.get("kind") == "zone":
+            return DM.zone(post["id"]).name
+        return "punct pe alei"
+
     def add_log(self, level, kind, text):
         self.log.append(
             {"seq": len(self.log) + 1, "t": self.t, "level": level, "kind": kind, "text": text}
@@ -176,8 +509,10 @@ class Sim:
     def advance(self, dt_sim):
         self.t += dt_sim
         step = min(dt_sim, 30) * float(self.values["walk_speed"])
+        self.move_staff(min(dt_sim, 60))
+        self.dispatch(dt_sim)
         for a in self.agents:
-            if a.get("pinned"):
+            if a.get("pinned") or a.get("role"):
                 continue
             a["h"] += random.uniform(-0.6, 0.6)
             nx, ny = a["x"] + math.cos(a["h"]) * step, a["y"] + math.sin(a["h"]) * step
@@ -308,6 +643,7 @@ class Sim:
                 {"id": "securitate", "name": "Securitate"},
                 {"id": "medical", "name": "Medical"},
             ],
+            "challenges": CHALLENGES,
         }
 
     def zone_rows(self):
@@ -441,6 +777,24 @@ class Sim:
                 ],
             },
             "watch": watch,
+            "staffing": self.staffing(),
+            "challenges": self.challenges,
+        }
+
+    def staff_fields(self, a):
+        if not a.get("role"):
+            return {}
+        post = a["post"]
+        return {
+            "staff_role": a["role"],
+            "at_post": a["staff_state"] == "post",
+            "post": post.get("id") if post["kind"] in ("gate", "zone") else None,
+            "pinned": a["pinned"],
+            "need_id": None,
+            "challenge_id": a["challenge"],
+            "route": [[a["x"], a["y"]], list(a["target"])] if a["target"] else [],
+            "activity": f"{a['label']}: {a['staff_state']}",
+            "shift": {"posts": [{"t": 0, "text": f"Început de tură: {self.post_name(post)}"}]},
         }
 
     def inspect(self, target):
@@ -488,6 +842,7 @@ class Sim:
                 "visits": [{"zone_id": "beraria", "enter_t": 9500, "exit_t": 11000}],
                 "history": [{"t": 9000, "text": "A intrat pe la Acces rapid Vest"}],
                 "manual": bool(a["flags"] & 32),
+                **self.staff_fields(a),
             }
         if kind == "group":
             members = [a["id"] for a in self.agents if 300 + a["id"] % 50 == val][:6]
@@ -688,11 +1043,44 @@ class Server:
                 elif msg["action"] == "remove":
                     sim.agents = [a for a in sim.agents if a["id"] != msg["id"]]
             elif cmd == "staff":
-                if msg["action"] == "add":
+                action = msg["action"]
+                if action == "add":
                     for _ in range(int(msg.get("count", 1))):
-                        p = msg.get("at") or sim.random_point()
-                        a = sim.add_agent(tuple(p), flags=4 | 2, state=3)
-                        a["role"] = msg["role"]
+                        post = (
+                            {"kind": "gate", "id": msg["gate"]}
+                            if msg.get("gate")
+                            else {"kind": "zone", "id": msg["zone"]}
+                            if msg.get("zone")
+                            else {"kind": "point", "at": msg["at"]}
+                            if msg.get("at")
+                            else {"kind": "patrol"}
+                        )
+                        sim.add_staff(msg["role"], sim.post_xy(post) or sim.random_point(), post)
+                elif action == "dispatch":
+                    post = (
+                        {"kind": "gate", "id": msg["gate"]}
+                        if msg.get("gate")
+                        else {"kind": "zone", "id": msg["zone"]}
+                        if msg.get("zone")
+                        else {"kind": "point", "at": msg["at"]}
+                    )
+                    for a in sim.staff():
+                        if a["id"] in msg["ids"]:
+                            a.update(post=post, pinned=True, challenge=None)
+                            sim.send(a, sim.post_xy(post), "moving")
+                elif action == "release":
+                    for a in sim.staff():
+                        if a["id"] in msg["ids"]:
+                            a["pinned"] = False
+                elif action == "remove":
+                    sim.agents = [a for a in sim.agents if a["id"] not in msg["ids"]]
+                else:
+                    raise ValueError(f"acțiune necunoscută: {action}")
+            elif cmd == "challenge":
+                result = {"challenge_id": sim.start_challenge(msg)}
+            elif cmd == "challenge_clear":
+                c = next(c for c in sim.challenges if c["id"] == msg["id"])
+                sim.finish(c, "resolved")
             elif cmd == "gate":
                 g = sim.gates[msg["id"]]
                 g["open"] = msg.get("open", g["open"])
