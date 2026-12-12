@@ -15,6 +15,14 @@ Senzorii intră în sistem pe o cale proprie, direct în backend, și apar în p
 | Verificare încrucișată | Dacă aplicația și senzorul diverg mult, panoul ridică o alertă de calitate a datelor |
 | Măsurarea predicțiilor | Sosirile estimate din ETA se compară cu trecerile reale de la poartă |
 
+## Hardware-ul
+
+Senzorul real este un Raspberry Pi cu doi senzori la aceeași poartă: unul ToF (timp de zbor) și unul radar. Puntea este un serviciu Python care rulează pe Pi și stă în `sensors/`: citește ambii senzori, produce citiri în formatul comun și le trimite la API.
+
+- Cu doi senzori pe aceeași trecere, direcția poate veni din ordinea declanșării, iar cei doi se pot verifica unul pe altul.
+- Pi-ul face doar conexiuni de ieșire. Adresa API-ului și tokenul de acces vin din configurarea de pe Pi, nu din repo.
+- Modelele exacte și rolul fiecărui senzor (numărare, direcție, confirmare) se fixează odată cu puntea.
+
 ## Limite de știut
 
 - **Direcția.** Un senzor de prezență simplu numără treceri, nu spune dacă omul intră sau iese. Pentru ocupare e nevoie fie de culoare separate de intrare și ieșire, fie de doi senzori în serie, la care ordinea declanșării dă direcția.

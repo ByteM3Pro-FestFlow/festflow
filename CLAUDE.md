@@ -34,7 +34,7 @@ Acest fișier se încarcă la fiecare sesiune, deci rămâne scurt. Detaliile st
 
 ## Structura repo-ului
 
-`ios/`, `backend/`, `web/`, `contracts/`, `simulator/`, `infra/`, `docs/`. Fiecare director de cod are propriul `CLAUDE.md` scurt, care se încarcă doar când lucrezi acolo și spune ce fișiere din `docs/` contează.
+`ios/`, `backend/`, `web/`, `contracts/`, `simulator/`, `sensors/`, `infra/`, `docs/`. Fiecare director de cod are propriul `CLAUDE.md` scurt, care se încarcă doar când lucrezi acolo și spune ce fișiere din `docs/` contează.
 
 ## Adrese
 
@@ -96,7 +96,7 @@ Pipeline-ul de securitate respinge orice PR care încalcă regula.
 ### Cum se lucrează
 
 - **Contract întâi.** API-ul și formatul evenimentelor sunt definite în `contracts/`; clienții Swift și TypeScript se generează din ele, nu se scriu de mână.
-- **Un task, un domeniu.** Un task atinge un singur director dintre `ios/`, `backend/`, `web/`, `simulator/`, `infra/`.
+- **Un task, un domeniu.** Un task atinge un singur director dintre `ios/`, `backend/`, `web/`, `simulator/`, `sensors/`, `infra/`.
 - **Migrările se fac pe rând.** Proiectul Xcode se generează din configurare; nu se editează `.xcodeproj`.
 - **Ce nu e gata stă în spatele unui feature flag.**
 - **Modele.** Taskurile complexe merg la Fable (`claude-fable-5-2`), restul la Opus 5.5 (`claude-opus-5-5`). Complex înseamnă: alte componente depind de el; poate trece testele și da cifre greșite; ține stare sau timp; atinge mai multe directoare. Un task Opus care pică verificarea de două ori trece la Fable.
