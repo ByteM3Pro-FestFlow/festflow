@@ -2,12 +2,14 @@
 
 from .geojson import dumps, from_geojson, to_geojson
 from .model import (
+    POI_CATEGORIES,
     Anchor,
     DemoMap,
     Gate,
     MapError,
     Node,
     PathEdge,
+    Poi,
     Rules,
     Sensor,
     Zone,
@@ -18,12 +20,14 @@ from .projection import to_local, to_wgs84
 from .validate import validate
 
 __all__ = [
+    "POI_CATEGORIES",
     "Anchor",
     "DemoMap",
     "Gate",
     "MapError",
     "Node",
     "PathEdge",
+    "Poi",
     "Rules",
     "Sensor",
     "Zone",

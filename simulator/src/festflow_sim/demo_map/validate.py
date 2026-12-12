@@ -10,10 +10,13 @@ from collections import Counter
 
 from shapely.geometry import LineString, Polygon
 from shapely.geometry import Point as ShapelyPoint
+from shapely.ops import unary_union
 
-from .model import NODE_KINDS, PATH_TYPES, ZONE_TYPES, DemoMap, bounds, is_slug
+from .model import NODE_KINDS, PATH_TYPES, POI_CATEGORIES, ZONE_TYPES, DemoMap, bounds, is_slug
 
 _TOLERANCE_M = 0.01
+# Points of interest people walk up to: they must be near a path or a zone.
+_WALK_UP_CATEGORIES = ("toilet", "food", "drink", "shop", "activation")
 
 
 def validate(m: DemoMap) -> list[str]:
@@ -35,6 +38,7 @@ def validate(m: DemoMap) -> list[str]:
     problems += _check_zones(m, perimeter, zone_polygons)
     problems += _check_gates_and_sensors(m, perimeter, zone_polygons)
     problems += _check_graph(m, perimeter, zone_polygons)
+    problems += _check_pois(m, perimeter, zone_polygons)
     return problems
 
 
@@ -46,6 +50,7 @@ def _check_ids(m: DemoMap) -> list[str]:
         "sensor": [s.id for s in m.sensors],
         "node": [n.id for n in m.nodes],
         "path": [p.id for p in m.paths],
+        "poi": [p.id for p in m.pois],
     }
     for what, ids in groups.items():
         for item_id, count in Counter(ids).items():
@@ -56,6 +61,14 @@ def _check_ids(m: DemoMap) -> list[str]:
                 problems.append(f"{what} id {item_id!r} is not a lowercase-dash slug")
     if not is_slug(m.id):
         problems.append(f"map id {m.id!r} is not a lowercase-dash slug")
+    # A point of interest is looked up by id alone, so its id is unique in the whole map.
+    taken: dict[str, str] = {}
+    for what in ("zone", "gate", "sensor", "node"):  # a gate is also a node: say "gate"
+        for item_id in groups[what]:
+            taken.setdefault(item_id, what)
+    for poi_id in dict.fromkeys(groups["poi"]):
+        if poi_id in taken:
+            problems.append(f"poi id {poi_id!r} is already the id of a {taken[poi_id]}")
     return problems
 
 
@@ -233,4 +246,64 @@ def _check_graph(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -
     for zone in m.zones:
         if zone.id not in reachable:
             problems.append(f"zone {zone.id}: no gate or entry node connects it to the paths")
+    return problems
+
+
+def _check_pois(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -> list[str]:
+    problems = []
+    rules = m.rules
+    nodes = {n.id: n for n in m.nodes}
+    lines = [
+        LineString([nodes[p.from_id].position, nodes[p.to_id].position])
+        for p in m.paths
+        if p.from_id in nodes and p.to_id in nodes and p.from_id != p.to_id
+    ]
+    walkable = unary_union(lines + list(polygons.values()))
+
+    points = {}
+    for poi in m.pois:
+        point = points[poi.id] = ShapelyPoint(poi.position)
+        if not poi.name.strip():
+            problems.append(f"poi {poi.id}: name is empty")
+        if poi.category not in POI_CATEGORIES:
+            problems.append(f"poi {poi.id}: unknown category {poi.category!r}")
+        if poi.footprint_m is not None and min(poi.footprint_m) <= 0:
+            problems.append(f"poi {poi.id}: footprint must be positive")
+        if not perimeter.contains(point):
+            problems.append(f"poi {poi.id}: lies outside the perimeter")
+            continue
+
+        inside = m.perimeter_id
+        for zone_id, poly in polygons.items():
+            clearance = poly.exterior.distance(point)
+            if clearance < rules.min_poi_edge_clearance_m - _TOLERANCE_M:
+                problems.append(
+                    f"poi {poi.id}: {clearance:.1f} m from the edge of zone {zone_id}, "
+                    f"minimum is {rules.min_poi_edge_clearance_m:g} m; "
+                    "move it clearly inside or outside"
+                )
+            if poly.contains(point):
+                inside = zone_id
+        if poi.zone_id != inside:
+            problems.append(f"poi {poi.id}: zone_id is {poi.zone_id!r} but it lies in {inside!r}")
+
+        if poi.category in _WALK_UP_CATEGORIES:
+            walk = walkable.distance(point)
+            if walk > rules.max_poi_walk_m + _TOLERANCE_M:
+                problems.append(
+                    f"poi {poi.id}: {walk:.1f} m from the nearest path or zone, "
+                    f"maximum is {rules.max_poi_walk_m:g} m"
+                )
+
+    pois = list(m.pois)
+    for i, first in enumerate(pois):
+        for second in pois[i + 1 :]:
+            if first.id == second.id:
+                continue
+            gap = points[first.id].distance(points[second.id])
+            if gap < rules.min_poi_spacing_m - _TOLERANCE_M:
+                problems.append(
+                    f"pois {first.id} and {second.id} are {gap:.1f} m apart, "
+                    f"minimum is {rules.min_poi_spacing_m:g} m"
+                )
     return problems
