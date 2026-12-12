@@ -5,6 +5,9 @@ import LocationCore
 /// Beach, Please! 2025, iar harta este cea din `map/demo-map.geojson`, comună tuturor componentelor. Biletul și vizitele sunt inventate.
 struct SampleFestivalService: FestivalService {
     static let ticketCode = "FF-DEMO-2026"
+    /// Favoriții cu care pornește aplicația demo, în ordinea preferinței. Se potrivesc cu vizitele de mai jos:
+    /// la primii cinci a fost, iar Puya a început la nouă minute după ce vizitatorul a plecat.
+    static let favouriteIDs = ["asap-rocky", "yeat", "ken-carson", "21-savage", "inna", "puya"]
     private static let stageZoneID = "arena"
 
     let isSampleData = true
@@ -17,10 +20,12 @@ struct SampleFestivalService: FestivalService {
         map = Self.resource("demo-map", "geojson")
     }
 
+    var ticket: Ticket { Ticket(code: Self.ticketCode, eventID: lineUp.eventId, eventName: lineUp.name) }
+
     func registerTicket(code: String) async throws -> Ticket {
         try await Task.sleep(for: .milliseconds(350))
         guard code.uppercased() == Self.ticketCode else { throw FestivalServiceError.unknownTicket }
-        return Ticket(code: Self.ticketCode, eventID: lineUp.eventId, eventName: lineUp.name)
+        return ticket
     }
 
     func event(id: FestivalEvent.ID) async throws -> FestivalEvent {

@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import http
 import json
 import mimetypes
+import os
 import sys
 import time
 import traceback
@@ -23,7 +25,9 @@ from websockets.http11 import Response
 
 from .cli_paths import MAP_DIR, SOURCE_NAME
 from .demo_map import load_source
+from .demo_map.projection import to_local
 from .engine import CommandError, Engine, World, list_scenarios, load_lineup, load_scenario
+from .engine.core import PUPPET
 from .publisher import Publisher
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -76,8 +80,36 @@ class ControlRoom:
         self.run_id += 1
         self.running = False
         self.publisher.reset()
+        self._speed_plan = list(scenario.speeds)
+        self._follow_speed_plan()
         self._sync_sensor_window()
         self._push_clock()
+
+    def autostart(self, speed: float | None = None, start: bool = False) -> None:
+        """`festflow-sim run --speed N --start`: what the operator would otherwise do in
+        the page. Raises CommandError for a speed out of range."""
+        command: dict = {"cmd": "clock"}
+        if speed is not None:
+            command["speed"] = speed
+        if start:
+            command["running"] = True
+        if len(command) > 1:
+            self.handle(None, command)
+        if start:
+            self.engine.log("info", "clock", f"Seara pornește singură, la {self.speed:g}×")
+
+    def _follow_speed_plan(self) -> None:
+        """The scenario's speed changes (`[[clock]]`), at their simulated hour. The API
+        gets the new speed with the clock, like a change made in the page."""
+        e = self.engine
+        changed = False
+        while self._speed_plan and self._speed_plan[0][0] <= e.t:
+            _, self.speed = self._speed_plan.pop(0)
+            e.log("info", "clock", f"Viteza {self.speed:g}×, din scenariu")
+            changed = True
+        if changed:
+            self._sync_sensor_window()
+            self._push_clock()
 
     def _sync_sensor_window(self) -> None:
         """A sensor must report at least every 20 real seconds, whatever the speed."""
@@ -163,6 +195,7 @@ class ControlRoom:
             e.run_until(min(e.end_t, e.t + seconds))
             self.publisher.release()
             self._drain()
+            self._follow_speed_plan()
             self._push_clock()
             return [{"type": "ok", "req": req, "result": {"t": e.t}}]
         if name == "restart":
@@ -224,6 +257,27 @@ class ControlRoom:
 
     # ------------------------------------------------------------------ loop
 
+    def pull_puppets(self) -> int:
+        """Puppets dragged in the FestFlow panel: the publisher reads their targets from
+        the API, and each new one moves the puppet here, in metres on the demo map."""
+        moves = self.publisher.take_puppet_moves()
+        if not moves:
+            return 0
+        e = self.engine
+        ours = {a.device_id: a.id for a in e.agents if a.kind == PUPPET}
+        moved = 0
+        for move in moves:
+            agent_id = ours.get(move["device_id"])
+            if agent_id is None:
+                continue
+            x, y = to_local(self.world.map.anchor, move["lon"], move["lat"])
+            try:
+                e.command({"cmd": "puppet", "action": "move", "id": agent_id, "at": [x, y]})
+            except CommandError:  # removed from the control room meanwhile
+                continue
+            moved += 1
+        return moved
+
     def _drain(self) -> None:
         e = self.engine
         if not (e.new_devices or e.outbox or e.readings_outbox):
@@ -239,6 +293,8 @@ class ControlRoom:
         if not self.running:
             return
         target = min(e.end_t, e.t + wall_dt * self.speed)
+        if self._speed_plan:  # stop exactly at the next scheduled speed change
+            target = min(target, self._speed_plan[0][0])
         started = time.perf_counter()
         before = e.t
         while e.t < target:
@@ -248,6 +304,7 @@ class ControlRoom:
         achieved = (e.t - before) / wall_dt if wall_dt > 0 else 0.0
         self.effective_speed += 0.2 * (achieved - self.effective_speed)
         self._drain()
+        self._follow_speed_plan()
         if e.t >= e.end_t:
             self.running = False
             e.log("info", "clock", "Seara s-a încheiat")
@@ -288,6 +345,7 @@ class ControlRoom:
             now = time.perf_counter()
             wall_dt, last = min(now - last, 0.25), now
             try:
+                self.pull_puppets()
                 self.advance(wall_dt)
             except Exception:  # an engine bug must be visible, not fatal
                 traceback.print_exc()
@@ -365,12 +423,104 @@ class ControlRoom:
             self.clients.discard(client)
 
 
-def _static(connection: ServerConnection, request):
-    """Serve the page; anything under /ws continues as a WebSocket."""
-    path = request.path.split("?", 1)[0]
+PUBLIC_PREFIX = "/public/"
+PIN_COOKIE = "festflow_pin"
+PIN_PAGE = """<!doctype html>
+<html lang="ro"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera de control | FestFlow</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+         background: #0b0b10; color: #f4f4f6; font: 16px/1.5 system-ui, sans-serif; }
+  form { display: grid; gap: 12px; width: min(320px, 90vw); }
+  h1 { font-size: 20px; margin: 0; }
+  p { margin: 0; color: #a0a0ad; }
+  input, button { font: inherit; padding: 12px 14px; border-radius: 10px;
+                  border: 1px solid #33333f; }
+  input { background: #15151c; color: inherit; }
+  button { background: #f4f4f6; color: #0b0b10; font-weight: 600; cursor: pointer; }
+</style>
+<form id="f">
+  <h1>Camera de control</h1>
+  <p>__MESSAGE__</p>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off"
+         aria-label="PIN-ul operatorului" autofocus required>
+  <button>Intră</button>
+</form>
+<script>
+  document.getElementById("f").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const base = location.pathname.replace(/[^/]*$/, "");
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = "festflow_pin=" + encodeURIComponent(document.getElementById("pin").value) +
+      "; Path=" + base + "; SameSite=Strict; Max-Age=43200" + secure;
+    location.reload();
+  });
+</script>
+</html>
+"""
+
+
+def _pin_from(cookies: str | None) -> str | None:
+    for part in (cookies or "").split(";"):
+        name, _, value = part.strip().partition("=")
+        if name == PIN_COOKIE:
+            return value
+    return None
+
+
+def route(path: str, cookies: str | None, pin: str) -> tuple[str, str]:
+    """Where a request goes: ("ws", ""), ("file", relative), ("pin", message) or ("refuse", "").
+
+    Requests under /public/ come from the internet, through the panel's proxy, and need the
+    operator's PIN in a cookie. Everything else is local: the panel's own connection, or a
+    laptop on an SSH tunnel. Without a configured PIN nothing public is served at all.
+    """
+    path = path.split("?", 1)[0]
+    public = path.startswith(PUBLIC_PREFIX)
+    if public:
+        path = path[len(PUBLIC_PREFIX) - 1 :]
+        given = _pin_from(cookies)
+        allowed = (
+            bool(pin) and given is not None and hmac.compare_digest(given.encode(), pin.encode())
+        )
+        if not allowed:
+            if path == "/ws":
+                return ("refuse", "")
+            if not pin:
+                return ("pin", "Controlul din afară este oprit: serverul nu are CONTROL_PIN.")
+            wrong = "PIN greșit. Încearcă din nou." if given is not None else ""
+            return ("pin", wrong or "Introdu PIN-ul operatorului.")
     if path == "/ws":
+        return ("ws", "")
+    return ("file", "index.html" if path in ("", "/") else path.lstrip("/"))
+
+
+def _static(connection: ServerConnection, request):
+    """Serve the page; anything under /ws continues as a WebSocket.
+
+    The socket closes after each page, and every answer says so (`Connection: close`):
+    a proxy that keeps connections alive would otherwise reuse a dead one and answer 500.
+    """
+    kind, value = route(
+        request.path, request.headers.get("Cookie"), os.environ.get("CONTROL_PIN", "")
+    )
+    if kind == "ws":
         return None
-    relative = "index.html" if path in ("", "/") else path.lstrip("/")
+    if kind == "refuse":
+        return connection.respond(http.HTTPStatus.UNAUTHORIZED, "PIN-ul lipsește\n")
+    if kind == "pin":
+        body = PIN_PAGE.replace("__MESSAGE__", value).encode()
+        headers = Headers(
+            {
+                "Content-Type": "text/html; charset=utf-8",
+                "Content-Length": str(len(body)),
+                "Cache-Control": "no-store",
+                "Connection": "close",
+            }
+        )
+        return Response(401, "Unauthorized", headers, body)
+    relative = value
     target = (UI_DIR / relative).resolve()
     if UI_DIR not in target.parents or not target.is_file():
         return connection.respond(http.HTTPStatus.NOT_FOUND, "nu există\n")
@@ -383,6 +533,7 @@ def _static(connection: ServerConnection, request):
             "Content-Type": content_type,
             "Content-Length": str(len(body)),
             "Cache-Control": "no-store",
+            "Connection": "close",
         }
     )
     return Response(200, "OK", headers, body)
@@ -397,13 +548,22 @@ async def _serve(room: ControlRoom, host: str, port: int) -> None:
 
 
 def run(
-    host: str, port: int, scenario: str, publisher: Publisher, overrides: dict | None = None
+    host: str,
+    port: int,
+    scenario: str,
+    publisher: Publisher,
+    overrides: dict | None = None,
+    speed: float | None = None,
+    start: bool = False,
 ) -> int:
     try:
         room = ControlRoom(scenario, publisher, overrides)
-    except ValueError as error:
+        room.autostart(speed, start)
+    except ValueError as error:  # CommandError is one too
         print(f"error: {error}", file=sys.stderr)
         return 2
+    if start:
+        print(f"seara „{room.scenario_id}” a pornit, la {room.speed:g}×", flush=True)
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(_serve(room, host, port))
     publisher.close()

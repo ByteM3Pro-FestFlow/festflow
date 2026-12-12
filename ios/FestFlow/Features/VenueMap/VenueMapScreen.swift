@@ -1,3 +1,4 @@
+import LocationCore
 import SwiftUI
 
 struct VenueMapScreen: View {
@@ -21,7 +22,9 @@ struct VenueMapScreen: View {
 private struct VenueContent: View {
     let venue: AppModel.VenueData
     @Environment(AppModel.self) private var model
+    @Environment(LocationEngine.self) private var engine: LocationEngine?
     @Environment(LocationPermission.self) private var permission
+    @Environment(ActivationNotifier.self) private var notifier: ActivationNotifier?
     @State private var viewport = VenueMap.Viewport()
     @State private var selectedZoneID: VenueZone.ID?
     @State private var selectedPointID: VenueDetails.PointOfInterest.ID?
@@ -37,9 +40,12 @@ private struct VenueContent: View {
                 MapLegend()
                 VenueMap(
                     layout: venue.layout, details: details, category: category,
-                    showsPosition: permission.access.showsPosition, viewport: $viewport,
-                    selectedZoneID: $selectedZoneID, selectedPointID: $selectedPointID
+                    showsPosition: permission.access.showsPosition, activation: notifier?.announcement?.activation,
+                    viewport: $viewport, selectedZoneID: $selectedZoneID, selectedPointID: $selectedPointID
                 )
+                if let notifier, let found = notifier.announcement {
+                    ActivationRow(found: found) { notifier.dismiss() }
+                }
                 categories
                 HStack(alignment: .top, spacing: 12) {
                     selection.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -47,6 +53,12 @@ private struct VenueContent: View {
                 }
                 Rectangle().fill(Theme.line).frame(height: 1)
                 LocationStatusRow { isExplainingLocation = true }
+                if let notifier, notifier.authorization == .notAsked {
+                    NotificationPermissionRow { await notifier.requestAuthorization() }
+                }
+                if FeatureFlags.trackingCheckpoint, let checkpoint = engine?.checkpoint {
+                    CheckpointView(checkpoint: checkpoint)
+                }
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.vertical, 12)
@@ -186,11 +198,107 @@ private struct MapLegend: View {
     }
 }
 
+// MARK: - Activările din apropiere
+
+/// Activarea anunțată, sub hartă. Apare și fără permisiunea de notificări.
+private struct ActivationRow: View {
+    let found: NearbyActivations.Announcement
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(found.activation.name)
+                    .poster(20, relativeTo: .title3)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                Text("Activare a unui partener, la \(ActivationNotifier.distanceText(found.distance)) de tine.")
+                    .font(.text(.callout))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button(action: close) {
+                Image(systemName: "xmark").font(.body.weight(.bold)).frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Închide activarea")
+        }
+    }
+}
+
+/// Acordul pentru notificări, separat de localizare. Apare doar cât nu a fost cerut niciodată.
+private struct NotificationPermissionRow: View {
+    let request: () async -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "bell.badge")
+                .font(.title3)
+                .foregroundStyle(Theme.secondaryText)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Activări lângă tine").font(.text(.body, .semibold))
+                Text("Te anunțăm când ești lângă o activare a unui partener. Nu pleacă nimic de pe telefon.")
+                    .font(.text(.footnote))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            Button("Permite") { Task { await request() } }
+                .font(.text(.body, .semibold))
+                .foregroundStyle(Theme.brand)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+        }
+        .frame(minHeight: 44)
+    }
+}
+
+// MARK: - Punctele de control
+
+/// Arată, pas cu pas, drumul unei poziții până în panou: unde e telefonul, dacă zona e confirmată și dacă
+/// serverul a aflat. Panoul live arată aceleași trei puncte.
+private struct CheckpointView: View {
+    let checkpoint: LocationEngine.Checkpoint
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let age = checkpoint.deliveredAt.map { max(0, Int(context.date.timeIntervalSince($0))) }
+            let isFresh = age.map { $0 <= 90 } ?? false
+            HStack(alignment: .top, spacing: 10) {
+                step("Aici", checkpoint.place, isDone: true)
+                step("Confirmat", checkpoint.isConfirmed ? "numărat" : "se verifică", isDone: checkpoint.isConfirmed)
+                step(
+                    "Server", checkpoint.waiting > 0 ? "\(checkpoint.waiting) așteaptă" : age.map { "acum \($0) s" } ?? "încă nimic",
+                    isDone: isFresh && checkpoint.waiting == 0
+                )
+            }
+        }
+    }
+
+    private func step(_ title: String, _ detail: String, isDone: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(title, systemImage: isDone ? "checkmark.circle.fill" : "circle.dotted")
+                .font(.text(.footnote, .semibold))
+                .foregroundStyle(isDone ? Theme.open : Theme.secondaryText)
+            Text(detail)
+                .font(.text(.footnote).monospacedDigit())
+                .foregroundStyle(Theme.text)
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(isDone ? "gata" : "în lucru")
+    }
+}
+
 // MARK: - Localizarea
 
 private struct LocationStatusRow: View {
     let action: () -> Void
     @Environment(LocationPermission.self) private var permission
+    @Environment(LocationEngine.self) private var engine: LocationEngine?
 
     var body: some View {
         Button(action: action) {
@@ -217,7 +325,10 @@ private struct LocationStatusRow: View {
     }
 
     private var title: String {
-        switch permission.access {
+        if permission.access.showsPosition, let engine, engine.isInside {
+            return engine.zoneName.map { "Ești în \($0)" } ?? "Ești pe promenadă"
+        }
+        return switch permission.access {
         case .notAsked: "Vezi unde ești pe hartă"
         case .whileUsing: "Localizare: în timpul utilizării"
         case .always: "Localizare: întotdeauna"

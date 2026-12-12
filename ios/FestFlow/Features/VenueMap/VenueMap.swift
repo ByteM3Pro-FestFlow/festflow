@@ -34,6 +34,8 @@ struct VenueMap: View {
     let details: VenueDetails
     let category: VenueDetails.Category?
     let showsPosition: Bool
+    /// Activarea anunțată, marcată pe hartă cât rândul ei e deschis.
+    let activation: Activation?
     @Binding var viewport: Viewport
     @Binding var selectedZoneID: VenueZone.ID?
     @Binding var selectedPointID: VenueDetails.PointOfInterest.ID?
@@ -82,6 +84,7 @@ struct VenueMap: View {
                     .gesture(SpatialTapGesture().onEnded { tap(at: $0.location, projection: projection, icons: icons) })
                     .accessibilityHidden(true)
                 labels(projection, in: size)
+                markers(projection)
             }
             // Cât se vede toată harta, degetul derulează pagina; după ce e mărită, o mută.
             .gesture(
@@ -95,6 +98,10 @@ struct VenueMap: View {
                     .updating($magnification) { value, state, _ in state = value.magnification }
                     .onEnded { viewport = viewport.zoomed(by: $0.magnification).clamped(to: size) }
             )
+            .onChange(of: activation, initial: true) { previous, current in
+                guard selectedZoneID == nil, previous != nil || current != nil else { return }
+                viewport = current.map { surroundings(of: $0, in: size) } ?? Viewport()
+            }
         }
         .aspectRatio(5 / 4, contentMode: .fit)
         .background(Theme.background)
@@ -119,6 +126,15 @@ struct VenueMap: View {
         } catch {
             position = nil
         }
+    }
+
+    /// Activarea și cei 60 m din jurul ei, în care se află și vizitatorul.
+    private func surroundings(of activation: Activation, in size: CGSize) -> Viewport {
+        let whole = VenueProjection(fitting: outline, in: size, zoom: 1, pan: .zero)
+        let zoom = min(max(min(size.width, size.height) / (180 * whole.scale), 1), 8)
+        let center = whole.point(activation.location)
+        let pan = CGSize(width: (size.width / 2 - center.x) * zoom, height: (size.height / 2 - center.y) * zoom)
+        return Viewport(zoom: zoom, pan: pan).clamped(to: size)
     }
 
     // MARK: Apăsarea
@@ -179,8 +195,6 @@ struct VenueMap: View {
             let center = projection.point(position.point)
             let area = CGRect(center: center, side: 2 * CGFloat(position.accuracy) * projection.scale)
             context.fill(Path(ellipseIn: area), with: .color(Theme.position.opacity(0.14)))
-            context.fill(Path(ellipseIn: CGRect(center: center, side: 18)), with: .color(.white))
-            context.fill(Path(ellipseIn: CGRect(center: center, side: 13)), with: .color(Theme.position))
         }
     }
 
@@ -292,6 +306,17 @@ struct VenueMap: View {
                     .position(placed.frame.center)
                     .allowsHitTesting(false)
             }
+        }
+    }
+
+    /// Peste toate etichetele, ca numele unei zone să nu ascundă vizitatorul.
+    @ViewBuilder
+    private func markers(_ projection: VenueProjection) -> some View {
+        if let activation {
+            ActivationMarker(name: activation.name).position(projection.point(activation.location))
+        }
+        if let position {
+            PositionMarker().position(projection.point(position.point))
         }
     }
 
@@ -460,6 +485,57 @@ private struct GateLabel: View {
         .overlay(Capsule().strokeBorder(Theme.text.opacity(0.15)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(gate.name)
+    }
+}
+
+/// Unde e vizitatorul: punctul albastru, cu eticheta deasupra.
+private struct PositionMarker: View {
+    var body: some View {
+        Circle()
+            .fill(Theme.position)
+            .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
+            .frame(width: 20, height: 20)
+            .overlay(alignment: .top) {
+                Text("Tu")
+                    .font(.custom("Inter-SemiBold", fixedSize: 13))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9)
+                    .frame(height: 22)
+                    .background(Theme.position, in: .capsule)
+                    .fixedSize()
+                    .offset(y: -26)
+            }
+            // Apăsarea trece la zona de dedesubt.
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel("Ești aici")
+    }
+}
+
+/// Activarea anunțată, în culoarea textului, ca să nu se confunde cu zonele.
+private struct ActivationMarker: View {
+    let name: String
+
+    var body: some View {
+        Image(systemName: "megaphone.fill")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Theme.background)
+            .frame(width: 30, height: 30)
+            .background(Theme.text, in: .circle)
+            .overlay { Circle().stroke(Theme.background, lineWidth: 2) }
+            .overlay(alignment: .bottom) {
+                Text(name)
+                    .font(.custom("Inter-SemiBold", fixedSize: 12))
+                    .foregroundStyle(Theme.background)
+                    .padding(.horizontal, 9)
+                    .frame(height: 22)
+                    .background(Theme.text, in: .capsule)
+                    .fixedSize()
+                    .offset(y: 25)
+            }
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel("Activare: \(name)")
     }
 }
 

@@ -27,8 +27,9 @@ packages:
   APIClient:
     path: Packages/APIClient
 
-targets:
-  FestFlow:
+# Tot ce au în comun aplicația și varianta ei demo: același cod, aceleași resurse, aceleași permisiuni.
+targetTemplates:
+  App:
     type: application
     platform: iOS
     sources:
@@ -49,16 +50,13 @@ targets:
       - package: APIClient
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
     info:
-      path: FestFlow/Info.plist
       properties:
-        CFBundleDisplayName: FestFlow
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [ro]
@@ -71,19 +69,43 @@ targets:
           - Inter-SemiBold.ttf
           - JetBrainsMono-Medium.ttf
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSCameraUsageDescription: >-
+          Camera citește codul QR de pe bilet. Imaginile nu se salvează și nu se trimit nicăieri.
+        NSLocationWhenInUseUsageDescription: >-
+          Locația îți arată pe hartă unde ești și cât timp petreci în fiecare zonă. Zonele vizitate și poziții rare din incintă se trimit la serverul FestFlow fără numele tău, iar organizatorul vede doar totaluri de grup, ca să știe de câți oameni are nevoie la baruri și la intrări.
+        NSLocationAlwaysAndWhenInUseUsageDescription: >-
+          Cu „Întotdeauna”, timpul petrecut în zone se numără și cu telefonul în buzunar, doar în zilele evenimentului. Cu bilet activ, aplicația trimite și cât de aproape ești și ora estimată a sosirii. Zonele vizitate și pozițiile rare se trimit fără numele tău, iar organizatorul vede doar totaluri de grup. Poți opri oricând din Setări.
+
+targets:
+  FestFlow:
+    templates: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+    info:
+      path: FestFlow/Info.plist
+      properties:
+        CFBundleDisplayName: FestFlow
         FFAPIBaseURL: $(API_BASE_URL)
         FFAPIToken: $(API_TOKEN)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [location]
-        NSCameraUsageDescription: >-
-          Camera citește codul QR de pe bilet. Imaginile nu se salvează și nu se trimit nicăieri.
         NSLocalNetworkUsageDescription: >-
           Doar pentru dezvoltare: aplicația se leagă la serverul FestFlow pornit pe un calculator din aceeași rețea.
-        NSLocationWhenInUseUsageDescription: >-
-          Locația îți arată pe hartă unde ești și cât timp petreci în fiecare zonă. Zonele vizitate și poziții rare din incintă se trimit la serverul FestFlow fără numele tău, iar organizatorul vede doar totaluri de grup, ca să știe de câți oameni are nevoie la baruri și la intrări.
-        NSLocationAlwaysAndWhenInUseUsageDescription: >-
-          Cu „Întotdeauna”, timpul petrecut în zone se numără și cu telefonul în buzunar, doar în zilele evenimentului. Cu bilet activ, aplicația trimite și cât de aproape ești și ora estimată a sosirii. Zonele vizitate și pozițiile rare se trimit fără numele tău, iar organizatorul vede doar totaluri de grup. Poți opri oricând din Setări.
+
+  # Aplicația de arătat oamenilor: pornește plină, fără server. Nu primește adresa și nici tokenul API-ului,
+  # deci tokenul nu ajunge pe telefoanele altora.
+  FestFlowDemo:
+    templates: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).demo
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) FESTFLOW_DEMO
+    info:
+      path: FestFlowDemo/Info.plist
+      properties:
+        CFBundleDisplayName: FestFlow Demo
 
   FestFlowTests:
     type: bundle.unit-test
@@ -91,6 +113,16 @@ targets:
     sources: [FestFlowTests]
     dependencies:
       - target: FestFlow
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+
+  FestFlowDemoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [FestFlowDemoTests]
+    dependencies:
+      - target: FestFlowDemo
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -103,3 +135,10 @@ schemes:
         FestFlowTests: [test]
     test:
       targets: [FestFlowTests]
+  FestFlowDemo:
+    build:
+      targets:
+        FestFlowDemo: all
+        FestFlowDemoTests: [test]
+    test:
+      targets: [FestFlowDemoTests]

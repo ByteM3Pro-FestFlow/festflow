@@ -66,7 +66,6 @@ export function ZoneDePromovat({
   lista,
   masoara,
   liberi,
-  server,
   cereri,
   acum,
   onIntreaba,
@@ -74,12 +73,11 @@ export function ZoneDePromovat({
   onAnuleaza,
   onTermina,
 }: {
-  lista: Promovare[];
+  /** `null` cât timp panoul, legat la server, nu are destul istoric ca să măsoare. */
+  lista: Promovare[] | null;
   /** Engagement-ul zonei acum, față de nivelul de dinaintea cererii. */
   masoara: (c: Cerere) => Engagement | undefined;
   liberi: number;
-  /** Restul panoului e legat la server, dar engagement-ul nu există încă acolo. */
-  server: boolean;
   cereri: Cerere[];
   acum: number;
   onIntreaba: (p: Promovare) => void;
@@ -89,16 +87,22 @@ export function ZoneDePromovat({
 }) {
   const deschise = cereri.filter((c) => !c.inchisa);
   const misiuni = cereri.filter(inMisiune);
-  const noi = lista.filter((p) => ![...deschise, ...misiuni].some((c) => c.zona === p.zona));
+  const noi = (lista ?? []).filter((p) => ![...deschise, ...misiuni].some((c) => c.zona === p.zona));
   return (
     <Card>
       <CardHeader>
         <CardTitle>Zone de promovat</CardTitle>
-        <CardDescription>Unde a scăzut engagement-ul. Angajați fără zonă fixă, disponibili: {liberi}{server && ". Cardul acesta e încă simulat în browser."}</CardDescription>
+        <CardDescription>Unde a scăzut engagement-ul. Angajați fără zonă fixă, disponibili: {liberi}</CardDescription>
       </CardHeader>
-      <CardContent className="@container">
+      <CardContent className="@container flex flex-col gap-2.5">
+        {lista === null && (
+          <p className="text-base">
+            Se măsoară. Engagement-ul compară ultimele 30 de minute cu ora dinainte, deci apare după 90 de minute din
+            seară urmărite cu panoul deschis.
+          </p>
+        )}
         {noi.length + deschise.length + misiuni.length === 0 ? (
-          <p className="text-base">Nicio zonă cu acces liber nu a scăzut mult față de ora dinainte.</p>
+          lista !== null && <p className="text-base">Nicio zonă cu acces liber nu a scăzut mult față de ora dinainte.</p>
         ) : (
           <ul className="grid gap-2.5 @md:grid-cols-2">
             {deschise.map((c) => (

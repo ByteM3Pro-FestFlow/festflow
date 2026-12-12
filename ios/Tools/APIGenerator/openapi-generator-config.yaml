@@ -10,3 +10,4 @@ filter:
     - continut
   operations:
     - ingestLocationEvents
+    - getClock

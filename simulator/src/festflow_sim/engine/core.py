@@ -367,6 +367,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
         if scenario:
             for item in scenario.incidents:
                 self._push(item["t"], EV_SCRIPT, item, 0)
+            for item in scenario.puppets:
+                self._scenario_puppet(item)
         self.log("info", "clock", f"Rulare nouă: {self.n_people} oameni, sămânța {self.s['seed']}")
 
     # ================================================================== storage
@@ -2214,6 +2216,24 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
             self.log("info", "manual", f"{a.label} scoasă")
             return {"id": a.id}
         raise CommandError("acțiune necunoscută")
+
+    def _scenario_puppet(self, item: dict) -> None:
+        """A puppet the scenario puts on the map from the start, in the middle of a zone
+        or at a point. It draws nothing from the generator that drives the crowd, so the
+        crowd's evening is the same with or without it."""
+        at = item["at"]
+        if isinstance(at, str):
+            zi = self._zone(at)
+            poly = self.world.zone_polys[zi]
+            p = poly.centroid
+            if self.world.zone_at(p.x, p.y) != zi:
+                p = poly.representative_point()
+            at = [round(p.x, 1), round(p.y, 1)]
+        state = self.rng.getstate()
+        self._cmd_puppet(
+            {"action": "add", "at": at, "ticket": item["ticket"], "label": item["label"]}
+        )
+        self.rng.setstate(state)
 
     def _place_puppet(self, a: Agent, x: float, y: float) -> None:
         """A puppet goes wherever it is dropped; its true zone is plain geometry."""

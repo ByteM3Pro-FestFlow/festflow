@@ -8,163 +8,163 @@
       "ticket_inside": 109,
       "departed": 7,
       "zones": {
-        "arena": 78,
-        "scena-centrala": 7,
-        "beraria": 3,
-        "sala-comedie": 2,
-        "loc-joaca": 12,
-        "parc-distractii": 10,
-        "muzeul-planetelor": 4,
-        "space-theatre": 1,
-        "food-corner": 0
+        "arena": 90,
+        "scena-centrala": 4,
+        "beraria": 1,
+        "sala-comedie": 0,
+        "loc-joaca": 10,
+        "parc-distractii": 4,
+        "muzeul-planetelor": 13,
+        "space-theatre": 10,
+        "food-corner": 4
       },
       "phone_devices": {
-        "arena": 23,
-        "scena-centrala": 2,
-        "beraria": 1,
-        "sala-comedie": 1,
-        "loc-joaca": 6,
-        "parc-distractii": 4,
-        "muzeul-planetelor": 0,
-        "space-theatre": 0,
-        "food-corner": 0
+        "arena": 31,
+        "scena-centrala": 0,
+        "beraria": 0,
+        "sala-comedie": 0,
+        "loc-joaca": 4,
+        "parc-distractii": 1,
+        "muzeul-planetelor": 6,
+        "space-theatre": 3,
+        "food-corner": 2
       },
       "gates_in": {
         "poarta-vest": 85,
         "poarta-est": 62,
-        "poarta-arena": 107
+        "poarta-arena": 109
       }
     },
     "21:00": {
       "approaching": 370,
-      "inside": 384,
-      "ticket_inside": 268,
-      "departed": 36,
+      "inside": 380,
+      "ticket_inside": 264,
+      "departed": 40,
       "zones": {
-        "arena": 193,
-        "scena-centrala": 17,
-        "beraria": 28,
-        "sala-comedie": 8,
-        "loc-joaca": 16,
-        "parc-distractii": 15,
-        "muzeul-planetelor": 16,
-        "space-theatre": 18,
-        "food-corner": 15
+        "arena": 105,
+        "scena-centrala": 37,
+        "beraria": 6,
+        "sala-comedie": 19,
+        "loc-joaca": 27,
+        "parc-distractii": 42,
+        "muzeul-planetelor": 23,
+        "space-theatre": 21,
+        "food-corner": 26
       },
       "phone_devices": {
-        "arena": 65,
+        "arena": 30,
         "scena-centrala": 7,
-        "beraria": 8,
-        "sala-comedie": 0,
-        "loc-joaca": 3,
-        "parc-distractii": 7,
-        "muzeul-planetelor": 4,
-        "space-theatre": 6,
-        "food-corner": 1
+        "beraria": 0,
+        "sala-comedie": 7,
+        "loc-joaca": 11,
+        "parc-distractii": 13,
+        "muzeul-planetelor": 7,
+        "space-theatre": 7,
+        "food-corner": 9
       },
       "gates_in": {
         "poarta-vest": 275,
         "poarta-est": 145,
-        "poarta-arena": 291
+        "poarta-arena": 334
       }
     },
     "23:00": {
       "approaching": 188,
-      "inside": 422,
+      "inside": 425,
       "ticket_inside": 295,
-      "departed": 179,
+      "departed": 176,
       "zones": {
-        "arena": 175,
-        "scena-centrala": 33,
-        "beraria": 27,
-        "sala-comedie": 5,
-        "loc-joaca": 23,
-        "parc-distractii": 19,
-        "muzeul-planetelor": 38,
-        "space-theatre": 31,
-        "food-corner": 30
+        "arena": 158,
+        "scena-centrala": 25,
+        "beraria": 22,
+        "sala-comedie": 7,
+        "loc-joaca": 33,
+        "parc-distractii": 33,
+        "muzeul-planetelor": 22,
+        "space-theatre": 19,
+        "food-corner": 48
       },
       "phone_devices": {
-        "arena": 61,
-        "scena-centrala": 9,
-        "beraria": 9,
+        "arena": 53,
+        "scena-centrala": 6,
+        "beraria": 3,
         "sala-comedie": 2,
-        "loc-joaca": 8,
-        "parc-distractii": 6,
-        "muzeul-planetelor": 13,
-        "space-theatre": 7,
-        "food-corner": 11
+        "loc-joaca": 13,
+        "parc-distractii": 8,
+        "muzeul-planetelor": 7,
+        "space-theatre": 5,
+        "food-corner": 15
       },
       "gates_in": {
         "poarta-vest": 387,
         "poarta-est": 214,
-        "poarta-arena": 464
+        "poarta-arena": 491
       }
     },
     "00:30": {
       "approaching": 70,
-      "inside": 426,
+      "inside": 427,
       "ticket_inside": 349,
-      "departed": 281,
+      "departed": 280,
       "zones": {
-        "arena": 205,
-        "scena-centrala": 30,
-        "beraria": 19,
-        "sala-comedie": 12,
-        "loc-joaca": 17,
-        "parc-distractii": 27,
-        "muzeul-planetelor": 27,
-        "space-theatre": 25,
-        "food-corner": 15
+        "arena": 207,
+        "scena-centrala": 31,
+        "beraria": 12,
+        "sala-comedie": 37,
+        "loc-joaca": 25,
+        "parc-distractii": 12,
+        "muzeul-planetelor": 34,
+        "space-theatre": 23,
+        "food-corner": 16
       },
       "phone_devices": {
-        "arena": 70,
-        "scena-centrala": 5,
-        "beraria": 6,
-        "sala-comedie": 5,
-        "loc-joaca": 8,
-        "parc-distractii": 10,
-        "muzeul-planetelor": 8,
-        "space-theatre": 7,
-        "food-corner": 6
+        "arena": 71,
+        "scena-centrala": 11,
+        "beraria": 4,
+        "sala-comedie": 13,
+        "loc-joaca": 7,
+        "parc-distractii": 5,
+        "muzeul-planetelor": 7,
+        "space-theatre": 8,
+        "food-corner": 5
       },
       "gates_in": {
         "poarta-vest": 450,
         "poarta-est": 257,
-        "poarta-arena": 680
+        "poarta-arena": 642
       }
     },
     "02:00": {
       "approaching": 31,
-      "inside": 375,
+      "inside": 376,
       "ticket_inside": 332,
-      "departed": 371,
+      "departed": 370,
       "zones": {
-        "arena": 189,
-        "scena-centrala": 26,
+        "arena": 195,
+        "scena-centrala": 22,
         "beraria": 23,
-        "sala-comedie": 23,
-        "loc-joaca": 20,
-        "parc-distractii": 14,
-        "muzeul-planetelor": 37,
-        "space-theatre": 22,
-        "food-corner": 3
+        "sala-comedie": 16,
+        "loc-joaca": 4,
+        "parc-distractii": 9,
+        "muzeul-planetelor": 27,
+        "space-theatre": 23,
+        "food-corner": 14
       },
       "phone_devices": {
-        "arena": 63,
-        "scena-centrala": 9,
+        "arena": 65,
+        "scena-centrala": 6,
         "beraria": 7,
-        "sala-comedie": 7,
-        "loc-joaca": 5,
-        "parc-distractii": 8,
-        "muzeul-planetelor": 11,
-        "space-theatre": 5,
-        "food-corner": 0
+        "sala-comedie": 5,
+        "loc-joaca": 1,
+        "parc-distractii": 2,
+        "muzeul-planetelor": 10,
+        "space-theatre": 4,
+        "food-corner": 6
       },
       "gates_in": {
         "poarta-vest": 472,
         "poarta-est": 274,
-        "poarta-arena": 796
+        "poarta-arena": 762
       }
     },
     "04:00": {
@@ -173,31 +173,31 @@
       "ticket_inside": 257,
       "departed": 508,
       "zones": {
-        "arena": 147,
-        "scena-centrala": 21,
-        "beraria": 0,
-        "sala-comedie": 19,
-        "loc-joaca": 15,
-        "parc-distractii": 9,
-        "muzeul-planetelor": 3,
-        "space-theatre": 0,
-        "food-corner": 10
+        "arena": 182,
+        "scena-centrala": 3,
+        "beraria": 9,
+        "sala-comedie": 14,
+        "loc-joaca": 7,
+        "parc-distractii": 18,
+        "muzeul-planetelor": 13,
+        "space-theatre": 5,
+        "food-corner": 5
       },
       "phone_devices": {
-        "arena": 44,
-        "scena-centrala": 9,
-        "beraria": 0,
-        "sala-comedie": 1,
+        "arena": 60,
+        "scena-centrala": 0,
+        "beraria": 2,
+        "sala-comedie": 5,
         "loc-joaca": 4,
-        "parc-distractii": 3,
-        "muzeul-planetelor": 0,
-        "space-theatre": 0,
-        "food-corner": 3
+        "parc-distractii": 2,
+        "muzeul-planetelor": 2,
+        "space-theatre": 2,
+        "food-corner": 2
       },
       "gates_in": {
         "poarta-vest": 498,
         "poarta-est": 277,
-        "poarta-arena": 1015
+        "poarta-arena": 995
       }
     },
     "06:30": {
@@ -230,14 +230,14 @@
       "gates_in": {
         "poarta-vest": 500,
         "poarta-est": 277,
-        "poarta-arena": 1058
+        "poarta-arena": 1055
       }
     }
   },
   "events": {
-    "zone_enter": 3223,
-    "zone_exit": 3223,
-    "location": 52821,
+    "zone_enter": 3260,
+    "zone_exit": 3260,
+    "location": 53499,
     "approach": 648,
     "sensor_readings": 972
   },
