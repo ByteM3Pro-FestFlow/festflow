@@ -1,16 +1,12 @@
 // Engagement-ul unei zone: minutele petrecute în ea de toți vizitatorii, ca parte din minutele
 // petrecute în toate locurile cu acces liber. Raportarea la restul publicului contează: când pleacă
 // toată lumea la un concert, nicio zonă nu „scade” doar din cauza asta.
+import { FEREASTRA, LOC_LIBER, MIN_TELEFOANE, PRAG_SCADERE, REFERINTA } from "./engagement-server";
 import { PROMENADA, ZONE, type ZonaId } from "./harta";
 import { SCALARE, type Telefon } from "./simulare";
 
-const FEREASTRA = 30;
-const REFERINTA = 60;
-/** Praguri provizorii; în produs vin din panoul de admin. */
-export const PRAG_SCADERE = 0.35;
-const LOC_LIBER = 0.5;
+// Fereastra și pragurile sunt aceleași ca la calculul din cifrele serverului, în engagement-server.ts.
 const ZONA_PLINA = 0.6;
-const MIN_TELEFOANE = 15;
 const PIERDUTI_PE_ANGAJAT = 100;
 
 const LIBERE = ZONE.filter((z) => !z.bilet);
@@ -66,16 +62,19 @@ export function dePromovat(masurate: Engagement[], zone: StareZona[]): Promovare
       return z && e.schimbare <= -PRAG_SCADERE && varf(z) < LOC_LIBER;
     })
     .sort((a, b) => a.schimbare - b.schimbare)
-    .map((e) => {
-      const plina = zone
-        .filter((z) => !z.bilet && z.id !== e.zona && (z.incarcare ?? 0) >= ZONA_PLINA)
-        .sort((a, b) => (b.incarcare ?? 0) - (a.incarcare ?? 0))[0];
-      const loc = plina ?? zone.find((z) => z.id === PROMENADA)!;
-      return {
-        ...e,
-        loc: loc.id,
-        numeLoc: loc.nume,
-        angajati: Math.min(4, Math.max(2, Math.ceil(e.pierduti / PIERDUTI_PE_ANGAJAT))),
-      };
-    });
+    .map((e) => cuLoc(e, zone));
+}
+
+/** Locul în care angajații găsesc oamenii și câți să plece: unul la 100 de oameni pierduți, între doi și patru. */
+export function cuLoc(e: Engagement, zone: StareZona[]): Promovare {
+  const plina = zone
+    .filter((z) => !z.bilet && z.id !== e.zona && (z.incarcare ?? 0) >= ZONA_PLINA)
+    .sort((a, b) => (b.incarcare ?? 0) - (a.incarcare ?? 0))[0];
+  const loc = plina ?? zone.find((z) => z.id === PROMENADA)!;
+  return {
+    ...e,
+    loc: loc.id,
+    numeLoc: loc.nume,
+    angajati: Math.min(4, Math.max(2, Math.ceil(e.pierduti / PIERDUTI_PE_ANGAJAT))),
+  };
 }

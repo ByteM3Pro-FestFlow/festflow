@@ -10,7 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { type Cerere, cerePromovare, confirma, creeazaCerere, mobiliLiberi, rezervati, termina } from "@/lib/cereri";
-import { dePromovat, engagement } from "@/lib/engagement";
+import { cuLoc, dePromovat, engagement } from "@/lib/engagement";
+import { dePromovatServer, engagementServer } from "@/lib/engagement-server";
 import { dinServer } from "@/lib/date-server";
 import type { ZonaId } from "@/lib/harta";
 import { type Estimare, type Ocupare, type PunctLive, useLive, useMarionete } from "@/lib/live";
@@ -18,6 +19,7 @@ import { nevoi } from "@/lib/personal";
 import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
 import { type Cifra, type StareZona, TELEFOANE, cifre, curbe, puncteHarta, stareArtist, stareZone, telefoaneleFanilor } from "@/lib/simulare";
 import { reiaDemo, schimba, schimbaCeasul, useDemo } from "@/lib/stare-demo";
+import { useIstoric } from "@/lib/use-istoric";
 import { useServer } from "@/lib/use-server";
 import { cn } from "@/lib/utils";
 import { Artisti } from "./artisti";
@@ -127,7 +129,16 @@ export function Panou({ rol }: { rol: Rol }) {
   // Personalul se calculează mereu din tot publicul, nu doar din fanii artistului ales.
   const toateZonele = useMemo(() => (artist === null ? zone : stareZone(TELEFOANE, timp)), [artist, zone, timp]);
 
-  const masurate = useMemo(() => engagement(TELEFOANE, timp), [timp]);
+  // Legat, engagement-ul vine din ocuparea primită de la server, nu din telefoanele simulate în browser.
+  // `null` cât timp istoricul nu ajunge: cardul spune atunci „se măsoară”.
+  const istoricZone = useIstoric(server?.esantion ?? null);
+  const promovare = useMemo(
+    () =>
+      server
+        ? (dePromovatServer(istoricZone, timp)?.map((e) => cuLoc(e, toateZonele)) ?? null)
+        : dePromovat(engagement(TELEFOANE, timp), toateZonele),
+    [server, istoricZone, timp, toateZonele],
+  );
 
   const laConfirmare = ({ id }: Cerere) =>
     schimba((s) => {
@@ -288,10 +299,13 @@ export function Panou({ rol }: { rol: Rol }) {
                   onAnuleaza={laAnulare}
                 />
                 <ZoneDePromovat
-                  lista={dePromovat(masurate, toateZonele)}
-                  masoara={(c) => engagement(TELEFOANE, timp, c.trimisa).find((e) => e.zona === c.zona)}
+                  lista={promovare}
+                  masoara={(c) =>
+                    (server ? engagementServer(istoricZone, timp, c.trimisa) : engagement(TELEFOANE, timp, c.trimisa))?.find(
+                      (e) => e.zona === c.zona,
+                    )
+                  }
                   liberi={mobiliLiberi(personal, cereri)}
-                  server={legat}
                   cereri={cereri.filter((c) => c.promovare)}
                   acum={acum}
                   onIntreaba={(p) =>

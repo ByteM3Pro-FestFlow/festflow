@@ -3,6 +3,7 @@ import type { components } from "./api/schema";
 import { PORTI, PROMENADA, ZONE } from "./harta";
 import { type CardArtist, type PunctCurba, type StarePoarta, type StareZona, VIZITATORI_PER_ANGAJAT, stareConcert } from "./simulare";
 import { ARTISTI, SEARA_MIN } from "./program";
+import { esantion } from "./engagement-server";
 
 type Scheme = components["schemas"];
 export type Instantaneu = {
@@ -122,6 +123,8 @@ export function dinServer(i: Seara) {
     timp,
     merge: i.clock?.running ?? false,
     simulate: i.occupancy.simulated,
+    /** Ocuparea pe zone de acum, pentru istoricul din care panoul calculează engagement-ul. */
+    esantion: esantion(i.occupancy, minut(i.clock?.now ?? i.occupancy.as_of)),
     cifre: {
       total: oameni(i.occupancy.inside.total),
       bilet: oameni(i.occupancy.inside.ticket),
