@@ -583,13 +583,25 @@ export const HartaLive = memo(function HartaLive({
       .length ?? 0;
   return (
     <>
-    <div className={cn("@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-clip caroiaj rounded-lg bg-background ring-1 ring-foreground/8", alegere && "cursor-crosshair ring-2 ring-primary [&_canvas]:cursor-crosshair")}>
+    {/* `tabIndex={-1}`: focusul poate fi adus aici din afară (după ce se închide o evidențiere), fără ca harta să intre în ordinea tastei Tab și fără inel. */}
+    <div
+      data-harta
+      role="region"
+      aria-label="Hartă"
+      tabIndex={-1}
+      className={cn("@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-clip caroiaj rounded-lg bg-background ring-1 ring-foreground/8 outline-none", alegere && "cursor-crosshair ring-2 ring-primary [&_canvas]:cursor-crosshair")}
+    >
       {/* MapLibre pune pe container propria poziționare, deci dimensiunea vine din părinte. */}
       <div className="absolute inset-0">
         <div ref={container} className="size-full" />
       </div>
       <canvas ref={canvas} aria-hidden className={cn("pointer-events-none absolute inset-0 size-full", drum && "invisible")} />
 
+      {/*
+        Etichetele porților și ale zonelor, într-un strat izolat: ce poartă un chip al agentului sau e locul ales se
+        ridică doar peste celelalte etichete, nu și peste telefoane, butoane sau fișa zonei.
+      */}
+      <div className="pointer-events-none absolute inset-0 isolate">
       <ul aria-label="Intrări" className={cn("pointer-events-none absolute inset-0", (!harta || drum) && "invisible")}>
         {PORTI.map((g) => {
           const senzor = senzori.find((s) => s.gate_id === g.id);
@@ -600,11 +612,12 @@ export const HartaLive = memo(function HartaLive({
           const cifra = g.personal ? (senzor?.total_in === undefined ? senzor?.total : inauntru) : senzor?.total_in;
           const Icon = inchisa ? DoorClosed : g.personal ? Radio : DoorOpen;
           const nAgent = deLaAgent("poarta", g.id);
+          const sus = agent !== undefined && (nAgent !== undefined || (selectie?.fel === "poarta" && selectie.id === g.id));
           return (
             <li key={g.id} ref={(el) => {
               if (el) etichetePorti.current.set(g.id, el);
               else etichetePorti.current.delete(g.id);
-            }} className="absolute top-0 left-0">
+            }} className={cn("absolute top-0 left-0", sus && "z-20")}>
               <button
                 type="button"
                 aria-pressed={selectie?.fel === "poarta" && selectie.id === g.id}
@@ -644,6 +657,7 @@ export const HartaLive = memo(function HartaLive({
           const aici = sosiri.filter((s) => s.zona === z.zone_id && s.text);
           const sosire = aici.find((s) => s.telefoane.length > 0) ?? aici[0];
           const nAgent = deLaAgent("zona", z.zone_id);
+          const sus = agent !== undefined && (nAgent !== undefined || z.zone_id === ales);
           return (
             <button
               key={z.zone_id}
@@ -662,6 +676,7 @@ export const HartaLive = memo(function HartaLive({
               className={cn(
                 "pointer-events-auto absolute top-0 left-0 rounded-[10px] bg-background/80 px-1.5 py-1 text-center leading-tight whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2.5",
                 z.zone_id === ales && "bg-background/85 ring-1 ring-foreground",
+                sus && "z-10",
               )}
             >
               <span className="hidden text-xs font-medium text-muted-foreground @lg:block">{z.name}</span>
@@ -685,6 +700,7 @@ export const HartaLive = memo(function HartaLive({
             </button>
           );
         })}
+      </div>
       </div>
 
       {drum && harta && (
