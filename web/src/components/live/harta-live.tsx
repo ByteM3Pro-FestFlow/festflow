@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { type CategoriePunct, PORTI, PUNCTE_INTERES, type Punct, ZONE, type ZonaId, elemente } from "@/lib/harta";
 import { INELE_DRUM, INTRARE, type Inele, LATIME_INEL, PRAGURI, cifra, km, laDistanta, pragul, spre, useInele } from "@/lib/inele";
 import { intensitate, nivel } from "@/lib/incarcare";
-import { textAgent } from "@/lib/agent/harta";
+import { scurtAgent, textAgent, textAgentLa } from "@/lib/agent/harta";
 import { ANUNT_MS, type Marioneta, type Ocupare, type PunctLive, type Senzor, type Sosire } from "@/lib/live";
 import { oameniAcum, useOameni } from "@/lib/oameni";
 import type { Alegere, Selectie, StareSim, Transformare } from "@/lib/simulator";
@@ -62,15 +62,10 @@ const unde = ({ de, la, inceput }: Alunecare, acum: number): Punct => {
 const aproape = (a: Punct, b: Punct) => Math.hypot((a[0] - b[0]) * 80_000, (a[1] - b[1]) * 111_000) < 15;
 const coordonate = (m: Marioneta): Punct | undefined => m.target && [m.target.lon, m.target.lat];
 
-/** „+3 agent”: angajații trimiși de agent la un loc, în violetul angajaților, plat. Cititorul de ecran aude propoziția. */
-function ChipAgent({ n, className }: { n: number; className?: string }) {
-  return (
-    <span data-agent-chip={n} className={cn("rounded-full bg-angajat/15 px-1.5 font-medium whitespace-nowrap text-angajat", className)}>
-      <span aria-hidden>+{n} agent</span>
-      <span className="sr-only">{textAgent(n)}</span>
-    </span>
-  );
-}
+/** „+3”: angajații trimiși de agent la un loc, ca o insignă de număr, în violetul angajaților, plată. */
+const INSIGNA = "rounded-full bg-angajat px-1.5 text-xs leading-4 font-semibold whitespace-nowrap text-background tabular-nums";
+/** Cât de departe de centrul cercului unei porți stă insigna: raza cercului (5), conturul (2) și câțiva pixeli. */
+const LANGA_CERC = 10;
 
 export const HartaLive = memo(function HartaLive({
   puncte,
@@ -111,6 +106,8 @@ export const HartaLive = memo(function HartaLive({
   const canvas = useRef<HTMLCanvasElement>(null);
   const etichete = useRef(new Map<ZonaId, HTMLElement>());
   const butoane = useRef(new Map<string, HTMLElement>());
+  /** Insignele agentului de lângă cercurile porților. */
+  const insigne = useRef(new Map<string, HTMLElement>());
   const [harta, setHarta] = useState<HartaGL | null>(null);
   const [eroare, setEroare] = useState(false);
   // Toate chioșcurile, activările și serviciile se văd din start, ca pe harta simulării; o categorie le alege
@@ -332,8 +329,10 @@ export const HartaLive = memo(function HartaLive({
       // scrierile, ca browserul să nu recalculeze pagina pentru fiecare etichetă.
       if (mutat) {
         marimi.clear();
-        for (const el of [...etichetePorti.current.values(), ...etichete.current.values(), ...butoane.current.values()])
+        for (const el of [...etichetePorti.current.values(), ...etichete.current.values(), ...butoane.current.values(), ...insigne.current.values()])
           marimi.set(el, { w: el.offsetWidth, h: el.offsetHeight });
+        const cutiiPorti: { x: number; y: number; w: number; h: number }[] = [];
+        const etichetaSub = new Map<string, boolean>();
         for (const g of PORTI) {
           const el = etichetePorti.current.get(g.id);
           if (!el) continue;
@@ -342,6 +341,8 @@ export const HartaLive = memo(function HartaLive({
           const stanga = Math.min(Math.max(x - lat / 2, 4), latime - lat - 4);
           // Porțile sunt pe margine: eticheta stă dedesubt sau, la marginea de jos, deasupra.
           const sub = y + 12 + inalt < inaltime;
+          etichetaSub.set(g.id, sub);
+          cutiiPorti.push({ x: stanga, y: sub ? y + 10 : y - 10 - inalt, w: lat, h: inalt });
           el.style.transform = `translate(${stanga}px, ${sub ? y + 10 : y - 10 - inalt}px)`;
           el.style.visibility = x < -20 || x > latime + 20 || y < -20 || y > inaltime + 20 ? "hidden" : "";
         }
@@ -356,6 +357,28 @@ export const HartaLive = memo(function HartaLive({
           const { w: lat, h: inalt } = marimi.get(el)!;
           cutii.push({ x: x - lat / 2 - 4, y: y - inalt / 2 - 4, w: lat + 8, h: inalt + 8 });
           el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        }
+        // Insigna agentului stă lângă cercul porții, de partea opusă etichetei ei. Regula, aceeași pentru toate porțile:
+        // întâi spre stânga, pe partea opusă etichetei; apoi spre dreapta, pe aceeași parte; apoi în stânga cercului;
+        // apoi în dreapta lui. Se alege prima poziție care nu atinge eticheta unei zone sau a unei porți.
+        for (const g of PORTI) {
+          const el = insigne.current.get(g.id);
+          if (!el) continue;
+          const { w: lat, h: inalt } = marimi.get(el)!;
+          const { x, y } = harta.project(g.pct);
+          const sus = etichetaSub.get(g.id) ?? true;
+          const vertical = sus ? y - LANGA_CERC - inalt : y + LANGA_CERC;
+          const pozitii = [
+            { x: x - lat - 1, y: vertical },
+            { x: x + 1, y: vertical },
+            { x: x - LANGA_CERC - lat, y: y - inalt / 2 },
+            { x: x + LANGA_CERC, y: y - inalt / 2 },
+          ];
+          const ocupat = [...cutii, ...cutiiPorti];
+          const p =
+            pozitii.find((c) => !ocupat.some((q) => c.x < q.x + q.w && c.x + lat > q.x && c.y < q.y + q.h && c.y + inalt > q.y)) ?? pozitii[0];
+          el.style.transform = `translate(${Math.min(Math.max(p.x, 2), latime - lat - 2)}px, ${Math.min(Math.max(p.y, 2), inaltime - inalt - 2)}px)`;
+          el.style.visibility = x < -20 || x > latime + 20 || y < -20 || y > inaltime + 20 ? "hidden" : "";
         }
       }
 
@@ -577,10 +600,12 @@ export const HartaLive = memo(function HartaLive({
 
   const detalii = ocupare?.zones.find((z) => z.zone_id === ales);
   const deLaAgent = (fel: Selectie["fel"], id: string) => agent?.find((a) => a.selectie.fel === fel && a.selectie.id === id)?.n;
-  // Doar porțile și zonele au etichete pe care să stea chipul; o alee nu are.
-  const chipuriAgent =
-    agent?.filter(({ selectie: s }) => (s.fel === "poarta" ? PORTI.some((g) => g.id === s.id) : s.fel === "zona" && !!ocupare?.zones.some((z) => z.zone_id === s.id)))
-      .length ?? 0;
+  // Porțile au insigna lângă cercul lor, zonele în eticheta lor; o alee nu are unde s-o poarte.
+  const portiAgent = PORTI.flatMap((g) => {
+    const n = deLaAgent("poarta", g.id);
+    return n === undefined ? [] : [{ g, n }];
+  });
+  const insigneAgent = portiAgent.length + (ocupare?.zones.filter((z) => deLaAgent("zona", z.zone_id) !== undefined).length ?? 0);
   return (
     <>
     {/* `tabIndex={-1}`: focusul poate fi adus aici din afară (după ce se închide o evidențiere), fără ca harta să intre în ordinea tastei Tab și fără inel. */}
@@ -597,11 +622,6 @@ export const HartaLive = memo(function HartaLive({
       </div>
       <canvas ref={canvas} aria-hidden className={cn("pointer-events-none absolute inset-0 size-full", drum && "invisible")} />
 
-      {/*
-        Etichetele porților și ale zonelor, într-un strat izolat: ce poartă un chip al agentului sau e locul ales se
-        ridică doar peste celelalte etichete, nu și peste telefoane, butoane sau fișa zonei.
-      */}
-      <div className="pointer-events-none absolute inset-0 isolate">
       <ul aria-label="Intrări" className={cn("pointer-events-none absolute inset-0", (!harta || drum) && "invisible")}>
         {PORTI.map((g) => {
           const senzor = senzori.find((s) => s.gate_id === g.id);
@@ -611,13 +631,11 @@ export const HartaLive = memo(function HartaLive({
           const inauntru = Math.max(0, (senzor?.total_in ?? 0) - (senzor?.total_out ?? 0));
           const cifra = g.personal ? (senzor?.total_in === undefined ? senzor?.total : inauntru) : senzor?.total_in;
           const Icon = inchisa ? DoorClosed : g.personal ? Radio : DoorOpen;
-          const nAgent = deLaAgent("poarta", g.id);
-          const sus = agent !== undefined && (nAgent !== undefined || (selectie?.fel === "poarta" && selectie.id === g.id));
           return (
             <li key={g.id} ref={(el) => {
               if (el) etichetePorti.current.set(g.id, el);
               else etichetePorti.current.delete(g.id);
-            }} className={cn("absolute top-0 left-0", sus && "z-20")}>
+            }} className="absolute top-0 left-0">
               <button
                 type="button"
                 aria-pressed={selectie?.fel === "poarta" && selectie.id === g.id}
@@ -640,7 +658,6 @@ export const HartaLive = memo(function HartaLive({
                 </span>
                 {poarta && poarta.queue > 0 && <span>coadă {poarta.queue}</span>}
                 {inchisa && <span className="text-plin">închisă</span>}
-                {nAgent !== undefined && <ChipAgent n={nAgent} />}
               </button>
             </li>
           );
@@ -657,7 +674,6 @@ export const HartaLive = memo(function HartaLive({
           const aici = sosiri.filter((s) => s.zona === z.zone_id && s.text);
           const sosire = aici.find((s) => s.telefoane.length > 0) ?? aici[0];
           const nAgent = deLaAgent("zona", z.zone_id);
-          const sus = agent !== undefined && (nAgent !== undefined || z.zone_id === ales);
           return (
             <button
               key={z.zone_id}
@@ -676,7 +692,6 @@ export const HartaLive = memo(function HartaLive({
               className={cn(
                 "pointer-events-auto absolute top-0 left-0 rounded-[10px] bg-background/80 px-1.5 py-1 text-center leading-tight whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2.5",
                 z.zone_id === ales && "bg-background/85 ring-1 ring-foreground",
-                sus && "z-10",
               )}
             >
               <span className="hidden text-xs font-medium text-muted-foreground @lg:block">{z.name}</span>
@@ -685,7 +700,12 @@ export const HartaLive = memo(function HartaLive({
                 {n && n.culoare !== "lejer" && <n.Icon aria-hidden className={cn("size-4", n.text)} />}
                 {hidden ? "sub 10" : <NumberFlow value={people} locales="ro-RO" transformTiming={{ duration: 450, easing: "ease-out" }} />}
               </span>
-              {nAgent !== undefined && <ChipAgent n={nAgent} className="mt-0.5 inline-block text-xs" />}
+              {/* Eticheta are `aria-label`, care spune deja propoziția întreagă. */}
+              {nAgent !== undefined && (
+                <span data-agent-chip={nAgent} aria-hidden className={cn(INSIGNA, "mt-0.5 inline-block")}>
+                  {scurtAgent(nAgent)}
+                </span>
+              )}
               {sosire && (
                 // Animație CSS, nu `motion`: pornește o dată și nu o ia de la capăt la fiecare mesaj nou.
                 <span
@@ -701,7 +721,26 @@ export const HartaLive = memo(function HartaLive({
           );
         })}
       </div>
-      </div>
+
+      {/* Angajații trimiși de agent la porți: insigne lângă cercul fiecărei porți, deasupra etichetelor, fără clic. */}
+      {portiAgent.length > 0 && (
+        <ul aria-label="Angajați trimiși de agent la porți" className={cn("pointer-events-none absolute inset-0", (!harta || drum) && "invisible")}>
+          {portiAgent.map(({ g, n }) => (
+            <li
+              key={g.id}
+              ref={(el) => {
+                if (el) insigne.current.set(g.id, el);
+                else insigne.current.delete(g.id);
+              }}
+              data-agent-insigna={n}
+              className={cn(INSIGNA, "absolute top-0 left-0")}
+            >
+              <span aria-hidden>{scurtAgent(n)}</span>
+              <span className="sr-only">{textAgentLa(n, g.nume)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {drum && harta && (
         <ul aria-label="Oameni pe drum spre intrare, pe inele de distanță" className="pointer-events-none absolute inset-0">
@@ -932,9 +971,9 @@ export const HartaLive = memo(function HartaLive({
           <i className="size-2 bg-angajat" /> angajați
         </span>
       )}
-      {chipuriAgent > 0 && (
-        <span>
-          <span className="rounded-full bg-angajat/15 px-1.5 font-medium text-angajat">+N agent</span>: angajați trimiși de agent
+      {insigneAgent > 0 && (
+        <span className="flex items-center gap-1.5">
+          <span className={INSIGNA}>+N</span> angajați trimiși de agent
         </span>
       )}
       <span className="flex items-center gap-1.5">
