@@ -239,3 +239,5 @@ Fiecare unealtă întoarce exact schema endpoint-ului ei, deci aceeași cifră c
 ## Schimbări
 
 O schimbare de contract este un PR separat, direct în `main`, unul singur deschis la un moment dat. Adăugarea unui câmp opțional este compatibilă. Redenumirea sau ștergerea unui câmp, o valoare nouă într-un `enum` și un câmp nou obligatoriu nu sunt, și se anunță în PR.
+
+<!-- probă CI, schimbare în contracte -->
