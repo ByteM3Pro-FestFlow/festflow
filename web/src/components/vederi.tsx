@@ -6,6 +6,7 @@ const VEDERI = [
   { href: "/live", nume: "Urmărire" },
   { href: "/admin", nume: "Admin" },
   { href: "/user", nume: "Angajat" },
+  { href: "/business", nume: "Business" },
 ];
 
 /** Numele și semnul produsului, la fel în antetul fiecărei vederi. */
@@ -18,18 +19,18 @@ export function Marca() {
   );
 }
 
-/** Cele trei pagini sunt vederi ale aceleiași hărți, deci au același antet și se schimbă dintr-un loc. */
+/** Paginile sunt vederi ale aceleiași seri, deci au același antet și se schimbă dintr-un loc. */
 export function Vederi({ aici }: { aici: string }) {
   return (
     <>
-    <nav aria-label="Vederi ale hărții" className="flex items-center rounded-full border bg-card p-1 text-sm">
+    <nav aria-label="Vederi" className="flex max-w-full items-center overflow-x-auto rounded-full border bg-card p-1 text-sm">
       {VEDERI.map((v) => (
         <Link
           key={v.href}
           href={v.href}
           aria-current={v.href === aici ? "page" : undefined}
           className={cn(
-            "flex min-h-9 items-center rounded-full px-3 font-medium lg:min-h-7 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4",
+            "flex min-h-9 shrink-0 items-center rounded-full px-2 font-medium lg:min-h-7 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4",
             v.href === aici ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -39,7 +40,7 @@ export function Vederi({ aici }: { aici: string }) {
       {/* Camera de control a simulatorului: altă aplicație, servită prin panou, deci o legătură obișnuită. */}
       <a
         href="/simulare"
-        className="flex min-h-9 items-center rounded-full px-3 font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:px-4 lg:min-h-7"
+        className="flex min-h-9 shrink-0 items-center rounded-full px-2 font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4 lg:min-h-7"
       >
         Simulare
       </a>
