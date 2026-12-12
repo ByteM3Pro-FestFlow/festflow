@@ -1545,7 +1545,9 @@
                 "$ref": "#/$defs/Slug"
               },
               "name": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 80,
+                "description": "Numele porții din hartă, de exemplu „Acces rapid Vest”."
               },
               "open": {
                 "type": "boolean"
@@ -1553,12 +1555,14 @@
               "lanes": {
                 "type": "integer",
                 "minimum": 0,
+                "maximum": 100,
                 "description": "Culoarele deschise acum; `base_lanes` plus `staff`."
               },
               "base_lanes": {
                 "type": "integer",
-                "minimum": 0,
-                "description": "Culoarele care merg fără angajați în plus, de la 1 la 40; se schimbă cu `set_gate_lanes`."
+                "minimum": 1,
+                "maximum": 40,
+                "description": "Culoarele care merg fără angajați în plus; se schimbă cu `set_gate_lanes`."
               },
               "staff": {
                 "type": "integer",
@@ -1597,8 +1601,9 @@
             "additionalProperties": false,
             "properties": {
               "id": {
-                "$ref": "#/$defs/Slug",
-                "description": "Unic în rulare, de exemplu `incident-3`."
+                "type": "string",
+                "pattern": "^incident-[0-9]{1,9}$",
+                "description": "Unic în rulare, de exemplu `incident-3`. Doar un număr de ordine."
               },
               "kind": {
                 "$ref": "#/$defs/IncidentKind"
@@ -1650,7 +1655,7 @@
               "text": {
                 "type": "string",
                 "maxLength": 200,
-                "description": "Starea în cuvinte, de exemplu „2 medici pe drum, primul ajunge în 70 s”."
+                "description": "Starea în cuvinte, de exemplu „2 medici pe drum, primul ajunge în 70 s”.\nDoar numere și roluri, niciodată ceva despre o persoană.\n"
               }
             }
           },
@@ -1786,7 +1791,7 @@
               "label": {
                 "type": "string",
                 "maxLength": 120,
-                "description": "De ce este nevoie de oameni aici, pe scurt, de exemplu „Coadă la Acces rapid Vest”."
+                "description": "De ce este nevoie de oameni aici, pe scurt, de exemplu „Coadă la Acces rapid\nVest”. Felul nevoii și locul, niciodată ceva despre o persoană.\n"
               },
               "required": {
                 "type": "integer",
@@ -1875,12 +1880,12 @@
               "needs_open": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Câte locuri au acum mai puțini oameni decât le trebuie."
+                "description": "Câte locuri au `shortfall` peste zero, adică necesarul lor nu este acoperit nici cu cei aflați pe drum."
               },
               "staff_shortfall": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Câți oameni lipsesc acum, fără cei aflați pe drum."
+                "description": "Suma `shortfall` a tuturor locurilor."
               },
               "incidents_open": {
                 "type": "integer",
@@ -2167,7 +2172,7 @@
           },
           "GateStaffingRow": {
             "type": "object",
-            "description": "Necesarul unei porți. Regula este a dispecerului din simulator, cu aceleași\nsetări, dar privește 15 minute înainte, nu 5:\n\n```\nsosiri pe minut = max(entries_5m ÷ 5, arriving_15m ÷ 15)\ndebit necesar   = max(sosiri pe minut × 1,1, queue × 60 ÷ target_wait_seconds)\nlanes_needed    = debit necesar ÷ lane_rate_per_minute, rotunjit în sus\nstaff_needed    = min(max_staff, max(min_staff, lanes_needed − base_lanes))\ngap             = staff_needed − staff_present − staff_en_route\n```\n\n`entries_5m` sunt intrările măsurate la poartă, cu tot publicul. `arriving_15m`\nsunt cei cu bilet așteptați la poartă; publicul de promenadă nu are prognoză și\nintră în calcul doar prin intrările măsurate. `arriving_15m` există doar la\nintrările în complex (`zone_id` este perimetrul); o poartă din interior, ca\nPoarta Arenei, se calculează doar din intrările măsurate și din coadă.\n\n**Împărțirea pe porți** (`arrivals_source: entry_share`): sosirile incintei se\nîmpart între intrările în complex deschise după `entries_5m` al fiecăreia din\ntabloul operațional; dacă toate sunt zero sau tabloul nu este la zi, în părți\negale. O intrare închisă nu primește nimic.\n\n**Cifre ascunse.** Dacă sosirile incintei sunt ascunse sau dacă, după împărțire,\nvreo intrare ar avea între 1 și 9 telefoane, `arriving_15m` este ascuns la toate\nintrările în complex și `arrival_share` lipsește la toate: altfel cifra ascunsă\ns-ar afla prin scădere din `/arrivals`. Atunci sosirile pe minut sunt doar cele\nmăsurate, iar `inputs` nu conține `arrivals`.\n\n**Fără un tablou operațional la zi** (`operations_status: no_data`) nu se știe\nnimic despre poartă: lipsesc `open`, `queue`, `wait_seconds`, `lanes`,\n`base_lanes`, `entries_5m`, `staff_needed`, `staff_present`, `staff_en_route` și\n`gap`. `lanes_needed` rămâne doar unde `arriving_15m` se vede și spune câte\nculoare cer sosirile așteptate, fără coadă. Nimic din toate acestea nu se\ncitește ca zero.\n\nO poartă închisă are `lanes_needed` și `staff_needed` zero. `gap` negativ\nînseamnă angajați în plus. `staff_needed` poate diferi de `required` al aceleiași\nporți din tabloul operațional, care este necesarul dispecerului pe 5 minute;\nagentul și panoul folosesc cifrele de aici.\n",
+            "description": "Necesarul unei porți. Regula este a dispecerului din simulator, cu aceleași\nsetări, dar privește 15 minute înainte, nu 5:\n\n```\nsosiri pe minut = max(entries_5m ÷ 5, arriving_15m ÷ 15)\ndebit necesar   = max(sosiri pe minut × 1,1, queue × 60 ÷ target_wait_seconds)\nlanes_needed    = debit necesar ÷ lane_rate_per_minute, rotunjit în sus\nstaff_needed    = min(max_staff, max(min_staff, lanes_needed − base_lanes))\ngap             = staff_needed − staff_present − staff_en_route\n```\n\n`entries_5m` sunt intrările măsurate la poartă, cu tot publicul. `arriving_15m`\nsunt cei cu bilet așteptați la poartă; publicul de promenadă nu are prognoză și\nintră în calcul doar prin intrările măsurate. `arriving_15m` există doar la\nintrările în complex (`zone_id` este perimetrul); o poartă din interior, ca\nPoarta Arenei, se calculează doar din intrările măsurate și din coadă.\n\n**Împărțirea pe porți** (`arrivals_source: entry_share`): sosirile incintei se\nîmpart între intrările în complex deschise după `entries_5m` al fiecăreia din\ntabloul operațional; dacă toate sunt zero sau tabloul nu este la zi, în părți\negale. O intrare închisă nu primește nimic.\n\n**Cifre ascunse.** Oricare ar fi sursa (`entry_share` sau `approach_zones`):\ndacă sosirile incintei sunt ascunse sau dacă vreo intrare în complex ar avea\nîntre 1 și 9 telefoane, `arriving_15m` este ascuns la toate intrările în complex\nși `arrival_share` lipsește la toate: altfel cifra ascunsă s-ar afla prin\nscădere din `/arrivals`. Atunci sosirile pe minut sunt doar cele\nmăsurate, iar `inputs` nu conține `arrivals`.\n\n**Fără un tablou operațional la zi** (`operations_status: no_data`) nu se știe\nnimic despre poartă: lipsesc `open`, `queue`, `wait_seconds`, `lanes`,\n`base_lanes`, `entries_5m`, `staff_needed`, `staff_present`, `staff_en_route` și\n`gap`. `lanes_needed` rămâne doar unde `arriving_15m` se vede și spune câte\nculoare cer sosirile așteptate, fără coadă. Nimic din toate acestea nu se\ncitește ca zero.\n\nO poartă închisă are `lanes_needed` și `staff_needed` zero. `gap` negativ\nînseamnă angajați în plus. `staff_needed` poate diferi de `required` al aceleiași\nporți din tabloul operațional, care este necesarul dispecerului pe 5 minute;\nagentul și panoul folosesc cifrele de aici.\n",
             "required": [
               "gate_id",
               "zone_id",
@@ -2681,7 +2686,7 @@
               "rejected",
               "expired"
             ],
-            "description": "`proposed`: așteaptă acceptul omului. `executing`: comanda a plecat spre\nsimulator. `applied`: simulatorul a aplicat-o. `undoing`: omul a cerut anularea\nși comanda inversă a plecat. `undone`: comanda inversă a fost aplicată.\n`refused`: limitele din cod sau simulatorul au refuzat-o; motivul este în\n`refusal`. `failed`: comanda nu a primit niciun rezultat la timp (simulatorul nu\nrăspunde). `rejected`: omul a respins-o. `expired`: nimeni nu a acceptat-o până\nla `expires_at`.\n\nTrecerile posibile: `proposed` → `executing`, `refused`, `rejected` sau `expired`;\n`executing` → `applied`, `refused` sau `failed`; `applied` → `undoing`;\n`undoing` → `undone` sau înapoi la `applied` (cu `undo_refusal`); `failed` →\n`applied` sau `refused`, dacă rezultatul simulatorului sosește totuși, târziu.\n"
+            "description": "`proposed`: așteaptă acceptul omului. `executing`: comanda a plecat spre\nsimulator. `applied`: simulatorul a aplicat-o. `undoing`: omul a cerut anularea\nși comanda inversă a plecat. `undone`: comanda inversă a fost aplicată.\n`refused`: limitele din cod sau simulatorul au refuzat-o; motivul este în\n`refusal`. `failed`: comanda nu a primit niciun rezultat la timp (simulatorul nu\nrăspunde). `rejected`: omul a respins-o. `expired`: nimeni nu a acceptat-o până\nla `expires_at`.\n\nTrecerile posibile: `proposed` → `executing`, `refused`, `rejected` sau `expired`;\n`executing` → `applied`, `refused` sau `failed`; `applied` → `undoing`;\n`undoing` → `undone` sau înapoi la `applied` (cu `undo_refusal`); `failed` →\n`applied` sau `refused`, dacă rezultatul simulatorului sosește totuși, târziu;\nla fel, `applied` → `undone` dacă rezultatul unei comenzi inverse rămase fără\nrăspuns sosește târziu și spune că a fost aplicată.\n"
           },
           "AgentMode": {
             "type": "string",
@@ -2885,11 +2890,11 @@
               },
               "undoable": {
                 "type": "boolean",
-                "description": "Adevărat cât acțiunea este `applied` și se mai poate anula. Este fals când:\nfelul ei nu are comandă inversă (`notify_visitors`, `release_staff`); a\ntrecut `undo_until`; rezultatul nu a adus valoarea `previous_*` necesară; o\nacțiune aplicată mai târziu a schimbat același loc (anularea ar șterge-o pe\naceea); decizia este dintr-o altă rulare a simulatorului decât cea de acum.\n"
+                "description": "Adevărat cât acțiunea este `applied` și se mai poate anula. Este fals când:\nfelul ei nu are comandă inversă (`notify_visitors`, `release_staff`); a\ntrecut `undo_until`; rezultatul nu a adus valoarea `previous_*` necesară; o\nacțiune aplicată mai târziu a schimbat aceeași valoare (culoarele aceleiași\nporți, starea aceluiași stand, a aceleiași zone sau alei, dispecerul):\nanularea ar șterge-o pe aceea, iar după ce acțiunea mai nouă este anulată,\ncea veche se poate anula din nou; decizia este dintr-o altă rulare a\nsimulatorului decât cea de acum. Un `move_staff` nu este înlocuit niciodată\nde o acțiune mai nouă: anularea lui eliberează doar oamenii comenzii lui.\n"
               },
               "undo_until": {
                 "$ref": "#/$defs/Timestamp",
-                "description": "Până când se mai poate anula, pe ceasul evenimentului: 30 de minute de la\naplicare. La acest moment backend-ul eliberează singur angajații unui\n`move_staff` (`release_staff` emis de agent), deci nicio fixare nu rămâne\nfără capăt; acțiunea rămâne `applied`.\n"
+                "description": "Până când se mai poate anula, pe ceasul evenimentului: 30 de minute de la\naplicare și cel puțin 120 de secunde reale la viteza din clipa aplicării, ca\nomul să aibă timp să apese și când seara rulează repede. La acest moment\nbackend-ul eliberează singur angajații unui `move_staff` (`release_staff`\nemis de agent), deci nicio fixare nu rămâne fără capăt; acțiunea rămâne\n`applied`. Eliberarea aceasta se trimite în orice mod al agentului, și în\n`off`: încheie o acțiune deja aplicată, nu este o decizie nouă. Angajații\ntrimiși la un incident nu sunt eliberați așa: rămân până se încheie incidentul.\n"
               },
               "undo_command_id": {
                 "$ref": "#/$defs/Uuid",
@@ -3103,7 +3108,7 @@
           },
           "NotifiedCount": {
             "type": "object",
-            "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește.\n",
+            "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește. Backend-ul nu se bazează pe simulator: un rezultat cu `value`\nîntre 1 și 9, sau cu `value` alături de `hidden` adevărat, este păstrat ca\n`hidden: true`, fără valoare, deci cifra nu ajunge nici în panou, nici în MCP.\n",
             "required": [
               "hidden"
             ],
@@ -3748,7 +3753,7 @@
               "rejected",
               "expired"
             ],
-            "description": "`proposed`: așteaptă acceptul omului. `executing`: comanda a plecat spre\nsimulator. `applied`: simulatorul a aplicat-o. `undoing`: omul a cerut anularea\nși comanda inversă a plecat. `undone`: comanda inversă a fost aplicată.\n`refused`: limitele din cod sau simulatorul au refuzat-o; motivul este în\n`refusal`. `failed`: comanda nu a primit niciun rezultat la timp (simulatorul nu\nrăspunde). `rejected`: omul a respins-o. `expired`: nimeni nu a acceptat-o până\nla `expires_at`.\n\nTrecerile posibile: `proposed` → `executing`, `refused`, `rejected` sau `expired`;\n`executing` → `applied`, `refused` sau `failed`; `applied` → `undoing`;\n`undoing` → `undone` sau înapoi la `applied` (cu `undo_refusal`); `failed` →\n`applied` sau `refused`, dacă rezultatul simulatorului sosește totuși, târziu.\n"
+            "description": "`proposed`: așteaptă acceptul omului. `executing`: comanda a plecat spre\nsimulator. `applied`: simulatorul a aplicat-o. `undoing`: omul a cerut anularea\nși comanda inversă a plecat. `undone`: comanda inversă a fost aplicată.\n`refused`: limitele din cod sau simulatorul au refuzat-o; motivul este în\n`refusal`. `failed`: comanda nu a primit niciun rezultat la timp (simulatorul nu\nrăspunde). `rejected`: omul a respins-o. `expired`: nimeni nu a acceptat-o până\nla `expires_at`.\n\nTrecerile posibile: `proposed` → `executing`, `refused`, `rejected` sau `expired`;\n`executing` → `applied`, `refused` sau `failed`; `applied` → `undoing`;\n`undoing` → `undone` sau înapoi la `applied` (cu `undo_refusal`); `failed` →\n`applied` sau `refused`, dacă rezultatul simulatorului sosește totuși, târziu;\nla fel, `applied` → `undone` dacă rezultatul unei comenzi inverse rămase fără\nrăspuns sosește târziu și spune că a fost aplicată.\n"
           },
           "AgentMode": {
             "type": "string",
@@ -3851,11 +3856,11 @@
               },
               "undoable": {
                 "type": "boolean",
-                "description": "Adevărat cât acțiunea este `applied` și se mai poate anula. Este fals când:\nfelul ei nu are comandă inversă (`notify_visitors`, `release_staff`); a\ntrecut `undo_until`; rezultatul nu a adus valoarea `previous_*` necesară; o\nacțiune aplicată mai târziu a schimbat același loc (anularea ar șterge-o pe\naceea); decizia este dintr-o altă rulare a simulatorului decât cea de acum.\n"
+                "description": "Adevărat cât acțiunea este `applied` și se mai poate anula. Este fals când:\nfelul ei nu are comandă inversă (`notify_visitors`, `release_staff`); a\ntrecut `undo_until`; rezultatul nu a adus valoarea `previous_*` necesară; o\nacțiune aplicată mai târziu a schimbat aceeași valoare (culoarele aceleiași\nporți, starea aceluiași stand, a aceleiași zone sau alei, dispecerul):\nanularea ar șterge-o pe aceea, iar după ce acțiunea mai nouă este anulată,\ncea veche se poate anula din nou; decizia este dintr-o altă rulare a\nsimulatorului decât cea de acum. Un `move_staff` nu este înlocuit niciodată\nde o acțiune mai nouă: anularea lui eliberează doar oamenii comenzii lui.\n"
               },
               "undo_until": {
                 "$ref": "#/$defs/Timestamp",
-                "description": "Până când se mai poate anula, pe ceasul evenimentului: 30 de minute de la\naplicare. La acest moment backend-ul eliberează singur angajații unui\n`move_staff` (`release_staff` emis de agent), deci nicio fixare nu rămâne\nfără capăt; acțiunea rămâne `applied`.\n"
+                "description": "Până când se mai poate anula, pe ceasul evenimentului: 30 de minute de la\naplicare și cel puțin 120 de secunde reale la viteza din clipa aplicării, ca\nomul să aibă timp să apese și când seara rulează repede. La acest moment\nbackend-ul eliberează singur angajații unui `move_staff` (`release_staff`\nemis de agent), deci nicio fixare nu rămâne fără capăt; acțiunea rămâne\n`applied`. Eliberarea aceasta se trimite în orice mod al agentului, și în\n`off`: încheie o acțiune deja aplicată, nu este o decizie nouă. Angajații\ntrimiși la un incident nu sunt eliberați așa: rămân până se încheie incidentul.\n"
               },
               "undo_command_id": {
                 "$ref": "#/$defs/Uuid",
@@ -4069,7 +4074,7 @@
           },
           "NotifiedCount": {
             "type": "object",
-            "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește.\n",
+            "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește. Backend-ul nu se bazează pe simulator: un rezultat cu `value`\nîntre 1 și 9, sau cu `value` alături de `hidden` adevărat, este păstrat ca\n`hidden: true`, fără valoare, deci cifra nu ajunge nici în panou, nici în MCP.\n",
             "required": [
               "hidden"
             ],
