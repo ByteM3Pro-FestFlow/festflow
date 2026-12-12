@@ -1,7 +1,8 @@
 import Foundation
 
 /// Coada pe disc: câte un eveniment pe linie, adăugat înainte de orice încercare de trimitere.
-/// Rămâne întreagă și dacă sistemul oprește aplicația în timpul scrierii: o linie începută se ignoră.
+/// Rămâne întreagă și dacă sistemul oprește aplicația în timpul scrierii sau discul refuză o scriere:
+/// o linie începută se ignoră, iar următorul eveniment începe pe linia lui.
 public actor FileEventStore: EventStore {
     private let url: URL
     private var events: [QueuedEvent]?
@@ -15,10 +16,22 @@ public actor FileEventStore: EventStore {
         guard !events.contains(where: { $0.id == event.id }) else { return }
         var line = try Self.encoder.encode(event)
         line.append(Self.newline)
-        if let file = try? FileHandle(forWritingTo: url) {
+        if let file = try? FileHandle(forUpdating: url) {
             defer { try? file.close() }
-            try file.seekToEnd()
-            try file.write(contentsOf: line)
+            let end = try file.seekToEnd()
+            // O linie ruptă de o scriere eșuată se închide întâi, altfel evenimentul nou s-ar lipi de ea
+            // și s-ar pierde la următoarea pornire.
+            if end > 0 {
+                try file.seek(toOffset: end - 1)
+                if try file.read(upToCount: 1) != Data([Self.newline]) { line.insert(Self.newline, at: 0) }
+            }
+            do {
+                try file.write(contentsOf: line)
+            } catch {
+                // Ce a apucat să se scrie se taie la loc; evenimentul nu a intrat în coadă și se reîncearcă.
+                try? file.truncate(atOffset: end)
+                throw error
+            }
         } else {
             try write(line)
         }

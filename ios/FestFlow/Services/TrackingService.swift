@@ -30,10 +30,18 @@ struct TrackingPlan: Hashable, Sendable, Codable {
     }
 }
 
+/// Unde crede serverul că este telefonul acum (`getVisitorStats`).
+struct ServerPresence: Hashable, Sendable {
+    let isInVenue: Bool
+    let zoneID: Zone.ID?
+}
+
 /// Ce cere motorul de localizare de la server.
 protocol TrackingService: Sendable {
     func trackingPlan() async throws -> TrackingPlan
     func eventClock() async throws -> EventClock
+    /// Ce a înțeles serverul din evenimentele acestui telefon, ca o pierdere să poată fi reparată.
+    func presence(eventID: String, evening: String) async throws -> ServerPresence
     /// Conținutul unui eveniment, în formatul din contract. Codarea nu are nevoie de rețea.
     func payload(id: UUID, for event: TrackedEvent) throws -> Data
     func deliver(_ events: [QueuedEvent]) async -> DeliveryOutcome

@@ -50,6 +50,14 @@ extension APIFestivalService: TrackingService {
         }
     }
 
+    func presence(eventID: String, evening: String) async throws -> ServerPresence {
+        // Un telefon pe care serverul nu îl cunoaște nu este nicăieri.
+        guard let stats = try await fetchStatistics(eventID: eventID, evening: evening) else {
+            return ServerPresence(isInVenue: false, zoneID: nil)
+        }
+        return ServerPresence(isInVenue: stats.inVenue, zoneID: stats.currentZoneId)
+    }
+
     func payload(id: UUID, for event: TrackedEvent) throws -> Data {
         let id = id.uuidString.lowercased()
         // Telefonul trimite ora lui; serverul o așază pe ceasul evenimentului.
@@ -61,7 +69,7 @@ extension APIFestivalService: TrackingService {
         case .exit(let zoneID, let at, let fix):
             .zoneExit(.init(
                 id: id, deviceId: deviceID, _type: .zoneExit, occurredAt: at, timeBasis: .wall,
-                zoneId: zoneID, position: Self.position(fix)))
+                zoneId: zoneID, position: fix.map(Self.position)))
         case .point(let at, let fix):
             .location(.init(
                 id: id, deviceId: deviceID, _type: .location, occurredAt: at, timeBasis: .wall,
@@ -88,7 +96,10 @@ extension APIFestivalService: TrackingService {
             switch response {
             case .ok(let ok):
                 // Serverul a uitat telefonul, de exemplu după golirea serii: data viitoare se înregistrează din nou.
-                if try ok.body.json.rejected.contains(where: { $0.reason == .unknownDevice }) { forgetRegistration() }
+                if try ok.body.json.rejected.contains(where: { $0.reason == .unknownDevice }) {
+                    forgetRegistration()
+                    return .unknownDevice
+                }
                 return .delivered
             case .unprocessableContent: return .unreadable
             case .unauthorized, .undocumented: return .retryLater

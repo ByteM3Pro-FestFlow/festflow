@@ -224,7 +224,7 @@ final class APIFestivalService: FestivalService {
         return VisitorStatistics(days: days, asOf: asOf ?? event.startsAt)
     }
 
-    private func fetchStatistics(eventID: String, evening: String) async throws -> Components.Schemas.VisitorStats? {
+    func fetchStatistics(eventID: String, evening: String) async throws -> Components.Schemas.VisitorStats? {
         let response = try await call {
             try await self.client.getVisitorStats(
                 path: .init(deviceId: self.deviceID, eventId: eventID), query: .init(evening: evening)

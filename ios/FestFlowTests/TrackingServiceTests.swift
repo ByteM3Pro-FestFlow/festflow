@@ -120,8 +120,33 @@ struct TrackingServiceTests {
         await server.answer("ingestLocationEvents", with: """
             {"accepted":0,"duplicates":0,"rejected":[{"id":"\(event.id.uuidString.lowercased())","reason":"unknown_device"}]}
             """)
-        #expect(await service.deliver([event]) == .delivered)
-        #expect(await service.deliver([event]) == .delivered)
+        // Lotul s-a încheiat, dar motorul află că trebuie să își anunțe din nou locul.
+        #expect(await service.deliver([event]) == .unknownDevice)
+        #expect(await service.deliver([event]) == .unknownDevice)
         #expect(await server.requests.filter { $0.line.hasPrefix("PUT") }.count == 2)
+    }
+
+    /// După o pauză în urmărire nu pleacă nicio poziție din afara incintei: ieșirea poate să nu aibă niciuna.
+    @Test func anExitMayHaveNoPosition() throws {
+        let payload = try service.payload(id: UUID(), for: .exit(zoneID: "arena", at: fix.timestamp, fix: nil))
+        let json = try #require(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+        #expect(json["type"] as? String == "zone_exit")
+        #expect(json["position"] == nil)
+    }
+
+    @Test func theServerSaysWhereItSeesThePhone() async throws {
+        #expect(try await service.presence(eventID: "beach-please-2025", evening: "2025-07-12")
+            == ServerPresence(isInVenue: true, zoneID: nil))
+        await server.answer("getVisitorStats", with: """
+            {"device_id":"3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10","event_id":"beach-please-2025","evening":"2025-07-12",\
+            "as_of":"2025-07-12T22:00:00Z","simulated":true,"in_venue":true,"current_zone_id":"arena",\
+            "total_seconds":600,"zones":[],"by_type":[]}
+            """)
+        #expect(try await service.presence(eventID: "beach-please-2025", evening: "2025-07-12")
+            == ServerPresence(isInVenue: true, zoneID: "arena"))
+        // Un telefon necunoscut serverului nu este nicăieri.
+        await server.fail("/stats?evening=2025-07-12", status: 404)
+        #expect(try await service.presence(eventID: "beach-please-2025", evening: "2025-07-12")
+            == ServerPresence(isInVenue: false, zoneID: nil))
     }
 }
