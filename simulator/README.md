@@ -35,6 +35,7 @@ Cu `--publish --reset-api`, fiecare rulare nouă cere întâi API-ului să golea
 - **Muți personalul.** Personalul ajuns la o poartă îi dă culoare în plus, deci coada scade.
 - **Pornești dispecerul automat și îi dai provocări:** o urgență medicală, un val la o poartă, personal mai puțin. El mută personalul și spune de ce; tu vezi ce a rămas descoperit.
 - **Injectezi incidente:** rețea căzută, artist întârziat, evacuarea unei zone, trafic care îi întârzie pe cei aflați pe drum.
+- **Vezi harta detaliată:** cele 177 de puncte de interes din `map/` (standuri, toalete, activări ale partenerilor) ajung în pagină odată cu harta. Oamenii din simulare nu merg încă la ele.
 - **Inspectezi orice:** un om (starea, planul, favoriții, drumul, ce crede telefonul lui, istoricul), un grup, un val, o zonă, o poartă, o alee sau o regiune desenată cu Shift și tragere.
 
 Protocolul dintre pagină și motor este în [`PROTOCOL.md`](PROTOCOL.md).

@@ -66,6 +66,54 @@ def test_hello_and_status_have_the_protocol_fields(room):
     json.dumps(hello), json.dumps(status)  # plain JSON all the way down
 
 
+def test_hello_carries_the_points_of_interest(room):
+    world = room.hello()["map"]
+    pois, categories = world["pois"], world["poi_categories"]
+    assert len(pois) == 177 and len({p["id"] for p in pois}) == 177
+    assert [c["id"] for c in categories] == [
+        "toilet",
+        "food",
+        "drink",
+        "shop",
+        "activation",
+        "attraction",
+        "service",
+        "medical",
+    ]
+    assert sum(c["count"] for c in categories) == 177
+    assert {c["id"]: c["count"] for c in categories}["toilet"] == 3
+    assert all(c["label"] and c["count"] > 0 for c in categories)
+    known = {c["id"] for c in categories}
+    zone_ids = {z["id"] for z in world["zones"]} | {world["perimeter"]["id"]}
+    for poi in pois:
+        assert {"id", "name", "category", "x", "y", "zone_id"} <= set(poi)
+        assert set(poi) <= {
+            "id",
+            "name",
+            "category",
+            "x",
+            "y",
+            "zone_id",
+            "brand",
+            "legend",
+            "legend_section",
+        }
+        assert None not in poi.values()
+        assert poi["category"] in known and poi["zone_id"] in zone_ids
+        assert room.world.map.in_perimeter((poi["x"], poi["y"]))
+        zone = room.world.map.zone_at((poi["x"], poi["y"]))
+        assert poi["zone_id"] == (zone.id if zone else world["perimeter"]["id"])
+    red_bull = [p for p in pois if p.get("brand") == "Red Bull"]
+    assert len(red_bull) == 3 and all(p["category"] == "activation" for p in red_bull)
+    # The detailed map changed nothing the engine walks on.
+    assert (len(world["zones"]), len(world["gates"]), len(world["nodes"]), len(world["paths"])) == (
+        9,
+        3,
+        32,
+        33,
+    )
+
+
 def test_clock_step_watch_series_and_subscribe(room):
     client = Client(None)
     assert room.handle(client, {"cmd": "clock", "running": True, "speed": 720, "req": 1}) == [

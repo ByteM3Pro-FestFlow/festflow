@@ -21,7 +21,10 @@ Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziți
                "requires_ticket": true, "capacity": 30000, "polygon": [[x, y], …], "centroid": [x, y]}],
     "gates": [{"id": "poarta-vest", "name": "…", "x": 0, "y": 432, "zone_id": "perimetru", "sensor_id": "senzor-poarta-vest"}],
     "nodes": [{"id": "j-arena", "kind": "junction", "x": 305, "y": 175}],
-    "paths": [{"id": "j-sud--j-arena", "from": "j-sud", "to": "j-arena", "type": "promenade", "width_m": 12, "length_m": 28.0}]
+    "paths": [{"id": "j-sud--j-arena", "from": "j-sud", "to": "j-arena", "type": "promenade", "width_m": 12, "length_m": 28.0}],
+    "pois": [{"id": "partener-red-bull", "name": "Red Bull", "category": "activation", "x": 150.7, "y": 350.8,
+              "zone_id": "perimetru", "brand": "Red Bull", "legend": "U", "legend_section": "Parteneri"}],
+    "poi_categories": [{"id": "food", "label": "Mâncare", "count": 53}]
   },
   "lineup": [{"performance_id": "asap-rocky", "artist_id": "asap-rocky", "name": "A$AP Rocky",
               "zone_id": "arena", "start_t": 25200, "end_t": 30600, "popularity": 1.0}],
@@ -32,6 +35,8 @@ Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziți
   "staff_roles": [{"id": "poarta", "name": "Poartă"}, {"id": "securitate", "name": "Securitate"}, {"id": "medical", "name": "Medical"}]
 }
 ```
+
+`map.pois` sunt punctele de interes din hartă (standuri, toalete, activări ale partenerilor; vezi `map/README.md`): `x`, `y` în metri, `zone_id` este zona care le conține sau id-ul perimetrului pentru promenadă, iar `brand`, `legend` și `legend_section` lipsesc când nu au valoare. `map.poi_categories` dă cele opt categorii în ordinea de afișat (`toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`), cu eticheta și numărul de puncte al fiecăreia. Punctele sunt doar pentru afișare: oamenii din simulare nu merg încă la ele. Cine este în jurul unui punct se află cu `inspect` pe o regiune.
 
 `settings[].type` este `number`, `bool` sau `select` (atunci are `options: [{value, label}]`). `live: true` se poate schimba în timpul rulării (`set`); `live: false` se aplică doar la `restart`. `zone.type` este `stage`, `bar`, `stand` sau `attraction`. `node.kind` este `junction`, `gate` sau `entry`.
 

@@ -25,6 +25,17 @@ STATE_LABELS = {
 }
 STATE_KEYS = {1: "queued", 2: "walking", 3: "dwelling", 4: "lingering", 5: "leaving"}
 SAMPLE = 12
+# The categories of points of interest, in the order the page lists them.
+POI_LABELS = (
+    ("toilet", "Toalete"),
+    ("food", "Mâncare"),
+    ("drink", "Băuturi"),
+    ("shop", "Magazine"),
+    ("activation", "Activări parteneri"),
+    ("attraction", "Atracții"),
+    ("service", "Servicii"),
+    ("medical", "Medical"),
+)
 
 
 class ObserveMixin:
@@ -826,6 +837,22 @@ class ObserveMixin:
 
     # ------------------------------------------------------------------ hello
 
+    @staticmethod
+    def _poi_view(poi) -> dict:
+        """A point of interest of the map (a stand, a toilet block, a partner's activation)."""
+        view = {
+            "id": poi.id,
+            "name": poi.name,
+            "category": poi.category,
+            "x": round(poi.position[0], 1),
+            "y": round(poi.position[1], 1),
+            "zone_id": poi.zone_id,
+        }
+        for key in ("brand", "legend", "legend_section"):
+            if getattr(poi, key) is not None:
+                view[key] = getattr(poi, key)
+        return view
+
     def hello(self) -> dict:
         from . import settings as settings_mod
         from .core import STAFF_ROLES
@@ -833,6 +860,9 @@ class ObserveMixin:
 
         w = self.world
         m = w.map
+        counts: dict[str, int] = {}
+        for poi in m.pois:
+            counts[poi.category] = counts.get(poi.category, 0) + 1
         return {
             "type": "hello",
             "protocol": 1,
@@ -890,6 +920,12 @@ class ObserveMixin:
                         "length_m": round(w.edge_len[i], 1),
                     }
                     for i, e in enumerate(w.edges)
+                ],
+                "pois": [self._poi_view(poi) for poi in m.pois],
+                "poi_categories": [
+                    {"id": key, "label": label, "count": counts[key]}
+                    for key, label in POI_LABELS
+                    if counts.get(key)
                 ],
             },
             "lineup": [
