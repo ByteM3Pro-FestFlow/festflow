@@ -61,8 +61,23 @@ simulated phone (drawn from `id_rng`, which also numbers the events, so it depen
 many events were emitted before; it only labels what is sent). The `device_id` of a real
 phone (`external`) comes from the API and seeds its autowalk, so it is kept.
 
+Per-agent arrays (`AX`, `STATE`, `CONF`, … : the 1-D arrays as long as the allocation,
+the ones `_grow` doubles) are hashed only over the ids handed out so far,
+`[:len(engine.agents)]`. What lies beyond is unused allocation: a write there, or a
+different growth history, is not a different evening.
+
 Not hashed: object identity, that is, which agents share one goal object. The engine
 never changes a goal after it gives it to someone.
+
+Known limit: the middle of a network outage
+-------------------------------------------
+
+During a simulated outage the phones' events wait in `offline_queue`. That queue is output
+(see above), so it is outside the state digest, and `StreamDigest` sees its events only
+when they leave, when the network is back. Two runs can therefore agree in state and in
+stream in the middle of an outage while the events they hold differ; the difference shows
+in the stream as soon as the outage ends (`tests/test_determinism.py`,
+`test_held_events_show_in_the_stream_after_the_outage`).
 """
 
 from __future__ import annotations
@@ -109,6 +124,14 @@ EXCLUDED: dict[str, str] = {
     "_seq": "the order of the pending events is hashed; the absolute counter is not",
     "_consistency": "cache of the last `check_consistency()`, an observation; nothing reads it",
     "_failed_checks": "cache of the last `check_consistency()`, an observation; nothing reads it",
+    "cap": (
+        "allocation size of the per-agent arrays; they are hashed over the ids handed out, "
+        "so a different growth history is the same state"
+    ),
+    "_aw_deep": (
+        "cache of static map data: the deepest standing places each zone entry can see, "
+        "computed from the map alone (`_aw_deep_spots`), never changed once filled"
+    ),
 }
 
 # Agent field -> why it is not part of the state.
@@ -124,7 +147,7 @@ for _section, _names in {
     "clock": "t end_t closing_t next_fix_t start_dt",
     "settings": "s mode",
     "agents": (
-        "agents cap n_people approaching queued inside departed no_show spawned_inside "
+        "agents n_people approaching queued inside departed no_show spawned_inside "
         "ticketless_entries arrivals AX AY BX BY T0 T1 NEXT_T STATE FLAGS ZONE DEST EDGE "
         "ONMAP KIND INS MAN"
     ),
@@ -148,7 +171,7 @@ for _section, _names in {
     ),
     "heap": "_heap",
     "generators": "rng nprng queue_rng",
-    "autowalk": "autowalks playback_speed _aw_deep",
+    "autowalk": "autowalks playback_speed",
     "sensors": "sensor_window_s _sensor_start _sensor_epoch sensor_sent",
     "programme": "perfs",
     "observe": "series_data _cum _last_minute",
@@ -196,7 +219,17 @@ _GATE_SLOTS = [n for n in _slots(GateState) if n not in ("win_in", "win_out")]
 
 class _Canon:
     """Turns engine state into plain JSON values (lists, dicts with string keys, str,
-    int, float, bool, None), the same for the same state in any process."""
+    int, float, bool, None), the same for the same state in any process.
+
+    These pairs hash the same, on purpose, because the engine treats them the same:
+
+    - `0` and `-0.0`, `0` and `0.0`, `1` and `1.0`: a float with an integral value is
+      written as that integer (the clock is an int after `run_until(21600)`);
+    - a list and a tuple with the same items, and a deque without `maxlen`;
+    - a numpy scalar and the Python number of the same value (`np.int64(3)` and `3`,
+      `np.float64(0.5)` and `0.5`, `np.bool_(True)` and `True`).
+
+    A bool stays a bool: `True` and `1` hash differently."""
 
     def __init__(self, engine: Engine):
         self.e = engine
@@ -338,6 +371,7 @@ def _key(v) -> str:
 def _sections(engine: Engine) -> dict[str, list]:
     """The canonical state, section by section, as `[name, value]` pairs."""
     c = _Canon(engine)
+    live = len(engine.agents)
     out: dict[str, list] = {name: [] for name in SECTION_NAMES}
     for name in sorted(vars(engine)):
         if name in EXCLUDED:
@@ -386,6 +420,9 @@ def _sections(engine: Engine) -> dict[str, list]:
                     ahead += 1
             out[section].append([name, events])
             out["sensors"].append(["sensor_events", sensor])
+        elif type(v) is np.ndarray and v.ndim == 1 and len(v) == engine.cap:
+            # A per-agent array (the ones `_grow` doubles): only the ids handed out.
+            out[section].append([name, c.array(v[:live])])
         else:
             out[section].append([name, c.value(v)])
     scenario = engine.scenario
@@ -516,6 +553,12 @@ def run_script(
     return results
 
 
+def with_incidents(scenario, items: list[dict]):
+    """The scenario with more scenario lines (`{"t": seconds, "kind": ...}`), after its
+    own: a test can schedule `kind = "command"` lines without a scenario file."""
+    return dataclasses.replace(scenario, incidents=[*scenario.incidents, *items])
+
+
 def main(argv: list[str] | None = None) -> int:
     from pathlib import Path
 
@@ -532,6 +575,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--until", required=True, help="ora locală, HH:MM")
     parser.add_argument("--script", help="fișier JSON: [{'t': secunde, 'command': {...}}]")
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
+    parser.add_argument(
+        "--incidents",
+        help="fișier JSON: rânduri de scenariu adăugate, [{'t': secunde, 'kind': ...}]",
+    )
     args = parser.parse_args(argv)
 
     overrides = {}
@@ -543,11 +590,15 @@ def main(argv: list[str] | None = None) -> int:
             overrides[key] = raw
     script = json.loads(Path(args.script).read_text(encoding="utf-8")) if args.script else []
     until = local_to_t(args.until)
+    scenario = load_scenario(args.scenario)
+    if args.incidents:
+        extra = json.loads(Path(args.incidents).read_text(encoding="utf-8"))
+        scenario = with_incidents(scenario, extra)
 
     engine = Engine(
         World(load_source(MAP_DIR / SOURCE_NAME)),
         load_lineup(),
-        load_scenario(args.scenario),
+        scenario,
         overrides,
         emit=True,
     )

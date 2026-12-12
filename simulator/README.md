@@ -331,14 +331,36 @@ uv run festflow-sim map check
 uv run festflow-sim score --check-baselines   # rejoacă serile de reper din baselines/
 ```
 
-**Testele de determinism** (`tests/test_determinism.py`) dovedesc promisiunea motorului: aceeași sămânță și aceleași comenzi la aceleași ore simulate dau aceeași seară. Se sprijină pe două amprente din `engine/digest.py`: `state_digest`, tot ce hotărăște cum continuă seara (oamenii, grupurile, porțile, zonele, personalul și dispecerul, provocările, standurile, telefoanele, evenimentele programate, generatoarele, setările), și `StreamDigest`, tot ce pleacă din motor (evenimentele telefoanelor, citirile senzorilor, dispozitivele noi). Ce rămâne pe dinafară este scris în `EXCLUDED`, cu motivul. Pe „Seară cu provocări”, cu dispecerul pornit și cu lista de comenzi din `tests/data/determinism-script.json`, în care apare fiecare comandă, fiecare fel de incident și de provocare, testele arată că seara este aceeași: rulată de două ori, tăiată în mii de bucăți, privită în fiecare minut simulat (stare, cadru, inspecție, verificări), cu sau fără evenimente trimise, golite la orice ritm, la orice fereastră a senzorilor și în alt proces, cu alt `PYTHONHASHSEED`. O comandă refuzată nu lasă nicio urmă. O comandă nouă (`_cmd_*`), un incident sau o provocare nouă trebuie adăugate în listă, altfel un test pică. Aceeași amprentă se poate cere din linia de comandă:
+**Testele de determinism** (`tests/test_determinism.py`) dovedesc promisiunea motorului: aceeași sămânță și aceleași comenzi la aceleași ore simulate dau aceeași seară. Se sprijină pe două amprente din `engine/digest.py`:
+
+- `state_digest`: tot ce hotărăște cum continuă seara (oamenii, grupurile, porțile, zonele, personalul și dispecerul, provocările, standurile, telefoanele, evenimentele programate, generatoarele, setările);
+- `StreamDigest`: tot ce pleacă din motor (evenimentele telefoanelor, citirile senzorilor, dispozitivele noi).
+
+Ce rămâne pe dinafară este scris în `EXCLUDED`, cu motivul.
+
+Testele rulează pe „Seară cu provocări”, cu dispecerul pornit și cu lista de comenzi din `tests/data/determinism-script.json`, în care apar fiecare comandă, fiecare acțiune, fiecare fel de incident și de provocare. Seara iese aceeași în toate aceste cazuri:
+
+- rulată de două ori;
+- tăiată în mii de bucăți;
+- privită: starea, cadrul, verificările, seriile și inspecția la fiecare minut simulat, iar amprenta stării la fiecare jumătate de oră și la 19:00, 21:00, 22:45 și 23:30;
+- cu sau fără evenimente trimise, golite la orice ritm;
+- la orice fereastră a senzorilor;
+- în alt proces, cu alt `PYTHONHASHSEED`.
+
+O comandă refuzată nu lasă nicio urmă: nici în stare, nici în generatoarele de id-uri, nici în ce urmează să plece. Comenzile pe care doar un scenariu le poate da (`kind = "command"`) au testul lor.
+
+O comandă nouă (`_cmd_*`), o acțiune, un incident sau o provocare nouă trebuie adăugate în listă sau într-o excepție cu motivul ei, altfel un test pică.
+
+**O limită știută:** în timpul unei căderi de rețea, evenimentele reținute în coada offline sunt ieșire, nu stare. Două rulări pot avea aceeași amprentă a stării și a fluxului în mijlocul căderii, chiar dacă evenimentele pe care le țin diferă. Diferența apare în flux imediat ce rețeaua revine.
+
+Aceeași amprentă se poate cere din linia de comandă:
 
 ```bash
 uv run python -m festflow_sim.engine.digest --scenario seara-provocari \
-  --script tests/data/determinism-script.json --until 21:30
+  --script tests/data/determinism-script.json --until 21:00
 ```
 
-În listă, o comandă cu `"as": "nume"` își păstrează rezultatul, iar `"$nume.cheie"` dintr-o comandă de mai târziu este înlocuit cu el (`"$nume.cheie.0"`: primul element), ca să poată fi atinși oamenii, marionetele sau provocările create înainte.
+În listă, o comandă cu `"as": "nume"` își păstrează rezultatul, iar `"$nume.cheie"` dintr-o comandă de mai târziu este înlocuit cu el (`"$nume.cheie.0"`: primul element), ca să poată fi atinși oamenii, marionetele sau provocările create înainte. Cu `--incidents <fișier JSON>`, la scenariu se adaugă rânduri de scenariu (`[{"t": secunde, "kind": "command", "cmd": "zone", …}]`), fără un fișier de scenariu nou.
 
 Seara de aur (`tests/golden/seara-mica.json`) ține cifrele scenariului „Seară mică”. Dacă schimbi cu intenție comportamentul motorului sau orele din `data/lineup.toml`, regenerează-le cu `FESTFLOW_UPDATE_GOLDEN=1 uv run pytest tests/test_server.py` și verifică diferența înainte de commit.
 

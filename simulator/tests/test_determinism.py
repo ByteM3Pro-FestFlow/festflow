@@ -14,12 +14,13 @@ command reaches a staff member, a puppet, a wave or a challenge created earlier.
 
 from __future__ import annotations
 
+import ast
 import inspect
 import json
 import os
-import re
 import subprocess
 import sys
+import textwrap
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,6 +40,7 @@ from festflow_sim.engine.digest import (
     run_script,
     state_digest,
     state_summary,
+    with_incidents,
 )
 from festflow_sim.engine.dispatch import CHALLENGE_SPECS
 from festflow_sim.engine.scenario import local_to_t
@@ -49,8 +51,9 @@ SCRIPT_PATH = Path(__file__).parent / "data" / "determinism-script.json"
 SCRIPT = json.loads(SCRIPT_PATH.read_text(encoding="utf-8"))
 SCENARIO = "seara-provocari"
 UNTIL = local_to_t("23:30")
-CHECKPOINTS = (local_to_t("19:00"), local_to_t("21:30"), local_to_t("22:45"))
-CROSS_UNTIL = "21:30"
+EARLY = local_to_t("21:00")  # where cases 4 and 8 stop: enough to tell, half the cost
+CHECKPOINTS = (local_to_t("19:00"), EARLY, local_to_t("22:45"))
+CROSS_UNTIL = "21:00"
 HALF_HOUR = 1800.0
 STARTED = time.perf_counter()
 
@@ -202,32 +205,90 @@ def quiet(reference) -> Run:
 # ---------------------------------------------------------------------- the script
 
 
+# Incident kinds only a scenario file can issue: the operator's `{"cmd": "incident"}` with
+# them is refused by the server (PROTOCOL.md, „Comenzi programate”). Each is covered by a
+# case of its own below.
+SCENARIO_ONLY = {"command": "test_scheduled_commands_are_deterministic"}
+
+# Actions the script cannot use, with the reason and where they are covered instead.
+ACTION_EXEMPT = {
+    ("puppet", "auto"): "needs a real phone (`adopt_puppet`); test_a_real_phone_walking_*",
+    ("puppet", "notify"): "needs a real phone and the server's API; test_server.py",
+}
+
+
+def compared(func, name: str) -> set[str]:
+    """Every string a variable `name` is compared with in `func`, as `name == "x"` or
+    `name in ("x", "y")` (a literal or a module constant), read from the source."""
+    tree = ast.parse(textwrap.dedent(inspect.getsource(func)))
+    found: set[str] = set()
+
+    def strings(node) -> set[str]:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return {node.value}
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            return {e.value for e in node.elts if isinstance(e, ast.Constant)}
+        if isinstance(node, ast.Name):
+            value = func.__globals__.get(node.id)
+            if isinstance(value, (tuple, list, set, frozenset)):
+                return {v for v in value if isinstance(v, str)}
+        return set()
+
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Compare) and isinstance(node.left, ast.Name)):
+            continue
+        if node.left.id != name:
+            continue
+        for op, right in zip(node.ops, node.comparators, strict=True):
+            if isinstance(op, (ast.Eq, ast.In)):
+                found |= strings(right)
+    return found
+
+
+def test_compared_sees_both_forms():
+    def sample(kind, action):
+        if kind == "a" or kind in ("b", "c"):
+            return 1
+        if action in ("x",) or action == "y":
+            return 2
+        return 0
+
+    assert compared(sample, "kind") == {"a", "b", "c"}
+    assert compared(sample, "action") == {"x", "y"}
+
+
 def test_script_uses_every_command_incident_and_challenge():
-    """The script cannot rot: a new `_cmd_*`, incident or challenge must be added to it."""
+    """The script cannot rot: a new `_cmd_*`, action, incident or challenge must be added to
+    it (or to a named exemption, with its reason)."""
     commands = [entry["command"] for entry in SCRIPT]
     used = {c["cmd"] for c in commands}
     handlers = {name[len("_cmd_") :] for name in dir(Engine) if name.startswith("_cmd_")}
     assert handlers - used == set(), "comenzi pe care scriptul nu le folosește"
 
-    source = inspect.getsource(Engine.incident)
-    incident_kinds = set(re.findall(r'kind == "(\w+)"', source))
+    incident_kinds = compared(Engine.incident, "kind")
     assert {"network_outage", "artist_delay", "evacuate", "arrival_delay", "clear"} <= (
         incident_kinds
     )
     used_incidents = {c["kind"] for c in commands if c["cmd"] == "incident"}
-    assert incident_kinds - used_incidents == set()
+    assert incident_kinds - used_incidents - set(SCENARIO_ONLY) == set()
+    assert set(SCENARIO_ONLY) <= incident_kinds  # an exemption that no longer exists goes
 
     challenge_kinds = {spec["kind"] for spec in CHALLENGE_SPECS}
+    challenge_kinds |= compared(Engine._cmd_challenge, "kind")
     used_challenges = {c["kind"] for c in commands if c["cmd"] == "challenge"}
     assert challenge_kinds - used_challenges == set()
     assert any(c["cmd"] == "incident" and c["kind"] == "challenge" for c in commands)
 
-    def actions(cmd):
-        return {c.get("action") for c in commands if c["cmd"] == cmd}
+    for handler in sorted(handlers):
+        cmd_actions = compared(getattr(Engine, f"_cmd_{handler}"), "action")
+        used_actions = {c.get("action") for c in commands if c["cmd"] == handler}
+        exempt = {a for (cmd, a) in ACTION_EXEMPT if cmd == handler}
+        assert cmd_actions - used_actions - exempt == set(), f"acțiuni {handler} nefolosite"
+    assert {("direct", "goto"), ("puppet", "move"), ("staff", "dispatch")} <= {
+        (h, a) for h in handlers for a in compared(getattr(Engine, f"_cmd_{h}"), "action")
+    }
+    assert all(a in compared(getattr(Engine, f"_cmd_{c}"), "action") for c, a in ACTION_EXEMPT)
 
-    assert {"goto", "leave", "release"} <= actions("direct")
-    assert {"add", "move", "remove"} <= actions("puppet")
-    assert {"add", "dispatch", "release", "remove"} <= actions("staff")
     sets = [c["key"] for c in commands if c["cmd"] == "set"]
     assert any(k.startswith("disp_") for k in sets) and any(not k.startswith("disp") for k in sets)
     assert {c["mode"] for c in commands if c["cmd"] == "mode"} == {"manual", "auto"}
@@ -238,6 +299,9 @@ def test_script_uses_every_command_incident_and_challenge():
     assert {c["closed"] for c in commands if c["cmd"] == "path"} == {True, False}
     waves = [c for c in commands if c["cmd"] == "wave"]
     assert any("gate" in c for c in waves) and any("at" in c for c in waves)
+    assert any(c.get("lead_s") for c in waves), "lipsește un val anunțat dinainte"
+    surges = [c for c in commands if c["cmd"] == "challenge" and c["kind"] == "gate_surge"]
+    assert any(c.get("lead_s") for c in surges), "lipsește un val la poartă anunțat"
     stands = [c for c in commands if c["cmd"] == "stand"]
     assert any(c.get("open") is False for c in stands) and any("servers" in c for c in stands)
 
@@ -382,18 +446,22 @@ def shifted(entry_index: int, **change) -> list[dict]:
 
 
 def test_the_digest_is_not_blind(reference):
-    base = reference.state[UNTIL]
-    other_seed = play(emit=False, checkpoints=(), seed=4243)
-    assert other_seed.state[UNTIL] != base
+    """Each run stops at 21:00, after the changed command: a difference cannot vanish."""
+    base = reference.state[EARLY]
+
+    def quick(**kw):
+        return play(emit=False, checkpoints=(), until=EARLY, **kw).state[EARLY]
+
+    assert quick(seed=4243) != base
 
     index = next(i for i, x in enumerate(SCRIPT) if x["command"]["cmd"] == "wave")
-    later = play(emit=False, checkpoints=(), script=shifted(index, t=SCRIPT[index]["t"] + 0.5))
-    assert later.state[UNTIL] != base
+    assert SCRIPT[index]["t"] < EARLY
+    assert quick(script=shifted(index, t=SCRIPT[index]["t"] + 0.5)) != base
 
     index = next(i for i, x in enumerate(SCRIPT) if x["command"]["cmd"] == "gate")
+    assert SCRIPT[index]["t"] < EARLY
     lanes = SCRIPT[index]["command"]["lanes"] + 1
-    other_field = play(emit=False, checkpoints=(), script=shifted(index, lanes=lanes))
-    assert other_field.state[UNTIL] != base
+    assert quick(script=shifted(index, lanes=lanes)) != base
 
 
 # ---------------------------------------------------------------------- case 5
@@ -479,7 +547,32 @@ MUTATIONS = {
         lambda e: _item(e.CAND, _visitor(e).id, (int(e.CAND[_visitor(e).id]) + 1) % 9),
     ),
     "stand_queue": ("stands", lambda e: _item(e.q_len, 0, int(e.q_len[0]) + 1)),
+    "agent_array": ("agents", lambda e: _item(e.AX, _visitor(e).id, e.AX[_visitor(e).id] + 1)),
 }
+
+
+def test_beyond_the_live_agents_is_not_state(pair):
+    """Per-agent arrays are hashed over the ids handed out, not over their allocation."""
+    a, b, base = pair
+    i = len(b.agents) + 3
+    assert i < b.cap
+    undo = [_item(b.AX, i, 123.0), _item(b.STATE, i, 5), _item(b.CONF, i, 4)]
+    try:
+        assert state_summary(b) == base
+    finally:
+        for u in undo:
+            u()
+    last = len(b.agents) - 1  # the edge of the live range is still inside it
+    undo = _item(b.AX, last, b.AX[last] + 1.0)
+    try:
+        assert diff_sections(base, state_summary(b)) == ["agents"]
+    finally:
+        undo()
+    grown = make("seara-mica", emit=False)
+    grown.run_until(local_to_t("18:00"))
+    before, cap = state_digest(grown), grown.cap
+    grown._grow()  # another growth history, the same evening
+    assert grown.cap == 2 * cap and state_digest(grown) == before
 
 
 @pytest.mark.parametrize("name", sorted(MUTATIONS))
@@ -502,36 +595,46 @@ def test_the_digest_sees_each_kind_of_difference(pair, name):
 def test_emitting_does_not_steer(reference, quiet, twin, chopped):
     assert quiet.state == reference.state, where(reference, quiet)
     # Drained every 30 s (twin) and every 3,000 s (chopped): the same stream.
-    assert twin.stream.hexdigest() == chopped.stream.hexdigest() == reference.stream.hexdigest()
-    assert twin.stream.counts == chopped.stream.counts == reference.stream.counts
-    assert all(n > 0 for n in reference.stream.counts.values()), reference.stream.counts
+    assert twin.streams[UNTIL] == chopped.streams[UNTIL] == reference.streams[UNTIL]
+    assert all(n > 0 for n in reference.streams[UNTIL][1].values()), reference.streams[UNTIL]
 
 
 # ---------------------------------------------------------------------- case 7
 
 
-def test_sensor_window_and_playback_speed_do_not_steer(reference):
+def go_on(run: Run, until: float, changes=None) -> None:
+    """Continue a run to `until`, calling `changes[t](engine)` at those times, then drain."""
+    e = run.engine
+    for t in sorted({*(changes or {}), until}):
+        e.run_until(t)
+        if changes and t in changes:
+            changes[t](e)
+    if run.stream is not None:
+        run.stream.drain(e)
+
+
+def test_sensor_window_and_playback_speed_do_not_steer(reference, chopped):
+    """`chopped` has the same evening as `reference` at 23:30 (case 2); from there it goes
+    on to 01:00 with other sensor windows and playback speeds, `reference` without."""
+    assert chopped.state[UNTIL] == reference.state[UNTIL]
     changes = {
-        local_to_t("18:00"): lambda e: e.set_sensor_window(10),
-        local_to_t("19:00"): lambda e: e.set_playback_speed(1.0),
-        local_to_t("20:30"): lambda e: e.set_sensor_window(120),
-        local_to_t("22:00"): lambda e: e.set_playback_speed(600.0),
-        local_to_t("22:30"): lambda e: e.set_sensor_window(7),
+        local_to_t("23:35"): lambda e: e.set_sensor_window(10),
+        local_to_t("23:50"): lambda e: e.set_playback_speed(1.0),
+        local_to_t("00:10"): lambda e: e.set_sensor_window(120),
+        local_to_t("00:20"): lambda e: e.set_playback_speed(600.0),
+        local_to_t("00:30"): lambda e: e.set_sensor_window(7),
     }
-
-    def stop(e, run):
-        if e.t in changes:
-            changes[e.t](e)
-
-    other = play(checkpoints=(*CHECKPOINTS, *changes), on_stop=stop)
-    assert other.stream.counts["readings"] > reference.stream.counts["readings"]
-    assert other.stream.hexdigest() != reference.stream.hexdigest()
-    differ = diff_sections(reference.summary(), other.summary())
+    until = local_to_t("01:00")
+    go_on(chopped, until, changes)
+    go_on(reference, until)
+    assert chopped.stream.counts["readings"] > reference.stream.counts["readings"]
+    assert chopped.stream.hexdigest() != reference.stream.hexdigest()
+    differ = diff_sections(reference.summary(), chopped.summary())
     # The sensor window is state of its own; the playback speed only shapes a real
     # phone's autowalk. Nothing else may move.
     assert differ == ["autowalk", "sensors"]
-    other.engine.set_playback_speed(reference.engine.playback_speed)
-    assert diff_sections(reference.summary(), other.summary()) == ["sensors"]
+    chopped.engine.set_playback_speed(reference.engine.playback_speed)
+    assert diff_sections(reference.summary(), chopped.summary()) == ["sensors"]
 
 
 # ---------------------------------------------------------------------- case 8
@@ -615,27 +718,68 @@ def refused(e: Engine) -> list[dict]:
         {"cmd": "challenge_clear", "id": 999},
         {"cmd": "challenge_clear", "id": 1},  # the 19:30 surge, over by now
         {"cmd": "challenge_clear", "id": True},
+        {"cmd": "wave", "count": 10, "at": [277.0, 341.0], "lead_s": 60},
+        {"cmd": "wave", "count": 10, "gate": "poarta-vest", "lead_s": 99999},
+        {"cmd": "challenge", "kind": "gate_surge", "gate": "poarta-vest", "lead_s": -1},
+        {"cmd": "incident", "kind": "artist_delay", "performance_id": "ian", "delay_s": 7200},
+        {"cmd": "incident", "kind": "command", "id": "beraria", "pull": 2},
     ]
 
 
-def test_refused_commands_change_nothing(quiet):
-    e = quiet.engine
-    assert e.t == UNTIL
-    commands = refused(e)
-    before, log = state_summary(e), list(e.command_log)
+@pytest.fixture(scope="module")
+def small_pair() -> tuple[Run, Run]:
+    """Two emitting runs of the script on a smaller crowd (600 people): every refused
+    command is checked with a full digest before and after, which a 6,000-person
+    evening would make slow; what a refusal may touch does not depend on the crowd."""
+    return play(checkpoints=(), people=600), play(checkpoints=(), people=600)
+
+
+def trace(e: Engine) -> dict:
+    """Everything a refused command could leave behind, the output included."""
+    return {
+        "state": state_digest(e),
+        "id_rng": e.id_rng.getstate(),
+        "queue_id_rng": e.queue_id_rng.getstate(),
+        "outbox": json.dumps(e.outbox, sort_keys=True),
+        "readings_outbox": json.dumps(e.readings_outbox, sort_keys=True),
+        "queue_readings_outbox": json.dumps(e.queue_readings_outbox, sort_keys=True),
+        "new_devices": list(e.new_devices),
+        "offline_queue": json.dumps(e.offline_queue, sort_keys=True),
+        "q_reported": list(e.q_reported),
+        "q_reported_t": e.q_reported_t.tobytes(),
+        "log": len(e.log_entries),  # the engine writes no line for a refusal
+        "command_log": json.dumps(e.command_log, sort_keys=True),
+    }
+
+
+def test_refused_commands_change_nothing(small_pair):
+    hit, untouched = small_pair
+    e = hit.engine
+    assert e.t == UNTIL and e.emit
+    assert state_digest(e) == state_digest(untouched.engine)
     accepted = []
-    for c in commands:
+    before = trace(e)
+    for c in refused(e):
         try:
             e.command(json.loads(json.dumps(c)))
         except CommandError:
             pass
         else:
             accepted.append(c)
+            before = trace(e)
+            continue
+        after = trace(e)
+        assert [k for k in before if before[k] != after[k]] == [], c
+        before = after  # equal to `before` by the line above: the next command's start
     assert accepted == []
-    assert e.command_log == log
-    after = state_summary(e)
-    assert diff_sections(before, after) == []
-    assert state_digest(e) == quiet.state[UNTIL]
+    # Ten more minutes: the same evening and the same stream as the engine that never
+    # received the refused commands.
+    for run in small_pair:
+        run.engine.run_until(UNTIL + 600)
+        run.stream.drain(run.engine)
+    assert hit.stream.hexdigest() == untouched.stream.hexdigest()
+    assert hit.stream.counts == untouched.stream.counts
+    assert state_digest(e) == state_digest(untouched.engine)
 
 
 # ---------------------------------------------------------------------- cases 10 and 11
@@ -712,6 +856,124 @@ def test_a_real_phone_walking_is_in_the_state():
     base = state_summary(a)
     a.autowalks[aid].rng.random()
     assert diff_sections(base, state_summary(a)) == ["autowalk"]
+
+
+def test_the_autowalk_cache_is_not_state():
+    """`_aw_deep` holds static map data: filled or empty, the evening is the same."""
+    a, b = make("seara-mica", emit=False), make("seara-mica", emit=False)
+    a.run_until(local_to_t("18:00"))
+    b.run_until(local_to_t("18:00"))
+    zi = WORLD.zone_index["beraria"]
+    for entry in WORLD.zone_entries[zi]:
+        b._aw_deep_spots(entry, zi)
+    assert b._aw_deep and not a._aw_deep
+    assert state_digest(a) == state_digest(b)
+
+
+def test_a_phone_that_walked_and_left():
+    """A real phone that walked and was removed, against one that never walked: with the
+    autowalk cache out of the state, only the gone marker's own record differs (its
+    history, visits, last position and ticket, which `inspect` still shows), so only the
+    section `agents` does. The crowd's evening is the same."""
+
+    def run(walk: bool) -> Engine:
+        e = make("seara-mica", emit=False)
+        e.run_until(local_to_t("18:00"))
+        aid = e.adopt_puppet("telefon-real-2", "Telefonul echipei", 300.0, 300.0)
+        if walk:
+            e.autowalk_favorites(aid, ["nav"])
+            e.command({"cmd": "puppet", "action": "auto", "id": aid, "on": True})
+        e.run_until(local_to_t("20:00"))
+        e.drop_puppet(aid)
+        e.run_until(local_to_t("21:00"))
+        return e
+
+    walked, still = run(True), run(False)
+    assert walked._aw_deep and not still._aw_deep
+    assert diff_sections(state_summary(walked), state_summary(still)) == ["agents"]
+
+
+# ---------------------------------------------------------------------- scheduled commands
+
+SCHEDULED = [
+    {"t": local_to_t("18:10"), "kind": "command", "cmd": "zone", "id": "muzeul-planetelor",
+     "pull": 0.2},
+    {"t": local_to_t("18:40"), "kind": "command", "cmd": "wave", "gate": "poarta-est",
+     "count": 80, "spread_s": 120, "lead_s": 600},
+    {"t": local_to_t("19:15"), "kind": "command", "cmd": "gate", "id": "poarta-vest",
+     "lanes": 3},
+]  # fmt: skip
+SCHEDULED_UNTIL = "21:00"
+
+
+def scheduled(items) -> tuple[Engine, StreamDigest]:
+    """`seara-mica` with scenario lines added, drained every 600 s like the CLI."""
+    scenario = with_incidents(load_scenario("seara-mica"), items)
+    e = Engine(WORLD, LINEUP, scenario, {}, emit=True)
+    stream = StreamDigest()
+    until = local_to_t(SCHEDULED_UNTIL)
+    while e.t < until:
+        e.run_until(min(until, (e.t // 600 + 1) * 600))
+        stream.drain(e)
+    return e, stream
+
+
+def test_scheduled_commands_are_deterministic(tmp_path):
+    """`kind = "command"` lines, which only a scenario can issue: the same evening twice
+    in this process and once in another, and not the evening without them."""
+    path = tmp_path / "incidents.json"
+    path.write_text(json.dumps(SCHEDULED), encoding="utf-8")
+    other = subprocess.Popen(
+        [sys.executable, "-m", "festflow_sim.engine.digest", "--scenario", "seara-mica",
+         "--until", SCHEDULED_UNTIL, "--incidents", str(path)],
+        cwd=SIM_DIR, env={**os.environ, "PYTHONHASHSEED": "77"},
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    (a, sa), (b, sb) = scheduled(SCHEDULED), scheduled(SCHEDULED)
+    assert state_digest(a) == state_digest(b)
+    assert sa.hexdigest() == sb.hexdigest() and sa.counts == sb.counts
+    # They ran, and as the scenario's own: not in the operator's command log.
+    assert a.zone_pull[WORLD.zone_index["muzeul-planetelor"]] == 0.2
+    assert a.gates[WORLD.gate_index["poarta-vest"]].lanes == 3
+    assert len(a.waves) == 1 and a.command_log == []
+    plain, plain_stream = scheduled([])
+    assert state_digest(plain) != state_digest(a)
+    assert plain_stream.hexdigest() != sa.hexdigest()
+    out, err = other.communicate(timeout=600)
+    assert other.returncode == 0, err
+    assert json.loads(out) == {
+        "t": a.t,
+        "state": state_digest(a),
+        "stream": sa.hexdigest(),
+        "counts": sa.counts,
+    }
+
+
+# ---------------------------------------------------------------------- an outage
+
+
+def test_held_events_show_in_the_stream_after_the_outage():
+    """The known limit: held events are output, so two runs that hold different events in
+    the middle of an outage agree in state and stream; the stream tells them apart as
+    soon as the network is back."""
+    runs = [(make("seara-mica"), StreamDigest()) for _ in range(2)]
+    for e, stream in runs:
+        e.run_until(local_to_t("18:30"))
+        e.command({"cmd": "incident", "kind": "network_outage", "duration_s": 1200})
+        e.run_until(local_to_t("18:40"))
+        stream.drain(e)
+    (a, sa), (b, sb) = runs
+    assert b.offline_queue and b.offline_queue == a.offline_queue
+    b.offline_queue.pop()  # one held event lost
+    assert state_digest(a) == state_digest(b)
+    assert sa.hexdigest() == sb.hexdigest()
+    for e, stream in runs:
+        e.run_until(local_to_t("19:00"))
+        stream.drain(e)
+    assert not a.offline_queue and not b.offline_queue
+    assert sa.hexdigest() != sb.hexdigest()
+    assert sa.counts["events"] == sb.counts["events"] + 1
+    assert state_digest(a) == state_digest(b)
 
 
 def test_file_wall_time():

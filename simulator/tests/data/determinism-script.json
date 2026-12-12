@@ -4,6 +4,7 @@
   {"t": 1234.5, "as": "guards", "command": {"cmd": "staff", "action": "add", "role": "securitate", "count": 2, "zone": "beraria"}},
   {"t": 1800, "as": "wave_gate", "command": {"cmd": "wave", "count": 200, "gate": "poarta-est", "spread_s": 300, "label": "Val de probă la poartă"}},
   {"t": 2400.25, "as": "wave_point", "command": {"cmd": "wave", "count": 60, "at": [277.0, 341.0], "stay_min": 90, "label": "Val de probă pe alee"}},
+  {"t": 2700, "command": {"cmd": "wave", "count": 120, "gate": "poarta-vest", "lead_s": 900, "spread_s": 300, "label": "Val anunțat"}},
   {"t": 3000, "as": "puppet", "command": {"cmd": "puppet", "action": "add", "at": [277.0, 198.0], "ticket": false, "label": "Marioneta de probă"}},
   {"t": 3600.5, "command": {"cmd": "puppet", "action": "move", "id": "$puppet.id", "at": [366.0, 312.0]}},
   {"t": 4321.9876, "command": {"cmd": "staff", "action": "dispatch", "ids": "$guards.ids", "gate": "poarta-vest"}},
@@ -39,5 +40,6 @@
   {"t": 19400, "as": "failure", "command": {"cmd": "challenge", "kind": "gate_failure", "gate": "poarta-vest", "duration_s": 600}},
   {"t": 19700, "command": {"cmd": "challenge_clear", "id": "$failure.challenge_id"}},
   {"t": 20100, "command": {"cmd": "incident", "kind": "challenge", "challenge": "medical", "point": [189.5, 306.0], "severity": 1}},
-  {"t": 20400, "command": {"cmd": "stand", "id": "senzor-toaleta-vest", "open": true}}
+  {"t": 20400, "command": {"cmd": "stand", "id": "senzor-toaleta-vest", "open": true}},
+  {"t": 20900, "command": {"cmd": "challenge", "kind": "gate_surge", "gate": "poarta-vest", "count": 200, "spread_s": 120, "lead_s": 900}}
 ]
