@@ -8,6 +8,7 @@ import { Chart } from "./charts.js";
 import { roleIcon } from "./staff.js";
 import { poiIcon, poiGlyph, categoryLabel } from "./poi.js";
 import { ROW as STAND, standAt, waitLevel } from "./sensors.js";
+import { T, loadLevel } from "./theme.js";
 
 const KIND_LABEL = {
   agent: "Persoană", group: "Grup", wave: "Val", zone: "Zonă", gate: "Poartă", path: "Alee", region: "Regiune", poi: "Punct de interes",
@@ -334,7 +335,7 @@ export class Inspector {
     const app = this.app;
     const role = d.role === "staff" ? `${roleIcon(d.staff_role, 16)} Personal · ${esc(app.staffRoleName(d.staff_role))}` : ROLE_LABEL[d.role] ?? esc(d.role ?? "—");
     const tags = d.role === "staff" ? "" : [
-      d.ticket ? `<span class="tag t">bilet</span>` : `<span class="tag p">promenadă</span>`,
+      d.ticket ? `<span class="tag t">cu bilet</span>` : `<span class="tag p">promenadă</span>`,
       d.external ? `<span class="tag" title="Evenimentele vin de la telefonul adevărat, nu de la simulator">raportează singur</span>` : d.app ? `<span class="tag ok">aplicație</span>` : `<span class="tag">fără aplicație</span>`,
       d.manual ? `<span class="tag m">dirijat manual</span>` : "",
     ].join(" ");
@@ -401,7 +402,7 @@ export class Inspector {
       ["Mers", state, "txt"],
       w.on && w.until_t != null && ["Stă până la", this.t(w.until_t)],
       w.on && w.until_t == null && ["Acum", `<span class="dim">pe drum</span>`, "txt"],
-      ["Tratat ca", w.ticket ? `<span class="tag t">bilet</span> <span class="dim">are favoriți</span>` : `<span class="tag p">promenadă</span> <span class="dim">fără favoriți în API</span>`, "txt"],
+      ["Tratat ca", w.ticket ? `<span class="tag t">cu bilet</span> <span class="dim">are favoriți</span>` : `<span class="tag p">promenadă</span> <span class="dim">fără favoriți în API</span>`, "txt"],
       ["Opriri în zone", fmt(w.stops)],
     ])}`;
   }
@@ -410,7 +411,7 @@ export class Inspector {
     let out = d.activity ? `<div class="activity">${esc(d.activity)}</div>` : "";
     out += this.kv([
       ["Mărime", `${fmt(d.size)}${d.on_map != null ? ` <span class="dim">· ${fmt(d.on_map)} pe hartă</span>` : ""}`],
-      ["Bilet", d.ticket ? `<span class="tag t">da</span>` : `<span class="tag p">nu</span>`, "txt"],
+      ["Cu bilet", d.ticket ? `<span class="tag t">da</span>` : `<span class="tag p">nu</span>`, "txt"],
       d.dest !== undefined && ["Merg spre", d.dest == null ? `<span class="dim">fără țintă</span>` : this.zoneLink(d.dest), "txt"],
       d.profile && ["Profil", esc(PROFILE_LABEL[d.profile] ?? d.profile), "txt"],
       d.arrive_t != null && ["Sosire", `${this.t(d.arrive_t)}${d.gate_id ? ` · ${this.gateLink(d.gate_id)}` : ""}`, "txt"],
@@ -432,7 +433,7 @@ export class Inspector {
       ["Oameni", fmt(d.count)],
       d.approaching != null ? ["Pe drum", fmt(d.approaching)] : d.count ? ["Încă pe drum", fmt(Math.max(0, d.count - (d.inside ?? 0) - (d.departed ?? 0) - (d.queued ?? 0)))] : null,
       d.queued != null && ["La coadă", fmt(d.queued)],
-      ["Înăuntru", fmt(d.inside)],
+      ["În incintă", fmt(d.inside)],
       ["Plecați", fmt(d.departed)],
     ]);
     if (d.by_zone) out += `<div class="insp-sec">Unde sunt</div>${this.counts(d.by_zone, { promenade: "promenadă" })}`;
@@ -448,8 +449,8 @@ export class Inspector {
     if (d.closed) out += `<div class="activity" style="border-color:var(--bad)">Zona este închisă: nimeni nu mai intră.</div>`;
     out += this.kv([
       ["Tip", `${esc(d.type ?? "")}${d.requires_ticket ? ` <span class="tag t">cu bilet</span>` : ` <span class="tag p">acces liber</span>`}`, "txt"],
-      ["Oameni (real)", `<b>${fmt(d.people)}</b>${cap ? ` / ${fmt(cap)} <span class="${ratio >= 0.9 ? "bad" : ratio >= 0.7 ? "warn" : "dim"}">${pct(ratio)}</span>` : ""}`],
-      d.ticket_people != null && ["Bilet / promenadă", `<span style="color:var(--ticket)">${fmt(d.ticket_people)}</span> / <span style="color:var(--promenade)">${fmt(d.promenade_people)}</span>`],
+      ["Oameni (real)", `<b>${fmt(d.people)}</b>${cap ? ` / ${fmt(cap)} <span class="${loadLevel(ratio) || "dim"}">${pct(ratio)}</span>` : ""}`],
+      d.ticket_people != null && ["Cu bilet / promenadă", `<span style="color:var(--ticket)">${fmt(d.ticket_people)}</span> / <span style="color:var(--promenade)">${fmt(d.promenade_people)}</span>`],
       ["Telefoane reale", fmt(d.devices)],
       ["Telefoane confirmate", fmt(d.phone_devices)],
       ["Estimare", `${fmt(d.estimate)} <span class="${errClass(err)}">${err == null ? "" : signedPct(err)}</span>`],
@@ -537,7 +538,7 @@ export class Inspector {
     out += `<div class="insp-sec">Cine e în jur · ${fmt(sel.r ?? 15)} m</div>`;
     out += this.kv([
       ["Oameni", `<b>${fmt(d.people)}</b>`],
-      ["Bilet / promenadă", `<span style="color:var(--ticket)">${fmt(d.ticket)}</span> / <span style="color:var(--promenade)">${fmt(d.promenade)}</span>`],
+      ["Cu bilet / promenadă", `<span style="color:var(--ticket)">${fmt(d.ticket)}</span> / <span style="color:var(--promenade)">${fmt(d.promenade)}</span>`],
       ["Telefoane", fmt(d.devices)],
       ["Personal", `<b>${fmt(d.staff)}</b>`],
       d.r ? ["Densitate", `${fmt(d.people / (Math.PI * d.r * d.r), 2)} pers./m²`] : null,
@@ -551,7 +552,7 @@ export class Inspector {
     let out = this.kv([
       ["Centru", `${fmt(d.x, 0)}, ${fmt(d.y, 0)} m · r ${fmt(d.r, 0)} m`],
       ["Oameni", `<b>${fmt(d.people)}</b>`],
-      ["Bilet / promenadă", `<span style="color:var(--ticket)">${fmt(d.ticket)}</span> / <span style="color:var(--promenade)">${fmt(d.promenade)}</span>`],
+      ["Cu bilet / promenadă", `<span style="color:var(--ticket)">${fmt(d.ticket)}</span> / <span style="color:var(--promenade)">${fmt(d.promenade)}</span>`],
       ["Telefoane", fmt(d.devices)],
       ["Personal", fmt(d.staff)],
       d.puppets != null && ["Marionete", fmt(d.puppets)],
@@ -574,14 +575,14 @@ export class Inspector {
     const common = { t0: s.t0 ?? 0, step: s.step_s ?? 60, clock: app.state.hello?.clock, markers: app.lineupMarkers(), nowT: app.state.status?.t };
     if (sel.kind === "zone") {
       this.chart.set({ ...common, series: [
-        { label: "Real", color: "#d8e0ea", data: s.people },
-        { label: "Telefoane", color: "#2fc6e8", data: s.phone_devices },
+        { label: "Real", color: T.text, data: s.people },
+        { label: "Telefoane", color: T.forecast, data: s.phone_devices },
       ] });
     } else {
       this.chart.set({ ...common, series: [
-        { label: "Intrări", color: "#4fd18b", data: s.in },
-        { label: "Ieșiri", color: "#9887ef", data: s.out },
-        { label: "Coadă", color: "#f5b031", data: s.queue },
+        { label: "Intrări", color: T.text, data: s.in },
+        { label: "Ieșiri", color: T.forecast, data: s.out },
+        { label: "Coadă", color: T.warn, data: s.queue },
       ] });
     }
   }

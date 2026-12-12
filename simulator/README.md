@@ -223,6 +223,32 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 - Un scenariu poate pune marionete pe hartă de la început, cu `[[puppets]]`: `label` (numele din panou), `ticket` (`true` sau `false`, implicit `true`) și `at`, id-ul unei zone (marioneta stă în mijlocul ei) sau un punct `[x, y]` în metri. Marionetele nu iau nimic din generatorul care conduce mulțimea, deci seara celorlalți este aceeași cu sau fără ele. „Seara demo” are două: „Marioneta cu bilet”, în Berărie, și „Marioneta fără bilet”, în Food Corner.
 - `data/lineup.toml`: programul de pe Main Stage din ziua 3 a Beach, Please! 2025, ținut în demo în Nibiru Arena. Orele de început și de sfârșit sunt aceleași ca în programul backend-ului (`backend/festflow/seed_data/beach-please-2025.json`), ca seara simulată și cardurile pe artist să folosească aceleași ferestre: se anunță doar începuturile, un concert ține până când începe intervalul următor (un interval fără artist, „Special Performance”, încheie concertul dinainte, deci între unele concerte rămâne un gol), iar ultimul ține până la 06:00, când se închide complexul. Doar popularitatea este presupunere pentru simulare și stă în acest fișier, legată de `artist_id`. `tests/test_lineup.py` compară orele cu fișierul backend-ului și se omite singur când acesta lipsește, de exemplu în imaginea Docker a simulatorului. Dacă se schimbă programul din backend, copiază aici orele noi și regenerează seara de aur.
 
+## Tema paginii
+
+Camera de control folosește tema comună FestFlow, aceeași ca panoul web și aplicația de iPhone (`design/README.md`). În `src/festflow_sim/ui/` nu se scrie nicio culoare: toate vin din variabilele `--ff-*`.
+
+| Ce înseamnă | Culoarea |
+| --- | --- |
+| „Cu bilet”, elementul ales, acțiunea principală, telefoanele echipei | Roz (`--ff-ticket`, `--ff-brand`) |
+| Promenadă | Albastru deschis (`--ff-promenade`) |
+| Personal; forma spune rolul: pătrat la poartă, romb la securitate, cruce la medical | Violet (`--ff-staff`) |
+| Încărcarea unei zone: sub 80 %, între 80 și 100 %, peste 100 %; tot așa „în regulă”, avertisment și greșit | Verde, auriu, roșu (`--ff-load-low`, `--ff-load-high`, `--ff-load-full`) |
+| Punctele de interes | Gri neutru; pictograma spune felul locului |
+
+Pe hartă, conturul unei zone spune accesul (linie plină unde se cere bilet, întreruptă pe promenadă), iar umplerea spune încărcarea. Pragurile de 80 % și 100 % sunt ale panoului și sunt doar de afișare: nu schimbă nicio cifră.
+
+- **Tokenii.** Simulatorul își servește singur pagina, deci ține o copie a tokenilor în `ui/tokens.css`. Când `design/generated/tokens.css` se schimbă, copia se reface cu comanda de mai jos; `tests/test_theme.py` pică dacă a rămas în urmă.
+
+  ```bash
+  cp ../design/generated/tokens.css src/festflow_sim/ui/tokens.css
+  ```
+
+- **`style.css`** dă variabilelor lui vechi (`--bg`, `--accent`, `--ok` și celelalte) valorile din tokeni, la început, în `:root`. Transparențele se scriu cu `color-mix(in srgb, var(--…) N%, transparent)`.
+- **`theme.js`** citește aceleași variabile o dată, la pornire, pentru tot ce se desenează din JavaScript (harta, graficele, pictogramele). Tot acolo sunt pragurile de încărcare.
+- **Literele** sunt cele ale panoului, în `ui/fonts/`, cu licența lor (`OFL.txt`): Plus Jakarta Sans la logo și la cifrele mari, Inter la text, JetBrains Mono la ceas, la viteze și la cifre.
+- **Cuvintele** sunt cele din lista `words` din `design/tokens.json`: „Date simulate”, „În incintă”, „Cu bilet”.
+- **Lipsește din tokeni** un set de culori pentru cele zece destinații din modul „Destinație”. Până apare, ele sunt culorile temei și amestecuri ale lor, făcute în `map.js`, nu valori scrise local.
+
 ## Comenzi de dezvoltare
 
 ```bash
