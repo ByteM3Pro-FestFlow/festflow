@@ -8,7 +8,9 @@ protocol FestivalService: Sendable {
 
     func registerTicket(code: String) async throws -> Ticket
     func event(id: FestivalEvent.ID) async throws -> FestivalEvent
-    func venueZones() async throws -> [VenueZone]
+    /// Evenimentul în curs, și pentru cine nu are bilet.
+    func currentEvent() async throws -> FestivalEvent
+    func venueLayout() async throws -> VenueLayout
     func statistics() async throws -> VisitorStatistics
     /// Artiștii favoriți, în ordinea preferinței.
     func saveFavourites(_ artistIDs: [Artist.ID], eventID: FestivalEvent.ID) async throws

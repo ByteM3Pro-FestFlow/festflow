@@ -10,4 +10,5 @@ Citește: `docs/07-panouri-web-design.md`. Pentru ce înseamnă cifrele: `docs/0
 - Clientul API se generează din `contracts/` cu `openapi-typescript`.
 - Orice cifră din panou are o unealtă MCP corespondentă (testul de paritate din CI).
 - Fiecare PR de interfață atașează o captură de ecran.
+- Două roluri: `/admin` (redistribuirea personalului) și `/user` (sondajul angajatului). Regulile sunt în `docs/07`, secțiunea „Roluri”.
 - Doar agregate; eticheta „date simulate” este mereu vizibilă când datele sunt simulate.
