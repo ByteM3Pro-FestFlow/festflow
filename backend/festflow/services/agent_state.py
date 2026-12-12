@@ -105,12 +105,6 @@ async def _without_row(connection: AsyncConnection, event_id: str) -> schemas.Ag
     return describe(event_id, "off", None, None, None, await connection.scalar(select(func.now())))
 
 
-async def stored(connection: AsyncConnection, event_id: str) -> schemas.AgentState | None:
-    """Starea, doar dacă evenimentul are rând; pentru mesajul de la conectarea la fluxul live."""
-    row = await _row(connection, event_id)
-    return None if row is None else _of(event_id, row)
-
-
 async def get(connection: AsyncConnection, event_id: str) -> schemas.AgentState:
     await require_event(connection, event_id)
     row = await _row(connection, event_id)
