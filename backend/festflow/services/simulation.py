@@ -121,6 +121,7 @@ def _puppets():
             PuppetTarget.lat,
             PuppetTarget.lon,
             func.coalesce(PuppetTarget.sequence, 0).label("sequence"),
+            Device.notify_sequence,
         )
         .outerjoin(PuppetTarget, PuppetTarget.device_id == Device.id)
         .where(Device.puppet)
@@ -131,7 +132,11 @@ def _puppets():
 def _puppet(row) -> schemas.Puppet:
     target = None if row.lat is None else schemas.Coordinates(lat=row.lat, lon=row.lon)
     return schemas.Puppet.of(
-        device_id=row.id, label=row.label, target=target, sequence=row.sequence
+        device_id=row.id,
+        label=row.label,
+        target=target,
+        sequence=row.sequence,
+        notify_sequence=row.notify_sequence,
     )
 
 
@@ -159,6 +164,22 @@ async def move_puppet(
                 set_={**place, "sequence": PuppetTarget.sequence + 1},
             )
         )
+        row = (await connection.execute(_puppets().where(Device.id == device_id))).one()
+    return _puppet(row)
+
+
+async def notify_puppet(engine: AsyncEngine, device_id: UUID) -> schemas.Puppet:
+    """Cere o notificare de activare. Serverul doar numără; puntea telefonului face restul."""
+    async with engine.begin() as connection:
+        await evening_lock.writing(connection)
+        # O singură instrucțiune: două cereri simultane se așteaptă pe rând și nu pierd nimic.
+        counted = await connection.execute(
+            update(Device)
+            .where(Device.id == device_id, Device.puppet)
+            .values(notify_sequence=Device.notify_sequence + 1)
+        )
+        if counted.rowcount == 0:
+            raise not_found("Marioneta")
         row = (await connection.execute(_puppets().where(Device.id == device_id))).one()
     return _puppet(row)
 

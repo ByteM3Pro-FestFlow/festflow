@@ -564,6 +564,7 @@ class Puppet(Output):
     label: str = None
     target: Coordinates = None
     sequence: Counted
+    notify_sequence: Counted
 
 
 class PuppetList(Output):
