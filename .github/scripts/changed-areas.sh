@@ -58,8 +58,16 @@ fi
 
 for area in $AREAS; do
   run=false
-  if [ "$all" = true ] || printf '%s\n' "$files" | grep -E "$(pattern_for "$area")" >/dev/null; then
+  if [ "$all" = true ]; then
     run=true
+  else
+    printf '%s\n' "$files" | grep -E "$(pattern_for "$area")" >/dev/null
+    # 0: un fișier se potrivește; 1: niciunul; 2 sau mai mult: tiparul e stricat, deci rulează.
+    case $? in
+      0) run=true ;;
+      1) ;;
+      *) run=true; echo "::warning::tiparul jobului $area nu se poate aplica; jobul rulează" >&2 ;;
+    esac
   fi
   echo "$area=$run"
   echo "  $area: $run" >&2

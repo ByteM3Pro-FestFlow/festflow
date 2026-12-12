@@ -175,6 +175,9 @@ body_case "număr urmat de text obișnuit" 0 "1. Clientul este generat cu openap
 body_case "Generated using + nume" 1 "Generated using Claude Code"
 body_case "Written with + nume" 1 "Written with Claude"
 body_case "Assisted by + nume" 1 "Assisted by Copilot"
+body_case "Made by + nume" 1 "Made by Claude"
+body_case "trailer cu opencode" 1 "Co-authored-by: opencode <bot@example.com>"
+body_case "diacritice lipite de un nume: literă, nu margine" 0 "Signed-off-by: Ioana Opusă <ioana@example.com>"
 body_case "Generated using + unealtă" 0 "Generated using openapi-typescript 7."
 body_case "trailer cu adresă cursoragent" 1 "Co-authored-by: Agent <cursoragent@cursor.com>"
 body_case "sesiune claude.ai/code" 1 "Session: https://claude.ai/code/session_01ABCdef"
@@ -234,6 +237,17 @@ expect "doar vârful, fără interval" 0 bash "$script" HEAD
 expect "doar primul, fără interval" 1 bash "$script" HEAD~2
 expect "toată istoria până la vârf" 1 bash "$script" --history HEAD
 expect "toată istoria curată" 0 bash "$script" --history base
+
+echo "== Commit-uri deja pe main, aduse într-o ramură de domeniu"
+git checkout -q --detach base
+make_commit $'Old work on main\n\nCo-Authored-By: Claude <noreply@anthropic.com>'
+git branch -f already-on-main HEAD
+make_commit "Add the feature"
+expect "commit rău venit din main, fără ATTRIBUTION_ALREADY_ON" 1 bash "$script" base..HEAD
+expect "commit rău venit din main, sărit" 0 env ATTRIBUTION_ALREADY_ON=already-on-main bash "$script" base..HEAD
+expect "ref necunoscut: se verifică tot intervalul" 1 env ATTRIBUTION_ALREADY_ON=nu-exista bash "$script" base..HEAD
+make_commit $'More\n\nSigned-off-by: Copilot'
+expect "commit rău propriu, cu ATTRIBUTION_ALREADY_ON" 1 env ATTRIBUTION_ALREADY_ON=already-on-main bash "$script" base..HEAD
 
 echo "== Titlul și descrierea PR-ului"
 git checkout -q --detach base

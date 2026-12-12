@@ -16,11 +16,11 @@ on:
 permissions:
   contents: read
 
-# Un PR nou împins oprește rularea veche a aceluiași PR. Pe main fiecare push are grupul lui
-# (după commit) și se verifică până la capăt: într-un grup comun, o rulare în așteptare ar fi
+# Un PR nou împins oprește rularea veche a aceluiași PR. Pe main fiecare rulare are grupul ei
+# (după numărul rulării) și se verifică până la capăt: într-un grup comun, o rulare în așteptare ar fi
 # scoasă de una mai nouă, iar intervalul ei nu s-ar mai verifica niciodată.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -46,6 +46,8 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Commit-urile aduse din main într-o ramură de domeniu au fost deja judecate acolo.
+          ATTRIBUTION_ALREADY_ON: origin/main
         run: bash .github/scripts/check-attribution.sh "$BASE_SHA..$HEAD_SHA"
       - name: Commit-urile împinse pe main
         if: github.event_name == 'push'

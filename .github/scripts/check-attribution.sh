@@ -30,7 +30,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-NAMES='claude|anthropic|fable|opus|sonnet|haiku|mythos|chatgpt|openai|gpt-[0-9][[:alnum:]._-]*|codex|copilot|cursor|gemini|devin|aider|claudecode|claudebot|cursoragent|windsurf|jules'
+NAMES='claude|anthropic|fable|opus|sonnet|haiku|mythos|chatgpt|openai|gpt-[0-9][[:alnum:]._-]*|codex|copilot|cursor|gemini|devin|aider|claudecode|claudebot|cursoragent|opencode|windsurf|jules'
 # În localizarea C, octeții unei litere cu diacritice (UTF-8) sunt peste 0x7f: contează ca litere.
 HI=$'\x80'-$'\xff'
 EDGE="[^[:alnum:]$HI]"
@@ -41,7 +41,7 @@ TRAILER_RE="$TRAILER_KEY(.*$EDGE)?($NAMES)($EDGE|\$)"
 TRAILER_ANTHROPIC_RE="$TRAILER_KEY.*@anthropic\\.com($EDGE|\$)"
 S='[[:space:]]+'
 A='(ă|Ă|e)?'
-PHRASES="generated${S}(with|by|using)|made${S}with|created${S}(with|by)|written${S}(by|with)|authored${S}by|built${S}with|co-authored${S}by|assisted${S}by|generat${A}${S}(cu|de)|scris${A}${S}de|creat${A}${S}(cu|de)|realizat${A}${S}cu"
+PHRASES="generated${S}(with|by|using)|made${S}(with|by)|created${S}(with|by)|written${S}(by|with)|authored${S}by|built${S}with|co-authored${S}by|assisted${S}by|generat${A}${S}(cu|de)|scris${A}${S}de|creat${A}${S}(cu|de)|realizat${A}${S}cu"
 # Înaintea formulei pot sta semne și un număr de listă („1. ”, „2) ”).
 PHRASE_RE="^[^[:alnum:]]*([0-9]+[.)][^[:alnum:]]*)?($PHRASES)[^[:alnum:]$HI]*($NAMES)($EDGE|\$)"
 SESSION_RE='claude\.ai/code/session_|chatgpt\.com/codex/tasks/|app\.devin\.ai/sessions/'
@@ -119,7 +119,16 @@ fi
 
 if [ -n "$mode" ]; then
   case "$mode" in
-    range) commits="$(git rev-list "$target" --)" || { echo "interval invalid: $target" >&2; exit 2; } ;;
+    range)
+      # Un PR spre o ramură de domeniu aduce des și commit-uri din main. Ele au fost judecate la
+      # intrarea în main și autorul PR-ului nu le poate schimba: cu ATTRIBUTION_ALREADY_ON=<ref>
+      # se sar commit-urile la care se ajunge din acel ref (dacă ref-ul există).
+      skip=""
+      if [ -n "${ATTRIBUTION_ALREADY_ON:-}" ] && git rev-parse -q --verify "$ATTRIBUTION_ALREADY_ON^{commit}" >/dev/null; then
+        skip="^$ATTRIBUTION_ALREADY_ON"
+      fi
+      # shellcheck disable=SC2086  # $skip este gol sau un singur argument
+      commits="$(git rev-list "$target" $skip --)" || { echo "interval invalid: $target" >&2; exit 2; } ;;
     one) commits="$(git rev-list --no-walk "$target" --)" || { echo "commit invalid: $target" >&2; exit 2; } ;;
     history) commits="$(git rev-list "$target" --)" || { echo "commit invalid: $target" >&2; exit 2; } ;;
   esac
