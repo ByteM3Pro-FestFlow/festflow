@@ -877,6 +877,7 @@ paths:
                   gate_target_wait_seconds: 180
                   gate_lane_rate_per_minute: 25
                   gate_min_staff: 1
+                  gate_max_staff: 12
                 gates:
                   - gate_id: poarta-vest
                     name: Acces rapid Vest
@@ -1053,33 +1054,33 @@ paths:
                 target_wait_seconds: 180
                 lane_rate_per_minute: 25
                 min_staff: 1
+                max_staff: 12
                 gates:
-                  - gate_id: poarta-vest
-                    name: Acces rapid Vest
+                  - gate_id: poarta-arena
+                    name: Poarta Arenei
+                    zone_id: arena
                     open: true
-                    arriving_15m:
-                      hidden: false
-                      people: 1650
-                      devices: 330
-                    arrival_share: 0.91
-                    queue: 180
-                    wait_seconds: 144
-                    lanes: 3
-                    base_lanes: 2
-                    lanes_needed: 5
-                    staff_needed: 3
-                    staff_present: 1
-                    staff_en_route: 1
-                    gap: 1
-                    inputs: [arrivals, entry_share, queue, operations]
+                    entries_5m: 55
+                    queue: 0
+                    wait_seconds: 0
+                    lanes: 6
+                    base_lanes: 3
+                    lanes_needed: 1
+                    staff_needed: 1
+                    staff_present: 3
+                    staff_en_route: 0
+                    gap: -2
+                    inputs: [entries, queue, operations]
                   - gate_id: poarta-est
                     name: Acces Est
+                    zone_id: perimetru
                     open: true
                     arriving_15m:
                       hidden: false
                       people: 170
                       devices: 34
                     arrival_share: 0.09
+                    entries_5m: 40
                     queue: 12
                     wait_seconds: 7
                     lanes: 4
@@ -1089,7 +1090,27 @@ paths:
                     staff_present: 2
                     staff_en_route: 0
                     gap: -1
-                    inputs: [arrivals, entry_share, queue, operations]
+                    inputs: [arrivals, entry_share, entries, queue, operations]
+                  - gate_id: poarta-vest
+                    name: Acces rapid Vest
+                    zone_id: perimetru
+                    open: true
+                    arriving_15m:
+                      hidden: false
+                      people: 1650
+                      devices: 330
+                    arrival_share: 0.91
+                    entries_5m: 310
+                    queue: 180
+                    wait_seconds: 144
+                    lanes: 3
+                    base_lanes: 2
+                    lanes_needed: 5
+                    staff_needed: 3
+                    staff_present: 1
+                    staff_en_route: 1
+                    gap: 1
+                    inputs: [arrivals, entry_share, entries, queue, operations]
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -3811,7 +3832,7 @@ components:
         Dispecerul automat din simulator și setările lui pentru porți. Backend-ul
         calculează necesarul pe porți (`/gate-staffing`) cu aceleași valori, ca agentul
         și dispecerul să nu se contrazică.
-      required: [enabled, gate_target_wait_seconds, gate_lane_rate_per_minute, gate_min_staff]
+      required: [enabled, gate_target_wait_seconds, gate_lane_rate_per_minute, gate_min_staff, gate_max_staff]
       additionalProperties: false
       properties:
         enabled:
@@ -3829,6 +3850,10 @@ components:
           type: integer
           minimum: 0
           description: Câți angajați are cel puțin o poartă deschisă.
+        gate_max_staff:
+          type: integer
+          minimum: 0
+          description: Câți angajați primește cel mult o poartă.
     GateOperations:
       type: object
       description: |
@@ -4563,6 +4588,7 @@ components:
         - target_wait_seconds
         - lane_rate_per_minute
         - min_staff
+        - max_staff
         - gates
       properties:
         event_id:
@@ -4599,6 +4625,9 @@ components:
         min_staff:
           type: integer
           description: Câți angajați are cel puțin o poartă deschisă, la fel.
+        max_staff:
+          type: integer
+          description: Câți angajați primește cel mult o poartă, la fel.
         gates:
           type: array
           description: Porțile pentru public, în ordinea `gate_id`.
@@ -4610,17 +4639,26 @@ components:
         Necesarul unei porți. Regula, aceeași cu a dispecerului:
 
         ```
-        debit necesar = max(sosiri pe minut × 1,1, coadă × 60 ÷ așteptarea-țintă)
-        lanes_needed  = debit necesar ÷ debitul unui culoar, rotunjit în sus
-        staff_needed  = max(min_staff, lanes_needed − base_lanes)
-        gap           = staff_needed − staff_present − staff_en_route
+        sosiri pe minut = max(entries_5m ÷ 5, arriving_15m ÷ 15)
+        debit necesar   = max(sosiri pe minut × 1,1, queue × 60 ÷ target_wait_seconds)
+        lanes_needed    = debit necesar ÷ lane_rate_per_minute, rotunjit în sus
+        staff_needed    = min(max_staff, max(min_staff, lanes_needed − base_lanes))
+        gap             = staff_needed − staff_present − staff_en_route
         ```
 
-        Sosirile pe minut sunt `arriving_15m` împărțit la 15. Când `arriving_15m` este
-        ascuns, calculul folosește doar coada și intrările măsurate, iar `inputs` nu
-        conține `arrivals`. O poartă închisă are `staff_needed` zero. `gap` negativ
-        înseamnă angajați în plus față de necesar.
-      required: [gate_id, open, arriving_15m, lanes_needed, staff_needed, inputs]
+        `entries_5m` sunt intrările măsurate la poartă, cu tot publicul. `arriving_15m`
+        sunt cei cu bilet așteptați la poartă; publicul de promenadă nu are prognoză și
+        intră în calcul doar prin intrările măsurate. `arriving_15m` există doar la
+        intrările în complex (`zone_id` este perimetrul); o poartă din interior, ca
+        Poarta Arenei, se calculează doar din intrările măsurate și din coadă.
+
+        Când `arriving_15m` este ascuns sau lipsește, sosirile pe minut sunt doar cele
+        măsurate, iar `inputs` nu conține `arrivals`. O poartă închisă are
+        `lanes_needed` și `staff_needed` zero. `gap` negativ înseamnă angajați în plus.
+        Fără un tablou operațional la zi lipsesc `queue`, `wait_seconds`, `lanes`,
+        `base_lanes`, `entries_5m`, `staff_present`, `staff_en_route` și `gap`, iar
+        `lanes_needed` și `staff_needed` ies doar din `arriving_15m`, cu `base_lanes` zero.
+      required: [gate_id, zone_id, open, lanes_needed, staff_needed, inputs]
       properties:
         gate_id:
           $ref: '#/components/schemas/Slug'
@@ -4628,9 +4666,20 @@ components:
           type: string
         open:
           type: boolean
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: |
+            Perimetrul, pentru o intrare în complex, sau zona în care dă poarta, ca în
+            `/sensors`.
         arriving_15m:
           $ref: '#/components/schemas/Estimate'
-          description: Oameni care ajung la această poartă în următoarele 15 minute.
+          description: |
+            Oameni cu bilet care ajung la această poartă în următoarele 15 minute.
+            Lipsește la o poartă din interior.
+        entries_5m:
+          type: integer
+          minimum: 0
+          description: Intrări măsurate în ultimele 5 minute de pe ceasul evenimentului.
         arrival_share:
           type: number
           minimum: 0
@@ -4672,6 +4721,10 @@ components:
           items:
             type: string
             enum: [arrivals, approach_zones, entry_share, queue, entries, operations]
+            description: |
+              `arrivals`: `arriving_15m` a intrat în calcul; `approach_zones` sau
+              `entry_share`: de unde a venit; `queue` și `entries`: coada și intrările
+              măsurate; `operations`: culoarele și angajații din tabloul operațional.
     ProblemKind:
       type: string
       enum:

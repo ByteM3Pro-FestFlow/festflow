@@ -117,7 +117,8 @@
         "enabled",
         "gate_target_wait_seconds",
         "gate_lane_rate_per_minute",
-        "gate_min_staff"
+        "gate_min_staff",
+        "gate_max_staff"
       ],
       "additionalProperties": false,
       "properties": {
@@ -139,6 +140,11 @@
           "type": "integer",
           "minimum": 0,
           "description": "Câți angajați are cel puțin o poartă deschisă."
+        },
+        "gate_max_staff": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câți angajați primește cel mult o poartă."
         }
       }
     },

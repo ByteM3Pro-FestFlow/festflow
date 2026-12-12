@@ -1516,7 +1516,8 @@
               "enabled",
               "gate_target_wait_seconds",
               "gate_lane_rate_per_minute",
-              "gate_min_staff"
+              "gate_min_staff",
+              "gate_max_staff"
             ],
             "additionalProperties": false,
             "properties": {
@@ -1538,6 +1539,11 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "Câți angajați are cel puțin o poartă deschisă."
+              },
+              "gate_max_staff": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Câți angajați primește cel mult o poartă."
               }
             }
           },
@@ -2094,6 +2100,7 @@
           "target_wait_seconds",
           "lane_rate_per_minute",
           "min_staff",
+          "max_staff",
           "gates"
         ],
         "properties": {
@@ -2138,6 +2145,10 @@
             "type": "integer",
             "description": "Câți angajați are cel puțin o poartă deschisă, la fel."
           },
+          "max_staff": {
+            "type": "integer",
+            "description": "Câți angajați primește cel mult o poartă, la fel."
+          },
           "gates": {
             "type": "array",
             "description": "Porțile pentru public, în ordinea `gate_id`.",
@@ -2169,11 +2180,11 @@
           },
           "GateStaffingRow": {
             "type": "object",
-            "description": "Necesarul unei porți. Regula, aceeași cu a dispecerului:\n\n```\ndebit necesar = max(sosiri pe minut × 1,1, coadă × 60 ÷ așteptarea-țintă)\nlanes_needed  = debit necesar ÷ debitul unui culoar, rotunjit în sus\nstaff_needed  = max(min_staff, lanes_needed − base_lanes)\ngap           = staff_needed − staff_present − staff_en_route\n```\n\nSosirile pe minut sunt `arriving_15m` împărțit la 15. Când `arriving_15m` este\nascuns, calculul folosește doar coada și intrările măsurate, iar `inputs` nu\nconține `arrivals`. O poartă închisă are `staff_needed` zero. `gap` negativ\nînseamnă angajați în plus față de necesar.\n",
+            "description": "Necesarul unei porți. Regula, aceeași cu a dispecerului:\n\n```\nsosiri pe minut = max(entries_5m ÷ 5, arriving_15m ÷ 15)\ndebit necesar   = max(sosiri pe minut × 1,1, queue × 60 ÷ target_wait_seconds)\nlanes_needed    = debit necesar ÷ lane_rate_per_minute, rotunjit în sus\nstaff_needed    = min(max_staff, max(min_staff, lanes_needed − base_lanes))\ngap             = staff_needed − staff_present − staff_en_route\n```\n\n`entries_5m` sunt intrările măsurate la poartă, cu tot publicul. `arriving_15m`\nsunt cei cu bilet așteptați la poartă; publicul de promenadă nu are prognoză și\nintră în calcul doar prin intrările măsurate. `arriving_15m` există doar la\nintrările în complex (`zone_id` este perimetrul); o poartă din interior, ca\nPoarta Arenei, se calculează doar din intrările măsurate și din coadă.\n\nCând `arriving_15m` este ascuns sau lipsește, sosirile pe minut sunt doar cele\nmăsurate, iar `inputs` nu conține `arrivals`. O poartă închisă are\n`lanes_needed` și `staff_needed` zero. `gap` negativ înseamnă angajați în plus.\nFără un tablou operațional la zi lipsesc `queue`, `wait_seconds`, `lanes`,\n`base_lanes`, `entries_5m`, `staff_present`, `staff_en_route` și `gap`, iar\n`lanes_needed` și `staff_needed` ies doar din `arriving_15m`, cu `base_lanes` zero.\n",
             "required": [
               "gate_id",
+              "zone_id",
               "open",
-              "arriving_15m",
               "lanes_needed",
               "staff_needed",
               "inputs"
@@ -2188,9 +2199,18 @@
               "open": {
                 "type": "boolean"
               },
+              "zone_id": {
+                "$ref": "#/$defs/Slug",
+                "description": "Perimetrul, pentru o intrare în complex, sau zona în care dă poarta, ca în\n`/sensors`.\n"
+              },
               "arriving_15m": {
                 "$ref": "#/$defs/Estimate",
-                "description": "Oameni care ajung la această poartă în următoarele 15 minute."
+                "description": "Oameni cu bilet care ajung la această poartă în următoarele 15 minute.\nLipsește la o poartă din interior.\n"
+              },
+              "entries_5m": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Intrări măsurate în ultimele 5 minute de pe ceasul evenimentului."
               },
               "arrival_share": {
                 "type": "number",
@@ -2247,7 +2267,8 @@
                     "queue",
                     "entries",
                     "operations"
-                  ]
+                  ],
+                  "description": "`arrivals`: `arriving_15m` a intrat în calcul; `approach_zones` sau\n`entry_share`: de unde a venit; `queue` și `entries`: coada și intrările\nmăsurate; `operations`: culoarele și angajații din tabloul operațional.\n"
                 }
               }
             }

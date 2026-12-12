@@ -6,7 +6,8 @@
     "enabled": true,
     "gate_target_wait_seconds": 180,
     "gate_lane_rate_per_minute": 25,
-    "gate_min_staff": 1
+    "gate_min_staff": 1,
+    "gate_max_staff": 12
   },
   "gates": [
     {
