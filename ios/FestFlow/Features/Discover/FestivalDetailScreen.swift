@@ -9,7 +9,6 @@ struct FestivalDetailScreen: View {
     let showLineUp: () -> Void
     let showTicket: () -> Void
     @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var typeSize
     /// Programul se încarcă separat: dacă nu vine, biletele rămân la vedere.
     @State private var lineUp: LoadState<FestivalEvent> = .loading
     /// Numele intră în bara de sus abia după ce titlul mare a ieșit din ecran, ca să nu apară de două ori.
@@ -17,12 +16,12 @@ struct FestivalDetailScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Space.xxl) {
+            VStack(alignment: .leading, spacing: 0) {
                 intro
                 tickets
                 program
             }
-            .padding(.horizontal, Theme.gutter)
+            .screenGutter()
             .padding(.top, Theme.Space.s)
             .padding(.bottom, Theme.Space.xxl)
         }
@@ -32,30 +31,32 @@ struct FestivalDetailScreen: View {
         .safeAreaInset(edge: .bottom) { actionBar }
         .navigationTitle(showsTitle ? festival.name : "")
         .navigationBarTitleDisplayMode(.inline)
+        .sampleDataBadge(model.isSampleData || festival.isSimulated)
+        // Pagina are o singură acțiune principală, jos: bara de file i-ar lua locul.
+        .toolbar(.hidden, for: .tabBar)
         .task { await loadLineUp() }
     }
 
     // MARK: Prezentare
 
     private var intro: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
+        VStack(alignment: .leading, spacing: 0) {
             FestivalCover(festival: festival)
-            // Tot rândul pentru nume: rupt în mai multe, litera de afiș lasă goluri mari între rânduri.
-            // Aici numele se vede întreg; doar unul foarte lung se micșorează.
             Text(festival.name)
-                .poster(46, relativeTo: .largeTitle)
-                .lineLimit(3)
-                .minimumScaleFactor(0.7)
+                .textRole(.screen)
                 .accessibilityAddTraits(.isHeader)
                 .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { showsTitle = $0 }
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
-                Text("\(festival.datesText) · \(festival.venue)")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if model.isSampleData || festival.isSimulated { SampleDataBadge() }
-            }
-            Text(festival.tagline)
+                .padding(.top, Theme.Space.l)
+            Text("\(festival.datesText) · \(festival.venue)")
+                .textRole(.body)
                 .foregroundStyle(Theme.secondaryText)
+            Text(festival.tagline)
+                .textRole(.body)
+                .padding(.top, Theme.Space.m)
+            if !festival.headliners.isEmpty {
+                SectionTitle("Capete de afiș")
+                Text(festival.headliners.joined(separator: " · ")).textRole(.heading)
+            }
         }
     }
 
@@ -64,68 +65,59 @@ struct FestivalDetailScreen: View {
     private var hasTicket: Bool { model.ticket?.eventID == festival.id }
 
     private var tickets: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
+        VStack(alignment: .leading, spacing: 0) {
             SectionTitle("Bilete")
-            ForEach(festival.offers) { OfferCard(offer: $0) }
-            ticketStatus.padding(.top, Theme.Space.s)
+            if festival.offers.isEmpty {
+                Text("Biletele nu sunt încă în vânzare.").textRole(.heading)
+            } else {
+                // Toate biletele pe un singur card, despărțite de linii.
+                VStack(spacing: 0) {
+                    ForEach(festival.offers) { offer in
+                        OfferRow(offer: offer)
+                        if offer.id != festival.offers.last?.id { Separator() }
+                    }
+                }
+                .rowCard()
+            }
             Text("Prețurile sunt inventate pentru demo, iar plata este simulată.")
-                .font(.footnote)
+                .textRole(.label)
                 .foregroundStyle(Theme.secondaryText)
-        }
-        .motion(value: hasTicket)
-    }
-
-    /// Starea stă lângă bilete; butonul ei, în bara de jos.
-    @ViewBuilder
-    private var ticketStatus: some View {
-        if hasTicket {
-            Label("Ai bilet la acest festival", systemImage: "checkmark.seal.fill")
-                .font(.headline)
-                .foregroundStyle(Theme.ticketed)
-        } else if festival.offers.isEmpty {
-            Text("Biletele nu sunt încă în vânzare.")
-                .font(.headline)
+                .padding(.top, Theme.Space.s)
         }
     }
 
-    /// Fără bilet și fără bilete în vânzare nu e nimic de făcut, deci nici bară.
+    /// Fără bilet și fără bilete în vânzare nu e nimic de făcut, deci nici bară. Cu bilet, bara spune starea,
+    /// iar „Vezi biletul” e acțiunea secundară.
     @ViewBuilder
     private var actionBar: some View {
         if hasTicket || !festival.offers.isEmpty {
             PinnedActionBar {
-                // Suprapuse: un buton îl înlocuiește pe celălalt pe loc, cu o estompare.
-                ZStack {
-                    if hasTicket {
-                        Button("Vezi biletul", action: showTicket)
-                    } else {
-                        Button("Cumpără bilet", action: purchase)
-                    }
+                if hasTicket {
+                    Label("Ai bilet la acest festival", systemImage: Symbol.confirmed)
+                        .textRole(.heading)
+                        .foregroundStyle(Theme.brand)
+                        .frame(maxWidth: .infinity)
+                    Button("Vezi biletul", action: showTicket).buttonStyle(.secondary)
+                } else {
+                    Button("Cumpără bilet", action: purchase).buttonStyle(.primary)
                 }
-                .buttonStyle(.primary)
-                .motion(value: hasTicket)
             }
+            .motion(value: hasTicket)
         }
     }
 
     // MARK: Program
 
     private var program: some View {
-        // La litere foarte mari, rezumatul trece sub titlu, ca prețul în cardul unui bilet: alături, s-ar
-        // strânge într-o coloană îngustă.
-        let header = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.xs))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Space.m))
-        return VStack(alignment: .leading, spacing: Theme.Space.m) {
-            header {
-                SectionTitle("Program")
-                Spacer(minLength: 0)
-                if let event = lineUp.value {
-                    Text(summary(of: event))
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionTitle(text: "Program") {
+                    if let event = lineUp.value {
+                        Text(summary(of: event)).textRole(.body)
+                    }
                 }
+                favourites
             }
-            favourites
             // Suprapuse, nu una sub alta: cât timp una se estompează și cealaltă apare, nu se împing.
             ZStack(alignment: .topLeading) {
                 switch lineUp {
@@ -147,12 +139,13 @@ struct FestivalDetailScreen: View {
 
     /// Forma programului cât se încarcă, în locul unui indicator singur.
     private var loadingNights: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
-            ForEach(0..<2, id: \.self) { _ in NightCard(night: .lineUpPlaceholder) }
+        LoadingView(label: "Se încarcă programul") {
+            VStack(spacing: 0) {
+                LoadingLine(width: 140).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, Theme.Space.l)
+                ForEach(0..<4, id: \.self) { _ in LoadingRow() }
+            }
+            .rowCard()
         }
-        .loadingPlaceholder()
-        // Formele nu spun nimic cu VoiceOver; se aude doar că programul se încarcă.
-        .accessibilityRepresentation { ProgressView("Se încarcă programul") }
     }
 
     /// Favoriții țin de un singur festival: cel de pe bilet. Fără bilet, de cel ales aici.
@@ -166,7 +159,7 @@ struct FestivalDetailScreen: View {
             .buttonStyle(.secondary)
         } else if let eventName = model.ticket?.eventName {
             Text("Fila Program urmează festivalul de pe biletul tău, \(eventName).")
-                .font(.subheadline)
+                .textRole(.body)
                 .foregroundStyle(Theme.secondaryText)
         }
     }
@@ -209,53 +202,34 @@ private struct PinnedActionBar<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) { content }
-            .padding(.horizontal, Theme.gutter)
+        VStack(spacing: Theme.Space.m) { content }
+            .screenGutter()
             .padding(.vertical, Theme.Space.m)
             .background(Theme.background)
-            .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+            .overlay(alignment: .top) { Separator() }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
-private extension FestivalNight {
-    /// O seară inventată, cu nume de lungimi obișnuite: cât se încarcă programul, se vede doar forma ei.
-    static let lineUpPlaceholder = FestivalNight(
-        id: "placeholder",
-        date: .now,
-        performances: ["Primul artist", "Al doilea artist", "Al treilea", "Al patrulea artist"].enumerated().map { index, name in
-            Performance(
-                id: "placeholder-\(index)",
-                artist: Artist(id: "placeholder-\(index)", name: name),
-                stage: "",
-                stageZoneID: "",
-                start: .now,
-                end: .now
-            )
-        }
-    )
-}
-
-/// Un tip de bilet: ce include și cât costă. La litere foarte mari, prețul trece sub nume.
-private struct OfferCard: View {
+/// Un tip de bilet, pe rândul lui: ce include și cât costă. La litere foarte mari, prețul trece sub nume.
+private struct OfferRow: View {
     let offer: TicketOffer
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.s))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Space.m))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.Space.m))
         layout {
-            VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                Text(offer.name).font(.headline)
-                Text(offer.detail)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(offer.name).textRole(.heading)
+                Text(offer.detail).textRole(.body).foregroundStyle(Theme.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            PriceText(lei: offer.priceLei, size: 28)
+            PriceText(lei: offer.priceLei, role: .heading)
         }
-        .card()
+        .padding(.vertical, Theme.Space.m)
+        .frame(minHeight: ListRow<EmptyView>.minHeight)
         .accessibilityElement(children: .combine)
     }
 }
@@ -268,36 +242,37 @@ private struct NightCard: View {
         // Ca în fila Program: concertele de după miezul nopții țin de seara în care a început programul.
         let midnight = Calendar.festival.date(byAdding: .day, value: 1, to: night.date) ?? night.date
         let late = night.performances.filter { $0.start >= midnight }
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(night.date.longDayText)
-                .poster(24, relativeTo: .title3)
+                .textRole(.heading)
                 .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, Theme.Space.xs)
+                .padding(.vertical, Theme.Space.l)
             ForEach(night.performances.filter { $0.start < midnight }) { PerformanceLine(performance: $0) }
             if !late.isEmpty {
-                Text("După miezul nopții")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.secondaryText)
-                    .padding(.top, Theme.Space.s)
-                    .accessibilityAddTraits(.isHeader)
+                SectionTitle("După miezul nopții")
                 ForEach(late) { PerformanceLine(performance: $0) }
             }
         }
-        .card()
+        .rowCard()
     }
 }
 
+/// Un concert: ora și artistul, cu linia de deasupra lui.
 private struct PerformanceLine: View {
     let performance: Performance
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
-            Text(performance.start.clockText)
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(Theme.secondaryText)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            Text(performance.artist.name)
-                .font(.body.weight(.semibold))
+        VStack(spacing: 0) {
+            Separator()
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
+                Text(performance.start.clockText)
+                    .textRole(.time)
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(minWidth: 44, alignment: .leading)
+                Text(performance.artist.name).textRole(.lead)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: ListRow<EmptyView>.minHeight)
         }
         .accessibilityElement(children: .combine)
     }

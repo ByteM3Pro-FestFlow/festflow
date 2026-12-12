@@ -86,7 +86,7 @@ private struct ScanTarget: View {
 }
 
 #Preview("Ținta scanării") {
-    ScanTarget().frame(maxWidth: .infinity, maxHeight: .infinity).background(.black).environment(\.colorScheme, .dark)
+    ScanTarget().frame(maxWidth: .infinity, maxHeight: .infinity).background(StoryPalette.night.background).environment(\.colorScheme, .dark)
 }
 
 private struct DataScanner: UIViewControllerRepresentable {

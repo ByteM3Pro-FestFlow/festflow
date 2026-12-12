@@ -70,18 +70,13 @@ struct PurchaseSheet: View {
         }
     }
 
-    /// Cât se alege, „Anulează”, în stânga: foaia se închide fără nicio comandă. După aceea nu mai e nimic de
-    /// anulat, iar „Gata”, în dreapta, închide foaia lăsând vizitatorul unde era (ghidurile Apple pentru foi).
+    /// Închiderea stă în colțul obișnuit al unei foi. Cât se confirmă comanda e oprită: nu se poate închide la jumătate.
     @ToolbarContentBuilder
     private var closeButton: some ToolbarContent {
-        if isChoosing {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Anulează") { dismiss() }.disabled(isBuying)
-            }
-        } else {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Gata") { dismiss() }
-            }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { dismiss() } label: { Label(isChoosing ? "Renunță" : "Gata", systemImage: Symbol.close) }
+                .tint(Theme.secondaryText)
+                .disabled(isBuying)
         }
     }
 
@@ -89,17 +84,16 @@ struct PurchaseSheet: View {
 
     private var offerChoice: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Space.xl) {
+            VStack(alignment: .leading, spacing: 0) {
                 FestivalSummary(festival: festival)
                 // Aici biletul de pe telefon e sigur de la alt festival: același festival are ecranul lui.
-                if let held = heldTicket { ReplacementNote(ticket: held) }
+                if let held = heldTicket { ReplacementNote(ticket: held).padding(.top, Theme.Space.l) }
 
+                SectionTitle("Alege biletul")
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
-                    Text("Alege biletul")
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
                     if festival.offers.isEmpty {
                         Text("Biletele nu sunt în vânzare acum.")
+                            .textRole(.body)
                             .foregroundStyle(Theme.secondaryText)
                     }
                     ForEach(festival.offers) { offer in
@@ -109,15 +103,15 @@ struct PurchaseSheet: View {
                         }
                     }
                     // Fără cantitate: biletul se leagă de telefon, deci fiecare om și-l ia pe al lui.
-                    Label("Primești un singur bilet, legat de acest telefon.", systemImage: "iphone")
-                        .font(.footnote)
+                    Label("Primești un singur bilet, legat de acest telefon.", systemImage: Symbol.phone)
+                        .textRole(.label)
                         .foregroundStyle(Theme.secondaryText)
                 }
                 .disabled(isBuying)
                 // Pe biletul efectiv ales: o atingere pe cel deja bifat nu schimbă nimic, deci nu vibrează.
                 .sensoryFeedback(Theme.Haptic.selection, trigger: selectedOffer?.id)
             }
-            .padding(.horizontal, Theme.gutter)
+            .screenGutter()
             .padding(.vertical, Theme.Space.m)
         }
         .safeAreaInset(edge: .bottom) {
@@ -129,40 +123,35 @@ struct PurchaseSheet: View {
     private func checkout(_ offer: TicketOffer) -> some View {
         ActionBar {
             HStack(alignment: .firstTextBaseline) {
-                Text("Total").font(.headline)
+                Text("Total").textRole(.heading)
                 Spacer()
-                PriceText(lei: offer.priceLei, size: 30)
+                PriceText(lei: offer.priceLei, role: .title)
                     .modifier(NumericChange(value: offer.priceLei))
             }
             .accessibilityElement(children: .combine)
 
             Label(
                 "Plată simulată, pentru demo: nu se încasează nimic și nu îți cerem datele cardului.",
-                systemImage: "info.circle"
+                systemImage: Symbol.info
             )
-            .font(.footnote)
+            .textRole(.label)
             .foregroundStyle(Theme.secondaryText)
 
             // Apare pe loc, fără tranziție: un rând nou într-o bară care crește în sus ar trece o clipă peste
             // nota de deasupra. Eroarea se simte oricum prin vibrație și se aude cu VoiceOver.
             if let failure {
-                Label(failure, systemImage: "exclamationmark.circle")
-                    .font(.callout)
+                Label(failure, systemImage: Symbol.warning)
+                    .textRole(.body)
                     .foregroundStyle(Theme.error)
             }
 
+            // Butonul își ține lățimea cât se confirmă comanda; eticheta lui trece în indicator.
             Button { buy(offer) } label: {
-                if isBuying {
-                    ProgressView().tint(Theme.text).accessibilityLabel("Se confirmă comanda")
-                } else {
-                    Text("Confirmă comanda · \(priceText(lei: offer.priceLei))")
-                        .modifier(NumericChange(value: offer.priceLei))
-                }
+                Text("Confirmă comanda · \(priceText(lei: offer.priceLei))")
+                    .modifier(NumericChange(value: offer.priceLei))
             }
-            .buttonStyle(.primary)
-            .disabled(isBuying)
-            // Doar butonul: eticheta trece în indicator fără să sară, iar restul barei nu se mișcă.
-            .motion(value: isBuying)
+            .buttonStyle(.primary(isLoading: isBuying))
+            .accessibilityLabel(isBuying ? "Se confirmă comanda" : "Confirmă comanda, \(priceText(lei: offer.priceLei))")
         }
     }
 
@@ -212,18 +201,17 @@ struct PurchaseSheet: View {
 private struct FestivalSummary: View {
     let festival: Festival
 
+    private static let cover = CGSize(width: 80, height: 50)
+
     var body: some View {
         HStack(spacing: Theme.Space.m) {
             Artwork(name: festival.artwork)
-                .frame(width: 80, height: 50)
-                .clipShape(.rect(cornerRadius: Theme.Radius.inset))
-            VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                Text(festival.name)
-                    .poster(30)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
+                .frame(width: Self.cover.width, height: Self.cover.height)
+                .clipShape(.rect(cornerRadius: Theme.Radius.small))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(festival.name).textRole(.heading).lineLimit(2)
                 Text("\(festivalDateRange(from: festival.firstNight, to: festival.lastNight)) · \(festival.venue)")
-                    .font(.subheadline)
+                    .textRole(.body)
                     .foregroundStyle(Theme.secondaryText)
             }
         }
@@ -240,12 +228,12 @@ private struct TicketNote: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
             Image(systemName: systemImage)
-                .foregroundStyle(Theme.ticketed)
+                .foregroundStyle(Theme.brand)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                Text(title).font(.headline)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).textRole(.heading)
                 Text(message)
-                    .font(.subheadline)
+                    .textRole(.body)
                     .foregroundStyle(Theme.secondaryText)
             }
         }
@@ -260,13 +248,15 @@ private struct ReplacementNote: View {
 
     var body: some View {
         TicketNote(
-            systemImage: "arrow.triangle.2.circlepath",
+            systemImage: Symbol.change,
             title: "Ai deja bilet la \(ticket.eventName)",
             message: "Cel nou îl va înlocui pe acest telefon."
         )
     }
 }
 
+/// Un tip de bilet de ales: bifa, numele cu prețul lui și ce include. Cel ales are contur roz și bifă plină,
+/// deci se vede și fără culoare.
 private struct OfferCard: View {
     let offer: TicketOffer
     let isSelected: Bool
@@ -274,35 +264,36 @@ private struct OfferCard: View {
 
     var body: some View {
         Button(action: select) {
-            HStack(alignment: .top, spacing: Theme.Space.m) {
-                VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                    Text(offer.name).font(.headline)
-                    Text(offer.detail)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
-                    PriceText(lei: offer.priceLei, size: 28)
-                        .padding(.top, Theme.Space.xs)
-                }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
                 // Cercul gol rămâne pe loc; bifa apare peste el, ca să se vadă ce s-a ales.
                 ZStack {
-                    Image(systemName: "circle")
-                        .foregroundStyle(Theme.secondaryText)
+                    Image(systemName: Symbol.empty)
+                        .foregroundStyle(Theme.outline)
                         .opacity(isSelected ? 0 : 1)
                     if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(Theme.ticketed)
+                        Image(systemName: Symbol.done)
+                            .foregroundStyle(Theme.brand)
                             .transition(.pop)
                     }
                 }
-                .font(.title2)
+                .font(Theme.TextRole.title.font)
                 .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
+                        Text(offer.name).textRole(.heading).frame(maxWidth: .infinity, alignment: .leading)
+                        PriceText(lei: offer.priceLei, role: .heading)
+                    }
+                    Text(offer.detail)
+                        .textRole(.body)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .multilineTextAlignment(.leading)
             }
+            .foregroundStyle(Theme.text)
             .card()
             .overlay {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.ticketed, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.brand, lineWidth: 2)
                 }
             }
             .contentShape(.rect(cornerRadius: Theme.Radius.card))
@@ -333,10 +324,10 @@ private struct ActionBar<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) { content }
-            .padding(.horizontal, Theme.gutter)
+            .screenGutter()
             .padding(.vertical, Theme.Space.m)
             .background(Theme.background)
-            .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+            .overlay(alignment: .top) { Separator() }
             // Bara stă peste listă: la literă foarte mare ar acoperi tot ce e de ales.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
@@ -351,15 +342,15 @@ private struct AlreadyHeldView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Space.xl) {
+            VStack(alignment: .leading, spacing: Theme.Space.l) {
                 FestivalSummary(festival: festival)
                 TicketNote(
-                    systemImage: "checkmark.seal.fill",
+                    systemImage: Symbol.confirmed,
                     title: "Ai deja bilet la acest festival",
                     message: "\(ticket.offerName ?? "Biletul") cu codul \(ticket.code) e pe acest telefon."
                 )
             }
-            .padding(.horizontal, Theme.gutter)
+            .screenGutter()
             .padding(.vertical, Theme.Space.m)
         }
         .safeAreaInset(edge: .bottom) {
@@ -381,36 +372,37 @@ private struct PurchaseDoneView: View {
     @State private var hasArrived = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private static let illustrationSize: CGFloat = 150
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Space.l) {
-                // Înălțime fixă: într-o listă care se derulează, suprafața pusă în locul unui desen lipsă nu are
-                // înălțime proprie și s-ar strânge la o dungă. Tot ea ține locul desenului până apare.
+            VStack(spacing: Theme.Space.s) {
+                // Loc fix: desenul apare în el fără să împingă restul paginii.
                 ZStack {
                     if hasArrived {
-                        Artwork(name: Illustration.purchaseDone, contentMode: .fit)
-                            .clipShape(.rect(cornerRadius: Theme.Radius.card))
-                            .transition(.pop)
+                        Artwork(name: Illustration.purchaseDone, contentMode: .fit).transition(.pop)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 200)
+                .frame(width: Self.illustrationSize, height: Self.illustrationSize)
+                .padding(.vertical, Theme.Space.s)
                 Text("Ai bilet!")
-                    .poster(72, relativeTo: .largeTitle)
+                    .textRole(.title)
                     .accessibilityAddTraits(.isHeader)
                     // Urcă la locul lui fără să miște restul paginii, care e deja așezat.
                     .opacity(hasArrived ? 1 : 0)
                     .offset(y: hasArrived || reduceMotion ? 0 : Theme.Motion.entranceOffset)
-                    .padding(.top, Theme.Space.s)
                 Text("Comanda e confirmată. Biletul e pe acest telefon, în fila Bilet.")
-                    .font(.title3)
+                    .textRole(.body)
                     .foregroundStyle(Theme.secondaryText)
-                details
-                Text("Plată simulată: nu s-a încasat nimic.")
-                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                details.padding(.top, Theme.Space.m)
+                Label("Plată simulată: nu s-a încasat nimic.", systemImage: Symbol.info)
+                    .textRole(.label)
                     .foregroundStyle(Theme.secondaryText)
+                    .padding(.top, Theme.Space.s)
             }
-            .padding(.horizontal, Theme.gutter)
+            .frame(maxWidth: .infinity)
+            .screenGutter()
             .padding(.vertical, Theme.Space.m)
         }
         .safeAreaInset(edge: .bottom) {
@@ -426,20 +418,20 @@ private struct PurchaseDoneView: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                Text(ticket.offerName ?? "Bilet").font(.headline)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(ticket.offerName ?? "Bilet").textRole(.heading)
                 Text("\(ticket.eventName) · \(festivalDateRange(from: festival.firstNight, to: festival.lastNight))")
-                    .font(.subheadline)
+                    .textRole(.body)
                     .foregroundStyle(Theme.secondaryText)
             }
-            Rectangle().fill(Theme.line).frame(height: 1)
+            Separator()
             HStack(alignment: .firstTextBaseline) {
                 Text("Codul biletului")
-                    .font(.subheadline)
+                    .textRole(.body)
                     .foregroundStyle(Theme.secondaryText)
                 Spacer()
                 Text(ticket.code)
-                    .font(.body.monospaced().weight(.semibold))
+                    .font(Theme.TextRole.heading.font.monospaced())
                     .textSelection(.enabled)
             }
         }

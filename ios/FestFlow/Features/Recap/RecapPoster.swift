@@ -4,7 +4,7 @@ import SwiftUI
 struct RecapPoster: View {
     let recap: FestivalRecap
     let isSampleData: Bool
-    private let palette = StoryPalette.electric
+    private let palette = StoryPalette.indigo
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -73,13 +73,11 @@ struct RecapShareButton: View {
             Color.clear.frame(height: Theme.buttonHeight)
             if let image {
                 ShareLink(item: image, preview: SharePreview(recap.eventName, image: image)) {
-                    Label("Trimite afișul", systemImage: "square.and.arrow.up")
-                        .font(.headline)
-                        .foregroundStyle(StoryPalette.night.background)
-                        .frame(maxWidth: .infinity, minHeight: Theme.buttonHeight)
-                        .background(StoryPalette.night.foreground, in: .rect(cornerRadius: Theme.Radius.control))
+                    Label("Trimite afișul", systemImage: Symbol.share)
                 }
-                .buttonStyle(PressableStyle())
+                // Butonul principal al temei, pe cadrul închis al poveștii.
+                .buttonStyle(.primary)
+                .environment(\.colorScheme, .dark)
             }
         }
         .padding(.horizontal, 34)

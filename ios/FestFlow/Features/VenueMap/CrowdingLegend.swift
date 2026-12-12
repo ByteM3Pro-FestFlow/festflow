@@ -29,7 +29,8 @@ struct CrowdingLegend: View {
     private func entry(_ level: RelativeCrowdLevel) -> some View {
         HStack(spacing: Theme.Space.xs) {
             Image(systemName: Optional(level).symbol)
-                .font(.system(size: symbolSize * 0.55, weight: .bold))
+                .font(Theme.TextRole.label.font.weight(.bold))
+                .imageScale(.small)
                 .foregroundStyle(Theme.onAccent)
                 .frame(width: symbolSize, height: symbolSize)
                 .background(Optional(level).color, in: .circle)

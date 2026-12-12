@@ -7,9 +7,14 @@ extension View {
     func screenTitle(_ title: String, isSampleData: Bool) -> some View {
         navigationTitle(title)
             .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar { if isSampleData { SampleDataToolbarItem() } }
+            .sampleDataBadge(isSampleData)
             .background(Theme.background)
             .foregroundStyle(Theme.text)
+    }
+
+    /// „Date simulate” în dreapta barei de sus, pe o pagină care are deja titlul ei (pagina unui festival).
+    func sampleDataBadge(_ isSampleData: Bool) -> some View {
+        toolbar { if isSampleData { SampleDataToolbarItem() } }
     }
 }
 

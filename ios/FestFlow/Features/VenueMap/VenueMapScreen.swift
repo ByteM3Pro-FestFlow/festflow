@@ -679,7 +679,7 @@ private struct LocationStatusRow: View {
         }
         return switch permission.access {
         case .notAsked: "Vezi unde ești pe hartă"
-        case .whileUsing: "Localizare: în timpul utilizării"
+        case .whileUsing: "Localizare: când folosești aplicația"
         case .always: "Localizare: întotdeauna"
         case .refused, .restricted: "Localizarea e oprită"
         }

@@ -134,12 +134,6 @@ struct StoryPalette: Hashable, Sendable {
     nonisolated static let pink = StoryPalette(DesignTokens.storyPink)
     nonisolated static let paper = StoryPalette(DesignTokens.storyPaper)
     nonisolated static let lilac = StoryPalette(DesignTokens.storyLilac)
-
-    // Numele dinaintea temei unice, până trec ecranele poveștii pe cele noi.
-    nonisolated static let electric = indigo
-    nonisolated static let sea = sky
-    nonisolated static let rose = pink
-    nonisolated static let sand = paper
 }
 
 // MARK: - Rolurile de text

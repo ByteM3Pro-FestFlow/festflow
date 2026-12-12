@@ -46,6 +46,12 @@ nonisolated enum Symbol {
     static let location = "location.fill"
     static let locationOff = "location.slash"
     static let notifications = "bell.badge"
+    /// Explicația localizării: ce primește omul, ce se trimite și ce nu se trimite.
+    static let received = "mappin.and.ellipse"
+    static let inBackground = "clock"
+    static let sent = "paperplane"
+    static let notSent = "eye.slash"
+    static let settings = "gearshape"
     static let activation = "megaphone.fill"
 
     // Felul unei zone de pe hartă.
