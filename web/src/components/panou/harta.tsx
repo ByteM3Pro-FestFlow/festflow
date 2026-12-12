@@ -2,7 +2,8 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Map as HartaGL } from "maplibre-gl";
-import { CADRU, PERIMETRU, PORTI, type Punct, ZONE, elemente } from "@/lib/harta";
+import { Beer, BriefcaseMedical, FerrisWheel, Handshake, Info, ShoppingBag, Toilet, Utensils } from "lucide-react";
+import { CADRU, type CategoriePunct, PERIMETRU, PORTI, PUNCTE_INTERES, type Punct, ZONE, elemente } from "@/lib/harta";
 
 /** Harta oficială e rotită față de nord; așa zonele stau drepte pe ecran. */
 const ROTIRE = 20;
@@ -20,6 +21,41 @@ export const CENTRE = new Map(ZONE_HARTA.map((z) => [z.id, mijloc(z.contur)]));
 /** Câți pixeli are un metru la zoom 0, la latitudinea complexului. */
 const PX_PE_METRU = 512 / (40_075_017 * Math.cos((CADRU[1] * Math.PI) / 180));
 export const culoare = (nume: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${nume}`).trim();
+
+/** În ordinea importanței: când nu încap toate pe hartă, primele rămân. */
+export const CATEGORII: { id: CategoriePunct; nume: string; Icon: typeof Toilet }[] = [
+  { id: "medical", nume: "Medical", Icon: BriefcaseMedical },
+  { id: "toilet", nume: "Toalete", Icon: Toilet },
+  { id: "activation", nume: "Activări", Icon: Handshake },
+  { id: "attraction", nume: "Experiențe", Icon: FerrisWheel },
+  { id: "service", nume: "Servicii", Icon: Info },
+  { id: "drink", nume: "Băuturi", Icon: Beer },
+  { id: "food", nume: "Mâncare", Icon: Utensils },
+  { id: "shop", nume: "Magazine", Icon: ShoppingBag },
+];
+export const cate = (c: CategoriePunct) => PUNCTE_INTERES.filter((p) => p.categorie === c).length;
+
+/** Pictograma din butonul categoriei, desenată pe un fond închis, ca imagine pentru hartă. */
+export async function pictograma(svg: SVGElement) {
+  const copie = svg.cloneNode(true) as SVGElement;
+  copie.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  copie.setAttribute("stroke", culoare("foreground"));
+  copie.setAttribute("width", "26");
+  copie.setAttribute("height", "26");
+  const img = new Image();
+  img.src = `data:image/svg+xml,${encodeURIComponent(copie.outerHTML)}`;
+  await img.decode();
+  const c = Object.assign(document.createElement("canvas"), { width: 40, height: 40 }).getContext("2d")!;
+  c.beginPath();
+  c.roundRect(1, 1, 38, 38, 10);
+  c.fillStyle = culoare("background");
+  c.fill();
+  c.strokeStyle = culoare("input");
+  c.lineWidth = 2;
+  c.stroke();
+  c.drawImage(img, 7, 7, 26, 26);
+  return c.getImageData(0, 0, 40, 40);
+}
 
 const poligon = (id: string, contur: Punct[]) => ({
   type: "Feature" as const,
@@ -86,6 +122,17 @@ export async function creeazaHarta(container: HTMLElement) {
             features: PORTI.map((g) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: g.pct } })),
           },
         },
+        puncte: {
+          type: "geojson",
+          data: {
+            type: "FeatureCollection",
+            features: PUNCTE_INTERES.map((p) => ({
+              type: "Feature",
+              properties: { id: p.id, categorie: p.categorie, ordine: CATEGORII.findIndex((c) => c.id === p.categorie) },
+              geometry: { type: "Point", coordinates: p.pct },
+            })),
+          },
+        },
         zone: {
           type: "geojson",
           promoteId: "id",
@@ -136,6 +183,17 @@ export async function creeazaHarta(container: HTMLElement) {
             ],
             "line-width": ["case", ["boolean", ["feature-state", "ales"], false], 3, 1.5],
             "line-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.5, 1, 1],
+          },
+        },
+        {
+          id: "puncte",
+          type: "symbol",
+          source: "puncte",
+          layout: {
+            "icon-image": ["get", "categorie"],
+            "icon-size": ["interpolate", ["linear"], ["zoom"], 14.5, 0.6, 16, 0.8, 18, 1.2],
+            // Cele care nu încap se ascund și apar pe măsură ce mărești harta.
+            "symbol-sort-key": ["get", "ordine"],
           },
         },
         {
