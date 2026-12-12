@@ -9,11 +9,11 @@ export const MODURI: { id: ModAgent; nume: string }[] = [
 
 /**
  * O cifră despre vizitatori, cum se arată: sub 10 telefoane „prea puțini”, lipsă o liniuță. Un număr care nu e finit
- * (o eroare a serverului) se arată tot ca lipsă, iar −0 ca 0.
+ * sau e negativ (o eroare a serverului) se arată tot ca lipsă, iar −0 ca 0.
  */
 export function textCifra(c: Cifra, unitate?: string): string {
   if (c.fel === "ascuns") return "prea puțini";
-  if (c.fel === "lipsa" || !Number.isFinite(c.n)) return "–";
+  if (c.fel === "lipsa" || !Number.isFinite(c.n) || c.n < 0) return "–";
   const n = (c.n === 0 ? 0 : c.n).toLocaleString("ro-RO");
   return unitate ? `${n} ${unitate}` : n;
 }

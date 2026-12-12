@@ -117,12 +117,14 @@ export const esteAngajati = (unitate?: string) => unitate === "angajați";
 
 /**
  * Cifra pe care o vede omul: o cifră despre vizitatori sub 10 devine ascunsă (chiar dacă serverul o trimite, ca să nu
- * apară niciodată un grup mai mic de 10 persoane), un număr care nu e finit devine lipsă, iar −0 devine 0.
+ * apară niciodată un grup mai mic de 10 persoane), un număr care nu e finit sau e negativ devine lipsă, iar −0 devine 0.
+ * Cifrele dovezilor și ale rezultatului sunt numărători, durate sau oameni: una negativă e o eroare a datelor, deci
+ * se arată ca liniuță și nu intră în niciun verdict.
  * Regula celor 10 ține de `vizitatori`, nu de unitate: „5 persoane” e la fel de ascuns ca „5”.
  */
 export function vizibila(c: Cifra, vizitatori: boolean): Cifra {
   if (c.fel !== "valoare") return c;
-  if (!Number.isFinite(c.n)) return { fel: "lipsa" };
+  if (!Number.isFinite(c.n) || c.n < 0) return { fel: "lipsa" };
   if (vizitatori && c.n > 0 && c.n < 10) return { fel: "ascuns" };
   return c.n === 0 ? { fel: "valoare", n: 0 } : c;
 }

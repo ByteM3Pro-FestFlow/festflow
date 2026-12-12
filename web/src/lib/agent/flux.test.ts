@@ -21,6 +21,7 @@ import {
   textOameni,
   textValoare,
   titluRezultat,
+  vizibila,
 } from "./flux.ts";
 import { textCifra, textSecunde } from "./text.ts";
 import type { Actiune, Decizie, Dovada, Raspuns, Rezultat, StareActiune } from "./tipuri.ts";
@@ -483,4 +484,24 @@ test("focusul merge pe card, apoi pe titlul inspectorului, apoi pe filtru", () =
   assert.equal(tintaFocus(lant, exista(["inspector", "filtru"])), "inspector", "cardul a ieșit din listă");
   assert.equal(tintaFocus(lant, exista(["filtru"])), "filtru", "inspectorul e închis");
   assert.equal(tintaFocus(lant, exista([])), null);
+});
+
+test("o cifră negativă venită greșit de la server este o liniuță, oricare ar fi unitatea", () => {
+  for (const unitate of [undefined, "angajați", "oameni", "s", "%", "raport", "culoare"])
+    assert.equal(textValoare({ fel: "valoare", n: -5 }, unitate, false), "–", String(unitate));
+  assert.equal(textValoare({ fel: "valoare", n: -3 }, "angajați", true), "–");
+  assert.deepEqual(vizibila({ fel: "valoare", n: -5 }, false), { fel: "lipsa" });
+  assert.equal(textCifra({ fel: "valoare", n: -5 }), "–");
+  assert.equal(textCifra({ fel: "valoare", n: -5 }, "min"), "–");
+  // −0 rămâne zero.
+  assert.equal(textCifra({ fel: "valoare", n: -0 }), "0");
+});
+
+test("o cifră negativă nu intră într-un verdict „mai bine” sau „mai rău”", () => {
+  const [r] = randuriRezultat({
+    masuratLa: "21:50",
+    randuri: [{ eticheta: "Coadă", inainte: { fel: "valoare", n: -5 }, dupa: { fel: "valoare", n: 20 }, maiBine: "scade", vizitatori: false }],
+  });
+  assert.equal(r.sens, null);
+  assert.equal(r.text, "Coadă – → 20");
 });
