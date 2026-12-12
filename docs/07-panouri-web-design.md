@@ -27,7 +27,7 @@ Nu există încă în contract, deci lipsesc când panoul e legat la server: pro
 
 ## Roluri: admin și user
 
-Panoul este același pentru ambele roluri; diferă ce poate face fiecare. Userul este un angajat de la fața locului, nu un vizitator: vizitatorii folosesc doar aplicația de iPhone.
+Cifrele sunt aceleași pentru ambele roluri; diferă ce poate face fiecare și cum arată pagina. Adminul lucrează în panou, pe un ecran mare. Userul este un angajat de la fața locului, nu un vizitator, și are aplicația lui, gândită pentru telefon (mai jos, „Aplicația angajatului”). Vizitatorii folosesc doar aplicația de iPhone.
 
 | | Admin (`/admin`) | User, adică angajat (`/user`) |
 | --- | --- | --- |
@@ -37,6 +37,21 @@ Panoul este același pentru ambele roluri; diferă ce poate face fiecare. Userul
 | Numărul de angajați pe zonă | Îl modifică | Îl vede |
 | Sondajul „Poți merge la …?” | Vede răspunsurile | Răspunde „Pot merge” sau „Nu pot” |
 | Ceasul și viteza simulării | Le controlează | Vede ora |
+
+### Aplicația angajatului (`/user`)
+
+Răspunde la întrebarea angajatului: unde trebuie să fiu acum. Se deschide în browserul telefonului și, adăugată pe ecranul principal, arată ca o aplicație. Angajatul își scrie prenumele și alege zona în care lucrează, fără parolă, apoi are patru file:
+
+| Filă | Ce arată |
+| --- | --- |
+| Acum | Cererea adminului, dacă există; zona lui, cu încărcarea, oamenii, tendința și câți angajați sunt față de câți trebuie; cifrele serii; zonele trecute de 80% |
+| Hartă | Harta live, aceeași ca în panou |
+| Seara | Graficul cu cele trei curbe și artiștii care urmează |
+| Zone | Toate zonele, cea mai plină întâi, cu oameni, încărcare și angajați |
+
+O cerere nouă îl aduce pe fila „Acum”, orice ar privi, iar cardul ei rămâne luminat până răspunde. Cardul spune de ce e nevoie de el (cât de plină e zona și câți angajați lipsesc) și arată, pe o schiță a incintei, drumul pe alei din zona lui până acolo, cu distanța și timpul de mers. Timpul e o estimare, la viteza de pieton a simulării (75 m pe minut). După ce adminul confirmă, același card îi spune unde merge; „Am ajuns” îl închide doar pe telefonul lui.
+
+Pe un ecran lat, harta live stă mereu lângă aplicație, deci fila „Hartă” dispare. Angajatul fără zonă fixă vede cea mai plină zonă în locul zonei lui.
 
 ### Redistribuirea personalului
 
@@ -129,7 +144,7 @@ Anunțul nu trebuie să umple activarea până ajunge omul. Regulile:
 
 ### Limitele variantei din demo
 
-Rolul se alege la intrare, fără parolă, deci separarea nu este o măsură de securitate. Până există endpoint-urile din `docs/06-backend.md`, cererile și răspunsurile stau în browser: se văd între taburile aceluiași browser, nu între două telefoane. O parte din colegi răspund simulat; răspunsurile date de oameni reali au prioritate.
+Rolul se alege la intrare, fără parolă, deci separarea nu este o măsură de securitate. Până există endpoint-urile din `docs/06-backend.md`, numărul de angajați pe zone, cererile și răspunsurile stau în memoria serverului panoului (`/api/echipa`): se văd pe toate dispozitivele, deci adminul întreabă de pe laptop și angajatul răspunde de pe telefon, la cel mult două secunde distanță. Se pierd la repornirea containerului `web`; adminul le poate readuce la început din antet. Fără acel server, rămân în browser, între taburile lui. O parte din colegi răspund simulat; răspunsurile date de oameni reali au prioritate.
 
 ## Panoul de admin
 

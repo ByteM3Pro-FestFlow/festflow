@@ -19,7 +19,7 @@ import { type Estimare, type Ocupare, type PunctLive, useLive, useMarionete } fr
 import { nevoi } from "@/lib/personal";
 import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
 import { type Cifra, type StareZona, TELEFOANE, cifre, curbe, puncteHarta, stareArtist, stareZone, telefoaneleFanilor } from "@/lib/simulare";
-import { reiaDemo, schimba, schimbaCeasul, useDemo } from "@/lib/stare-demo";
+import { reiaDemo, reiaEchipa, schimba, schimbaCeasul, useDemo } from "@/lib/stare-demo";
 import { useIstoric } from "@/lib/use-istoric";
 import { useServer } from "@/lib/use-server";
 import { cn } from "@/lib/utils";
@@ -207,6 +207,12 @@ export function Panou({ rol }: { rol: Rol }) {
               <time className="ml-auto px-1 font-mono text-xl font-medium tracking-tight sm:ml-0">{ora(timp)}</time>
               {comenzi && (
                 <Button variant="ghost" size="icon-lg" className="size-11 bg-card sm:size-8.5" aria-label="Reia demo-ul de la început" title="Reia demo-ul de la început" onClick={reiaDemo}>
+                  <RotateCcw />
+                </Button>
+              )}
+              {/* Seara o conduce simulatorul, dar echipa e a panoului: se readuce la început de aici, pe toate dispozitivele. */}
+              {admin && legat && (
+                <Button variant="ghost" size="icon-lg" className="size-11 bg-card sm:size-8.5" aria-label="Golește cererile și readu echipa la început" title="Golește cererile și readu echipa la început" onClick={reiaEchipa}>
                   <RotateCcw />
                 </Button>
               )}

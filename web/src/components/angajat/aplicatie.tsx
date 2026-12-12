@@ -49,7 +49,7 @@ function Stare({ seara }: { seara: Seara }) {
       ) : (
         "Date reale"
       )}
-      <span role="status" className="flex items-center gap-1.5 border-l pl-2">
+      <span role="status" className="flex items-center gap-1.5 sm:border-l sm:pl-2">
         <i className={cn("size-1.5 rounded-full", seara.live ? "bg-lejer motion-safe:animate-pulse" : "bg-aproape-plin")} />
         {/* Pe un telefon îngust, starea se vede doar ca punct; pierderea legăturii se scrie mereu. */}
         <span className={cn(!seara.cazut && "sr-only sm:not-sr-only")}>{seara.cazut ? "Fără legătură" : seara.live ? "Live" : "Pauză"}</span>

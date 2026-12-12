@@ -13,12 +13,12 @@ npm run build
 | --- | --- |
 | `/` | Alegerea rolului |
 | `/admin` | Panoul, cu redistribuirea personalului, trimiterea angajaților la promovare și controlul simulării |
-| `/user` | Panoul angajatului, cu sondajul „Pot / Nu pot” |
+| `/user` | Aplicația angajatului, pentru telefon: cererea adminului cu drumul până acolo, zona lui, harta, seara și zonele |
 | `/live` | Harta live din API: câți oameni sunt în fiecare zonă, sosirile și iPhone-urile echipei, trase pe hartă |
 
-Ca să testezi fluxul, deschide `/admin` și `/user` în două taburi ale aceluiași browser.
+Ca să testezi fluxul, deschide `/admin` pe laptop și `/user` pe telefon (sau în alt tab): cererea adminului apare la angajat în cel mult două secunde.
 
-Cifrele din `/admin` și `/user` vin de la API când serverul are o seară pornită (`docs/07-panouri-web-design.md`, „De unde vin cifrele”). Altfel, publicul vine din `src/lib/simulare.ts`, iar ceasul, personalul și cererile stau în `localStorage`, prin `src/lib/stare-demo.ts`; aceste două module se înlocuiesc cu clientul generat din `contracts/`.
+Cifrele din `/admin` și `/user` vin de la API când serverul are o seară pornită (`docs/07-panouri-web-design.md`, „De unde vin cifrele”). Altfel, publicul vine din `src/lib/simulare.ts`, iar ceasul stă în `localStorage`, prin `src/lib/stare-demo.ts`. Personalul și cererile trec prin același modul, dar se țin în memoria serverului Next.js (`src/app/api/echipa/route.ts`), ca să se vadă pe toate dispozitivele. Aceste module se înlocuiesc cu clientul generat din `contracts/`.
 
 ## Pagina live
 
