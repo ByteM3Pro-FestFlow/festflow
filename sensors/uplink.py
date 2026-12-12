@@ -27,10 +27,17 @@ CLOCK_RETRY_S = 5     # cât timp ceasul nu e sigur, îl reverificăm des
 CLOCK_RECHECK_S = 60  # după aceea, rar
 USER_AGENT = "festflow-sensor/1"
 BODY_MAX = 256 * 1024  # un IngestResult cu BATCH_MAX citiri respinse are ~100 KiB; mai mult nu e de la API
+REASON_MAX = 40        # textul venit de la server intră limitat în eroare
+REASONS_SHOWN = 5
+ERROR_MAX = 200
 
 
-def ingest_result(body: bytes) -> dict | None:
-    """Răspunsul 200 ca IngestResult din contract, sau None dacă nu e unul."""
+def ingest_result(body: bytes, ids: list) -> dict | None:
+    """Răspunsul 200 ca IngestResult pentru lotul cu aceste id-uri, sau None dacă nu e unul.
+
+    Un rezultat care nu socotește exact citirile trimise (număr greșit, id străin sau
+    repetat) nu e o confirmare: nu știm ce s-a scris, deci lotul rămâne.
+    """
     if len(body) > BODY_MAX:
         return None
     try:
@@ -46,7 +53,16 @@ def ingest_result(body: bytes) -> dict | None:
             isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("reason"), str) and r["reason"]
             for r in rejected):
         return None
+    refused = [r["id"] for r in rejected]
+    if (result["accepted"] + result["duplicates"] + len(refused) != len(ids)
+            or len(set(refused)) != len(refused) or not set(refused) <= set(ids)):
+        return None
     return result
+
+
+def short(e: Exception) -> str:
+    """Un text scurt despre o excepție neprevăzută."""
+    return (str(e) or type(e).__name__)[:ERROR_MAX]
 
 
 def ntp_synced() -> bool:
@@ -112,6 +128,7 @@ class Uplink:
         self.error = ""
         self.sent = 0
         self.clock = Clock(self._server_time, clock_synced, wall, clock)
+        self.sleep = time.sleep
 
     def record(self, direction: str) -> None:
         with self.lock:
@@ -175,21 +192,27 @@ class Uplink:
             batch = list(self.queue)[:BATCH_MAX]
         if not batch:
             return
-        offset = self.clock.correction()
+        try:
+            offset = self.clock.correction()
+        except Exception as e:                   # nici aici nu iese o excepție din send()
+            self._result(False, short(e))
+            return
         if offset is None:
             self._result(False, "ceasul Pi-ului nu e sincronizat")
             return
-        mono, wall = self.now(), self.wall()
-        readings = [self._wire(r, offset, mono, wall) for r in batch]
-        request = urllib.request.Request(
-            self.url, data=json.dumps({"readings": readings}).encode(), method="POST",
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.token}",
-                     "User-Agent": USER_AGENT})
         done, error, stored = False, "", len(batch)
         try:
+            mono, wall = self.now(), self.wall()
+            readings = [self._wire(r, offset, mono, wall) for r in batch]
+            request = urllib.request.Request(
+                self.url, data=json.dumps({"readings": readings}).encode(), method="POST",
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.token}",
+                         "User-Agent": USER_AGENT})
             with urllib.request.urlopen(request, timeout=5) as response:
-                if response.status == 200:
-                    result = ingest_result(response.read(BODY_MAX + 1))
+                if response.status != 200:       # 201, 204: nu e răspunsul din contract; lotul rămâne
+                    error = f"HTTP {response.status}"
+                else:
+                    result = ingest_result(response.read(BODY_MAX + 1), [r["id"] for r in batch])
                     if result is None:           # alt răspuns (pagina unui portal Wi-Fi): lotul rămâne
                         error = "răspuns neașteptat de la server"
                     else:                        # lotul e închis, și citirile respinse nu se retrimit
@@ -202,6 +225,8 @@ class Uplink:
             error = str(getattr(e, "reason", e))
         except http.client.HTTPException:        # răspuns tăiat sau stricat; lotul rămâne
             error = "răspuns neașteptat de la server"
+        except Exception as e:                   # orice altceva (o redirecționare stricată): lotul rămâne
+            error = short(e)
         with self.lock:
             if done:
                 ids = {r["id"] for r in batch}
@@ -217,7 +242,11 @@ class Uplink:
             return ""
         if "unknown_sensor" in reasons:          # tot ce trimite unitatea va fi respins
             return f"senzor necunoscut pe server: {self.sensor_id}"
-        return "citiri respinse de server: " + ", ".join(f"{why} ({n})" for why, n in sorted(reasons.items()))
+        shown = [f"{why[:REASON_MAX]} ({n})" for why, n in sorted(reasons.items())[:REASONS_SHOWN]]
+        if len(reasons) > REASONS_SHOWN:
+            shown.append("…")
+        text = "citiri respinse de server: " + ", ".join(shown)
+        return text if len(text) <= ERROR_MAX else text[:ERROR_MAX - 1] + "…"
 
     def _result(self, ok: bool, error: str) -> None:
         with self.lock:
@@ -227,13 +256,19 @@ class Uplink:
 
     def run(self) -> None:
         next_flush = self.now() + WINDOW_S
+        crash = ""
         while True:
-            if self.now() >= next_flush:
-                self.flush()
-                next_flush = self.now() + WINDOW_S
-            self.clock.correction()      # și când nu e nimic de trimis, ca aplicația să știe
-            self.send()
-            time.sleep(1)
+            try:
+                if self.now() >= next_flush:
+                    self.flush()
+                    next_flush = self.now() + WINDOW_S
+                self.clock.correction()      # și când nu e nimic de trimis, ca aplicația să știe
+                self.send()
+            except Exception as e:           # bucla nu se oprește; aceeași cădere se scrie o singură dată
+                if short(e) != crash:
+                    crash = short(e)
+                    log(f"Trimiterea s-a împiedicat: {crash}")
+            self.sleep(1)
 
     def status(self) -> dict:
         with self.lock:

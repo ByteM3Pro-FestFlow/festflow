@@ -17,6 +17,7 @@ reply = [None]          # None: un IngestResult corect (toate acceptate); altfel
 during_post = [None]    # apelată cât timp cererea e la server, înainte de răspuns
 garbage = [b""]         # dacă nu e gol: se trimite în locul unui răspuns HTTP
 short = [0]             # câți octeți de la coada răspunsului nu se mai trimit (răspuns tăiat)
+location = [""]         # dacă nu e gol: un 302 spre această adresă
 def ingest(readings):
     return json.dumps({"accepted": len(readings), "duplicates": 0, "rejected": []}).encode()
 class Fake(BaseHTTPRequestHandler):
@@ -32,7 +33,10 @@ class Fake(BaseHTTPRequestHandler):
         received.append((self.path, self.headers["Authorization"], body))
         if during_post[0]: during_post[0]()
         if garbage[0]: self.wfile.write(garbage[0]); self.close_connection = True; return
-        out = (reply[0] or ingest)(body["readings"]) if status[0] == 200 else b"{}"
+        if location[0]:
+            self.send_response(302); self.send_header("Location", location[0]); self.send_header("Content-Length", "0")
+            self.end_headers(); return
+        out = (reply[0] or ingest)(body["readings"]) if status[0] in (200, 201) else b"" if status[0] == 204 else b"{}"
         self.send_response(status[0]); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out[:len(out) - short[0]])
 server = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
 threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -181,6 +185,95 @@ for name, answer in [("accepted", None), ("rejected", rejecting("unknown_sensor"
     check(len(left) == expected and left[-1]["direction"] == "out" and left[-1]["id"] not in ids,
           f"a reading made while the batch was at the server survives ({name})")
     reply[0] = None; up4.send()
+
+# Un 200 care nu se potrivește cu lotul trimis nu e o confirmare.
+def result(accepted=0, duplicates=0, rejected=lambda rs: []):
+    return lambda rs: json.dumps({"accepted": accepted, "duplicates": duplicates,
+                                  "rejected": [{"id": i, "reason": "invalid"} for i in rejected(rs)]}).encode()
+ids = batch("in", "out"); sent = up4.sent
+for name, answer in [("nothing accounted for", result()), ("accepted 1 of 2", result(1)), ("accepted 10", result(10)),
+                     ("accepted 10**30", result(10**30)),
+                     ("a rejected id not in the batch", result(1, rejected=lambda rs: [str(uuid.uuid4())])),
+                     ("the same id three times in rejected", result(rejected=lambda rs: [rs[0]["id"]] * 3)),
+                     ("the same id twice, count matching", result(rejected=lambda rs: [rs[0]["id"]] * 2))]:
+    reply[0] = answer; up4.send()
+    check([r["id"] for r in up4.queue] == ids and up4.sent == sent and up4.ok is False and unexpected(),
+          f"200 that does not match the batch ({name}): the batch stays queued")
+reply[0] = None; up4.send()
+check(not up4.queue and [r["id"] for r in received[-1][2]["readings"]] == ids and up4.sent == sent + 2 and up4.ok is True,
+      "after a mismatched answer, a correct 200 delivers the same readings")
+
+# Nicio excepție nu iese din send(): o redirecționare spre o adresă stricată.
+ids = batch("in"); sent = up4.sent; location[0] = "http://[bad/"
+try:
+    up4.send(); crashed = ""
+except Exception as e:
+    crashed = repr(e)
+location[0] = ""
+check(not crashed and [r["id"] for r in up4.queue] == ids and up4.sent == sent and up4.ok is False and up4.error != ""
+      and len(up4.error) <= 200, f"a redirect to a broken address keeps the batch and raises nothing {crashed}")
+up4.send()
+check(not up4.queue and up4.ok is True, "and the next send delivers it")
+
+up6 = Uplink("http://[bad", "t", "senzor-poarta-arena", False, lambda: True,
+             clock=lambda: now[0], wall=lambda: 1781000000.0, clock_synced=lambda: False)
+up6.record("in"); now[0] += 5; up6.flush()
+try:
+    up6.send(); crashed = ""
+except Exception as e:
+    crashed = repr(e)
+check(not crashed and len(up6.queue) == 1 and up6.ok is False and up6.error != "",
+      f"a broken API address while checking the clock raises nothing {crashed}")
+
+# Bucla din run() supraviețuiește unei excepții și o scrie o singură dată în jurnal.
+class Stop(Exception): pass
+now5 = [0.0]
+up5 = Uplink(url, "t", "senzor-poarta-arena", False, lambda: True,
+             clock=lambda: now5[0], wall=lambda: 1781000000.0, clock_synced=lambda: True)
+calls, sleeps = [], []
+def flaky():
+    calls.append(1)
+    if len(calls) <= 2: raise RuntimeError("cădere de test")
+def fake_sleep(s):
+    sleeps.append(s); now5[0] += s
+    if len(sleeps) >= 4: raise Stop()
+up5.send, up5.sleep = flaky, fake_sleep
+del logs[:]
+try:
+    up5.run(); how = "returned"
+except Stop:
+    how = "stopped"
+except Exception as e:
+    how = repr(e)
+check(how == "stopped" and len(calls) == 4 and sleeps == [1, 1, 1, 1], f"run() keeps looping after send raises ({how})")
+check(sum("cădere de test" in m for m in logs) == 1, "the same failure in run() is logged once")
+
+# Un 2xx care nu e 200 nu e o confirmare și se vede ca eroare.
+for code in (201, 204):
+    ids = batch("in"); sent = up4.sent; status[0] = code; up4.send(); status[0] = 200
+    check([r["id"] for r in up4.queue] == ids and up4.sent == sent and up4.ok is False and up4.error == f"HTTP {code}",
+          f"HTTP {code} keeps the batch and shows the status")
+    up4.send()
+    check(not up4.queue and up4.ok is True, f"after HTTP {code}, a 200 delivers the batch")
+
+# Textul venit de la server intră limitat în eroare.
+def fill(n):
+    with up4.lock:
+        for _ in range(n): up4.queue.append(up4._reading("unknown", 0, 5))
+def reasons(make):
+    return lambda rs: json.dumps({"accepted": 0, "duplicates": 0,
+                                  "rejected": [{"id": r["id"], "reason": make(i)} for i, r in enumerate(rs)]}).encode()
+fill(1); reply[0] = reasons(lambda i: "x" * 100000); up4.send()
+check(not up4.queue and up4.error == "citiri respinse de server: " + "x" * 40 + " (1)", "a 100 KB reason is cut to 40 characters")
+fill(50); reply[0] = reasons(lambda i: f"motiv-{i:02d}"); up4.send()
+check(not up4.queue and up4.error == "citiri respinse de server: motiv-00 (1), motiv-01 (1), motiv-02 (1), motiv-03 (1), motiv-04 (1), …",
+      "50 distinct reasons: only the first 5 are listed")
+fill(6); reply[0] = reasons(lambda i: f"{i}" + "y" * 100); up4.send()
+check(not up4.queue and len(up4.error) <= 200 and up4.error.endswith("…") and up4.error.startswith("citiri respinse de server: 0yyy"),
+      "the whole error stays within 200 characters")
+fill(3); reply[0] = reasons(lambda i: "unknown_sensor" if i == 1 else "z" * 1000); up4.send()
+check(up4.error == "senzor necunoscut pe server: senzor-poarta-arena", "the unknown_sensor message is unchanged")
+reply[0] = None
 uplink.log = real_log
 server.shutdown()
 print("\nALL PASSED" if not fails else f"\n{fails} FAILED"); sys.exit(1 if fails else 0)
