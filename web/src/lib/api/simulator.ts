@@ -37,8 +37,13 @@ class Legatura {
     return () => {
       this.ascultatori.delete(f);
       // Fără niciun panou deschis, simulatorul nu mai trimite degeaba.
-      if (this.ascultatori.size === 0) this.inchidere = setTimeout(() => this.ws?.close(), 5000);
+      this.inchideFaraPanouri();
     };
+  }
+
+  private inchideFaraPanouri() {
+    clearTimeout(this.inchidere);
+    if (this.ascultatori.size === 0) this.inchidere = setTimeout(() => this.ascultatori.size === 0 && this.ws?.close(), 5000);
   }
 
   async comanda(comanda: Json): Promise<Json> {
@@ -56,7 +61,7 @@ class Legatura {
       }, 8000);
       this.asteptate.set(req, { gata, expira });
       ws.send(JSON.stringify({ ...comanda, req }));
-    });
+    }).finally(() => this.inchideFaraPanouri()) as Promise<Json>;
   }
 
   private trimite(nume: string, date: unknown) {
@@ -103,6 +108,8 @@ class Legatura {
       // Harta o are deja panoul; din a simulatorului trebuie doar porțile, pentru trecerea de la metri la coordonate.
       m = { ...m, map: { gates: harta.gates } };
       this.jurnal = [];
+      // Setările rulării dinainte nu trebuie să le acopere pe cele noi la un panou deschis mai târziu.
+      this.ultimele.delete("settings");
     } else if (m.type === "log") {
       const noi = m.entries as unknown[];
       this.jurnal = [...this.jurnal, ...noi].slice(-JURNAL);

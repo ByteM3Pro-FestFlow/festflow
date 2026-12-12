@@ -372,7 +372,11 @@ export function HartaLive({
               <button
                 type="button"
                 aria-pressed={selectie?.fel === "poarta" && selectie.id === g.id}
-                onClick={() => (alegere && !g.personal ? alegere.gata({ gate: g.id }, g.pct) : onSelectie({ fel: "poarta", id: g.id }))}
+                onClick={() => {
+                  // Intrarea personalului nu există în simulare, deci nu poate fi aleasă ca loc.
+                  if (!alegere) onSelectie({ fel: "poarta", id: g.id });
+                  else if (!g.personal) alegere.gata({ gate: g.id }, g.pct);
+                }}
                 className={cn(
                   "pointer-events-auto flex items-center gap-1.5 rounded-md bg-background/85 px-2 py-1 text-xs whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   g.personal && "border border-foreground/60 text-foreground",
@@ -413,7 +417,7 @@ export function HartaLive({
               aria-label={`${z.name}, oameni acum: ${hidden ? "sub 10" : people}`}
               onClick={() =>
                 alegere
-                  ? alegere.gata({ zone: z.zone_id }, CENTRE.get(z.zone_id)!)
+                  ? alegere.gata({ zone: z.zone_id, at: sim?.loc.spreMetri(CENTRE.get(z.zone_id)!) }, CENTRE.get(z.zone_id)!)
                   : onSelectie(z.zone_id === ales ? null : { fel: "zona", id: z.zone_id })
               }
               className={cn(

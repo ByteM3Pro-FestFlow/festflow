@@ -398,7 +398,14 @@ function Live() {
               }}
             />
             {vedere === "control" ? (
-              <Control fila={fila} onFila={setFila} selectie={selectie} onSelectie={setSelectie} onAlege={setAlegere} />
+              <Control
+                fila={fila}
+                onFila={(f) => {
+                  setFila(f);
+                  // Altfel următorul clic pe hartă ar răspunde unei întrebări din fila părăsită.
+                  setAlegere(null);
+                }}
+                selectie={selectie} onSelectie={setSelectie} onAlege={setAlegere} />
             ) : (
               <>
                 <IntrarePersonal senzor={senzori.find((x) => x.access === "staff")} />

@@ -21,8 +21,8 @@ const oameni = (n: number) => n.toLocaleString("ro-RO");
 type Alege = (a: Alegere | null) => void;
 
 /** Alege un loc pe hartă sau arată ce s-a ales. Trimite fie o zonă, fie o poartă, fie un punct. */
-function AlegeLoc({ loc, ce, onAlege, onLoc, doarPunct = false }: { loc: Loc | null; ce: string; onAlege: Alege; onLoc: (l: Loc) => void; doarPunct?: boolean }) {
-  const text = !loc ? "Alege pe hartă" : loc.gate ? numePoarta(loc.gate) : loc.zone && !doarPunct ? numeZona(loc.zone) : "Punctul ales pe hartă";
+function AlegeLoc({ loc, ce, onAlege, onLoc }: { loc: Loc | null; ce: string; onAlege: Alege; onLoc: (l: Loc) => void }) {
+  const text = !loc ? "Alege pe hartă" : loc.gate ? numePoarta(loc.gate) : loc.zone ? numeZona(loc.zone) : "Punctul ales pe hartă";
   return (
     <Button
       variant="secondary"
@@ -65,9 +65,11 @@ function Public({ onAlege }: { onAlege: Alege }) {
         <Reglaj nume="Câți" valoare={cati} min={10} max={3000} pas={10} onSchimba={setCati} />
         <Reglaj nume="Cu bilet" valoare={bilet} min={0} max={100} pas={5} unitate="%" onSchimba={setBilet} />
         <Reglaj nume="Sosesc în" valoare={minute} min={0} max={30} unitate="min" onSchimba={setMinute} />
-        <AlegeLoc loc={unde} ce="unde apar oamenii" onAlege={onAlege} onLoc={setUnde} doarPunct />
+        <AlegeLoc loc={unde} ce="unde apar oamenii" onAlege={onAlege} onLoc={setUnde} />
         <Button
           className="h-11"
+          // Fără loc, simulatorul ar alege singur o poartă.
+          disabled={!unde.gate && !unde.at}
           onClick={() =>
             comanda({
               cmd: "wave", count: cati, ticket_share: bilet / 100, spread_s: minute * 60,

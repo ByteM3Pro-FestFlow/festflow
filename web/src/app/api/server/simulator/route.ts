@@ -30,14 +30,26 @@ export async function GET(cerere: NextRequest) {
   });
 }
 
+/** Fără asta, un HEAD ar porni fluxul din GET fără să îl citească vreodată, iar abonarea ar rămâne. */
+export function HEAD() {
+  return new Response(null, { headers: { "Content-Type": "text/event-stream" } });
+}
+
+const CEL_MULT = 20_000;
+
 export async function POST(cerere: Request) {
   // Fără asta, orice pagină deschisă în același browser ar putea conduce simularea.
-  const dinAltaParte = !["same-origin", null].includes(cerere.headers.get("sec-fetch-site"));
+  const origine = cerere.headers.get("origin");
+  const dinAltaParte =
+    !["same-origin", null].includes(cerere.headers.get("sec-fetch-site")) || (origine !== null && origine !== new URL(cerere.url).origin);
   if (dinAltaParte || !cerere.headers.get("content-type")?.startsWith("application/json")) return new Response(null, { status: 403 });
   if (!pinBun(cerere)) return Response.json({ type: "error", message: "PIN greșit." }, { status: 401 });
+  if (Number(cerere.headers.get("content-length") ?? 0) > CEL_MULT) return new Response(null, { status: 413 });
   let comanda;
   try {
-    comanda = await cerere.json();
+    const text = await cerere.text();
+    if (text.length > CEL_MULT) return new Response(null, { status: 413 });
+    comanda = JSON.parse(text);
   } catch {
     return new Response(null, { status: 422 });
   }
