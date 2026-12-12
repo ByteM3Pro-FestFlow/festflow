@@ -10,7 +10,7 @@ type Element =
       properties: { kind: "zone"; id: string; name: string; requires_ticket: boolean; capacity: number };
       geometry: { coordinates: Punct[][] };
     }
-  | { properties: { kind: "gate"; id: string; name: string; zone_id: string }; geometry: { coordinates: Punct } }
+  | { properties: { kind: "gate"; id: string; name: string; zone_id: string; access?: "staff" }; geometry: { coordinates: Punct } }
   | { properties: { kind: "sensor"; id: string; gate_id: string }; geometry: { coordinates: Punct } }
   | {
       properties: { kind: "poi"; id: string; name: string; category: CategoriePunct; zone_id: string };
@@ -18,7 +18,7 @@ type Element =
     }
   | { properties: { kind: "path_node"; id: string; zone_id?: string }; geometry: { coordinates: Punct } }
   | {
-      properties: { kind: "path"; from: string; to: string; path_type: string; width_m: number };
+      properties: { kind: "path"; id: string; from: string; to: string; path_type: string; width_m: number };
       geometry: { coordinates: Punct[] };
     };
 
@@ -64,11 +64,12 @@ export const ZONE: Zona[] = [
     contur: PERIMETRU.geometry.coordinates[0],
   },
 ];
-/** Intrările: cele două ale complexului duc în perimetru, a treia în Arena. */
+/** Intrările: două duc în perimetru, a treia în Arena, iar a patra este a personalului, cu senzorul real. */
 export const PORTI = porti.map(({ properties: p, geometry }) => ({
   id: p.id,
   nume: p.name,
   zona: p.zone_id,
+  personal: p.access === "staff",
   pct: geometry.coordinates,
 }));
 
@@ -80,5 +81,20 @@ export const PUNCTE_INTERES = elemente("poi").map(({ properties: p, geometry }) 
   zona: p.zone_id,
   pct: geometry.coordinates,
 }));
+
+const contine = (contur: Punct[], [lon, lat]: Punct) => {
+  let inauntru = false;
+  for (let i = 0, j = contur.length - 1; i < contur.length; j = i++) {
+    const [x1, y1] = contur[i];
+    const [x2, y2] = contur[j];
+    if (y1 > lat !== y2 > lat && lon < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1) inauntru = !inauntru;
+  }
+  return inauntru;
+};
+/** Zona în care cade un punct, promenada dacă e doar în perimetru, sau `null` în afara incintei. */
+export const zonaLa = (pct: Punct): ZonaId | null =>
+  contine(PERIMETRU.geometry.coordinates[0], pct)
+    ? (ZONE.find((z) => z.capacitate !== null && contine(z.contur, pct))?.id ?? PERIMETRU.properties.id)
+    : null;
 
 export const PROMENADA: ZonaId = PERIMETRU.properties.id;

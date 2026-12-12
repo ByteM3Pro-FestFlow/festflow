@@ -1,16 +1,45 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "../../../design/generated/tokens.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: var(--font-geist-sans);
-    --font-mono: var(--font-geist-mono);
+    --font-heading: var(--font-display);
+    --font-sans: var(--font-text);
+    --font-mono: var(--font-label);
+    /* Scara de text din design/: label, body, lead, heading, title, figure. */
+    --text-xs: var(--ff-label-size);
+    --text-xs--line-height: var(--ff-label-line);
+    --text-xs--letter-spacing: var(--ff-label-tracking);
+    --text-sm: var(--ff-body-size);
+    --text-sm--line-height: var(--ff-body-line);
+    --text-sm--letter-spacing: var(--ff-body-tracking);
+    --text-base: var(--ff-lead-size);
+    --text-base--line-height: var(--ff-lead-line);
+    --text-base--letter-spacing: var(--ff-lead-tracking);
+    --text-lg: var(--ff-heading-size);
+    --text-lg--line-height: var(--ff-heading-line);
+    --text-lg--letter-spacing: var(--ff-heading-tracking);
+    --text-lg--font-weight: var(--ff-heading-weight);
+    --text-2xl: var(--ff-title-size);
+    --text-2xl--line-height: var(--ff-title-line);
+    --text-2xl--letter-spacing: var(--ff-title-tracking);
+    --text-2xl--font-weight: var(--ff-title-weight);
+    --text-4xl: var(--ff-figure-size);
+    --text-4xl--line-height: var(--ff-figure-line);
+    --text-4xl--letter-spacing: var(--ff-figure-tracking);
+    --text-4xl--font-weight: var(--ff-figure-weight);
+    /* Cifra mare pe ecrane înguste. */
+    --text-3xl: 1.5rem;
+    --text-3xl--line-height: 1.75rem;
+    --text-3xl--letter-spacing: var(--ff-figure-tracking);
+    --text-3xl--font-weight: var(--ff-figure-weight);
     --color-bilet: var(--bilet);
     --color-promenada: var(--promenada);
     --color-prezis: var(--prezis);
+    --color-corectat: var(--corectat);
     --color-lejer: var(--lejer);
     --color-aproape-plin: var(--aproape-plin);
     --color-plin: var(--plin);
@@ -32,49 +61,80 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    --radius-sm: var(--ff-radius-small);
+    --radius-md: var(--ff-radius-control);
+    --radius-lg: var(--ff-radius-inner);
+    --radius-xl: var(--ff-radius-card);
 }
 
-/* Singurul loc în care se scriu culori, raze și spațieri (docs/07). Tema este întunecată implicit. */
+/* Culorile vin din design/tokens.json; aici li se dau doar numele folosite de componente (docs/07). */
 :root {
     color-scheme: dark;
-    --radius: 0.625rem;
 
-    --background: #000000;
-    --foreground: #f2f2f3;
-    --card: #0e0e10;
-    --card-foreground: #f2f2f3;
-    --popover: #18181b;
-    --popover-foreground: #f2f2f3;
-    --primary: #ffa4d7;
-    --primary-foreground: #000000;
-    --secondary: #1c1c1f;
-    --secondary-foreground: #f2f2f3;
-    --muted: #1c1c1f;
-    --muted-foreground: #a1a1a8;
-    --accent: #26262a;
-    --accent-foreground: #f2f2f3;
-    --destructive: #dc3c3d;
-    --border: #26262a;
-    --input: #3a3a40;
-    --ring: #ffa4d7;
+    --background: var(--ff-background);
+    --foreground: var(--ff-text);
+    --card: var(--ff-surface);
+    --card-foreground: var(--ff-text);
+    --popover: var(--ff-surface-raised);
+    --popover-foreground: var(--ff-text);
+    --primary: var(--ff-brand);
+    --primary-foreground: var(--ff-on-brand);
+    --secondary: var(--ff-surface-raised);
+    --secondary-foreground: var(--ff-text);
+    --muted: var(--ff-surface-raised);
+    --muted-foreground: var(--ff-text-secondary);
+    --accent: var(--ff-line);
+    --accent-foreground: var(--ff-text);
+    --destructive: var(--ff-error);
+    --border: var(--ff-line);
+    --input: var(--ff-control);
+    --ring: var(--ff-brand);
 
-    /* Publicul: aceeași culoare pe hartă, în grafice și în aplicație. */
-    --bilet: #ffa4d7;
-    --promenada: #0f9488;
-    /* Prognoza din preferințe: neutră, ca măsurătoarea să iasă în față. */
-    --prezis: #85858e;
+    --bilet: var(--ff-ticket);
+    --promenada: var(--ff-promenade);
+    --prezis: var(--ff-forecast);
+    --corectat: var(--ff-corrected);
+    --lejer: var(--ff-load-low);
+    --aproape-plin: var(--ff-load-high);
+    --plin: var(--ff-load-full);
+}
 
-    /* Doar pentru încărcarea zonelor față de capacitate. */
-    --lejer: #0aac23;
-    --aproape-plin: #fbb315;
-    --plin: #dc3c3d;
+/* Linia fină de lumină de pe marginea de sus a unei cifre; culoarea vine din --lumina. */
+@utility lumina {
+    position: relative;
+    &::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        inset-inline: 20%;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, var(--lumina, var(--primary)), transparent);
+        opacity: 0.65;
+    }
+}
+
+/* Fundalul hărții: o grilă rară de puncte, ca hârtia de arhitect. */
+@utility caroiaj {
+    background-image: radial-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px);
+    background-size: 18px 18px;
+}
+
+/* Sosirea într-o zonă (docs/07): se ridică puțin, stă și se stinge. */
+@utility animate-sosire {
+  animation: sosire 1.8s ease-out both;
+  @media (prefers-reduced-motion: reduce) {
+    animation-name: sosire-pe-loc;
+  }
+}
+@keyframes sosire {
+  from { opacity: 0; transform: translate(-50%, 0); }
+  10% { opacity: 1; }
+  85% { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, -1.375rem); }
+}
+@keyframes sosire-pe-loc {
+  from, 90% { opacity: 1; transform: translate(-50%, -0.5rem); }
+  to { opacity: 0; transform: translate(-50%, -0.5rem); }
 }
 
 @layer base {
@@ -82,9 +142,24 @@
     @apply border-border outline-ring/50;
     }
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    /* Cifre de lățime egală peste tot, ca valorile live să nu împingă textul. */
+    font-variant-numeric: lining-nums tabular-nums;
+    }
+  /* Lumina abia vizibilă din spatele cardurilor; stă pe loc la derulare. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(50% 34% at 12% -4%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 72%),
+        radial-gradient(44% 34% at 88% -2%, color-mix(in srgb, var(--ff-glow) 8%, transparent), transparent 72%),
+        radial-gradient(40% 30% at 50% 104%, color-mix(in srgb, var(--promenada) 6%, transparent), transparent 72%);
     }
   html {
+    background: var(--background);
     @apply font-sans;
     }
 }

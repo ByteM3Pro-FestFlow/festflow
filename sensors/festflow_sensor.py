@@ -9,14 +9,21 @@ Două moduri, alese din aplicația de iPhone sau cu --mode:
     python3 festflow_sensor.py              cu senzorii
     python3 festflow_sensor.py --simulate   fără senzori
     python3 festflow_sensor.py --check      testează cablajul și iese
+    python3 festflow_sensor.py --record f.jsonl.gz   înregistrează ce văd senzorii
+    python3 festflow_sensor.py --replay f.jsonl.gz   reia o înregistrare, fără senzori
 
-Vezi README.md.
+Aplicația citește GET /data. POST /set și POST /reset cer cheia din
+FESTFLOW_KEY în antetul X-Festflow-Key; fără cheie configurată, doar Pi-ul
+însuși (127.0.0.1) poate schimba ceva. Vezi README.md.
 """
 from __future__ import annotations
 
 import argparse
+import hmac
+import ipaddress
 import json
 import os
+import signal
 import socket
 import sys
 import threading
@@ -25,7 +32,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import recording
 import simulate
+from advertise import Advertiser
 from bar import QueueTracker
 from drivers import LD2450, NO_TARGET_MM, Laser, log
 from gate import GateCounter
@@ -60,6 +69,19 @@ class Unit:
         self.tof_mm = NO_TARGET_MM
         self.tof_t = -1e9
         self.targets: list[dict] = []            # ultimul cadru radar, pentru fila Senzori
+        self.recorder: recording.Recorder | None = None
+        self.version = 0                         # crește la orice schimbare; /stream îl urmărește
+        self.changed = threading.Condition(self.lock)
+
+    def _bump(self) -> None:
+        self.version += 1
+        self.changed.notify_all()
+
+    def wait_change(self, seen: int, timeout: float) -> int:
+        """Așteaptă o schimbare față de `seen`, cel mult `timeout` secunde; întoarce versiunea curentă."""
+        with self.changed:
+            self.changed.wait_for(lambda: self.version != seen, timeout)
+            return self.version
 
     @property
     def counter(self):
@@ -84,12 +106,18 @@ class Unit:
             self.frames += 1
             self.last_frame = self.now()
             self.targets = targets
+            if self.recorder:
+                self.recorder.radar(targets)
             self.counter.on_radar(targets)
+            self._bump()
 
     def on_laser(self, mm: int) -> None:
         with self.lock:
             self.tof_mm, self.tof_t = mm, self.now()
+            if self.recorder:
+                self.recorder.laser(mm)
             self.counter.on_laser(mm)
+            self._bump()
 
     def tick(self) -> None:
         with self.lock:
@@ -115,10 +143,14 @@ class Unit:
                         self.cfg[k] = max(lo, min(hi, int(float(updates[k]))))
                     except (ValueError, OverflowError):
                         pass
+            if self.recorder:
+                self.recorder.cfg(self.cfg)
+            self._bump()
 
     def reset(self) -> None:
         with self.lock:
             self.counter.reset()
+            self._bump()
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -127,7 +159,7 @@ class Unit:
                 "sim": self.sim,
                 "radar": {"ok": radar, "fps": round(self.fps, 1), "fw": self.fw,
                           "t": [{"x": t["x"], "y": t["y"], "s": t["s"]} for t in self.targets] if radar else []},
-                "laser": {"ok": laser, "mm": self.tof_mm},
+                "laser": {"ok": laser, "mm": self.tof_mm, "present": self.gate.laser_present},
                 "cfg": dict(self.cfg),
                 "uplink": self.uplink.status() if self.uplink else None,
             }
@@ -158,9 +190,31 @@ def save_settings(path: Path, cfg: dict) -> None:
         log(f"Could not save settings to {path}: {e}")
 
 
-def make_handler(unit: Unit, settings_path: Path):
+KEY_HEADER = "X-Festflow-Key"
+STREAM_MAX_HZ = 15     # radarul dă ~10 cadre/s; mai des nu are rost pe Wi-Fi
+STREAM_IDLE_S = 1.0    # fără cadre noi, tot pleacă o stare pe secundă: semn de viață pentru aplicație
+CHANGES = ("/set", "/reset")
+
+
+def authorized(expected: str, given: str | None, client: str) -> bool:
+    """Cine are voie să schimbe reglajele sau să reseteze contoarele.
+
+    Cu o cheie configurată, doar cine o trimite. Fără cheie, doar Pi-ul însuși:
+    oricine din Wi-Fi-ul festivalului ar putea altfel goli contorul în demo."""
+    if expected:
+        return hmac.compare_digest((given or "").encode(), expected.encode())
+    try:
+        return ipaddress.ip_address(client).is_loopback
+    except ValueError:
+        return False
+
+
+def make_handler(unit: Unit, settings_path: Path, key: str = ""):
     class Handler(BaseHTTPRequestHandler):
         server_version = "FestFlowSensor/1.0"
+        # Conexiunea rămâne deschisă între cereri: pe Wi-Fi-ul sălii una nouă costă 0,1–0,6 s.
+        protocol_version = "HTTP/1.1"
+        timeout = 15                             # o conexiune care tace atât se închide
 
         def log_message(self, *args):
             pass
@@ -179,20 +233,70 @@ def make_handler(unit: Unit, settings_path: Path):
         def _json(self):
             self._send(200, json.dumps(unit.snapshot()).encode(), "application/json")
 
+        def _error(self, code, message, extra=()):
+            body = json.dumps({"error": message}).encode()
+            try:
+                self.send_response(code)
+                for name, value in extra:
+                    self.send_header(name, value)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def _stream(self):
+            """Fiecare cadru nou pe aceeași conexiune (Server-Sent Events), cât e deschisă aplicația."""
+            self.close_connection = True
+            try:
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                seen = -1
+                while True:
+                    seen = unit.wait_change(seen, STREAM_IDLE_S)
+                    self.wfile.write(b"data: " + json.dumps(unit.snapshot()).encode() + b"\n\n")
+                    time.sleep(1 / STREAM_MAX_HZ)
+            except OSError:                      # telefonul a plecat sau nu mai primește
+                pass
+
         def do_GET(self):
-            u = urlparse(self.path)
-            path = u.path.rstrip("/") or "/"
+            path = urlparse(self.path).path.rstrip("/") or "/"
             if path == "/data":
                 self._json()
-            elif path == "/set":
-                unit.set_cfg({k: v[0] for k, v in parse_qs(u.query).items()})
-                save_settings(settings_path, unit.cfg)
-                self._json()
-            elif path == "/reset":
-                unit.reset()
-                self._json()
+            elif path == "/stream":
+                self._stream()
+            elif path in CHANGES:
+                self._error(405, "Use POST", [("Allow", "POST")])
             else:
                 self._send(404, b"Not found", "text/plain")
+
+        def do_POST(self):
+            u = urlparse(self.path)
+            path = u.path.rstrip("/") or "/"
+            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(min(length, 4096)).decode("utf-8", "replace") if length > 0 else ""
+            if length > 4096:                    # restul corpului ar strica următoarea cerere
+                self.close_connection = True
+            if path not in CHANGES:
+                self._send(404, b"Not found", "text/plain")
+                return
+            if not authorized(key, self.headers.get(KEY_HEADER), self.client_address[0]):
+                self._error(401, "Missing or wrong key")
+                return
+            if path == "/set":
+                params = parse_qs(u.query)
+                if self.headers.get("Content-Type", "").startswith("application/x-www-form-urlencoded"):
+                    params.update(parse_qs(body))
+                unit.set_cfg({k: v[0] for k, v in params.items()})
+                save_settings(settings_path, unit.cfg)
+            else:
+                unit.reset()
+            self._json()
 
     return Handler
 
@@ -256,6 +360,31 @@ def run_check(port: str, baud: int, use_laser: bool) -> int:
     return 1 if problems else 0
 
 
+def parse_truth(text: str) -> dict:
+    """„in=25,out=24” -> {"in": 25, "out": 24}: ce s-a numărat de mână."""
+    truth = {}
+    for part in filter(None, (p.strip() for p in text.split(","))):
+        key, _, value = part.partition("=")
+        truth[key.strip()] = int(value)
+    return truth
+
+
+def run_replay(path: str, accept: bool, truth: str) -> int:
+    header, snapshot = recording.replay(path, Unit)
+    _, events = recording.read(path)
+    got = recording.counts(snapshot)
+    if truth:
+        header["truth"] = parse_truth(truth)
+    if accept:
+        header["expect"] = got
+    if accept or truth:
+        recording.rewrite_header(path, header)
+    print(recording.describe(path, header, events, got))
+    if accept:
+        print("Accepted: the golden tests now expect these numbers for this recording.")
+    return 0
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="FestFlow gate and bar-queue sensor (LD2450 + VL53L0X)")
     ap.add_argument("--mode", choices=MODES, help="gate or bar (default: the saved one)")
@@ -263,18 +392,27 @@ def main() -> None:
     ap.add_argument("--baud", type=int, default=256000)
     ap.add_argument("--host", default="0.0.0.0", help="address the app connects to")
     ap.add_argument("--http-port", type=int, default=8080)
-    ap.add_argument("--no-laser", action="store_true", help="run without the VL53L0X")
+    ap.add_argument("--no-laser", action="store_true", default=os.environ.get("FESTFLOW_NO_LASER") == "1",
+                    help="run without the VL53L0X, radar only (or FESTFLOW_NO_LASER=1)")
     ap.add_argument("--simulate", action="store_true", help="simulated sensors")
     ap.add_argument("--check", action="store_true", help="test the wiring and exit")
     ap.add_argument("--settings", default=str(HERE / "settings.json"))
     ap.add_argument("--api-url", default=os.environ.get("FESTFLOW_API_URL", ""),
                     help="FestFlow API; readings are sent only if this and FESTFLOW_TOKEN are set")
     ap.add_argument("--sensor-id",
-                    default=os.environ.get("FESTFLOW_SENSOR_ID", "senzor-poarta-arena"))
+                    default=os.environ.get("FESTFLOW_SENSOR_ID", "senzor-poarta-personal"))
+    ap.add_argument("--record", metavar="FILE", help="also write what the sensors see to FILE (.jsonl or .jsonl.gz)")
+    ap.add_argument("--note", default="", help="with --record: a note for the recording header")
+    ap.add_argument("--replay", metavar="FILE", help="run a recording through the counting logic and exit")
+    ap.add_argument("--truth", default="", help='with --replay: hand counts, e.g. "in=25,out=24"')
+    ap.add_argument("--accept", action="store_true", help="with --replay: lock today's result as the golden test")
+    ap.add_argument("--no-announce", action="store_true", help="do not announce the unit on the network (Bonjour)")
     args = ap.parse_args()
 
     if args.check:
         sys.exit(run_check(args.port, args.baud, not args.no_laser))
+    if args.replay:
+        sys.exit(run_replay(args.replay, args.accept, args.truth))
 
     settings_path = Path(args.settings)
     unit = Unit(load_settings(settings_path))
@@ -307,7 +445,9 @@ def main() -> None:
                 log(f"Radar ready, firmware {fw}.")
         except Exception as e:
             log(f"Radar not available on {args.port}: {e}  (run with --check)")
-        if not args.no_laser:
+        if args.no_laser:
+            log("No laser (--no-laser / FESTFLOW_NO_LASER=1): the radar counts alone.")
+        else:
             try:
                 laser = Laser(unit.on_laser)
                 unit.set_laser_present()
@@ -318,21 +458,44 @@ def main() -> None:
             except Exception as e:
                 log(f"Laser not available ({e}). Running radar-only.")
 
+    if args.record:
+        unit.recorder = recording.Recorder(args.record, unit.cfg, laser=unit.gate.laser_present, note=args.note)
+        log(f"Recording to {args.record}")
+
     def ticker():
         while True:
             unit.tick()
-            time.sleep(0.05)
+            time.sleep(recording.TICK_S)
 
     threading.Thread(target=ticker, daemon=True).start()
 
-    server = ThreadingHTTPServer((args.host, args.http_port), make_handler(unit, settings_path))
+    key = os.environ.get("FESTFLOW_KEY", "").strip()   # doar din mediu, ca tokenul
+    if key:
+        log("Changes from the app need the key (FESTFLOW_KEY).")
+    else:
+        log("No FESTFLOW_KEY: only this machine can change settings or reset the counters.")
+
+    server = ThreadingHTTPServer((args.host, args.http_port), make_handler(unit, settings_path, key))
     server.daemon_threads = True
     shown = local_ip() if args.host == "0.0.0.0" else args.host
-    log(f"Data for the app: http://{shown}:{args.http_port}/data")
+    log(f"Data for the app: http://{shown}:{args.http_port}/data (live: /stream)")
+    def stop(*_):
+        raise KeyboardInterrupt            # systemctl stop: închidem curat înregistrarea
+    signal.signal(signal.SIGTERM, stop)
+    advertiser = None
     try:
+        if not args.no_announce:                   # aplicația găsește unitatea fără adresă scrisă de mână
+            advertiser = Advertiser(args.http_port, args.sensor_id,
+                                    local_ip if args.host == "0.0.0.0" else (lambda: args.host))
+            advertiser.start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        if advertiser:
+            advertiser.stop()
+        if unit.recorder:
+            unit.recorder.close()
 
 
 if __name__ == "__main__":

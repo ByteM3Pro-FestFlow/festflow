@@ -1,0 +1,75 @@
+/* Generat din design/tokens.json cu `node design/build.mjs`. Nu se editează de mână. */
+:root {
+  --ff-background: #07070a;
+  --ff-surface: #111117;
+  --ff-surface-raised: #18181f;
+  --ff-line: #22222a;
+  --ff-control: #3a3a45;
+  --ff-text: #f5f5f8;
+  --ff-text-secondary: #a0a0b4;
+  --ff-brand: #ffa0d1;
+  --ff-brand-end: #f3a6e4;
+  --ff-on-brand: #18101d;
+  --ff-ticket: #ffa0d1;
+  --ff-promenade: #bce7ff;
+  --ff-staff: #9b78f5;
+  --ff-forecast: #85858e;
+  --ff-load-low: #4a9a36;
+  --ff-load-high: #ddbb63;
+  --ff-load-full: #f2666e;
+  --ff-error: #f2666e;
+  --ff-corrected: #9b78f5;
+  --ff-glow: #c1a5fc;
+  --ff-radius-card: 18px;
+  --ff-radius-inner: 14px;
+  --ff-radius-control: 12px;
+  --ff-radius-small: 8px;
+  --ff-figure-size: 1.6875rem;
+  --ff-figure-line: 1.875rem;
+  --ff-figure-weight: 600;
+  --ff-figure-tracking: -0.025em;
+  --ff-title-size: 1.1875rem;
+  --ff-title-line: 1.5625rem;
+  --ff-title-weight: 600;
+  --ff-title-tracking: -0.02em;
+  --ff-heading-size: 0.9375rem;
+  --ff-heading-line: 1.3125rem;
+  --ff-heading-weight: 600;
+  --ff-heading-tracking: -0.01em;
+  --ff-lead-size: 0.875rem;
+  --ff-lead-line: 1.25rem;
+  --ff-lead-weight: 500;
+  --ff-lead-tracking: 0em;
+  --ff-body-size: 0.8125rem;
+  --ff-body-line: 1.1875rem;
+  --ff-body-weight: 400;
+  --ff-body-tracking: 0em;
+  --ff-label-size: 0.75rem;
+  --ff-label-line: 1rem;
+  --ff-label-weight: 400;
+  --ff-label-tracking: 0em;
+}
+
+/* Tema deschisă, doar unde aplicația o cere. */
+[data-theme="light"] {
+  --ff-background: #f8f6fa;
+  --ff-surface: #ffffff;
+  --ff-surface-raised: #f3f1f6;
+  --ff-line: #e9e7ee;
+  --ff-control: #b4b2c0;
+  --ff-text: #171620;
+  --ff-text-secondary: #616075;
+  --ff-brand: #be185d;
+  --ff-brand-end: #b3206f;
+  --ff-on-brand: #ffffff;
+  --ff-ticket: #be185d;
+  --ff-promenade: #0b7fab;
+  --ff-staff: #4c35b8;
+  --ff-forecast: #6b7280;
+  --ff-load-low: #0a7d1d;
+  --ff-load-high: #8a5a00;
+  --ff-load-full: #b3261e;
+  --ff-error: #b3261e;
+  --ff-corrected: #4c35b8;
+  --ff-glow: #c1a5fc;
+}

@@ -1,0 +1,58 @@
+name = "Seară cu provocări"
+description = "Dispecerul automat este pornit și primește șapte provocări la ore fixe: val la poartă, urgențe medicale, mulțime, personal redus, incident de securitate, poartă blocată."
+
+[settings]
+people = 6000
+dispatcher = true
+staff_gate = 2
+staff_security = 14
+staff_medical = 4
+
+[[incidents]]
+at = "19:30"
+kind = "challenge"
+challenge = "gate_surge"
+gate = "poarta-vest"
+count = 900
+spread_s = 300
+
+[[incidents]]
+at = "20:45"
+kind = "challenge"
+challenge = "medical"
+zone = "arena"
+severity = 2
+
+[[incidents]]
+at = "21:40"
+kind = "challenge"
+challenge = "crowd"
+zone = "scena-centrala"
+count = 1200
+
+[[incidents]]
+at = "22:30"
+kind = "challenge"
+challenge = "staff_shortage"
+share = 0.25
+
+[[incidents]]
+at = "23:15"
+kind = "challenge"
+challenge = "security"
+zone = "beraria"
+guards = 3
+
+[[incidents]]
+at = "00:20"
+kind = "challenge"
+challenge = "gate_failure"
+gate = "poarta-est"
+duration_s = 900
+
+[[incidents]]
+at = "01:40"
+kind = "challenge"
+challenge = "medical"
+point = [300, 376]
+severity = 1

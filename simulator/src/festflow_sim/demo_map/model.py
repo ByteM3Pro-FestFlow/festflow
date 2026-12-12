@@ -88,6 +88,8 @@ class Gate:
     position: Point
     radius_m: float
     zone_id: str
+    # The staff entrance: visitors never use it, so it is not part of the path graph.
+    staff_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -250,6 +252,12 @@ def normalise_ring(points) -> Ring:
     return result
 
 
+def _access(value: object, where: str) -> str:
+    if value not in ("public", "staff"):
+        raise MapError(f'{where}: access must be "public" or "staff", not {value!r}')
+    return str(value)
+
+
 def _bool(value, what: str) -> bool:
     if not isinstance(value, bool):
         raise MapError(f"{what} must be true or false, not {value!r}")
@@ -335,6 +343,7 @@ def _from_source(raw: dict) -> DemoMap:
             position=_point(g["position"]),
             radius_m=float(g["radius_m"]),
             zone_id=g["zone"],
+            staff_only=_access(g.get("access", "public"), f"gate {g['id']}") == "staff",
         )
         for g in raw["gates"]
     )
@@ -356,7 +365,11 @@ def _from_source(raw: dict) -> DemoMap:
                 position=position,
             )
         )
-    nodes = [Node(id=g.id, kind="gate", position=g.position, zone_id=g.zone_id) for g in gates]
+    nodes = [
+        Node(id=g.id, kind="gate", position=g.position, zone_id=g.zone_id)
+        for g in gates
+        if not g.staff_only
+    ]
     nodes += [
         Node(
             id=_text(n["id"], "node id"),

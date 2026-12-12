@@ -42,8 +42,8 @@ export const Artisti = memo(function Artisti({
       <CardHeader>
         <CardTitle>Artiștii care urmează</CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        {lista.length === 0 && <p className="text-sm text-muted-foreground">{artisti.length === 0 ? "Serverul nu dă încă cifrele pe artiști." : "Programul s-a încheiat."}</p>}
+      <CardContent className="-mb-(--card-spacing) flex flex-col px-0">
+        {lista.length === 0 && <p className="px-(--card-spacing) pb-(--card-spacing) text-sm text-muted-foreground">{artisti.length === 0 ? "Serverul nu dă încă cifrele pe artiști." : "Programul s-a încheiat."}</p>}
         {lista.map((i) => {
           const a = artisti[i];
           return (
@@ -54,20 +54,19 @@ export const Artisti = memo(function Artisti({
               disabled={!onAlege}
               onClick={() => onAlege?.(i)}
               className={cn(
-                "flex flex-col gap-2 rounded-lg bg-muted/50 p-3 text-left outline-none transition-colors enabled:hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-                ales === i && "bg-muted ring-2 ring-bilet",
+                "flex flex-col gap-2 border-t border-foreground/8 px-(--card-spacing) py-3 text-left outline-none transition-colors enabled:hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                ales === i && "bg-primary/13 enabled:hover:bg-primary/13",
               )}
             >
               <span className="flex w-full flex-wrap items-baseline gap-x-2">
+                <span className="w-11 font-mono text-xs text-muted-foreground">{ora(a.start)}</span>
                 <span className="text-base font-medium">{a.nume}</span>
-                <span className="text-sm text-muted-foreground">
-                  {ora(a.start)}, {cand(a.start, timp)}
-                </span>
-                <span className="ml-auto text-sm text-muted-foreground">
-                  <span className="font-mono text-base text-foreground">{afiseaza(a.total)}</span> l-au ales
+                <span className="text-xs text-muted-foreground">{cand(a.start, timp)}</span>
+                <span className="ml-auto rounded-full bg-primary/13 px-2.5 py-0.5 text-xs">
+                  <span className="font-mono font-medium">{afiseaza(a.total)}</span> l-au ales
                 </span>
               </span>
-              <span className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden>
+              <span className="flex h-1 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden>
                 {STARI.map((x) =>
                   a[x.cheie] ? <span key={x.cheie} className={x.culoare} style={{ flexGrow: a[x.cheie] ?? 0 }} /> : null,
                 )}
@@ -76,8 +75,8 @@ export const Artisti = memo(function Artisti({
                 {STARI.map((x) =>
                   a[x.cheie] || a[x.cheie] === null ? (
                     <span key={x.cheie} className="flex items-center gap-1.5">
-                      <i className={cn("size-2 rounded-full", x.culoare)} />
-                      <span className="font-mono text-foreground">{afiseaza(a[x.cheie])}</span> {x.nume}
+                      <i className={cn("size-1.5 rounded-full", x.culoare)} />
+                      <span className="text-foreground">{afiseaza(a[x.cheie])}</span> {x.nume}
                     </span>
                   ) : null,
                 )}
