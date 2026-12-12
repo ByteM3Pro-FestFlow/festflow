@@ -132,11 +132,17 @@ function impartire(p: Plan, t: number): [ZonaId, number][] {
   return cantaFavorit ? LA_FAVORIT : INTRE_CONCERTE;
 }
 
+/** Incident din scenariul serii: între orele astea, cei mai mulți ocolesc zona. Prognoza nu știe de el. */
+const SCADERE = { zona: "muzeul-planetelor", de: 280, pana: 420, ocolesc: 0.75, merg: PROMENADA };
+
 /** Unde vrea să fie telefonul la momentul t; se răzgândește cel mult o dată la 30 de minute sau când cântă un favorit. */
 function destinatie(p: Plan, t: number): ZonaId {
-  let x = generator(p.id * 7919 + Math.floor((t + (p.id % 30)) / 30) * 104729)();
+  const r = generator(p.id * 7919 + Math.floor((t + (p.id % 30)) / 30) * 104729);
+  let x = r();
   const parti = impartire(p, t);
-  return (parti.find(([, parte]) => (x -= parte) < 0) ?? parti[0])[0];
+  const zona = (parti.find(([, parte]) => (x -= parte) < 0) ?? parti[0])[0];
+  const ocoleste = zona === SCADERE.zona && t >= SCADERE.de && t < SCADERE.pana && r() < SCADERE.ocolesc;
+  return ocoleste ? SCADERE.merg : zona;
 }
 
 export const TELEFOANE = creeazaTelefoane();

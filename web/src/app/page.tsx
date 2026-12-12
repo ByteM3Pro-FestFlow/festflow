@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 
 const ROLURI = [
   { href: "/admin", nume: "Admin", ce: "Vezi unde lipsesc oameni, întrebi echipa și confirmi mutările." },
-  { href: "/user", nume: "Angajat", ce: "Vezi situația și răspunzi dacă poți merge unde e nevoie." },
+  { href: "/user", nume: "Angajat sau voluntar", ce: "Vezi situația și răspunzi dacă poți merge unde e nevoie." },
 ];
 
 export default function Page() {

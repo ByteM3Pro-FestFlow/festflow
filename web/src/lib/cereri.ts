@@ -1,6 +1,7 @@
-// O cerere de redistribuire: adminul întreabă cine poate merge într-o zonă, angajații răspund.
+// O cerere către echipă: adminul întreabă cine poate merge, angajații sau voluntarii răspund.
+import type { Promovare } from "./engagement";
 import type { ZonaId } from "./harta";
-import type { Nevoie, Personal } from "./personal";
+import { type Nevoie, type Personal, VOLUNTARI } from "./personal";
 
 export type Angajat = { id: string; nume: string; zona: ZonaId };
 export type Raspuns = { id: string; nume: string; zona: ZonaId; poate: boolean; la: number; simulat: boolean };
@@ -17,6 +18,8 @@ export type Cerere = {
   /** Răspunsurile date din panou; colegii simulați se calculează separat. */
   raspunsuri: Raspuns[];
   inchisa: null | { anulata: boolean; alesi: string[] };
+  /** Doar la voluntari: unde stau ca să invite oamenii în `zona` și dacă s-au întors. */
+  promovare?: { numeLoc: string; terminata: boolean };
 };
 
 export function creeazaCerere(n: Nevoie, personal: Personal, trimisa: number, acum: number): Cerere {
@@ -28,6 +31,34 @@ export function creeazaCerere(n: Nevoie, personal: Personal, trimisa: number, ac
     grupuri: n.mutari.map((m) => ({ ...m, intrebati: personal[m.de] })),
     raspunsuri: [],
     inchisa: null,
+  };
+}
+
+export const voluntariLiberi = (personal: Personal, cereri: Cerere[]) =>
+  Math.max(0, personal[VOLUNTARI] - (rezervati(cereri)[VOLUNTARI] ?? 0));
+
+export function cerePromovare(p: Promovare, liberi: number, trimisa: number, acum: number): Cerere {
+  return {
+    id: acum,
+    zona: p.zona,
+    numeZona: p.nume,
+    trimisa,
+    grupuri: [{ de: VOLUNTARI, nume: "Voluntari", cati: Math.min(p.voluntari, liberi), intrebati: liberi }],
+    raspunsuri: [],
+    inchisa: null,
+    promovare: { numeLoc: p.numeLoc, terminata: false },
+  };
+}
+
+/** Misiunea e în curs: voluntarii confirmați sunt pe teren. */
+export const inMisiune = (c: Cerere) => !!c.promovare && !c.promovare.terminata && !!c.inchisa && !c.inchisa.anulata;
+
+/** Voluntarii se întorc în grupul comun. */
+export function termina(c: Cerere, personal: Personal): { cerere: Cerere; personal: Personal } {
+  if (!c.promovare || !c.inchisa || !inMisiune(c)) return { cerere: c, personal };
+  return {
+    cerere: { ...c, promovare: { ...c.promovare, terminata: true } },
+    personal: { ...personal, [VOLUNTARI]: personal[VOLUNTARI] + c.inchisa.alesi.length },
   };
 }
 
@@ -94,14 +125,14 @@ export function raspunde(c: Cerere, cine: Angajat, poate: boolean, la: number): 
   };
 }
 
-/** Adminul confirmă: cei aleși se mută, iar cererea se închide. */
+/** Adminul confirmă: cei aleși pleacă, iar cererea se închide. Voluntarii nu devin angajații zonei. */
 export function confirma(c: Cerere, personal: Personal, acum: number): { cerere: Cerere; personal: Personal } {
   const alesi = situatie(c, acum).alesi;
   const nou = { ...personal };
   const plecati = alesi.filter((r) => {
     if (nou[r.zona] === 0) return false;
     nou[r.zona]--;
-    nou[c.zona]++;
+    if (!c.promovare) nou[c.zona]++;
     return true;
   });
   return { cerere: { ...c, inchisa: { anulata: false, alesi: plecati.map((r) => r.id) } }, personal: nou };

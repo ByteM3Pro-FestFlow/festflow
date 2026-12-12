@@ -12,8 +12,8 @@ npm run build
 | Adresă | Ce este |
 | --- | --- |
 | `/` | Alegerea rolului |
-| `/admin` | Panoul, cu redistribuirea personalului și controlul simulării |
-| `/user` | Panoul angajatului, cu sondajul „Pot merge / Nu pot” |
+| `/admin` | Panoul, cu redistribuirea personalului, trimiterea voluntarilor și controlul simulării |
+| `/user` | Panoul angajatului sau al voluntarului, cu sondajul „Pot / Nu pot” |
 
 Ca să testezi fluxul, deschide `/admin` și `/user` în două taburi ale aceluiași browser.
 

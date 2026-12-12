@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 
 const procent = (x: number) => `${Math.round(x * 100)}%`;
 const angajati = (n: number) => (n === 1 ? "1 angajat" : `${n} angajați`);
+export const voluntari = (n: number) => (n === 1 ? "1 voluntar" : `${n} voluntari`);
 
 /** Primele nume, ca o zonă cu mulți angajați să nu umple cardul. */
 const nume = (alesi: { nume: string }[]) =>
@@ -57,7 +58,8 @@ function Zona({ nevoie, onIntreaba }: { nevoie: Nevoie; onIntreaba: () => void }
   );
 }
 
-function InAsteptare({
+/** O cerere trimisă, cu răspunsurile primite până acum. */
+export function InAsteptare({
   cerere,
   acum,
   onConfirma,
@@ -79,6 +81,7 @@ function InAsteptare({
       <p className="text-2xl font-semibold tracking-tight">
         {n} din {s.ceruti} {n === 1 ? "poate" : "pot"} merge
       </p>
+      {cerere.promovare && <p className="text-sm">Stau la {cerere.promovare.numeLoc} și invită oamenii aici.</p>}
       <p className="text-sm text-muted-foreground">
         <span className="font-mono text-foreground">{s.pot}</span> pot,{" "}
         <span className="font-mono text-foreground">{s.nuPot}</span> nu pot,{" "}
@@ -94,7 +97,7 @@ function InAsteptare({
       </ul>
       <div className="mt-auto flex flex-wrap gap-2">
         <Button size="lg" className="h-11 px-4" disabled={n === 0} onClick={onConfirma}>
-          {n === 0 ? "Aștept răspunsuri" : `Trimite ${angajati(n)}`}
+          {n === 0 ? "Aștept răspunsuri" : `Trimite ${cerere.promovare ? voluntari(n) : angajati(n)}`}
         </Button>
         <Button size="lg" variant="ghost" className="h-11 px-4" onClick={onAnuleaza}>
           Anulează

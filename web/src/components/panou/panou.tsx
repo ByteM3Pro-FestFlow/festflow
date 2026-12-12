@@ -7,7 +7,8 @@ import { ContinuousTabs } from "@/components/continuous-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { type Cerere, confirma, creeazaCerere, rezervati } from "@/lib/cereri";
+import { type Cerere, cerePromovare, confirma, creeazaCerere, rezervati, termina, voluntariLiberi } from "@/lib/cereri";
+import { dePromovat, engagement } from "@/lib/engagement";
 import type { ZonaId } from "@/lib/harta";
 import { nevoi } from "@/lib/personal";
 import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
@@ -20,6 +21,7 @@ import { Harta } from "./harta";
 import { Nevoi } from "./nevoi";
 import { Sondaj } from "./sondaj";
 import { TabelZone } from "./tabel-zone";
+import { Voluntari } from "./voluntari";
 
 export type Rol = "admin" | "user";
 
@@ -46,6 +48,20 @@ export function Panou({ rol }: { rol: Rol }) {
   const porti = useMemo(() => starePorti(fani, timp), [fani, timp]);
   // Personalul se calculează mereu din tot publicul, nu doar din fanii artistului ales.
   const toateZonele = useMemo(() => (fani === TELEFOANE ? zone : stareZone(TELEFOANE, timp)), [fani, zone, timp]);
+
+  const masurate = useMemo(() => engagement(TELEFOANE, timp), [timp]);
+
+  const laConfirmare = ({ id }: Cerere) =>
+    schimba((s) => {
+      const c = s.cereri.find((x) => x.id === id);
+      if (!c || c.inchisa) return {};
+      const gata = confirma(c, s.personal, Date.now());
+      return { personal: gata.personal, cereri: inlocuieste(s.cereri, gata.cerere) };
+    });
+  const laAnulare = ({ id }: Cerere) =>
+    schimba((s) => ({
+      cereri: s.cereri.map((c) => (c.id === id && !c.inchisa ? { ...c, inchisa: { anulata: true, alesi: [] } } : c)),
+    }));
 
   return (
     <MotionConfig reducedMotion="user">
@@ -121,23 +137,38 @@ export function Panou({ rol }: { rol: Rol }) {
         {admin && (
           <Nevoi
             lista={nevoi(toateZonele, personal, rezervati(cereri))}
-            cereri={cereri}
+            cereri={cereri.filter((c) => !c.promovare)}
             acum={acum}
             onIntreaba={(n) =>
               schimba((s) => ({ cereri: [...s.cereri, creeazaCerere(n, s.personal, timp, Date.now())] }))
             }
-            onConfirma={({ id }) =>
+            onConfirma={laConfirmare}
+            onAnuleaza={laAnulare}
+          />
+        )}
+
+        {admin && (
+          <Voluntari
+            lista={dePromovat(masurate, toateZonele)}
+            masoara={(c) => engagement(TELEFOANE, timp, c.trimisa).find((e) => e.zona === c.zona)}
+            liberi={voluntariLiberi(personal, cereri)}
+            cereri={cereri.filter((c) => c.promovare)}
+            acum={acum}
+            onIntreaba={(p) =>
               schimba((s) => {
-                const c = s.cereri.find((x) => x.id === id);
-                if (!c || c.inchisa) return {};
-                const gata = confirma(c, s.personal, Date.now());
-                return { personal: gata.personal, cereri: inlocuieste(s.cereri, gata.cerere) };
+                const liberi = voluntariLiberi(s.personal, s.cereri);
+                return liberi === 0 ? {} : { cereri: [...s.cereri, cerePromovare(p, liberi, timp, Date.now())] };
               })
             }
-            onAnuleaza={({ id }) =>
-              schimba((s) => ({
-                cereri: s.cereri.map((c) => (c.id === id ? { ...c, inchisa: { anulata: true, alesi: [] } } : c)),
-              }))
+            onConfirma={laConfirmare}
+            onAnuleaza={laAnulare}
+            onTermina={({ id }) =>
+              schimba((s) => {
+                const c = s.cereri.find((x) => x.id === id);
+                if (!c) return {};
+                const gata = termina(c, s.personal);
+                return { personal: gata.personal, cereri: inlocuieste(s.cereri, gata.cerere) };
+              })
             }
           />
         )}
