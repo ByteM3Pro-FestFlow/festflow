@@ -16,6 +16,7 @@ from festflow.models import (
     Performance,
     Preference,
     PuppetTarget,
+    QueueReading,
     SensorReading,
     Ticket,
 )
@@ -168,7 +169,7 @@ async def reset(engine: AsyncEngine) -> None:
     virtual = select(Device.id).where(Device.virtual).scalar_subquery()
     async with engine.begin() as connection:
         await evening_lock.emptying(connection)
-        for table in (LocationEvent, SensorReading, PuppetTarget, ClockAnchor):
+        for table in (LocationEvent, SensorReading, QueueReading, PuppetTarget, ClockAnchor):
             await connection.execute(delete(table))
         await connection.execute(delete(Preference).where(Preference.device_id.in_(virtual)))
         await connection.execute(delete(Ticket).where(Ticket.code.startswith(TICKET_PREFIX)))
