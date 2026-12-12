@@ -1,4 +1,4 @@
-"""Command line: `festflow-sim map build|check` and `festflow-sim run`.
+"""Command line: `festflow-sim map build|check`, `festflow-sim run` and `festflow-sim golden`.
 
 `map build` writes, next to the source: demo-map.geojson, demo-map.svg, pois.json, pois.csv.
 """
@@ -60,6 +60,22 @@ def _map_check(source: Path) -> int:
     return 1 if stale else 0
 
 
+def _golden(check: bool) -> int:
+    # Imported here, like the engine for `run`: the map commands need neither.
+    from . import golden
+
+    if check:
+        stale = golden.stale()
+        for path in stale:
+            print(f"out of date: {path} (run `festflow-sim golden`)", file=sys.stderr)
+        if not stale:
+            print("golden ok: the stream and the expected figures are up to date")
+        return 1 if stale else 0
+    for path in golden.write():
+        print(f"wrote {path}")
+    return 0
+
+
 def _run(args) -> int:
     # Imported here so that the map commands work without the server's dependencies.
     from .engine import load_lineup
@@ -116,12 +132,24 @@ def main(argv: list[str] | None = None) -> int:
         "command, so that restarting this process alone never empties the evening",
     )
     run_parser.add_argument(
-        "--events-out", type=Path, help="also append every event to this JSON Lines file"
+        "--events-out",
+        type=Path,
+        help="also append every phone, sensor reading and event sent to this JSON Lines file",
+    )
+
+    golden_parser = commands.add_parser(
+        "golden",
+        help="write the golden evening as a stream to replay on the API, with its expected figures",
+    )
+    golden_parser.add_argument(
+        "--check", action="store_true", help="only verify that the files are up to date"
     )
 
     args = parser.parse_args(argv)
     if args.command == "run":
         return _run(args)
+    if args.command == "golden":
+        return _golden(args.check)
     try:
         if args.map_command == "build":
             return _map_build(args.source)

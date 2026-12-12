@@ -74,11 +74,14 @@ class Publisher:
 
     def offer(self, devices: list[dict], events: list[dict], readings: list[dict]) -> None:
         if self._out is not None:
-            for item in events:
-                self._out.write(json.dumps(item, ensure_ascii=False) + "\n")
+            # In the order a delivery pass sends them: phones, readings, events.
+            for item in devices:
+                self._out.write(json.dumps({"device": item}, ensure_ascii=False) + "\n")
             for item in readings:
                 self._out.write(json.dumps({"reading": item}, ensure_ascii=False) + "\n")
-            if events or readings:
+            for item in events:
+                self._out.write(json.dumps(item, ensure_ascii=False) + "\n")
+            if devices or events or readings:
                 self._out.flush()
         if not self.enabled:
             return
