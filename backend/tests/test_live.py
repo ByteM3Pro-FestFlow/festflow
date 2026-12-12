@@ -310,6 +310,8 @@ def test_stream_starts_with_the_full_state(night, monkeypatch):
     assert (dot["lat"], dot["lon"]) == (43.9651, 28.6421)
     occupancy, _ = stream.until("occupancy")
     assert occupancy == night.get(f"{PATH}/occupancy")
+    sensors, _ = stream.until("sensors")
+    assert sensors == night.get(f"{PATH}/sensors")
     # Cât nu se schimbă nimic, vin doar pozițiile, după prima anunțare a agregatelor.
     assert stream.names(4) == ["aggregates_updated", "positions", "positions", "positions"]
 

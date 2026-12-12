@@ -21,6 +21,7 @@ from uuid import uuid4
 import pytest
 
 from festflow.services import clock, forecast
+from tests.test_sensors import counted, send
 from tests.test_figures import EVENT, HIDDEN, PATH, PERIMETER, Night, at, enter, leave, seen, shown, stamp
 
 ZERO = {"hidden": False, "people": 0, "devices": 0}
@@ -428,6 +429,33 @@ def test_small_groups_are_hidden(night):
     assert curve(result["curve"], "actual")("21:00") == HIDDEN
     assert curve(result["curve"], "actual")("20:45") == shown(12)
     assert result["peak"]["actual"]["people"] == shown(12)
+
+
+def test_people_are_phones_times_the_scaling_factor(night):
+    inside = [enter(PERIMETER, "20:30"), enter("arena", "20:35")]
+    night.each(night.crowd(20, "nav"), *inside)
+    night.crowd(10, "nav")
+    assert night.card("nav")["inside"] == shown(20)  # fără reper, un telefon este un om
+    # Poarta Arenei a numărat 100 de intrări, față de 20 de telefoane cu bilet: factorul 5.
+    send(night.api, counted("senzor-poarta-arena", 100, "20:40"))
+    assert night.card("nav") == {
+        "status": "upcoming",
+        "chosen": some(150, 30),
+        "inside": some(100, 20),
+        "on_time": ZERO,
+        "late": ZERO,
+        "not_departed": some(50, 10),
+        "expected_at_start": some(145, 30),  # (20 + 10 × 0,9) × 5
+        "actual_at_start": None,
+    }
+    result = night.forecast()
+    # Fereastra NAV: 20:40–22:45. Prezis: 30 × 0,9 × 5; corectat: (20 + 9) × 5.
+    assert curve(result["curve"], "predicted")("21:15") == some(135, 30)
+    assert curve(result["curve"], "corrected")("21:15") == some(145, 30)
+    assert curve(result["curve"], "actual")("21:00") == some(100, 20)
+    assert curve(result["curve"], "actual")("20:45") == some(100, 20)  # și intervalele trecute
+    assert result["peak"]["actual"]["people"] == some(100, 20)
+    assert night.arrivals()["next_15m"] == some(45, 10)  # 10 × 0,9 × 5
 
 
 def test_filters_and_unknown_resources(night):

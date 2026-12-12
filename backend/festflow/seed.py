@@ -110,8 +110,9 @@ def zone_rows(event_id: str, demo_map: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def sensor_rows(event_id: str, demo_map: dict[str, Any]) -> list[dict[str, Any]]:
+    """Senzorii, cu zona și felul accesului luate de la poarta lor."""
     gates = {
-        feature["properties"]["id"]: feature["properties"]["zone_id"]
+        feature["properties"]["id"]: feature["properties"]
         for feature in demo_map["features"]
         if feature["properties"]["kind"] == "gate"
     }
@@ -122,7 +123,8 @@ def sensor_rows(event_id: str, demo_map: dict[str, Any]) -> list[dict[str, Any]]
             "map_order": order,
             "name": feature["properties"]["name"],
             "gate_id": feature["properties"]["gate_id"],
-            "zone_id": gates[feature["properties"]["gate_id"]],
+            "zone_id": gates[feature["properties"]["gate_id"]]["zone_id"],
+            "access": gates[feature["properties"]["gate_id"]].get("access", "public"),
             "location": func.ST_GeomFromGeoJSON(json.dumps(feature["geometry"])),
             "virtual": feature["properties"]["virtual"],
         }

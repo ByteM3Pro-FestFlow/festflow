@@ -53,7 +53,9 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
 - **Cifre ascunse.** Fiecare cifră se ascunde după numărul ei de telefoane. Curba măsurată se
   ascunde în plus când partea de promenadă de la același moment este ascunsă, ca în
   `visitor-split`: altfel s-ar afla prin scădere din total.
-- **Scalarea** trece doar prin `_factors`.
+- **Scalarea** trece doar prin `_factors`: factorul publicului cu bilet din seara cerută, așa cum
+  este acum, aplicat tuturor intervalelor, și celor trecute, ca în `visitor-split`. Cât porțile
+  nu au numărat destul, factorul este 1; când apare, toate cele trei curbe cresc împreună.
 """
 
 import asyncio
@@ -72,7 +74,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from festflow import schemas
 from festflow.errors import not_found
 from festflow.models import Artist, Device, LocationEvent, Performance, Preference, Ticket
-from festflow.services import estimates, figures
+from festflow.services import estimates, figures, sensors
 from festflow.services.clock import Clock
 from festflow.services.figures import INTERVAL, Snapshot
 from festflow.services.visits import Visit, until
@@ -96,9 +98,14 @@ SHARED_SECONDS = 1.0
 INSIDE, ON_THE_WAY, NOT_DEPARTED, GONE = range(4)
 
 
-async def _factors(connection: AsyncConnection, snapshot: Snapshot) -> estimates.Factors:
-    """Singurul loc din care prognoza ia factorul de scalare."""
-    return estimates.NO_REFERENCE
+def _factors(snapshot: Snapshot, night: Row) -> estimates.Factors:
+    """Singurul loc din care prognoza ia factorul de scalare: cel al serii cerute, ca la
+    `visitor-split`. Fără citiri de la porți este 1, iar cifrele sunt un indice relativ."""
+    return sensors.factors(
+        figures._scaling(
+            snapshot.gates, snapshot.phones, snapshot.perimeter_id, night, snapshot.clock.now
+        )
+    )
 
 
 @dataclass
@@ -516,8 +523,7 @@ async def _load(engine: AsyncEngine, event_id: str, evening: date | None) -> Out
         performances = await _performances(connection, event_id)
         tonight = [row for row in performances if row.evening == night.evening]
         guests = await _guests(connection, snapshot, night, tonight)
-        factors = await _factors(connection, snapshot)
-    return _outlook(snapshot, night, performances, guests, factors)
+    return _outlook(snapshot, night, performances, guests, _factors(snapshot, night))
 
 
 class _Shared:
