@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import plistlib
+import signal
 import subprocess
 import sys
 import tempfile
@@ -298,6 +299,8 @@ def main() -> int:
     bridge = Bridge(api, phone, device_id, options.label, options.ticket)
     if options.send_events:
         bridge.tracker = Tracker(device_id, bridge.zones)
+    # Și oprită din afară, puntea redă telefonului locația adevărată.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     print(f"Urmăresc ținta lui {options.label}. Trage-l pe harta din panou; Ctrl+C oprește.")
     try:
         while True:
