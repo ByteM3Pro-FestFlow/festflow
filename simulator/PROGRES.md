@@ -2,6 +2,50 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: dispecerul automat și provocările
+
+**Stare:** gata în motor, cu teste. Pagina care le arată vine separat (ramura de interfață). Cu dispecerul oprit, seara este neschimbată: seara de aur dă aceleași cifre.
+
+Ce face acum simulatorul:
+
+- **Vede unde e nevoie de personal**, la fiecare 30 de secunde simulate: culoare la porți (după coadă și după sosirile așteptate în următoarele cinci minute), securitate în zone după mărimea mulțimii, stewarzi pe aleile blocate, medici sau securitate la incidente. Nevoile și scorul se calculează și cu dispecerul oprit.
+- **Mută singur personalul**, când setarea `dispatcher` este pornită. Regulile sunt în `README.md`: rolul potrivit și drumul cel mai scurt, niciun post lăsat sub nevoia lui, timp minim la post, cei trimiși de mână rămân pe loc. Fiecare mutare apare în jurnal cu motivul ei.
+- **Primește provocări** din pagină sau din scenariu: urgență medicală, incident de securitate, val la o poartă, mulțime spre o zonă, personal redus, poartă blocată. Fiecare se încheie cu „rezolvată” sau „pierdută”.
+- **Scenariul „Seară cu provocări”** (`scenarios/seara-provocari.toml`) pornește dispecerul și îi dă șapte provocări la ore fixe.
+
+### Cât ajută dispecerul
+
+| Situație | Fără dispecer | Cu dispecer |
+| --- | --- | --- |
+| Val de 1.500 de oameni în 5 minute la Acces rapid Vest, cu un om la poartă și opt în patrulare | Coada dispare după 20 min 30 s; cea mai lungă așteptare 15 min; provocare pierdută | Primii oameni sunt trimiși în aceeași clipă, iar primul ajunge după 2 min; coada dispare după 9 min; cea mai lungă așteptare 5,1 min; provocare rezolvată |
+| Urgență medicală de gravitate 2 la Berărie, cu medicii în zonele cu scenă | Pierdută: nimeni nu ajunge în 6 minute | Rezolvată în 11 min 42 s; primul medic ajunge după 3 min 25 s, iar amândoi se întorc apoi la posturile lor |
+| „Seară cu provocări”, toată seara | 2 rezolvate, 5 pierdute; 2.352 de minute-om descoperite | 7 rezolvate, 0 pierdute; răspuns mediu 136 s; 104 minute-om descoperite; 89 de mutări |
+| „Seara demo”, fără provocări | 1.535 de minute-om descoperite | 40 de minute-om descoperite, cu 34 de mutări în toată seara |
+| „Seară plină”, 15.000 de oameni, porți lente | 7.646 de minute-om descoperite; cea mai lungă așteptare 25 min 41 s | 939 de minute-om descoperite; cea mai lungă așteptare 21 min 35 s: personalul nu ajunge pentru porți atât de lente |
+
+Un „minut-om descoperit” este un minut simulat în care a lipsit un om dintr-un loc unde era nevoie de el.
+
+### Alegeri făcute
+
+| Alegere | De ce |
+| --- | --- |
+| Nevoile se calculează pe o grilă fixă de 30 de secunde simulate | Aceeași seară la orice viteză de redare; verificat în teste și cu timpul tăiat neregulat |
+| Dispecerul vede sosirile din următoarele cinci minute | În sistemul real acesta este rolul prognozei din ETA. Aici motorul știe cine este pe drum, deci prognoza lui este perfectă; cea reală nu va fi |
+| Un post nu este lăsat sub nevoia lui; doar un incident poate lua un om de la o acoperire clar mai puțin gravă | O urgență medicală sau un conflict nu pot aștepta; restul mutărilor nu trebuie să creeze o gaură ca să astupe alta |
+| Timp minim la post (5 minute de la sosire) și un prag mai lejer pentru plecare decât pentru chemare | Fără ele, personalul ar face naveta la fiecare fluctuație. În „Seara demo” un om este mutat cel mult de 6 ori în 13 ore |
+| Personalul care răspunde la un incident merge de 1,8 ori mai repede | Altfel medicii nu ar ajunge la timp dintr-un capăt în altul al complexului |
+| Un om de securitate la 600 de vizitatori, minimum un om la fiecare poartă deschisă | Presupuneri pentru demo, schimbabile din setările „Dispecer” |
+| O provocare închisă de mână apare ca rezolvată, dar nu intră în scor | Scorul judecă doar ce a rezolvat sau a pierdut dispecerul |
+| Un steward pe o alee blocată mărește viteza de mers cu un sfert | Efectul trebuie să existe, ca mutarea să conteze, dar să rămână modest |
+
+### Limite de știut
+
+- Dispecerul mută doar personal. Nu închide porți, nu schimbă capacități și nu redirecționează vizitatori; acestea rămân ale operatorului.
+- Nevoia de la Poarta Arenei se bazează doar pe coada văzută, fără prognoză: nu există o evidență a celor care se îndreaptă spre Arena.
+- Cu personal prea puțin, nevoile cele mai grave sunt acoperite întâi, iar restul rămân descoperite și se văd în `staffing.needs`.
+- La „Personal redus” și „Poartă blocată” nu răspunde nimeni anume, deci `responders` este gol; rezultatul se judecă după nevoile rămase descoperite, respectiv după așteptarea la celelalte porți.
+- Cifrele din tabel sunt ale motorului; pagina nouă nu a fost încă rulată pe motorul cu dispecer.
+
 ## 12 decembrie 2026: motorul de simulare și camera de control
 
 **Stare:** merge cap-coadă, cu teste. O seară de 6.000 de oameni se simulează în 9 secunde, iar una de 15.000 în 22, deci motorul ține fără probleme viteza de 720×.

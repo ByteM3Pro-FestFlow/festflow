@@ -170,7 +170,7 @@ Simulatorul poate muta singur personalul acolo unde este nevoie. Operatorul îi 
 | `cmd` | Câmpuri | Ce face |
 | --- | --- | --- |
 | `challenge` | `kind` și câmpurile din `hello.challenges[]` pentru acel fel | Pornește o provocare. `result: {"challenge_id": 3}` |
-| `challenge_clear` | `id` | Închide de mână o provocare |
+| `challenge_clear` | `id` | Închide de mână o provocare deschisă: starea devine `resolved`, cu `text: "închisă de operator"`, iar cei care răspundeau se întorc la posturile lor. Nu intră în `score.challenges_resolved` și nici în `avg_response_s`, ci în `score.challenges_cleared`. O poartă blocată se redeschide. O provocare deja încheiată primește `error` |
 | `staff` | `action: "release"`, `ids: [id]` | Scoate fixarea: dispecerul poate muta din nou acei oameni |
 
 ### `hello.challenges`
@@ -195,20 +195,21 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 "staffing": {
   "auto": true,
   "staff": [{"id": 812, "role": "poarta", "label": "Poartă 3", "state": "post", "pinned": false,
-             "post": {"kind": "gate", "id": "poarta-vest"}, "task": "La post: Acces rapid Vest",
-             "need_id": "gate:poarta-vest", "eta_s": null}],
+             "post": {"kind": "gate", "id": "poarta-vest", "at": [0, 432]}, "task": "La post: Acces rapid Vest",
+             "need_id": "gate:poarta-vest", "challenge_id": null, "eta_s": null}],
   "needs": [{"id": "gate:poarta-vest", "kind": "gate", "ref": "poarta-vest", "label": "Coadă la Acces rapid Vest",
              "required": 4, "present": 2, "en_route": 1, "shortfall": 1, "severity": 0.7, "since_t": 12000,
-             "detail": "coadă 180, așteptare 4 min"}],
+             "detail": "coadă 180, așteptare 4 min", "x": 0, "y": 432}],
   "decisions": [{"seq": 14, "t": 12030, "text": "Trimit Poartă 5 de la Poarta Arenei la Acces rapid Vest: coadă de 4 min",
                  "staff_ids": [815], "need_id": "gate:poarta-vest"}],
-  "score": {"coverage": 0.92, "needs_open": 1, "challenges_open": 1, "challenges_resolved": 3, "challenges_failed": 0,
+  "score": {"coverage": 0.92, "needs_open": 1, "staff_shortfall": 1, "challenges_open": 1, "challenges_resolved": 3,
+            "challenges_failed": 0, "challenges_cleared": 0, "moves": 14,
             "avg_response_s": 95, "max_gate_wait_s": 240, "uncovered_staff_minutes": 12.5}
 }
 ```
 
-- `staff[].state` este `post` (la post), `moving` (în drum spre post), `patrol` (patrulează), `responding` (în drum spre o provocare) sau `working` (lucrează la o provocare). `post.kind` este `gate`, `zone`, `point` sau `patrol`; `post.id` lipsește la `point` și `patrol`. `need_id` este nevoia pe care o acoperă, dacă există. Pozițiile vin din cadrul binar, după `id`.
-- `needs[]` sunt locurile unde este nevoie de personal acum, ordonate după `severity` (0–1). `kind` este `gate`, `zone`, `path`, `medical` sau `security`; `ref` este id-ul porții, al zonei sau al aleii, ori `challenge:<id>`. `shortfall` este `required − present − en_route`, niciodată sub zero.
+- `staff[].state` este `post` (la post), `moving` (în drum spre post), `patrol` (patrulează), `responding` (în drum spre o provocare) sau `working` (lucrează la o provocare). `post.kind` este `gate`, `zone`, `point` sau `patrol`; `post.id` lipsește la `point` și `patrol`. `post.at` este locul postului pe hartă (poarta, centrul zonei sau punctul de pe alee) și lipsește doar la `patrol`. `challenge_id` este provocarea la care răspunde omul, altfel `null`. `need_id` este nevoia pe care o acoperă, dacă există. Pozițiile vin din cadrul binar, după `id`.
+- `needs[]` sunt locurile unde este nevoie de personal acum, ordonate după `severity` (0–1). `kind` este `gate`, `zone`, `path`, `medical` sau `security`; `ref` este id-ul porții, al zonei sau al aleii, ori `challenge:<id>`. `shortfall` este `required − present − en_route`, niciodată sub zero. `x`, `y` dau locul nevoii pe hartă: poarta, centrul zonei, mijlocul aleii sau locul provocării.
 - `decisions[]` sunt ultimele hotărâri ale dispecerului, cele mai noi la sfârșit; apar și în jurnal, cu `kind: "dispatcher"`.
 - `score.coverage` este partea de nevoi acoperite (1 când nu lipsește nimeni). `uncovered_staff_minutes` adună, de la începutul rulării, minutele simulate în care a lipsit câte un om.
 
@@ -223,6 +224,30 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 
 `state` este `open` (nimeni trimis), `responding` (personal pe drum), `working` (personalul a ajuns și lucrează; `progress` urcă de la 0 la 1), `resolved` sau `failed` (termenul `deadline_t` a trecut fără răspuns). `x`, `y` dau locul de pe hartă; `zone_id` și `gate_id` apar după caz. Provocările încheiate rămân în listă zece minute simulate. Intrările din jurnal au `kind: "challenge"`.
 
+### Precizări, după implementare
+
+- **Setările dispecerului** (toate `live`, grupul „Dispecer”): `dispatcher`, `disp_gate_wait_s`, `disp_gate_min`, `disp_people_per_guard`, `disp_path_density`, `disp_min_stay_s`, `disp_medical_deadline_s`, `disp_security_deadline_s`, `disp_fail_wait_s`. Schimbarea oricăreia face dispecerul să se uite la nevoi pe loc, nu la următorul ciclu de 30 de secunde.
+- **`score`** are în plus `staff_shortfall` (câți oameni lipsesc acum, fără cei aflați pe drum), `moves` (câte mutări a hotărât dispecerul) și `challenges_cleared` (provocări închise de mână). `needs_open` numără nevoile la care `required > present`. `avg_response_s` este `null` până răspunde cineva la o provocare.
+- **`needs[]`** conține doar nevoile cu `required > 0`. Nevoile unei porți țin cont și de sosirile așteptate în următoarele cinci minute; atunci eticheta este „Val așteptat la …”.
+- **`staff[].task`** este „Patrulează” pentru cei fără post.
+- **Câmpurile provocărilor:**
+
+| `kind` | Câmpuri | Cine răspunde | Reușită |
+| --- | --- | --- | --- |
+| `medical` | `place`, `severity` (1–3, atâția medici) | Doar personal `medical` | Medicii stau la fața locului 4 minute pentru fiecare grad de gravitate; cu mai puțini medici durează mai mult. Pierdută dacă nu ajunge nimeni până la `deadline_t` |
+| `security` | `place`, `guards` (1–6) | Doar `securitate` | 5 minute de lucru cu toți cei ceruți; la fel ca mai sus |
+| `gate_surge` | `gate` (o intrare în complex), `count`, `spread_s` | Personalul trimis la acea poartă | Toți intră și așteptarea nu a trecut de `disp_fail_wait_s` |
+| `crowd` | `zone`, `count` | Securitatea trimisă în zonă | Zona are câți oameni de securitate cere, în cel mult 15 minute |
+| `staff_shortage` | `share` (0,05–1), `role` (`any`, `poarta`, `securitate`, `medical`) | — | La cel mult 15 minute după plecare, nicio nevoie nu mai are lipsă |
+| `gate_failure` | `gate`, `duration_s` | — | Poarta se redeschide singură; reușită dacă așteptarea la intrările rămase nu a trecut de `disp_fail_wait_s` |
+
+- La `medical` și `security` cu `gate`, incidentul este lângă poartă, pe aleea ei, și are `gate_id`. `required` și `present` sunt oamenii ceruți și cei ajunși. La `gate_surge` și `crowd`, `required`, `present` și `responders` sunt ale porții sau ale zonei; la `staff_shortage` sunt totalurile tuturor nevoilor; la `gate_failure`, ale celorlalte porți.
+- Personalul care răspunde la un incident merge de 1,8 ori mai repede decât de obicei.
+- Un om din personal trimis de mână la locul unui incident (aceeași zonă, aceeași poartă sau la cel mult 20 m pe aceeași alee) intră la `responders` când ajunge, dacă are rolul potrivit.
+- **`series`** are în plus cheile `coverage`, `needs_open` și `staff_shortfall`.
+- **`consistency`** are în plus verificarea `staffing`.
+- **Scenarii:** o provocare se programează ca incident, cu `kind = "challenge"`, `challenge = "<fel>"` și câmpurile ei; un punct de pe hartă se scrie `point = [x, y]`, pentru că `at` este ora.
+
 ### `inspect` pentru personal
 
-Pe lângă câmpurile de mai sus, un om din personal are `pinned`, `need_id`, `challenge_id` (dacă răspunde la o provocare) și `shift` (`{"posts": [{"t": 0, "text": "…"}]}`, pe unde a fost mutat).
+Pe lângă câmpurile de mai sus, un om din personal are `pinned`, `need_id`, `challenge_id` (dacă răspunde la o provocare) și `shift` (`{"posts": [{"t": 0, "text": "…"}]}`, pe unde a fost mutat). Mai are `staff_state` (ca `staff[].state`), `home` (postul de bază, în forma lui `post` din `staffing`) și `eta_s`.

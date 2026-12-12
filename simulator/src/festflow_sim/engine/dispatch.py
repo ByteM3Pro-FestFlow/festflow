@@ -286,12 +286,16 @@ class DispatchMixin:
         self.decisions: list[dict] = []
         self._gate_joined = [deque([0], maxlen=RATE_WINDOW + 1) for _ in self.gates]
         self._pending_groups: list = []  # groups that have not reached their gate yet
+        self._zone_centroids = [
+            [round(c, 1) for c in poly.centroid.coords[0]] for poly in self.world.zone_polys
+        ]
         self.dispatch_score = {
             "coverage": 1.0,
             "needs_open": 0,
             "shortfall": 0,
             "challenges_resolved": 0,
             "challenges_failed": 0,
+            "challenges_cleared": 0,
             "response_sum": 0.0,
             "response_n": 0,
             "max_gate_wait_s": 0.0,
@@ -691,15 +695,21 @@ class DispatchMixin:
         for need in sorted(needs.values(), key=lambda n: (-n.severity, n.id)):
             short = need.required - need.present - need.en_route
             while short > 0:
-                pool = [a for a in staff if a.role in need.roles and a.need != need.id and spare(a)]
+                # Only people who fit the role and can actually walk there.
+                fit = [
+                    a
+                    for a in staff
+                    if a.role in need.roles
+                    and a.need != need.id
+                    and math.isfinite(self._walk_seconds(a, need.post))
+                ]
+                pool = [a for a in fit if spare(a)]
                 if not pool and need.challenge is not None:
                     # An emergency may borrow from a clearly less pressing cover.
                     pool = [
                         a
-                        for a in staff
-                        if a.role in need.roles
-                        and a.need != need.id
-                        and a.need in needs
+                        for a in fit
+                        if a.need in needs
                         and needs[a.need].challenge is None
                         and needs[a.need].severity + 0.3 < need.severity
                     ]
@@ -822,23 +832,30 @@ class DispatchMixin:
             self._gate_set_open(gate, True)
             self._ch_finish_gate(ch)
 
-    def _ch_close(self, ch: Challenge, state: str, text: str) -> None:
+    def _ch_close(self, ch: Challenge, state: str, text: str, counted: bool = True) -> None:
+        """End a challenge. `counted=False` is the operator closing it by hand: it ends as
+        resolved, but is kept out of the score, which only judges real outcomes."""
         self._ch_sync(ch)
         ch.state = state
         ch.resolved_t = self.t
         ch.text = text
         ch.present = self._ch_present(ch) if ch.kind in STAFFED else ch.present
-        if state == "resolved":
-            ch.progress = 1.0
         score = self.dispatch_score
-        score["challenges_resolved" if state == "resolved" else "challenges_failed"] += 1
-        if ch.response_s is not None:
-            score["response_sum"] += ch.response_s
-            score["response_n"] += 1
+        if not counted:
+            score["challenges_cleared"] += 1
+        else:
+            if state == "resolved":
+                ch.progress = 1.0
+            score["challenges_resolved" if state == "resolved" else "challenges_failed"] += 1
+            if ch.response_s is not None:
+                score["response_sum"] += ch.response_s
+                score["response_n"] += 1
         self.log(
             "info" if state == "resolved" else "error",
             "challenge",
-            f"{ch.label}: {'rezolvată' if state == 'resolved' else 'pierdută'} ({text})",
+            f"{ch.label}: {'rezolvată' if state == 'resolved' else 'pierdută'} ({text})"
+            if counted
+            else f"{ch.label}: {text}",
         )
         ch.extra["responders"] = sorted(ch.responders)
         for sid in sorted(ch.responders):
@@ -1141,19 +1158,30 @@ class DispatchMixin:
             raise CommandError("provocare necunoscută sau deja încheiată")
         if ch.kind == "gate_failure":
             self._gate_set_open(self.gates[ch.gate], True)
-        self._ch_close(ch, "resolved", "închisă de operator")
+        self._ch_close(ch, "resolved", "închisă de operator", counted=False)
         return {"id": ch.id}
 
     # ================================================================== reporting
 
+    def _post_xy(self, post) -> list[float]:
+        """Where a post is on the map: the gate, the zone's centroid, the point on the alley."""
+        if post[0] == "gate":
+            info = self.gates[post[1]].info
+            return [round(float(info.x), 1), round(float(info.y), 1)]
+        if post[0] == "zone":
+            return self._zone_centroids[post[1]]
+        x, y = self.world.edge_point(post[1], post[2], 0.0, 0.0)
+        return [round(float(x), 1), round(float(y), 1)]
+
     def _post_view(self, post) -> dict:
         if post is None:
             return {"kind": "patrol"}
+        at = self._post_xy(post)
         if post[0] == "gate":
-            return {"kind": "gate", "id": self.gates[post[1]].info.id}
+            return {"kind": "gate", "id": self.gates[post[1]].info.id, "at": at}
         if post[0] == "zone":
-            return {"kind": "zone", "id": self.world.zones[post[1]].id}
-        return {"kind": "point"}
+            return {"kind": "zone", "id": self.world.zones[post[1]].id, "at": at}
+        return {"kind": "point", "at": at}
 
     def staffing_status(self) -> dict:
         score = self.dispatch_score
@@ -1168,8 +1196,13 @@ class DispatchMixin:
                     "state": self._staff_state(a),
                     "pinned": a.pinned,
                     "post": self._post_view(a.post),
-                    "task": goal.text if goal is not None and goal.text else "Patrulează",
+                    "task": goal.text
+                    if goal is not None and goal.text
+                    else "Patrulează"
+                    if a.post is None
+                    else f"La post: {self._post_name(a.post)}",
                     "need_id": a.need,
+                    "challenge_id": a.challenge,
                     "eta_s": self._staff_eta(a),
                 }
             )
@@ -1186,9 +1219,19 @@ class DispatchMixin:
                 "severity": round(n.severity, 2),
                 "since_t": round(n.since_t, 1),
                 "detail": n.detail,
+                "x": xy[0],
+                "y": xy[1],
             }
-            for n in sorted(self.needs.values(), key=lambda n: (-n.severity, n.id))
-            if n.required
+            for n, xy in (
+                (
+                    n,
+                    [round(float(n.challenge.x), 1), round(float(n.challenge.y), 1)]
+                    if n.challenge is not None
+                    else self._post_xy(n.post),
+                )
+                for n in sorted(self.needs.values(), key=lambda n: (-n.severity, n.id))
+                if n.required
+            )
         ]
         active = sum(1 for ch in self.challenges.values() if ch.state in ACTIVE)
         return {
@@ -1203,6 +1246,7 @@ class DispatchMixin:
                 "challenges_open": active,
                 "challenges_resolved": score["challenges_resolved"],
                 "challenges_failed": score["challenges_failed"],
+                "challenges_cleared": score["challenges_cleared"],
                 "avg_response_s": (
                     round(score["response_sum"] / score["response_n"])
                     if score["response_n"]

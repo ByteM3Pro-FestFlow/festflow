@@ -88,11 +88,17 @@ def test_protocol_shapes():
             "post",
             "task",
             "need_id",
+            "challenge_id",
             "eta_s",
         }
         assert row["state"] in ("post", "moving", "patrol", "responding", "working")
         assert row["post"]["kind"] in ("gate", "zone", "point", "patrol")
         assert ("id" in row["post"]) == (row["post"]["kind"] in ("gate", "zone"))
+        assert ("at" in row["post"]) == (row["post"]["kind"] != "patrol")
+        if row["post"]["kind"] == "gate":
+            gate = WORLD.gates[WORLD.gate_index[row["post"]["id"]]]
+            assert row["post"]["at"] == [gate.x, gate.y]
+        assert (row["challenge_id"] is not None) == (row["state"] in ("responding", "working"))
     assert staffing["needs"], "a crowd in the museum and three gates need people"
     for need in staffing["needs"]:
         assert set(need) == {
@@ -107,10 +113,15 @@ def test_protocol_shapes():
             "severity",
             "since_t",
             "detail",
+            "x",
+            "y",
         }
+        assert 0 <= need["x"] <= WORLD.map.width_m and 0 <= need["y"] <= WORLD.map.height_m
         assert need["kind"] in ("gate", "zone", "path", "medical", "security")
         assert need["shortfall"] == max(0, need["required"] - need["present"] - need["en_route"])
         assert 0 <= need["severity"] <= 1
+    keeper = next(r for r in staffing["staff"] if r["post"].get("id") == "poarta-est")
+    assert keeper["task"] == "La post: Acces rapid Est" and keeper["state"] == "post"
     severities = [n["severity"] for n in staffing["needs"]]
     assert severities == sorted(severities, reverse=True)
     assert staffing["decisions"] and set(staffing["decisions"][-1]) == {
@@ -337,9 +348,15 @@ def test_gate_failure_closes_the_gate_for_its_duration_and_can_be_cleared():
         {"cmd": "challenge", "kind": "gate_failure", "gate": "poarta-vest", "duration_s": 3600}
     )["challenge_id"]
     e.advance(120)
+    counted = e.staffing_status()["score"]
     e.command({"cmd": "challenge_clear", "id": cid})
     assert e.gates[WORLD.gate_index["poarta-vest"]].open
-    assert field(e, cid)["state"] == "resolved"
+    cleared = field(e, cid)
+    assert (cleared["state"], cleared["text"]) == ("resolved", "închisă de operator")
+    score = e.staffing_status()["score"]  # closed by hand: not an outcome, so not scored
+    assert score["challenges_resolved"] == counted["challenges_resolved"] == 1
+    assert score["avg_response_s"] == counted["avg_response_s"]
+    assert (score["challenges_cleared"], score["challenges_open"]) == (1, 0)
     with pytest.raises(CommandError):
         e.command({"cmd": "challenge_clear", "id": cid})
     e.advance(7200)  # the old end-of-failure event must not touch the gate again
