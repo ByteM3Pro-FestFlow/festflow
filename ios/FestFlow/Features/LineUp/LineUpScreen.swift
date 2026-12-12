@@ -95,7 +95,9 @@ private struct LineUpList: View {
                     .font(.callout)
                     .foregroundStyle(Theme.error)
             } else if !model.favouriteArtists.isEmpty {
-                Text("Ordinea ta, adunată cu a celorlalți, arată organizatorului la ce ore vine lumea.")
+                Text(model.isSampleData
+                    ? "Ordinea contează: adunată cu a celorlalți, arată la ce ore vine lumea. În versiunea demo rămâne pe telefon."
+                    : "Ordinea contează: adunată cu a celorlalți, arată organizatorului la ce ore vine lumea.")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
             }

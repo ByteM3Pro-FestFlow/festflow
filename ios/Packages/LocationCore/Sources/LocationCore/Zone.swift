@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Zone: Identifiable, Hashable, Sendable, Codable {
+public struct Zone: Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
     public let polygon: GeoPolygon

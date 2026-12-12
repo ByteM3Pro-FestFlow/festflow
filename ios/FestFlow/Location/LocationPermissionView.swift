@@ -27,7 +27,7 @@ struct LocationPermissionView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Ce pleacă de pe telefon")
                             .font(.headline)
-                        Text("Zonele vizitate și poziții rare din incintă, fără numele tău. Organizatorul vede doar totaluri de grup, ca să știe de câți oameni are nevoie la baruri și la intrări.")
+                        Text("Zonele vizitate și poziții rare din incintă, iar cu bilet activ, în ziua evenimentului, și cât de aproape ești și ora estimată a sosirii. Toate fără numele tău. Organizatorul vede doar totaluri de grup, ca să știe de câți oameni are nevoie la baruri și la intrări.")
                             .foregroundStyle(Theme.secondaryText)
                     }
 
@@ -71,6 +71,9 @@ struct LocationPermissionView: View {
     @ViewBuilder
     private var actions: some View {
         VStack(spacing: 10) {
+            if permission.isApproximate, permission.access.showsPosition {
+                note("Pornește „Localizare precisă” în Setări, altfel zonele nu se pot distinge.")
+            }
             switch permission.access {
             case .notAsked:
                 Button("Continuă") { permission.requestWhileUsing() }
@@ -78,20 +81,20 @@ struct LocationPermissionView: View {
             case .whileUsing(canAskForAlways: true):
                 Button("Permite „Întotdeauna”") { permission.requestAlways() }
                     .buttonStyle(PrimaryButtonStyle())
-                Button("Rămâi la „În timpul utilizării”") { dismiss() }
-                    .frame(minHeight: 44)
+                if permission.isApproximate {
+                    Button("Deschide Setări", action: openSettings).frame(minHeight: 44)
+                } else {
+                    Button("Rămâi la „În timpul utilizării”") { dismiss() }.frame(minHeight: 44)
+                }
             case .whileUsing(canAskForAlways: false):
-                note("Pentru „Întotdeauna”, alege Locație în Setări.")
+                note("Pentru „Întotdeauna”, alege „Localizare” în Setări.")
                 settingsButton
             case .refused:
-                note("Localizarea e oprită. O poți porni din Setări, la Locație.")
+                note("Localizarea e oprită. O poți porni din Setări, la „Localizare”.")
                 settingsButton
             case .restricted:
                 note("Localizarea este blocată de restricțiile acestui telefon.")
             case .always:
-                if permission.isApproximate {
-                    note("Pornește „Locație precisă” în Setări, altfel zonele nu se pot distinge.")
-                }
                 settingsButton
             }
         }
@@ -109,9 +112,11 @@ struct LocationPermissionView: View {
     }
 
     private var settingsButton: some View {
-        Button("Deschide Setări") {
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-        }
-        .buttonStyle(PrimaryButtonStyle())
+        Button("Deschide Setări", action: openSettings)
+            .buttonStyle(PrimaryButtonStyle())
+    }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
     }
 }

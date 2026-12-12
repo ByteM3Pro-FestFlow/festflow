@@ -57,6 +57,8 @@ struct TicketScannerView: View {
 private struct DataScanner: UIViewControllerRepresentable {
     let onCode: (String) -> Void
     let onFailure: () -> Void
+    /// Citirea lui declanșează o actualizare la revenirea din fundal, când scanarea trebuie repornită.
+    @Environment(\.scenePhase) private var scenePhase
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(
@@ -69,7 +71,7 @@ private struct DataScanner: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
-        guard !scanner.isScanning, !context.coordinator.isFinished else { return }
+        guard scenePhase == .active, !scanner.isScanning, !context.coordinator.isFinished else { return }
         do {
             try scanner.startScanning()
         } catch {

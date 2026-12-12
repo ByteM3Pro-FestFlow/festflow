@@ -76,7 +76,7 @@ private struct TicketEntryView: View {
 
                 Button { register(code) } label: {
                     if isRegistering {
-                        ProgressView().tint(Theme.onAccent)
+                        ProgressView().tint(Theme.onAccent).accessibilityLabel("Se verifică biletul")
                     } else {
                         Text("Adaugă biletul")
                     }
@@ -146,6 +146,7 @@ private struct TicketEntryView: View {
                 try await model.registerTicket(code: code)
             } catch {
                 message = error.localizedDescription
+                AccessibilityNotification.Announcement(error.localizedDescription).post()
             }
         }
     }

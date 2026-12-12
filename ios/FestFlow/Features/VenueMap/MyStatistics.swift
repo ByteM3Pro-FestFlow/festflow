@@ -13,8 +13,8 @@ struct MyStatistics: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Statisticile mele").font(.title3.bold())
 
-            if entries.isEmpty {
-                Text("Încă nu ai timp înregistrat. Apare aici după prima zonă vizitată.")
+            if venue.statistics.days.isEmpty {
+                Text("Încă nu ai timp înregistrat. Apare aici după prima vizită.")
                     .foregroundStyle(Theme.secondaryText)
             } else {
                 Picker("Ziua", selection: $dayID.animation(.easeOut(duration: 0.3))) {
@@ -33,6 +33,11 @@ struct MyStatistics: View {
                 .font(.body.bold())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Timp în incintă, \(total.spokenDuration)")
+
+                if entries.isEmpty {
+                    Text("Nicio zonă vizitată în această zi.")
+                        .foregroundStyle(Theme.secondaryText)
+                }
 
                 VStack(spacing: 4) {
                     ForEach(entries, id: \.zoneID) { entry in

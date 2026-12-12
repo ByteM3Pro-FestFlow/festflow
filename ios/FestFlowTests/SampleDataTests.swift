@@ -22,6 +22,14 @@ struct SampleDataTests {
         #expect(event.nights[1].date.longDayText == "Sâmbătă, 12 decembrie")
     }
 
+    @Test func clockTimesSurviveTheAutumnTimeChange() async throws {
+        // 26 oct. 2026: seara precedentă este cea în care ora se dă înapoi.
+        let service = SampleFestivalService(now: Date(timeIntervalSince1970: 1_793_008_800))
+        let night = try #require(try await service.event(id: "demo-festival").nights.first)
+        #expect(night.date.longDayText == "Duminică, 25 octombrie")
+        #expect(night.performances.map(\.start.clockText) == ["18:30", "19:40", "21:00", "22:20", "23:50"])
+    }
+
     @Test func zonesDoNotOverlapAndAreWideEnoughForGPS() async throws {
         let zones = try await service.venueZones().map(\.zone)
         #expect(zones.count == 9)

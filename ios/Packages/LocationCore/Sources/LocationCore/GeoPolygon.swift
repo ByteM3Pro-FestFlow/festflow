@@ -1,5 +1,5 @@
 /// Un poligon simplu, fără găuri. Inelul se închide singur: ultimul vârf poate repeta primul sau nu.
-public struct GeoPolygon: Hashable, Sendable, Codable {
+public struct GeoPolygon: Hashable, Sendable {
     public let vertices: [GeoPoint]
 
     public init(vertices: [GeoPoint]) {

@@ -72,23 +72,32 @@ final class AppModel {
 
     func loadEvent() async {
         guard let eventID = ticket?.eventID else { return }
+        if event.value == nil { event = .loading }
         do {
             let loaded = try await service.event(id: eventID)
             guard ticket?.eventID == eventID else { return }
             event = .loaded(loaded)
         } catch {
-            if event.value == nil { event = .failed(error.localizedDescription) }
+            guard ticket?.eventID == eventID, event.value == nil, !Self.isCancellation(error) else { return }
+            event = .failed(error.localizedDescription)
         }
     }
 
     func loadVenue() async {
+        if venue.value == nil { venue = .loading }
         do {
             async let zones = service.venueZones()
             async let statistics = service.statistics()
             venue = .loaded(VenueData(zones: try await zones, statistics: try await statistics))
         } catch {
-            if venue.value == nil { venue = .failed(error.localizedDescription) }
+            guard venue.value == nil, !Self.isCancellation(error) else { return }
+            venue = .failed(error.localizedDescription)
         }
+    }
+
+    /// SwiftUI anulează încărcarea când ecranul dispare; asta nu e o eroare de arătat.
+    private static func isCancellation(_ error: any Error) -> Bool {
+        Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 
     // MARK: Favoriți

@@ -110,7 +110,7 @@ private struct VenueMap: View {
 }
 
 /// Simbolul și numele zonei, pe harta însăși. Textul nu crește cu setarea de text mare, ca să nu iasă
-/// din poligon; aceleași nume sunt mai jos, în statistici, la dimensiunea aleasă.
+/// din poligon; VoiceOver citește numele și accesul.
 private struct ZoneMarker: View {
     let zone: VenueZone
 

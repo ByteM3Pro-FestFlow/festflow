@@ -2,12 +2,14 @@
 
 SwiftUI, doar iPhone, iOS 17+. Trei ecrane: biletul, programul cu artiștii favoriți, harta cu statisticile vizitatorului.
 
+Toate comenzile de mai jos se rulează din directorul `ios/`.
+
 ## Pornire
 
 Ai nevoie de Xcode 26 sau mai nou și de XcodeGen (`brew install xcodegen`).
 
 ```bash
-cd ios && xcodegen generate && open FestFlow.xcodeproj
+xcodegen generate && open FestFlow.xcodeproj
 ```
 
 `FestFlow.xcodeproj` și `FestFlow/Info.plist` se generează din `project.yml` și nu intră în Git. Rulează din nou `xcodegen generate` după ce adaugi, muți sau ștergi fișiere.
@@ -21,20 +23,20 @@ Implicit `https://api.andreinita.com`, din `Config/Base.xcconfig`. Pentru un ser
 ## Teste
 
 ```bash
-for p in LocationCore SyncQueue APIClient; do swift test --package-path ios/Packages/$p || break; done
+for p in LocationCore SyncQueue APIClient; do swift test --package-path Packages/$p || break; done
 ```
 
 ```bash
-xcodebuild test -project ios/FestFlow.xcodeproj -scheme FestFlow -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
 ## Instalarea pe un iPhone
 
 1. Leagă telefonul cu cablu și apasă „Trust” / „Ai încredere” pe el.
-2. Pe telefon: Setări, Confidențialitate și securitate, Mod dezvoltator, pornit. Telefonul repornește. Opțiunea apare abia după ce telefonul a fost legat la un Mac cu Xcode.
+2. Pe telefon: Setări, Intimitate și securitate, Mod Dezvoltator, pornit. Telefonul repornește. Opțiunea apare abia după ce telefonul a fost legat la un Mac cu Xcode.
 3. În Xcode: Settings, Accounts, contul Apple al echipei din `Config/Base.xcconfig`. Pentru alt cont, pune `DEVELOPMENT_TEAM` și `APP_BUNDLE_ID` în `Config/Local.xcconfig` și rulează `xcodegen generate`.
 4. Alege telefonul ca destinație și apasă Run. Cu un cont Apple gratuit, la prima pornire mergi pe telefon la Setări, General, VPN și gestionare dispozitiv și aprobă dezvoltatorul; aplicația expiră după 7 zile.
-5. În aplicație: Harta, „Vezi unde ești pe hartă”, Continuă, „Cât timp folosești aplicația”, apoi „Permite Întotdeauna” și confirmă. „Permite o dată” nu ajunge.
+5. În aplicație: Harta, „Vezi unde ești pe hartă”, Continuă, apoi în cererea iOS „Permiteți în timpul utilizării aplicației”, cu „Localizare precisă: Da”. Pasul al doilea: „Permite „Întotdeauna””, apoi „Schimbați la permisiune permanentă”. „Permiteți o dată” nu ajunge. Cererea pentru „Întotdeauna” apare o singură dată; dacă ai refuzat-o, schimbi din Setări, Aplicații, FestFlow, Localizare.
 
 ## Cum e împărțit codul
 

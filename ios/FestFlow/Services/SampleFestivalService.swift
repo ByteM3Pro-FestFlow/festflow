@@ -17,8 +17,8 @@ struct SampleFestivalService: FestivalService {
 
     func registerTicket(code: String) async throws -> Ticket {
         try await Task.sleep(for: .milliseconds(350))
-        guard code == Self.ticketCode else { throw FestivalServiceError.unknownTicket }
-        return Ticket(code: code, eventID: Self.eventID, eventName: "Festival demo")
+        guard code.uppercased() == Self.ticketCode else { throw FestivalServiceError.unknownTicket }
+        return Ticket(code: Self.ticketCode, eventID: Self.eventID, eventName: "Festival demo")
     }
 
     func event(id: FestivalEvent.ID) async throws -> FestivalEvent {
@@ -66,12 +66,19 @@ struct SampleFestivalService: FestivalService {
                         id: id,
                         artist: Artist(id: "artist-\(id)", name: set.name),
                         stage: "Main Stage",
-                        start: midnight.addingTimeInterval(TimeInterval(set.start * 60)),
-                        end: midnight.addingTimeInterval(TimeInterval((set.start + set.length) * 60))
+                        start: time(set.start, after: midnight),
+                        end: time(set.start + set.length, after: midnight)
                     )
                 }
             )
         }
+    }
+
+    /// Ora de pe ceas, nu secunde adunate la miezul nopții: altfel programul s-ar muta la schimbarea orei.
+    private func time(_ minutes: Int, after midnight: Date) -> Date {
+        let calendar = Calendar.festival
+        let day = calendar.date(byAdding: .day, value: minutes / 1440, to: midnight) ?? midnight
+        return calendar.date(bySettingHour: minutes % 1440 / 60, minute: minutes % 60, second: 0, of: day) ?? day
     }
 
     private func day(_ offset: Int) -> Date {
