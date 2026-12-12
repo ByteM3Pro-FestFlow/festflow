@@ -7,7 +7,7 @@ Tot ce schimbă două componente între ele este definit aici: API-ul, formatul 
 | Fișier | Ce este | Se editează de mână |
 | --- | --- | --- |
 | `openapi.yaml` | API-ul, OpenAPI 3.1. **Sursa** pentru toate schemele. | Da |
-| `mcp/tools.src.yaml` | Cele douăsprezece unelte MCP de citire: nume, descriere, parametri, schema întoarsă | Da |
+| `mcp/tools.src.yaml` | Cele paisprezece unelte MCP de citire: nume, descriere, parametri, schema întoarsă | Da |
 | `schemas/location-event.schema.json` | JSON Schema pentru un eveniment de locație | Nu, generat |
 | `schemas/sensor-reading.schema.json` | JSON Schema pentru o citire de senzor | Nu, generat |
 | `schemas/queue-reading.schema.json` | JSON Schema pentru o citire de coadă de la un stand | Nu, generat |
@@ -120,7 +120,7 @@ Reguli:
 
 1. Simulatorul pornește seara cu `PUT /v1/simulation/clock` (`now`, `speed`, `running`) și îl apelează din nou la pauză sau la schimbarea vitezei.
 2. Fiecare eveniment de locație, fiecare citire de senzor și fiecare citire de coadă spune pe ce ceas este, prin `time_basis`. Duratele din același mesaj (`eta_seconds`, `window_seconds`, `wait_seconds`) sunt pe același ceas. Simulatorul trimite `event`. iPhone-urile reale și senzorul real trimit `wall`, iar serverul le așază pe ceasul evenimentului. Așa apar pe aceeași hartă și în aceeași seară cu telefoanele virtuale.
-3. În răspunsuri, toate momentele (`as_of`, `starts_at`, `occurred_at`) și toate duratele sunt pe ceasul evenimentului. Excepțiile sunt numite explicit: `wall_now`, `anchor_wall`, `created_at`, `registered_at`, `updated_at`, `received_at`.
+3. În răspunsuri, toate momentele (`as_of`, `starts_at`, `occurred_at`) și toate duratele sunt pe ceasul evenimentului. Excepțiile sunt numite explicit: `wall_now`, `anchor_wall`, `created_at`, `registered_at`, `updated_at`, `received_at` și durata `age_seconds`.
 4. Regulile de localizare (2 minute pentru o vizită, puncte la 1–2 minute) se aplică tot pe ceasul evenimentului.
 5. Fără simulare, ceasul este în modul `real`: viteza 1, iar cele două ceasuri coincid.
 6. `POST /v1/simulation/reset` golește seara ca să poată fi rulată din nou. Este singura cale prin care `location_events` pierde rânduri; altfel tabelul este doar adăugat.
@@ -175,13 +175,13 @@ Produsul este un agent de operațiuni supravegheat de om. Contractul îi dă tre
 
 **Tabloul operațional.** Simulatorul trimite cu `PUT /v1/simulation/operations` tot ce ar ști un centru de operațiuni real: angajații pe posturi și pe roluri, porțile, incidentele, standurile. Fiecare tablou este complet și îl înlocuiește pe cel dinainte. Panoul, agentul și MCP îl citesc din `GET /v1/events/{event_id}/operations`.
 
-- Angajații apar doar ca numere pe post și pe rol. Niciun mesaj din contract nu numește un om, nici măcar printr-un id: o mutare se anulează numind comanda care a făcut-o.
+- Angajații apar doar ca numere pe post și pe rol. Niciun mesaj din contract nu numește un om, nici măcar printr-un id: o mutare se anulează numind comanda care a făcut-o. Un loc (`Place`) este mereu o poartă, o zonă, o alee, un stand sau un incident, cu nume și fără coordonate, deci tabloul nu poate purta poziția unui angajat sau a unui pacient. Textele libere (`label`, `detail`, `text`) sunt scurte și spun doar felul și locul.
 - Sunt date operaționale, deci nu trec prin pragul de 10. Cifrele despre vizitatori din același strat (`arriving_15m`, `notified`, cifrele din `evidence`) îl respectă.
 - Un tablou vechi nu se citește ca zero: după 60 de secunde reale fără unul nou, `status` este `no_data`.
 - `score` este scorul simulatorului, calculat din adevărul lui. Se arată ca atare și nu ajunge la agent. `score.live` și `score.baselines` (aceeași seară fără dispecer și doar cu dispecerul) au aceleași chei și sunt tăiate la același `as_of`, deci stau una lângă alta.
 - `run_id` numește rularea. Comenzile unei rulări nu se aplică în alta.
 
-**Comenzile.** Simulatorul nu primește conexiuni. Citește des `GET /v1/simulation/commands`, aplică fiecare comandă o singură dată, după `id`, și raportează cu `POST /v1/simulation/commands/{command_id}/result` dacă a aplicat-o (`applied`, cu `effect`) sau a refuzat-o (`refused`, cu `reason`). O comandă se aplică întreagă sau deloc.
+**Comenzile.** Simulatorul nu primește conexiuni. Citește des `GET /v1/simulation/commands`, aplică fiecare comandă o singură dată, după `id`, și raportează cu `POST /v1/simulation/commands/{command_id}/result` dacă a aplicat-o (`applied`, cu `effect`) sau a refuzat-o (`refused`, cu `reason`). O comandă se aplică întreagă sau deloc. Simulatorul citește și aplică și cât ceasul stă. O comandă fără rezultat după 30 de secunde reale expiră; un rezultat sosit târziu este totuși păstrat, pentru că spune ce s-a întâmplat de fapt.
 
 | `kind` | Ce face | Autonomie | Comanda inversă |
 | --- | --- | --- | --- |
@@ -201,13 +201,16 @@ Nivelul de autonomie îl hotărăște codul, după felul acțiunii, nu modelul. 
 **Deciziile.** O decizie (`Decision`) spune ce a văzut agentul (`evidence`: fiecare cifră cu serviciul care a produs-o și momentul ei), ce a hotărât (`actions`), de ce (`summary`, `reasoning`) și ce a ieșit după 10 minute de pe ceasul evenimentului (`outcome`). Toate cifrele sunt produse de cod; modelul doar alege și explică.
 
 - Omul acceptă, respinge sau anulează o decizie întreagă (`accept`, `reject`, `undo`). Cele trei apeluri sunt idempotente, deci un buton apăsat de două ori nu trimite două comenzi.
-- O decizie se schimbă după ce apare. `revision` crește la fiecare schimbare; `GET .../agent/decisions?after_revision=` aduce doar ce s-a schimbat. Fluxul live trimite decizia întreagă la fiecare schimbare (`decision`).
+- Stările unei acțiuni: `proposed` → `executing` → `applied` → `undoing` → `undone`, cu ieșirile `refused` (de limitele din cod sau de simulator), `failed` (simulatorul nu a răspuns), `rejected` (de om) și `expired`. Trecerile sunt în schema `ActionStatus`.
+- O propunere poate fi acceptată cel puțin 10 minute de pe ceasul evenimentului și cel puțin 60 de secunde reale. O acțiune aplicată se poate anula 30 de minute de pe ceasul evenimentului (`undo_until`); la acel moment backend-ul eliberează singur angajații mutați, deci nicio fixare nu rămâne fără capăt. O acțiune nu se mai poate anula după ce alta, mai nouă, a schimbat același loc.
+- O decizie se schimbă după ce apare. `revision` crește la fiecare schimbare; `GET .../agent/decisions?after_revision=` aduce ce s-a schimbat, în ordinea `revision`, și se repetă până la o listă goală. Fluxul live trimite decizia întreagă la fiecare schimbare (`decision`), dar nu la conectare: panoul citește întâi lista.
 - `GET` și `PUT .../agent/mode`: `off`, `supervised`, `autonomous`. `status: paused` înseamnă că agentul ar trebui să meargă, dar s-a oprit singur; dispecerul lucrează mai departe.
 - Regulile organizatorului (`.../agent/policies`) sunt texte scurte. Le adaugă doar omul; chatul poate doar propune una (`policy_proposal`).
 - Chatul (`POST .../agent/chat`) doar citește: din el nu pleacă nicio comandă.
-- `GET .../gate-staffing` și `GET .../situation` sunt intrările agentului: necesarul pe porți, cu aceeași regulă ca dispecerul, și problemele găsite de reguli fixe.
+- `GET .../gate-staffing` și `GET .../situation` sunt intrările agentului: necesarul pe porți, cu regula și setările dispecerului, dar privind 15 minute înainte, și problemele găsite de reguli fixe. Id-ul unei probleme este felul ei, două puncte și locul: `gate-understaffed:poarta-vest`.
+- `POST /v1/simulation/reset` șterge și tabloul operațional, comenzile, deciziile și problemele; rămân modul agentului și regulile organizatorului.
 
-Momentele urmează regula din „Timp simulat”: `as_of`, `decided_at`, `applied_at`, `expires_at`, `undo_until`, `first_seen_at`, `opened_at` sunt pe ceasul evenimentului; `created_at`, `updated_at` și `received_at` sunt pe ceasul real.
+Momentele urmează regula din „Timp simulat”: `as_of`, `decided_at`, `applied_at`, `expires_at`, `undo_until`, `first_seen_at`, `opened_at` sunt pe ceasul evenimentului; `created_at`, `updated_at`, `received_at` și durata `age_seconds` sunt pe ceasul real.
 
 ## Unelte MCP
 
@@ -227,6 +230,8 @@ Fiecare unealtă întoarce exact schema endpoint-ului ei, deci aceeași cifră c
 | `get_situation` | `GET /v1/events/{event_id}/situation` | `Situation` |
 | `list_decisions` | `GET /v1/events/{event_id}/agent/decisions` | `DecisionList` |
 | `get_decision` | `GET /v1/events/{event_id}/agent/decisions/{decision_id}` | `Decision` |
+| `get_agent_state` | `GET /v1/events/{event_id}/agent/mode` | `AgentState` |
+| `list_policies` | `GET /v1/events/{event_id}/agent/policies` | `PolicyList` |
 
 `event_id` este opțional la toate; fără el, unealta folosește evenimentul demo. Răspunsul se întoarce ca `structuredContent`. Toate sunt doar de citire: prin MCP nu se acceptă, nu se anulează și nu se trimite nicio comandă. Niciuna nu întoarce ceva despre o persoană, vizitator sau angajat.
 

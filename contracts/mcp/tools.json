@@ -1488,27 +1488,6 @@
           }
         },
         "$defs": {
-          "Coordinates": {
-            "type": "object",
-            "description": "Punct WGS84, în grade zecimale.",
-            "required": [
-              "lat",
-              "lon"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "lat": {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90
-              },
-              "lon": {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180
-              }
-            }
-          },
           "DispatcherSettings": {
             "type": "object",
             "description": "Dispecerul automat din simulator și setările lui pentru porți. Backend-ul\ncalculează necesarul pe porți (`/gate-staffing`) cu aceleași valori, ca agentul\nși dispecerul să nu se contrazică.\n",
@@ -1579,7 +1558,7 @@
               "base_lanes": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Culoarele care merg fără angajați în plus; se schimbă cu `set_gate_lanes`."
+                "description": "Culoarele care merg fără angajați în plus, de la 1 la 40; se schimbă cu `set_gate_lanes`."
               },
               "staff": {
                 "type": "integer",
@@ -1626,11 +1605,12 @@
               },
               "label": {
                 "type": "string",
-                "description": "Numele de afișat, de exemplu „Urgență medicală la Nibiru Arena”."
+                "maxLength": 120,
+                "description": "Numele de afișat, de exemplu „Urgență medicală la Nibiru Arena”. Felul\nincidentului și locul, niciodată ceva despre o persoană.\n"
               },
               "place": {
                 "$ref": "#/$defs/Place",
-                "description": "Unde este. Lipsește la incidentele fără loc (`staff_shortage`)."
+                "description": "Poarta, zona sau aleea incidentului. Lipsește la incidentele fără loc\n(`staff_shortage`).\n"
               },
               "state": {
                 "$ref": "#/$defs/IncidentState"
@@ -1669,6 +1649,7 @@
               },
               "text": {
                 "type": "string",
+                "maxLength": 200,
                 "description": "Starea în cuvinte, de exemplu „2 medici pe drum, primul ajunge în 70 s”."
               }
             }
@@ -1725,32 +1706,23 @@
           },
           "Place": {
             "type": "object",
-            "description": "Un loc din tabloul operațional sau dintr-o problemă. `id` lipsește doar la\n`point`, un punct de pe alei fără nume, care are în schimb `coordinates`.\n",
+            "description": "Un loc din tabloul operațional, dintr-o problemă sau dintr-o decizie: felul lui,\nid-ul și numele de afișat. Este mereu un loc cu nume din harta demo sau un\nincident; nu are coordonate, ca să nu poată purta poziția unui om.\n",
             "required": [
-              "kind"
+              "kind",
+              "id"
             ],
+            "additionalProperties": false,
             "properties": {
               "kind": {
-                "type": "string",
-                "enum": [
-                  "gate",
-                  "zone",
-                  "path",
-                  "poi",
-                  "incident",
-                  "point"
-                ]
+                "$ref": "#/$defs/PlaceKind"
               },
               "id": {
                 "$ref": "#/$defs/PlaceId"
               },
               "name": {
                 "type": "string",
+                "maxLength": 80,
                 "description": "Numele de afișat, în română, de exemplu „Acces rapid Vest”."
-              },
-              "coordinates": {
-                "$ref": "#/$defs/Coordinates",
-                "description": "Unde este pe hartă. Obligatoriu la `point`; util la `incident`."
               }
             }
           },
@@ -1759,6 +1731,17 @@
             "pattern": "^[a-z0-9]+(-{1,2}[a-z0-9]+)*$",
             "maxLength": 130,
             "description": "Id-ul unui loc: un `Slug` (poartă, zonă, punct de interes, incident) sau un\n`PathId` (alee).\n"
+          },
+          "PlaceKind": {
+            "type": "string",
+            "enum": [
+              "gate",
+              "zone",
+              "path",
+              "poi",
+              "incident"
+            ],
+            "description": "Ce fel de loc este: o poartă, o zonă, o alee, un punct de interes (un stand) sau\nlocul unui incident deschis.\n"
           },
           "PostStaffByRole": {
             "type": "object",
@@ -1802,6 +1785,7 @@
               },
               "label": {
                 "type": "string",
+                "maxLength": 120,
                 "description": "De ce este nevoie de oameni aici, pe scurt, de exemplu „Coadă la Acces rapid Vest”."
               },
               "required": {
@@ -1832,7 +1816,7 @@
                 "type": "number",
                 "minimum": 0,
                 "maximum": 1,
-                "description": "Cât de grav este, după regulile dispecerului. Zero când nu lipsește nimic."
+                "description": "Cât de gravă este nevoia, după regulile dispecerului. Zero când `required` este zero."
               },
               "since": {
                 "$ref": "#/$defs/Timestamp",
@@ -1840,7 +1824,8 @@
               },
               "detail": {
                 "type": "string",
-                "description": "Cifrele din spatele nevoii, ca text, de exemplu „coadă 180, așteptare 2,4 min”."
+                "maxLength": 200,
+                "description": "Cifrele din spatele nevoii, ca text, de exemplu „coadă 180, așteptare 2,4 min”.\nDoar ce măsoară centrul de operațiuni (cozi, așteptări, intrări, angajați):\nniciun număr de vizitatori dintr-o zonă și nimic despre o persoană.\n"
               },
               "staff": {
                 "type": "array",
@@ -1988,6 +1973,7 @@
           },
           "StaffPool": {
             "type": "object",
+            "description": "Angajații unui rol aflați în tură. `free` și `pinned` sunt părți din `total` și\nnu se suprapun; restul sunt la posturi care au nevoie de ei sau la incidente.\n",
             "required": [
               "role",
               "total",
@@ -2007,7 +1993,7 @@
               "free": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Cei care pot fi trimiși acum fără să descopere ceva: patrulează sau stau la\nun post care nu mai are nevoie de ei, nu sunt fixați și nu răspund la un incident.\n"
+                "description": "Cei pe care îi poate lua un `move_staff` fără `from`: patrulează sau stau la\nun post peste necesarul lui, nu sunt fixați și nu răspund la un incident.\nUn `move_staff` fără `from` cu `count` cel mult `free` nu este refuzat din\nlipsă de oameni.\n"
               },
               "pinned": {
                 "type": "integer",
@@ -2043,7 +2029,8 @@
               },
               "servers": {
                 "type": "integer",
-                "minimum": 0,
+                "minimum": 1,
+                "maximum": 40,
                 "description": "Câți oameni servește deodată."
               }
             }
@@ -2180,13 +2167,10 @@
           },
           "GateStaffingRow": {
             "type": "object",
-            "description": "Necesarul unei porți. Regula, aceeași cu a dispecerului:\n\n```\nsosiri pe minut = max(entries_5m ÷ 5, arriving_15m ÷ 15)\ndebit necesar   = max(sosiri pe minut × 1,1, queue × 60 ÷ target_wait_seconds)\nlanes_needed    = debit necesar ÷ lane_rate_per_minute, rotunjit în sus\nstaff_needed    = min(max_staff, max(min_staff, lanes_needed − base_lanes))\ngap             = staff_needed − staff_present − staff_en_route\n```\n\n`entries_5m` sunt intrările măsurate la poartă, cu tot publicul. `arriving_15m`\nsunt cei cu bilet așteptați la poartă; publicul de promenadă nu are prognoză și\nintră în calcul doar prin intrările măsurate. `arriving_15m` există doar la\nintrările în complex (`zone_id` este perimetrul); o poartă din interior, ca\nPoarta Arenei, se calculează doar din intrările măsurate și din coadă.\n\nCând `arriving_15m` este ascuns sau lipsește, sosirile pe minut sunt doar cele\nmăsurate, iar `inputs` nu conține `arrivals`. O poartă închisă are\n`lanes_needed` și `staff_needed` zero. `gap` negativ înseamnă angajați în plus.\nFără un tablou operațional la zi lipsesc `queue`, `wait_seconds`, `lanes`,\n`base_lanes`, `entries_5m`, `staff_present`, `staff_en_route` și `gap`, iar\n`lanes_needed` și `staff_needed` ies doar din `arriving_15m`, cu `base_lanes` zero.\n",
+            "description": "Necesarul unei porți. Regula este a dispecerului din simulator, cu aceleași\nsetări, dar privește 15 minute înainte, nu 5:\n\n```\nsosiri pe minut = max(entries_5m ÷ 5, arriving_15m ÷ 15)\ndebit necesar   = max(sosiri pe minut × 1,1, queue × 60 ÷ target_wait_seconds)\nlanes_needed    = debit necesar ÷ lane_rate_per_minute, rotunjit în sus\nstaff_needed    = min(max_staff, max(min_staff, lanes_needed − base_lanes))\ngap             = staff_needed − staff_present − staff_en_route\n```\n\n`entries_5m` sunt intrările măsurate la poartă, cu tot publicul. `arriving_15m`\nsunt cei cu bilet așteptați la poartă; publicul de promenadă nu are prognoză și\nintră în calcul doar prin intrările măsurate. `arriving_15m` există doar la\nintrările în complex (`zone_id` este perimetrul); o poartă din interior, ca\nPoarta Arenei, se calculează doar din intrările măsurate și din coadă.\n\n**Împărțirea pe porți** (`arrivals_source: entry_share`): sosirile incintei se\nîmpart între intrările în complex deschise după `entries_5m` al fiecăreia din\ntabloul operațional; dacă toate sunt zero sau tabloul nu este la zi, în părți\negale. O intrare închisă nu primește nimic.\n\n**Cifre ascunse.** Dacă sosirile incintei sunt ascunse sau dacă, după împărțire,\nvreo intrare ar avea între 1 și 9 telefoane, `arriving_15m` este ascuns la toate\nintrările în complex și `arrival_share` lipsește la toate: altfel cifra ascunsă\ns-ar afla prin scădere din `/arrivals`. Atunci sosirile pe minut sunt doar cele\nmăsurate, iar `inputs` nu conține `arrivals`.\n\n**Fără un tablou operațional la zi** (`operations_status: no_data`) nu se știe\nnimic despre poartă: lipsesc `open`, `queue`, `wait_seconds`, `lanes`,\n`base_lanes`, `entries_5m`, `staff_needed`, `staff_present`, `staff_en_route` și\n`gap`. `lanes_needed` rămâne doar unde `arriving_15m` se vede și spune câte\nculoare cer sosirile așteptate, fără coadă. Nimic din toate acestea nu se\ncitește ca zero.\n\nO poartă închisă are `lanes_needed` și `staff_needed` zero. `gap` negativ\nînseamnă angajați în plus. `staff_needed` poate diferi de `required` al aceleiași\nporți din tabloul operațional, care este necesarul dispecerului pe 5 minute;\nagentul și panoul folosesc cifrele de aici.\n",
             "required": [
               "gate_id",
               "zone_id",
-              "open",
-              "lanes_needed",
-              "staff_needed",
               "inputs"
             ],
             "properties": {
@@ -2196,27 +2180,27 @@
               "name": {
                 "type": "string"
               },
-              "open": {
-                "type": "boolean"
-              },
               "zone_id": {
                 "$ref": "#/$defs/Slug",
                 "description": "Perimetrul, pentru o intrare în complex, sau zona în care dă poarta, ca în\n`/sensors`.\n"
+              },
+              "open": {
+                "type": "boolean"
               },
               "arriving_15m": {
                 "$ref": "#/$defs/Estimate",
                 "description": "Oameni cu bilet care ajung la această poartă în următoarele 15 minute.\nLipsește la o poartă din interior.\n"
               },
-              "entries_5m": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Intrări măsurate în ultimele 5 minute de pe ceasul evenimentului."
-              },
               "arrival_share": {
                 "type": "number",
                 "minimum": 0,
                 "maximum": 1,
-                "description": "Partea porții din sosirile incintei, cu `arrivals_source: entry_share`.\nLipsește cu `approach_zones`.\n"
+                "description": "Partea porții din sosirile incintei, cu `arrivals_source: entry_share`.\nLipsește cu `approach_zones`, la o poartă din interior și când\n`arriving_15m` este ascuns.\n"
+              },
+              "entries_5m": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Intrări măsurate în ultimele 5 minute de pe ceasul evenimentului."
               },
               "queue": {
                 "type": "integer",
@@ -2354,27 +2338,6 @@
           }
         },
         "$defs": {
-          "Coordinates": {
-            "type": "object",
-            "description": "Punct WGS84, în grade zecimale.",
-            "required": [
-              "lat",
-              "lon"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "lat": {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90
-              },
-              "lon": {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180
-              }
-            }
-          },
           "Estimate": {
             "type": "object",
             "description": "O cifră despre oameni. `devices` sunt telefoanele distincte pe care se sprijină;\n`people` este estimarea în oameni, adică telefoanele înmulțite cu factorul de\nscalare și rotunjite. Când cifra se sprijină pe 1–9 telefoane, `hidden` este\nadevărat, iar `people` și `devices` lipsesc. Zero telefoane se arată ca zero.\nDacă una dintre părțile `ticket` și `promenade` este ascunsă, se ascunde și cealaltă.\n",
@@ -2397,7 +2360,7 @@
           },
           "Evidence": {
             "type": "object",
-            "description": "O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate` și\npoate fi ascunsă; o cifră operațională vine ca `value`. Exact una dintre ele\neste prezentă.\n",
+            "description": "O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate`; o\ncifră operațională vine ca `value`. Exact una dintre ele este prezentă. O cifră\nascunsă nu ajunge dovadă: nici problemele, nici deciziile nu se sprijină pe ea.\n",
             "required": [
               "metric",
               "label",
@@ -2458,36 +2421,27 @@
               "lineup",
               "data_quality"
             ],
-            "description": "Serviciul din backend care a produs cifra; fiecare are și un endpoint cu același nume."
+            "description": "Serviciul din backend care a produs cifra. Endpoint-urile lor: `/occupancy`,\n`/arrivals`, `/approach-rings` (`approach`), `/forecast`, `/queues`, `/sensors`,\n`/operations`, `/gate-staffing`, `/lineup`, `/data-quality`.\n"
           },
           "Place": {
             "type": "object",
-            "description": "Un loc din tabloul operațional sau dintr-o problemă. `id` lipsește doar la\n`point`, un punct de pe alei fără nume, care are în schimb `coordinates`.\n",
+            "description": "Un loc din tabloul operațional, dintr-o problemă sau dintr-o decizie: felul lui,\nid-ul și numele de afișat. Este mereu un loc cu nume din harta demo sau un\nincident; nu are coordonate, ca să nu poată purta poziția unui om.\n",
             "required": [
-              "kind"
+              "kind",
+              "id"
             ],
+            "additionalProperties": false,
             "properties": {
               "kind": {
-                "type": "string",
-                "enum": [
-                  "gate",
-                  "zone",
-                  "path",
-                  "poi",
-                  "incident",
-                  "point"
-                ]
+                "$ref": "#/$defs/PlaceKind"
               },
               "id": {
                 "$ref": "#/$defs/PlaceId"
               },
               "name": {
                 "type": "string",
+                "maxLength": 80,
                 "description": "Numele de afișat, în română, de exemplu „Acces rapid Vest”."
-              },
-              "coordinates": {
-                "$ref": "#/$defs/Coordinates",
-                "description": "Unde este pe hartă. Obligatoriu la `point`; util la `incident`."
               }
             }
           },
@@ -2496,6 +2450,17 @@
             "pattern": "^[a-z0-9]+(-{1,2}[a-z0-9]+)*$",
             "maxLength": 130,
             "description": "Id-ul unui loc: un `Slug` (poartă, zonă, punct de interes, incident) sau un\n`PathId` (alee).\n"
+          },
+          "PlaceKind": {
+            "type": "string",
+            "enum": [
+              "gate",
+              "zone",
+              "path",
+              "poi",
+              "incident"
+            ],
+            "description": "Ce fel de loc este: o poartă, o zonă, o alee, un punct de interes (un stand) sau\nlocul unui incident deschis.\n"
           },
           "Problem": {
             "type": "object",
@@ -2511,7 +2476,7 @@
               "id": {
                 "type": "string",
                 "maxLength": 200,
-                "description": "Stabil cât ține problema: felul ei cu cratime, două puncte și id-ul locului,\nde exemplu `gate-understaffed:poarta-vest`. Aceeași problemă care dispare și\nreapare are același id și un `first_seen_at` nou.\n"
+                "description": "Stabil cât ține problema: felul ei cu cratime, două puncte și id-ul locului,\nde exemplu `gate-understaffed:poarta-vest`; la problemele fără loc, felul și\nsursa, de exemplu `stale-data:operations`. Aceeași problemă care dispare și\nreapare are același id și un `first_seen_at` nou.\n"
               },
               "kind": {
                 "$ref": "#/$defs/ProblemKind"
@@ -2608,6 +2573,7 @@
             "enum": [
               "proposed",
               "executing",
+              "undoing",
               "applied",
               "undone",
               "refused",
@@ -2616,7 +2582,7 @@
               "expired",
               "noted"
             ],
-            "description": "Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `applied`, `undone`, `refused`,\n`failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
+            "description": "Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `undoing`, `applied`, `undone`,\n`refused`, `failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
           },
           "Slug": {
             "type": "string",
@@ -2648,11 +2614,11 @@
           "revision": {
             "type": "integer",
             "minimum": 0,
-            "description": "Cel mai mare `revision` existent în clipa răspunsului; clientul îl trimite\nînapoi ca `after_revision`. Zero când nu există nicio decizie.\n"
+            "description": "Ce trimite clientul înapoi ca `after_revision`. Fără `after_revision` în\ncerere: cel mai mare `revision` existent (zero când nu există nicio decizie).\nCu `after_revision`: cel mai mare `revision` din acest răspuns sau, dacă\nrăspunsul este gol, valoarea primită.\n"
           },
           "decisions": {
             "type": "array",
-            "description": "Cele mai noi primele, după `decided_at`.",
+            "description": "Fără `after_revision`: cele mai noi primele, după `decided_at`. Cu\n`after_revision`: în ordinea crescătoare a `revision`.\n",
             "items": {
               "$ref": "#/$defs/Decision"
             }
@@ -2708,13 +2674,14 @@
               "proposed",
               "executing",
               "applied",
+              "undoing",
+              "undone",
               "refused",
               "failed",
               "rejected",
-              "undone",
               "expired"
             ],
-            "description": "`proposed`: așteaptă acceptul omului. `executing`: comanda a plecat spre\nsimulator. `applied`: simulatorul a aplicat-o. `refused`: limitele din cod sau\nsimulatorul au refuzat-o; motivul este în `refusal`. `failed`: comanda nu a\nprimit niciun rezultat (simulatorul nu răspunde). `rejected`: omul a respins-o.\n`undone`: a fost aplicată, apoi anulată. `expired`: nimeni nu a acceptat-o până\nla `expires_at`.\n"
+            "description": "`proposed`: așteaptă acceptul omului. `executing`: comanda a plecat spre\nsimulator. `applied`: simulatorul a aplicat-o. `undoing`: omul a cerut anularea\nși comanda inversă a plecat. `undone`: comanda inversă a fost aplicată.\n`refused`: limitele din cod sau simulatorul au refuzat-o; motivul este în\n`refusal`. `failed`: comanda nu a primit niciun rezultat la timp (simulatorul nu\nrăspunde). `rejected`: omul a respins-o. `expired`: nimeni nu a acceptat-o până\nla `expires_at`.\n\nTrecerile posibile: `proposed` → `executing`, `refused`, `rejected` sau `expired`;\n`executing` → `applied`, `refused` sau `failed`; `applied` → `undoing`;\n`undoing` → `undone` sau înapoi la `applied` (cu `undo_refusal`); `failed` →\n`applied` sau `refused`, dacă rezultatul simulatorului sosește totuși, târziu.\n"
           },
           "AgentMode": {
             "type": "string",
@@ -2737,12 +2704,14 @@
               },
               "previous_lanes": {
                 "type": "integer",
-                "minimum": 0,
+                "minimum": 1,
+                "maximum": 40,
                 "description": "Culoarele de bază dinainte (`set_gate_lanes`)."
               },
               "previous_servers": {
                 "type": "integer",
-                "minimum": 0,
+                "minimum": 1,
+                "maximum": 40,
                 "description": "Câți serveau înainte (`set_stand_servers`)."
               },
               "previous_open": {
@@ -2758,45 +2727,7 @@
                 "description": "Dacă dispecerul era pornit înainte (`set_dispatcher`)."
               },
               "notified": {
-                "$ref": "#/$defs/Count",
-                "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori: între 1 și 9 se ascunde.\n"
-              }
-            }
-          },
-          "Coordinates": {
-            "type": "object",
-            "description": "Punct WGS84, în grade zecimale.",
-            "required": [
-              "lat",
-              "lon"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "lat": {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90
-              },
-              "lon": {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180
-              }
-            }
-          },
-          "Count": {
-            "type": "object",
-            "description": "Un număr de telefoane, cu aceeași regulă: între 1 și 9, `hidden` este adevărat\nși `value` lipsește.\n",
-            "required": [
-              "hidden"
-            ],
-            "properties": {
-              "hidden": {
-                "type": "boolean"
-              },
-              "value": {
-                "type": "integer",
-                "minimum": 0
+                "$ref": "#/$defs/NotifiedCount"
               }
             }
           },
@@ -2931,7 +2862,7 @@
               },
               "refusal": {
                 "$ref": "#/$defs/RefusalBy",
-                "description": "De ce a fost refuzată. Prezent doar cu `status: refused`."
+                "description": "De ce a fost refuzată. Prezent doar cu `status` `refused`."
               },
               "command_id": {
                 "$ref": "#/$defs/Uuid",
@@ -2939,7 +2870,7 @@
               },
               "expires_at": {
                 "$ref": "#/$defs/Timestamp",
-                "description": "Până când poate fi acceptată, pe ceasul evenimentului. Prezent cât este `proposed`."
+                "description": "Până când poate fi acceptată, pe ceasul evenimentului. Prezent cât este\n`proposed`. Termenul este de cel puțin 10 minute pe ceasul evenimentului și\nde cel puțin 60 de secunde reale la viteza din clipa deciziei, ca omul să\naibă timp să apese și când seara rulează repede.\n"
               },
               "accepted_at": {
                 "$ref": "#/$defs/Timestamp",
@@ -2954,22 +2885,22 @@
               },
               "undoable": {
                 "type": "boolean",
-                "description": "Adevărat cât acțiunea este `applied` și se mai poate anula. `notify_visitors`\nnu se poate anula niciodată.\n"
+                "description": "Adevărat cât acțiunea este `applied` și se mai poate anula. Este fals când:\nfelul ei nu are comandă inversă (`notify_visitors`, `release_staff`); a\ntrecut `undo_until`; rezultatul nu a adus valoarea `previous_*` necesară; o\nacțiune aplicată mai târziu a schimbat același loc (anularea ar șterge-o pe\naceea); decizia este dintr-o altă rulare a simulatorului decât cea de acum.\n"
               },
               "undo_until": {
                 "$ref": "#/$defs/Timestamp",
-                "description": "Până când se mai poate anula, pe ceasul evenimentului."
+                "description": "Până când se mai poate anula, pe ceasul evenimentului: 30 de minute de la\naplicare. La acest moment backend-ul eliberează singur angajații unui\n`move_staff` (`release_staff` emis de agent), deci nicio fixare nu rămâne\nfără capăt; acțiunea rămâne `applied`.\n"
               },
               "undo_command_id": {
                 "$ref": "#/$defs/Uuid",
-                "description": "Comanda inversă, după ce omul a cerut anularea."
+                "description": "Ultima comandă inversă trimisă, după ce omul a cerut anularea."
               },
               "undone_at": {
                 "$ref": "#/$defs/Timestamp"
               },
               "undo_refusal": {
                 "$ref": "#/$defs/Refusal",
-                "description": "De ce a refuzat simulatorul anularea; acțiunea rămâne `applied`."
+                "description": "De ce nu a reușit ultima anulare: simulatorul a refuzat comanda inversă sau\nnu a răspuns la timp (`no_result`). Acțiunea a revenit la `applied`; dacă\n`undoable` este încă adevărat, omul poate cere din nou anularea.\n"
               }
             }
           },
@@ -3007,6 +2938,7 @@
             "enum": [
               "proposed",
               "executing",
+              "undoing",
               "applied",
               "undone",
               "refused",
@@ -3015,7 +2947,7 @@
               "expired",
               "noted"
             ],
-            "description": "Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `applied`, `undone`, `refused`,\n`failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
+            "description": "Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `undoing`, `applied`, `undone`,\n`refused`, `failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
           },
           "DecisionTrigger": {
             "type": "object",
@@ -3071,7 +3003,7 @@
           },
           "Evidence": {
             "type": "object",
-            "description": "O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate` și\npoate fi ascunsă; o cifră operațională vine ca `value`. Exact una dintre ele\neste prezentă.\n",
+            "description": "O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate`; o\ncifră operațională vine ca `value`. Exact una dintre ele este prezentă. O cifră\nascunsă nu ajunge dovadă: nici problemele, nici deciziile nu se sprijină pe ea.\n",
             "required": [
               "metric",
               "label",
@@ -3132,11 +3064,11 @@
               "lineup",
               "data_quality"
             ],
-            "description": "Serviciul din backend care a produs cifra; fiecare are și un endpoint cu același nume."
+            "description": "Serviciul din backend care a produs cifra. Endpoint-urile lor: `/occupancy`,\n`/arrivals`, `/approach-rings` (`approach`), `/forecast`, `/queues`, `/sensors`,\n`/operations`, `/gate-staffing`, `/lineup`, `/data-quality`.\n"
           },
           "MoveStaffAction": {
             "type": "object",
-            "description": "Trimite `count` angajați cu rolul `role` la un loc: o poartă, o zonă, o alee sau\nlocul unui incident. Simulatorul alege oamenii care ajung cel mai repede. Cu\n`from`, îi ia doar de la acel post; fără el, doar dintre cei liberi\n(`StaffPool.free`). Cei trimiși rămân fixați acolo până la `release_staff`:\ndispecerul nu îi mută.\n\nSe aplică întreagă sau deloc: dacă nu sunt `count` oameni care pot pleca,\ncomanda este refuzată. Cine răspunde deja la un incident nu este luat niciodată.\nUn rol pe care incidentul nu îl primește (de exemplu `gate` la unul medical) sau\nun `poi` ca destinație este refuzat cu `unsupported_place`.\n",
+            "description": "Trimite `count` angajați cu rolul `role` la un loc: o poartă, o zonă, o alee sau\nun incident. Simulatorul alege oamenii care ajung cel mai repede. Cu `from`, îi\nia doar de la acel post, întâi pe cei nefixați; un om fixat de o comandă mai\nveche trece la comanda nouă. Fără `from`, îi ia doar dintre cei liberi\n(`StaffPool.free`). Cei trimiși rămân fixați la destinație: dispecerul nu îi mută.\n\nFixarea ține până la `release_staff` cu id-ul acestei comenzi, până se încheie\nincidentul la care au fost trimiși sau până la sfârșitul rulării.\n\nSe aplică întreagă sau deloc: dacă nu sunt `count` oameni care pot pleca,\ncomanda este refuzată. Cine răspunde deja la un incident nu este luat niciodată.\nUn rol pe care incidentul nu îl primește (de exemplu `gate` la unul medical),\nun `poi` ca destinație sau un `incident` ca plecare este refuzat cu\n`unsupported_place`.\n",
             "required": [
               "kind",
               "role",
@@ -3166,6 +3098,23 @@
               "to": {
                 "$ref": "#/$defs/PlaceRef",
                 "description": "Unde merg (`gate`, `zone`, `path` sau `incident`)."
+              }
+            }
+          },
+          "NotifiedCount": {
+            "type": "object",
+            "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește.\n",
+            "required": [
+              "hidden"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           },
@@ -3265,32 +3214,23 @@
           },
           "Place": {
             "type": "object",
-            "description": "Un loc din tabloul operațional sau dintr-o problemă. `id` lipsește doar la\n`point`, un punct de pe alei fără nume, care are în schimb `coordinates`.\n",
+            "description": "Un loc din tabloul operațional, dintr-o problemă sau dintr-o decizie: felul lui,\nid-ul și numele de afișat. Este mereu un loc cu nume din harta demo sau un\nincident; nu are coordonate, ca să nu poată purta poziția unui om.\n",
             "required": [
-              "kind"
+              "kind",
+              "id"
             ],
+            "additionalProperties": false,
             "properties": {
               "kind": {
-                "type": "string",
-                "enum": [
-                  "gate",
-                  "zone",
-                  "path",
-                  "poi",
-                  "incident",
-                  "point"
-                ]
+                "$ref": "#/$defs/PlaceKind"
               },
               "id": {
                 "$ref": "#/$defs/PlaceId"
               },
               "name": {
                 "type": "string",
+                "maxLength": 80,
                 "description": "Numele de afișat, în română, de exemplu „Acces rapid Vest”."
-              },
-              "coordinates": {
-                "$ref": "#/$defs/Coordinates",
-                "description": "Unde este pe hartă. Obligatoriu la `point`; util la `incident`."
               }
             }
           },
@@ -3344,7 +3284,7 @@
           },
           "Refusal": {
             "type": "object",
-            "description": "De ce a fost refuzată o comandă sau o acțiune. `code` este stabil, pentru\nprogram; `message` este pentru om, în română.\n\nCoduri ale simulatorului: `stale_run` (comanda este a altei rulări),\n`unknown_place` (locul nu există sau incidentul s-a încheiat), `unsupported_place`\n(felul locului nu se potrivește comenzii), `no_staff_available` (nu sunt destui\noameni care pot pleca), `unreachable` (locul nu poate fi atins, de exemplu aleea\neste închisă), `post_locked` (de la o poartă cu așteptarea peste țintă nu pleacă\nnimeni), `nothing_to_release` (comanda numită nu mai are oameni fixați),\n`out_of_range` (valoarea nu este permisă), `finished` (seara s-a încheiat),\n`unsupported_action` (simulatorul nu cunoaște acest `kind`), `conflict` (lumea nu\npermite asta acum: poarta este blocată de o defecțiune, zona propusă este închisă\nsau plină), `invalid_command` (orice altceva respinge motorul; `message` spune de ce).\n\nCoduri ale limitelor din backend: `max_staff_per_move`, `min_staff_at_post`,\n`post_cooldown`, `notification_rate_limit`, `agent_off`, `stale_picture`.\n\nLista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.\n",
+            "description": "De ce a fost refuzat ceva sau de ce stă agentul. `code` este stabil, pentru\nprogram; `message` este pentru om, în română, și nu numește nicio persoană.\n\nCoduri ale simulatorului, la o comandă refuzată: `stale_run` (comanda este a\naltei rulări), `unknown_place` (locul nu există sau incidentul s-a încheiat),\n`unsupported_place` (felul locului sau rolul nu se potrivește comenzii),\n`no_staff_available` (nu sunt destui oameni care pot pleca), `unreachable`\n(locul nu poate fi atins, de exemplu aleea este închisă), `post_locked` (de la o\npoartă cu așteptarea peste țintă nu pleacă nimeni), `nothing_to_release`\n(comanda numită nu mai are oameni fixați), `out_of_range` (valoarea nu este\npermisă), `finished` (seara s-a încheiat), `unsupported_action` (simulatorul nu\ncunoaște acest `kind`), `conflict` (lumea nu permite asta acum: poarta este\nblocată de o defecțiune, zona propusă este închisă sau plină), `invalid_command`\n(orice altceva respinge motorul; `message` spune de ce).\n\nCoduri ale limitelor din backend, la o acțiune refuzată: `max_staff_per_move`,\n`min_staff_at_post`, `post_cooldown`, `notification_rate_limit`, `stale_picture`\n(tabloul operațional s-a schimbat prea mult de când a fost luată decizia),\n`superseded` (o acțiune mai nouă a schimbat același loc).\n\nLa o anulare nereușită: codurile simulatorului de mai sus sau `no_result`\n(simulatorul nu a răspuns la timp).\n\nCoduri de pauză a agentului (`AgentState.paused_reason`): `model_unavailable`\n(modelul nu răspunde sau a dat o eroare), `no_operations_data` (tabloul\noperațional lipsește sau este vechi).\n\nLista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.\n",
             "required": [
               "code",
               "message"
@@ -3392,7 +3332,7 @@
           },
           "ReleaseStaffAction": {
             "type": "object",
-            "description": "Eliberează angajații fixați de o comandă `move_staff`: dispecerul îi poate muta\ndin nou, iar ei se întorc la postul de bază sau la patrulare când locul nu mai\nare nevoie de ei. Este comanda inversă a lui `move_staff`. Cu dispecerul oprit,\nse întorc pe loc la postul de bază, deci anularea se vede în ambele cazuri.\n",
+            "description": "Eliberează angajații încă fixați de o comandă `move_staff`: cu dispecerul pornit,\nacesta îi poate muta din nou și îi reașază în cel mult 30 de secunde de pe ceasul\nevenimentului; cu dispecerul oprit, se întorc pe loc la postul de bază. Este\ncomanda inversă a lui `move_staff`. Dacă nu a mai rămas nimeni fixat de acea\ncomandă, refuzul este `nothing_to_release`.\n",
             "required": [
               "kind",
               "command_id"
@@ -3801,13 +3741,14 @@
               "proposed",
               "executing",
               "applied",
+              "undoing",
+              "undone",
               "refused",
               "failed",
               "rejected",
-              "undone",
               "expired"
             ],
-            "description": "`proposed`: așteaptă acceptul omului. `executing`: comanda a plecat spre\nsimulator. `applied`: simulatorul a aplicat-o. `refused`: limitele din cod sau\nsimulatorul au refuzat-o; motivul este în `refusal`. `failed`: comanda nu a\nprimit niciun rezultat (simulatorul nu răspunde). `rejected`: omul a respins-o.\n`undone`: a fost aplicată, apoi anulată. `expired`: nimeni nu a acceptat-o până\nla `expires_at`.\n"
+            "description": "`proposed`: așteaptă acceptul omului. `executing`: comanda a plecat spre\nsimulator. `applied`: simulatorul a aplicat-o. `undoing`: omul a cerut anularea\nși comanda inversă a plecat. `undone`: comanda inversă a fost aplicată.\n`refused`: limitele din cod sau simulatorul au refuzat-o; motivul este în\n`refusal`. `failed`: comanda nu a primit niciun rezultat la timp (simulatorul nu\nrăspunde). `rejected`: omul a respins-o. `expired`: nimeni nu a acceptat-o până\nla `expires_at`.\n\nTrecerile posibile: `proposed` → `executing`, `refused`, `rejected` sau `expired`;\n`executing` → `applied`, `refused` sau `failed`; `applied` → `undoing`;\n`undoing` → `undone` sau înapoi la `applied` (cu `undo_refusal`); `failed` →\n`applied` sau `refused`, dacă rezultatul simulatorului sosește totuși, târziu.\n"
           },
           "AgentMode": {
             "type": "string",
@@ -3830,12 +3771,14 @@
               },
               "previous_lanes": {
                 "type": "integer",
-                "minimum": 0,
+                "minimum": 1,
+                "maximum": 40,
                 "description": "Culoarele de bază dinainte (`set_gate_lanes`)."
               },
               "previous_servers": {
                 "type": "integer",
-                "minimum": 0,
+                "minimum": 1,
+                "maximum": 40,
                 "description": "Câți serveau înainte (`set_stand_servers`)."
               },
               "previous_open": {
@@ -3851,45 +3794,7 @@
                 "description": "Dacă dispecerul era pornit înainte (`set_dispatcher`)."
               },
               "notified": {
-                "$ref": "#/$defs/Count",
-                "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori: între 1 și 9 se ascunde.\n"
-              }
-            }
-          },
-          "Coordinates": {
-            "type": "object",
-            "description": "Punct WGS84, în grade zecimale.",
-            "required": [
-              "lat",
-              "lon"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "lat": {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90
-              },
-              "lon": {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180
-              }
-            }
-          },
-          "Count": {
-            "type": "object",
-            "description": "Un număr de telefoane, cu aceeași regulă: între 1 și 9, `hidden` este adevărat\nși `value` lipsește.\n",
-            "required": [
-              "hidden"
-            ],
-            "properties": {
-              "hidden": {
-                "type": "boolean"
-              },
-              "value": {
-                "type": "integer",
-                "minimum": 0
+                "$ref": "#/$defs/NotifiedCount"
               }
             }
           },
@@ -3923,7 +3828,7 @@
               },
               "refusal": {
                 "$ref": "#/$defs/RefusalBy",
-                "description": "De ce a fost refuzată. Prezent doar cu `status: refused`."
+                "description": "De ce a fost refuzată. Prezent doar cu `status` `refused`."
               },
               "command_id": {
                 "$ref": "#/$defs/Uuid",
@@ -3931,7 +3836,7 @@
               },
               "expires_at": {
                 "$ref": "#/$defs/Timestamp",
-                "description": "Până când poate fi acceptată, pe ceasul evenimentului. Prezent cât este `proposed`."
+                "description": "Până când poate fi acceptată, pe ceasul evenimentului. Prezent cât este\n`proposed`. Termenul este de cel puțin 10 minute pe ceasul evenimentului și\nde cel puțin 60 de secunde reale la viteza din clipa deciziei, ca omul să\naibă timp să apese și când seara rulează repede.\n"
               },
               "accepted_at": {
                 "$ref": "#/$defs/Timestamp",
@@ -3946,22 +3851,22 @@
               },
               "undoable": {
                 "type": "boolean",
-                "description": "Adevărat cât acțiunea este `applied` și se mai poate anula. `notify_visitors`\nnu se poate anula niciodată.\n"
+                "description": "Adevărat cât acțiunea este `applied` și se mai poate anula. Este fals când:\nfelul ei nu are comandă inversă (`notify_visitors`, `release_staff`); a\ntrecut `undo_until`; rezultatul nu a adus valoarea `previous_*` necesară; o\nacțiune aplicată mai târziu a schimbat același loc (anularea ar șterge-o pe\naceea); decizia este dintr-o altă rulare a simulatorului decât cea de acum.\n"
               },
               "undo_until": {
                 "$ref": "#/$defs/Timestamp",
-                "description": "Până când se mai poate anula, pe ceasul evenimentului."
+                "description": "Până când se mai poate anula, pe ceasul evenimentului: 30 de minute de la\naplicare. La acest moment backend-ul eliberează singur angajații unui\n`move_staff` (`release_staff` emis de agent), deci nicio fixare nu rămâne\nfără capăt; acțiunea rămâne `applied`.\n"
               },
               "undo_command_id": {
                 "$ref": "#/$defs/Uuid",
-                "description": "Comanda inversă, după ce omul a cerut anularea."
+                "description": "Ultima comandă inversă trimisă, după ce omul a cerut anularea."
               },
               "undone_at": {
                 "$ref": "#/$defs/Timestamp"
               },
               "undo_refusal": {
                 "$ref": "#/$defs/Refusal",
-                "description": "De ce a refuzat simulatorul anularea; acțiunea rămâne `applied`."
+                "description": "De ce nu a reușit ultima anulare: simulatorul a refuzat comanda inversă sau\nnu a răspuns la timp (`no_result`). Acțiunea a revenit la `applied`; dacă\n`undoable` este încă adevărat, omul poate cere din nou anularea.\n"
               }
             }
           },
@@ -3999,6 +3904,7 @@
             "enum": [
               "proposed",
               "executing",
+              "undoing",
               "applied",
               "undone",
               "refused",
@@ -4007,7 +3913,7 @@
               "expired",
               "noted"
             ],
-            "description": "Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `applied`, `undone`, `refused`,\n`failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
+            "description": "Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `undoing`, `applied`, `undone`,\n`refused`, `failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
           },
           "DecisionTrigger": {
             "type": "object",
@@ -4063,7 +3969,7 @@
           },
           "Evidence": {
             "type": "object",
-            "description": "O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate` și\npoate fi ascunsă; o cifră operațională vine ca `value`. Exact una dintre ele\neste prezentă.\n",
+            "description": "O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate`; o\ncifră operațională vine ca `value`. Exact una dintre ele este prezentă. O cifră\nascunsă nu ajunge dovadă: nici problemele, nici deciziile nu se sprijină pe ea.\n",
             "required": [
               "metric",
               "label",
@@ -4124,11 +4030,11 @@
               "lineup",
               "data_quality"
             ],
-            "description": "Serviciul din backend care a produs cifra; fiecare are și un endpoint cu același nume."
+            "description": "Serviciul din backend care a produs cifra. Endpoint-urile lor: `/occupancy`,\n`/arrivals`, `/approach-rings` (`approach`), `/forecast`, `/queues`, `/sensors`,\n`/operations`, `/gate-staffing`, `/lineup`, `/data-quality`.\n"
           },
           "MoveStaffAction": {
             "type": "object",
-            "description": "Trimite `count` angajați cu rolul `role` la un loc: o poartă, o zonă, o alee sau\nlocul unui incident. Simulatorul alege oamenii care ajung cel mai repede. Cu\n`from`, îi ia doar de la acel post; fără el, doar dintre cei liberi\n(`StaffPool.free`). Cei trimiși rămân fixați acolo până la `release_staff`:\ndispecerul nu îi mută.\n\nSe aplică întreagă sau deloc: dacă nu sunt `count` oameni care pot pleca,\ncomanda este refuzată. Cine răspunde deja la un incident nu este luat niciodată.\nUn rol pe care incidentul nu îl primește (de exemplu `gate` la unul medical) sau\nun `poi` ca destinație este refuzat cu `unsupported_place`.\n",
+            "description": "Trimite `count` angajați cu rolul `role` la un loc: o poartă, o zonă, o alee sau\nun incident. Simulatorul alege oamenii care ajung cel mai repede. Cu `from`, îi\nia doar de la acel post, întâi pe cei nefixați; un om fixat de o comandă mai\nveche trece la comanda nouă. Fără `from`, îi ia doar dintre cei liberi\n(`StaffPool.free`). Cei trimiși rămân fixați la destinație: dispecerul nu îi mută.\n\nFixarea ține până la `release_staff` cu id-ul acestei comenzi, până se încheie\nincidentul la care au fost trimiși sau până la sfârșitul rulării.\n\nSe aplică întreagă sau deloc: dacă nu sunt `count` oameni care pot pleca,\ncomanda este refuzată. Cine răspunde deja la un incident nu este luat niciodată.\nUn rol pe care incidentul nu îl primește (de exemplu `gate` la unul medical),\nun `poi` ca destinație sau un `incident` ca plecare este refuzat cu\n`unsupported_place`.\n",
             "required": [
               "kind",
               "role",
@@ -4158,6 +4064,23 @@
               "to": {
                 "$ref": "#/$defs/PlaceRef",
                 "description": "Unde merg (`gate`, `zone`, `path` sau `incident`)."
+              }
+            }
+          },
+          "NotifiedCount": {
+            "type": "object",
+            "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește.\n",
+            "required": [
+              "hidden"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           },
@@ -4257,32 +4180,23 @@
           },
           "Place": {
             "type": "object",
-            "description": "Un loc din tabloul operațional sau dintr-o problemă. `id` lipsește doar la\n`point`, un punct de pe alei fără nume, care are în schimb `coordinates`.\n",
+            "description": "Un loc din tabloul operațional, dintr-o problemă sau dintr-o decizie: felul lui,\nid-ul și numele de afișat. Este mereu un loc cu nume din harta demo sau un\nincident; nu are coordonate, ca să nu poată purta poziția unui om.\n",
             "required": [
-              "kind"
+              "kind",
+              "id"
             ],
+            "additionalProperties": false,
             "properties": {
               "kind": {
-                "type": "string",
-                "enum": [
-                  "gate",
-                  "zone",
-                  "path",
-                  "poi",
-                  "incident",
-                  "point"
-                ]
+                "$ref": "#/$defs/PlaceKind"
               },
               "id": {
                 "$ref": "#/$defs/PlaceId"
               },
               "name": {
                 "type": "string",
+                "maxLength": 80,
                 "description": "Numele de afișat, în română, de exemplu „Acces rapid Vest”."
-              },
-              "coordinates": {
-                "$ref": "#/$defs/Coordinates",
-                "description": "Unde este pe hartă. Obligatoriu la `point`; util la `incident`."
               }
             }
           },
@@ -4336,7 +4250,7 @@
           },
           "Refusal": {
             "type": "object",
-            "description": "De ce a fost refuzată o comandă sau o acțiune. `code` este stabil, pentru\nprogram; `message` este pentru om, în română.\n\nCoduri ale simulatorului: `stale_run` (comanda este a altei rulări),\n`unknown_place` (locul nu există sau incidentul s-a încheiat), `unsupported_place`\n(felul locului nu se potrivește comenzii), `no_staff_available` (nu sunt destui\noameni care pot pleca), `unreachable` (locul nu poate fi atins, de exemplu aleea\neste închisă), `post_locked` (de la o poartă cu așteptarea peste țintă nu pleacă\nnimeni), `nothing_to_release` (comanda numită nu mai are oameni fixați),\n`out_of_range` (valoarea nu este permisă), `finished` (seara s-a încheiat),\n`unsupported_action` (simulatorul nu cunoaște acest `kind`), `conflict` (lumea nu\npermite asta acum: poarta este blocată de o defecțiune, zona propusă este închisă\nsau plină), `invalid_command` (orice altceva respinge motorul; `message` spune de ce).\n\nCoduri ale limitelor din backend: `max_staff_per_move`, `min_staff_at_post`,\n`post_cooldown`, `notification_rate_limit`, `agent_off`, `stale_picture`.\n\nLista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.\n",
+            "description": "De ce a fost refuzat ceva sau de ce stă agentul. `code` este stabil, pentru\nprogram; `message` este pentru om, în română, și nu numește nicio persoană.\n\nCoduri ale simulatorului, la o comandă refuzată: `stale_run` (comanda este a\naltei rulări), `unknown_place` (locul nu există sau incidentul s-a încheiat),\n`unsupported_place` (felul locului sau rolul nu se potrivește comenzii),\n`no_staff_available` (nu sunt destui oameni care pot pleca), `unreachable`\n(locul nu poate fi atins, de exemplu aleea este închisă), `post_locked` (de la o\npoartă cu așteptarea peste țintă nu pleacă nimeni), `nothing_to_release`\n(comanda numită nu mai are oameni fixați), `out_of_range` (valoarea nu este\npermisă), `finished` (seara s-a încheiat), `unsupported_action` (simulatorul nu\ncunoaște acest `kind`), `conflict` (lumea nu permite asta acum: poarta este\nblocată de o defecțiune, zona propusă este închisă sau plină), `invalid_command`\n(orice altceva respinge motorul; `message` spune de ce).\n\nCoduri ale limitelor din backend, la o acțiune refuzată: `max_staff_per_move`,\n`min_staff_at_post`, `post_cooldown`, `notification_rate_limit`, `stale_picture`\n(tabloul operațional s-a schimbat prea mult de când a fost luată decizia),\n`superseded` (o acțiune mai nouă a schimbat același loc).\n\nLa o anulare nereușită: codurile simulatorului de mai sus sau `no_result`\n(simulatorul nu a răspuns la timp).\n\nCoduri de pauză a agentului (`AgentState.paused_reason`): `model_unavailable`\n(modelul nu răspunde sau a dat o eroare), `no_operations_data` (tabloul\noperațional lipsește sau este vechi).\n\nLista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.\n",
             "required": [
               "code",
               "message"
@@ -4384,7 +4298,7 @@
           },
           "ReleaseStaffAction": {
             "type": "object",
-            "description": "Eliberează angajații fixați de o comandă `move_staff`: dispecerul îi poate muta\ndin nou, iar ei se întorc la postul de bază sau la patrulare când locul nu mai\nare nevoie de ei. Este comanda inversă a lui `move_staff`. Cu dispecerul oprit,\nse întorc pe loc la postul de bază, deci anularea se vede în ambele cazuri.\n",
+            "description": "Eliberează angajații încă fixați de o comandă `move_staff`: cu dispecerul pornit,\nacesta îi poate muta din nou și îi reașază în cel mult 30 de secunde de pe ceasul\nevenimentului; cu dispecerul oprit, se întorc pe loc la postul de bază. Este\ncomanda inversă a lui `move_staff`. Dacă nu a mai rămas nimeni fixat de acea\ncomandă, refuzul este `nothing_to_release`.\n",
             "required": [
               "kind",
               "command_id"
@@ -4607,6 +4521,229 @@
       "_meta": {
         "festflow/rest": "GET /v1/events/{event_id}/agent/decisions/{decision_id}",
         "festflow/output": "Decision"
+      }
+    },
+    {
+      "name": "get_agent_state",
+      "title": "Modul și starea agentului",
+      "description": "În ce mod este agentul de operațiuni (`off`, `supervised`, `autonomous`), dacă lucrează, este oprit sau în pauză și de ce, și ce model folosește. Doar citire: de aici nu se schimbă modul.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Evenimentul. Fără el, evenimentul demo."
+          }
+        },
+        "additionalProperties": false,
+        "$defs": {
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "mode",
+          "status",
+          "available",
+          "updated_at"
+        ],
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "mode": {
+            "$ref": "#/$defs/AgentMode"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "off",
+              "running",
+              "paused"
+            ],
+            "description": "`off`: modul este `off` sau agentul nu este configurat pe server. `running`:\nagentul urmărește seara și hotărăște. `paused`: ar trebui să meargă, dar s-a\noprit singur (modelul nu răspunde, tabloul operațional lipsește); reîncearcă\nla următorul declanșator, iar între timp dispecerul lucrează singur.\n"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Fals când agentul nu este configurat pe server (este oprit din configurare\nsau lipsește cheia modelului). Atunci `status` rămâne `off` orice mod s-ar alege.\n"
+          },
+          "paused_reason": {
+            "$ref": "#/$defs/Refusal",
+            "description": "De ce este în pauză. Prezent doar cu `status: paused`."
+          },
+          "model": {
+            "type": "string",
+            "description": "Id-ul modelului folosit, de exemplu `claude-opus-5-5`."
+          },
+          "last_decision_at": {
+            "$ref": "#/$defs/Timestamp",
+            "description": "Momentul ultimei decizii, pe ceasul evenimentului."
+          },
+          "updated_at": {
+            "$ref": "#/$defs/Timestamp",
+            "description": "Când s-a schimbat ultima dată modul sau starea, pe ceasul real."
+          }
+        },
+        "$defs": {
+          "AgentMode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "supervised",
+              "autonomous"
+            ],
+            "description": "`off`: agentul nu hotărăște nimic. `supervised`: fiecare acțiune așteaptă\nacceptul omului. `autonomous`: acțiunile `automatic` se execută singure, cele\n`needs_acceptance` așteaptă acceptul.\n"
+          },
+          "Refusal": {
+            "type": "object",
+            "description": "De ce a fost refuzat ceva sau de ce stă agentul. `code` este stabil, pentru\nprogram; `message` este pentru om, în română, și nu numește nicio persoană.\n\nCoduri ale simulatorului, la o comandă refuzată: `stale_run` (comanda este a\naltei rulări), `unknown_place` (locul nu există sau incidentul s-a încheiat),\n`unsupported_place` (felul locului sau rolul nu se potrivește comenzii),\n`no_staff_available` (nu sunt destui oameni care pot pleca), `unreachable`\n(locul nu poate fi atins, de exemplu aleea este închisă), `post_locked` (de la o\npoartă cu așteptarea peste țintă nu pleacă nimeni), `nothing_to_release`\n(comanda numită nu mai are oameni fixați), `out_of_range` (valoarea nu este\npermisă), `finished` (seara s-a încheiat), `unsupported_action` (simulatorul nu\ncunoaște acest `kind`), `conflict` (lumea nu permite asta acum: poarta este\nblocată de o defecțiune, zona propusă este închisă sau plină), `invalid_command`\n(orice altceva respinge motorul; `message` spune de ce).\n\nCoduri ale limitelor din backend, la o acțiune refuzată: `max_staff_per_move`,\n`min_staff_at_post`, `post_cooldown`, `notification_rate_limit`, `stale_picture`\n(tabloul operațional s-a schimbat prea mult de când a fost luată decizia),\n`superseded` (o acțiune mai nouă a schimbat același loc).\n\nLa o anulare nereușită: codurile simulatorului de mai sus sau `no_result`\n(simulatorul nu a răspuns la timp).\n\nCoduri de pauză a agentului (`AgentState.paused_reason`): `model_unavailable`\n(modelul nu răspunde sau a dat o eroare), `no_operations_data` (tabloul\noperațional lipsește sau este vechi).\n\nLista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.\n",
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$",
+                "maxLength": 64
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          },
+          "Timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+            "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "festflow/rest": "GET /v1/events/{event_id}/agent/mode",
+        "festflow/output": "AgentState"
+      }
+    },
+    {
+      "name": "list_policies",
+      "title": "Regulile date agentului",
+      "description": "Regulile de durată pe care organizatorul le-a dat agentului, în cuvintele lui, de exemplu „Nu lăsa punctul medical sub doi oameni”. Doar citire.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Evenimentul. Fără el, evenimentul demo."
+          }
+        },
+        "additionalProperties": false,
+        "$defs": {
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "policies"
+        ],
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "policies": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/$defs/Policy"
+            }
+          }
+        },
+        "$defs": {
+          "Policy": {
+            "type": "object",
+            "required": [
+              "id",
+              "text",
+              "source",
+              "created_at"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/Uuid"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 280
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "human",
+                  "chat"
+                ],
+                "description": "`human`: scrisă în panou; `chat`: propusă în chat și confirmată de om."
+              },
+              "created_at": {
+                "$ref": "#/$defs/Timestamp",
+                "description": "Pe ceasul real."
+              }
+            }
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          },
+          "Timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+            "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+          },
+          "Uuid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID generat de cel care creează obiectul. Serverul îl compară fără să țină\ncont de majuscule și îl întoarce mereu cu litere mici.\n"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "festflow/rest": "GET /v1/events/{event_id}/agent/policies",
+        "festflow/output": "PolicyList"
       }
     }
   ]

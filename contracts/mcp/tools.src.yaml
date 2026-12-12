@@ -172,3 +172,22 @@
     decision_id:
       $ref: '#/components/schemas/Uuid'
       description: Id-ul deciziei, din `list_decisions`.
+
+- name: get_agent_state
+  title: Modul și starea agentului
+  description: >-
+    În ce mod este agentul de operațiuni (`off`, `supervised`, `autonomous`), dacă
+    lucrează, este oprit sau în pauză și de ce, și ce model folosește. Doar citire: de
+    aici nu se schimbă modul.
+  rest: GET /v1/events/{event_id}/agent/mode
+  output: AgentState
+  input: {}
+
+- name: list_policies
+  title: Regulile date agentului
+  description: >-
+    Regulile de durată pe care organizatorul le-a dat agentului, în cuvintele lui, de
+    exemplu „Nu lăsa punctul medical sub doi oameni”. Doar citire.
+  rest: GET /v1/events/{event_id}/agent/policies
+  output: PolicyList
+  input: {}

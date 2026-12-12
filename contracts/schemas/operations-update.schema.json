@@ -42,7 +42,7 @@
     },
     "posts": {
       "type": "array",
-      "description": "Locurile unde este nevoie de angajați sau unde sunt angajați acum, cele mai\ngrave primele. Un loc apare o singură dată. Cine patrulează, fără post, se\nvede doar în `staff_pool`.\n",
+      "description": "Locurile cu nume (porți, zone, alei, incidente) unde este nevoie de angajați\nsau unde sunt angajați acum, cele mai grave primele. Un loc apare o singură\ndată. Cine patrulează sau stă într-un punct fără nume se vede doar ca număr,\nîn `staff_pool`: tabloul nu poartă poziția niciunui om.\n",
       "items": {
         "$ref": "#/$defs/PostStaffing"
       }
@@ -89,27 +89,6 @@
     }
   },
   "$defs": {
-    "Coordinates": {
-      "type": "object",
-      "description": "Punct WGS84, în grade zecimale.",
-      "required": [
-        "lat",
-        "lon"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "lat": {
-          "type": "number",
-          "minimum": -90,
-          "maximum": 90
-        },
-        "lon": {
-          "type": "number",
-          "minimum": -180,
-          "maximum": 180
-        }
-      }
-    },
     "DispatcherSettings": {
       "type": "object",
       "description": "Dispecerul automat din simulator și setările lui pentru porți. Backend-ul\ncalculează necesarul pe porți (`/gate-staffing`) cu aceleași valori, ca agentul\nși dispecerul să nu se contrazică.\n",
@@ -180,7 +159,7 @@
         "base_lanes": {
           "type": "integer",
           "minimum": 0,
-          "description": "Culoarele care merg fără angajați în plus; se schimbă cu `set_gate_lanes`."
+          "description": "Culoarele care merg fără angajați în plus, de la 1 la 40; se schimbă cu `set_gate_lanes`."
         },
         "staff": {
           "type": "integer",
@@ -227,11 +206,12 @@
         },
         "label": {
           "type": "string",
-          "description": "Numele de afișat, de exemplu „Urgență medicală la Nibiru Arena”."
+          "maxLength": 120,
+          "description": "Numele de afișat, de exemplu „Urgență medicală la Nibiru Arena”. Felul\nincidentului și locul, niciodată ceva despre o persoană.\n"
         },
         "place": {
           "$ref": "#/$defs/Place",
-          "description": "Unde este. Lipsește la incidentele fără loc (`staff_shortage`)."
+          "description": "Poarta, zona sau aleea incidentului. Lipsește la incidentele fără loc\n(`staff_shortage`).\n"
         },
         "state": {
           "$ref": "#/$defs/IncidentState"
@@ -270,6 +250,7 @@
         },
         "text": {
           "type": "string",
+          "maxLength": 200,
           "description": "Starea în cuvinte, de exemplu „2 medici pe drum, primul ajunge în 70 s”."
         }
       }
@@ -326,32 +307,23 @@
     },
     "Place": {
       "type": "object",
-      "description": "Un loc din tabloul operațional sau dintr-o problemă. `id` lipsește doar la\n`point`, un punct de pe alei fără nume, care are în schimb `coordinates`.\n",
+      "description": "Un loc din tabloul operațional, dintr-o problemă sau dintr-o decizie: felul lui,\nid-ul și numele de afișat. Este mereu un loc cu nume din harta demo sau un\nincident; nu are coordonate, ca să nu poată purta poziția unui om.\n",
       "required": [
-        "kind"
+        "kind",
+        "id"
       ],
+      "additionalProperties": false,
       "properties": {
         "kind": {
-          "type": "string",
-          "enum": [
-            "gate",
-            "zone",
-            "path",
-            "poi",
-            "incident",
-            "point"
-          ]
+          "$ref": "#/$defs/PlaceKind"
         },
         "id": {
           "$ref": "#/$defs/PlaceId"
         },
         "name": {
           "type": "string",
+          "maxLength": 80,
           "description": "Numele de afișat, în română, de exemplu „Acces rapid Vest”."
-        },
-        "coordinates": {
-          "$ref": "#/$defs/Coordinates",
-          "description": "Unde este pe hartă. Obligatoriu la `point`; util la `incident`."
         }
       }
     },
@@ -360,6 +332,17 @@
       "pattern": "^[a-z0-9]+(-{1,2}[a-z0-9]+)*$",
       "maxLength": 130,
       "description": "Id-ul unui loc: un `Slug` (poartă, zonă, punct de interes, incident) sau un\n`PathId` (alee).\n"
+    },
+    "PlaceKind": {
+      "type": "string",
+      "enum": [
+        "gate",
+        "zone",
+        "path",
+        "poi",
+        "incident"
+      ],
+      "description": "Ce fel de loc este: o poartă, o zonă, o alee, un punct de interes (un stand) sau\nlocul unui incident deschis.\n"
     },
     "PostStaffByRole": {
       "type": "object",
@@ -403,6 +386,7 @@
         },
         "label": {
           "type": "string",
+          "maxLength": 120,
           "description": "De ce este nevoie de oameni aici, pe scurt, de exemplu „Coadă la Acces rapid Vest”."
         },
         "required": {
@@ -433,7 +417,7 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "Cât de grav este, după regulile dispecerului. Zero când nu lipsește nimic."
+          "description": "Cât de gravă este nevoia, după regulile dispecerului. Zero când `required` este zero."
         },
         "since": {
           "$ref": "#/$defs/Timestamp",
@@ -441,7 +425,8 @@
         },
         "detail": {
           "type": "string",
-          "description": "Cifrele din spatele nevoii, ca text, de exemplu „coadă 180, așteptare 2,4 min”."
+          "maxLength": 200,
+          "description": "Cifrele din spatele nevoii, ca text, de exemplu „coadă 180, așteptare 2,4 min”.\nDoar ce măsoară centrul de operațiuni (cozi, așteptări, intrări, angajați):\nniciun număr de vizitatori dintr-o zonă și nimic despre o persoană.\n"
         },
         "staff": {
           "type": "array",
@@ -581,6 +566,7 @@
     },
     "StaffPool": {
       "type": "object",
+      "description": "Angajații unui rol aflați în tură. `free` și `pinned` sunt părți din `total` și\nnu se suprapun; restul sunt la posturi care au nevoie de ei sau la incidente.\n",
       "required": [
         "role",
         "total",
@@ -600,7 +586,7 @@
         "free": {
           "type": "integer",
           "minimum": 0,
-          "description": "Cei care pot fi trimiși acum fără să descopere ceva: patrulează sau stau la\nun post care nu mai are nevoie de ei, nu sunt fixați și nu răspund la un incident.\n"
+          "description": "Cei pe care îi poate lua un `move_staff` fără `from`: patrulează sau stau la\nun post peste necesarul lui, nu sunt fixați și nu răspund la un incident.\nUn `move_staff` fără `from` cu `count` cel mult `free` nu este refuzat din\nlipsă de oameni.\n"
         },
         "pinned": {
           "type": "integer",
@@ -636,7 +622,8 @@
         },
         "servers": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
+          "maximum": 40,
           "description": "Câți oameni servește deodată."
         }
       }

@@ -27,7 +27,7 @@
     },
     "run_id": {
       "type": "string",
-      "description": "Rularea pentru care a fost emisă comanda, din tabloul operațional de atunci.\nSimulatorul refuză o comandă a altei rulări, cu `stale_run`. Lipsește dacă\nserverul nu primise încă niciun tablou.\n"
+      "description": "Rularea pentru care a fost emisă comanda, din tabloul operațional de atunci.\nSimulatorul refuză o comandă a altei rulări, cu `stale_run`. Lipsește dacă\nserverul nu primise încă niciun tablou; o comandă fără `run_id` se aplică.\n"
     },
     "issuer": {
       "$ref": "#/$defs/CommandIssuer"
@@ -87,6 +87,30 @@
         }
       ]
     },
+    "AppliedResult": {
+      "type": "object",
+      "description": "Comanda a fost aplicată întreagă. `effect` spune ce s-a schimbat și ce era\nînainte. O acțiune aplicată fără valoarea `previous_*` de care are nevoie comanda\nei inversă nu se poate anula (`undoable: false`).\n",
+      "required": [
+        "status",
+        "applied_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "applied"
+          ]
+        },
+        "applied_at": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "Momentul de pe ceasul evenimentului la care a fost aplicată."
+        },
+        "effect": {
+          "$ref": "#/$defs/CommandEffect"
+        }
+      }
+    },
     "CommandEffect": {
       "type": "object",
       "description": "Ce s-a schimbat de fapt la aplicarea comenzii și ce era înainte. Din valorile\n`previous_*` se construiește comanda inversă.\n",
@@ -99,12 +123,14 @@
         },
         "previous_lanes": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
+          "maximum": 40,
           "description": "Culoarele de bază dinainte (`set_gate_lanes`)."
         },
         "previous_servers": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
+          "maximum": 40,
           "description": "Câți serveau înainte (`set_stand_servers`)."
         },
         "previous_open": {
@@ -120,8 +146,7 @@
           "description": "Dacă dispecerul era pornit înainte (`set_dispatcher`)."
         },
         "notified": {
-          "$ref": "#/$defs/Count",
-          "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori: între 1 și 9 se ascunde.\n"
+          "$ref": "#/$defs/NotifiedCount"
         }
       }
     },
@@ -134,32 +159,15 @@
       "description": "Cine a emis comanda. `agent`: o acțiune a agentului, executată singură sau după\nacceptul omului. `human`: o anulare cerută de om. Mutările dispecerului nu trec\npe aici.\n"
     },
     "CommandResult": {
-      "type": "object",
-      "description": "Rezultatul unei comenzi, raportat de simulator. La `refused`, `reason` este\nobligatoriu (fără el, serverul răspunde 422), iar simulatorul nu a schimbat nimic.\n",
-      "required": [
-        "status",
-        "applied_at"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "status": {
-          "type": "string",
-          "enum": [
-            "applied",
-            "refused"
-          ]
+      "description": "Rezultatul unei comenzi, raportat de simulator. Câmpul `status` alege forma.\n",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AppliedResult"
         },
-        "applied_at": {
-          "$ref": "#/$defs/Timestamp",
-          "description": "Momentul de pe ceasul evenimentului la care comanda a fost aplicată sau refuzată."
-        },
-        "reason": {
-          "$ref": "#/$defs/Refusal"
-        },
-        "effect": {
-          "$ref": "#/$defs/CommandEffect"
+        {
+          "$ref": "#/$defs/RefusedResult"
         }
-      }
+      ]
     },
     "CommandStatus": {
       "type": "string",
@@ -171,25 +179,9 @@
       ],
       "description": "`pending`: așteaptă simulatorul; `applied`: aplicată; `refused`: simulatorul nu\na aplicat nimic din ea; `expired`: nu a primit rezultat la timp sau seara a fost\ngolită ori repornită.\n"
     },
-    "Count": {
-      "type": "object",
-      "description": "Un număr de telefoane, cu aceeași regulă: între 1 și 9, `hidden` este adevărat\nși `value` lipsește.\n",
-      "required": [
-        "hidden"
-      ],
-      "properties": {
-        "hidden": {
-          "type": "boolean"
-        },
-        "value": {
-          "type": "integer",
-          "minimum": 0
-        }
-      }
-    },
     "MoveStaffAction": {
       "type": "object",
-      "description": "Trimite `count` angajați cu rolul `role` la un loc: o poartă, o zonă, o alee sau\nlocul unui incident. Simulatorul alege oamenii care ajung cel mai repede. Cu\n`from`, îi ia doar de la acel post; fără el, doar dintre cei liberi\n(`StaffPool.free`). Cei trimiși rămân fixați acolo până la `release_staff`:\ndispecerul nu îi mută.\n\nSe aplică întreagă sau deloc: dacă nu sunt `count` oameni care pot pleca,\ncomanda este refuzată. Cine răspunde deja la un incident nu este luat niciodată.\nUn rol pe care incidentul nu îl primește (de exemplu `gate` la unul medical) sau\nun `poi` ca destinație este refuzat cu `unsupported_place`.\n",
+      "description": "Trimite `count` angajați cu rolul `role` la un loc: o poartă, o zonă, o alee sau\nun incident. Simulatorul alege oamenii care ajung cel mai repede. Cu `from`, îi\nia doar de la acel post, întâi pe cei nefixați; un om fixat de o comandă mai\nveche trece la comanda nouă. Fără `from`, îi ia doar dintre cei liberi\n(`StaffPool.free`). Cei trimiși rămân fixați la destinație: dispecerul nu îi mută.\n\nFixarea ține până la `release_staff` cu id-ul acestei comenzi, până se încheie\nincidentul la care au fost trimiși sau până la sfârșitul rulării.\n\nSe aplică întreagă sau deloc: dacă nu sunt `count` oameni care pot pleca,\ncomanda este refuzată. Cine răspunde deja la un incident nu este luat niciodată.\nUn rol pe care incidentul nu îl primește (de exemplu `gate` la unul medical),\nun `poi` ca destinație sau un `incident` ca plecare este refuzat cu\n`unsupported_place`.\n",
       "required": [
         "kind",
         "role",
@@ -219,6 +211,23 @@
         "to": {
           "$ref": "#/$defs/PlaceRef",
           "description": "Unde merg (`gate`, `zone`, `path` sau `incident`)."
+        }
+      }
+    },
+    "NotifiedCount": {
+      "type": "object",
+      "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește.\n",
+      "required": [
+        "hidden"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "hidden": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -296,7 +305,7 @@
     },
     "Refusal": {
       "type": "object",
-      "description": "De ce a fost refuzată o comandă sau o acțiune. `code` este stabil, pentru\nprogram; `message` este pentru om, în română.\n\nCoduri ale simulatorului: `stale_run` (comanda este a altei rulări),\n`unknown_place` (locul nu există sau incidentul s-a încheiat), `unsupported_place`\n(felul locului nu se potrivește comenzii), `no_staff_available` (nu sunt destui\noameni care pot pleca), `unreachable` (locul nu poate fi atins, de exemplu aleea\neste închisă), `post_locked` (de la o poartă cu așteptarea peste țintă nu pleacă\nnimeni), `nothing_to_release` (comanda numită nu mai are oameni fixați),\n`out_of_range` (valoarea nu este permisă), `finished` (seara s-a încheiat),\n`unsupported_action` (simulatorul nu cunoaște acest `kind`), `conflict` (lumea nu\npermite asta acum: poarta este blocată de o defecțiune, zona propusă este închisă\nsau plină), `invalid_command` (orice altceva respinge motorul; `message` spune de ce).\n\nCoduri ale limitelor din backend: `max_staff_per_move`, `min_staff_at_post`,\n`post_cooldown`, `notification_rate_limit`, `agent_off`, `stale_picture`.\n\nLista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.\n",
+      "description": "De ce a fost refuzat ceva sau de ce stă agentul. `code` este stabil, pentru\nprogram; `message` este pentru om, în română, și nu numește nicio persoană.\n\nCoduri ale simulatorului, la o comandă refuzată: `stale_run` (comanda este a\naltei rulări), `unknown_place` (locul nu există sau incidentul s-a încheiat),\n`unsupported_place` (felul locului sau rolul nu se potrivește comenzii),\n`no_staff_available` (nu sunt destui oameni care pot pleca), `unreachable`\n(locul nu poate fi atins, de exemplu aleea este închisă), `post_locked` (de la o\npoartă cu așteptarea peste țintă nu pleacă nimeni), `nothing_to_release`\n(comanda numită nu mai are oameni fixați), `out_of_range` (valoarea nu este\npermisă), `finished` (seara s-a încheiat), `unsupported_action` (simulatorul nu\ncunoaște acest `kind`), `conflict` (lumea nu permite asta acum: poarta este\nblocată de o defecțiune, zona propusă este închisă sau plină), `invalid_command`\n(orice altceva respinge motorul; `message` spune de ce).\n\nCoduri ale limitelor din backend, la o acțiune refuzată: `max_staff_per_move`,\n`min_staff_at_post`, `post_cooldown`, `notification_rate_limit`, `stale_picture`\n(tabloul operațional s-a schimbat prea mult de când a fost luată decizia),\n`superseded` (o acțiune mai nouă a schimbat același loc).\n\nLa o anulare nereușită: codurile simulatorului de mai sus sau `no_result`\n(simulatorul nu a răspuns la timp).\n\nCoduri de pauză a agentului (`AgentState.paused_reason`): `model_unavailable`\n(modelul nu răspunde sau a dat o eroare), `no_operations_data` (tabloul\noperațional lipsește sau este vechi).\n\nLista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.\n",
       "required": [
         "code",
         "message"
@@ -314,9 +323,34 @@
         }
       }
     },
+    "RefusedResult": {
+      "type": "object",
+      "description": "Simulatorul nu a aplicat nimic din comandă; `reason` spune de ce.",
+      "required": [
+        "status",
+        "applied_at",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "refused"
+          ]
+        },
+        "applied_at": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "Momentul de pe ceasul evenimentului la care a fost refuzată."
+        },
+        "reason": {
+          "$ref": "#/$defs/Refusal"
+        }
+      }
+    },
     "ReleaseStaffAction": {
       "type": "object",
-      "description": "Eliberează angajații fixați de o comandă `move_staff`: dispecerul îi poate muta\ndin nou, iar ei se întorc la postul de bază sau la patrulare când locul nu mai\nare nevoie de ei. Este comanda inversă a lui `move_staff`. Cu dispecerul oprit,\nse întorc pe loc la postul de bază, deci anularea se vede în ambele cazuri.\n",
+      "description": "Eliberează angajații încă fixați de o comandă `move_staff`: cu dispecerul pornit,\nacesta îi poate muta din nou și îi reașază în cel mult 30 de secunde de pe ceasul\nevenimentului; cu dispecerul oprit, se întorc pe loc la postul de bază. Este\ncomanda inversă a lui `move_staff`. Dacă nu a mai rămas nimeni fixat de acea\ncomandă, refuzul este `nothing_to_release`.\n",
       "required": [
         "kind",
         "command_id"

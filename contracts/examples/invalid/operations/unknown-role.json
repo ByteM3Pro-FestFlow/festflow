@@ -23,7 +23,7 @@
     },
     {
       "gate_id": "poarta-est",
-      "name": "Acces Est",
+      "name": "Acces rapid Est",
       "open": true,
       "lanes": 4,
       "base_lanes": 2,
@@ -49,11 +49,7 @@
       "place": {
         "kind": "incident",
         "id": "incident-3",
-        "name": "Urgență medicală la Nibiru Arena",
-        "coordinates": {
-          "lat": 43.9651,
-          "lon": 28.6421
-        }
+        "name": "Urgență medicală la Nibiru Arena"
       },
       "label": "Urgență medicală la Nibiru Arena",
       "required": 2,
@@ -80,9 +76,9 @@
       "label": "Coadă la Acces rapid Vest",
       "required": 3,
       "present": 1,
-      "en_route": 1,
+      "en_route": 0,
       "pinned": 0,
-      "shortfall": 1,
+      "shortfall": 2,
       "severity": 0.7,
       "since": "2025-07-12T18:20:00Z",
       "detail": "coadă 180, așteptare 2,4 min, sosiri 62/min, așteptate 90/min",
@@ -90,28 +86,6 @@
         {
           "role": "gate",
           "present": 1,
-          "en_route": 1
-        }
-      ]
-    },
-    {
-      "place": {
-        "kind": "zone",
-        "id": "arena",
-        "name": "Nibiru Arena"
-      },
-      "required": 2,
-      "present": 2,
-      "en_route": 0,
-      "pinned": 0,
-      "shortfall": 0,
-      "severity": 0.35,
-      "since": "2025-07-12T17:40:00Z",
-      "detail": "1100 oameni, un om la 600",
-      "staff": [
-        {
-          "role": "security",
-          "present": 2,
           "en_route": 0
         }
       ]
@@ -133,6 +107,27 @@
     },
     {
       "place": {
+        "kind": "zone",
+        "id": "arena",
+        "name": "Nibiru Arena"
+      },
+      "required": 2,
+      "present": 2,
+      "en_route": 0,
+      "pinned": 0,
+      "shortfall": 0,
+      "severity": 0.35,
+      "since": "2025-07-12T17:40:00Z",
+      "staff": [
+        {
+          "role": "security",
+          "present": 2,
+          "en_route": 0
+        }
+      ]
+    },
+    {
+      "place": {
         "kind": "gate",
         "id": "poarta-arena",
         "name": "Poarta Arenei"
@@ -142,7 +137,8 @@
       "en_route": 0,
       "pinned": 2,
       "shortfall": 0,
-      "severity": 0,
+      "severity": 0.2,
+      "since": "2025-07-12T17:00:00Z",
       "staff": [
         {
           "role": "gate",
@@ -153,22 +149,21 @@
     },
     {
       "place": {
-        "kind": "point",
-        "coordinates": {
-          "lat": 43.9648,
-          "lon": 28.6409
-        }
+        "kind": "gate",
+        "id": "poarta-est",
+        "name": "Acces rapid Est"
       },
-      "required": 0,
-      "present": 1,
+      "required": 1,
+      "present": 2,
       "en_route": 0,
-      "pinned": 1,
+      "pinned": 0,
       "shortfall": 0,
-      "severity": 0,
+      "severity": 0.2,
+      "since": "2025-07-12T17:00:00Z",
       "staff": [
         {
-          "role": "security",
-          "present": 1,
+          "role": "gate",
+          "present": 2,
           "en_route": 0
         }
       ]
@@ -176,35 +171,13 @@
   ],
   "incidents": [
     {
-      "id": "incident-3",
-      "kind": "medical",
-      "label": "Urgență medicală la Nibiru Arena",
-      "place": {
-        "kind": "zone",
-        "id": "arena",
-        "name": "Nibiru Arena",
-        "coordinates": {
-          "lat": 43.9651,
-          "lon": 28.6421
-        }
-      },
-      "state": "responding",
-      "opened_at": "2025-07-12T18:26:00Z",
-      "deadline_at": "2025-07-12T18:30:00Z",
-      "required": 2,
-      "present": 0,
-      "responding": 2,
-      "progress": 0,
-      "text": "2 medici pe drum, primul ajunge în 70 s"
-    },
-    {
       "id": "incident-2",
       "kind": "gate_failure",
-      "label": "Poartă blocată: Acces Est",
+      "label": "Poartă blocată: Acces rapid Est",
       "place": {
         "kind": "gate",
         "id": "poarta-est",
-        "name": "Acces Est"
+        "name": "Acces rapid Est"
       },
       "state": "resolved",
       "opened_at": "2025-07-12T18:05:00Z",
@@ -212,20 +185,47 @@
       "required": 0,
       "present": 0,
       "responding": 0
+    },
+    {
+      "id": "incident-3",
+      "kind": "medical",
+      "label": "Urgență medicală la Nibiru Arena",
+      "place": {
+        "kind": "zone",
+        "id": "arena",
+        "name": "Nibiru Arena"
+      },
+      "state": "responding",
+      "opened_at": "2025-07-12T18:26:00Z",
+      "deadline_at": "2025-07-12T18:34:00Z",
+      "required": 2,
+      "present": 0,
+      "responding": 2,
+      "text": "2 medici pe drum, primul ajunge în 70 s"
+    },
+    {
+      "id": "incident-4",
+      "kind": "staff_shortage",
+      "label": "Personal redus: securitate",
+      "state": "open",
+      "opened_at": "2025-07-12T18:28:00Z",
+      "required": 3,
+      "present": 0,
+      "responding": 0
     }
   ],
   "staff_pool": [
     {
       "role": "poarta",
-      "total": 10,
-      "free": 1,
+      "total": 8,
+      "free": 3,
       "pinned": 2
     },
     {
       "role": "security",
-      "total": 10,
-      "free": 3,
-      "pinned": 1
+      "total": 6,
+      "free": 4,
+      "pinned": 0
     },
     {
       "role": "medical",
@@ -236,12 +236,12 @@
   ],
   "stands": [
     {
-      "poi_id": "bar-12",
+      "poi_id": "cafenea-tanz",
       "open": true,
       "servers": 2
     },
     {
-      "poi_id": "food-3",
+      "poi_id": "mancare-famous-waffles-2",
       "open": false,
       "servers": 1
     }
@@ -252,10 +252,10 @@
   ],
   "score": {
     "now": {
-      "coverage": 0.92,
+      "coverage": 0.75,
       "needs_open": 2,
-      "staff_shortfall": 2,
-      "incidents_open": 1
+      "staff_shortfall": 3,
+      "incidents_open": 2
     },
     "live": {
       "coverage_mean": 0.95,

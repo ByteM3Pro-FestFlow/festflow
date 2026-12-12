@@ -7,7 +7,7 @@
   "decision_id": "6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90",
   "action": {
     "kind": "set_stand_open",
-    "poi_id": "food-3",
+    "poi_id": "mancare-famous-waffles-2",
     "open": true
   },
   "status": "pending",
