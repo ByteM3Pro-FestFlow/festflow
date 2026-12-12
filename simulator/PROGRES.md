@@ -18,6 +18,12 @@ Ce s-a schimbat:
 - **Regula de distanță.** Distanța minimă între zone a scăzut de la 15 m la 8 m, pentru că locațiile reale sunt apropiate. Cele mai strânse perechi: The Fool și Space Theatre (8 m), Arena și Muzeul Planetelor (9 m).
 - **Teste.** 55 de teste; cele legate de așezare verifică acum poziția relativă a zonelor de pe harta oficială, drumurile și rotirea de 20°.
 
+### Întrebări lămurite cu echipa
+
+**Fiecare componentă își pune propria logică peste hartă? Și aspectul?** Da. Harta este doar date comune, iar logica și aspectul rămân ale fiecărei componente: aplicația iOS află zona și aplică regulile de vizită, backend-ul calculează vizite și ocupare, panoul colorează și filtrează, simulatorul plimbă telefoanele pe alei. Fișierul nu conține culori sau stiluri. Singura logică repetată este „în ce zonă cade un punct”, care trebuie să dea același răspuns peste tot. Tabelul complet este în `README.md`, secțiunea „Cine folosește harta și cum”.
+
+**De ce nu arăta prima hartă ca Nibiru?** Fusese inventată după descrierea din documentație, fără planul oficial. Echipa a adus harta oficială (`simulator/harta_nibiru.jfif`, 764 × 401 px, prea mică pentru legendă), iar varianta la rezoluție mare a fost luată de pe `nibiru.net/harta`.
+
 ### Alegeri făcute
 
 | Alegere | De ce |

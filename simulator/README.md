@@ -42,6 +42,25 @@ Tot ce este în perimetru și nu ține de o zonă este promenadă cu acces liber
 
 Porți, fiecare cu senzorul ei: `poarta-vest` (accesul rapid dinspre calea ferată, în nord-vest), `poarta-est` (accesul rapid dinspre mare, în sud-est), amândouă pe perimetru, și `poarta-arena`.
 
+### Cine folosește harta și cum
+
+Harta este doar date comune: forme, id-uri, nume, bilet sau acces liber, capacitate. Fiecare componentă își construiește peste ea propria logică și propriul aspect; nimic din acestea nu stă în fișier.
+
+| Componentă | De unde ia harta | Logica ei | Aspectul ei |
+| --- | --- | --- | --- |
+| Aplicația iOS | Zonele și perimetrul, de la backend (`GET /v1/events/{event_id}/zones`) | Află în ce zonă este telefonul și aplică regulile de vizită: 2 minute pentru confirmare, două puncte în afară pentru ieșire | Își desenează singură ecranul cu harta, în tema aplicației |
+| Backend | Încarcă fișierul și servește zonele și senzorii prin API | Transformă evenimentele în vizite, ocupare și timp petrecut pe zonă | Nu are |
+| Panoul web | Zonele și perimetrul, de la backend | Colorează zonele după ocupare, arată punctele care se mișcă, filtrează după zonă | Desenează harta în stilul panoului |
+| Simulatorul | Citește fișierul direct | Plimbă telefoanele virtuale pe alei și pune senzorii virtuali la porți | Nu are |
+
+De reținut:
+
+- **Aspectul nu este în hartă.** Fișierul nu are culori, simboluri sau stiluri. `demo-map.svg` este doar un desen de verificare, nu interfața cuiva.
+- **Aleile sunt doar pentru simulator.** Conform `contracts/README.md`, aleile și nodurile nu trec prin API; aplicația și panoul nu le văd.
+- **O singură logică se repetă: în ce zonă cade un punct.** O au aplicația (`LocationCore`), simulatorul (`DemoMap.zone_at`) și, eventual, backend-ul, iar răspunsurile trebuie să coincidă. Harta ajută prin faptul că zonele nu se suprapun, dar un punct aflat exact pe o margine poate fi judecat diferit. Planul complet scapă de repetare rulând în simulator codul de localizare al aplicației; la semifinală sunt implementări separate.
+
+Starea la 12 decembrie 2026: aplicația iOS desenează încă zone de probă scrise în cod, după prima schemă a hărții, și trebuie trecută pe zonele din API. Backend-ul și panoul nu au încă nimic legat de zone.
+
 ### Formatul GeoJSON
 
 Un singur `FeatureCollection`, cu coordonate `[lon, lat]`. Fiecare element are `properties.kind` și `properties.id`. Id-urile sunt unice în cadrul unui `kind`: o poartă apare și ca `gate`, și ca `path_node`, cu același id.
