@@ -11,7 +11,8 @@ import { Dispatch, CHALLENGE_STATE } from "./dispatch.js";
 import { ContextMenu, Tooltip } from "./menu.js";
 import { pref, setPref } from "./prefs.js";
 import { PoiList, poiCategories, poiIcon, poiStyle, categoryLabel } from "./poi.js";
-import { SensorsPanel } from "./sensors.js";
+import { ROW as STAND, SensorsPanel, standAt } from "./sensors.js";
+import { QueuePopup } from "./standqueue.js";
 import { $, $$, h, esc, fmt, toast, debounce, typing } from "./dom.js";
 
 const SPEEDS = [1, 10, 30, 72, 180, 720];
@@ -23,7 +24,7 @@ const LAYER_LABEL = {
   heat: "Ocuparea zonelor",
   pois: "Puncte de interes",
   labels: "Etichete",
-  queues: "Cozi la porți",
+  queues: "Cozi la porți și la standuri",
   route: "Traseul persoanei selectate",
   manual: "Marchează pe cei dirijați manual",
 };
@@ -202,6 +203,7 @@ const app = {
       updateFrameDerived();
     }
     this.inspector.render();
+    this.queuePopup?.sync();
     renderInspectorBack();
     if (this.tool === "direct" || this.tool === "staff") renderToolPanel();
     this.panels.renderZones();
@@ -209,10 +211,14 @@ const app = {
     if (this.tab === "staff") this.staffPanel.render(true);
   },
 
-  selectPoi(id, { center = false } = {}) {
+  selectPoi(id, { center = false, tab = true } = {}) {
     const p = this.state.map?.poiById.get(id);
     if (!p) return;
-    this.select({ kind: "poi", id: p.id, x: p.x, y: p.y, r: 15 }, { center });
+    // a stand with a queue sensor: its line opens over the map, and the Senzori tab stays
+    const stand = standAt(this, id);
+    if (stand && this.sensorsPanel) this.sensorsPanel.selected = stand.sensor.id;
+    this.select({ kind: "poi", id: p.id, x: p.x, y: p.y, r: 15 }, { center, tab: tab && !(stand && this.tab === "sensors") });
+    if (stand && this.tab === "sensors") this.sensorsPanel.render();
     this.poiList?.renderList();
   },
 
@@ -696,6 +702,7 @@ function onStatus() {
   if (app.tab === "gates") app.panels.renderGates();
   if (app.tab === "sensors") app.sensorsPanel.render();
   else if ($("#sensors-count") && st.sensors) $("#sensors-count").textContent = fmt(st.sensors.sensors);
+  app.queuePopup?.sync();
   if (app.tab === "system") app.panels.renderSystem();
   const wd = watchData(st.watch);
   if (wd && app.sel) app.setSelData(wd);
@@ -1357,6 +1364,7 @@ function renderLegend(now) {
     const bits = [];
     if (app.layers.heat) bits.push(`<span><i class="sq" style="background:rgba(245,176,49,.45)"></i>zonă &lt;50%</span><span><i class="sq" style="background:rgba(255,140,60,.6)"></i>50–85%</span><span><i class="sq" style="background:rgba(255,84,104,.7)"></i>&gt;85%</span>`);
     bits.push(`<span><i class="gate"></i>poartă: nr. = coadă</span>`);
+    if (app.layers.queues && app.layers.pois && app.state.status?.sensors) bits.push(`<span><i class="qb"></i>stand: oameni la coadă</span><span><i class="qb warn"></i>peste 5 min</span><span><i class="qb bad"></i>peste 10 min</span>`);
     if (app.layers.density) bits.push(`<span><i class="ln"></i>alee aglomerată</span>`);
     rows.push(`<div class="lg-inline small">${bits.join("")}</div>`);
   }
@@ -1457,13 +1465,24 @@ function describeHit(hit) {
     if (!p) return null;
     return {
       title: `${p.name}${p.legend ? ` (${p.legend})` : ""}`,
-      lines: [[categoryLabel(app, p.category), p.brand && p.brand !== p.name ? p.brand : "", app.poiZoneName(p)].filter(Boolean).join(" · "), app.tool === "select" ? "Click: detalii și cine e în jur · Click dreapta: acțiuni" : ""],
+      lines: [
+        [categoryLabel(app, p.category), p.brand && p.brand !== p.name ? p.brand : "", app.poiZoneName(p)].filter(Boolean).join(" · "),
+        standLine(standAt(app, p.id)),
+        app.tool === "select" ? (standAt(app, p.id) ? "Click: coada și cine e în jur · Click dreapta: acțiuni" : "Click: detalii și cine e în jur · Click dreapta: acțiuni") : "",
+      ],
       accent: poiStyle(p.category).color,
     };
   }
   if (hit.kind === "poicluster") {
     const parts = [...hit.counts.entries()].map(([c, n]) => `${n} ${categoryLabel(app, c).toLowerCase()}`);
-    return { title: `${hit.ids.length} puncte de interes`, lines: [parts.join(", "), "Click: apropie harta"] };
+    let queue = 0, wait = 0;
+    for (const id of hit.ids) {
+      const at = standAt(app, id);
+      if (!at) continue;
+      queue += at.row[STAND.queue];
+      wait = Math.max(wait, at.row[STAND.wait]);
+    }
+    return { title: `${hit.ids.length} puncte de interes`, lines: [parts.join(", "), queue ? `${fmt(queue)} la coadă în total · cea mai lungă așteptare ${fmtWait(wait)}` : "", "Click: apropie harta"] };
   }
   if (hit.kind === "challenge") {
     const c = (st?.challenges ?? []).find((x) => x.id === hit.id);
@@ -1476,6 +1495,14 @@ function describeHit(hit) {
 function fmtWait(s) {
   if (s == null) return "—";
   return s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`;
+}
+
+/** The tooltip line of a stand with a queue sensor. */
+function standLine(at) {
+  if (!at) return "";
+  if (!at.row[STAND.open]) return "stand ÎNCHIS";
+  const q = at.row[STAND.queue];
+  return q ? `${fmt(q)} la coadă · așteptare ${fmtWait(at.row[STAND.wait])}` : "nimeni la coadă";
 }
 
 // ==================================================================== context menu
@@ -1720,6 +1747,7 @@ let infoAt = 0;
 function loop(now) {
   try {
     app.view.render(now);
+    app.queuePopup.place();
     renderLegend(now);
     renderHover(now);
     renderTimes.push(now);
@@ -1749,6 +1777,8 @@ function init() {
   app.dispatch = new Dispatch(app);
   app.poiList = new PoiList(app, $("#poi-panel"));
   app.sensorsPanel = new SensorsPanel(app, $("#sensors-panel"));
+  app.mapOnly = MAP_ONLY;
+  app.queuePopup = new QueuePopup(app, $("#center"));
   app.menu = new ContextMenu($("#center"));
   app.tip = new Tooltip($("#center"));
   buildTopbar();

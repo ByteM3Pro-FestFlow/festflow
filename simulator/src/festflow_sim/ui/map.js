@@ -4,6 +4,7 @@ import { FLAG, STATE, STATE_LABELS, DEST_EXIT, DEST_PROMENADE, NO_REPORT } from 
 import { pointInPoly, segDist } from "./store.js";
 import { roleStyle, shapePath } from "./staff.js";
 import { drawPois } from "./poi.js";
+import { drawStandQueues } from "./standqueue.js";
 
 export const COLORS = {
   bg: "#0a0e13",
@@ -415,6 +416,7 @@ export class MapView {
     this.drawNeedFocus(map, now);
     this.drawGates(map, status);
     if (L.labels) this.drawLabels(map, zoneRows);
+    drawStandQueues(this); // over the crowd and the zone names, so a line stays readable
     this.drawHover(map);
     this.drawChallenges(now);
     this.drawStaffLines();
