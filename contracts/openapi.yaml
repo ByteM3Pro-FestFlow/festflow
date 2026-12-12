@@ -176,13 +176,20 @@ paths:
         arate cronometrul unei zone oprindu-se și al alteia pornind. Nu are unealtă MCP.
         Duratele sunt pe ceasul evenimentului; o vizită încă deschisă intră cu durata
         de până la `as_of`.
+
+        `visits` și `stay` sunt pentru povestea „Festivalul tău” din aplicație: telefonul
+        suprapune vizitele la scene cu programul și află la ce artiști a stat vizitatorul.
+        Sunt intervale pe zone, fără coordonate, derivate la fiecare citire din evenimentele
+        telefonului: nu se păstrează separat și dispar odată cu ele. Rămân doar în acest
+        răspuns. Nu intră în fluxul live, în rapoarte sau în MCP, iar panoul, care cere
+        răspunsul doar pentru marionete, nu le afișează.
       parameters:
         - $ref: '#/components/parameters/DeviceId'
         - $ref: '#/components/parameters/EventId'
         - $ref: '#/components/parameters/Evening'
       responses:
         '200':
-          description: Timpul petrecut în incintă și pe zone.
+          description: Timpul petrecut în incintă și pe zone, cu vizitele serii.
           content:
             application/json:
               schema:
@@ -2468,6 +2475,56 @@ components:
           description: Același timp, adunat pe tip de zonă.
           items:
             $ref: '#/components/schemas/VisitorTypeTime'
+        visits:
+          type: array
+          description: |
+            Vizitele din zone din seara cerută, una câte una, în ordinea în care au început.
+            Perimetrul nu apare aici, ci în `stay`. Sunt aceleași vizite din care ies
+            `zones`: câte una pentru fiecare vizită numărată în `zones[].visits`, iar
+            duratele lor adunate pe zonă dau `zones[].seconds`, la secundă.
+            Serverul o trimite mereu, goală dacă telefonul nu a fost în nicio zonă. Este
+            opțională doar ca un client nou să poată citi răspunsul unui server mai vechi;
+            lipsa ei înseamnă „doar totaluri”.
+          items:
+            $ref: '#/components/schemas/VisitorVisit'
+        stay:
+          $ref: '#/components/schemas/VisitorStay'
+          description: Lipsește dacă telefonul nu a fost în perimetru în seara cerută.
+    VisitorVisit:
+      type: object
+      description: |
+        O vizită într-o zonă, pe ceasul evenimentului: partea ei din seara cerută, de până
+        la `as_of`. O vizită care trece de miezul nopții rămâne întreagă, fiindcă seara
+        ține până dimineața; una care trece de începutul sau de sfârșitul serii este
+        tăiată acolo.
+      required: [zone_id, start, end]
+      properties:
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+        start:
+          $ref: '#/components/schemas/Timestamp'
+          description: Intrarea în zonă; cel mai devreme, începutul serii.
+        end:
+          $ref: '#/components/schemas/Timestamp'
+          description: |
+            Ieșirea din zonă; cel mai târziu, sfârșitul serii. Pentru o vizită încă
+            deschisă este `as_of`.
+    VisitorStay:
+      type: object
+      description: |
+        Intervalul petrecut în perimetru în seara cerută, pe ceasul evenimentului. Cine a
+        ieșit și a revenit are un singur interval, de la prima sosire la ultima plecare;
+        timpul petrecut efectiv înăuntru rămâne `total_seconds`.
+      required: [arrival, departure]
+      properties:
+        arrival:
+          $ref: '#/components/schemas/Timestamp'
+          description: Prima intrare în perimetru; cel mai devreme, începutul serii.
+        departure:
+          $ref: '#/components/schemas/Timestamp'
+          description: |
+            Ultima ieșire din perimetru; cel mai târziu, sfârșitul serii. Cât telefonul
+            este încă înăuntru, este `as_of`.
     VisitorZoneTime:
       type: object
       required: [zone_id, name, zone_type, seconds, visits]

@@ -1,0 +1,27 @@
+# Rezerva locală: tot demo-ul pe laptopul de prezentare, fără tunel și fără Mac mini.
+# Se pune doar peste compose.yaml, niciodată pe server:
+#   docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait
+# sau, mai simplu, infra/local.sh porneste (infra/README.md, „Rezerva locală”).
+#
+# Tunelul nu face parte din Compose: pe server este serviciul de sistem cloudflared-festflow
+# (infra/cloudflared/). Aici nu pornește nimic legat de el, deci rezerva merge fără internet.
+
+services:
+  api:
+    # iPhone-urile din aceeași rețea trimit la http://<nume-mac>.local:8000, deci API-ul ascultă
+    # pe toate interfețele. !override înlocuiește lista din compose.yaml; fără el, Compose ar
+    # adăuga portul la cel de acolo și ar încerca să lege 8000 de două ori. !override cere
+    # Docker Compose 2.24.4 sau mai nou (docker compose version).
+    # Tot /v1 cere în continuare MCP_TOKEN, ca pe server.
+    ports: !override
+      - "8000:8000"
+
+  # Pe laptop, camera de control se deschide prin panou, la /simulare, și cere CONTROL_PIN.
+  # Fără PIN ar rămâne închisă acolo, deci rezerva îl cere înainte să pornească ceva.
+  simulator:
+    environment:
+      CONTROL_PIN: ${CONTROL_PIN:?lipsește din infra/.env; adaugă în el o linie CONTROL_PIN=<6 cifre>}
+
+  web:
+    environment:
+      CONTROL_PIN: ${CONTROL_PIN:?lipsește din infra/.env; adaugă în el o linie CONTROL_PIN=<6 cifre>}
