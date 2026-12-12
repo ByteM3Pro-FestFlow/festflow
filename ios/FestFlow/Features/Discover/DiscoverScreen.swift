@@ -7,9 +7,12 @@ struct DiscoverScreen: View {
     /// Deschide fila „Bilet”, după o cumpărare.
     let showTicket: () -> Void
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var path: [Festival] = []
     /// Foaia de cumpărare stă aici, nu pe pagina festivalului: după cumpărare catalogul închide tot drumul deodată.
     @State private var purchasing: Festival?
+    /// Leagă coperta din card de pagina festivalului: pagina crește din coperta atinsă.
+    @Namespace private var covers
     #if DEBUG
     @State private var didApplyLaunchArguments = false
     #endif
@@ -27,6 +30,8 @@ struct DiscoverScreen: View {
                         showLineUp: showLineUp,
                         showTicket: showTicket
                     )
+                    // Arată de unde a venit pagina. Cu „Reducere mișcare”, rămâne trecerea obișnuită, fără mărire.
+                    .zoomTransition(from: festival.id, in: covers, isEnabled: !reduceMotion)
                 }
         }
         .sheet(item: $purchasing) { festival in
@@ -44,8 +49,10 @@ struct DiscoverScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.xl) {
                 ScreenHeader(title: "Festivaluri", isSampleData: model.isSampleData)
+                // Fără animație pe schimbarea în sine: la pornire, lista sosește odată cu așezarea finală a
+                // ecranului și ar porni îngustă. Cardurile intră singure, prin `appears`.
                 switch model.catalog {
-                case .loading: ProgressView("Se încarcă festivalurile").frame(maxWidth: .infinity)
+                case .loading: loadingCards
                 case .failed(let message): LoadFailureView(message: message) { await model.loadCatalog() }
                 case .loaded(let festivals) where festivals.isEmpty:
                     EmptyStateView(
@@ -53,14 +60,7 @@ struct DiscoverScreen: View {
                         title: "Niciun festival",
                         message: "Deocamdată nu e niciun festival cu bilete. Trage în jos ca să verifici din nou."
                     ) { EmptyView() }
-                case .loaded(let festivals):
-                    LazyVStack(alignment: .leading, spacing: Theme.Space.xxl) {
-                        ForEach(festivals) { festival in
-                            NavigationLink(value: festival) { FestivalCard(festival: festival) }
-                                .buttonStyle(.plain)
-                                .accessibilityHint("Deschide pagina festivalului")
-                        }
-                    }
+                case .loaded(let festivals): cards(festivals)
                 }
             }
             .padding(.horizontal, Theme.gutter)
@@ -69,6 +69,29 @@ struct DiscoverScreen: View {
         .refreshable { await model.loadCatalog() }
         .background(Theme.background)
         .foregroundStyle(Theme.text)
+    }
+
+    private func cards(_ festivals: [Festival]) -> some View {
+        // Nu leneș: catalogul are câteva festivaluri, iar așa fiecare card intră o singură dată, când sosește
+        // lista, nu din nou de fiecare dată când revine în ecran la derulare.
+        VStack(alignment: .leading, spacing: Theme.Space.xxl) {
+            ForEach(Array(festivals.enumerated()), id: \.element.id) { index, festival in
+                NavigationLink(value: festival) { FestivalCard(festival: festival, covers: covers) }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityHint("Deschide pagina festivalului")
+                    .appears(order: index)
+            }
+        }
+    }
+
+    /// Forma catalogului cât se încarcă, în locul unui indicator singur pe un ecran gol.
+    private var loadingCards: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xxl) {
+            ForEach(0..<2, id: \.self) { _ in FestivalCard(festival: .catalogPlaceholder) }
+        }
+        .loadingPlaceholder()
+        // Formele nu spun nimic cu VoiceOver; se aude doar că lista se încarcă.
+        .accessibilityRepresentation { ProgressView("Se încarcă festivalurile") }
     }
 
     /// Biletul e pe telefon: catalogul revine la listă, iar vizitatorul ajunge la bilet.
@@ -95,11 +118,22 @@ struct DiscoverScreen: View {
 /// Un festival din catalog: coperta, apoi tot ce ajută la alegere, de la date la cel mai mic preț.
 private struct FestivalCard: View {
     let festival: Festival
+    /// De aici pornește trecerea spre pagina festivalului; nil pentru cardurile care țin locul listei.
+    var covers: Namespace.ID? = nil
     @Environment(AppModel.self) private var model
+
+    private enum Status: Hashable { case ticketed, chosen }
+
+    private var status: Status? {
+        if model.ticket?.eventID == festival.id { return .ticketed }
+        if model.chosenEventID == festival.id { return .chosen }
+        return nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             FestivalCover(festival: festival)
+                .zoomTransitionSource(id: festival.id, in: covers)
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 // Tot rândul pentru nume, ca să încapă pe unul singur; eticheta stă lângă date.
                 Text(festival.name)
@@ -114,6 +148,8 @@ private struct FestivalCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     tag
                 }
+                // Eticheta se schimbă de obicei cât cardul nu e la vedere; dacă se vede, apare pe loc, nu sare.
+                .motion(value: status)
                 Text(festival.tagline)
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
@@ -134,6 +170,9 @@ private struct FestivalCard: View {
                     }
                 }
             }
+            // În eticheta linkului, textele primeau mai puțin loc decât le trebuie: la litere mari, descrierea
+            // sau artiștii se tăiau cu „…” în loc să treacă pe rândul următor. Așa coloana ia toată înălțimea.
+            .fixedSize(horizontal: false, vertical: true)
         }
         .contentShape(.rect)
         // Un singur element pentru VoiceOver, citit ca o propoziție, nu bucată cu bucată.
@@ -143,18 +182,18 @@ private struct FestivalCard: View {
 
     @ViewBuilder
     private var tag: some View {
-        if model.ticket?.eventID == festival.id {
-            TagLabel(text: "Ai bilet")
-        } else if model.chosenEventID == festival.id {
-            TagLabel(text: "Ales", color: Theme.open)
+        if status == .ticketed {
+            TagLabel(text: "Ai bilet").transition(.pop)
+        } else if status == .chosen {
+            TagLabel(text: "Ales", color: Theme.open).transition(.pop)
         }
     }
 
     private var spokenSummary: String {
         var parts = [festival.name]
-        if model.ticket?.eventID == festival.id {
+        if status == .ticketed {
             parts.append("ai bilet")
-        } else if model.chosenEventID == festival.id {
+        } else if status == .chosen {
             parts.append("ales")
         }
         parts.append("\(festival.datesText), \(festival.venue)")
@@ -175,4 +214,53 @@ extension Festival {
 
     /// Cel mai ieftin bilet; nil cât nu e niciunul în vânzare.
     var lowestPriceLei: Int? { offers.map(\.priceLei).min() }
+}
+
+private extension Festival {
+    /// Un festival inventat, cu texte de lungimi obișnuite: cât se încarcă lista, se vede doar forma lui.
+    /// Numele e un singur cuvânt, ca să încapă pe un rând la orice mărime; rupt, ar lăsa un rest izolat dedesubt.
+    static let catalogPlaceholder = Festival(
+        id: "placeholder",
+        name: "Festival",
+        venue: "Litoral",
+        firstNight: .now,
+        lastNight: .now,
+        tagline: "Câteva cuvinte despre festival și despre locul lui.",
+        artwork: Illustration.defaultCover,
+        headliners: ["Primul artist", "Al doilea", "Al treilea"],
+        offers: [TicketOffer(id: "placeholder", name: "", detail: "", priceLei: 100)],
+        isSimulated: true
+    )
+}
+
+// Trecerea „zoom” dintre card și pagina festivalului există doar din iOS 18; pe iOS 17 rămâne trecerea obișnuită.
+// Mărirea o face sistemul, nu are durate sau arcuri proprii de pus în `Theme.Motion`.
+private extension View {
+    /// Coperta din card, de unde crește pagina. Colțurile sunt ale copertei, ca trecerea să nu înceapă dintr-un dreptunghi.
+    @ViewBuilder
+    func zoomTransitionSource(id: some Hashable, in namespace: Namespace.ID?) -> some View {
+        if let namespace {
+            if #available(iOS 18, *) {
+                matchedTransitionSource(id: id, in: namespace) { $0.clipShape(.rect(cornerRadius: Theme.Radius.card)) }
+            } else {
+                self
+            }
+        } else {
+            self
+        }
+    }
+
+    /// Pagina care crește din coperta cu același `id`.
+    @ViewBuilder
+    func zoomTransition(from id: some Hashable, in namespace: Namespace.ID, isEnabled: Bool) -> some View {
+        if isEnabled {
+            if #available(iOS 18, *) {
+                navigationTransition(.zoom(sourceID: id, in: namespace))
+            } else {
+                self
+            }
+        } else {
+            self
+        }
+    }
 }

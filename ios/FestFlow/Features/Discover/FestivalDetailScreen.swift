@@ -9,6 +9,7 @@ struct FestivalDetailScreen: View {
     let showLineUp: () -> Void
     let showTicket: () -> Void
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Programul se încarcă separat: dacă nu vine, biletele rămân la vedere.
     @State private var lineUp: LoadState<FestivalEvent> = .loading
     /// Numele intră în bara de sus abia după ce titlul mare a ieșit din ecran, ca să nu apară de două ori.
@@ -27,6 +28,8 @@ struct FestivalDetailScreen: View {
         }
         .background(Theme.background)
         .foregroundStyle(Theme.text)
+        // Acțiunea principală stă jos, la îndemâna degetului mare, oricât de lungă e lista biletelor de deasupra.
+        .safeAreaInset(edge: .bottom) { actionBar }
         .navigationTitle(showsTitle ? festival.name : "")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadLineUp() }
@@ -58,41 +61,62 @@ struct FestivalDetailScreen: View {
 
     // MARK: Bilete
 
+    private var hasTicket: Bool { model.ticket?.eventID == festival.id }
+
     private var tickets: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             SectionTitle(text: "Bilete")
             ForEach(festival.offers) { OfferCard(offer: $0) }
-            ticketAction.padding(.top, Theme.Space.s)
+            ticketStatus.padding(.top, Theme.Space.s)
             Text("Prețurile sunt inventate pentru demo, iar plata este simulată.")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
         }
+        .motion(value: hasTicket)
     }
 
+    /// Starea stă lângă bilete; butonul ei, în bara de jos.
     @ViewBuilder
-    private var ticketAction: some View {
-        if model.ticket?.eventID == festival.id {
-            VStack(alignment: .leading, spacing: Theme.Space.m) {
-                Label("Ai bilet la acest festival", systemImage: "checkmark.seal.fill")
-                    .font(.headline)
-                    .foregroundStyle(Theme.ticketed)
-                Button("Vezi biletul", action: showTicket)
-                    .buttonStyle(PrimaryButtonStyle())
-            }
+    private var ticketStatus: some View {
+        if hasTicket {
+            Label("Ai bilet la acest festival", systemImage: "checkmark.seal.fill")
+                .font(.headline)
+                .foregroundStyle(Theme.ticketed)
         } else if festival.offers.isEmpty {
             Text("Biletele nu sunt încă în vânzare.")
                 .font(.headline)
-        } else {
-            Button("Cumpără bilet", action: purchase)
+        }
+    }
+
+    /// Fără bilet și fără bilete în vânzare nu e nimic de făcut, deci nici bară.
+    @ViewBuilder
+    private var actionBar: some View {
+        if hasTicket || !festival.offers.isEmpty {
+            PinnedActionBar {
+                // Suprapuse: un buton îl înlocuiește pe celălalt pe loc, cu o estompare.
+                ZStack {
+                    if hasTicket {
+                        Button("Vezi biletul", action: showTicket)
+                    } else {
+                        Button("Cumpără bilet", action: purchase)
+                    }
+                }
                 .buttonStyle(PrimaryButtonStyle())
+                .motion(value: hasTicket)
+            }
         }
     }
 
     // MARK: Program
 
     private var program: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
+        // La litere foarte mari, rezumatul trece sub titlu, ca prețul în cardul unui bilet: alături, s-ar
+        // strânge într-o coloană îngustă.
+        let header = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.xs))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Space.m))
+        return VStack(alignment: .leading, spacing: Theme.Space.m) {
+            header {
                 SectionTitle(text: "Program")
                 Spacer(minLength: 0)
                 if let event = lineUp.value {
@@ -102,19 +126,33 @@ struct FestivalDetailScreen: View {
                 }
             }
             favourites
-            switch lineUp {
-            case .loading:
-                ProgressView("Se încarcă programul")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Theme.Space.xl)
-            case .failed(let message):
-                LoadFailureView(message: message) { await loadLineUp() }
-            case .loaded(let event):
-                LazyVStack(alignment: .leading, spacing: Theme.Space.m) {
-                    ForEach(event.nights) { NightCard(night: $0) }
+            // Suprapuse, nu una sub alta: cât timp una se estompează și cealaltă apare, nu se împing.
+            ZStack(alignment: .topLeading) {
+                switch lineUp {
+                case .loading:
+                    loadingNights
+                case .failed(let message):
+                    LoadFailureView(message: message) { await loadLineUp() }
+                case .loaded(let event):
+                    LazyVStack(alignment: .leading, spacing: Theme.Space.m) {
+                        ForEach(event.nights) { NightCard(night: $0) }
+                    }
+                    .transition(.rise)
                 }
             }
         }
+        // Programul sosește după pagină: ia locul formei de încărcare, nu apare dintr-odată.
+        .motion(value: LineUpPhase(lineUp))
+    }
+
+    /// Forma programului cât se încarcă, în locul unui indicator singur.
+    private var loadingNights: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            ForEach(0..<2, id: \.self) { _ in NightCard(night: .lineUpPlaceholder) }
+        }
+        .loadingPlaceholder()
+        // Formele nu spun nimic cu VoiceOver; se aude doar că programul se încarcă.
+        .accessibilityRepresentation { ProgressView("Se încarcă programul") }
     }
 
     /// Favoriții țin de un singur festival: cel de pe bilet. Fără bilet, de cel ales aici.
@@ -150,6 +188,52 @@ struct FestivalDetailScreen: View {
             lineUp = .failed(error.localizedDescription)
         }
     }
+}
+
+/// Ce fel de conținut arată programul. Se animă trecerea de la un fel la altul, nu și reîncărcarea aceluiași program.
+private enum LineUpPhase: Hashable {
+    case loading, failed, loaded
+
+    init(_ state: LoadState<FestivalEvent>) {
+        switch state {
+        case .loading: self = .loading
+        case .failed: self = .failed
+        case .loaded: self = .loaded
+        }
+    }
+}
+
+/// Bara de jos cu acțiunea principală, peste conținutul care derulează. Fundalul ei coboară și sub bara de file,
+/// ca lista să nu se vadă printre ele. La literă foarte mare se oprește din creștere, altfel ar acoperi pagina.
+private struct PinnedActionBar<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.m) { content }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.vertical, Theme.Space.m)
+            .background(Theme.background)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
+private extension FestivalNight {
+    /// O seară inventată, cu nume de lungimi obișnuite: cât se încarcă programul, se vede doar forma ei.
+    static let lineUpPlaceholder = FestivalNight(
+        id: "placeholder",
+        date: .now,
+        performances: ["Primul artist", "Al doilea artist", "Al treilea", "Al patrulea artist"].enumerated().map { index, name in
+            Performance(
+                id: "placeholder-\(index)",
+                artist: Artist(id: "placeholder-\(index)", name: name),
+                stage: "",
+                stageZoneID: "",
+                start: .now,
+                end: .now
+            )
+        }
+    )
 }
 
 private struct SectionTitle: View {
