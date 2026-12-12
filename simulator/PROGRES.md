@@ -2,6 +2,16 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: mersul automat ajunge la punte, cu favoriții din API (#155)
+
+**Stare:** gata, cu teste pe API-ul fals. Nu a fost rulat cu puntea și cu un iPhone adevărat: asta este #158. Comutatorul din camera de control vine cu #157.
+
+- **Ținte:** `ControlRoom.push_autowalk` trimite locul fiecărui telefon care merge singur prin `publisher.move_real_phone`, cel mult o dată la 2 secunde reale pe telefon și doar dacă s-a mișcat. În zece minute reale la 72× (o seară întreagă) pleacă 94 de ținte, sub limita de 300.
+- **Fără ecou:** ținta proprie citită înapoi din API nu mută marcajul și nu oprește mersul; mecanismul exista deja pentru mutările cu mouse-ul. O mutare din panoul web oprește mersul, iar ținta ei nu se retrimite.
+- **Favoriți:** `Publisher` îi citește în firul care citește și marionetele, la apariția telefonului și apoi o dată pe minut real; `ControlRoom.sync_favorites` îi dă motorului. 404 înseamnă niciun favorit; la altă eroare rămâne ce se știa.
+- **Viteza:** serverul îi dă motorului viteza de redare la fiecare schimbare, pentru oprirea minimă în timp real.
+- **Teste:** 7 teste noi în `tests/test_server.py`, între care cele trei din criteriile de acceptare.
+
 ## 12 decembrie 2026: telefonul real merge singur prin festival (#154)
 
 **Stare:** gata în motor, cu teste. Încă nu se vede nicăieri: comutatorul din camera de control vine cu #157, iar drumul spre punte și favoriții din API cu #155.
