@@ -77,7 +77,7 @@
     },
     "NotifiedCount": {
       "type": "object",
-      "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește.\n",
+      "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește. Backend-ul nu se bazează pe simulator: un rezultat cu `value`\nîntre 1 și 9, sau cu `value` alături de `hidden` adevărat, este păstrat ca\n`hidden: true`, fără valoare, deci cifra nu ajunge nici în panou, nici în MCP.\n",
       "required": [
         "hidden"
       ],

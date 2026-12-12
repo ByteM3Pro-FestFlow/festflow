@@ -867,7 +867,7 @@ paths:
               example:
                 event_id: beach-please-2025
                 run_id: seara-agent-7f3a
-                as_of: '2025-07-12T18:30:00Z'
+                as_of: '2025-07-12T18:29:30Z'
                 received_at: '2026-12-13T09:14:05Z'
                 age_seconds: 2
                 status: ok
@@ -1256,7 +1256,7 @@ paths:
                 status: running
                 available: true
                 model: claude-opus-5-5
-                last_decision_at: '2025-07-12T18:30:00Z'
+                last_decision_at: '2025-07-12T18:30:30Z'
                 updated_at: '2026-12-13T09:14:05Z'
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -1267,9 +1267,10 @@ paths:
       operationId: setAgentMode
       summary: Schimbă modul agentului.
       description: |
-        - `off`: agentul nu mai ia nicio decizie și nu mai trimite singur nicio
-          comandă. Propunerile deja făcute rămân în flux până expiră și pot fi încă
-          acceptate sau respinse de om.
+        - `off`: agentul nu mai ia nicio decizie și nu mai pornește nicio acțiune.
+          Propunerile deja făcute rămân în flux până expiră și pot fi încă acceptate
+          sau respinse de om, iar angajații mutați de acțiuni deja aplicate sunt
+          eliberați la `undo_until`, ca în orice mod.
         - `supervised`: fiecare acțiune așteaptă acceptul omului.
         - `autonomous`: acțiunile interne și reversibile se execută singure; cele care
           ajung la vizitatori, închid ceva sau țin de un incident medical ori de
@@ -1478,6 +1479,8 @@ paths:
         limitele nu o mai permit devine `refused`, cu motivul ei.
 
         Acceptul merge în orice mod al agentului, și în `off`: este hotărârea omului.
+        Propunerile unei rulări mai vechi a simulatorului expiră la primul tablou
+        operațional cu alt `run_id`, deci nu mai pot fi acceptate.
 
         Apelul este idempotent: pentru o decizie deja acceptată întoarce decizia așa
         cum este, fără o a doua comandă. Răspunde 409 dacă decizia nu mai are nicio
@@ -1498,6 +1501,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
 
   /v1/events/{event_id}/agent/decisions/{decision_id}/reject:
     post:
@@ -1506,8 +1511,9 @@ paths:
       summary: Omul respinge acțiunile propuse ale unei decizii.
       description: |
         Toate acțiunile cu starea `proposed` devin `rejected`; nu pleacă nicio comandă.
-        Idempotent pentru o decizie deja respinsă. Răspunde 409 dacă decizia a fost
-        deja acceptată sau a expirat.
+        Idempotent pentru o decizie deja respinsă. Răspunde 409 dacă decizia nu are
+        nicio acțiune propusă și nici nu a fost respinsă: a fost acceptată, s-a
+        executat singură, a expirat sau nu are acțiuni.
       parameters:
         - $ref: '#/components/parameters/EventId'
         - $ref: '#/components/parameters/DecisionId'
@@ -1524,6 +1530,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
 
   /v1/events/{event_id}/agent/decisions/{decision_id}/undo:
     post:
@@ -1562,6 +1570,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
 
   /v1/events/{event_id}/agent/policies:
     get:
@@ -1646,6 +1656,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
 
   /v1/events/{event_id}/agent/chat:
     post:
@@ -1972,9 +1984,14 @@ paths:
         posturi, porți, incidente, standuri. Nu conține nimic din adevărul simulării
         despre vizitatori, cu o singură excepție, numită ca atare: `score`.
 
+        Locurile numite în tablou trebuie să existe: o poartă, o zonă, un stand sau o
+        alee care nu sunt în harta evenimentului, ori un loc `incident` care nu este
+        printre incidentele aceluiași tablou, fac ca tot tabloul să fie respins cu 422.
+        Așa un id nu poate purta altceva decât un loc din hartă.
+
         `run_id` numește rularea. Când sosește un tablou cu alt `run_id` decât cel
         păstrat, serverul îl ia drept rulare nouă: comenzile rulării vechi care nu au
-        rezultat expiră. Un tablou cu `as_of` strict mai vechi decât cel păstrat, din
+        rezultat expiră, la fel și propunerile agentului rămase neacceptate. Un tablou cu `as_of` strict mai vechi decât cel păstrat, din
         aceeași rulare, este ignorat; unul cu același `as_of` îl înlocuiește (simulatorul
         retrimite tabloul imediat după o comandă, și cât ceasul stă). Răspunsul este
         204 în toate cazurile. După `resetSimulation` nu mai există niciun tablou
@@ -2011,8 +2028,9 @@ paths:
 
         O comandă fără rezultat după 30 de secunde reale devine `expired` și iese din
         listă. Simulatorul citește și aplică și cât ceasul stă, deci pauza nu oprește
-        acest termen. La fel expiră toate comenzile fără rezultat la `resetSimulation`
-        și la un tablou operațional cu alt `run_id`.
+        acest termen. La fel expiră toate comenzile fără rezultat la un tablou
+        operațional cu alt `run_id`. `resetSimulation` le șterge: un rezultat trimis
+        după aceea pentru una dintre ele primește 404.
       parameters:
         - name: after
           in: query
@@ -3960,16 +3978,20 @@ components:
           $ref: '#/components/schemas/Slug'
         name:
           type: string
+          maxLength: 80
+          description: Numele porții din hartă, de exemplu „Acces rapid Vest”.
         open:
           type: boolean
         lanes:
           type: integer
           minimum: 0
+          maximum: 100
           description: Culoarele deschise acum; `base_lanes` plus `staff`.
         base_lanes:
           type: integer
-          minimum: 0
-          description: Culoarele care merg fără angajați în plus, de la 1 la 40; se schimbă cu `set_gate_lanes`.
+          minimum: 1
+          maximum: 40
+          description: Culoarele care merg fără angajați în plus; se schimbă cu `set_gate_lanes`.
         staff:
           type: integer
           minimum: 0
@@ -4001,7 +4023,9 @@ components:
         label:
           type: string
           maxLength: 120
-          description: De ce este nevoie de oameni aici, pe scurt, de exemplu „Coadă la Acces rapid Vest”.
+          description: |
+            De ce este nevoie de oameni aici, pe scurt, de exemplu „Coadă la Acces rapid
+            Vest”. Felul nevoii și locul, niciodată ceva despre o persoană.
         required:
           type: integer
           minimum: 0
@@ -4076,8 +4100,9 @@ components:
       additionalProperties: false
       properties:
         id:
-          $ref: '#/components/schemas/Slug'
-          description: Unic în rulare, de exemplu `incident-3`.
+          type: string
+          pattern: '^incident-[0-9]{1,9}$'
+          description: Unic în rulare, de exemplu `incident-3`. Doar un număr de ordine.
         kind:
           $ref: '#/components/schemas/IncidentKind'
         label:
@@ -4121,7 +4146,9 @@ components:
         text:
           type: string
           maxLength: 200
-          description: Starea în cuvinte, de exemplu „2 medici pe drum, primul ajunge în 70 s”.
+          description: |
+            Starea în cuvinte, de exemplu „2 medici pe drum, primul ajunge în 70 s”.
+            Doar numere și roluri, niciodată ceva despre o persoană.
     StaffPool:
       type: object
       description: |
@@ -4201,11 +4228,11 @@ components:
         needs_open:
           type: integer
           minimum: 0
-          description: Câte locuri au acum mai puțini oameni decât le trebuie.
+          description: Câte locuri au `shortfall` peste zero, adică necesarul lor nu este acoperit nici cu cei aflați pe drum.
         staff_shortfall:
           type: integer
           minimum: 0
-          description: Câți oameni lipsesc acum, fără cei aflați pe drum.
+          description: Suma `shortfall` a tuturor locurilor.
         incidents_open:
           type: integer
           minimum: 0
@@ -4578,11 +4605,12 @@ components:
       enum: [pending, applied, refused, expired]
       description: |
         `pending`: așteaptă simulatorul; `applied`: aplicată; `refused`: simulatorul nu
-        a aplicat nimic din ea; `expired`: nu a primit rezultat la timp sau seara a fost
-        golită ori repornită.
+        a aplicat nimic din ea; `expired`: nu a primit rezultat la timp sau a sosit un
+        tablou operațional al altei rulări. Golirea serii nu le expiră, le șterge.
     SimulationCommand:
       type: object
       required: [id, sequence, event_id, issuer, action, status, created_at]
+      additionalProperties: false
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -4595,6 +4623,8 @@ components:
           $ref: '#/components/schemas/Slug'
         run_id:
           type: string
+          minLength: 1
+          maxLength: 64
           description: |
             Rularea pentru care a fost emisă comanda, din tabloul operațional de atunci.
             Simulatorul refuză o comandă a altei rulări, cu `stale_run`. Lipsește dacă
@@ -4743,7 +4773,9 @@ components:
       description: |
         Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre
         vizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și
-        `value` lipsește.
+        `value` lipsește. Backend-ul nu se bazează pe simulator: un rezultat cu `value`
+        între 1 și 9, sau cu `value` alături de `hidden` adevărat, este păstrat ca
+        `hidden: true`, fără valoare, deci cifra nu ajunge nici în panou, nici în MCP.
       required: [hidden]
       additionalProperties: false
       properties:
@@ -4836,10 +4868,11 @@ components:
         tabloul operațional; dacă toate sunt zero sau tabloul nu este la zi, în părți
         egale. O intrare închisă nu primește nimic.
 
-        **Cifre ascunse.** Dacă sosirile incintei sunt ascunse sau dacă, după împărțire,
-        vreo intrare ar avea între 1 și 9 telefoane, `arriving_15m` este ascuns la toate
-        intrările în complex și `arrival_share` lipsește la toate: altfel cifra ascunsă
-        s-ar afla prin scădere din `/arrivals`. Atunci sosirile pe minut sunt doar cele
+        **Cifre ascunse.** Oricare ar fi sursa (`entry_share` sau `approach_zones`):
+        dacă sosirile incintei sunt ascunse sau dacă vreo intrare în complex ar avea
+        între 1 și 9 telefoane, `arriving_15m` este ascuns la toate intrările în complex
+        și `arrival_share` lipsește la toate: altfel cifra ascunsă s-ar afla prin
+        scădere din `/arrivals`. Atunci sosirile pe minut sunt doar cele
         măsurate, iar `inputs` nu conține `arrivals`.
 
         **Fără un tablou operațional la zi** (`operations_status: no_data`) nu se știe
@@ -5104,7 +5137,9 @@ components:
         Trecerile posibile: `proposed` → `executing`, `refused`, `rejected` sau `expired`;
         `executing` → `applied`, `refused` sau `failed`; `applied` → `undoing`;
         `undoing` → `undone` sau înapoi la `applied` (cu `undo_refusal`); `failed` →
-        `applied` sau `refused`, dacă rezultatul simulatorului sosește totuși, târziu.
+        `applied` sau `refused`, dacă rezultatul simulatorului sosește totuși, târziu;
+        la fel, `applied` → `undone` dacă rezultatul unei comenzi inverse rămase fără
+        răspuns sosește târziu și spune că a fost aplicată.
     DecisionStatus:
       type: string
       enum: [proposed, executing, undoing, applied, undone, refused, failed, rejected, expired, noted]
@@ -5275,15 +5310,23 @@ components:
             Adevărat cât acțiunea este `applied` și se mai poate anula. Este fals când:
             felul ei nu are comandă inversă (`notify_visitors`, `release_staff`); a
             trecut `undo_until`; rezultatul nu a adus valoarea `previous_*` necesară; o
-            acțiune aplicată mai târziu a schimbat același loc (anularea ar șterge-o pe
-            aceea); decizia este dintr-o altă rulare a simulatorului decât cea de acum.
+            acțiune aplicată mai târziu a schimbat aceeași valoare (culoarele aceleiași
+            porți, starea aceluiași stand, a aceleiași zone sau alei, dispecerul):
+            anularea ar șterge-o pe aceea, iar după ce acțiunea mai nouă este anulată,
+            cea veche se poate anula din nou; decizia este dintr-o altă rulare a
+            simulatorului decât cea de acum. Un `move_staff` nu este înlocuit niciodată
+            de o acțiune mai nouă: anularea lui eliberează doar oamenii comenzii lui.
         undo_until:
           $ref: '#/components/schemas/Timestamp'
           description: |
             Până când se mai poate anula, pe ceasul evenimentului: 30 de minute de la
-            aplicare. La acest moment backend-ul eliberează singur angajații unui
-            `move_staff` (`release_staff` emis de agent), deci nicio fixare nu rămâne
-            fără capăt; acțiunea rămâne `applied`.
+            aplicare și cel puțin 120 de secunde reale la viteza din clipa aplicării, ca
+            omul să aibă timp să apese și când seara rulează repede. La acest moment
+            backend-ul eliberează singur angajații unui `move_staff` (`release_staff`
+            emis de agent), deci nicio fixare nu rămâne fără capăt; acțiunea rămâne
+            `applied`. Eliberarea aceasta se trimite în orice mod al agentului, și în
+            `off`: încheie o acțiune deja aplicată, nu este o decizie nouă. Angajații
+            trimiși la un incident nu sunt eliberați așa: rămân până se încheie incidentul.
         undo_command_id:
           $ref: '#/components/schemas/Uuid'
           description: Ultima comandă inversă trimisă, după ce omul a cerut anularea.
