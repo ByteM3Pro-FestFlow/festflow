@@ -48,6 +48,9 @@ class Device(Base):
     puppet: Mapped[bool] = mapped_column(server_default=text("false"))
     label: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Doar pentru marionete: câte notificări de activare s-au cerut. Stă aici, nu lângă țintă,
+    # fiindcă o marionetă care nu a fost mutată încă nu are rând în `puppet_targets`.
+    notify_sequence: Mapped[int] = mapped_column(server_default=text("0"))
 
 
 class Event(Base):
