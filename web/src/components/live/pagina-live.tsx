@@ -1,15 +1,19 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { CircleCheck, CircleDashed, FlaskConical, Smartphone } from "lucide-react";
+import { CircleCheck, CircleDashed, FastForward, FlaskConical, Pause, Play, Radio, Smartphone } from "lucide-react";
+import { ContinuousTabs } from "@/components/continuous-tabs";
 import { CENTRE } from "@/components/panou/harta";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CADRU, PROMENADA, type Punct, ZONE, type ZonaId, zonaLa } from "@/lib/harta";
-import { type Estimare, type Marioneta, type Moment, type PunctLive, numeZona, oraLocala, useLive, useMarionete, useOra } from "@/lib/live";
+import { type Estimare, type Marioneta, type Moment, type PunctLive, type Senzor, numeZona, oraLocala, useLive, useMarionete, useOra } from "@/lib/live";
+import { type Alegere, ContextSimulator, type Selectie, transformare, useFluxSimulator, useSimulator } from "@/lib/simulator";
 import { cn } from "@/lib/utils";
+import { Control } from "./control";
 import { HartaLive } from "./harta-live";
 
 const AFARA: Punct = [CADRU[0] - 0.002, CADRU[1] - 0.002];
@@ -62,7 +66,7 @@ const numeLoc = (zona: ZonaId | null) => (zona === null ? "în afara incintei" :
  * Cele trei puncte de control, aceleași ca în aplicație: unde l-am pus, unde spune telefonul că este și ce zonă a
  * confirmat serverul. Toate bifate înseamnă că panoul și telefonul arată același lucru.
  */
-function Control({ m, punct }: { m: Marioneta; punct?: PunctLive }) {
+function PuncteControl({ m, punct }: { m: Marioneta; punct?: PunctLive }) {
   const s = m.statistici;
   const raportat = punct ? zonaLa([punct.lon, punct.lat]) : null;
   // Pe promenadă telefonul nu e în nicio zonă, dar e în incintă.
@@ -124,7 +128,7 @@ function Telefon({ m, rand, punct, ora, onMuta }: { m: Marioneta; rand: number; 
           <option value="afara">În afara incintei</option>
         </select>
       </div>
-      <Control m={m} punct={punct} />
+      <PuncteControl m={m} punct={punct} />
       {s && s.zones.length > 0 && (
         <ul className="flex flex-col gap-1 pl-8 text-sm">
           {s.zones.map((z) => {
@@ -166,12 +170,13 @@ function SeIntampla({ momente, onAlege }: { momente: Moment[]; onAlege: (z: Zona
                 >
                   <button
                     type="button"
+                    disabled={!m.zona}
                     onClick={() => onAlege(m.zona)}
                     className="flex min-h-11 w-full items-center gap-3 rounded-md px-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <time className="font-mono text-sm text-muted-foreground tabular-nums">{oraLocala(m.ora)}</time>
                     <span className={cn("flex-1", m.numit && "font-semibold")}>{m.text}</span>
-                    {m.numit && <Smartphone aria-hidden className="size-4" />}
+                    {m.numit && (m.zona ? <Smartphone aria-hidden className="size-4" /> : <Radio aria-hidden className="size-4" />)}
                   </button>
                 </motion.li>
               ))}
@@ -186,12 +191,122 @@ function SeIntampla({ momente, onAlege }: { momente: Moment[]; onAlege: (z: Zona
   );
 }
 
+/** Intrarea personalului: doar senzorul real numără aici, deci orice trecere este a unui om din fața lui. */
+function IntrarePersonal({ senzor }: { senzor?: Senzor }) {
+  const viu = senzor?.status === "ok";
+  const cuSens = senzor?.total_in !== undefined;
+  const inauntru = Math.max(0, (senzor?.total_in ?? 0) - (senzor?.total_out ?? 0));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Intrarea personalului</CardTitle>
+        <CardDescription className="flex items-center gap-1.5">
+          <i aria-hidden className={cn("size-2 rounded-full", viu ? "bg-lejer motion-safe:animate-pulse" : "bg-aproape-plin")} />
+          {viu ? `Senzor ${senzor.virtual ? "simulat" : "real"}, numără acum` : "Fără semnal de la senzor"}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {senzor?.total === undefined ? (
+          <p className="text-sm text-muted-foreground">Senzorul nu a trimis încă nimic în seara asta. Trece prin fața lui și vezi cifra aici.</p>
+        ) : (
+          <div className="flex items-end justify-between gap-4">
+            <p>
+              <span className="block font-mono text-4xl font-medium tabular-nums">
+                <NumberFlow value={cuSens ? inauntru : senzor.total} locales="ro-RO" />
+              </span>
+              <span className="text-sm text-muted-foreground">{cuSens ? "înăuntru acum" : "treceri"}</span>
+            </p>
+            <dl className="grid grid-cols-3 gap-4 text-right text-sm">
+              {[
+                ["Intrați", senzor.total_in],
+                ["Ieșiți", senzor.total_out],
+                ["Ultimele 5 min", senzor.last_5m],
+              ].map(([nume, v]) => (
+                <div key={nume} className="flex flex-col justify-end">
+                  <dt className="text-muted-foreground">{nume}</dt>
+                  <dd className="font-mono text-xl tabular-nums">{v === undefined ? "–" : <NumberFlow value={v as number} locales="ro-RO" />}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const VITEZE = [1, 10, 72, 360].map((v) => ({ id: String(v), label: `${v}×` }));
+
+/** Ceasul serii. Îl conduce simulatorul, deci butoanele apar doar cât este conectat. */
+function Timp() {
+  const { activa, stare, comanda } = useSimulator();
+  if (!activa || !stare) return null;
+  const { running, speed, finished } = stare.clock;
+  return (
+    <div className="flex items-center gap-2">
+      <Button
+        variant="secondary"
+        size="icon-lg"
+        className="size-11 rounded-full"
+        disabled={finished}
+        aria-label={running ? "Pauză" : "Pornește seara"}
+        onClick={() => comanda({ cmd: "clock", running: !running })}
+      >
+        {running ? <Pause /> : <Play />}
+      </Button>
+      <ContinuousTabs label="Viteza serii" tabs={VITEZE} active={String(speed)} onChange={(v) => comanda({ cmd: "clock", speed: Number(v) })} />
+      {!running && !finished && (
+        <Button variant="ghost" className="h-11" onClick={() => comanda({ cmd: "step", seconds: 1800 })}>
+          <FastForward aria-hidden /> 30 min
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function PaginaLive() {
-  const { legatura, ceas, puncte, ocupare, sosiri, plecari, momente } = useLive();
+  const simulator = useFluxSimulator();
+  return (
+    <ContextSimulator value={simulator}>
+      <Live />
+    </ContextSimulator>
+  );
+}
+
+function Live() {
+  const simulator = useSimulator();
+  const { legatura, ceas, puncte, ocupare, senzori, sosiri, plecari, momente } = useLive();
   const { lista, muta } = useMarionete();
   const ora = useOra(ceas);
-  const [ales, setAles] = useState<ZonaId | null>(null);
+  const [selectie, setSelectie] = useState<Selectie | null>(null);
+  /** Zona de sub telefonul tras chiar acum. */
+  const [subTelefon, setSubTelefon] = useState<ZonaId | null>(null);
+  const [alegere, setAlegere] = useState<Alegere | null>(null);
+  const [vedere, setVedere] = useState("urmarire");
+  const [fila, setFila] = useState("public");
   const [nemutat, setNemutat] = useState<string | null>(null);
+
+  const ales = subTelefon ?? (selectie?.fel === "zona" ? selectie.id : null);
+  const loc = useMemo(() => simulator.salut && transformare(simulator.salut.map.gates), [simulator.salut]);
+  const peHarta = useMemo(
+    () => (simulator.stare && loc ? { stare: simulator.stare, personal: simulator.personal, loc } : null),
+    [simulator.stare, simulator.personal, loc],
+  );
+  // Telefoanele reale care nu sunt ale echipei; cele din simulator sunt virtuale.
+  const alteReale = puncte.filter((p) => !p.virtual).length;
+  const inIncinta = lista.filter((m) => m.statistici?.in_venue).length;
+
+  useEffect(() => {
+    if (!alegere) return;
+    const renunta = (e: KeyboardEvent) => e.key === "Escape" && setAlegere(null);
+    window.addEventListener("keydown", renunta);
+    return () => window.removeEventListener("keydown", renunta);
+  }, [alegere]);
+  /** În control, ce alegi pe hartă se deschide direct în fila lui. */
+  const laSelectie = (s: Selectie | null) => {
+    setSelectie(s);
+    if (s && vedere === "control") setFila("locuri");
+  };
 
   const zonaAleasa = ocupare?.zones.find((z) => z.zone_id === ales);
 
@@ -222,10 +337,13 @@ export function PaginaLive() {
               {legatura === "live" && ceas && !ceas.merge ? "Pauză" : LEGATURA[legatura]}
             </span>
           </Badge>
-          <time className="ml-auto font-mono text-3xl font-medium tracking-tight tabular-nums sm:text-4xl">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+            <Timp />
+          <time className="font-mono text-3xl font-medium tracking-tight tabular-nums sm:text-4xl">
             {ora === null ? "--:--" : oraLocala(ora)}
           </time>
-          {ceas && ceas.viteza !== 1 && <span className="font-mono text-sm text-muted-foreground">{ceas.viteza}×</span>}
+          {!simulator.activa && ceas && ceas.viteza !== 1 && <span className="font-mono text-sm text-muted-foreground">{ceas.viteza}×</span>}
+          </div>
         </header>
 
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
@@ -235,7 +353,7 @@ export function PaginaLive() {
           <Cifra titlu="Au plecat în ultima oră" valoare={ocupare?.departed_last_hour} />
         </dl>
 
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_27rem]">
           <div className="flex min-w-0 flex-col gap-2">
             <HartaLive
             puncte={puncte}
@@ -244,8 +362,13 @@ export function PaginaLive() {
             plecari={plecari}
             marionete={lista}
             ales={ales}
-            onAlege={setAles}
+            onAlege={setSubTelefon}
             onMuta={laMutare}
+            senzori={senzori}
+            sim={peHarta}
+            selectie={selectie}
+            onSelectie={laSelectie}
+            alegere={alegere}
           />
             <p className="min-h-10 text-sm text-muted-foreground">
               {zonaAleasa ? (
@@ -256,15 +379,38 @@ export function PaginaLive() {
                   {zonaAleasa.load !== undefined && ` din ${zonaAleasa.capacity?.toLocaleString("ro-RO")}`}.
                 </>
               ) : (
-                "Fiecare punct este un telefon, fără nume. Apasă pe o zonă pentru detalii. Hartă demo, nu planul oficial."
+                `Fiecare punct este un telefon, fără nume.${simulator.activa ? " Pătratele sunt personalul." : ""} Apasă pe o zonă pentru detalii. Hartă demo, nu planul oficial.`
               )}
             </p>
           </div>
           <div className="flex min-w-0 flex-col gap-4">
+            <ContinuousTabs
+              label="Ce arată coloana"
+              tabs={[
+                { id: "urmarire", label: "Urmărire" },
+                { id: "control", label: "Control" },
+              ]}
+              active={vedere}
+              onChange={(v) => {
+                setVedere(v);
+                setAlegere(null);
+                if (v === "control" && selectie) setFila("locuri");
+              }}
+            />
+            {vedere === "control" ? (
+              <Control fila={fila} onFila={setFila} selectie={selectie} onSelectie={setSelectie} onAlege={setAlegere} />
+            ) : (
+              <>
+                <IntrarePersonal senzor={senzori.find((x) => x.access === "staff")} />
             <Card>
               <CardHeader>
                 <CardTitle>Telefoanele noastre</CardTitle>
-                <CardDescription>Trage-le pe hartă. Doar ele au nume.</CardDescription>
+                <CardDescription>
+                  {lista.length === 0
+                    ? "Trage-le pe hartă. Doar ele au nume."
+                    : `${lista.length === 1 ? "Un iPhone conectat" : `${lista.length} iPhone-uri conectate`}, ${inIncinta} în incintă. Trage-le pe hartă.`}
+                  {alteReale > 0 && ` Încă ${alteReale} ${alteReale === 1 ? "telefon real" : "telefoane reale"}, fără nume.`}
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 {nemutat && (
@@ -288,7 +434,9 @@ export function PaginaLive() {
                 )}
               </CardContent>
             </Card>
-            <SeIntampla momente={momente} onAlege={setAles} />
+                <SeIntampla momente={momente} onAlege={(zona) => setSelectie({ fel: "zona", id: zona })} />
+              </>
+            )}
           </div>
         </div>
       </main>

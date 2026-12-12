@@ -176,6 +176,14 @@ Telefoanele controlate sunt excepția, pentru că sunt ale echipei și nu aparț
 
 **Gata înseamnă:** fără să citească nimic, cineva care privește panoul spune în 5 secunde unde sunt cei mai mulți oameni și unde tocmai au venit alții.
 
+### O singură hartă, pentru urmărire și control
+
+Pagina `/live` este și camera de control a serii. Harta este aceeași și arată doar ce a ajuns la API: telefoane, cifre pe zone, senzori. Peste ea, simulatorul adaugă personalul (pătrate), cozile de la intrări, zonele și aleile închise și provocările în curs. Opțiunile lui stau în coloana din dreapta, la „Control”, grupate pe ce conduci: public, locuri, personal, provocări, setări.
+
+Intrarea personalului are singurul senzor real. Simularea nu trimite pe nimeni acolo, deci cifra ei crește doar când trece cineva prin fața senzorului, iar fiecare trecere apare în „Se întâmplă acum”. Cardul „Telefoanele noastre” spune câte iPhone-uri sunt conectate și unde este fiecare.
+
+Camera de control proprie a simulatorului (`simulator/`, portul 8765) rămâne pentru depanare: arată oameni unul câte unul și adevărul din simulare, ceea ce panoul nu face.
+
 ### De unde vine fiecare piesă
 
 | Piesă | Sursă |
