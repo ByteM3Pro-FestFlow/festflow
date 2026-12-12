@@ -1,0 +1,9 @@
+{
+  "id": "0b6f1d1e-52f4-4a8b-9d3c-7e1a2b3c4d14",
+  "device_id": "3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10",
+  "type": "approach",
+  "occurred_at": "2025-07-12T17:20:00Z",
+  "time_basis": "event",
+  "distance_m": 15000,
+  "position": { "lat": 44.1, "lon": 28.6, "accuracy_m": 30 }
+}

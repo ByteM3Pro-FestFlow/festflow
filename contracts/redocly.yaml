@@ -1,0 +1,7 @@
+# Reguli pentru `redocly lint`. Exemplele greșite sunt erori, nu avertismente.
+extends:
+  - recommended
+rules:
+  no-invalid-media-type-examples: error
+  no-unused-components: off  # schemele fluxului live nu sunt referite din niciun răspuns
+  operation-4xx-response: off  # GET /v1/clock și resetarea nu au erori proprii

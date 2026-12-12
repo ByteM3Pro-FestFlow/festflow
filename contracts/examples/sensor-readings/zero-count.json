@@ -1,0 +1,10 @@
+{
+  "id": "5d1c2b7e-8a44-4f0b-b6a3-9e7d2c1a0b03",
+  "sensor_id": "senzor-poarta-est",
+  "measured_at": "2025-07-13T02:10:00Z",
+  "time_basis": "event",
+  "window_seconds": 300,
+  "count": 0,
+  "direction": "out",
+  "virtual": true
+}
