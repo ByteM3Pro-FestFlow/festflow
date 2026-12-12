@@ -253,3 +253,34 @@ struct PriceText: View {
             .lineLimit(1)
     }
 }
+
+#Preview("Piese comune") {
+    ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionTitle("Card")
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                Text("Primul tău favorit").textRole(.heading)
+                Text("Yeat, sâmbătă la 23:30").textRole(.body).foregroundStyle(Theme.secondaryText)
+                HStack(spacing: Theme.Space.s) {
+                    Chip(text: "Cu bilet", symbol: Symbol.ticket, kind: .ticket)
+                    Chip(text: "Promenadă", kind: .promenade)
+                    Chip(text: "Ales")
+                }
+                ThinBar(fraction: 0.66)
+            }
+            .card()
+            SectionTitle(text: "Rânduri") { Text("3").textRole(.time) }
+            VStack(spacing: 0) {
+                ListRow(title: "Nibiru Arena", subtitle: "Cu bilet", symbol: Symbol.ticket, showsDisclosure: true) {}
+                Separator()
+                ListRow(title: "Vezi unde ești pe hartă", symbol: Symbol.location, showsDisclosure: true) {}
+                Separator()
+                ListRow(title: "Acces general", subtitle: "Toate cele patru seri") { PriceText(lei: 749, role: .time) }
+            }
+            .rowCard()
+        }
+        .foregroundStyle(Theme.text)
+        .screenGutter()
+    }
+    .background(Theme.background)
+}

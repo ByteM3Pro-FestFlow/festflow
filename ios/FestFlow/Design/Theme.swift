@@ -343,3 +343,25 @@ struct SampleDataBadge: View {
             .accessibilityLabel("Date simulate, nu reale")
     }
 }
+
+#Preview("Roluri de text") {
+    ScrollView {
+        VStack(alignment: .leading, spacing: Theme.Space.l) {
+            Text("Festivalul tău").textRole(.screen)
+            Text("30 h 31 min").textRole(.figure)
+            Text("A$AP Rocky").textRole(.title)
+            Text("Primul tău favorit").textRole(.heading)
+            Text("Nibiru Arena").textRole(.lead)
+            Text("Vezi cât ai stat în fiecare zonă.").textRole(.body).foregroundStyle(Theme.secondaryText)
+            Text("Cu bilet").textRole(.label)
+            Text("23:30").textRole(.time)
+            Separator()
+            Text("Ai fost acolo.").poster(.title)
+            Text("Yeat").poster(.line)
+        }
+        .foregroundStyle(Theme.text)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.gutter)
+    }
+    .background(Theme.background)
+}

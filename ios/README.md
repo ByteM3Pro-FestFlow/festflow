@@ -28,18 +28,49 @@ Fila „Festivaluri” arată catalogul. Vizitatorul deschide un festival, îi v
 
 ## Schimbarea direcției vizuale
 
-Ecranele nu își scriu propriile culori, colțuri, litere sau desene. O direcție nouă se pune în trei locuri, fără să atingi `Features/`:
+Aplicația are o singură temă, aceeași cu a panourilor web. Valorile ei stau în `design/tokens.json`; `node design/build.mjs` generează din el `design/generated/DesignTokens.swift`, pe care aplicația îl compilează direct (`project.yml`). O culoare, o rază sau o distanță se schimbă acolo, nu în `ios/`.
+
+Ecranele nu își scriu propriile culori, colțuri, litere sau desene. Tot ce folosesc vine din `FestFlow/Design/`:
 
 | Unde | Ce ține |
 | --- | --- |
-| `FestFlow/Design/Theme.swift` | Culorile pe temă deschisă și închisă, colțurile (`Theme.Radius`), distanțele (`Theme.Space`), litera de afiș (`Theme.Poster`) și paletele poveștii |
-| `FestFlow/Design/Motion.swift` | Mișcarea și vibrațiile: durate și arcuri (`Theme.Motion`), vibrațiile după sensul lor (`Theme.Haptic`), intrarea elementelor, starea apăsată, conținutul care se încarcă, tranzițiile |
-| `FestFlow/Design/Components.swift` | Piesele comune: card, butoane, etichete, preț, stare goală, coperta de festival |
-| `FestFlow/Assets.xcassets/Illustrations` | Desenele, ca SVG: copertele festivalurilor (`cover-…`, 800 × 500) și desenele stărilor goale (`spot-…`, 480 × 320, fundal transparent) |
+| `Theme.swift` | Culorile pe temă deschisă și închisă, colțurile (`Theme.Radius`), distanțele (`Theme.Space`), cele opt roluri de text (`.textRole(_:)`), rolurile de afiș ale poveștii (`.poster(_:)`) și paletele ei (`StoryPalette`) |
+| `Symbols.swift` | Numele pictogramelor SF Symbols, câte una pentru fiecare sens |
+| `Buttons.swift` | Butoanele: principal, secundar, legătură, distructiv, cu starea „se încarcă”, și butoanele doar cu pictogramă |
+| `Components.swift` | Cardul, rândul de listă, titlul de secțiune, separatorul, eticheta pastilă, bara subțire, prețul, coperta de festival |
+| `States.swift` | Stările de încărcare, goale și de eroare |
+| `ScreenTitle.swift` | Titlul mare al unei file, cu eticheta „Date simulate” la dreapta |
+| `NightPicker.swift` | Selectorul de seară din „Program” și „Festivalul tău” |
+| `Motion.swift` | Mișcarea și vibrațiile: durate și arcuri (`Theme.Motion`), vibrațiile după sensul lor (`Theme.Haptic`), starea apăsată, tranzițiile |
+| `Assets.xcassets` | Copertele festivalurilor (`cover-…`, 800 × 500) și desenele stărilor goale (`spot-…`, cu variantă deschisă și închisă), ca SVG; iconița, culoarea de accent și fundalul ecranului de lansare |
+
+Litera de afiș rămâne în trei locuri: cadrele poveștii, cardul care pornește povestea și numele festivalului de pe bilet. Restul e litera sistemului.
+
+`ThemeUsageTests` pică dacă un fișier din `Features/` sau `Location/` scrie o culoare, o mărime de literă, o rază sau o distanță direct. Excepțiile sunt în test, cu motivul lor: cadrele poveștii și afișul, unde textul e desenat ca imagine.
 
 Mișcarea urmează ghidurile Apple (Human Interface Guidelines): are un rost, e scurtă, nu ține omul în loc și nu e singurul fel în care se transmite ceva. Cu „Reducere mișcare” pornit, piesele din `Motion.swift` trec singure pe o estompare scurtă, deci ecranele nu verifică setarea. Un ecran nu scrie durate, arcuri sau vibrații proprii.
 
-Un desen se înlocuiește punând alt SVG cu același nume. Numele desenelor de stare sunt în `Illustration` (`Components.swift`); ale copertelor, în `festivals.json`. Dacă un desen lipsește, în locul lui apare o suprafață colorată, deci aplicația merge și cu desenele pe jumătate schimbate. Desenele folosesc aceleași culori ca `StoryPalette`; verdele, galbenul și roșul rămân doar pentru încărcarea zonelor. Catalogul de imagini acceptă doar SVG simplu: forme, trasee și degradeuri, fără text, filtre, măști sau CSS.
+Un desen se înlocuiește punând alt SVG cu același nume. Numele desenelor de stare sunt în `Illustration` (`Components.swift`); ale copertelor, în `festivals.json`. Dacă un desen lipsește, în locul lui apare o suprafață colorată. Catalogul de imagini acceptă doar SVG simplu: forme, trasee și degradeuri, fără text, filtre, măști sau CSS.
+
+### Un ecran anume, pentru capturi
+
+În Simulator, construcția de depanare deschide direct un ecran cu argumente de lansare (`xcrun simctl launch <dispozitiv> <bundle id> -FFTab map`):
+
+| Argument | Ce face |
+| --- | --- |
+| `-FFReset YES` | Pornește fără bilet, favoriți și festival ales |
+| `-FFTab discover\|ticket\|lineUp\|map\|recap` | Fila deschisă |
+| `-FFTicket FF-DEMO-2026` | Înregistrează biletul |
+| `-FFChoose <festival>` | Alege festivalul din catalog |
+| `-FFFavourites a,b` | Pune favoriții |
+| `-FFFestival <festival>` | Deschide pagina festivalului |
+| `-FFPurchase YES`, `-FFPurchaseState done\|failed\|buying` | Deschide cumpărarea, într-o stare anume |
+| `-FFLocation YES` | Deschide explicația localizării |
+| `-FFZone <zonă>` | Alege o zonă pe hartă |
+| `-FFColoring crowding`, `-FFInterests <activare>` | Harta după aglomerație și activările, doar cu server |
+| `-FFStory opening\|time\|topArtist\|ranking\|zones\|night\|profile\|summary` | Deschide povestea la un cadru |
+
+Capturile de rezervă sunt în `capturi/`.
 
 ## Adresa API-ului
 
@@ -86,11 +117,11 @@ for p in LocationCore SyncQueue APIClient; do swift test --package-path Packages
 ```
 
 ```bash
-xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
 ```bash
-xcodebuild test -project FestFlow.xcodeproj -scheme FestFlowDemo -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+xcodebuild test -project FestFlow.xcodeproj -scheme FestFlowDemo -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
 ## Instalarea pe un iPhone
