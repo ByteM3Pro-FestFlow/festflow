@@ -1,0 +1,8 @@
+{
+  "id": "0b6f1d1e-52f4-4a8b-9d3c-7e1a2b3c4d02",
+  "device_id": "3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10",
+  "type": "zone_exit",
+  "occurred_at": "2025-07-12T22:41:00Z",
+  "time_basis": "event",
+  "zone_id": "arena"
+}

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://festflow.andreinita.com/contracts/v1/sensor-reading.schema.json",
+  "title": "SensorReading",
+  "type": "object",
+  "description": "Trecerile numărate de un senzor într-un interval. Senzorul numără toți oamenii\ncare trec prin poartă, cu sau fără aplicație; la fel și senzorii virtuali, care\nnumără toți vizitatorii din scenariu. Cine trimite citiri trimite cel puțin una\nla 20 de secunde reale, chiar și cu zero treceri.\n",
+  "required": [
+    "id",
+    "sensor_id",
+    "measured_at",
+    "time_basis",
+    "window_seconds",
+    "count",
+    "direction",
+    "virtual"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/Uuid",
+      "description": "UUID-ul citirii; după el se elimină duplicatele."
+    },
+    "sensor_id": {
+      "$ref": "#/$defs/Slug",
+      "description": "Id-ul unui senzor din harta evenimentului."
+    },
+    "measured_at": {
+      "$ref": "#/$defs/Timestamp",
+      "description": "Sfârșitul intervalului numărat."
+    },
+    "time_basis": {
+      "$ref": "#/$defs/TimeBasis"
+    },
+    "window_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Lungimea intervalului, în secunde, pe același ceas ca `time_basis`."
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Treceri în interval. Zero este o citire validă; un senzor căzut nu trimite nimic."
+    },
+    "direction": {
+      "type": "string",
+      "enum": [
+        "in",
+        "out",
+        "unknown"
+      ],
+      "description": "`unknown` când senzorul nu distinge sensul."
+    },
+    "virtual": {
+      "type": "boolean",
+      "description": "Adevărat pentru citirile generate de simulator."
+    }
+  },
+  "$defs": {
+    "Slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64,
+      "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+    },
+    "TimeBasis": {
+      "type": "string",
+      "enum": [
+        "wall",
+        "event"
+      ],
+      "description": "Pe ce ceas este momentul trimis. `wall`: ceasul real al telefonului sau al\nsenzorului; serverul îl trece pe ceasul evenimentului. `event`: momentul este\ndeja pe ceasul evenimentului (simulatorul).\n"
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+      "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+    },
+    "Uuid": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID generat de cel care creează obiectul. Serverul îl compară fără să țină\ncont de majuscule și îl întoarce mereu cu litere mici.\n"
+    }
+  }
+}

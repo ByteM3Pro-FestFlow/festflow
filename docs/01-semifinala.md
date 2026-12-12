@@ -28,7 +28,7 @@ Punctele nebifate blochează restul, deci se fac primele, în paralel. Contracte
 - [x] Repo cu structura de directoare și ramurile de domeniu
 - [x] Docker Compose pe Mac mini: un API care răspunde, PostgreSQL cu PostGIS, Redis, o pagină web provizorie
 - [x] Tunelul Cloudflare cu cele două adrese: `https://api.andreinita.com` și `https://festflow.andreinita.com`
-- [ ] **Contractele:** formatul evenimentelor, endpoint-urile, schemele uneltelor MCP
+- [x] **Contractele:** formatul evenimentelor, endpoint-urile, schemele uneltelor MCP
 - [x] Harta demo ca GeoJSON: zone, alei, porți, senzori (`simulator/data/demo-map.geojson`, formatul în `simulator/README.md`)
 - [ ] Programul Beach, Please! 2025 de pe Main Stage ca fișier de date
 - [ ] Proiectul web cu Tailwind, shadcn/ui, variabilele de temă și scheletul de dashboard

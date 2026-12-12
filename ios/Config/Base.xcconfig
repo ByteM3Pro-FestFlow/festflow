@@ -1,0 +1,10 @@
+// Configurarea comună. Pentru valori doar ale laptopului tău, copiază
+// Local.xcconfig.example ca Local.xcconfig; acela are prioritate și nu intră în Git.
+
+// $() desparte cele două bare, altfel xcconfig le citește ca început de comentariu.
+API_BASE_URL = https:/$()/api.andreinita.com
+
+APP_BUNDLE_ID = com.andreinita.festflow
+DEVELOPMENT_TEAM = J5RN35943X
+
+#include? "Local.xcconfig"

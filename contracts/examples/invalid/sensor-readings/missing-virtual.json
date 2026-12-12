@@ -1,0 +1,9 @@
+{
+  "id": "5d1c2b7e-8a44-4f0b-b6a3-9e7d2c1a0b10",
+  "sensor_id": "senzor-poarta-vest",
+  "measured_at": "2025-07-12T18:15:00Z",
+  "time_basis": "event",
+  "window_seconds": 300,
+  "count": 42,
+  "direction": "in"
+}
