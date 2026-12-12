@@ -1,0 +1,15 @@
+{
+  "id": "ae80d1f6-7293-44b5-8c13-c4d5e6f7a8b9",
+  "sequence": 23,
+  "event_id": "beach-please-2025",
+  "run_id": "seara-agent-7f3a",
+  "issuer": "agent",
+  "decision_id": "6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90",
+  "action": {
+    "kind": "set_stand_open",
+    "poi_id": "food-3",
+    "open": true
+  },
+  "status": "pending",
+  "created_at": "2026-12-13T09:14:07Z"
+}
