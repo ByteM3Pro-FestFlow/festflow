@@ -124,6 +124,7 @@ python3 sensors/festflow_sensor.py --replay sensors/tests/recordings/poarta-1.js
 | --- | --- |
 | `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`GET /data`, `GET /stream` cu fiecare cadru pe loc, `POST /set`, `POST /reset` cu cheie) |
 | `deploy.sh` | Trimite codul de pe laptop pe Pi și repornește serviciul |
+| `deploy_status.py` | Linia de stare de la sfârșitul deploy-ului; așteaptă până la 15 s primul răspuns al serverului |
 | `advertise.py` | Anunțul Bonjour prin care aplicația găsește unitatea (`--no-announce` îl oprește) |
 | `find_pi.py` | Găsește Pi-ul în rețeaua laptopului |
 | `network.sh` | Pe Pi: hotspotul telefonului ca rețea de rezervă |
@@ -144,6 +145,7 @@ python3 tests/test_recordings.py   # testele de aur
 python3 tests/test_serial.py   # cere pyserial
 python3 tests/test_advertise.py   # cere zeroconf
 python3 tests/test_stream.py
+python3 tests/test_deploy_status.py   # ~10 s, pornește unitatea simulată
 xcodebuild test -project ios/SenzorFestFlow.xcodeproj -scheme SenzorFestFlow -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
