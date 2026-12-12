@@ -47,3 +47,19 @@ test("duratele și procentele scorului", () => {
   assert.equal(textProcent(0.94), "94%");
   assert.equal(textProcent(0.705), "71%");
 });
+
+test("formatele scorului și ale porților: număr, minute-om, durată lipsă, vizitatori sub 10", async () => {
+  const { textNumar, textMinuteOm, textDurata, textVizitatori } = await import("./text.ts");
+  assert.equal(textNumar(11240), "11.240");
+  assert.equal(textNumar(0), "0");
+  assert.equal(textNumar(null), "–");
+  assert.equal(textMinuteOm(38), "38 min-om");
+  assert.equal(textMinuteOm(1260), "1.260 min-om");
+  assert.equal(textDurata(45), "45 s");
+  assert.equal(textDurata(null), "–");
+  assert.equal(textVizitatori(0), "0");
+  assert.equal(textVizitatori(1), "prea puțini");
+  assert.equal(textVizitatori(9), "prea puțini");
+  assert.equal(textVizitatori(10), "10");
+  assert.equal(textVizitatori(null), "–");
+});

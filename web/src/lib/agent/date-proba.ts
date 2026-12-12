@@ -1,6 +1,6 @@
 // Datele de probă ale secțiunii „Agent”: o seară simulată pe la 21:40, pe harta demo, cât backendul agentului nu există.
 // Conțin fiecare caz pe care trebuie să-l arate pagina: fiecare stare a unei acțiuni, o cifră ascunsă sub 10 telefoane,
-// o poartă cu date învechite și ambele surse ale estimării sosirilor.
+// o poartă cu date învechite, o poartă din interior fără estimarea sosirilor și o poartă descoperită.
 import type { Loc, TablouAgent } from "./tipuri";
 
 const VEST: Loc = { fel: "poarta", id: "poarta-vest", nume: "Acces rapid Vest" };
@@ -250,12 +250,18 @@ export const TABLOU_PROBA: TablouAgent = {
     },
   ],
   porti: [
+    // Lipsa o calculează backendul: necesari − prezenți − pe drum. Poarta Arenei e în interior: sosirile ei nu se estimează.
     {
       id: "poarta-vest",
       nume: "Acces rapid Vest",
+      deschisa: true,
       sosescIn15: { fel: "valoare", n: 860 },
+      coada: 140,
+      asteptareSec: 360,
       necesari: 9,
       prezenti: 7,
+      peDrum: 0,
+      lipsa: 2,
       sursa: "zone_apropiere",
       laOra: "21:40",
       vechimeSec: 20,
@@ -264,9 +270,14 @@ export const TABLOU_PROBA: TablouAgent = {
     {
       id: "poarta-est",
       nume: "Acces rapid Est",
+      deschisa: true,
       sosescIn15: { fel: "ascuns" },
+      coada: 30,
+      asteptareSec: 45,
       necesari: 3,
       prezenti: 4,
+      peDrum: 0,
+      lipsa: -1,
       sursa: "zone_apropiere",
       laOra: "21:34",
       vechimeSec: 360,
@@ -275,10 +286,15 @@ export const TABLOU_PROBA: TablouAgent = {
     {
       id: "poarta-arena",
       nume: "Poarta Arenei",
-      sosescIn15: { fel: "valoare", n: 1240 },
+      deschisa: true,
+      sosescIn15: { fel: "lipsa" },
+      coada: 170,
+      asteptareSec: 240,
       necesari: 12,
       prezenti: 9,
-      sursa: "impartire",
+      peDrum: 3,
+      lipsa: 0,
+      sursa: "intrari",
       laOra: "21:40",
       vechimeSec: 20,
       invechit: false,
@@ -286,10 +302,47 @@ export const TABLOU_PROBA: TablouAgent = {
   ],
   scor: {
     laOra: "21:40",
-    acum: { acoperire: 0.94, minuteNeacoperite: 38, asteptareMaxSec: 540, incidenteRezolvate: 5, incidentePierdute: 0, raspunsMediuSec: 95 },
-    faraDispecer: { acoperire: 0.71, minuteNeacoperite: 212, asteptareMaxSec: 1140, incidenteRezolvate: 2, incidentePierdute: 3, raspunsMediuSec: null },
-    doarDispecer: { acoperire: 0.86, minuteNeacoperite: 96, asteptareMaxSec: 660, incidenteRezolvate: 4, incidentePierdute: 1, raspunsMediuSec: 210 },
-    aceeasiOra: true,
+    acum: {
+      acoperireMedie: 0.94,
+      minuteNeacoperite: 38,
+      asteptareMaxSec: 540,
+      minuteCoadaPorti: 1260,
+      incidenteRezolvate: 5,
+      incidentePierdute: 0,
+      raspunsMediuSec: 95,
+      serviti: 4820,
+      renuntari: 310,
+      intrati: 11240,
+      mutari: 14,
+    },
+    referinte: {
+      doarDispecer: {
+        acoperireMedie: 0.86,
+        minuteNeacoperite: 96,
+        asteptareMaxSec: 660,
+        minuteCoadaPorti: 1980,
+        incidenteRezolvate: 4,
+        incidentePierdute: 1,
+        raspunsMediuSec: 210,
+        serviti: 4610,
+        renuntari: 520,
+        intrati: 11180,
+        mutari: 9,
+      },
+      faraDispecer: {
+        acoperireMedie: 0.71,
+        minuteNeacoperite: 212,
+        asteptareMaxSec: 1140,
+        minuteCoadaPorti: 3420,
+        incidenteRezolvate: 2,
+        incidentePierdute: 3,
+        raspunsMediuSec: 480,
+        serviti: 4150,
+        renuntari: 980,
+        intrati: 11020,
+        mutari: 0,
+      },
+    },
   },
   reguli: [
     { id: "r-beraria", text: "Berăria Nibiru rămâne cu cel puțin 3 angajați.", adaugataLa: "19:15" },

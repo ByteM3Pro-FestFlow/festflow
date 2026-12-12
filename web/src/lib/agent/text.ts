@@ -43,3 +43,15 @@ const ORDINE: StareActiune[] = ["propusa", "in_executie", "esuata", "refuzata", 
 /** Starea arătată pentru o decizie întreagă: a acțiunii ei care cere atenție întâi. */
 export const stareaDeciziei = (d: Decizie): StareActiune | null =>
   ORDINE.find((s) => d.actiuni.some((a) => a.stare === s)) ?? null;
+
+/** Un număr întreg, cu punct la mii; necunoscut, o liniuță. */
+export const textNumar = (n: number | null) => (n === null ? "–" : n.toLocaleString("ro-RO"));
+
+/** Minute-om: câte minute a lipsit câte un angajat, adunate. */
+export const textMinuteOm = (n: number) => `${n.toLocaleString("ro-RO")} min-om`;
+
+/** O durată care poate lipsi. */
+export const textDurata = (sec: number | null) => (sec === null ? "–" : textSecunde(sec));
+
+/** Un număr de vizitatori: un grup sub 10 nu se arată. Zero rămâne zero. */
+export const textVizitatori = (n: number | null) => (n === null ? "–" : n > 0 && n < 10 ? "prea puțini" : n.toLocaleString("ro-RO"));

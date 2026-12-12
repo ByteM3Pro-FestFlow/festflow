@@ -1,77 +1,112 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { textProcent, textSecunde } from "@/lib/agent/text";
-import type { Scor, TreiScoruri } from "@/lib/agent/tipuri";
+"use client";
+
+import { useId, useState } from "react";
+import { ChevronDown, ChevronUp, FlaskConical } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { COLOANE, arataScor, celule, randuri } from "@/lib/agent/scor";
+import type { TreiScoruri } from "@/lib/agent/tipuri";
 
 export type PropsScor = {
   /** `null` cât simulatorul nu a dat încă un scor. */
   scor: TreiScoruri | null;
 };
 
-const RULARI = [
-  { cheie: "acum", nume: "Cu agentul" },
-  { cheie: "doarDispecer", nume: "Doar dispecerul" },
-  { cheie: "faraDispecer", nume: "Fără dispecer" },
-] as const;
-
-const RANDURI: { nume: string; text: (s: Scor) => string }[] = [
-  { nume: "Acoperire", text: (s) => textProcent(s.acoperire) },
-  { nume: "Minute neacoperite", text: (s) => `${s.minuteNeacoperite.toLocaleString("ro-RO")} min-om` },
-  { nume: "Așteptarea cea mai lungă", text: (s) => textSecunde(s.asteptareMaxSec) },
-  { nume: "Incidente rezolvate", text: (s) => s.incidenteRezolvate.toLocaleString("ro-RO") },
-  { nume: "Incidente pierdute", text: (s) => s.incidentePierdute.toLocaleString("ro-RO") },
-  { nume: "Răspuns mediu", text: (s) => (s.raspunsMediuSec === null ? "–" : textSecunde(s.raspunsMediuSec)) },
-];
-
-/** Scorul simulatorului: rularea de acum, cu agentul, față de cele două rulări de referință. */
+/**
+ * Scorul simulatorului: rularea de acum, cu agentul, lângă cele două rulări de referință ale aceleiași seri, luate la
+ * aceeași oră. Cifrele se arată cum sunt: fără culori de câștigător, fără săgeți.
+ */
 export function BandaScor({ scor }: PropsScor) {
+  const [deschis, setDeschis] = useState(false);
+  const idTabel = useId();
+  const mesaj = arataScor(scor);
+
+  if (mesaj !== null || scor === null) {
+    return (
+      <Card size="sm" className="px-3.5 py-2.5">
+        <p className="text-sm text-muted-foreground">{mesaj}</p>
+      </Card>
+    );
+  }
+
+  const cel = celule(scor) ?? [];
+  const rand = randuri(scor) ?? [];
+  const coloane = COLOANE(scor);
+
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle>Scorul simulatorului</CardTitle>
-        {scor && (
-          <CardDescription>
-            La {scor.laOra}
-            {scor.aceeasiOra ? "; rulările de referință sunt luate la aceeași oră a serii." : "; rulările de referință sunt de la finalul serii."}
-          </CardDescription>
-        )}
-      </CardHeader>
-      <CardContent>
-        {scor === null ? (
-          <p className="text-sm text-muted-foreground">Simulatorul nu a dat încă un scor.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-muted-foreground">
-                <th scope="col" className="py-1 pr-3 font-normal">
-                  <span className="sr-only">Măsură</span>
-                </th>
-                {RULARI.map((r) => (
-                  <th key={r.cheie} scope="col" className="py-1 pr-3 text-right font-normal">
-                    {r.nume}
-                  </th>
+    <Card size="sm" className="gap-2 px-3.5 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h2 className="text-xs font-semibold">Scorul simulatorului</h2>
+        <span aria-hidden className="text-xs text-muted-foreground">
+          ·
+        </span>
+        <span className="flex items-center gap-1 text-xs font-medium">
+          <FlaskConical aria-hidden className="size-3.5" />
+          Date simulate
+        </span>
+        <span className="text-xs text-muted-foreground">· la {scor.laOra}</span>
+        {!scor.referinte && <span className="text-xs text-muted-foreground">· fără rulări de referință pentru seara aceasta</span>}
+        <Button
+          variant="ghost"
+          size="xs"
+          className="ml-auto h-9 px-2.5 motion-reduce:transition-none lg:h-6"
+          aria-expanded={deschis}
+          aria-controls={idTabel}
+          onClick={() => setDeschis((d) => !d)}
+        >
+          {deschis ? "Mai puține" : "Toate cifrele"}
+          {deschis ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+        </Button>
+      </div>
+
+      <div id={idTabel}>
+        {deschis ? (
+          <Table className="tabular-nums sm:w-auto">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="h-7 pl-0">
+                  <span className="sr-only">Cifra</span>
+                </TableHead>
+                {coloane.map((c) => (
+                  <TableHead key={c} scope="col" className="h-7 pl-8 text-right">
+                    {c}
+                  </TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {RANDURI.map((rand) => (
-                <tr key={rand.nume} className="border-t border-foreground/8">
-                  <th scope="row" className="py-1.5 pr-3 text-left font-normal text-muted-foreground">
-                    {rand.nume}
-                  </th>
-                  {RULARI.map((r) => {
-                    const s = scor[r.cheie];
-                    return (
-                      <td key={r.cheie} className="py-1.5 pr-3 text-right whitespace-nowrap tabular-nums">
-                        {s ? rand.text(s) : "–"}
-                      </td>
-                    );
-                  })}
-                </tr>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rand.map((r) => (
+                <TableRow key={r.eticheta} className="hover:bg-transparent">
+                  <TableHead scope="row" className="h-auto py-1 pl-0 font-normal">
+                    {r.eticheta}
+                  </TableHead>
+                  {r.valori.map((v, i) => (
+                    <TableCell key={coloane[i]} className="py-1 pl-8 text-right">
+                      {v}
+                    </TableCell>
+                  ))}
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
+        ) : (
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-2 sm:grid-cols-[repeat(4,auto)] sm:justify-between">
+            {cel.map((c) => (
+              <div key={c.eticheta} className="flex flex-col">
+                <dt className="text-xs text-muted-foreground sm:whitespace-nowrap">{c.eticheta}</dt>
+                <dd className="font-heading text-2xl tabular-nums">{c.acum}</dd>
+                {c.referinte && (
+                  <dd className="flex flex-wrap gap-x-1 text-xs text-muted-foreground">
+                    <span className="whitespace-nowrap">{c.referinte[0]} ·</span>
+                    <span className="whitespace-nowrap">{c.referinte[1]}</span>
+                  </dd>
+                )}
+              </div>
+            ))}
+          </dl>
         )}
-      </CardContent>
+      </div>
     </Card>
   );
 }
