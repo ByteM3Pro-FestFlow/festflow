@@ -18,6 +18,20 @@ final class LocationEngine: NSObject {
     /// Zona confirmată în care este vizitatorul, pentru ecranul cu harta.
     private(set) var zoneName: String?
     private(set) var isInside = false
+    /// Nil cât nu se urmărește nimic: fără permisiune, în afara serilor sau înainte de prima poziție.
+    private(set) var checkpoint: Checkpoint?
+
+    /// Cele trei lucruri care trebuie să se potrivească pentru ca telefonul să apară corect în panou.
+    struct Checkpoint: Equatable {
+        /// Unde cade ultima poziție, încă neconfirmată.
+        var place: String
+        /// Aceeași zonă este și confirmată, deci numărată.
+        var isConfirmed = false
+        /// Când a primit serverul ultimul eveniment.
+        var deliveredAt: Date?
+        /// Câte evenimente așteaptă pe telefon.
+        var waiting = 0
+    }
 
     /// Starea care trebuie să supraviețuiască opririi aplicației.
     private struct Saved: Codable {
@@ -51,6 +65,7 @@ final class LocationEngine: NSObject {
     @ObservationIgnored private var isInMonitoredCircle = false
     @ObservationIgnored private var lastPoint: GeoPoint?
     @ObservationIgnored private var lastAdvance: Date?
+    @ObservationIgnored private var deliveredAt: Date?
     @ObservationIgnored private var maintenance: Task<Void, Never>?
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var writing: Task<Void, Never>?
@@ -140,6 +155,7 @@ final class LocationEngine: NSObject {
             setMonitoringDistance(false)
             monitor(nil)
             alwaysSession = nil
+            checkpoint = nil
             return
         }
         // Doar dacă accesul există deja: altfel sesiunea ar arăta singură cererea de permisiune.
@@ -243,6 +259,7 @@ final class LocationEngine: NSObject {
         lastAdvance = at
         lastPoint = point
         record(saved.visits.observe(fix, in: plan.venue, clock: saved.clock))
+        showPlace()
         approach(location, at: point, plan: plan, evening: evening)
         // Intrarea în cerc sau plecarea din el schimbă ce trebuie să meargă mai departe.
         apply()
@@ -324,6 +341,8 @@ final class LocationEngine: NSObject {
             await writing?.value
             let hadEvents = (try? await store.pending(limit: 1).isEmpty) == false
             let isEmpty = (try? await sender.flush()) ?? false
+            if hadEvents, isEmpty { deliveredAt = .now }
+            await showQueue()
             if hadEvents, isEmpty, isForeground { await onDelivery() }
             time.end()
         }
@@ -333,6 +352,21 @@ final class LocationEngine: NSObject {
         guard let venue = saved.plan?.venue else { return }
         isInside = saved.visits.isInside(venue)
         zoneName = saved.visits.currentZone(in: venue)?.name
+        guard let lastPoint else { return }
+        let place = venue.place(containing: lastPoint)
+        let confirmed = saved.visits.currentZone(in: venue) ?? (isInside ? venue.perimeter : nil)
+        var checkpoint = checkpoint ?? Checkpoint(place: "")
+        checkpoint.place = place.map { $0.id == venue.perimeter.id ? "Promenadă" : $0.name } ?? "În afara incintei"
+        checkpoint.isConfirmed = place?.id == confirmed?.id
+        checkpoint.deliveredAt = deliveredAt
+        if checkpoint != self.checkpoint { self.checkpoint = checkpoint }
+    }
+
+    private func showQueue() async {
+        let waiting = (try? await store.pending(limit: 1000).count) ?? 0
+        guard checkpoint != nil else { return }
+        checkpoint?.waiting = waiting
+        checkpoint?.deliveredAt = deliveredAt
     }
 }
 

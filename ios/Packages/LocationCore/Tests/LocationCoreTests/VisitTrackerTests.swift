@@ -155,6 +155,12 @@ private struct Phone {
     #expect(phone.at(421, bar) == ["+perimetru 301", "+bar 301", "punct 421"])
 }
 
+@Test func placeIsKnownBeforeItIsConfirmed() {
+    #expect(venue.place(containing: bar)?.id == "bar")
+    #expect(venue.place(containing: promenade)?.id == "perimetru")
+    #expect(venue.place(containing: away) == nil)
+}
+
 @Test func restartedEveningAnnouncesThePlaceAgain() {
     var phone = Phone()
     _ = phone.at(0, bar)

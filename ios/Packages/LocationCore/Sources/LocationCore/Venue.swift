@@ -25,6 +25,12 @@ public struct Venue: Hashable, Sendable, Codable {
         self.zones = zones
     }
 
+    /// Unde cade punctul acum, înainte de orice confirmare: zona, promenada (perimetrul) sau nil în afara incintei.
+    public func place(containing point: GeoPoint) -> Zone? {
+        guard perimeter.polygon.contains(point) else { return nil }
+        return ZoneMap(zones: zones).zone(containing: point) ?? perimeter
+    }
+
     /// Perimetrul și zona în care cade punctul; gol în afara incintei. Zonele nu se suprapun.
     func places(containing point: GeoPoint) -> Set<Zone.ID> {
         guard perimeter.polygon.contains(point) else { return [] }

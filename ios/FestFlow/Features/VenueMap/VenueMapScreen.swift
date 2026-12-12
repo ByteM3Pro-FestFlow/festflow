@@ -23,6 +23,7 @@ struct VenueMapScreen: View {
 private struct VenueContent: View {
     let venue: AppModel.VenueData
     @Environment(AppModel.self) private var model
+    @Environment(LocationEngine.self) private var engine: LocationEngine?
     @Environment(LocationPermission.self) private var permission
     @State private var selectedZoneID: VenueZone.ID?
     @State private var isExplainingLocation = false
@@ -50,6 +51,9 @@ private struct VenueContent: View {
             }
             Rectangle().fill(Theme.line).frame(height: 1)
             LocationStatusRow { isExplainingLocation = true }
+            if FeatureFlags.trackingCheckpoint, let checkpoint = engine?.checkpoint {
+                CheckpointView(checkpoint: checkpoint)
+            }
         }
         .padding(.horizontal, Theme.gutter)
         .padding(.vertical, 14)
@@ -271,6 +275,44 @@ private struct MapLegend: View {
             Circle().fill(color).frame(width: 10, height: 10)
             Text(text)
         }
+    }
+}
+
+// MARK: - Punctele de control
+
+/// Arată, pas cu pas, drumul unei poziții până în panou: unde e telefonul, dacă zona e confirmată și dacă
+/// serverul a aflat. Panoul live arată aceleași trei puncte.
+private struct CheckpointView: View {
+    let checkpoint: LocationEngine.Checkpoint
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let age = checkpoint.deliveredAt.map { max(0, Int(context.date.timeIntervalSince($0))) }
+            let isFresh = age.map { $0 <= 90 } ?? false
+            HStack(alignment: .top, spacing: 10) {
+                step("Aici", checkpoint.place, isDone: true)
+                step("Confirmat", checkpoint.isConfirmed ? "numărat" : "se verifică", isDone: checkpoint.isConfirmed)
+                step(
+                    "Server", checkpoint.waiting > 0 ? "\(checkpoint.waiting) așteaptă" : age.map { "acum \($0) s" } ?? "încă nimic",
+                    isDone: isFresh && checkpoint.waiting == 0
+                )
+            }
+        }
+    }
+
+    private func step(_ title: String, _ detail: String, isDone: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(title, systemImage: isDone ? "checkmark.circle.fill" : "circle.dotted")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(isDone ? Theme.open : Theme.secondaryText)
+            Text(detail)
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(Theme.text)
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(isDone ? "gata" : "în lucru")
     }
 }
 
