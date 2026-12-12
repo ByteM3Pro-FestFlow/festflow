@@ -1,10 +1,13 @@
-# Contextul de build al imaginilor web și simulator este rădăcina repo-ului, pentru map/.
+# Contextul de build al imaginilor web și simulator este rădăcina repo-ului, pentru map/ și design/.
 # Intră doar ce este numit aici; backend/ are contextul și .dockerignore-ul lui.
 *
 !map/demo-map.geojson
 !map/demo-map.toml
 !simulator
 !web
+# Culorile comune, importate de web/src/app/globals.css, și sursa lor, citită de pagina /design.
+!design/generated/tokens.css
+!design/tokens.json
 
 **/.DS_Store
 **/.env*

@@ -12,7 +12,7 @@ import { schimba } from "@/lib/stare-demo";
 
 const numeZona = (id: ZonaId) => ZONE.find((z) => z.id === id)?.nume ?? id;
 const camp =
-  "h-11 w-full rounded-md border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "h-11 w-full rounded-md border border-foreground/8 bg-foreground/3 px-4 text-[16px] sm:text-sm outline-none transition-[border-color,box-shadow] focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/25";
 
 function CineEsti() {
   return (
@@ -58,9 +58,9 @@ function Intrebare({ cerere, eu }: { cerere: Cerere; eu: Angajat }) {
       cereri: cereri.map((c) => (c.id === cerere.id ? raspunde(c, eu, poate, Date.now()) : c)),
     }));
   return (
-    <li className="flex flex-col gap-3 rounded-lg bg-muted/60 p-4">
+    <li className="flex flex-col gap-3 rounded-lg border border-primary/28 bg-foreground/3 p-4">
       <div>
-        <h3 className="text-xl font-semibold tracking-tight">
+        <h3 className="font-heading text-2xl">
           {cerere.promovare ? `Poți promova ${cerere.numeZona}?` : `Poți merge la ${cerere.numeZona}?`}
         </h3>
         {cerere.promovare && (
@@ -113,7 +113,7 @@ export function Sondaj({ cereri }: { cereri: Cerere[] }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {ultima?.inchisa && (
-          <p role="status" className="flex items-center gap-2 rounded-lg bg-primary/15 p-4 text-base">
+          <p role="status" className="flex items-center gap-2 rounded-lg bg-primary/13 p-4 text-base">
             <CircleCheck aria-hidden className="size-5 shrink-0 text-primary" />
             {ultima.inchisa.alesi.includes(eu.id) ? (
               <span>

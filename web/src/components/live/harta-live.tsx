@@ -4,9 +4,9 @@ import NumberFlow from "@number-flow/react";
 import { useEffect, useRef, useState } from "react";
 import type { Map as HartaGL } from "maplibre-gl";
 import { DoorClosed, DoorOpen, Lock, Maximize, Minus, Plus, Radio, Smartphone } from "lucide-react";
-import { CENTRE, creeazaHarta, culoare, incadreaza } from "@/components/panou/harta";
+import { CATEGORII, CENTRE, cate, creeazaHarta, culoare, incadreaza, pictograma } from "@/components/panou/harta";
 import { Button } from "@/components/ui/button";
-import { PORTI, type Punct, ZONE, type ZonaId, elemente } from "@/lib/harta";
+import { type CategoriePunct, PORTI, PUNCTE_INTERES, type Punct, ZONE, type ZonaId, elemente } from "@/lib/harta";
 import { intensitate, nivel } from "@/lib/incarcare";
 import { ANUNT_MS, type Marioneta, type Ocupare, type PunctLive, type Senzor, type Sosire } from "@/lib/live";
 import type { Alegere, Selectie, StareSim, Transformare } from "@/lib/simulator";
@@ -58,8 +58,10 @@ export function HartaLive({
   plecari: { id: number; zona: ZonaId }[];
   marionete: Marioneta[];
   ales: ZonaId | null;
-  onAlege: (zona: ZonaId | null) => void;
-  onMuta: (m: Marioneta, pct: Punct) => Promise<boolean>;
+  /** Zona de sub telefonul tras; lipsește, ca `onMuta`, acolo unde telefoanele doar se văd. */
+  onAlege?: (zona: ZonaId | null) => void;
+  /** Fără ea, telefoanele echipei se văd cu nume, dar nu pot fi trase: se mută doar din Urmărire. */
+  onMuta?: (m: Marioneta, pct: Punct) => Promise<boolean>;
   senzori: Senzor[];
   /** Ce adaugă simulatorul pe hartă, cât este conectat. */
   sim: { stare: StareSim; personal: [number, number, number][]; loc: Transformare } | null;
@@ -73,6 +75,10 @@ export function HartaLive({
   const butoane = useRef(new Map<string, HTMLElement>());
   const [harta, setHarta] = useState<HartaGL | null>(null);
   const [eroare, setEroare] = useState(false);
+  // Standurile și toaletele ar acoperi oamenii, deci se văd doar cât este aleasă o categorie.
+  const [categorie, setCategorie] = useState<CategoriePunct | null>(null);
+  const [punct, setPunct] = useState<(typeof PUNCTE_INTERES)[number] | null>(null);
+  const categorii = useRef(new Map<CategoriePunct, HTMLElement>());
   // Ce se schimbă la fiecare cadru stă în afara stării React.
   const miscare = useRef(new Map<string, Alunecare>());
   const pulsuri = useRef<Puls[]>([]);
@@ -107,9 +113,12 @@ export function HartaLive({
         noua.keyboard.disableRotation();
         noua.on("resize", () => incadreaza(noua));
         noua.on("click", (e) => laClic.current(e.point.x, e.point.y, e.lngLat.toArray() as Punct));
-        // Standurile și toaletele ar acoperi oamenii; ele rămân pe harta din panoul de admin.
-        noua.once("style.load", () => noua.removeLayer("puncte"));
-        noua.on("load", () => {
+        noua.on("load", async () => {
+          for (const [id, buton] of categorii.current) {
+            const imagine = await pictograma(buton.querySelector("svg")!);
+            if (inchis) return;
+            noua.addImage(id, imagine, { pixelRatio: 2 });
+          }
           incadreaza(noua);
           setHarta(noua);
         });
@@ -134,6 +143,14 @@ export function HartaLive({
         },
       );
   }, [harta, ocupare, ales]);
+
+  // O categorie aleasă se vede toată, chiar dacă pictogramele se suprapun.
+  useEffect(() => {
+    if (!harta) return;
+    harta.setFilter("puncte", categorie ? ["==", ["get", "categorie"], categorie] : null);
+    harta.setLayoutProperty("puncte", "icon-allow-overlap", true);
+    harta.setLayoutProperty("puncte", "visibility", categorie ? "visible" : "none");
+  }, [harta, categorie]);
 
   // Fiecare punct alunecă de unde se vede acum spre noua lui poziție.
   useEffect(() => {
@@ -222,6 +239,8 @@ export function HartaLive({
         const vizibile = [...miscare.current.values()]
           .filter((p) => !p.marioneta)
           .map((p) => ({ ...harta.project(putinaMiscare.matches ? p.la : unde(p, acum)), bilet: p.bilet }));
+        // Câte puncte sunt desenate, pentru testele care compară paginile între ele.
+        if (panza.dataset.puncte !== String(vizibile.length)) panza.dataset.puncte = String(vizibile.length);
         for (const [nume, r, ce] of [
           ["background", raza + 1, vizibile],
           ["promenada", raza, vizibile.filter((p) => !p.bilet)],
@@ -332,6 +351,9 @@ export function HartaLive({
         return !g.personal && Math.hypot(p.x - x, p.y - y) < LANGA_POARTA;
       });
       const zona = zonaDeSub(x, y);
+      const deInteres = alegere ? undefined : harta!.queryRenderedFeatures([x, y], { layers: ["puncte"] })[0]?.properties.id;
+      setPunct(PUNCTE_INTERES.find((p) => p.id === deInteres) ?? null);
+      if (deInteres) return;
       if (alegere) {
         if (sim) alegere.gata({ gate: poarta?.id, zone: zona ?? undefined, at: sim.loc.spreMetri(pct) }, pct);
         return;
@@ -347,8 +369,10 @@ export function HartaLive({
     return { x: e.clientX - cadru.left, y: e.clientY - cadru.top };
   };
 
+  const detalii = ocupare?.zones.find((z) => z.zone_id === ales);
   return (
-    <div className={cn("@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-clip rounded-xl bg-background ring-1 ring-border", alegere && "cursor-crosshair ring-2 ring-primary [&_canvas]:cursor-crosshair")}>
+    <>
+    <div className={cn("@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-clip caroiaj rounded-lg bg-background ring-1 ring-foreground/8", alegere && "cursor-crosshair ring-2 ring-primary [&_canvas]:cursor-crosshair")}>
       {/* MapLibre pune pe container propria poziționare, deci dimensiunea vine din părinte. */}
       <div className="absolute inset-0">
         <div ref={container} className="size-full" />
@@ -378,7 +402,7 @@ export function HartaLive({
                   else if (!g.personal) alegere.gata({ gate: g.id }, g.pct);
                 }}
                 className={cn(
-                  "pointer-events-auto flex items-center gap-1.5 rounded-md bg-background/85 px-2 py-1 text-xs whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "pointer-events-auto flex items-center gap-1.5 rounded-full bg-card px-2 py-1 text-[11px] leading-tight whitespace-nowrap text-muted-foreground ring-1 ring-foreground/15 outline-none @lg:px-2.5 focus-visible:ring-2 focus-visible:ring-ring",
                   g.personal && "border border-foreground/60 text-foreground",
                   selectie?.fel === "poarta" && selectie.id === g.id && "ring-2 ring-foreground",
                 )}
@@ -386,7 +410,8 @@ export function HartaLive({
                 <Icon aria-hidden className={cn("size-3.5 shrink-0", inchisa && "text-plin", g.personal && viu && "text-lejer motion-safe:animate-pulse")} />
                 <span className="sr-only @lg:not-sr-only">{g.nume}</span>
                 <span className="font-mono font-medium tabular-nums text-foreground">
-                  {cifra === undefined ? "–" : <NumberFlow value={cifra} locales="ro-RO" />}
+                  {/* Un senzor care tace nu a numărat zero treceri, iar ultima cifră ar fi veche. */}
+                  {senzor?.status === "no_data" ? "fără semnal" : cifra === undefined ? "–" : <NumberFlow value={cifra} locales="ro-RO" />}
                 </span>
                 {poarta && poarta.queue > 0 && <span>coadă {poarta.queue}</span>}
                 {inchisa && <span className="text-plin">închisă</span>}
@@ -421,11 +446,11 @@ export function HartaLive({
                   : onSelectie(z.zone_id === ales ? null : { fel: "zona", id: z.zone_id })
               }
               className={cn(
-                "pointer-events-auto absolute top-0 left-0 rounded-md bg-background/80 px-1.5 py-1 text-center leading-tight whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2.5",
-                z.zone_id === ales && "ring-2 ring-foreground",
+                "pointer-events-auto absolute top-0 left-0 rounded-[10px] bg-background/65 px-1.5 py-1 text-center leading-tight backdrop-blur-[3px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2.5",
+                z.zone_id === ales && "bg-background/85 ring-1 ring-foreground",
               )}
             >
-              <span className="hidden text-xs text-muted-foreground @lg:block">{z.name}</span>
+              <span className="hidden text-xs font-medium text-muted-foreground @lg:block">{z.name}</span>
               <span className="flex items-center justify-center gap-1.5 font-mono text-sm font-medium tabular-nums @lg:text-xl">
                 {inchisa && <Lock role="img" aria-label="închisă" className="size-4 text-plin" />}
                 {n && n.culoare !== "lejer" && <n.Icon aria-hidden className={cn("size-4", n.text)} />}
@@ -457,10 +482,10 @@ export function HartaLive({
             }}
             type="button"
             style={{ visibility: "hidden" }}
-            title="Trage-mă pe hartă"
-            aria-label={`${m.label ?? "Telefon demo"}: trage pe hartă sau folosește lista „Mută în”`}
+            title={onMuta ? "Trage-mă pe hartă" : "Telefon al echipei. Se mută din Urmărire."}
+            aria-label={onMuta ? `${m.label ?? "Telefon demo"}: trage pe hartă sau folosește lista „Mută în”` : (m.label ?? "Telefon demo")}
             onPointerDown={(e) => {
-              if (e.button !== 0 || trase.current.has(m.device_id)) return;
+              if (!onMuta || e.button !== 0 || trase.current.has(m.device_id)) return;
               e.currentTarget.setPointerCapture(e.pointerId);
               // Punctul rămâne la aceeași distanță de deget, ca eticheta să nu sară când e apucată.
               const eticheta = e.currentTarget.getBoundingClientRect();
@@ -478,14 +503,14 @@ export function HartaLive({
               const { x, y } = locul(e);
               trase.current.set(m.device_id, { ...t, x: x + t.dx, y: y + t.dy, pornita: true });
               const zona = zonaDeSub(x + t.dx, y + t.dy);
-              if (zona !== ales) onAlege(zona);
+              if (zona !== ales) onAlege?.(zona);
             }}
             onPointerUp={async (e) => {
               const t = trase.current.get(m.device_id);
               if (t?.pointer !== e.pointerId) return;
               trase.current.delete(m.device_id);
-              if (!t.pornita || !harta) return;
-              onAlege(null);
+              if (!t.pornita || !harta || !onMuta) return;
+              onAlege?.(null);
               const pct = harta.unproject([t.x, t.y]).toArray() as Punct;
               asteptare.current.set(m.device_id, { pct, pana: performance.now() + ASTEPTARE_MS, dupa: m.sequence });
               if (!(await onMuta(m, pct))) asteptare.current.delete(m.device_id);
@@ -493,9 +518,12 @@ export function HartaLive({
             onPointerCancel={(e) => {
               if (trase.current.get(m.device_id)?.pointer !== e.pointerId) return;
               trase.current.delete(m.device_id);
-              onAlege(null);
+              onAlege?.(null);
             }}
-            className="group pointer-events-auto absolute top-0 left-0 flex min-h-11 cursor-grab touch-none items-center gap-1.5 rounded-full bg-foreground px-3 text-sm font-semibold whitespace-nowrap text-background shadow-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:cursor-grabbing"
+            className={cn(
+              "group pointer-events-auto absolute top-0 left-0 flex min-h-11 items-center gap-1.5 rounded-full bg-foreground px-3 text-sm font-semibold whitespace-nowrap text-background shadow-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+              onMuta ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-default",
+            )}
           >
             <span aria-hidden className="absolute bottom-full left-1/2 h-[26px] w-0.5 -translate-x-1/2 bg-foreground">
               <i className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rounded-full bg-foreground ring-2 ring-background" />
@@ -511,9 +539,34 @@ export function HartaLive({
           Apasă pe hartă: {alegere.ce}
         </p>
       )}
+      {detalii && harta && (
+        <dl
+          aria-hidden
+          className="pointer-events-none absolute bottom-4 left-4 hidden w-70 grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg bg-card/88 p-3.5 text-xs shadow-[0_12px_32px_rgb(0_0_0/0.32)] ring-1 ring-foreground/15 backdrop-blur-[18px] sm:grid [&_dd]:text-right [&_dd]:font-mono [&_dt]:text-muted-foreground"
+        >
+          <div className="col-span-full mb-0.5 flex items-center justify-between gap-2">
+            <strong className="font-heading text-sm font-semibold">{detalii.name}</strong>
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              <i className={cn("size-1.5 rounded-full", detalii.requires_ticket ? "bg-bilet" : "bg-promenada")} />
+              {detalii.requires_ticket ? "cu bilet" : "acces liber"}
+            </span>
+          </div>
+          <dt>Oameni acum</dt>
+          <dd>
+            {detalii.people.total.hidden ? "sub 10" : detalii.people.total.people?.toLocaleString("ro-RO")}
+            {detalii.capacity !== undefined && ` din ${detalii.capacity.toLocaleString("ro-RO")}`}
+          </dd>
+        </dl>
+      )}
+      {punct && (
+        <p role="status" className="pointer-events-none absolute top-3 left-3 max-w-[70%] rounded-md bg-background/85 px-2 py-1 text-xs text-muted-foreground">
+          <strong className="font-medium text-foreground">{punct.nume}</strong>,{" "}
+          {CATEGORII.find((c) => c.id === punct.categorie)?.nume.toLowerCase()}, {ZONE.find((z) => z.id === punct.zona)?.nume}
+        </p>
+      )}
       {eroare && (
         <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground">
-          Harta nu a pornit în acest browser. Telefoanele se pot muta din lista alăturată.
+          Harta nu a pornit în acest browser.{onMuta && " Telefoanele se pot muta din lista alăturată."}
         </p>
       )}
       <div className="absolute right-3 bottom-3 flex flex-col gap-1">
@@ -522,11 +575,51 @@ export function HartaLive({
           { nume: "Micșorează harta", Icon: Minus, laClick: () => harta?.zoomOut() },
           { nume: "Arată toată harta", Icon: Maximize, laClick: () => harta && incadreaza(harta, 400) },
         ].map((b) => (
-          <Button key={b.nume} variant="secondary" size="icon-lg" className="size-11" aria-label={b.nume} disabled={!harta} onClick={b.laClick}>
+          <Button key={b.nume} variant="secondary" size="icon-lg" className="size-11 lg:size-8.5" aria-label={b.nume} disabled={!harta} onClick={b.laClick}>
             <b.Icon />
           </Button>
         ))}
       </div>
     </div>
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <span className="flex items-center gap-1.5">
+        <i className="size-1.5 rounded-full bg-bilet" /> cu bilet
+      </span>
+      <span className="flex items-center gap-1.5">
+        <i className="size-1.5 rounded-full bg-promenada" /> promenadă
+      </span>
+      <span className="flex items-center gap-1.5">
+        zonă goală
+        <i className="h-1.5 w-14 rounded-full bg-linear-to-r from-lejer/15 to-lejer" />
+        mai plină
+      </span>
+      <span className="flex items-center gap-1.5">
+        <i className="size-1.5 rounded-full bg-aproape-plin" /> peste 80%
+      </span>
+      <span className="flex items-center gap-1.5">
+        <i className="size-1.5 rounded-full bg-plin" /> peste capacitate
+      </span>
+    </p>
+    <div role="group" aria-label="Puncte de interes" className="flex gap-1.5 overflow-x-auto py-1 sm:flex-wrap sm:overflow-visible">
+      {CATEGORII.map((c) => (
+        <Button
+          key={c.id}
+          ref={(el) => {
+            if (el) categorii.current.set(c.id, el);
+            else categorii.current.delete(c.id);
+          }}
+          variant={categorie === c.id ? "default" : "secondary"}
+          className="h-11 shrink-0 gap-1.5 px-3 text-xs lg:h-8"
+          aria-pressed={categorie === c.id}
+          onClick={() => {
+            setCategorie(categorie === c.id ? null : c.id);
+            setPunct(null);
+          }}
+        >
+          <c.Icon aria-hidden /> {c.nume} <span className="opacity-70">{cate(c.id)}</span>
+        </Button>
+      ))}
+    </div>
+    </>
   );
 }

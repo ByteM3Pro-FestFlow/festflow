@@ -7,7 +7,12 @@ COPY web/package.json web/package-lock.json ./
 COPY web/scripts ./scripts
 RUN npm ci --no-audit --no-fund
 COPY map /app/map
+COPY design/generated/tokens.css /app/design/generated/tokens.css
+COPY design/tokens.json /app/design/tokens.json
 COPY web ./
+# Adresa simulatorului intră în rutele panoului la build (/simulare, vezi next.config.ts).
+ARG SIM_URL=ws://simulator:8765/ws
+ENV SIM_URL=$SIM_URL
 RUN npm run build
 
 FROM node:24-alpine
