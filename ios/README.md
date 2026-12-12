@@ -82,7 +82,7 @@ Aplicația ia datele de la API doar dacă are un token. Fără el merge cu datel
 
 Tokenul este `MCP_TOKEN` din `infra/.env` de pe server, același pentru tot demo-ul. Pune-l în `Config/Local.xcconfig`, pe linia `API_TOKEN = `, și construiește din nou. Ajunge în aplicația instalată, deci nu o dați altcuiva.
 
-Cu server, la fiecare pornire aplicația confirmă telefonul și biletul și trimite favoriții. Așa ajung acolo și cele alese înainte, și cele pierdute dacă baza de date a fost refăcută. „Festivalul tău” rămâne gol până când serverul calculează statisticile vizitatorului (`getVisitorStats` din contract).
+Cu server, la fiecare pornire aplicația confirmă telefonul și biletul și trimite favoriții. Așa ajung acolo și cele alese înainte, și cele pierdute dacă baza de date a fost refăcută. Golirea serii (`POST /v1/simulation/reset`) șterge telefoanele virtuale, deci și iPhone-ul mutat pe hartă, cu biletul și favoriții lui. Telefonul află asta din răspunsul `unknown_device` la un eveniment de localizare, trimis din incintă sau de pe drum spre ea, și trimite singur din nou telefonul, biletul și favoriții, o dată pentru fiecare golire. Cât nu pleacă niciun eveniment de localizare, prima salvare a favoriților de după golire nu reușește, iar în Program apare „Ordinea e salvată doar pe telefon”. Biletul și favoriții revin apoi la „Trimite din nou”, la deschiderea filelor Bilet, Program sau „Al tău” ori la următoarea pornire. „Festivalul tău” rămâne gol până când serverul calculează statisticile vizitatorului (`getVisitorStats` din contract).
 
 ## Aplicația demo, de arătat oamenilor
 
