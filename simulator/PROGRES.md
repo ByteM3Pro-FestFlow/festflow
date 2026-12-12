@@ -2,6 +2,19 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: tabloul operațional pleacă la backend (pasul S1)
+
+**Stare:** gata, cu teste, în spatele opțiunii `--operations` (sau `FESTFLOW_OPERATIONS=1`). Motorul, scenariile, seara de aur și reperele sunt neatinse; fără opțiune, simulatorul se poartă exact ca înainte.
+
+- **Ce pleacă:** `PUT /v1/simulation/operations`, tabloul întreg din contract (interfața „C1”): porțile, personalul pe locuri și pe roluri, incidentele, rezerva pe roluri (`total`, `free`, `pinned`), standurile, zonele și aleile închise, setările dispecerului și scorul simulatorului (`now`, `live`, `baselines`). Detaliile sunt în `README.md`, „Tabloul operațional”.
+- **Când:** la fiecare 30 de secunde simulate, după o rulare nouă, după o comandă din camera de control și cel puțin o dată la 20 de secunde reale, și cât ceasul stă. Cel mult două pe secundă reală; dacă așteaptă mai multe, pleacă doar cel mai nou.
+- **Răspunsuri:** 404 se spune o dată și se reîncearcă la 30 de secunde reale; 422 intră în jurnal cu mesajul serverului și nu se retrimite; orice altă eroare păstrează cel mai nou tablou.
+- **Protocol:** `hello.run_uid` (numele rulării, același cu `run_id` din tablou) și `status.publisher.operations_enabled`, `status.publisher.sent_operations`; în jurnal, `kind: "operations"`.
+- **Scor:** `score.totals_now(engine)` dă cifrele unui punct al liniei de timp pentru un motor viu, cu același cod ca linia de timp; un test arată că la fiecare 10 minute ale unei seri întregi sunt egale.
+- **Unde se abate de la planul taskului:** cine răspunde la un incident de lângă o poartă stă pe rândul incidentului, nu pe al porții, deci rândul porții are exact personalul ei; `score.now.needs_open` și `staff_shortfall` se numără din `shortfall`-ul rândurilor, ca în contract (cu cei aflați pe drum), nu din scorul motorului; la valuri și mulțimi, textul și progresul motorului spun câți dintre oameni au ajuns, deci în tablou sunt înlocuite cu ce măsoară centrul de operațiuni.
+- **Teste:** `tests/test_operations.py` (o seară întreagă „Seară cu provocări” cu un tablou la 30 de secunde: valid după contract, fiecare câmp recalculat din starea motorului la 20 de momente, nimic din adevărul despre vizitatori, locuri cunoscute de backend, aceeași seară ca fără tablouri; trimiterea, pe un API fals) și `tests/test_score.py` (`totals_now`).
+- **Față de un backend adevărat** (ramura `backend/ci-proof`, local, pe 8030): o seară întreagă „Seară cu provocări”, 103 tablouri (la 10 minute și la fiecare schimbare a unei provocări), toate primite cu 204, fără niciun 422; `test_a_picture_reaches_a_real_backend` trece; simulatorul pornit cu `--publish --operations` la 720× a trimis 129 de tablouri, iar `GET /v1/events/beach-please-2025/operations` a dat ultimul, cu același `run_id` și `status: ok`. Fără `FESTFLOW_API_URL` și token, testul se omite.
+
 ## 13 decembrie 2026: scorul unei seri, fără camera de control (#239, pasul S5a)
 
 **Stare:** gata, cu teste. Motorul, scenariile, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră a serii nu s-a schimbat.

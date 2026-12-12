@@ -90,6 +90,11 @@ def _run(args) -> int:
     if args.publish and not token:
         print("error: --publish needs FESTFLOW_API_TOKEN", file=sys.stderr)
         return 2
+    if args.operations and not args.publish:
+        print("error: --operations needs --publish", file=sys.stderr)
+        return 2
+    # From the environment too, for Docker; without --publish there is nothing to send to.
+    operations = args.operations or os.environ.get("FESTFLOW_OPERATIONS", "") == "1"
     if args.speed is not None and not 0.1 <= args.speed <= 3600:
         print("error: --speed must be between 0.1 and 3600", file=sys.stderr)
         return 2
@@ -100,6 +105,7 @@ def _run(args) -> int:
         args.events_out,
         reset_remote=args.reset_api,
         wait_for_start=args.wait_for_start,
+        operations=operations,
     )
     return run(args.host, args.port, args.scenario, publisher, speed=args.speed, start=args.start)
 
@@ -274,6 +280,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="with --publish: leave the API untouched until the first start, step or restart "
         "command, so that restarting this process alone never empties the evening",
+    )
+    run_parser.add_argument(
+        "--operations",
+        action="store_true",
+        help="with --publish: also send the operations picture (staff per post, gates, "
+        "incidents, stands, the score) to PUT /v1/simulation/operations; "
+        "FESTFLOW_OPERATIONS=1 does the same",
     )
     run_parser.add_argument(
         "--events-out",

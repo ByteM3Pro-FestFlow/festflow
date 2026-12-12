@@ -12,6 +12,12 @@ takes, only the newest of each sensor is kept: what matters is the queue now. An
 API that does not have the endpoint yet (404) is left alone for a while, without
 stopping anything else.
 
+With `operations`, the operations picture (`operations.py`) goes to
+`PUT /v1/simulation/operations` the same way: only the newest picture not yet sent waits,
+at most two leave in a real second, a 404 is said once and asked again every 30 real
+seconds, and a picture the API refuses (422) is dropped and reported, never resent. A
+picture is whole, so dropping an older unsent one loses nothing.
+
 A second thread reads the puppets' targets (`GET /v1/simulation/puppets`) a few times a
 second, so that a puppet dragged in the FestFlow panel moves in the engine too. The same
 thread reads, once a minute, the favourite artists each real phone chose in the app: a
@@ -35,6 +41,9 @@ QUEUE_BATCH = 500  # the contract's limit for one request of queue readings
 QUEUE_PERIOD_S = 1.0  # at most one request of queue readings in a real second
 QUEUE_MISSING_RETRY_S = 30.0  # an API without the endpoint is asked again this often
 QUEUE_PATH = "/v1/queue-readings"
+OPERATIONS_PATH = "/v1/simulation/operations"
+OPERATIONS_PERIOD_S = 0.5  # at most two pictures in a real second
+OPERATIONS_MISSING_RETRY_S = 30.0  # an API without the endpoint is asked again this often
 DROP_STATUSES = {422}  # the contract: only an unreadable batch is thrown away
 PUPPET_POLL_S = 0.2  # a drag in the panel reaches the engine well within a second
 PUPPET_TIMEOUT_S = 2.0
@@ -57,6 +66,7 @@ class Publisher:
         timeout: float = 10.0,
         reset_remote: bool = False,
         wait_for_start: bool = False,
+        operations: bool = False,
     ):
         self.base_url = base_url.rstrip("/")
         self.token = token
@@ -70,6 +80,13 @@ class Publisher:
         self._queue_next = 0.0  # no request of queue readings before this moment
         self._queue_missing = False  # the API answered 404: said once, retried rarely
         self.sent_queue_readings = 0
+        # The operations picture: off unless asked for, and only with an API to send to.
+        self.operations_enabled = bool(operations and self.enabled)
+        self._picture: dict | None = None  # the newest picture not yet sent
+        self._picture_next = 0.0  # no picture leaves before this moment
+        self._picture_missing = False  # the API answered 404: said once, retried rarely
+        self._picture_errors: list[str] = []  # refused pictures, for the control room's log
+        self.sent_operations = 0
         self.clock: dict | None = None
         self.reset_remote = reset_remote
         self._reset_due = False
@@ -156,6 +173,21 @@ class Publisher:
             newest.setdefault(reading["poi_id"], reading)
         self.queue_readings.extend(reversed(newest.values()))
 
+    def offer_operations(self, picture: dict) -> None:
+        """The newest operations picture. It replaces any older one not yet sent: each
+        picture is whole, so the older one has nothing the newer lacks."""
+        if not self.operations_enabled:
+            return
+        with self._lock:
+            self._picture = picture
+        self._wake.set()
+
+    def take_operations_errors(self) -> list[str]:
+        """The API's messages for refused pictures since the last call, oldest first."""
+        with self._lock:
+            errors, self._picture_errors = self._picture_errors, []
+        return errors
+
     def set_clock(self, now_iso: str, speed: float, running: bool) -> None:
         if not self.enabled:
             return
@@ -177,6 +209,7 @@ class Publisher:
             self.events.clear()
             self.readings.clear()
             self.queue_readings.clear()
+            self._picture = None
             self.clock = None
             self._reset_due = self.reset_remote
             self._puppets.clear()
@@ -214,6 +247,8 @@ class Publisher:
             "last_error": self.last_error,
             "target": self.base_url,
             "puppet_moves": self.puppet_moves,
+            "operations_enabled": self.operations_enabled,
+            "sent_operations": self.sent_operations,
         }
 
     # ------------------------------------------------------------------ puppets
@@ -504,6 +539,7 @@ class Publisher:
             self.sent_events += done
             sent += done
             self._send_queue_readings(generation)
+            self._send_operations(generation)
             if not sent:
                 break
 
@@ -541,10 +577,69 @@ class Publisher:
             print(f"{QUEUE_PATH}: API-ul primește acum citirile de coadă", flush=True)
         self.sent_queue_readings += done
 
+    def _send_operations(self, generation: int) -> None:
+        """The newest operations picture, if one waits and half a real second passed since
+        the last one. A 404 is an API without the endpoint: said once, the picture waits
+        (replaced by newer ones) and the endpoint is asked again rarely. A 422 means this
+        picture will never be accepted: it is dropped, counted and reported. Anything else
+        is the publisher's usual failure: the newest picture is kept and sent again."""
+        if not self.operations_enabled:
+            return
+        now = time.monotonic()
+        with self._lock:
+            if generation != self._generation:
+                raise _NewRun
+            picture = self._picture
+        if picture is None or now < self._picture_next:
+            return
+        self._picture_next = now + OPERATIONS_PERIOD_S
+        self._send_clock(generation)
+        try:
+            self._call("PUT", OPERATIONS_PATH, picture)
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                self._picture_next = time.monotonic() + OPERATIONS_MISSING_RETRY_S
+                if not self._picture_missing:
+                    self._picture_missing = True
+                    self.errors += 1
+                    self.last_error = (
+                        f"{OPERATIONS_PATH}: HTTP 404, API-ul nu primește încă tabloul "
+                        f"operațional; reîncerc la {OPERATIONS_MISSING_RETRY_S:g} s, "
+                        "restul pleacă normal"
+                    )
+                    print(self.last_error, flush=True)
+                return
+            if error.code not in DROP_STATUSES:
+                raise
+            message = _server_message(error)
+            with self._lock:
+                if self._picture is picture:
+                    self._picture = None
+                self._picture_errors.append(
+                    f"Tabloul operațional de la {picture.get('as_of', '?')} a fost refuzat "
+                    f"(HTTP {error.code}): {message}"
+                )
+            self.rejected += 1
+            self.errors += 1
+            self.last_error = f"{OPERATIONS_PATH}: HTTP {error.code}, tablou aruncat: {message}"
+            return
+        with self._lock:
+            if generation != self._generation:
+                raise _NewRun
+            if self._picture is picture:
+                self._picture = None
+        if self._picture_missing:
+            self._picture_missing = False
+            print(f"{OPERATIONS_PATH}: API-ul primește acum tabloul operațional", flush=True)
+        self.sent_operations += 1
+
     def _run(self) -> None:
         backoff = 0.5
         while not self._stop:
-            self._wake.wait(timeout=1.0)
+            timeout = 1.0
+            if self._picture is not None:  # a picture waits for its half second only
+                timeout = min(timeout, max(0.01, self._picture_next - time.monotonic()))
+            self._wake.wait(timeout=timeout)
             self._wake.clear()
             try:
                 self._pass()
@@ -560,3 +655,21 @@ class Publisher:
                 time.sleep(backoff)
                 backoff = min(10.0, backoff * 2)
                 self._wake.set()
+
+
+def _server_message(error: urllib.error.HTTPError) -> str:
+    """The `message` of the contract's `Error` body, or the start of whatever came."""
+    try:
+        raw = error.read()
+    except Exception:  # noqa: BLE001  the answer may already be gone
+        raw = b""
+    try:
+        body = json.loads(raw) if raw else {}
+    except ValueError:
+        body = {}
+    if isinstance(body, dict) and isinstance(body.get("message"), str):
+        return body["message"][:300]
+    if isinstance(body, dict) and isinstance(body.get("detail"), str):
+        return body["detail"][:300]
+    text = raw.decode("utf-8", "replace").strip()
+    return text[:300] or "fără mesaj"

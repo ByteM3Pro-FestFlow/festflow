@@ -18,6 +18,7 @@ uv run festflow-sim run --scenario seara-mica --port 8766
 uv run festflow-sim run --events-out seara.jsonl          # scrie și tot ce trimite într-un fișier
 uv run festflow-sim run --start --speed 360               # pornește singură, la 360×
 FESTFLOW_API_URL=http://127.0.0.1:8000 FESTFLOW_API_TOKEN=… uv run festflow-sim run --publish
+FESTFLOW_API_URL=http://127.0.0.1:8000 FESTFLOW_API_TOKEN=… uv run festflow-sim run --publish --operations
 ```
 
 `--speed` dă viteza de pornire (0,1–3600, implicit 72). Dacă scenariul programează schimbări de viteză (`[[clock]]`, mai jos), ele o înlocuiesc la orele lor. Pentru seara demo, pas cu pas, vezi [Seara demo, cap-coadă](#seara-demo-cap-coadă).
@@ -29,6 +30,8 @@ Tot cu `--publish` pleacă și citirile senzorilor virtuali de coadă, la `POST 
 Cu `--publish --reset-api`, fiecare rulare nouă cere întâi API-ului să golească seara (`POST /v1/simulation/reset`). Fără el, datele rulării vechi rămân pe server. Folosește-l doar pe un API al tău: șterge datele simulate ale tuturor celor care îl folosesc.
 
 Cu `--publish`, marionetele se trag și din panoul FestFlow. Simulatorul citește `GET /v1/simulation/puppets` de cinci ori pe secundă, iar când `sequence` a unei marionete crește, o mută în motor la ținta din panou, trecută din `lat`/`lon` în metri; mutarea ajunge în motor în mai puțin de o secundă reală și nu oprește rularea. Se mută doar marionetele rulării curente: iPhone-urile pe care le conduce puntea de pe Mac și marionetele altor rulări sunt lăsate în pace. Prima citire a unei marionete și o `sequence` mai mică decât cea văzută ultima dată (după `POST /v1/simulation/reset`) doar fixează reperul, nu sunt mutări.
+
+Cu `--publish --operations` (sau `FESTFLOW_OPERATIONS=1` în mediu, pentru Docker), simulatorul trimite și tabloul operațional, la `PUT /v1/simulation/operations`: vezi [Tabloul operațional](#tabloul-operațional). Fără opțiune, nu se construiește și nu pleacă niciun tablou, iar simulatorul se poartă exact ca înainte. `--operations` fără `--publish` oprește comanda cu codul 2; variabila de mediu fără `--publish` nu are efect.
 
 Cu `--wait-for-start`, API-ul rămâne neatins (nici golire, nici ceas) până la prima comandă care pornește seara: „Pornește”, un pas sau „Repornește”. Așa rulează în Docker, ca o repornire a containerului să nu șteargă singură seara. Motorul nu își ține starea pe disc, deci după o repornire „Pornește” începe o seară nouă, de la 17:00.
 
@@ -318,6 +321,43 @@ Acum sunt păstrate „Seară cu provocări” cu dispecerul pornit și oprit:
 | Renunțați la standuri | 13.105 (27,0 %) | 12.656 (26,4 %) |
 
 > **De știut:** când comportamentul motorului se schimbă cu intenție, reperele nu mai corespund și testele pică. Atunci se regenerează cu `--write-baseline` (câte o dată pentru `on` și `off`), iar diferența cifrelor se explică în PR. Un reper nu se regenerează ca să treacă un test fără să știi de ce s-a schimbat.
+
+## Tabloul operațional
+
+Agentul de operațiuni din backend are nevoie de ce ar ști un centru de operațiuni real: câți angajați sunt pe fiecare post și pe ce rol, porțile, incidentele, standurile, setările dispecerului. Cu `--publish --operations`, simulatorul îl trimite întreg, la `PUT /v1/simulation/operations` (`OperationsUpdate` din `contracts/openapi.yaml`). Codul este în `src/festflow_sim/operations.py` (ce conține) și în `server.py` și `publisher.py` (când pleacă).
+
+**Ce conține.**
+
+| Câmp | De unde vine |
+| --- | --- |
+| `run_id` | Numele rulării: `uuid4`, altul la fiecare rulare nouă, inclusiv după repornirea procesului. Apare și în `hello`, ca `run_uid` |
+| `dispatcher` | Setările `dispatcher`, `disp_gate_wait_s`, `gate_rate`, `disp_gate_min` și maximul dispecerului pe o poartă (12) |
+| `gates` | Cele trei porți rulate, în ordinea id-ului: deschisă, culoare, culoare de bază, personal care ține culoare, coadă, așteptare, intrări în ultimele 5 minute (ca rândurile `status.gates`) |
+| `posts` | Un rând pe loc cu nume (poartă, zonă, alee, incident) care are o nevoie sau are personal ajuns ori pe drum. `present` și `en_route` numără pe cei care acoperă nevoia locului, ca motorul; `staff` îi arată pe toți cei de acolo, pe roluri, deci și medicii care stau de gardă la o scenă. Cine răspunde la un incident stă pe rândul incidentului, nu pe al porții de lângă el (regula 7 a dispecerului), așa că rândul unei porți are exact personalul ei. Ordinea: gravitatea, apoi felul și id-ul locului |
+| `incidents` | Provocările deschise și cele încheiate în ultimele 10 minute simulate, cu locul lor (poarta, zona sau aleea pe care stau), termenul (în afară de poarta blocată, unde nu e un termen de sosire), progresul cât se lucrează și textul de stare |
+| `staff_pool` | Câte un rând pe rol: toți cei din tură, cei fixați de mână și cei liberi. Liberi sunt cei nefixați care nu răspund la un incident și patrulează sau stau la un post peste ce cere nevoia lui (la post se numără întâi cei fixați, apoi rolurile pe care nevoia le preferă; surplusul sunt ceilalți). Cine e încă pe drum nu e liber |
+| `stands` | Fiecare senzor de coadă: id-ul punctului de interes, deschis, câți servește deodată |
+| `closed_zone_ids`, `closed_path_ids` | Zonele și aleile închise acum |
+| `score` | Scorul simulatorului, singurul bloc calculat din adevărul simulării. `now`: acoperirea nevoilor (a motorului), locurile cu `shortfall` peste zero și suma lor (după contract, cu tot cu cei aflați pe drum), incidentele deschise. `live`: cifrele liniei de timp a scorului (`score.totals_now`) de la începutul rulării până acum. `baselines`: aceleași cifre ale reperelor păstrate (`baselines/<scenariu>.off.json` și `.on.json`), tăiate la aceeași oră cu `score_at`, doar când rularea este scenariul așa cum e scris (aceleași setări care se aplică doar la repornire: populație, sămânță, ponderi, personal); înainte de 17:10 sunt zero, cu acoperirea 1 |
+
+**Ce lipsește intenționat.** Nimic din adevărul simulării despre vizitatori, în afară de `score`:
+
+- Rândurile zonelor și ale aleilor nu au `detail`: textul motorului spune câți oameni sunt în zonă, respectiv densitatea de pe alee. Doar porțile îl au (coadă, așteptare, sosiri, sosiri așteptate), pentru că sunt numărători într-un punct, ca la un senzor.
+- La un val la o poartă și la o mulțime spre o zonă, textul motorului spune câți dintre ei au ajuns, iar progresul este partea lor. În tablou, textul spune coada și așteptarea porții, respectiv câți oameni de securitate sunt în zonă din câți trebuie, iar progresul lipsește. „După N min au intrat doar K” devine „după N min nu intraseră toți”. Etichetele păstrează mărimea valului sau a mulțimii, cum a fost anunțată de scenariu.
+- Personalul apare doar ca numere pe loc și pe rol. Cine patrulează sau stă într-un punct fără nume (trimis de mână pe o alee liniștită, de exemplu) apare doar în `staff_pool`. Niciun rând nu poartă coordonate.
+- `label` are cel mult 120 de caractere, `detail` și `text` cel mult 200, numele cel mult 80; un text tăiat se termină cu „…”.
+
+**Când pleacă.**
+
+- La fiecare 30 de secunde de pe ceasul simulat: când motorul trece de un multiplu de 30, un singur tablou, la ora motorului, chiar dacă un pas a trecut peste mai mulți multipli (la viteze mari pleacă mai puține tablouri decât puncte din grilă). Camera de control îl construiește după un pas al motorului, ca pe celelalte cozi, niciodată în bucla de evenimente.
+- Imediat după o rulare nouă și după orice comandă din camera de control care schimbă motorul (în afară de marionete, care nu apar în tablou), ca backend-ul să vadă o schimbare făcută de mână.
+- Cel puțin o dată la 20 de secunde reale, și cât ceasul stă.
+- Publicatorul păstrează doar cel mai nou tablou netrimis și trimite cel mult două pe secundă reală. Fiecare tablou este întreg, deci unul mai vechi aruncat nu pierde nimic.
+- O cădere de rețea simulată nu oprește tabloul, ca la senzori: ea ține doar evenimentele telefoanelor.
+
+**Răspunsurile API-ului.** 204 înseamnă primit (`publisher.sent_operations` crește). Un API mai vechi, fără adresă (404), este spus o singură dată în `last_error`; restul publicării merge mai departe, iar adresa se reîncearcă la 30 de secunde reale, cu cel mai nou tablou. 422 înseamnă un tablou greșit: apare în jurnal ca `error` (`kind: "operations"`), cu mesajul serverului, crește `publisher.rejected` și nu se mai retrimite. 401 și 403 se tratează ca la celelalte cereri. La orice altă eroare, sau fără răspuns, rămâne cel mai nou tablou și se reîncearcă.
+
+**Nu schimbă seara.** Tabloul doar citește motorul: nu mută pe nimeni, nu trage din generatoarele lui și nu scrie în jurnal. `tests/test_operations.py` rulează „Seară cu provocări” cu un tablou la fiecare 30 de secunde și o compară, la 23:00, cu o rulare fără tablouri (aceeași amprentă, aceeași stare a generatoarelor, același scor), iar cifrele `live` sunt chiar cele ale reperului `on` la fiecare punct al liniei de timp. Fără `--operations`, nu se construiește niciun tablou.
 
 ## Comenzi de dezvoltare
 
