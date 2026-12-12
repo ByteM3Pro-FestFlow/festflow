@@ -38,7 +38,7 @@ for (let k = 0; k < noduri.length; k++)
       }
 
 /** Un loc în care stă cineva și nodurile prin care se poate pleca din el. */
-type Loc = { zona: ZonaId; pct: Punct; iesiri: number[] };
+type Loc = { zona: ZonaId; pct: Punct; iesiri: number[]; poarta?: string };
 export type Etapa = { zona: ZonaId; de: number; pana: number; dela: Loc; la: Loc };
 
 const contururi = new Map(ZONE.map((z) => [z.id, z.contur.map(inMetri)]));
@@ -80,7 +80,7 @@ function locIn(zona: ZonaId, r: () => number): Loc {
 
 const poarta = (r: () => number): Loc => {
   const i = porti[Math.floor(r() * porti.length)];
-  return { zona: PROMENADA, pct: noduri[i].pct, iesiri: [i] };
+  return { zona: PROMENADA, pct: noduri[i].pct, iesiri: [i], poarta: noduri[i].id };
 };
 
 /** Cel mai scurt drum între două locuri, ca pereche de noduri și lungime. */

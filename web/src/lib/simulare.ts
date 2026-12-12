@@ -1,6 +1,6 @@
 // Date simulate pentru schița panoului, până există contractele și API-ul.
 // Toate cifrele ies din aceleași telefoane virtuale, deci se potrivesc între ele.
-import { PROMENADA, type Punct, ZONE, type ZonaId } from "./harta";
+import { PORTI, PROMENADA, type Punct, ZONE, type ZonaId } from "./harta";
 import { ARTISTI, SEARA_MIN } from "./program";
 import { type Etapa, itinerar, pozitie } from "./trasee";
 
@@ -271,6 +271,24 @@ export function stareZone(lista: Telefon[], t: number) {
       necesar: Math.ceil(Math.max(n, nOra) / VIZITATORI_PER_ANGAJAT),
     };
   });
+}
+
+/** Câți oameni au intrat pe fiecare poartă în ultimele 30 de minute. */
+export function starePorti(lista: Telefon[], t: number) {
+  const recent = (la: number) => la > t - 30 && la <= t;
+  return PORTI.map((g) => ({
+    ...g,
+    intrari30: oameni(
+      lista.reduce(
+        (n, p) =>
+          n +
+          (g.zona === PROMENADA
+            ? Number(recent(p.soseste) && p.etape[0]?.dela.poarta === g.id)
+            : p.etape.filter((e) => e.zona === g.zona && recent(e.de)).length),
+        0,
+      ),
+    ),
+  }));
 }
 
 const numar = new Intl.NumberFormat("ro-RO");

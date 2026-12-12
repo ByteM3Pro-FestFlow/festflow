@@ -9,7 +9,7 @@ type Element =
       properties: { kind: "zone"; id: string; name: string; requires_ticket: boolean; capacity: number };
       geometry: { coordinates: Punct[][] };
     }
-  | { properties: { kind: "gate"; id: string; zone_id: string }; geometry: { coordinates: Punct } }
+  | { properties: { kind: "gate"; id: string; name: string; zone_id: string }; geometry: { coordinates: Punct } }
   | { properties: { kind: "sensor"; id: string; gate_id: string }; geometry: { coordinates: Punct } }
   | { properties: { kind: "path_node"; id: string; zone_id?: string }; geometry: { coordinates: Punct } }
   | {
@@ -59,4 +59,12 @@ export const ZONE: Zona[] = [
     contur: PERIMETRU.geometry.coordinates[0],
   },
 ];
+/** Intrările: cele două ale complexului duc în perimetru, a treia în Arena. */
+export const PORTI = porti.map(({ properties: p, geometry }) => ({
+  id: p.id,
+  nume: p.name,
+  zona: p.zone_id,
+  pct: geometry.coordinates,
+}));
+
 export const PROMENADA: ZonaId = PERIMETRU.properties.id;

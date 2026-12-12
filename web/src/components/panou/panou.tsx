@@ -11,7 +11,7 @@ import { type Cerere, confirma, creeazaCerere, rezervati } from "@/lib/cereri";
 import type { ZonaId } from "@/lib/harta";
 import { nevoi } from "@/lib/personal";
 import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
-import { TELEFOANE, cifre, curbe, stareZone, telefoaneleFanilor } from "@/lib/simulare";
+import { TELEFOANE, cifre, curbe, starePorti, stareZone, telefoaneleFanilor } from "@/lib/simulare";
 import { reiaDemo, schimba, schimbaCeasul, useDemo } from "@/lib/stare-demo";
 import { Artisti } from "./artisti";
 import { Cifre } from "./cifre";
@@ -43,6 +43,7 @@ export function Panou({ rol }: { rol: Rol }) {
   const situatieAcum = useMemo(() => cifre(fani, timp), [fani, timp]);
   const puncte = useMemo(() => curbe(fani, timp), [fani, timp]);
   const zone = useMemo(() => stareZone(fani, timp), [fani, timp]);
+  const porti = useMemo(() => starePorti(fani, timp), [fani, timp]);
   // Personalul se calculează mereu din tot publicul, nu doar din fanii artistului ales.
   const toateZonele = useMemo(() => (fani === TELEFOANE ? zone : stareZone(TELEFOANE, timp)), [fani, zone, timp]);
 
@@ -145,6 +146,7 @@ export function Panou({ rol }: { rol: Rol }) {
           <div className="flex min-w-0 flex-col gap-4">
             <Harta
               zone={zone}
+              porti={porti}
               telefoane={fani}
               filtrat={artist !== null}
               ales={zonaAleasa}
