@@ -108,9 +108,10 @@ def mcp_tools(source: list[dict], components: dict) -> dict:
             },
             **tool["input"],
         }
-        input_schema = standalone(
-            {"type": "object", "properties": properties, "additionalProperties": False}, components
-        )
+        shape = {"type": "object", "properties": properties, "additionalProperties": False}
+        if tool.get("required"):
+            shape["required"] = tool["required"]
+        input_schema = standalone(shape, components)
         output = standalone({"$ref": REF_PREFIX + tool["output"]}, components)
         output_schema = {**output["$defs"].pop(tool["output"]), "$defs": output["$defs"]}
         if not output_schema["$defs"]:
@@ -158,6 +159,13 @@ def main() -> int:
         "schemas/location-event.schema.json": schema_file("LocationEvent", "location-event.schema.json", components),
         "schemas/sensor-reading.schema.json": schema_file("SensorReading", "sensor-reading.schema.json", components),
         "schemas/queue-reading.schema.json": schema_file("QueueReading", "queue-reading.schema.json", components),
+        "schemas/operations-update.schema.json": schema_file(
+            "OperationsUpdate", "operations-update.schema.json", components
+        ),
+        "schemas/simulation-command.schema.json": schema_file(
+            "SimulationCommand", "simulation-command.schema.json", components
+        ),
+        "schemas/command-result.schema.json": schema_file("CommandResult", "command-result.schema.json", components),
         "mcp/tools.json": mcp_tools(load_yaml(ROOT / "mcp/tools.src.yaml"), components),
     }
     for rel, data in generated.items():
@@ -229,10 +237,14 @@ def main() -> int:
         "location-events": (generated["schemas/location-event.schema.json"], "LocationEventBatch"),
         "sensor-readings": (generated["schemas/sensor-reading.schema.json"], "SensorReadingBatch"),
         "queue-readings": (generated["schemas/queue-reading.schema.json"], "QueueReadingBatch"),
+        # Fără loturi: fiecare fișier este un singur obiect.
+        "operations": (generated["schemas/operations-update.schema.json"], None),
+        "commands": (generated["schemas/simulation-command.schema.json"], None),
+        "command-results": (generated["schemas/command-result.schema.json"], None),
     }
     for folder, (single, batch_name) in suites.items():
         single_v = validator(single)
-        batch_v = validator(standalone({"$ref": REF_PREFIX + batch_name}, components))
+        batch_v = validator(standalone({"$ref": REF_PREFIX + batch_name}, components)) if batch_name else single_v
         for path in sorted((ROOT / "examples" / folder).glob("*.json")):
             instance = json.loads(path.read_text(encoding="utf-8"))
             v = batch_v if path.name.startswith("batch") else single_v
