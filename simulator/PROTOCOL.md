@@ -40,7 +40,7 @@ Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziți
 
 `map.pois` sunt punctele de interes din hartă (standuri, toalete, activări ale partenerilor; vezi `map/README.md`): `x`, `y` în metri, `zone_id` este zona care le conține sau id-ul perimetrului pentru promenadă, iar `brand`, `legend` și `legend_section` lipsesc când nu au valoare. `map.poi_categories` dă cele opt categorii în ordinea de afișat (`toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`), cu eticheta și numărul de puncte al fiecăreia. Punctele sunt doar pentru afișare: oamenii din simulare nu merg încă la ele. Cine este în jurul unui punct se află cu `inspect` pe o regiune.
 
-`map.queue_sensors` sunt senzorii virtuali de coadă, câte unul la fiecare punct de interes unde lumea stă la rând sau se oprește (`drink`, `food`, `toilet`, `activation`, `attraction`): `{"id": "senzor-bar-12", "poi_id": "bar-12", "name": "Bar", "category": "drink", "mode": "queue", "x": 310.0, "y": 96.5, "zone_id": "arena", "service_s": 40.0, "appeal": 1.21, "brand"?: "…"}`. `mode` este `queue` (o coadă care e servită) sau `interest` (un loc la care lumea se oprește: activări și atracții). Ordinea lor este ordinea rândurilor din `status.sensors.rows`.
+`map.queue_sensors` sunt senzorii virtuali de coadă, câte unul la fiecare punct de interes unde lumea stă la rând sau se oprește (`drink`, `food`, `toilet`, `shop`, `activation`, `attraction`; lista este `KINDS` din `engine/queues.py`): `{"id": "senzor-bar-12", "poi_id": "bar-12", "name": "Bar", "category": "drink", "mode": "queue", "x": 310.0, "y": 96.5, "zone_id": "arena", "service_s": 40.0, "appeal": 1.21, "brand"?: "…"}`. `mode` este `queue` (o coadă care e servită: baruri, mâncare, toalete, magazine) sau `interest` (un loc la care lumea se oprește: activări și atracții). Ordinea lor este ordinea rândurilor din `status.sensors.rows`.
 
 `settings[].type` este `number`, `bool` sau `select` (atunci are `options: [{value, label}]`). `live: true` se poate schimba în timpul rulării (`set`); `live: false` se aplică doar la `restart`. `zone.type` este `stage`, `bar`, `stand` sau `attraction`. `node.kind` este `junction`, `gate` sau `entry`.
 
@@ -87,7 +87,7 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
   "publisher": {"enabled": false, "online": true, "phones_offline": false, "queued": 0, "queued_events": 0, "sent_events": 0, "sent_readings": 0, "sent_queue_readings": 0, "sent_devices": 0, "rejected": 0, "errors": 0, "last_error": "", "target": "", "puppet_moves": 0},
   "events": {"zone_enter": 5100, "zone_exit": 4300, "location": 61000, "approach": 3900, "sensor_readings": 480},
   "phones": {"devices": 2100, "fixes": 410000, "fixes_ignored": 0, "offline_queued": 0},
-  "sensors": {"sensors": 127, "queue_sensors": 123, "gate_sensors": 4, "queue": 314, "served": 21500, "abandoned": 1900,
+  "sensors": {"sensors": 155, "queue_sensors": 152, "gate_sensors": 3, "queue": 314, "served": 21500, "abandoned": 1900,
               "longest": {"id": "senzor-bar-12", "wait_s": 1160},
               "kinds": [{"id": "drink", "label": "Băuturi", "mode": "queue", "sensors": 31, "queue": 190, "served": 10900,
                          "served_30m": 1450, "abandoned": 1100, "wait_s": 1160, "max_wait_s": 1293}],
@@ -184,7 +184,7 @@ Unitatea reală din `sensors/` are două moduri. În modul poartă numără trec
 
 - `sensors` este numărul tuturor senzorilor virtuali: `queue_sensors` de coadă plus `gate_sensors` de la porți.
 - `queue`, `served`, `abandoned`: oameni aflați acum la cozi, serviți de la începutul serii și cei care au renunțat (au găsit coada prea lungă sau standul s-a închis). `longest` este coada cu cea mai lungă așteptare de acum, sau `null` când nu așteaptă nimeni.
-- `kinds[]`: aceleași cifre pe fiecare fel de stand. `served_30m` sunt cei serviți în ultimele 30 de minute simulate, `wait_s` cea mai lungă așteptare de acum, `max_wait_s` cea mai lungă din toată seara.
+- `kinds[]`: aceleași cifre pe fiecare fel de stand, în ordinea din `KINDS`; un fel fără niciun punct pe hartă lipsește. `served_30m` sunt cei serviți în ultimele 30 de minute simulate, `wait_s` cea mai lungă așteptare de acum, `max_wait_s` cea mai lungă din toată seara.
 - `rows[i]` este senzorul `hello.map.queue_sensors[i]`: `[queue, wait_s, served, served_30m, abandoned, nearby, servers, open]`. `nearby` sunt vizitatorii din incintă pentru care acest stand este cel mai apropiat de felul lui; `open` este `1` sau `0` (standul e închis de operator sau zona lui e închisă).
 - Pentru activări și atracții (`mode: "interest"`), interesul este `served_30m`: câți oameni s-au oprit în ultimele 30 de minute, de citit lângă `nearby`.
 - `wait_s` este `queue × service_s ÷ servers`, ca la unitatea reală.
