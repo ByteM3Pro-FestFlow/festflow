@@ -306,12 +306,49 @@ struct APIFestivalServiceTests {
     @Test func statisticsSkipEveningsWithoutAVisit() async throws {
         let statistics = try await service.statistics()
         #expect(statistics.days.map(\.id) == ["2025-07-12"])
-        #expect(statistics.timeInVenue() == 7200)
-        #expect(statistics.timePerZone() == [.init(zoneID: "arena", duration: 5400)])
+        #expect(statistics.timeInVenue() == 14400)
+        #expect(statistics.timePerZone() == [.init(zoneID: "arena", duration: 7800)])
         #expect(statistics.asOf.clockText == "01:00")
 
         let queries = await server.requests.map(\.line).filter { $0.contains("/stats") }
         #expect(queries.map { $0.suffix(18) } == ["evening=2025-07-12", "evening=2025-07-13"])
+    }
+
+    /// Vizitele și șederea din răspunsul serverului ajung întregi în model, pe ceasul evenimentului.
+    @Test func statisticsCarryTheVisitsAndTheStayOfTheEvening() async throws {
+        let day = try #require(try await service.statistics().days.first)
+        #expect(day.visits.map(\.zoneID) == ["arena", "arena"])
+        #expect(day.visits.map(\.start.clockText) == ["21:15", "00:00"])
+        #expect(day.visits.map(\.end.clockText) == ["22:25", "01:00"])
+        #expect(day.visits.map(\.duration) == [4200, 3600])
+        let stay = try #require(day.stay)
+        #expect((stay.arrival.clockText, stay.departure.clockText) == ("21:00", "01:00"))
+        // Telefonul este încă înăuntru: 01:00 este ora cifrelor, nu o plecare.
+        #expect(stay.isOngoing)
+        // Totalurile rămân ale serverului, nu se refac din vizite.
+        #expect(day.timeInVenue == 14400)
+        #expect(day.zones == [.init(zoneID: "arena", duration: 7800)])
+    }
+
+    @Test func aFinishedEveningHasADeparture() async throws {
+        await server.leaveVenue()
+        let stay = try #require(try await service.statistics().days.first?.stay)
+        #expect(!stay.isOngoing)
+        #expect(stay.departure.clockText == "00:40")
+    }
+
+    /// Un server de dinaintea vizitelor în contract: răspunsul lui se citește, cu povestea scurtă.
+    @Test func anOlderServerGivesTotalsOnly() async throws {
+        await server.serveTotalsOnly()
+        let day = try #require(try await service.statistics().days.first)
+        #expect(day.visits.isEmpty)
+        #expect(day.stay == nil)
+        #expect(day.timeInVenue == 14400)
+        let model = AppModel(service: service, defaults: defaults)
+        await model.loadVenue()
+        let recap = try #require(model.recap)
+        #expect(!recap.knowsVisits)
+        #expect(RecapPage.pages(for: recap) == [.opening, .time, .zones, .profile, .summary])
     }
 
     @Test func mapLoadsWhenStatisticsFail() async {
@@ -336,9 +373,53 @@ struct APIFestivalServiceTests {
         #expect(!model.favouritesSaveFailed)
         #expect(model.isSampleData)
         #expect(!model.isOffline)
+        #expect(model.recap != nil)
+    }
+
+    // MARK: Povestea din răspunsul serverului
+
+    /// Cap-coadă: din ce răspunde serverul despre acest telefon ies toate cadrele poveștii.
+    @Test func theStoryFromAServerAnswerHasEveryPage() async throws {
+        let model = AppModel(service: service, defaults: defaults)
+        try await model.registerTicket(code: "FF-DEMO-2026")
+        await model.loadVenue()
+        for artist in try #require(model.event.value?.artists) { model.toggleFavourite(artist) }
+        await model.waitForPendingSave()
+
         let recap = try #require(model.recap)
-        #expect(RecapPage.pages(for: recap) == [.opening, .time, .zones, .profile, .summary])
-        #expect(recap.stagePercent == 75)
+        #expect(recap.knowsVisits)
+        #expect(RecapPage.pages(for: recap) == [
+            .opening, .time, .topArtist, .ranking, .favourites, .zones, .night, .profile, .summary,
+        ])
+        // NAV: la scenă 21:15–22:25, concert 21:10–22:25. A$AP Rocky: la scenă de la 00:00, concert 00:00–01:30,
+        // iar cifrele sunt de la 01:00.
+        #expect(recap.artists.map(\.artist.id) == ["nav", "asap-rocky"])
+        #expect(recap.artists.map(\.duration) == [4200, 3600])
+        // A$AP Rocky încă nu a terminat de cântat la 01:00, deci nu se judecă încă drept favorit prins sau ratat.
+        #expect(recap.favourites.map(\.id) == ["nav"])
+        #expect(recap.favouritesSeen.map(\.id) == ["nav"])
+        #expect(recap.zones.map(\.zone.id) == ["arena"])
+        #expect(recap.timeInVenue == 14400)
+        #expect(recap.promenadeTime == 6600)
+        #expect(recap.stagePercent == 54)
+        // 00:00–01:00 din patru ore.
+        #expect(recap.timeAfterMidnight == 3600)
+        #expect(recap.afterMidnightPercent == 25)
+        #expect(recap.profile == .balanced)
+        // Vizitatorul este încă înăuntru, deci povestea nu spune că a plecat.
+        #expect(recap.latestDeparture == nil)
+    }
+
+    @Test func theStoryTellsTheDepartureOnceTheVisitorHasLeft() async throws {
+        await server.leaveVenue()
+        let model = AppModel(service: service, defaults: defaults)
+        await model.loadVenue()
+        let recap = try #require(model.recap)
+        #expect(recap.latestDeparture?.departure.clockText == "00:40")
+        #expect(recap.artists.map(\.artist.id) == ["nav", "asap-rocky"])
+        // A$AP Rocky: 00:00–00:30 la scenă.
+        #expect(recap.artists.map(\.duration) == [4200, 1800])
+        #expect(RecapPage.pages(for: recap).contains(.night))
     }
 }
 
@@ -358,6 +439,20 @@ actor FakeServer: ClientTransport {
     /// Evenimente puse după cel demo în `GET /v1/events`.
     private var extraEvents: [String] = []
     private var answers: [String: String] = [:]
+    private var statsShape = StatsShape.inVenue
+
+    /// Ce răspunde `getVisitorStats` pentru seara de 12 iulie.
+    enum StatsShape {
+        /// Seara în curs, cu telefonul încă înăuntru.
+        case inVenue
+        /// Aceeași seară, după ce vizitatorul a plecat la 00:40.
+        case departed
+        /// Un server de dinaintea vizitelor în contract.
+        case totalsOnly
+    }
+
+    func leaveVenue() { statsShape = .departed }
+    func serveTotalsOnly() { statsShape = .totalsOnly }
 
     func fail(_ pathSuffix: String, status: Int) { failures[pathSuffix] = status }
     func answer(_ operation: String, with json: String) { answers[operation] = json }
@@ -382,7 +477,10 @@ actor FakeServer: ClientTransport {
             takenTickets -= 1
             return reply(#"{"code":"ticket_taken","message":"Biletul este pe alt telefon"}"#, status: 409)
         }
-        return reply(answers[operationID] ?? Self.answer(to: operationID, path: path, sent: sent, extraEvents: extraEvents))
+        return reply(
+            answers[operationID]
+                ?? Self.answer(to: operationID, path: path, sent: sent, extraEvents: extraEvents, statsShape: statsShape)
+        )
     }
 
     /// Codul din corpul unei cereri `POST …/tickets`.
@@ -403,7 +501,9 @@ actor FakeServer: ClientTransport {
           {"evening":"2025-07-13","starts_at":"2025-07-13T15:00:00Z","ends_at":"2025-07-14T03:00:00Z"}]}
         """
 
-    private static func answer(to operation: String, path: String, sent: String, extraEvents: [String]) -> String {
+    private static func answer(
+        to operation: String, path: String, sent: String, extraEvents: [String], statsShape: StatsShape
+    ) -> String {
         let device = "3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10"
         return switch operation {
         case "registerDevice":
@@ -432,9 +532,37 @@ actor FakeServer: ClientTransport {
               "properties":{"kind":"zone","id":"arena","name":"Nibiru Arena","zone_type":"stage","requires_ticket":true,"capacity":30000}}]}
             """
         case "getVisitorStats":
-            path.hasSuffix("2025-07-12")
-                ? stats(evening: "2025-07-12", total: 7200, zones: #"[{"zone_id":"arena","name":"Nibiru Arena","zone_type":"stage","seconds":5400,"visits":2}]"#)
-                : stats(evening: "2025-07-13", total: 0, zones: "[]")
+            // Orele sunt UTC, cu trei ore în urma celor de pe ceasul festivalului: sosire la 21:00,
+            // la scenă 21:15–22:25 și de la 00:00, iar cifrele sunt de la 01:00.
+            if !path.hasSuffix("2025-07-12") {
+                stats(
+                    evening: "2025-07-13", inVenue: statsShape != .departed, total: 0, zones: "[]",
+                    rest: statsShape == .totalsOnly ? "" : #","visits":[]"#
+                )
+            } else {
+                switch statsShape {
+                case .inVenue:
+                    stats(
+                        evening: "2025-07-12", inVenue: true, total: 14400, zones: arena(seconds: 7800),
+                        rest: #"""
+                            ,"visits":[{"zone_id":"arena","start":"2025-07-12T18:15:00Z","end":"2025-07-12T19:25:00Z"},
+                                       {"zone_id":"arena","start":"2025-07-12T21:00:00Z","end":"2025-07-12T22:00:00Z"}],
+                             "stay":{"arrival":"2025-07-12T18:00:00Z","departure":"2025-07-12T22:00:00Z"}
+                            """#
+                    )
+                case .departed:
+                    stats(
+                        evening: "2025-07-12", inVenue: false, total: 13200, zones: arena(seconds: 6000),
+                        rest: #"""
+                            ,"visits":[{"zone_id":"arena","start":"2025-07-12T18:15:00Z","end":"2025-07-12T19:25:00Z"},
+                                       {"zone_id":"arena","start":"2025-07-12T21:00:00Z","end":"2025-07-12T21:30:00Z"}],
+                             "stay":{"arrival":"2025-07-12T18:00:00Z","departure":"2025-07-12T21:40:00Z"}
+                            """#
+                    )
+                case .totalsOnly:
+                    stats(evening: "2025-07-12", inVenue: true, total: 14400, zones: arena(seconds: 7800))
+                }
+            }
         case "getClock": """
             {"mode":"simulated","running":true,"speed":72,"now":"2025-07-12T18:36:00Z","wall_now":"2026-12-12T14:03:00Z",
              "anchor_event":"2025-07-12T15:00:00Z","anchor_wall":"2026-12-12T14:00:00Z"}
@@ -443,8 +571,12 @@ actor FakeServer: ClientTransport {
         default: "{}"
         }
 
-        func stats(evening: String, total: Int, zones: String) -> String {
-            #"{"device_id":"\#(device)","event_id":"beach-please-2025","evening":"\#(evening)","as_of":"2025-07-12T22:00:00Z","simulated":true,"in_venue":true,"total_seconds":\#(total),"zones":\#(zones),"by_type":[]}"#
+        func arena(seconds: Int) -> String {
+            #"[{"zone_id":"arena","name":"Nibiru Arena","zone_type":"stage","seconds":\#(seconds),"visits":2}]"#
+        }
+
+        func stats(evening: String, inVenue: Bool, total: Int, zones: String, rest: String = "") -> String {
+            #"{"device_id":"\#(device)","event_id":"beach-please-2025","evening":"\#(evening)","as_of":"2025-07-12T22:00:00Z","simulated":true,"in_venue":\#(inVenue),"total_seconds":\#(total),"zones":\#(zones),"by_type":[]\#(rest)}"#
         }
     }
 }

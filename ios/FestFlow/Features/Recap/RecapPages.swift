@@ -567,7 +567,11 @@ private struct NightPage: View {
                     .frame(height: scale > 1 ? 40 : 28)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(night.date.longDayText), de la \(stay.arrival.clockText) la \(stay.departure.clockText)")
+                .accessibilityLabel(
+                    stay.isOngoing
+                        ? "\(night.date.longDayText), de la \(stay.arrival.clockText) până acum"
+                        : "\(night.date.longDayText), de la \(stay.arrival.clockText) la \(stay.departure.clockText)"
+                )
             }
             HStack {
                 Text("18:00")
