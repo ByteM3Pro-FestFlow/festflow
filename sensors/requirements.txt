@@ -1,0 +1,2 @@
+pyserial>=3.5
+adafruit-circuitpython-vl53l0x
