@@ -40,7 +40,7 @@ sudo reboot
 bash install-service.sh
 ```
 
-Pentru trimiterea la server, creează pe Pi `/etc/festflow-sensor.env` (nu intră în repo), apoi `sudo systemctl restart festflow-sensor`:
+`install-service.sh` face pe Pi fișierul `/etc/festflow-sensor.env` (nu intră în repo, îl citește doar root) cu cheia pentru aplicație și o afișează o dată. Pentru trimiterea la server, adaugă în el, cu `sudo nano /etc/festflow-sensor.env`, apoi `sudo systemctl restart festflow-sensor`:
 
 ```
 FESTFLOW_API_URL=https://api.andreinita.com
@@ -50,7 +50,7 @@ FESTFLOW_SENSOR_ID=senzor-poarta-arena
 
 `FESTFLOW_SENSOR_ID` este un senzor din harta demo. Simulatorul nu trebuie să trimită citiri virtuale pentru aceeași poartă, altfel se adună.
 
-Aplicația citește datele de la `http://<nume-pi>.local:8080` (`/data`, `/set`, `/reset`). Nu are parolă: oricine din rețea poate schimba reglajele sau reseta contoarele.
+Aplicația citește datele de la `http://<nume-pi>.local:8080/data`. Reglajele și resetarea merg doar prin `POST /set` și `POST /reset`, cu cheia din `FESTFLOW_KEY` în antetul `X-Festflow-Key`; altfel Pi-ul răspunde 401. Oricine din Wi-Fi-ul festivalului poate citi `/data`, dar nu poate goli contorul în timpul demo-ului. Fără `FESTFLOW_KEY`, doar Pi-ul însuși (127.0.0.1) poate schimba ceva, deci simulatorul de pe laptop merge fără cheie. Cheia, mai târziu: `sudo grep FESTFLOW_KEY /etc/festflow-sensor.env`.
 
 ## Aplicația de iPhone
 
@@ -63,7 +63,7 @@ Aplicație SwiftUI separată de cea a vizitatorilor, pentru echipa care stă lâ
 xcodegen generate && open SenzorFestFlow.xcodeproj
 ```
 
-Alege iPhone-ul (sau un simulator) și apasă Run. Instalarea pe un telefon are aceiași pași ca în `ios/README.md`. La prima pornire iOS cere acces la rețeaua locală: permite-l. În Reglaje scrie adresa Pi-ului (implicit `raspberrypi.local`; în simulator `127.0.0.1`).
+Alege iPhone-ul (sau un simulator) și apasă Run. Instalarea pe un telefon are aceiași pași ca în `ios/README.md`. La prima pornire iOS cere acces la rețeaua locală: permite-l. În Reglaje scrie adresa Pi-ului (implicit `raspberrypi.local`; în simulator `127.0.0.1`) și cheia pentru reglaje. Cheia stă în Keychain-ul telefonului.
 
 Telefonul și Pi-ul trebuie să fie în aceeași rețea. Dacă Wi-Fi-ul sălii nu lasă dispozitivele să se vadă între ele, leagă Pi-ul la hotspotul iPhone-ului; așa are și internet pentru trimiterea la server.
 
@@ -79,7 +79,7 @@ Pornește aplicația în simulatorul de iPhone: se leagă singură la `127.0.0.1
 
 | Fișier | Ce ține |
 | --- | --- |
-| `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`/data`, `/set`, `/reset`) |
+| `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`GET /data`, `POST /set`, `POST /reset` cu cheie) |
 | `drivers.py` | Radarul (UART, 256000 baud) și laserul (I2C) |
 | `gate.py` | Numărătoarea de la poartă |
 | `bar.py` | Logica cozii de la bar |

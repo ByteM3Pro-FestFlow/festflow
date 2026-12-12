@@ -3,9 +3,23 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 PY="$HOME/festflow-sensor-env/bin/python"
+ENV_FILE=/etc/festflow-sensor.env
+
+# Cheia cu care aplicația schimbă reglajele și resetează contoarele.
+# Se face o singură dată, pe Pi; nu intră în repo.
+if ! sudo grep -q '^FESTFLOW_KEY=' "$ENV_FILE" 2>/dev/null; then
+  KEY=$(python3 -c 'import secrets; a="abcdefghjkmnpqrstuvwxyz23456789"; print("-".join("".join(secrets.choice(a) for _ in range(4)) for _ in range(3)))')
+  echo "FESTFLOW_KEY=$KEY" | sudo tee -a "$ENV_FILE" >/dev/null
+  echo "Cheia pentru aplicație (Reglaje → Cheia pentru reglaje):  $KEY"
+fi
+sudo chown root:root "$ENV_FILE"
+sudo chmod 600 "$ENV_FILE"
+
 sed -e "s|@USER@|$USER|g" -e "s|@DIR@|$DIR|g" -e "s|@PY@|$PY|g" "$DIR/festflow-sensor.service" \
   | sudo tee /etc/systemd/system/festflow-sensor.service >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable --now festflow-sensor
+sudo systemctl restart festflow-sensor
 echo "Pornit. Jurnal:  journalctl -u festflow-sensor -f"
+echo "Cheia, mai târziu:  sudo grep FESTFLOW_KEY $ENV_FILE"
 echo "Oprire:          sudo systemctl disable --now festflow-sensor"

@@ -39,6 +39,8 @@ struct ContentView: View {
                             StatusRow(data: data, lost: model.isLost)
                             if model.isLost {
                                 Warning(text: "Legătura cu Pi-ul s-a pierdut. Cifrele de mai jos sunt vechi.")
+                            } else if model.keyRejected {
+                                Warning(text: "Pi-ul a refuzat schimbarea. Scrie cheia în Reglaje.")
                             } else if !data.radar.ok && !data.laser.ok {
                                 Warning(text: "Senzorii nu trimit date. Verifică cablajul.")
                             }

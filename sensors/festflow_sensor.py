@@ -10,11 +10,15 @@ Două moduri, alese din aplicația de iPhone sau cu --mode:
     python3 festflow_sensor.py --simulate   fără senzori
     python3 festflow_sensor.py --check      testează cablajul și iese
 
-Vezi README.md.
+Aplicația citește GET /data. POST /set și POST /reset cer cheia din
+FESTFLOW_KEY în antetul X-Festflow-Key; fără cheie configurată, doar Pi-ul
+însuși (127.0.0.1) poate schimba ceva. Vezi README.md.
 """
 from __future__ import annotations
 
 import argparse
+import hmac
+import ipaddress
 import json
 import os
 import socket
@@ -158,7 +162,24 @@ def save_settings(path: Path, cfg: dict) -> None:
         log(f"Could not save settings to {path}: {e}")
 
 
-def make_handler(unit: Unit, settings_path: Path):
+KEY_HEADER = "X-Festflow-Key"
+CHANGES = ("/set", "/reset")
+
+
+def authorized(expected: str, given: str | None, client: str) -> bool:
+    """Cine are voie să schimbe reglajele sau să reseteze contoarele.
+
+    Cu o cheie configurată, doar cine o trimite. Fără cheie, doar Pi-ul însuși:
+    oricine din Wi-Fi-ul festivalului ar putea altfel goli contorul în demo."""
+    if expected:
+        return hmac.compare_digest((given or "").encode(), expected.encode())
+    try:
+        return ipaddress.ip_address(client).is_loopback
+    except ValueError:
+        return False
+
+
+def make_handler(unit: Unit, settings_path: Path, key: str = ""):
     class Handler(BaseHTTPRequestHandler):
         server_version = "FestFlowSensor/1.0"
 
@@ -179,20 +200,48 @@ def make_handler(unit: Unit, settings_path: Path):
         def _json(self):
             self._send(200, json.dumps(unit.snapshot()).encode(), "application/json")
 
+        def _error(self, code, message, extra=()):
+            body = json.dumps({"error": message}).encode()
+            try:
+                self.send_response(code)
+                for name, value in extra:
+                    self.send_header(name, value)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
         def do_GET(self):
-            u = urlparse(self.path)
-            path = u.path.rstrip("/") or "/"
+            path = urlparse(self.path).path.rstrip("/") or "/"
             if path == "/data":
                 self._json()
-            elif path == "/set":
-                unit.set_cfg({k: v[0] for k, v in parse_qs(u.query).items()})
-                save_settings(settings_path, unit.cfg)
-                self._json()
-            elif path == "/reset":
-                unit.reset()
-                self._json()
+            elif path in CHANGES:
+                self._error(405, "Use POST", [("Allow", "POST")])
             else:
                 self._send(404, b"Not found", "text/plain")
+
+        def do_POST(self):
+            u = urlparse(self.path)
+            path = u.path.rstrip("/") or "/"
+            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(min(length, 4096)).decode("utf-8", "replace") if length > 0 else ""
+            if path not in CHANGES:
+                self._send(404, b"Not found", "text/plain")
+                return
+            if not authorized(key, self.headers.get(KEY_HEADER), self.client_address[0]):
+                self._error(401, "Missing or wrong key")
+                return
+            if path == "/set":
+                params = parse_qs(u.query)
+                if self.headers.get("Content-Type", "").startswith("application/x-www-form-urlencoded"):
+                    params.update(parse_qs(body))
+                unit.set_cfg({k: v[0] for k, v in params.items()})
+                save_settings(settings_path, unit.cfg)
+            else:
+                unit.reset()
+            self._json()
 
     return Handler
 
@@ -325,7 +374,13 @@ def main() -> None:
 
     threading.Thread(target=ticker, daemon=True).start()
 
-    server = ThreadingHTTPServer((args.host, args.http_port), make_handler(unit, settings_path))
+    key = os.environ.get("FESTFLOW_KEY", "").strip()   # doar din mediu, ca tokenul
+    if key:
+        log("Changes from the app need the key (FESTFLOW_KEY).")
+    else:
+        log("No FESTFLOW_KEY: only this machine can change settings or reset the counters.")
+
+    server = ThreadingHTTPServer((args.host, args.http_port), make_handler(unit, settings_path, key))
     server.daemon_threads = True
     shown = local_ip() if args.host == "0.0.0.0" else args.host
     log(f"Data for the app: http://{shown}:{args.http_port}/data")

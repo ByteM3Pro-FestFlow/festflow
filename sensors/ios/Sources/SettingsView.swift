@@ -4,6 +4,7 @@ struct SettingsView: View {
     let model: SensorModel
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
+    @State private var key = ""
     @State private var confirmReset = false
 
     var body: some View {
@@ -19,6 +20,22 @@ struct SettingsView: View {
                     Text("Adresa Raspberry Pi")
                 } footer: {
                     Text(model.data != nil && !model.isLost ? "Conectat." : "Pi-ul nu răspunde la această adresă.")
+                }
+
+                Section {
+                    SecureField("xxxx-xxxx-xxxx", text: $key)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: key) { model.key = key }
+                } header: {
+                    Text("Cheia pentru reglaje")
+                } footer: {
+                    if model.keyRejected {
+                        Text("Pi-ul a refuzat schimbarea: cheia lipsește sau e greșită.")
+                            .foregroundStyle(Theme.error)
+                    } else {
+                        Text("Fără ea poți doar citi. Pe Pi: sudo grep FESTFLOW_KEY /etc/festflow-sensor.env")
+                    }
                 }
 
                 if let config = model.data?.cfg {
@@ -43,7 +60,10 @@ struct SettingsView: View {
                 Button("Resetează", role: .destructive) { Task { await model.reset() } }
             }
         }
-        .onAppear { address = model.address }
+        .onAppear {
+            address = model.address
+            key = model.key
+        }
     }
 
     private func gate(_ config: SensorData.Config) -> some View {

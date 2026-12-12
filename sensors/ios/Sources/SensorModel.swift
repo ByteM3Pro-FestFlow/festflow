@@ -59,6 +59,18 @@ final class SensorModel {
         }
     }
 
+    /// Cheia pentru reglaje și resetare; Pi-ul o cere în `X-Festflow-Key`.
+    var key: String = PiKey.load() {
+        didSet {
+            guard key != oldValue else { return }
+            PiKey.save(key)
+            keyRejected = false
+        }
+    }
+
+    /// Pi-ul a refuzat ultima schimbare: cheia lipsește sau e greșită.
+    private(set) var keyRejected = false
+
     /// Trei cereri pierdute la rând: cifrele de pe ecran nu mai sunt actuale.
     var isLost: Bool { failures >= 3 }
 
@@ -69,12 +81,22 @@ final class SensorModel {
         }
     }
 
-    func set(_ key: String, _ value: String) async {
-        await request("set", query: [key: value])
+    func set(_ name: String, _ value: String) async {
+        await request("set", query: [name: value], change: true)
     }
 
     func reset() async {
-        await request("reset")
+        await request("reset", change: true)
+    }
+
+    /// Citirile sunt GET fără cheie; schimbările sunt POST, cu cheia în antet.
+    nonisolated static func urlRequest(_ url: URL, change: Bool, key: String) -> URLRequest {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1.5)
+        guard change else { return request }
+        request.httpMethod = "POST"
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !key.isEmpty { request.setValue(key, forHTTPHeaderField: PiKey.header) }
+        return request
     }
 
     func record(_ fresh: SensorData, at now: Date = .now) {
@@ -89,19 +111,25 @@ final class SensorModel {
         }
     }
 
-    private func request(_ path: String, query: [String: String] = [:]) async {
+    private func request(_ path: String, query: [String: String] = [:], change: Bool = false) async {
         let asked = address
         guard let url = PiAddress.url(asked, path: path, query: query) else {
             failures = 3
             return
         }
         do {
-            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1.5)
+            let request = Self.urlRequest(url, change: change, key: key)
             let (body, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let status = (response as? HTTPURLResponse)?.statusCode
+            if change, status == 401 {
+                if asked == address { keyRejected = true }
+                return
+            }
+            guard status == 200 else { throw URLError(.badServerResponse) }
             let fresh = try SensorData.decode(body)
             // Un răspuns sosit după ce s-a schimbat adresa este de la alt Pi.
             guard asked == address else { return }
+            if change { keyRejected = false }
             record(fresh)
         } catch {
             if !Task.isCancelled, asked == address { failures += 1 }

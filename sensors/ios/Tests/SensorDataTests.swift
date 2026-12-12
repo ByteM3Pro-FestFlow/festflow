@@ -51,6 +51,17 @@ struct SensorDataTests {
         #expect(PiAddress.url("pi.local", path: "set", query: ["gate_w": "900"])?.absoluteString == "http://pi.local:8080/set?gate_w=900")
     }
 
+    @Test func changesArePostsWithTheKey() throws {
+        let url = try #require(PiAddress.url("pi.local", path: "reset"))
+        let change = SensorModel.urlRequest(url, change: true, key: " k7p2-x9qm-4hdt ")
+        #expect(change.httpMethod == "POST")
+        #expect(change.value(forHTTPHeaderField: "X-Festflow-Key") == "k7p2-x9qm-4hdt")
+        let read = SensorModel.urlRequest(url, change: false, key: "k7p2-x9qm-4hdt")
+        #expect(read.httpMethod == "GET")
+        #expect(read.value(forHTTPHeaderField: "X-Festflow-Key") == nil, "the key is not sent with every /data poll")
+        #expect(SensorModel.urlRequest(url, change: true, key: "  ").value(forHTTPHeaderField: "X-Festflow-Key") == nil)
+    }
+
     @Test func recordsLaserHistoryAndRadarTrail() throws {
         let model = SensorModel()
         let gate = try SensorData.decode(Data(gateJSON.utf8))
