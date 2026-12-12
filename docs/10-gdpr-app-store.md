@@ -7,7 +7,8 @@ Urmărirea locației este partea care poate bloca proiectul, atât legal, cât �
 - **Acord explicit și separat.** Localizarea este opțională, cerută distinct de crearea contului, și poate fi retrasă oricând. Accesul la eveniment nu poate depinde de ea.
 - **Minimizare.** Urmărire doar în zilele de eveniment și doar în jurul locației, nu toată vara. Puncte rare, nu traseu continuu.
 - **Pseudonimizare.** Analiza lucrează cu un identificator separat de cont. Panourile arată doar agregate și ascund orice grup mai mic de 10 persoane.
-- **Angajații și voluntarii.** Cererile folosesc numele, zona și răspunsul lor, nu locația telefonului. Numele le vede doar adminul, iar răspunsul „Nu pot” nu cere explicații.
+- **Sosirile din panou.** Panoul arată că a venit cineva într-o zonă, niciodată cine. Între 1 și 9 sosiri nu au cifră, iar două momente nu se leagă între ele, ca să nu se poată reface traseul unui om. Doar telefoanele echipei, controlate în demo, au etichetă. Regulile sunt în `docs/07-panouri-web-design.md`.
+- **Angajații.** Cererile folosesc numele, zona și răspunsul lor, nu locația telefonului. Numele le vede doar adminul, iar răspunsul „Nu pot” nu cere explicații.
 - **Notificări despre activări.** Au acord propriu, separat de cont și de localizare, și se opresc din setări. Alegerea destinatarilor după zona în care se află folosește localizarea în alt scop decât statisticile, deci acordul trebuie să spună asta clar. Adminul vede doar câți au primit notificarea, niciodată cine.
 - **Retenție.** Evenimentele brute se șterg după un termen fix, de exemplu 30 de zile; rămân doar agregatele.
 - **Evaluare de impact.** Monitorizarea locației la scară mare cere foarte probabil o evaluare de impact (DPIA) înainte de lansare.

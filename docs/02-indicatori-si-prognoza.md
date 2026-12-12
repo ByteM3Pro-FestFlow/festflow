@@ -26,7 +26,7 @@ Panoul compară ultimele 30 de minute cu ora dinainte. Zona este „de promovat�
 
 Raportarea la restul publicului este esențială: când începe un concert mare sau pleacă lumea, scad toate zonele, dar niciuna nu are o problemă a ei. Pragurile sunt provizorii, alese pe seara simulată, și se schimbă din admin.
 
-Când o zonă ajunge „de promovat”, adminul poate trimite voluntari. Dacă este o activare, participanții primesc și o notificare, automat. Ambele sunt descrise în `docs/07-panouri-web-design.md`.
+Când o zonă ajunge „de promovat”, adminul poate trimite angajați să o promoveze. Dacă este o activare, participanții primesc și o notificare, automat. Ambele sunt descrise în `docs/07-panouri-web-design.md`.
 
 ### De la eșantion la cifre reale
 

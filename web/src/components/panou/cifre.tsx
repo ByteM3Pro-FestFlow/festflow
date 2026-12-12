@@ -1,5 +1,7 @@
 import NumberFlow from "@number-flow/react";
 import { Card, CardContent } from "@/components/ui/card";
+import { nivel } from "@/lib/incarcare";
+import { afiseaza, type stareZone } from "@/lib/simulare";
 import { cn } from "@/lib/utils";
 
 function Numar({ valoare }: { valoare: number }) {
@@ -18,13 +20,39 @@ function Cifra({ titlu, children, nota }: { titlu: string; children: React.React
   );
 }
 
+/** Zona cu cea mai mare încărcare; la fanii unui artist, capacitatea nu are sens, deci zona cu cei mai mulți. */
+function ZonaDeVarf({ zone, filtrat }: { zone: ReturnType<typeof stareZone>; filtrat: boolean }) {
+  const cat = (z: (typeof zone)[number]) => (filtrat ? z.oameni : (z.incarcare ?? 0));
+  const z = zone.filter((x) => x.incarcare !== null).reduce((a, b) => (cat(b) > cat(a) ? b : a));
+  const titlu = filtrat ? "Cei mai mulți fani" : "Cea mai plină zonă";
+  if (z.oameni < 10) return <Cifra titlu={titlu} nota="Încă nu e aproape nimeni în zone">–</Cifra>;
+  if (filtrat) return <Cifra titlu={titlu} nota={z.nume}>{afiseaza(z.oameni)}</Cifra>;
+  const n = nivel(z.incarcare ?? 0);
+  return (
+    <Cifra
+      titlu={titlu}
+      nota={
+        <>
+          <span className="text-foreground">{z.nume}</span>
+          {z.incarcareOra !== null && `, ${Math.round(z.incarcareOra * 100)}% peste o oră`}
+        </>
+      }
+    >
+      <span className="flex items-center gap-2">
+        <NumberFlow value={Math.round((z.incarcare ?? 0) * 100)} suffix="%" transformTiming={{ duration: 450, easing: "ease-out" }} />
+        {n.culoare !== "lejer" && <n.Icon role="img" aria-label={n.nume} className={cn("size-6", n.text)} />}
+      </span>
+    </Cifra>
+  );
+}
+
 export function Cifre(p: {
   total: number;
   bilet: number;
   promenada: number;
   sosesc30: number;
   plecatiOra: number;
-  live: boolean;
+  zone: ReturnType<typeof stareZone>;
   /** Doar fanii unui artist; cei de pe promenadă nu au favoriți. */
   filtrat: boolean;
 }) {
@@ -53,17 +81,7 @@ export function Cifre(p: {
       <Cifra titlu="Au plecat" nota="în ultima oră">
         <Numar valoare={p.plecatiOra} />
       </Cifra>
-      <Cifra titlu="Starea datelor" nota="simulare locală, fără API">
-        <span className="flex items-center gap-3">
-          <i
-            className={cn(
-              "size-3 rounded-full",
-              p.live ? "bg-foreground motion-safe:animate-pulse" : "bg-muted-foreground",
-            )}
-          />
-          {p.live ? "Live" : "Pauză"}
-        </span>
-      </Cifra>
+      <ZonaDeVarf zone={p.zone} filtrat={p.filtrat} />
     </section>
   );
 }

@@ -7,21 +7,22 @@ import { ContinuousTabs } from "@/components/continuous-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { type Cerere, cerePromovare, confirma, creeazaCerere, rezervati, termina, voluntariLiberi } from "@/lib/cereri";
+import { type Cerere, cerePromovare, confirma, creeazaCerere, mobiliLiberi, rezervati, termina } from "@/lib/cereri";
 import { dePromovat, engagement } from "@/lib/engagement";
 import type { ZonaId } from "@/lib/harta";
 import { nevoi } from "@/lib/personal";
 import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
 import { TELEFOANE, cifre, curbe, starePorti, stareZone, telefoaneleFanilor } from "@/lib/simulare";
 import { reiaDemo, schimba, schimbaCeasul, useDemo } from "@/lib/stare-demo";
+import { cn } from "@/lib/utils";
 import { Artisti } from "./artisti";
 import { Cifre } from "./cifre";
 import { GraficSeara } from "./grafic-seara";
 import { Harta } from "./harta";
 import { Nevoi } from "./nevoi";
+import { ZoneDePromovat } from "./promovare";
 import { Sondaj } from "./sondaj";
 import { TabelZone } from "./tabel-zone";
-import { Voluntari } from "./voluntari";
 
 export type Rol = "admin" | "user";
 
@@ -66,14 +67,18 @@ export function Panou({ rol }: { rol: Rol }) {
   return (
     <MotionConfig reducedMotion="user">
       <main className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 lg:p-6">
-        <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <header className="flex flex-wrap items-center gap-x-2 gap-y-3 sm:gap-x-6">
           <h1 className="mr-auto text-xl font-semibold tracking-tight">
             FestFlow <span className="font-normal text-muted-foreground">{admin ? "Admin" : "Angajat"}</span>
           </h1>
-          <Badge variant="outline" className="h-7 gap-1.5 px-3 text-sm">
+          <Badge variant="outline" className="h-7 gap-1.5 px-2.5 text-xs sm:px-3 sm:text-sm">
             <FlaskConical aria-hidden /> Date simulate
+            <span className="flex items-center gap-1.5 border-l pl-2 text-muted-foreground" title="Simulare locală, fără API">
+              <i className={cn("size-2 rounded-full", live ? "bg-foreground motion-safe:animate-pulse" : "bg-muted-foreground")} />
+              {live ? "Live" : "Pauză"}
+            </span>
           </Badge>
-          <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
             {admin && (
               <Button
                 variant="secondary"
@@ -87,19 +92,19 @@ export function Panou({ rol }: { rol: Rol }) {
                 {live ? <Pause /> : <Play />}
               </Button>
             )}
-            <time className="w-16 font-mono text-2xl font-medium tabular-nums">{ora(timp)}</time>
             {admin && (
-              <>
-                <ContinuousTabs
-                  label="Viteza de derulare"
-                  tabs={VITEZE}
-                  active={String(ceas.viteza)}
-                  onChange={(v) => schimbaCeasul(() => ({ viteza: Number(v) }))}
-                />
-                <Button variant="ghost" size="icon-lg" className="size-11 rounded-full" aria-label="Reia demo-ul de la început" title="Reia demo-ul de la început" onClick={reiaDemo}>
-                  <RotateCcw />
-                </Button>
-              </>
+              <ContinuousTabs
+                label="Viteza de derulare"
+                tabs={VITEZE}
+                active={String(ceas.viteza)}
+                onChange={(v) => schimbaCeasul(() => ({ viteza: Number(v) }))}
+              />
+            )}
+            <time className="ml-auto font-mono text-2xl font-medium tracking-tight tabular-nums sm:ml-3 sm:text-4xl">{ora(timp)}</time>
+            {admin && (
+              <Button variant="ghost" size="icon-lg" className="size-11 rounded-full" aria-label="Reia demo-ul de la început" title="Reia demo-ul de la început" onClick={reiaDemo}>
+                <RotateCcw />
+              </Button>
             )}
           </div>
           {admin && (
@@ -132,7 +137,7 @@ export function Panou({ rol }: { rol: Rol }) {
           </div>
         )}
 
-        <Cifre {...situatieAcum} live={live} filtrat={artist !== null} />
+        <Cifre {...situatieAcum} zone={zone} filtrat={artist !== null} />
 
         {admin && (
           <Nevoi
@@ -148,15 +153,15 @@ export function Panou({ rol }: { rol: Rol }) {
         )}
 
         {admin && (
-          <Voluntari
+          <ZoneDePromovat
             lista={dePromovat(masurate, toateZonele)}
             masoara={(c) => engagement(TELEFOANE, timp, c.trimisa).find((e) => e.zona === c.zona)}
-            liberi={voluntariLiberi(personal, cereri)}
+            liberi={mobiliLiberi(personal, cereri)}
             cereri={cereri.filter((c) => c.promovare)}
             acum={acum}
             onIntreaba={(p) =>
               schimba((s) => {
-                const liberi = voluntariLiberi(s.personal, s.cereri);
+                const liberi = mobiliLiberi(s.personal, s.cereri);
                 return liberi === 0 ? {} : { cereri: [...s.cereri, cerePromovare(p, liberi, timp, Date.now())] };
               })
             }
