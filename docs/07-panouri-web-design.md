@@ -82,6 +82,25 @@ Textul spune ce găsește participantul acolo și nu promite recompense. Pentru 
 
 **Stare:** cerință pentru produs, încă neconstruită. Are nevoie de endpoint-uri în contracte, de trimitere prin serviciul de notificări Apple și de acordul separat din `docs/10-gdpr-app-store.md`.
 
+### Varianta de demo: notificarea pleacă de pe telefon
+
+**Cerință:** pe iPhone-urile conectate, vizitatorul primește în aplicație o notificare despre activările din apropierea lui.
+
+La semifinală, notificarea nu vine de la server. Aplicația are deja punctele de interes (`GET /v1/events/{event_id}/pois`, categoria `activation`, 23 pe harta demo) și poziția telefonului, deci hotărăște singură:
+
+1. Vizitatorul este în incintă, cu poziție precisă, și se află la cel mult 60 m de o activare.
+2. Aplicația arată o notificare locală, de exemplu „Red Bull e la 40 m de tine”. La apăsare se deschide harta, cu activarea marcată.
+3. Aceeași activare nu se anunță de două ori într-o seară și nu vine mai mult de o notificare la 10 minute din ora serii.
+
+Reguli:
+
+- **Acord separat.** Permisiunea de notificări se cere distinct de localizare, cu explicația ei, iar aplicația merge la fel și fără ea (`docs/10-gdpr-app-store.md`).
+- **Nimic nu pleacă de pe telefon** în plus: serverul nu află cui i s-a arătat notificarea.
+- **În demo:** tragi „iPhone 1” lângă o activare pe harta din panou, iar notificarea apare pe telefon. Pragurile se măsoară pe ceasul evenimentului, ca la vizite.
+- Textul spune ce găsește vizitatorul acolo și nu promite recompense.
+
+Varianta completă, de mai sus, rămâne pentru finală: acolo serverul alege momentul, după engagement, și trimite prin serviciul Apple.
+
 ### Limitele variantei din demo
 
 Rolul se alege la intrare, fără parolă, deci separarea nu este o măsură de securitate. Până există endpoint-urile din `docs/06-backend.md`, cererile și răspunsurile stau în browser: se văd între taburile aceluiași browser, nu între două telefoane. O parte din colegi răspund simulat; răspunsurile date de oameni reali au prioritate.
