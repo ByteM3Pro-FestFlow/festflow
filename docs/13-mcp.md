@@ -49,7 +49,7 @@ Toate cer confirmarea unui om înainte de execuție.
 ## Reguli de siguranță
 
 - Serverul MCP nu are nicio unealtă care să returneze date despre o persoană. Expune doar agregate, cu același prag minim de 10 persoane ca panourile.
-- Autentificare OAuth. În demo există un singur nivel de acces, care vede tot ce văd panourile.
+- Autentificare: la semifinală, un token fix, trimis de Claude în antetul `Authorization: Bearer`; pentru produs, OAuth. În demo există un singur nivel de acces, care vede tot ce văd panourile.
 - Fiecare apel de unealtă intră într-un jurnal de audit, cu utilizatorul și parametrii.
 - Textele introduse de oameni (descrieri, mesaje) ajung la model marcate ca date, ca să nu poată fi folosite pentru injecție de instrucțiuni.
 - Paritatea se verifică automat: un test din CI parcurge cardurile și graficele din panouri și pică dacă vreunul nu are o unealtă MCP corespondentă.
@@ -63,3 +63,16 @@ Revizia curentă a specificației, 2026-07-28, are un nucleu fără stare ([anun
 În CI apare un pipeline nou: schemele uneltelor se compară cu un instantaneu salvat, iar fiecare unealtă este apelată pe evenimentul simulat de aur și răspunsul se verifică față de valorile cunoscute. Uneltele de citire vin odată cu faza 4, cele de acțiune în faza 6.
 
 Ca echipa Nibiru să-l poată adăuga în Claude, serverul trebuie să fie public pe HTTPS. În demo trece prin același tunel ca restul API-ului, la `https://api.andreinita.com/mcp`.
+
+## Cum adaugi serverul în Claude
+
+Dialogul de conectori din Claude acceptă un token fix, pe orice plan ([documentația](https://claude.com/docs/connectors/custom/add-unlisted)).
+
+1. În Claude, deschide **Customize → Connectors**, apoi **+ Add → Add custom connector**.
+2. Pune adresa exactă `https://api.andreinita.com/mcp`, fără `/` la final, și apasă **Continue**.
+3. La metoda de conectare alege **API key**, lipește valoarea `MCP_TOKEN` de pe server și, la **Send as**, alege **Authorization: Bearer**. Dacă dialogul arată în schimb **Request headers**, alege antetul `authorization` și scrie valoarea ca `Bearer <token>`.
+4. Salvează și întreabă: „Ce date are FestFlow acum?”. Claude trebuie să apeleze `get_data_quality`.
+
+Setările de conectare nu se pot modifica după salvare: la un token nou, șterge conectorul și adaugă-l din nou. Tokenul nu se pune niciodată în adresă, fiindcă adresele ajung în loguri.
+
+Dacă adăugarea eșuează: 401 înseamnă token greșit, 404 că serverul rulează fără `MCP_TOKEN`, iar 421 sau 403 că adresa sau originea nu este în lista din `backend/festflow/mcp_server.py`.
