@@ -593,6 +593,28 @@ class Arrivals(Output):
     intervals: list[CurvePoint]
 
 
+class ApproachRing(Output):
+    distance_m: Annotated[int, Field(ge=1)]
+    on_the_way: Estimate
+    arriving_15m: Estimate
+
+
+class PuppetApproach(Output):
+    device_id: Uuid
+    label: str
+    distance_m: Annotated[int, Field(ge=1)]
+    eta_seconds: Counted = None
+
+
+class ApproachRings(Output):
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    rings: list[ApproachRing]
+    puppets: list[PuppetApproach]
+
+
 class PeakInterval(Output):
     starts_at: Timestamp
     ends_at: Timestamp
