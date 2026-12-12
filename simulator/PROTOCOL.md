@@ -91,7 +91,8 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 - `zones[].people` este adevărul din simulare; `devices` sunt telefoanele cu aplicație aflate cu adevărat în zonă; `phone_devices` sunt telefoanele care au o vizită confirmată în zonă după regulile aplicației (2 minute, două puncte în afară); `estimate` este `phone_devices` împărțit la ponderea aplicației; `phone_false` sunt telefoanele confirmate în zonă fără să fie acolo.
 - `mode` este `auto` (scenariul aduce singur oameni și incidente) sau `manual` (sosirile și incidentele din scenariu sunt oprite; cei aflați deja pe hartă își continuă seara).
 - `watch` este câmpul `data` al unui `inspect` pentru ținta urmărită (vezi `watch`), reîmprospătat la fiecare `status`.
-- Rularea pornește oprită (`clock.running: false`), cu viteza 72. `effective_speed` este viteza obținută de fapt; scade sub `speed` când motorul nu ține pasul.
+- Rularea pornește oprită (`clock.running: false`), cu viteza 72; cu `festflow-sim run --start` pornește singură, iar `--speed` dă viteza de pornire. `effective_speed` este viteza obținută de fapt; scade sub `speed` când motorul nu ține pasul.
+- `clock.speed` se poate schimba și fără o comandă: scenariul programează schimbări de viteză la ore simulate (`[[clock]]`, vezi `README.md`). Fiecare apare în jurnal, cu `kind: "clock"`.
 - `totals.held` sunt oamenii din scenariu a căror sosire este reținută în modul manual. `totals.queued` sunt cei de la cozile de la intrările în complex; cozile de la poarta Arenei țin de `inside`.
 - `gates[].lanes` este `base_lanes` (schimbat cu comanda `gate`) plus `staff`, personalul de poartă ajuns la post. `wait_s` este coada împărțită la debit.
 - `paths[].density` este în oameni pe metru pătrat, iar `speed_factor` este viteza de mers față de aleea liberă (între 0,1 și 1).

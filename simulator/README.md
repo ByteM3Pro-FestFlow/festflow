@@ -11,13 +11,16 @@ uv sync
 uv run festflow-sim run                 # camera de control, la http://127.0.0.1:8765
 ```
 
-Rularea pornește oprită, la ora 17:00 a serii simulate; apasă „Pornește”. Alte opțiuni:
+Rularea pornește oprită, la ora 17:00 a serii simulate; apasă „Pornește”, sau pornește-o direct cu `--start`. Alte opțiuni:
 
 ```bash
 uv run festflow-sim run --scenario seara-mica --port 8766
 uv run festflow-sim run --events-out seara.jsonl          # scrie și tot ce trimite într-un fișier
+uv run festflow-sim run --start --speed 360               # pornește singură, la 360×
 FESTFLOW_API_URL=http://127.0.0.1:8000 FESTFLOW_API_TOKEN=… uv run festflow-sim run --publish
 ```
+
+`--speed` dă viteza de pornire (0,1–3600, implicit 72). Dacă scenariul programează schimbări de viteză (`[[clock]]`, mai jos), ele o înlocuiesc la orele lor. Pentru seara demo, pas cu pas, vezi [Seara demo, cap-coadă](#seara-demo-cap-coadă).
 
 Cu `--publish`, simulatorul trimite la API ce produc telefoanele și senzorii virtuali, pe aceeași cale ca telefoanele reale: înregistrează telefoanele, pune ceasul evenimentului și trimite loturi de cel mult 1.000, pe care le ține în coadă până la confirmare. Doar un lot refuzat cu 422 se aruncă; la orice altă eroare se reîncearcă. Tokenul vine doar din mediu, nu se scrie nicăieri.
 
@@ -26,6 +29,38 @@ Cu `--publish --reset-api`, fiecare rulare nouă cere întâi API-ului să golea
 Cu `--publish`, marionetele se trag și din panoul FestFlow. Simulatorul citește `GET /v1/simulation/puppets` de cinci ori pe secundă, iar când `sequence` a unei marionete crește, o mută în motor la ținta din panou, trecută din `lat`/`lon` în metri; mutarea ajunge în motor în mai puțin de o secundă reală și nu oprește rularea. Se mută doar marionetele rulării curente: iPhone-urile pe care le conduce puntea de pe Mac și marionetele altor rulări sunt lăsate în pace. Prima citire a unei marionete și o `sequence` mai mică decât cea văzută ultima dată (după `POST /v1/simulation/reset`) doar fixează reperul, nu sunt mutări.
 
 Cu `--wait-for-start`, API-ul rămâne neatins (nici golire, nici ceas) până la prima comandă care pornește seara: „Pornește”, un pas sau „Repornește”. Așa rulează în Docker, ca o repornire a containerului să nu șteargă singură seara. Motorul nu își ține starea pe disc, deci după o repornire „Pornește” începe o seară nouă, de la 17:00.
+
+## Seara demo, cap-coadă
+
+Scenariul `seara-demo` rulează singur de la 17:00 la 06:30, fără niciun clic: încetinește la momentele de arătat și accelerează după ele. Pașii exacți:
+
+1. API-ul și panoul rulează (pe Mac mini, în Docker): `https://api.andreinita.com/health` răspunde.
+2. Din `simulator/`, pe laptop sau pe server:
+
+   ```bash
+   uv sync
+   FESTFLOW_API_URL=https://api.andreinita.com FESTFLOW_API_TOKEN=… \
+     uv run festflow-sim run --scenario seara-demo --publish --reset-api --start
+   ```
+
+   `--reset-api` golește întâi seara de pe API, ca panoul să pornească de la zero; fără el, datele rulării de dinainte rămân. Seara pornește imediat, la 72×. Pe server, unde portul 8765 este al containerului `simulator`, adaugă `--port 8766`. Nu porni în același timp și seara din containerul `simulator`: ar trimite și ea la același API.
+3. Abia apoi pornește puntea iPhone-urilor (`ios/scripts/iphone-bridge.py`): golirea serii șterge telefoanele virtuale, deci și iPhone-urile înregistrate înainte.
+4. Deschide panoul, `https://festflow.andreinita.com`. Camera de control rămâne la `http://127.0.0.1:8765` (sau 8766), dacă vrei să vezi și adevărul din simulare.
+
+Ce se întâmplă, cu timpul real numărat de la pornire, la viteza implicită:
+
+| Ora simulată | Timp real | Viteza | Ce arăți |
+| --- | --- | --- | --- |
+| 17:00–20:00 | 0:00–2:30 | 72× | Valul de sosiri din ETA, înainte ca telefoanele să ajungă la porți; senzorii de la porți |
+| 20:00–20:30 | 2:30–5:30 | 10× | Tragi „Marioneta cu bilet” din Berărie în Arena: vizita din Berărie se închide, iar cea din Arena se confirmă în 12 secunde reale. Apoi iPhone-urile |
+| 20:30–21:25 | 5:30–6:15 | 72× | |
+| 21:25–21:55 | 6:15–7:30 | 24× | **Rețeaua cade la 21:30, pentru 20 de minute simulate, adică 50 de secunde reale.** Telefoanele virtuale tac, senzorii numără mai departe. La 21:50 cozile offline pleacă și panoul se completează retroactiv |
+| 21:55–01:30 | 7:30–10:30 | 72× | 23:15: trafic, cei aflați atunci pe drum (vreo 530 de oameni) întârzie 30 de minute, deci mulți fani A$AP Rocky ajung după 00:00 și prognoza concertului se mută. 23:40: A$AP Rocky întârzie 15 minute. Vârful serii |
+| 01:30–06:30 | 10:30–12:35 | 144× | Golirea complexului |
+
+**De ce 20 de minute de cădere.** La 72×, căderea de dinainte (15 minute) ținea 12,5 secunde reale, prea puțin ca să se vadă în panou. Nu poate fi nici mai lungă de 30 de minute simulate: după 30 de minute de tăcere, API-ul închide vizitele fără ieșire (`VISIT_SILENCE_MINUTES`), deci zonele s-ar goli în panou până la revenirea rețelei. Așa că scenariul trece la 24× între 21:25 și 21:55, iar cele 20 de minute țin 50 de secunde reale.
+
+Cu `--speed N`, seara merge cu N× până la prima schimbare din scenariu (20:00); de acolo urmează orele din tabel. Pentru o repetiție rapidă, `--speed 360` ajunge la 20:00 în vreo 30 de secunde. Orice schimbare de viteză, din scenariu sau din pagină, ajunge și la API (`PUT /v1/simulation/clock`), ca ceasul serii să rămână același peste tot. „Repornește” începe din nou seara, oprită, la 17:00.
 
 ## Ce poți face din camera de control
 
@@ -119,6 +154,7 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 ## Scenarii și program
 
 - `scenarios/*.toml`: numele, descrierea, setările schimbate față de cele implicite și incidentele programate (`at`, ora locală). Un fișier nou apare singur în lista din pagină.
+- Un scenariu poate schimba viteza pe ceasul simulat, cu `[[clock]]`: `at` (ora locală) și `speed` (0,1–3600). Rularea se oprește exact la ora respectivă, trece la noua viteză, o trimite la API și o notează în jurnal. Schimbările se aplică și în modul manual și înlocuiesc viteza aleasă de mână până atunci.
 - Un scenariu poate pune marionete pe hartă de la început, cu `[[puppets]]`: `label` (numele din panou), `ticket` (`true` sau `false`, implicit `true`) și `at`, id-ul unei zone (marioneta stă în mijlocul ei) sau un punct `[x, y]` în metri. Marionetele nu iau nimic din generatorul care conduce mulțimea, deci seara celorlalți este aceeași cu sau fără ele. „Seara demo” are două: „Marioneta cu bilet”, în Berărie, și „Marioneta fără bilet”, în Food Corner.
 - `data/lineup.toml`: programul de pe Main Stage din ziua 3 a Beach, Please! 2025, ținut în demo în Nibiru Arena. Orele de început și de sfârșit sunt aceleași ca în programul backend-ului (`backend/festflow/seed_data/beach-please-2025.json`), ca seara simulată și cardurile pe artist să folosească aceleași ferestre: se anunță doar începuturile, un concert ține până când începe intervalul următor (un interval fără artist, „Special Performance”, încheie concertul dinainte, deci între unele concerte rămâne un gol), iar ultimul ține până la 06:00, când se închide complexul. Doar popularitatea este presupunere pentru simulare și stă în acest fișier, legată de `artist_id`. `tests/test_lineup.py` compară orele cu fișierul backend-ului și se omite singur când acesta lipsește, de exemplu în imaginea Docker a simulatorului. Dacă se schimbă programul din backend, copiază aici orele noi și regenerează seara de aur.
 

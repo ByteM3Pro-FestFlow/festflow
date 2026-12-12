@@ -78,8 +78,36 @@ class ControlRoom:
         self.run_id += 1
         self.running = False
         self.publisher.reset()
+        self._speed_plan = list(scenario.speeds)
+        self._follow_speed_plan()
         self._sync_sensor_window()
         self._push_clock()
+
+    def autostart(self, speed: float | None = None, start: bool = False) -> None:
+        """`festflow-sim run --speed N --start`: what the operator would otherwise do in
+        the page. Raises CommandError for a speed out of range."""
+        command: dict = {"cmd": "clock"}
+        if speed is not None:
+            command["speed"] = speed
+        if start:
+            command["running"] = True
+        if len(command) > 1:
+            self.handle(None, command)
+        if start:
+            self.engine.log("info", "clock", f"Seara pornește singură, la {self.speed:g}×")
+
+    def _follow_speed_plan(self) -> None:
+        """The scenario's speed changes (`[[clock]]`), at their simulated hour. The API
+        gets the new speed with the clock, like a change made in the page."""
+        e = self.engine
+        changed = False
+        while self._speed_plan and self._speed_plan[0][0] <= e.t:
+            _, self.speed = self._speed_plan.pop(0)
+            e.log("info", "clock", f"Viteza {self.speed:g}×, din scenariu")
+            changed = True
+        if changed:
+            self._sync_sensor_window()
+            self._push_clock()
 
     def _sync_sensor_window(self) -> None:
         """A sensor must report at least every 20 real seconds, whatever the speed."""
@@ -165,6 +193,7 @@ class ControlRoom:
             e.run_until(min(e.end_t, e.t + seconds))
             self.publisher.release()
             self._drain()
+            self._follow_speed_plan()
             self._push_clock()
             return [{"type": "ok", "req": req, "result": {"t": e.t}}]
         if name == "restart":
@@ -262,6 +291,8 @@ class ControlRoom:
         if not self.running:
             return
         target = min(e.end_t, e.t + wall_dt * self.speed)
+        if self._speed_plan:  # stop exactly at the next scheduled speed change
+            target = min(target, self._speed_plan[0][0])
         started = time.perf_counter()
         before = e.t
         while e.t < target:
@@ -271,6 +302,7 @@ class ControlRoom:
         achieved = (e.t - before) / wall_dt if wall_dt > 0 else 0.0
         self.effective_speed += 0.2 * (achieved - self.effective_speed)
         self._drain()
+        self._follow_speed_plan()
         if e.t >= e.end_t:
             self.running = False
             e.log("info", "clock", "Seara s-a încheiat")
@@ -421,13 +453,22 @@ async def _serve(room: ControlRoom, host: str, port: int) -> None:
 
 
 def run(
-    host: str, port: int, scenario: str, publisher: Publisher, overrides: dict | None = None
+    host: str,
+    port: int,
+    scenario: str,
+    publisher: Publisher,
+    overrides: dict | None = None,
+    speed: float | None = None,
+    start: bool = False,
 ) -> int:
     try:
         room = ControlRoom(scenario, publisher, overrides)
-    except ValueError as error:
+        room.autostart(speed, start)
+    except ValueError as error:  # CommandError is one too
         print(f"error: {error}", file=sys.stderr)
         return 2
+    if start:
+        print(f"seara „{room.scenario_id}” a pornit, la {room.speed:g}×", flush=True)
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(_serve(room, host, port))
     publisher.close()

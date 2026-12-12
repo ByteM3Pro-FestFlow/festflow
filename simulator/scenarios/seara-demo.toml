@@ -1,5 +1,5 @@
 name = "Seara demo"
-description = "Seara de 12 iulie, 6.000 de oameni și două marionete, cu o rețea căzută și un artist întârziat."
+description = "Seara de 12 iulie, 6.000 de oameni și două marionete: rețea căzută, trafic pe drum spre A$AP Rocky și un artist întârziat. Încetinește singură la momentele de arătat."
 
 [settings]
 people = 6000
@@ -16,10 +16,45 @@ label = "Marioneta fără bilet"
 ticket = false
 at = "food-corner"
 
+# Viteza, pe ceasul simulat. Seara pornește cu --speed (implicit 72×); orele și
+# momentele sunt explicate în README.md, la „Seara demo, cap-coadă”.
+
+# Marionetele și iPhone-urile: la 10×, o intrare se confirmă în 12 secunde reale.
+[[clock]]
+at = "20:00"
+speed = 10
+
+[[clock]]
+at = "20:30"
+speed = 72
+
+# Rețeaua cade la 21:30 pentru 20 de minute: la 24×, 50 de secunde reale.
+[[clock]]
+at = "21:25"
+speed = 24
+
+[[clock]]
+at = "21:55"
+speed = 72
+
+# După vârful serii, golirea merge de două ori mai repede.
+[[clock]]
+at = "01:30"
+speed = 144
+
+# Sub cele 30 de minute de tăcere după care API-ul închide o vizită fără ieșire, deci
+# vizitele nu se închid singure cât timp telefoanele tac.
 [[incidents]]
 at = "21:30"
 kind = "network_outage"
-duration_s = 900
+duration_s = 1200
+
+# Trafic pe drum: cei aflați pe drum spre A$AP Rocky (00:00) întârzie 30 de minute,
+# deci mulți ajung după începutul concertului și prognoza lui se mută.
+[[incidents]]
+at = "23:15"
+kind = "arrival_delay"
+delay_s = 1800
 
 [[incidents]]
 at = "23:40"

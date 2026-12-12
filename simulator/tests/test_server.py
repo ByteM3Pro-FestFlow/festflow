@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from festflow_sim import cli
 from festflow_sim.demo_map.projection import to_wgs84
 from festflow_sim.engine import CommandError
 from festflow_sim.engine.core import PUPPET
@@ -525,6 +526,78 @@ def test_only_this_runs_puppets_move_and_a_lower_sequence_is_not_a_move():
     time.sleep(0.6)
     publisher.close()
     assert publisher.take_puppet_moves() == []
+
+
+# ---------------------------------------------------------------------- the demo, without clicks
+
+
+def clock_puts(api: FakeApi) -> list[dict]:
+    return [b for _, p, b, _ in api.calls if p == "/v1/simulation/clock"]
+
+
+def test_start_and_speed_start_the_evening_without_a_click():
+    api = FakeApi()
+    publisher = Publisher(
+        api.url, "tok", "beach-please-2025", timeout=2.0, reset_remote=True, wait_for_start=True
+    )
+    room = ControlRoom("seara-demo", publisher, {"people": 200})
+    room.autostart(speed=36, start=True)
+    assert room.running and room.speed == 36
+    assert wait_for(lambda: any(b["running"] and b["speed"] == 36 for b in clock_puts(api)))
+    assert api.paths()[0] == "/v1/simulation/reset"  # --wait-for-start is released at once
+    publisher.close()
+    still = ControlRoom("seara-mica", Publisher())
+    still.autostart()
+    assert not still.running and still.speed == 72
+    with pytest.raises(CommandError):
+        still.autostart(speed=5000, start=True)
+    assert not still.running
+
+
+def test_the_command_line_passes_start_and_speed(monkeypatch):
+    seen = {}
+
+    def fake_run(host, port, scenario, publisher, overrides=None, speed=None, start=False):
+        seen.update(scenario=scenario, speed=speed, start=start)
+        return 0
+
+    monkeypatch.setattr("festflow_sim.server.run", fake_run)
+    assert cli.main(["run", "--scenario", "seara-demo", "--start", "--speed", "10"]) == 0
+    assert seen == {"scenario": "seara-demo", "speed": 10.0, "start": True}
+    seen.clear()
+    assert cli.main(["run", "--speed", "0"]) == 2 and seen == {}
+    assert cli.main(["run"]) == 0 and seen == {
+        "scenario": "seara-demo",
+        "speed": None,
+        "start": False,
+    }
+
+
+def test_the_scenario_changes_the_speed_on_the_simulated_clock_and_tells_the_api():
+    api = FakeApi()
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)
+    room = ControlRoom("seara-demo", publisher, {"people": 300})
+    client = Client(None)
+    e = room.engine
+    room.handle(client, {"cmd": "step", "seconds": 7200})
+    room.handle(client, {"cmd": "step", "seconds": at("19:59") - e.t})
+    assert room.speed == 72
+    room.handle(client, {"cmd": "clock", "running": True, "speed": 3600})
+    while e.t < at("20:00"):
+        room.advance(0.25)
+    assert e.t == at("20:00")  # it stops exactly at the change, then goes on slower
+    assert room.speed == 10 and room.running and e.sensor_window_s == 60
+    assert "Viteza 10×, din scenariu" in [x["text"] for x in e.log_entries]
+    assert wait_for(lambda: any(b["speed"] == 10 and b["running"] for b in clock_puts(api)))
+    room.advance(0.25)
+    assert e.t == pytest.approx(at("20:00") + 2.5)
+
+    room.handle(client, {"cmd": "clock", "running": False})
+    room.handle(client, {"cmd": "step", "seconds": at("22:00") - e.t})  # over three changes
+    assert room.speed == 72
+    room.handle(client, {"cmd": "restart"})  # a new run follows its own plan from the start
+    assert room._speed_plan[0] == (at("20:00"), 10.0)
+    publisher.close()
 
 
 def test_outage_holds_phone_events_exactly_and_releases_them_in_order():

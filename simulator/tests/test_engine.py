@@ -315,6 +315,49 @@ def test_a_badly_declared_puppet_is_refused(item):
         )
 
 
+def test_seara_demo_slows_down_for_what_must_be_seen():
+    """The outage stays under the API's 30 minutes of silence, so no visit closes by
+    itself, and lasts long enough in real seconds to be watched in the panel."""
+    scenario = load_scenario("seara-demo")
+    assert scenario.speeds == [
+        (at("20:00"), 10.0),
+        (at("20:30"), 72.0),
+        (at("21:25"), 24.0),
+        (at("21:55"), 72.0),
+        (at("01:30"), 144.0),
+    ]
+
+    def speed_at(t: float) -> float:
+        return next((v for when, v in reversed(scenario.speeds) if when <= t), 72.0)
+
+    outage = next(i for i in scenario.incidents if i["kind"] == "network_outage")
+    assert outage["duration_s"] < 30 * 60
+    assert speed_at(outage["t"]) == speed_at(outage["t"] + outage["duration_s"]) == 24.0
+    assert outage["duration_s"] / speed_at(outage["t"]) >= 45  # real seconds
+    delay = next(i for i in scenario.incidents if i["kind"] == "arrival_delay")
+    asap = next(p for p in LINEUP.performances if p.performance_id == "asap-rocky")
+    assert asap.start_t - 3600 <= delay["t"] < asap.start_t
+
+
+def test_the_road_delay_of_seara_demo_makes_headliner_fans_late():
+    e = make("seara-demo", people=1500)
+    asap = next(p for p in e.perfs if p.performance_id == "asap-rocky")
+
+    def late() -> int:
+        return sum(
+            len(g.members)
+            for g in e.groups.values()
+            if not g.arrived and asap.index in g.favs and g.arrive_t > at("00:00")
+        )
+
+    e.run_until(at("23:14"))
+    before = late()
+    e.run_until(at("23:16"))
+    assert any(x["text"].startswith("Trafic: ") for x in e.log_entries)
+    assert late() > before + 10
+    assert failures(e) == []
+
+
 def test_puppet_outside_the_perimeter_sends_nothing():
     e = empty(emit=True)
     e.command({"cmd": "puppet", "action": "add", "at": [-80, 200]})
@@ -655,9 +698,10 @@ def test_scripted_incidents_fire_in_auto_mode():
     e = make("seara-demo", people=300)
     rocky = next(p for p in e.perfs if p.artist_id == "asap-rocky")
     planned = rocky.start_t
-    e.run_until(at("21:31"))
+    outage = next(i for i in e.scenario.incidents if i["kind"] == "network_outage")
+    e.run_until(outage["t"] + 60)
     assert e.network_down
-    e.run_until(at("21:46"))
+    e.run_until(outage["t"] + outage["duration_s"] + 1)
     assert not e.network_down
     e.run_until(at("23:41"))
     assert rocky.start_t == planned + 900
