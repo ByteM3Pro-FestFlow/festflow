@@ -157,6 +157,7 @@ def main() -> int:
     generated = {
         "schemas/location-event.schema.json": schema_file("LocationEvent", "location-event.schema.json", components),
         "schemas/sensor-reading.schema.json": schema_file("SensorReading", "sensor-reading.schema.json", components),
+        "schemas/queue-reading.schema.json": schema_file("QueueReading", "queue-reading.schema.json", components),
         "mcp/tools.json": mcp_tools(load_yaml(ROOT / "mcp/tools.src.yaml"), components),
     }
     for rel, data in generated.items():
@@ -170,8 +171,9 @@ def main() -> int:
             path.write_text(text, encoding="utf-8")
 
     # Fiecare schemă generată trebuie să fie ea însăși o schemă validă.
-    for rel in ("schemas/location-event.schema.json", "schemas/sensor-reading.schema.json"):
-        validator(generated[rel])
+    for rel in generated:
+        if rel.startswith("schemas/"):
+            validator(generated[rel])
     for tool in generated["mcp/tools.json"]["tools"]:
         validator(tool["inputSchema"])
         validator(tool["outputSchema"])
@@ -226,6 +228,7 @@ def main() -> int:
     suites = {
         "location-events": (generated["schemas/location-event.schema.json"], "LocationEventBatch"),
         "sensor-readings": (generated["schemas/sensor-reading.schema.json"], "SensorReadingBatch"),
+        "queue-readings": (generated["schemas/queue-reading.schema.json"], "QueueReadingBatch"),
     }
     for folder, (single, batch_name) in suites.items():
         single_v = validator(single)

@@ -273,7 +273,7 @@ export function Panou({ rol }: { rol: Rol }) {
               <p className="text-sm text-muted-foreground">
                 {local
                   ? "Simulare locală, fără server: oamenii de pe hartă există doar în acest browser."
-                  : "Aceeași hartă ca în Urmărire. Fiecare punct este un telefon, fără nume; doar iPhone-urile echipei au nume."}{" "}
+                  : "Aceeași hartă ca în Urmărire; doar iPhone-urile echipei au nume."}{" "}
                 Hartă demo, nu planul oficial.
               </p>
             </div>
