@@ -866,7 +866,7 @@ paths:
                 $ref: '#/components/schemas/Operations'
               example:
                 event_id: beach-please-2025
-                run_id: seara-agent-7f3a
+                run_id: seara-agent-2c91
                 as_of: '2025-07-12T18:29:30Z'
                 received_at: '2026-12-13T09:14:05Z'
                 age_seconds: 2
@@ -1423,7 +1423,7 @@ paths:
                         command_id: 4e2a7b90-1c3d-4e5f-a6b7-c8d9e0f1a2b3
                         applied_at: '2025-07-12T18:30:40Z'
                         undoable: true
-                        undo_until: '2025-07-12T19:00:40Z'
+                        undo_until: '2025-07-12T20:46:40Z'
                     outcome:
                       measured_at: '2025-07-12T18:40:40Z'
                       figures:
@@ -1549,7 +1549,8 @@ paths:
         Comanda inversă: `release_staff` pentru `move_staff`; aceeași comandă cu valoarea
         `previous_*` din rezultat pentru celelalte. Anularea pune la loc o valoare, deci
         o acțiune nu se mai poate anula după ce o alta, aplicată mai târziu, a schimbat
-        același loc.
+        aceeași valoare (vezi `DecisionAction.undoable`); un `move_staff` nu este
+        înlocuit niciodată.
 
         Idempotent pentru o decizie deja anulată sau în curs de anulare: nu pleacă o a
         doua comandă. Răspunde 409 dacă decizia nu are nicio acțiune care se mai poate
@@ -4714,9 +4715,14 @@ components:
         (orice altceva respinge motorul; `message` spune de ce).
 
         Coduri ale limitelor din backend, la o acțiune refuzată: `max_staff_per_move`,
-        `min_staff_at_post`, `post_cooldown`, `notification_rate_limit`, `stale_picture`
+        `min_staff_at_post`, `post_cooldown`, `max_gate_lanes` (culoarele de bază ale
+        unei porți nu cresc cu mai mult de două peste valoarea de dinaintea agentului),
+        `notification_rate_limit`, `stale_picture`
         (tabloul operațional s-a schimbat prea mult de când a fost luată decizia),
-        `superseded` (o acțiune mai nouă a schimbat același loc).
+        `superseded` (o acțiune mai nouă a schimbat aceeași valoare). Limitele pot refuza
+        și cu un cod al simulatorului (`unknown_place`, `no_staff_available`) când
+        tabloul operațional arată deja că simulatorul ar refuza; `RefusalBy.by` spune
+        cine a refuzat.
 
         La o anulare nereușită: codurile simulatorului de mai sus sau `no_result`
         (simulatorul nu a răspuns la timp).
@@ -5132,7 +5138,7 @@ components:
         `refused`: limitele din cod sau simulatorul au refuzat-o; motivul este în
         `refusal`. `failed`: comanda nu a primit niciun rezultat la timp (simulatorul nu
         răspunde). `rejected`: omul a respins-o. `expired`: nimeni nu a acceptat-o până
-        la `expires_at`.
+        la `expires_at`, sau a sosit între timp un tablou operațional al altei rulări.
 
         Trecerile posibile: `proposed` → `executing`, `refused`, `rejected` sau `expired`;
         `executing` → `applied`, `refused` sau `failed`; `applied` → `undoing`;
