@@ -32,24 +32,38 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
 - **Un telefon care a intrat și a plecat** nu mai este așteptat în seara aceea și nu intră în
   nicio stare de pe carduri. Un `approach` nou îl pune din nou pe drum, o intrare nouă, înăuntru.
 - **Cât rămâne cineva.** Cel dinăuntru și cel de pe drum se numără integral, de la sosire până
-  la sfârșitul ferestrei lor. Cine nu are fereastră sau a depășit-o se numără doar la sfârșitul
-  intervalului în care este sau în care ajunge: despre ce face apoi, prognoza nu spune nimic.
+  la sfârșitul ferestrei lor. Cine nu are fereastră sau a depășit-o mai este numărat `LINGER`
+  (30 de minute) de acum, respectiv de la sosire: prognoza pentru viitorul apropiat nu coboară
+  sub cei măsurați înăuntru, minus cei a căror fereastră se termină.
 - **Neplecatul** se numără cu rata de bază, de la `ARRIVE_BEFORE` înaintea următorului favorit
   care nu a început încă (dar nu mai devreme de acum) până la sfârșitul ferestrei. Cine nu mai
   are niciun favorit de prins nu mai este așteptat.
 - **Un bilet fără favoriți** în seara cerută nu are fereastră: lipsește din curba prezisă și, cât
   nu a dat niciun semnal, din cea corectată. Odată pe drum sau înăuntru se numără după regula de
   mai sus, iar în curba măsurată intră ca orice telefon cu bilet.
-- **„Corectat” pentru un interval trecut** este prognoza făcută la începutul intervalului pentru
-  sfârșitul lui, adică ultima de dinainte, refăcută din ce se știe acum despre acel moment.
+- **Grupuri mici de ferestre.** O fereastră intră în curba prezisă, în sosirile prezise și, cât
+  telefonul nu a dat niciun semnal, în cele corectate doar dacă cel puțin 10 telefoane sosesc în
+  același interval cu ea și cel puțin 10 pleacă în același interval (`_mark_groups`). Altfel
+  grupul ar face o treaptă cât el și s-ar afla din diferența dintre două puncte ale curbei, deși
+  cardul și sosirile lui sunt ascunse. După primul semnal, telefonul se numără din ce s-a
+  măsurat. Curba măsurată și partea din cea corectată care vine din semnale sunt, ca seria din
+  `visitor-split`, intrări minus ieșiri: diferența dintre două puncte nu este un grup anume.
+- **„Corectat” pentru un interval trecut** este ultima prognoză de dinaintea sfârșitului lui,
+  adică ce se credea chiar la sfârșit: cei dinăuntru, cei cu ETA deja trecut (de cel mult
+  `ETA_GRACE`) și neplecații aflați în fereastră. Se reface din ce se știe acum despre acel
+  moment, deci nu se schimbă după închiderea intervalului decât prin evenimente sosite târziu
+  și prin regula de tăcere din `visits.py`: o vizită fără ieșire se încheie retroactiv la
+  ultimul semnal când telefonul tace peste prag, iar telefonul dispare din intervalele de după.
   Pentru intervalul în curs și pentru cele viitoare, este prognoza de acum.
 - **Sosirile** sunt intrările în perimetru. Cele prezise sunt începuturile ferestrelor, cu rata
-  de bază. Cele corectate pentru un interval sunt intrările deja măsurate în el plus cele
-  așteptate în restul lui (pentru un interval trecut, cele așteptate la începutul lui). Ce cade
-  înaintea serii se numără în primul interval, pe toate cele trei curbe. `devices` sunt
-  telefoane distincte: cine intră de două ori în același interval se numără o dată.
-- **Cardul unui concert început** rămâne la starea de la ora de start. Acolo `inside` este
-  egal cu `actual_at_start`, iar `expected_at_start` nu mai numără neplecații.
+  de bază. În seria corectată, fiecare telefon apare în cel mult un interval: cel în care a
+  intrat prima oară în seara aceea sau, dacă nu a intrat, cel în care este așteptat acum (ETA
+  ori fereastra neplecatului). Seria adunată dă deci publicul așteptat să sosească. Ce cade
+  înaintea serii se numără în primul interval, pe toate cele trei curbe. La sosirile măsurate,
+  `devices` sunt telefoane distincte pe interval: cine iese și reintră apare în ambele.
+- **Cardul unui concert început** rămâne la starea de la ora de start, cu tot cu
+  `expected_at_start` (cei dinăuntru, cei de pe drum la timp și neplecații cu rata de bază).
+  Acolo `inside` este egal cu `actual_at_start`.
 - **Cifre ascunse.** Fiecare cifră se ascunde după numărul ei de telefoane. Curba măsurată se
   ascunde în plus când partea de promenadă de la același moment este ascunsă, ca în
   `visitor-split`: altfel s-ar afla prin scădere din total.
@@ -61,6 +75,7 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
 import asyncio
 import time
 from bisect import bisect_left, bisect_right
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -91,6 +106,8 @@ ETA_GRACE = timedelta(minutes=30)
 SIGNALS_FROM = timedelta(hours=4)
 # Viteza medie pe drum, pentru un `approach` fără `eta_seconds`: 36 km/h.
 FALLBACK_SPEED_MPS = 10
+# Cât mai este numărat cine este înăuntru fără fereastră sau după ea.
+LINGER = timedelta(minutes=30)
 NEXT = (timedelta(minutes=15), timedelta(minutes=30), timedelta(minutes=60))
 # Panoul cere sosirile și prognoza deodată, la două secunde: se calculează o singură dată.
 SHARED_SECONDS = 1.0
@@ -121,6 +138,11 @@ class Guest:
     """Orele de început ale favoriților, crescător."""
     arrives_at: datetime | None = None
     leaves_at: datetime | None = None
+    first: int = 0
+    after: int = 0
+    """Fereastra pe intervale: de la sfârșitul intervalului `first` până înaintea lui `after`."""
+    counted: bool = False
+    """Dacă fereastra lui intră în curbe; vezi `_mark_groups`."""
     stays: list[Visit] = field(default_factory=list)
     stay_starts: list[datetime] = field(default_factory=list)
     sent: list[datetime] = field(default_factory=list)
@@ -336,6 +358,34 @@ async def _guests(
     return guests
 
 
+def _mark_groups(guests: list[Guest], ends: list[datetime]) -> None:
+    """Alege ferestrele care intră în curbe: cele cu cel puțin `MIN_GROUP` telefoane care sosesc
+    în același interval și cel puțin atâtea care pleacă în același interval.
+
+    Un grup mai mic ar face în curbă o treaptă cât el, deci s-ar afla din diferența dintre două
+    puncte, deși cardul și sosirile lui sunt ascunse. Scoaterea unui grup poate micșora altul,
+    deci se repetă până nu mai iese nimeni.
+    """
+    alive = [guest for guest in guests if guest.leaves_at is not None]
+    for guest in alive:
+        guest.first = bisect_left(ends, guest.arrives_at)
+        guest.after = bisect_left(ends, guest.leaves_at)
+    while True:
+        arriving = Counter(guest.first for guest in alive)
+        leaving = Counter(guest.after for guest in alive)
+        kept = [
+            guest
+            for guest in alive
+            if arriving[guest.first] >= estimates.MIN_GROUP
+            and leaving[guest.after] >= estimates.MIN_GROUP
+        ]
+        if len(kept) == len(alive):
+            break
+        alive = kept
+    for guest in alive:
+        guest.counted = True
+
+
 def _stays(leaves_at: datetime | None, since: datetime) -> bool:
     """Dacă cel aflat înăuntru de la `since` mai are din fereastră; altfel nu se știe cât rămâne."""
     return leaves_at is not None and since < leaves_at
@@ -378,9 +428,7 @@ def _card(performance: Row, index: int, guests: list[Guest], now: datetime) -> C
                 late = late.plus()
         elif state == NOT_DEPARTED:
             not_departed = not_departed.plus()
-    expected = inside + on_time
-    if not started:
-        expected += Tally(not_departed.devices, not_departed.devices)
+    expected = inside + on_time + Tally(not_departed.devices, not_departed.devices)
     if now < start:
         status = "upcoming"
     else:
@@ -416,67 +464,63 @@ def _outlook(
     next_arrivals = [Tally()] * len(NEXT)
     evening_over = now >= night.ends_at
 
+    _mark_groups(everyone, ends)
+
     for guest in everyone:
         leaves_at = guest.leaves_at
-        after_window = bisect_left(ends, leaves_at) if leaves_at else 0
-        if leaves_at:
-            predicted.cover(bisect_left(ends, guest.arrives_at), after_window, True)
+        if guest.counted:
+            predicted.cover(guest.first, guest.after, True)
             if (index := slot(guest.arrives_at)) < size:
                 arrivals_predicted.add(index, True)
 
-        # Intrările măsurate, o dată pe interval.
-        entered = set()
-        early = False
-        for stay in guest.stays:
-            if stay.start > now or stay.start >= night.ends_at:
-                continue
-            if stay.start < night.starts_at:
-                if stay.end is not None and stay.end <= night.starts_at:
-                    continue
-                early = True
-            entered.add(slot(stay.start))
+        def after(since: datetime, leaves_at: datetime | None = leaves_at) -> int:
+            """Primul interval la al cărui sfârșit nu mai este numărat cel sosit la `since`."""
+            until = leaves_at if _stays(leaves_at, since) else since + LINGER
+            return bisect_left(ends, until)
+
+        # Intrările măsurate, o dată pe interval; ce e înaintea serii ține de primul interval.
+        entered = {
+            slot(stay.start)
+            for stay in guest.stays
+            if stay.start <= now
+            and stay.start < night.ends_at
+            and (stay.end is None or stay.end > night.starts_at)
+        }
         for index in entered:
             arrivals_actual.add(index)
-            if index >= over or (index == 0 and early):
-                # Ce s-a măsurat deja în intervalul în curs, sau înaintea serii, face parte
-                # din prognoza intervalului.
-                arrivals_corrected.add(index)
+        if entered:
+            # Cine a sosit se numără o singură dată, acolo unde a intrat prima oară.
+            arrivals_corrected.add(min(entered))
 
         # Prognoza de acum, pentru intervalul în curs și pentru cele viitoare.
         state, arrival = guest.state(now)
         partial = state == NOT_DEPARTED
         if partial:
-            arrival = guest.next_arrival(now)
+            arrival = guest.next_arrival(now) if guest.counted else None
         if state == INSIDE:
-            # Fără fereastră sau după ea: doar la sfârșitul intervalului în curs.
-            corrected.cover(over, after_window if _stays(leaves_at, now) else over + 1)
+            corrected.cover(over, after(now))
         elif arrival is not None and not evening_over:
-            first = max(bisect_left(ends, arrival), over)
-            # La fel pentru cine ajunge fără fereastră sau după ea.
-            corrected.cover(first, after_window if _stays(leaves_at, arrival) else first + 1, partial)
-            if (index := slot(arrival)) < size:
+            corrected.cover(max(bisect_left(ends, arrival), over), after(arrival), partial)
+            if not entered and (index := slot(arrival)) < size:
                 arrivals_corrected.add(index, partial)
             for position, ahead in enumerate(NEXT):
                 if arrival < now + ahead:
                     next_arrivals[position] = next_arrivals[position].plus(partial)
 
-        # Intervalele încheiate: prognoza de la începutul fiecăruia, pentru sfârșitul lui.
+        # Intervalele încheiate: ce se credea la sfârșitul fiecăruia.
         for index in range(over):
-            start, end = starts[index], ends[index]
-            state, arrival = guest.state(start)
+            end = ends[index]
+            state, arrival = guest.state(end)
             if state == INSIDE:
-                if end < leaves_at if _stays(leaves_at, start) else True:
-                    corrected.add(index)
+                corrected.add(index)
             elif state == ON_THE_WAY:
-                if arrival <= end and (end < leaves_at if _stays(leaves_at, arrival) else True):
+                # Ajuns la poartă, cu ETA trecut de cel mult `ETA_GRACE`.
+                if arrival <= end:
                     corrected.add(index)
-                if arrival < end:
-                    arrivals_corrected.add(index)
-            elif state == NOT_DEPARTED and (arrival := guest.next_arrival(start)) is not None:
-                if arrival <= end < leaves_at:
+            elif state == NOT_DEPARTED and guest.counted:
+                arrival = guest.next_arrival(end)
+                if arrival is not None and arrival <= end < leaves_at:
                     corrected.add(index, True)
-                if arrival < end:
-                    arrivals_corrected.add(index, True)
 
     # Curba măsurată: telefoanele cu bilet din perimetru, la sfârșitul intervalului sau acum.
     moments = [min(end, now) for end in ends[:begun]]
