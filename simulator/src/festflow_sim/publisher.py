@@ -158,11 +158,33 @@ class Publisher:
             raw = response.read()
         return json.loads(raw) if raw else {}
 
+    def _send_clock(self, generation: int) -> None:
+        """Send the newest clock set with `set_clock`, if one is waiting. If the call
+        fails, the clock waits for the next try, unless a newer one came meanwhile."""
+        with self._lock:
+            if generation != self._generation:
+                raise _NewRun
+            clock, self.clock = self.clock, None
+        if clock is None:
+            return
+        try:
+            self._call("PUT", "/v1/simulation/clock", clock)
+        except Exception:
+            with self._lock:
+                if generation == self._generation:
+                    self.clock = self.clock or clock
+            raise
+
     def _send(self, queue: deque, size: int, path: str, wrap, generation: int) -> int:
         """Send one batch from the head of `queue`. The batch leaves the queue only on
         a 200, or on a 422, which says it will never be accepted. Raises `_NewRun` if
         the run changed before or during the call, so that a new run always starts with
-        its reset, clock and devices and never with events of phones not yet registered."""
+        its reset, clock and devices and never with events of phones not yet registered.
+
+        A waiting clock goes out first: the engine adds events all the time, so with a
+        slow API the queues may never empty, and a pause or a speed change must not
+        wait behind them."""
+        self._send_clock(generation)
         with self._lock:
             if generation != self._generation:
                 raise _NewRun
@@ -187,7 +209,8 @@ class Publisher:
 
     def _pass(self) -> None:
         """One delivery pass, always in the order: remote reset, clock, devices,
-        sensor readings, phone events."""
+        sensor readings, phone events. A clock set later in the pass goes out before
+        the next batch."""
         if self.waiting:
             return
         with self._lock:
@@ -199,18 +222,7 @@ class Publisher:
                 if generation != self._generation:
                     raise _NewRun
                 self._reset_due = False
-        with self._lock:
-            if generation != self._generation:
-                raise _NewRun
-            clock, self.clock = self.clock, None
-        if clock is not None:
-            try:
-                self._call("PUT", "/v1/simulation/clock", clock)
-            except Exception:
-                with self._lock:
-                    if generation == self._generation:
-                        self.clock = self.clock or clock
-                raise
+        self._send_clock(generation)
         while not self._stop:
             sent = self._send(
                 self.devices,
