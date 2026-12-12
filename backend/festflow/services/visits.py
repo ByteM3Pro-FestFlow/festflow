@@ -58,15 +58,22 @@ class Visit:
     def includes(self, moment: datetime) -> bool:
         return self.start <= moment and (self.end is None or moment < self.end)
 
-    def seconds_within(self, start: datetime, end: datetime, now: datetime) -> float | None:
-        """Cât din vizită cade, până acum, în `[start, end)`; `None` dacă nu îl atinge."""
+    def within(
+        self, start: datetime, end: datetime, now: datetime
+    ) -> tuple[datetime, datetime] | None:
+        """Partea din vizită din `[start, end)`, până acum; `None` dacă nu îl atinge."""
         first = max(self.start, start)
         last = min(self.end or now, end, now)
         # Cine tocmai a intrat are deja o vizită, de zero secunde.
         just_entered = self.includes(now) and first == now < end
         if last > first or just_entered:
-            return (last - first).total_seconds()
+            return first, last
         return None
+
+    def seconds_within(self, start: datetime, end: datetime, now: datetime) -> float | None:
+        """Cât din vizită cade, până acum, în `[start, end)`; `None` dacă nu îl atinge."""
+        part = self.within(start, end, now)
+        return None if part is None else (part[1] - part[0]).total_seconds()
 
 
 class _Timeline:

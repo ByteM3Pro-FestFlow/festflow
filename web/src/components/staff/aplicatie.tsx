@@ -4,7 +4,9 @@ import "./hig.css";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { MotionConfig } from "motion/react";
-import { ArrowUpRight, ChartSpline, FlaskConical, Gauge, LayoutGrid, Map as HartaIcon, Pause, Play, RotateCcw, X } from "lucide-react";
+import { ArrowUpRight, Bot, ChartSpline, FlaskConical, Gauge, LayoutGrid, Map as HartaIcon, Pause, Play, RotateCcw, X } from "lucide-react";
+import { AsteaptaAccept } from "@/components/agent/numar";
+import { PaginaAgent } from "@/components/agent/pagina";
 import { Intrare } from "@/components/angajat/intrare";
 import { Misiune } from "@/components/angajat/misiune";
 import { DeUrmarit, Echipa, ZonaMea } from "@/components/angajat/zona-mea";
@@ -42,7 +44,9 @@ const SECTIUNI = [
   { id: "seara", nume: "Seara", Icon: ChartSpline },
   { id: "zone", nume: "Zone", Icon: LayoutGrid },
 ] as const;
-type Sectiune = (typeof SECTIUNI)[number]["id"];
+// Secțiunea din care adminul supraveghează agentul de operațiuni; există doar cu AGENT_UI=1 (web/src/lib/agent/flag.ts).
+const AGENT = { id: "agent", nume: "Agent", Icon: Bot } as const;
+type Sectiune = (typeof SECTIUNI)[number]["id"] | typeof AGENT.id;
 
 const ROLURI = [
   { href: "/admin", nume: "Admin", rol: "admin" },
@@ -178,15 +182,17 @@ function Tura({ seara, tura, onZona }: { seara: Seara; tura: Tura | null; onZona
   );
 }
 
-export function AplicatieStaff({ rol }: { rol: Rol }) {
+export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boolean }) {
   const admin = rol === "admin";
+  const cuAgent = admin && agent;
+  const sectiuni = cuAgent ? [AGENT, ...SECTIUNI] : SECTIUNI;
   const [artistAles, setArtist] = useState<number | null>(null);
   const seara = useSeara(artistAles);
   const { artist, timp, legat, local, live } = seara;
   const alege = useCallback((i: number) => setArtist((a) => (a === i ? null : i)), []);
   const cont = useAngajat();
   const lat = useLat();
-  const [sectiune, setSectiune] = useState<Sectiune>("acum");
+  const [sectiune, setSectiune] = useState<Sectiune>(cuAgent ? "agent" : "acum");
   const [zonaAleasa, setZonaAleasa] = useState<ZonaId | null>(null);
   const tura = !admin && cont ? situatiaTurei(cont, seara.cereri) : null;
   // Pe server, seara o conduce simulatorul, deci aplicația nu are ce porni sau derula.
@@ -245,7 +251,7 @@ export function AplicatieStaff({ rol }: { rol: Rol }) {
 
           <nav aria-label="Secțiuni" className="flex flex-col gap-0.5">
             <h2 className="px-2.5 pb-1 text-xs font-semibold text-muted-foreground">Seara</h2>
-            {SECTIUNI.filter((s) => s.id !== "harta").map(({ id, nume, Icon }) => (
+            {sectiuni.filter((s) => s.id !== "harta").map(({ id, nume, Icon }) => (
               <button
                 key={id}
                 type="button"
@@ -264,6 +270,7 @@ export function AplicatieStaff({ rol }: { rol: Rol }) {
                     <span className="sr-only">{admin ? " cereri deschise" : " cereri fără răspuns"}</span>
                   </span>
                 )}
+                {id === "agent" && <AsteaptaAccept fel="lista" />}
               </button>
             ))}
           </nav>
@@ -293,7 +300,7 @@ export function AplicatieStaff({ rol }: { rol: Rol }) {
         <div className="flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
           <header className="sticky top-0 z-30 border-b border-foreground/8 bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
             <div className="flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 lg:px-5">
-              <h2 className="font-heading text-2xl lg:text-lg">{SECTIUNI.find((s) => s.id === peEcran)?.nume}</h2>
+              <h2 className="font-heading text-2xl lg:text-lg">{sectiuni.find((s) => s.id === peEcran)?.nume}</h2>
               <Stare seara={seara} className="lg:hidden" />
               {comenzi && (
                 <div className="order-last flex w-full items-center gap-3 font-mono text-xs text-muted-foreground lg:order-none lg:mx-4 lg:w-auto lg:flex-1">
@@ -345,7 +352,9 @@ export function AplicatieStaff({ rol }: { rol: Rol }) {
           </header>
 
           <main className="flex flex-col gap-4 p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:p-5">
-            {seara.sursa === "cauta" ? (
+            {peEcran === "agent" ? (
+              <PaginaAgent />
+            ) : seara.sursa === "cauta" ? (
               <p role="status" className="py-16 text-center text-sm text-muted-foreground">Se caută serverul…</p>
             ) : (
               <>
@@ -438,7 +447,7 @@ export function AplicatieStaff({ rol }: { rol: Rol }) {
           className="fixed inset-x-0 bottom-0 z-30 border-t border-foreground/8 bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 lg:hidden"
         >
           <ul className="mx-auto flex max-w-xl">
-            {SECTIUNI.map(({ id, nume, Icon }) => (
+            {sectiuni.map(({ id, nume, Icon }) => (
               <li key={id} className="flex-1">
                 <button
                   type="button"
@@ -459,6 +468,7 @@ export function AplicatieStaff({ rol }: { rol: Rol }) {
                         {deFacut}
                       </span>
                     )}
+                    {id === "agent" && <AsteaptaAccept fel="fila" />}
                   </span>
                   {nume}
                 </button>
