@@ -159,3 +159,5 @@ Dacă schimbi forma răspunsului `/data`, schimbă și `ios/Sources/SensorData.s
 - Coada de citiri netrimise stă în memorie: se pierde dacă Pi-ul repornește.
 - Laserul VL53L0X măsoară o singură distanță, nu o imagine de adâncime. O imagine reală ar cere un senzor ToF cu mai multe zone, de exemplu VL53L5CX (8×8).
 - Vederea „din unitate” presupune unitatea la 1,2 m și oameni de 1,75 m; arată unde sunt oamenii, nu cum arată.
+
+<!-- probă CI, doar senzori -->
