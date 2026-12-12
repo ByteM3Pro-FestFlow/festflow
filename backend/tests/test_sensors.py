@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 
 from festflow.services import estimates, figures
+from tests.conftest import run_command
 from tests.test_figures import EVENT, HIDDEN, PATH, PERIMETER, Night, enter, leave, seen, shown, stamp
 from tests.test_live import Stream, moment
 
@@ -166,8 +167,12 @@ def test_a_silent_sensor_has_no_data_and_a_pause_changes_nothing(api, database):
     # Senzorul real trimite și în pauză.
     send(api, counted(ARENA, 0, "18:40", "unknown"))
     assert statuses() == ["ok", "no_data", "ok"]
-    # La pornire, tăcerea se măsoară din nou de la ora reală.
-    anchor(database, now - timedelta(seconds=2), "2025-07-12T15:50:00Z", 72, True)
+    # Simularea a pornit din nou acum 20 s. Timpul cât a stat nu este tăcere: Vest a tăcut
+    # 30 + 20 = 50 s, Est 90 + 20 = 110 s.
+    anchor(database, now - timedelta(seconds=20), "2025-07-12T15:50:00Z", 72, True)
+    assert statuses() == ["ok", "no_data", "ok"]
+    # Cu 45 s înainte de oprire ar fi fost 45 + 20 = 65 s.
+    received(VEST, 5 * 60 + 45)
     assert statuses() == ["no_data", "no_data", "ok"]
 
 
@@ -183,16 +188,25 @@ def test_the_real_sensor_lands_in_the_simulated_evening(api, database):
             measured_at=at, time_basis="wall", window_seconds=20, virtual=False,
         )  # fmt: skip
 
-    send(api, real(3, "in", 180), real(2, "out", 590), real(0, "unknown", 595))
+    passed = {180: real(3, "in", 180), 480: real(4, "in", 480), 590: real(2, "out", 590)}
+    send(api, *passed.values(), real(0, "unknown", 595))
+    for seconds, item in passed.items():
+        # Serverul le-a primit când au fost măsurate.
+        database.execute(
+            "UPDATE sensor_readings SET received_at = %s WHERE id = %s",
+            (wall + timedelta(seconds=seconds), item["id"]),
+        )
     send(api, real(1, "in", 595, VEST))
     found = sensors(api)
     staff = found[STAFF]
     assert (staff["virtual"], staff["access"]) == (False, "staff")
     # 595 s reale la 10× sunt 5950 s: 18:00 + 1 h 39 min 10 s.
     assert staff["last_reading_at"] == "2025-07-12T16:39:10Z"
-    # Citirea de acum 10 s reale s-a încheiat la 19:38:20, deci în ultimele 5 minute.
+    # Ultimele 5 minute ale senzorului real sunt reale: cei 4 de acum 2 minute și cei 2 de acum
+    # 10 s, nu și cei 3 de acum 7 minute. Pe ceasul evenimentului, 2 minute reale sunt 20, deci
+    # cei 4 ar fi dispărut deja.
     assert figures_of(staff) == {
-        "status": "ok", "total": 5, "total_in": 3, "total_out": 2, "last_5m": 2,
+        "status": "ok", "total": 9, "total_in": 7, "total_out": 2, "last_5m": 6,
     }  # fmt: skip
     # Un senzor virtual pe hartă devine real odată cu prima citire reală.
     assert (found[VEST]["virtual"], found[EST]["virtual"]) == (False, True)
@@ -205,6 +219,14 @@ def test_the_staff_entrance_comes_from_the_map(database):
         (VEST, "public", True), (EST, "public", True), (ARENA, "public", True),
         (STAFF, "staff", False),
     ]  # fmt: skip
+
+
+def test_the_migration_marks_the_staff_entrance_without_the_seed(database, seeded_database):
+    # O bază adusă la zi fără să se reîncarce datele demo: coloana apare cu `public` peste tot.
+    run_command(seeded_database, "alembic", "downgrade", "650ea005f75b")
+    run_command(seeded_database, "alembic", "upgrade", "head")
+    rows = database.execute("SELECT id, access FROM sensors ORDER BY map_order").fetchall()
+    assert rows == [(VEST, "public"), (EST, "public"), (ARENA, "public"), (STAFF, "staff")]
 
 
 # --- Fluxul live ---
@@ -314,6 +336,65 @@ def test_scaling_follows_the_gates(night):
     earlier = night.get(f"{PATH}/visitor-split", evening="2025-07-11")
     assert earlier["now"] == occupancy["inside"]
     assert night.get(f"{PATH}/sensors")["sensors"][3]["total"] == 500
+
+
+def test_without_a_ticket_factor_both_audiences_share_the_gates(night):
+    with_ticket = night.phones(40, enter(PERIMETER, "22:00"), seen("22:55"), ticket=True)
+    night.phones(10, enter(PERIMETER, "22:00"), seen("22:55"))
+    send(night.api, counted(VEST, 300, "22:05"), counted(EST, 200, "22:05"))
+    # Poarta Arenei nu a trimis nimic. Dacă s-ar scădea 40 × 1, promenada ar ieși 460 / 10 = 46
+    # și ar primi toți oamenii cu bilet fără aplicație. Împreună: 500 / (40 + 10) = 10.
+    shared = factor(10.0, 500, 50)
+    assert scaling(night) == {
+        "ticket": {"audience": "ticket", **shared},
+        "promenade": {"audience": "promenade", **shared},
+    }
+    assert night.get(f"{PATH}/occupancy")["inside"] == {
+        "total": {"hidden": False, "people": 500, "devices": 50},
+        "ticket": {"hidden": False, "people": 400, "devices": 40},
+        "promenade": {"hidden": False, "people": 100, "devices": 10},
+    }
+    # Odată cu Poarta Arenei, împărțirea este cea din contract: 160 / 20 = 8 cu bilet, iar pe
+    # promenadă (500 − 40 × 8) / 10 = 18. Totalul rămâne 40 × 8 + 10 × 18 = 500.
+    for device in with_ticket[:20]:
+        night.send(device, enter("arena", "22:10"))
+    send(night.api, counted(ARENA, 160, "22:15"))
+    assert scaling(night) == {
+        "ticket": {"audience": "ticket", **factor(8.0, 160, 20)},
+        "promenade": {"audience": "promenade", **factor(18.0, 180, 10)},
+    }
+    assert night.get(f"{PATH}/occupancy")["inside"]["total"]["people"] == 500
+
+
+def test_a_gate_that_sent_nothing_tonight_leaves_no_reference(night):
+    night.phones(22, enter(PERIMETER, "22:00"), seen("22:55"))
+    send(night.api, counted(VEST, 330, "22:05"))
+    # Estul nu a trimis nimic: 330 / 22 = 15 ar socoti și telefoanele intrate pe acolo, fără
+    # oamenii de acolo. Fără reper întreg nu se dă factor.
+    quiet = {"hidden": False, "value": 22}
+    assert scaling(night)["promenade"] == no_factor("promenade", quiet)
+    assert night.get(f"{PATH}/occupancy")["inside"]["total"] == shown(22)
+    # Cu amândouă porțile: (330 + 110) / 22 = 20.
+    send(night.api, counted(EST, 110, "22:05"))
+    assert scaling(night)["promenade"] == {"audience": "promenade", **factor(20.0, 440, 22)}
+    # Estul tace apoi, iar Vestul numără mai departe. Amândouă părțile se opresc la 22:05, deci
+    # factorul rămâne cel de atunci, nu (330 + 110 + 500) / 33.
+    send(night.api, counted(VEST, 500, "22:30"))
+    night.phones(11, enter(PERIMETER, "22:20"), seen("22:55"))
+    assert scaling(night)["promenade"] == {"audience": "promenade", **factor(20.0, 440, 22)}
+
+
+def test_a_staff_gate_stays_out_even_if_the_column_is_wrong(night, database):
+    evening_with_sensors(night)
+    expected = scaling(night)
+    database.execute("UPDATE sensors SET access = 'public' WHERE id = %s", (STAFF,))
+    try:
+        # Cele 500 de treceri de la intrarea personalului nu ajung în reperul promenadei.
+        assert scaling(night) == expected
+        assert expected["promenade"]["reference_count"] == 100
+        assert sensors(night.api)[STAFF]["access"] == "staff"
+    finally:
+        database.execute("UPDATE sensors SET access = 'staff' WHERE id = %s", (STAFF,))
 
 
 def test_both_sides_are_counted_up_to_the_same_moment(night):

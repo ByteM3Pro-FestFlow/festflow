@@ -4,8 +4,8 @@ Motorul funcționează în trei trepte, ca să consume baterie doar când datele
 
 | Treaptă | Când e activă | Ce folosește | Ce trimite |
 | --- | --- | --- | --- |
-| Departe | Doar cu bilet activ, în ziua evenimentului, la zeci de km de locație | Serviciul de schimbări semnificative de locație (consum foarte mic) | Trecerea prin praguri de distanță, de exemplu 50, 15 și 3 km |
-| Aproape | Sub 3 km de locație | Geofence pe perimetru și pe porți (`CLMonitor`) | Intrarea și ieșirea din perimetru |
+| Pe drum | Doar cu bilet activ, în ziua evenimentului, pe ultimii kilometri până la locație | Serviciul de schimbări semnificative de locație (consum foarte mic) | Trecerea prin inelele de distanță: 5, 4, 3, 2 și 1 km |
+| Aproape | Lângă incintă | Geofence pe perimetru și pe porți (`CLMonitor`) | Intrarea și ieșirea din perimetru |
 | În incintă | Înăuntrul perimetrului | Actualizări continue (`CLLocationUpdate.liveUpdates` cu `CLBackgroundActivitySession`), rărite când telefonul stă pe loc | Intrări și ieșiri din zone, plus un punct de locație la 1–2 minute |
 
 ## Zonele
@@ -21,6 +21,29 @@ Reguli care compensează imprecizia GPS-ului în mulțime:
 ## ETA
 
 La fiecare prag de distanță, aplicația cere timpul de drum până la locație (`MKDirections.calculateETA`) și îl trimite serverului. Fără internet, serverul estimează ulterior din distanță și din viteza medie observată. Urmărirea de la distanță se aplică doar celor cu bilet activ, în ziua evenimentului și cu câteva ore înainte de deschidere. Un vizitator fără bilet este urmărit doar cât se află în perimetrul Nibiru; în afara lui, aplicația nu colectează nimic.
+
+## Inelele de distanță pe hartă
+
+**Cerință:** harta arată și drumul spre Nibiru, nu doar incinta: cât de aproape de intrare este fiecare om aflat pe drum, pe inele din kilometru în kilometru, de la 5 km la 1 km. Inele mai depărtate nu folosim: la 50 km nu spun nimic util despre următoarele minute.
+
+Datele există deja. La fiecare inel, telefonul unui vizitator cu bilet trimite un eveniment `approach`, cu distanța și timpul de drum, fără coordonate. Deci serverul știe în ce inel este fiecare, dar nu și în ce direcție: pe hartă apar inele, nu puncte.
+
+| Unde | Ce se vede |
+| --- | --- |
+| Panoul live | Harta se poate micșora până la 5 km. Cinci cercuri în jurul intrării, fiecare cu numărul de oameni aflați acum în inelul lui și cu sosirile așteptate din el în următoarele 15 minute. Sub 10 telefoane, „prea puțini” |
+| iPhone-urile echipei | Apar cu nume în inelul lor, ca pe harta incintei: „iPhone 1 · la 3 km, ajunge în 6 min” |
+| Aplicația | Pe ecranul cu harta, înainte de sosire: „Ești la 3 km de intrare, ajungi în 6 minute”, cu inelul în care se află telefonul |
+
+Ce trebuie construit:
+
+- **Backend:** numărul de telefoane pe inel, din ultimul `approach` al fiecărui telefon care nu a intrat încă, cu pragul de 10. Se adaugă la răspunsul de sosiri sau ca mesaj în fluxul live; este o schimbare de contract, deci un PR separat.
+- **Panou:** cercurile, cifrele lor și un buton care trece de la incintă la drum.
+- **Aplicație:** distanța și inelul, din ce calculează deja motorul de localizare.
+- **Demo:** puntea mută un iPhone la 4, 2 și 1 km (`simulate location`), iar inelul lui se schimbă pe panou.
+
+Cu inele atât de apropiate, timpul de drum sosește cu doar câteva minute înainte de intrare. Prognoza corectată se mișcă deci aproape de momentul sosirii, nu cu o oră înainte.
+
+Cine nu are bilet nu apare pe inele: în afara perimetrului nu este urmărit deloc.
 
 ## Coada offline
 

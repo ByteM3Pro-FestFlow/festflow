@@ -8,6 +8,7 @@ import { type Punct, ZONE, type ZonaId } from "./harta";
 type Schemas = components["schemas"];
 export type Estimare = Schemas["Estimate"];
 export type Ocupare = Schemas["Occupancy"];
+export type Senzor = Schemas["SensorCount"];
 export type PunctLive = Schemas["LiveDot"];
 export type Marioneta = Schemas["Puppet"] & { statistici?: Schemas["VisitorStats"] };
 
@@ -29,6 +30,7 @@ export type StareLive = {
   ceas: Ceas | null;
   puncte: PunctLive[];
   ocupare: Ocupare | null;
+  senzori: Senzor[];
   sosiri: Sosire[];
   /** Zonele din care tocmai a plecat cineva, fără ca altcineva să vină. */
   plecari: { id: number; zona: ZonaId }[];
@@ -37,7 +39,7 @@ export type StareLive = {
   anonimeLa: Record<ZonaId, number>;
 };
 
-const GOALA: StareLive = { legatura: "conectare", ceas: null, puncte: [], ocupare: null, sosiri: [], plecari: [], momente: [], anonimeLa: {} };
+const GOALA: StareLive = { legatura: "conectare", ceas: null, puncte: [], ocupare: null, senzori: [], sosiri: [], plecari: [], momente: [], anonimeLa: {} };
 const MOMENTE = 6;
 /** Cât stă pe hartă „iPhone 1 a intrat”, oricâte mesaje vin între timp. */
 export const ANUNT_MS = 4_000;
@@ -55,6 +57,7 @@ type Mesaj =
   | { nume: "clock"; date: Schemas["Clock"]; laMs: number }
   | { nume: "positions"; date: Schemas["LivePositions"]; laMs: number }
   | { nume: "occupancy"; date: Ocupare }
+  | { nume: "sensors"; date: Schemas["SensorCounts"]; laMs: number }
   | { nume: "zone_activity"; date: Schemas["ZoneActivity"]; laMs: number };
 
 let urmatorul = 0;
@@ -115,6 +118,18 @@ function activitate(stare: StareLive, date: Schemas["ZoneActivity"], laMs: numbe
   return { sosiri: [...inca, ...sosiri], plecari, momente: [...momente, ...stare.momente].slice(0, MOMENTE), anonimeLa };
 }
 
+/** O trecere pe la intrarea personalului este un om adevărat, în fața senzorului real: se anunță de fiecare dată. */
+function treceri(stare: StareLive, date: Schemas["SensorCounts"], laMs: number): Moment[] {
+  return date.sensors.flatMap((s) => {
+    const vechi = stare.senzori.find((x) => x.sensor_id === s.sensor_id);
+    if (s.access !== "staff" || !vechi) return [];
+    const intrati = (s.total_in ?? 0) - (vechi.total_in ?? 0);
+    const iesiti = (s.total_out ?? 0) - (vechi.total_out ?? 0);
+    const fel = intrati > 0 ? `${intrati === 1 ? "a intrat cineva" : `au intrat ${intrati}`}` : iesiti > 0 ? `${iesiti === 1 ? "a ieșit cineva" : `au ieșit ${iesiti}`}` : null;
+    return fel ? [{ id: urmatorul++, ora: Date.parse(date.as_of), laMs, zona: "", text: `Intrare personal · ${fel}`, numit: true }] : [];
+  });
+}
+
 /** Ora serii, la un moment al paginii. */
 const oraLa = (c: Ceas, laMs: number) => c.acum + (c.merge ? (laMs - c.laMs) * c.viteza : 0);
 
@@ -146,12 +161,14 @@ function reduce(stare: StareLive, mesaj: Mesaj): StareLive {
       };
     case "occupancy":
       return { ...stare, ocupare: mesaj.date };
+    case "sensors":
+      return { ...stare, senzori: mesaj.date.sensors, momente: [...treceri(stare, mesaj.date, mesaj.laMs), ...stare.momente].slice(0, MOMENTE) };
     case "zone_activity":
       return { ...stare, ...activitate(stare, mesaj.date, mesaj.laMs) };
   }
 }
 
-const CUNOSCUTE = new Set(["clock", "positions", "occupancy", "zone_activity"]);
+const CUNOSCUTE = new Set(["clock", "positions", "occupancy", "sensors", "zone_activity"]);
 /** Pozițiile vin la fiecare secundă, deci o tăcere atât de lungă înseamnă că legătura a căzut. */
 const TACERE_MS = 8_000;
 

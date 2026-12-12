@@ -259,7 +259,8 @@ def travel_seconds(distance_m: float) -> float:
 
 
 class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
-    APPROACH_THRESHOLDS_M = (50000, 15000, 3000)
+    # The last five kilometres, one ring per kilometre (docs/05-localizare-geofencing.md).
+    APPROACH_THRESHOLDS_M = (5000, 4000, 3000, 2000, 1000)
 
     def __init__(
         self,
