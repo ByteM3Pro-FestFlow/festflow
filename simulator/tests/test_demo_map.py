@@ -11,7 +11,7 @@ import pytest
 from shapely.geometry import Point as ShapelyPoint
 from shapely.geometry import Polygon
 
-from festflow_sim.cli import DATA_DIR, SOURCE_NAME, main
+from festflow_sim.cli import MAP_DIR, SOURCE_NAME, main
 from festflow_sim.demo_map import (
     Anchor,
     dumps,
@@ -26,7 +26,7 @@ from festflow_sim.demo_map import (
 from festflow_sim.demo_map.model import bounds, point_in_ring, signed_area
 from festflow_sim.demo_map.validate import _min_width
 
-SOURCE = DATA_DIR / SOURCE_NAME
+SOURCE = MAP_DIR / SOURCE_NAME
 
 
 @pytest.fixture(scope="module")
@@ -620,8 +620,8 @@ def test_dumps_is_valid_json_with_one_feature_per_line(collection):
 
 
 def test_committed_files_are_up_to_date(demo_map, collection):
-    assert (DATA_DIR / "demo-map.geojson").read_text(encoding="utf-8") == dumps(collection)
-    assert (DATA_DIR / "demo-map.svg").read_text(encoding="utf-8") == to_svg(demo_map)
+    assert (MAP_DIR / "demo-map.geojson").read_text(encoding="utf-8") == dumps(collection)
+    assert (MAP_DIR / "demo-map.svg").read_text(encoding="utf-8") == to_svg(demo_map)
 
 
 SPACE_THEATRE = "polygon = [[355, 271], [414, 271], [414, 229], [355, 229]]"
@@ -634,7 +634,7 @@ def test_cli_build_and_check(tmp_path: Path, capsys):
     assert main(["map", "build", "--source", str(source)]) == 0
     assert main(["map", "check", "--source", str(source)]) == 0
     assert (tmp_path / "demo-map.geojson").read_text(encoding="utf-8") == (
-        DATA_DIR / "demo-map.geojson"
+        MAP_DIR / "demo-map.geojson"
     ).read_text(encoding="utf-8")
 
     # A source that breaks a rule is refused and nothing is rewritten.

@@ -8,9 +8,11 @@
 # y în sus. Harta oficială este rotită cu circa 20° față de nord; ancora de mai jos
 # o așază pe locul real.
 #
-# Din acest fișier se generează `demo-map.geojson` (WGS84) și `demo-map.svg`:
-#     uv run festflow-sim map build
-# Nu edita fișierele generate de mână. Vezi și docs/09-simulator-harta-demo.md.
+# Din acest fișier se generează `demo-map.geojson` (WGS84) și `demo-map.svg`, cu
+# unealta din `simulator/`:
+#     cd simulator && uv run festflow-sim map build
+# Nu edita fișierele generate de mână. Vezi README.md din acest director și
+# docs/09-simulator-harta-demo.md.
 
 [map]
 id = "harta-demo"
