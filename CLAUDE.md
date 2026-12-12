@@ -46,8 +46,9 @@ Serverul este Mac mini-ul; totul trece prin tunelul Cloudflare `festflow`. Clien
 | --- | --- | --- | --- |
 | API și ingestie | `https://api.andreinita.com` | `http://127.0.0.1:8000` | `http://api:8000` |
 | Starea API-ului | `https://api.andreinita.com/health` | `http://127.0.0.1:8000/health` | `http://api:8000/health` |
-| MCP (încă neconstruit) | `https://api.andreinita.com/mcp` | `http://127.0.0.1:8000/mcp` | `http://api:8000/mcp` |
-| Panouri web | `https://festflow.andreinita.com` | `http://127.0.0.1:3000` | `http://web` |
+| MCP | `https://api.andreinita.com/mcp` | `http://127.0.0.1:8000/mcp` | `http://api:8000/mcp` |
+| Panouri web | `https://festflow.andreinita.com` | `http://127.0.0.1:3000` | `http://web:3000` |
+| Camera de control a simulatorului | Nu, niciodată | `http://127.0.0.1:8765` | `ws://simulator:8765/ws` |
 | PostgreSQL cu PostGIS | Nu | `127.0.0.1:5432` | `postgres:5432` |
 | Redis | Nu | `127.0.0.1:6379` | `redis:6379` |
 
