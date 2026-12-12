@@ -46,7 +46,12 @@ class Api:
             self.base + path,
             data=None if body is None else json.dumps(body).encode(),
             method=method,
-            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
+            # Tunelul public respinge cu 403 clienții care se prezintă ca „Python-urllib”.
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Content-Type": "application/json",
+                "User-Agent": "festflow-bridge/1",
+            },
         )
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.loads(response.read() or b"{}")

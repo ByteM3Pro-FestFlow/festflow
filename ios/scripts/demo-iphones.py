@@ -93,6 +93,7 @@ def name_for(udid: str, names: dict[str, str]) -> str:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(line_buffering=True)
     base, token = server()
     if not token and not base.startswith("http://127.0.0.1"):
         sys.exit(f"Lipsește API_TOKEN pentru {base}: pune-l în {CONFIG} sau în mediu.")
