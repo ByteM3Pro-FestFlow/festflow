@@ -69,7 +69,9 @@ services:
       # Același token apără /mcp și tot /v1 (backend/festflow/config.py): fără el, API-ul ar
       # răspunde 401 la panou, la simulator și la telefoane, deci Compose nu pornește deloc.
       MCP_TOKEN: ${MCP_TOKEN:?lipsește din infra/.env}
-      # Cheia agentului de operațiuni. Goală: agentul rămâne oprit, restul merge la fel.
+      # Trecute de acum pentru agentul de operațiuni, care nu este încă în main (docs/13-mcp.md):
+      # AGENT_ENABLED=1 îl pornește, iar cheia o citește SDK-ul din mediu.
+      AGENT_ENABLED: ${AGENT_ENABLED:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "127.0.0.1:8000:8000"
@@ -125,7 +127,7 @@ services:
       API_TOKEN: ${MCP_TOKEN}
       SIM_URL: ws://simulator:8765/ws
       CONTROL_PIN: ${CONTROL_PIN:-}
-      # 1 arată secțiunea „Agent” din /admin; orice altă valoare o ascunde. Se citește la fiecare cerere.
+      # Trecut de acum pentru secțiunea „Agent” din /admin, care este deocamdată doar pe feat/web.
       AGENT_UI: ${AGENT_UI:-}
     ports:
       - "127.0.0.1:3000:3000"
