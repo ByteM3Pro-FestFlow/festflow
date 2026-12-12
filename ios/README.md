@@ -53,7 +53,7 @@ xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platf
 ### Datele demo
 
 - **Programul** (`Resources/beach-please-2025.json`) este cel anunțat pentru Main Stage la Beach, Please! 2025, cu sursa în fișier. Sunt publice doar orele de început, deci un concert ține până la următorul moment din program. Id-urile sunt cele din contract (`asap-rocky`).
-- **Harta** (`Resources/demo-zones.geojson`) are perimetrul și zonele din `simulator/data/demo-map.geojson`. Dacă harta se schimbă acolo, copiază-le din nou.
+- **Harta** este fișierul comun `map/demo-map.geojson`, pus în aplicație la build. Din el se folosesc perimetrul și zonele; cu serviciul real vin de la `GET /v1/events/{event_id}/zones`.
 - **Vizitele** din `SampleFestivalService.statistics()` sunt inventate. Tot restul se calculează din ele și din program, în `FestivalRecap`: timpul pe zone, artiștii prinși (cel puțin 10 minute la scenă în timpul concertului), favoriții bifați, profilul. Ce rămâne din timpul în perimetru în afara zonelor apare ca „Promenadă și alei”, deci totalurile se adună. Cifrele nu se scriu de mână în ecrane.
 
 ### Ce urmează

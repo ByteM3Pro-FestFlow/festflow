@@ -2,7 +2,7 @@ import Foundation
 import LocationCore
 
 /// Datele demo, până când aplicația vorbește cu serverul. Programul este cel anunțat pentru Main Stage la
-/// Beach, Please! 2025, iar harta este cea din `simulator/data/demo-map.geojson`. Biletul și vizitele sunt inventate.
+/// Beach, Please! 2025, iar harta este cea din `map/demo-map.geojson`, comună tuturor componentelor. Biletul și vizitele sunt inventate.
 struct SampleFestivalService: FestivalService {
     static let ticketCode = "FF-DEMO-2026"
     private static let stageZoneID = "arena"
@@ -14,7 +14,7 @@ struct SampleFestivalService: FestivalService {
     init() {
         // Resursele vin cu aplicația și sunt citite și în teste, deci o eroare aici e una de build.
         lineUp = Self.resource("beach-please-2025", "json")
-        map = Self.resource("demo-zones", "geojson")
+        map = Self.resource("demo-map", "geojson")
     }
 
     func registerTicket(code: String) async throws -> Ticket {
@@ -33,7 +33,8 @@ struct SampleFestivalService: FestivalService {
     func saveFavourites(_ artistIDs: [Artist.ID], eventID: FestivalEvent.ID) async throws {}
 
     func venueLayout() async throws -> VenueLayout {
-        let shapes = map.features.map { feature in
+        // Fișierul ține și porți, senzori și alei; pe harta vizitatorului intră doar perimetrul și zonele.
+        let shapes = map.features.filter { ["perimeter", "zone"].contains($0.properties.kind) }.map { feature in
             // GeoJSON scrie [lon, lat].
             (feature.properties, GeoPolygon(vertices: (feature.geometry.coordinates.first ?? []).map {
                 GeoPoint(latitude: $0[1], longitude: $0[0])
@@ -44,7 +45,7 @@ struct SampleFestivalService: FestivalService {
             zones: shapes.compactMap { properties, polygon in
                 guard let kind = properties.zoneType.flatMap(VenueZone.Kind.init(rawValue:)) else { return nil }
                 return VenueZone(
-                    zone: Zone(id: properties.id, name: properties.name, polygon: polygon),
+                    zone: Zone(id: properties.id, name: properties.name ?? properties.id, polygon: polygon),
                     kind: kind,
                     requiresTicket: properties.requiresTicket ?? false
                 )
@@ -98,7 +99,7 @@ struct SampleFestivalService: FestivalService {
             ]),
             ("2025-07-12", "18:44", "05:37", [
                 ("muzeul-planetelor", "18:52", "19:41"), ("food-corner", "19:48", "20:23"), ("arena", "21:06", "22:21"),
-                ("beraria", "22:27", "22:49"), ("arena", "22:54", "02:43"), ("hype-play", "02:48", "03:12"),
+                ("beraria", "22:27", "22:49"), ("arena", "22:54", "02:43"), ("loc-joaca", "02:48", "03:12"),
                 ("arena", "03:17", "05:29"),
             ]),
             ("2025-07-13", "20:21", "03:14", [
@@ -182,12 +183,22 @@ private struct ZonesFile: Decodable {
         struct Properties: Decodable {
             let kind: String
             let id: String
-            let name: String
+            let name: String?
             let zoneType: String?
             let requiresTicket: Bool?
         }
 
-        struct Geometry: Decodable { let coordinates: [[[Double]]] }
+        struct Geometry: Decodable {
+            /// Inelele unui poligon; gol pentru puncte și linii, care au altă formă.
+            let coordinates: [[[Double]]]
+
+            private enum CodingKeys: CodingKey { case coordinates }
+
+            init(from decoder: any Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                coordinates = (try? container.decode([[[Double]]].self, forKey: .coordinates)) ?? []
+            }
+        }
 
         let properties: Properties
         let geometry: Geometry
