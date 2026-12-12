@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { dinAltaParte } from "@/lib/api/origine";
 import { COMENZI, arePin, pinBun, simulator } from "@/lib/api/simulator";
 
 /** Ce primește harta când cere doar oamenii: pozițiile lor și porțile, pentru trecerea de la metri la coordonate. */
@@ -47,10 +48,7 @@ const CEL_MULT = 20_000;
 
 export async function POST(cerere: Request) {
   // Fără asta, orice pagină deschisă în același browser ar putea conduce simularea.
-  const origine = cerere.headers.get("origin");
-  const dinAltaParte =
-    !["same-origin", null].includes(cerere.headers.get("sec-fetch-site")) || (origine !== null && origine !== new URL(cerere.url).origin);
-  if (dinAltaParte || !cerere.headers.get("content-type")?.startsWith("application/json")) return new Response(null, { status: 403 });
+  if (dinAltaParte(cerere) || !cerere.headers.get("content-type")?.startsWith("application/json")) return new Response(null, { status: 403 });
   if (!pinBun(cerere)) return Response.json({ type: "error", message: "PIN greșit." }, { status: 401 });
   if (Number(cerere.headers.get("content-length") ?? 0) > CEL_MULT) return new Response(null, { status: 413 });
   let comanda;
