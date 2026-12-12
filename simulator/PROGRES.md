@@ -265,7 +265,7 @@ Ce s-a schimbat:
 
 - Niciun nod al grafului nu stă în interiorul unei zone: nodurile de intrare sunt pe marginea zonei. Motorul trebuie să ducă singur telefoanele în interior, cât mai departe de margine.
 - Un punct aflat exact pe o margine poate cădea de oricare parte la `zone_at` și `in_perimeter`.
-- Sosirile din afară (pragurile de 50, 15 și 3 km) nu au drumuri pe hartă; parcarea, stația de autobuz și gara sunt la vest de calea ferată, în afara perimetrului.
+- Sosirile din afară (inelele de la 5 la 1 km) nu au drumuri pe hartă; parcarea, stația de autobuz și gara sunt la vest de calea ferată, în afara perimetrului.
 
 ### Ce urmează
 

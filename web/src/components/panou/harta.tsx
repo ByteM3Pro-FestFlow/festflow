@@ -122,7 +122,7 @@ export async function creeazaHarta(container: HTMLElement) {
             type: "FeatureCollection",
             features: elemente("path").map((a) => ({
               type: "Feature",
-              properties: { metri: a.properties.width_m },
+              properties: { metri: a.properties.width_m, id: a.properties.id },
               geometry: { type: "LineString", coordinates: a.geometry.coordinates },
             })),
           },
