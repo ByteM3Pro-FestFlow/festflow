@@ -4,6 +4,7 @@ import { useState } from "react";
 import { type Filtru, filtreaza, numarAsteapta } from "@/lib/agent/flux";
 import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
+import { ID_FILTRU } from "./decizie-piese";
 import { CardDecizie } from "./flux-card";
 
 export type PropsFlux = {
@@ -36,6 +37,7 @@ export function FluxDecizii({ decizii, aleasa, onAlege, comenzi }: PropsFlux) {
             {optiuni.map((o) => (
               <button
                 key={o.id}
+                id={o.id === filtru ? ID_FILTRU : undefined}
                 type="button"
                 aria-pressed={o.id === filtru}
                 onClick={() => setFiltru(o.id)}

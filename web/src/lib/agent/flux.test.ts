@@ -15,13 +15,14 @@ import {
   randuriRezultat,
   stareDecizie,
   termina,
+  tintaFocus,
   textAngajati,
   textEticheta,
   textOameni,
   textValoare,
   titluRezultat,
 } from "./flux.ts";
-import { textSecunde } from "./text.ts";
+import { textCifra, textSecunde } from "./text.ts";
 import type { Actiune, Decizie, Dovada, Raspuns, Rezultat, StareActiune } from "./tipuri.ts";
 
 const actiune = (stare: StareActiune, extra: Partial<Actiune> = {}, i = 0): Actiune => ({
@@ -147,8 +148,11 @@ test("o anulare refuzată se spune sub etichetă, iar Anulează revine doar dac�
 // Criteriul 2: ordinea stărilor când acțiunile unei decizii sunt în stări diferite.
 test("starea unei decizii urmează ordinea propusa, in_executie, in_anulare, aplicata, anulata, refuzata, esuata, respinsa, expirata", () => {
   assert.equal(stareDecizie(cu("aplicata", "propusa")), "propusa");
+  assert.equal(stareDecizie(cu("in_executie", "propusa")), "propusa");
+  assert.equal(stareDecizie(cu("propusa", "in_executie")), "propusa");
   assert.equal(stareDecizie(cu("aplicata", "in_executie")), "in_executie");
   assert.equal(stareDecizie(cu("in_anulare", "in_executie")), "in_executie");
+  assert.equal(stareDecizie(cu("anulata", "aplicata")), "aplicata");
   assert.equal(stareDecizie(cu("aplicata", "in_anulare")), "in_anulare");
   assert.equal(stareDecizie(cu("anulata", "in_anulare", "esuata")), "in_anulare");
   assert.equal(stareDecizie(cu("esuata", "aplicata")), "aplicata");
@@ -190,16 +194,23 @@ test("locul unei decizii vine din prima acțiune care are loc", () => {
 });
 
 // Criteriul 3: dovezile.
-const dovada = (eticheta: string, cifra: Dovada["cifra"], unitate?: string): Dovada => ({ eticheta, cifra, unitate, laOra: "21:39", sursa: "Telefoanele din zonă" });
+const dovada = (eticheta: string, cifra: Dovada["cifra"], vizitatori: boolean, unitate?: string): Dovada => ({
+  eticheta,
+  cifra,
+  unitate,
+  vizitatori,
+  laOra: "21:39",
+  sursa: "Telefoanele din zonă",
+});
 
 test("cardul arată primele trei dovezi, în ordinea lor; o cifră ascunsă e „prea puțini”, una lipsă „–”", () => {
   const d = decizie([], {
     dovezi: [
-      dovada("Sosesc în 15 min", { fel: "valoare", n: 860 }),
-      dovada("Angajați prezenți", { fel: "valoare", n: 3 }, "angajați"),
-      dovada("La Acces rapid Est", { fel: "ascuns" }),
-      dovada("Așteptarea", { fel: "lipsa" }, "min"),
-      dovada("Încărcarea", { fel: "valoare", n: 86 }, "%"),
+      dovada("Sosesc în 15 min", { fel: "valoare", n: 860 }, true),
+      dovada("Angajați prezenți", { fel: "valoare", n: 3 }, false, "angajați"),
+      dovada("La Acces rapid Est", { fel: "ascuns" }, true),
+      dovada("Așteptarea", { fel: "lipsa" }, false, "min"),
+      dovada("Încărcarea", { fel: "valoare", n: 86 }, false, "%"),
     ],
   });
   assert.deepEqual(
@@ -215,32 +226,51 @@ test("cardul arată primele trei dovezi, în ordinea lor; o cifră ascunsă e �
   assert.equal(chipuri(decizie([], { dovezi: d.dovezi.slice(0, 2) })).length, 2);
 });
 
-test("o cifră despre vizitatori nu se arată niciodată între 1 și 9, iar una ascunsă nu e 0", () => {
-  assert.equal(textValoare({ fel: "ascuns" }), "prea puțini");
-  assert.equal(textValoare({ fel: "ascuns" }, "oameni"), "prea puțini");
-  assert.equal(textValoare({ fel: "lipsa" }), "–");
-  assert.equal(textValoare({ fel: "lipsa" }, "angajați"), "–");
-  for (let n = 1; n <= 9; n++) {
-    assert.equal(textValoare({ fel: "valoare", n }), "prea puțini", `${n}`);
-    assert.equal(textValoare({ fel: "valoare", n }, "oameni"), "prea puțini", `${n} oameni`);
-  }
-  assert.equal(textValoare({ fel: "valoare", n: 0 }), "0");
-  assert.equal(textValoare({ fel: "valoare", n: 1240 }), "1.240");
-  assert.equal(textValoare({ fel: "valoare", n: 860 }, "oameni"), "860 de oameni");
-  // Cifrele care nu numără vizitatori rămân cum sunt.
-  assert.equal(textValoare({ fel: "valoare", n: 3 }, "angajați"), "3 angajați");
-  assert.equal(textValoare({ fel: "valoare", n: 1 }, "angajați"), "1 angajat");
-  assert.equal(textValoare({ fel: "valoare", n: 9 }, "min"), "9 min");
-  assert.equal(textValoare({ fel: "valoare", n: 86 }, "%"), "86%");
-  assert.equal(textValoare({ fel: "valoare", n: 95 }, "s"), "1 min 35 s");
+test("o cifră despre vizitatori sub 10 e „prea puțini” oricare ar fi unitatea; una operațională nu se ascunde", () => {
+  for (const unitate of ["vizitatori", "persoane", "oameni", undefined])
+    for (let n = 1; n <= 9; n++) assert.equal(textValoare({ fel: "valoare", n }, unitate, true), "prea puțini", `${n} ${unitate}`);
+  assert.equal(textValoare({ fel: "valoare", n: 5 }, undefined, false), "5");
+  assert.equal(textValoare({ fel: "valoare", n: 5 }, "angajați", false), "5 angajați");
+  assert.equal(textValoare({ fel: "valoare", n: 5 }, "linii", false), "5 linii");
+  assert.equal(textValoare({ fel: "ascuns" }, undefined, true), "prea puțini");
+  assert.equal(textValoare({ fel: "ascuns" }, "oameni", true), "prea puțini");
+  assert.equal(textValoare({ fel: "lipsa" }, undefined, true), "–");
+  assert.equal(textValoare({ fel: "lipsa" }, "angajați", false), "–");
+  assert.equal(textValoare({ fel: "valoare", n: 0 }, undefined, true), "0");
+  assert.equal(textValoare({ fel: "valoare", n: 10 }, "vizitatori", true), "10 vizitatori");
+  assert.equal(textValoare({ fel: "valoare", n: 1240 }, undefined, true), "1.240");
+  assert.equal(textValoare({ fel: "valoare", n: 860 }, "oameni", true), "860 de oameni");
+  assert.equal(textValoare({ fel: "valoare", n: 3 }, "angajați", false), "3 angajați");
+  assert.equal(textValoare({ fel: "valoare", n: 1 }, "angajați", false), "1 angajat");
+  assert.equal(textValoare({ fel: "valoare", n: 9 }, "min", false), "9 min");
+  assert.equal(textValoare({ fel: "valoare", n: 86 }, "%", false), "86%");
+  assert.equal(textValoare({ fel: "valoare", n: 95 }, "s", false), "1 min 35 s");
+});
+
+test("cifrele ciudate: un număr care nu e finit e „–”, iar −0 e „0”", () => {
+  for (const vizitatori of [true, false])
+    for (const unitate of [undefined, "angajați", "oameni", "s", "%", "raport", "min"]) {
+      for (const n of [NaN, Infinity, -Infinity]) assert.equal(textValoare({ fel: "valoare", n }, unitate, vizitatori), "–", `${n} ${unitate}`);
+      assert.match(textValoare({ fel: "valoare", n: -0 }, unitate, vizitatori), /^0/, `-0 ${unitate}`);
+    }
+  assert.equal(textCifra({ fel: "valoare", n: -0 }), "0");
+  assert.equal(textCifra({ fel: "valoare", n: NaN }), "–");
+  assert.equal(textCifra({ fel: "valoare", n: Infinity }, "min"), "–");
+  assert.equal(textSecunde(NaN), "–");
+  assert.equal(textSecunde(Infinity), "–");
+  assert.equal(textSecunde(-0), "0 s");
+  assert.equal(text(decizie([actiune("propusa", { expiraInMin: NaN })])), "Așteaptă acceptul");
+  assert.equal(text(decizie([actiune("propusa", { expiraInMin: Infinity })])), "Așteaptă acceptul");
+  assert.equal(text(decizie([actiune("propusa", { expiraInMin: NaN }, 0), actiune("propusa", { expiraInMin: 3 }, 1)])), "Așteaptă acceptul · expiră în 3 min");
+  assert.equal(text(decizie([actiune("propusa", { expiraInMin: -0 })])), "Așteaptă acceptul · expiră acum");
 });
 
 test("în datele de probă, nicio dovadă de pe card nu arată o cifră de vizitatori între 1 și 9 sau 0 pentru una ascunsă", () => {
   for (const d of TABLOU_PROBA.decizii)
-    for (const c of chipuri(d)) {
-      const ascunsa = d.dovezi.find((x) => x.eticheta === c.eticheta)?.cifra.fel === "ascuns";
-      if (ascunsa) assert.equal(c.valoare, "prea puțini");
-      if (!c.angajati && /^[1-9]$/.test(c.valoare)) assert.fail(`${d.id}: ${c.eticheta} = ${c.valoare}`);
+    for (const [i, c] of chipuri(d).entries()) {
+      const x = d.dovezi[i];
+      if (x.cifra.fel === "ascuns") assert.equal(c.valoare, "prea puțini");
+      if (x.vizitatori && /^[1-9]$/.test(c.valoare)) assert.fail(`${d.id}: ${c.eticheta} = ${c.valoare}`);
     }
 });
 
@@ -289,19 +319,29 @@ test("secundele: sub un minut „N s”, apoi „N min” sau „N min S s”", 
 });
 
 test("o parte din 1 se arată ca procent", () => {
-  assert.equal(textValoare({ fel: "valoare", n: 0.94 }, "raport"), "94%");
+  assert.equal(textValoare({ fel: "valoare", n: 0.94 }, "raport", false), "94%");
 });
 
 // Rezultatul după 10 minute.
+type Rand = Rezultat["randuri"][number];
+const rand = (eticheta: string, inainte: Rand["inainte"], dupa: Rand["dupa"], vizitatori: boolean, extra: Partial<Rand> = {}): Rand => ({
+  eticheta,
+  inainte,
+  dupa,
+  vizitatori,
+  ...extra,
+});
+const v = (n: number) => ({ fel: "valoare" as const, n });
+
 const rezultat: Rezultat = {
   masuratLa: "21:50",
   randuri: [
-    { eticheta: "Așteptarea la poartă", inainte: { fel: "valoare", n: 9 }, dupa: { fel: "valoare", n: 3 }, unitate: "min", maiBine: "scade" },
-    { eticheta: "La coadă", inainte: { fel: "valoare", n: 420 }, dupa: { fel: "valoare", n: 510 }, maiBine: "scade" },
-    { eticheta: "Angajați la poartă", inainte: { fel: "valoare", n: 5 }, dupa: { fel: "valoare", n: 9 }, unitate: "angajați", maiBine: "creste" },
-    { eticheta: "Sosesc în 15 min", inainte: { fel: "valoare", n: 860 }, dupa: { fel: "valoare", n: 640 } },
-    { eticheta: "În Hype Play", inainte: { fel: "ascuns" }, dupa: { fel: "valoare", n: 120 }, maiBine: "creste" },
-    { eticheta: "Încărcarea", inainte: { fel: "valoare", n: 80 }, dupa: { fel: "valoare", n: 80 }, unitate: "%", maiBine: "scade" },
+    rand("Așteptarea la poartă", v(9), v(3), false, { unitate: "min", maiBine: "scade" }),
+    rand("La coadă", v(420), v(510), true, { maiBine: "scade" }),
+    rand("Angajați la poartă", v(5), v(9), false, { unitate: "angajați", maiBine: "creste" }),
+    rand("Sosesc în 15 min", v(860), v(640), true),
+    rand("În Hype Play", { fel: "ascuns" }, v(120), true, { maiBine: "creste" }),
+    rand("Încărcarea", v(80), v(80), false, { unitate: "%", maiBine: "scade" }),
   ],
 };
 
@@ -322,6 +362,35 @@ test("rezultatul: „înainte → după”, cu „mai bine” sau „mai rău”
   assert.deepEqual([primul.inainte, primul.dupa, primul.sens], ["9 min", "3 min", "mai bine"]);
   assert.equal(angajati.angajati, true);
   assert.equal(primul.angajati, false);
+});
+
+test("sensul se judecă doar din ce vede omul: o cifră ascunsă, sub 10 sau lipsă nu primește verdict", () => {
+  const sensuri = (randuri: Rand[]) => randuriRezultat({ masuratLa: "21:50", randuri }).map((r) => [r.text, r.sens]);
+  for (const maiBine of ["scade", "creste"] as const)
+    assert.deepEqual(
+      sensuri([
+        rand("La coadă", v(4), v(3), true, { maiBine }),
+        rand("La coadă", v(5), v(12), true, { maiBine }),
+        rand("La coadă", v(12), v(5), true, { maiBine }),
+        rand("La coadă", { fel: "ascuns" }, v(20), true, { maiBine }),
+        rand("La coadă", { fel: "lipsa" }, v(20), true, { maiBine }),
+        rand("La coadă", v(20), { fel: "lipsa" }, true, { maiBine }),
+        rand("La coadă", v(NaN), v(20), true, { maiBine }),
+      ]),
+      [
+        ["La coadă prea puțini → prea puțini", null],
+        ["La coadă prea puțini → 12", null],
+        ["La coadă 12 → prea puțini", null],
+        ["La coadă prea puțini → 20", null],
+        ["La coadă – → 20", null],
+        ["La coadă 20 → –", null],
+        ["La coadă – → 20", null],
+      ],
+      maiBine,
+    );
+  assert.deepEqual(sensuri([rand("La coadă", v(20), v(12), true, { maiBine: "scade" })]), [["La coadă 20 → 12, mai bine", "mai bine"]]);
+  // O cifră operațională sub 10 se vede, deci are verdict.
+  assert.deepEqual(sensuri([rand("Angajați", v(5), v(9), false, { maiBine: "creste" })]), [["Angajați 5 → 9, mai bine", "mai bine"]]);
 });
 
 // Criteriul 7: filtrul.
@@ -404,4 +473,14 @@ test("o comandă care aruncă o eroare eliberează decizia și spune că nu a aj
   assert.equal(r?.ok, false);
   assert.deepEqual(z.stare().inZbor, {});
   assert.ok(z.stare().erori.d1);
+});
+
+// Focusul nu ajunge niciodată pe <body>: primul element care mai există din lista de rezervă.
+test("focusul merge pe card, apoi pe titlul inspectorului, apoi pe filtru", () => {
+  const exista = (ids: string[]) => (id: string) => ids.includes(id);
+  const lant = ["card", "inspector", "filtru"];
+  assert.equal(tintaFocus(lant, exista(["card", "inspector", "filtru"])), "card");
+  assert.equal(tintaFocus(lant, exista(["inspector", "filtru"])), "inspector", "cardul a ieșit din listă");
+  assert.equal(tintaFocus(lant, exista(["filtru"])), "filtru", "inspectorul e închis");
+  assert.equal(tintaFocus(lant, exista([])), null);
 });

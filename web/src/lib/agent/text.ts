@@ -1,35 +1,27 @@
 // Textele comune ale secțiunii „Agent”, ca toate cardurile să spună la fel aceleași lucruri.
 import type { Cifra, Decizie, ModAgent, StareActiune } from "./tipuri";
 
-export const STARI: Record<StareActiune, string> = {
-  propusa: "Așteaptă acceptul",
-  in_executie: "Se aplică",
-  in_anulare: "Se anulează",
-  aplicata: "Aplicată",
-  refuzata: "Oprită de o limită",
-  respinsa: "Respinsă",
-  anulata: "Anulată",
-  expirata: "Expirată",
-  esuata: "Eșuată",
-};
-
 export const MODURI: { id: ModAgent; nume: string }[] = [
   { id: "oprit", nume: "Oprit" },
   { id: "supravegheat", nume: "Supravegheat" },
   { id: "autonom", nume: "Autonom" },
 ];
 
-/** O cifră despre vizitatori, cum se arată: sub 10 telefoane „prea puțini”, lipsă o liniuță. */
+/**
+ * O cifră despre vizitatori, cum se arată: sub 10 telefoane „prea puțini”, lipsă o liniuță. Un număr care nu e finit
+ * (o eroare a serverului) se arată tot ca lipsă, iar −0 ca 0.
+ */
 export function textCifra(c: Cifra, unitate?: string): string {
   if (c.fel === "ascuns") return "prea puțini";
-  if (c.fel === "lipsa") return "–";
-  const n = c.n.toLocaleString("ro-RO");
+  if (c.fel === "lipsa" || !Number.isFinite(c.n)) return "–";
+  const n = (c.n === 0 ? 0 : c.n).toLocaleString("ro-RO");
   return unitate ? `${n} ${unitate}` : n;
 }
 
-/** O durată în secunde: „45 s”, „9 min”, „1 min 35 s”. */
+/** O durată în secunde: „45 s”, „9 min”, „1 min 35 s”; o durată care nu e un număr finit, „–”. */
 export function textSecunde(sec: number): string {
-  const s = Math.round(sec);
+  if (!Number.isFinite(sec)) return "–";
+  const s = Math.round(sec) || 0;
   if (s < 60) return `${s} s`;
   const rest = s % 60;
   return rest === 0 ? `${s / 60} min` : `${Math.floor(s / 60)} min ${rest} s`;

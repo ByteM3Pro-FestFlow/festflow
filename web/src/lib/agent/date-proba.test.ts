@@ -134,13 +134,19 @@ test("deciziile sunt cele mai noi întâi", () => {
   assert.deepEqual(ore, [...ore].sort().reverse());
 });
 
+test("în decizii, cifrele despre vizitatori sunt marcate, iar angajații, minutele și procentele nu", () => {
+  const toate = t.decizii.flatMap((d) => [...d.dovezi, ...(d.rezultat?.randuri ?? [])]);
+  for (const x of toate) assert.equal(x.vizitatori, !NU_SUNT_VIZITATORI.has(x.unitate ?? ""), x.eticheta);
+  assert.ok(toate.some((x) => x.vizitatori) && toate.some((x) => !x.vizitatori));
+});
+
 test("nicio cifră despre vizitatori între 1 și 9", () => {
   const vizitatori: [string, Cifra][] = [
     ...t.porti.map((p): [string, Cifra] => [`${p.id} sosesc`, p.sosescIn15]),
     ...t.decizii.flatMap((d) => [
-      ...d.dovezi.filter((x) => !NU_SUNT_VIZITATORI.has(x.unitate ?? "")).map((x): [string, Cifra] => [`${d.id} ${x.eticheta}`, x.cifra]),
+      ...d.dovezi.filter((x) => x.vizitatori).map((x): [string, Cifra] => [`${d.id} ${x.eticheta}`, x.cifra]),
       ...(d.rezultat?.randuri ?? [])
-        .filter((r) => !NU_SUNT_VIZITATORI.has(r.unitate ?? ""))
+        .filter((r) => r.vizitatori)
         .flatMap((r): [string, Cifra][] => [
           [`${d.id} ${r.eticheta} înainte`, r.inainte],
           [`${d.id} ${r.eticheta} după`, r.dupa],

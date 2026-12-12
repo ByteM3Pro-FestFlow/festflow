@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MODURI, STARI, stareaDeciziei, textCifra, textProcent, textSecunde } from "./text.ts";
+import { MODURI, stareaDeciziei, textCifra, textProcent, textSecunde } from "./text.ts";
 import type { Actiune, Decizie, StareActiune } from "./tipuri.ts";
 
-test("fiecare stare a unei acțiuni și fiecare mod au o etichetă", () => {
-  for (const [, eticheta] of Object.entries(STARI)) assert.ok(eticheta.length > 0);
-  assert.equal(Object.keys(STARI).length, 9);
+test("fiecare mod are o etichetă", () => {
   assert.deepEqual(
     MODURI.map((m) => m.id),
     ["oprit", "supravegheat", "autonom"],

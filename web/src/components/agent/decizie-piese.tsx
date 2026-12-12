@@ -2,10 +2,30 @@
 
 // Piesele comune cardului din flux și inspectorului: eticheta stării și butoanele unei decizii.
 import { Button } from "@/components/ui/button";
-import { type Comanda, type Eticheta, TEXT_COMANDA, butoane } from "@/lib/agent/flux";
+import { type Comanda, type Eticheta, TEXT_COMANDA, butoane, tintaFocus } from "@/lib/agent/flux";
 import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 import { useZbor } from "./decizie-zbor";
+
+/** Id-ul butonului care alege cardul unei decizii. */
+export const idCard = (decizieId: string) => `flux-alege-${decizieId}`;
+/** Titlul inspectorului; primește focusul (are `tabIndex={-1}`) când ținta lui nu mai există. */
+export const ID_TITLU_INSPECTOR = "inspector-titlu";
+/** Opțiunea aleasă din filtrul fluxului: ultima rezervă pentru focus, care există mereu. */
+export const ID_FILTRU = "flux-filtru";
+
+/**
+ * Mută focusul pe primul element din listă care mai există, dar doar dacă focusul s-a pierdut (e pe `<body>`), după
+ * ce React a scos din pagină elementul care îl avea. Așa focusul nu ajunge niciodată pe `<body>`.
+ */
+export function recupereazaFocus(candidati: string[]) {
+  requestAnimationFrame(() => {
+    const activ = document.activeElement;
+    if (activ && activ !== document.body) return;
+    const id = tintaFocus(candidati, (x) => document.getElementById(x) !== null);
+    if (id) document.getElementById(id)?.focus();
+  });
+}
 
 const CULOARE_TON = { accent: "font-medium text-primary", eroare: "text-destructive", discret: "text-muted-foreground" } as const;
 
@@ -29,17 +49,21 @@ const FARA_MISCARE = "motion-reduce:transition-none motion-reduce:active:scale-1
 /**
  * Butoanele unei decizii: Acceptă și Respinge pentru o propunere, Anulează pentru ce s-a aplicat. Cât o comandă e în
  * zbor, toate butoanele deciziei sunt inactive (și cele din inspector), iar cel apăsat spune ce face.
- * `revino` este id-ul elementului care primește focusul când butoanele dispar după o comandă reușită.
+ * `revino` sunt id-urile, în ordine, unde merge focusul când butoanele dispar după o comandă reușită.
+ * `alerta`: mesajul unei comenzi eșuate se anunță (`role="alert"`) doar într-un loc: în inspector când decizia e deschisă
+ * acolo, altfel pe card.
  */
 export function ButoaneDecizie({
   decizie,
   comenzi,
   revino,
+  alerta,
   className,
 }: {
   decizie: Decizie;
   comenzi: Pick<ComenziAgent, "accepta" | "respinge" | "anuleaza">;
-  revino: string;
+  revino: string[];
+  alerta: boolean;
   className?: string;
 }) {
   const { stare, ruleaza } = useZbor();
@@ -50,10 +74,7 @@ export function ButoaneDecizie({
 
   const apasa = async (c: Comanda) => {
     const r = await ruleaza(decizie.id, c, () => comenzi[c](decizie.id));
-    if (r?.ok)
-      requestAnimationFrame(() => {
-        if (!document.activeElement || document.activeElement === document.body) document.getElementById(revino)?.focus();
-      });
+    if (r?.ok) recupereazaFocus(revino);
   };
 
   const buton = (c: Comanda, principal: boolean) => (
@@ -79,7 +100,7 @@ export function ButoaneDecizie({
         </div>
       )}
       {eroare && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role={alerta ? "alert" : undefined} className="text-sm text-destructive">
           {eroare}
         </p>
       )}

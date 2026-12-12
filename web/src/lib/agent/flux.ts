@@ -23,9 +23,10 @@ export const textEticheta = (e: Eticheta) => (e.detaliu ? `${e.text} · ${e.deta
 function etichetaStare(stare: StareActiune, actiuni: Actiune[]): Eticheta {
   switch (stare) {
     case "propusa": {
-      const termene = actiuni.flatMap((a) => (a.expiraInMin === undefined ? [] : [a.expiraInMin]));
+      // Un termen care nu e un număr finit se tratează ca lipsă.
+      const termene = actiuni.flatMap((a) => (a.expiraInMin !== undefined && Number.isFinite(a.expiraInMin) ? [a.expiraInMin] : []));
       if (termene.length === 0) return { text: "Așteaptă acceptul", ton: "accent" };
-      const n = Math.max(0, Math.ceil(Math.min(...termene)));
+      const n = Math.max(0, Math.ceil(Math.min(...termene))) || 0;
       return { text: "Așteaptă acceptul", ton: "accent", detaliu: n === 0 ? "expiră acum" : `expiră în ${n} min` };
     }
     case "in_executie":
@@ -113,15 +114,25 @@ export const textOameni = (n: number) => plural(n, "om", "oameni");
 export const esteAngajati = (unitate?: string) => unitate === "angajați";
 
 /**
- * O cifră cu unitatea ei, cum se arată omului. O cifră despre vizitatori (fără unitate sau în „oameni”) sub 10 este
- * „prea puțini” chiar dacă serverul o trimite, ca să nu apară niciodată un grup mai mic de 10 persoane.
- * Unitățile: „angajați” și „oameni” cu plural, „s” ca durată, „%” lipit de număr, „raport” (o parte din 1) ca procent.
+ * Cifra pe care o vede omul: o cifră despre vizitatori sub 10 devine ascunsă (chiar dacă serverul o trimite, ca să nu
+ * apară niciodată un grup mai mic de 10 persoane), un număr care nu e finit devine lipsă, iar −0 devine 0.
+ * Regula celor 10 ține de `vizitatori`, nu de unitate: „5 persoane” e la fel de ascuns ca „5”.
  */
-export function textValoare(c: Cifra, unitate?: string): string {
-  if (c.fel !== "valoare") return textCifra(c);
-  const n = c.n;
-  const vizitatori = unitate === undefined || unitate === "oameni";
-  if (vizitatori && n > 0 && n < 10) return textCifra({ fel: "ascuns" });
+export function vizibila(c: Cifra, vizitatori: boolean): Cifra {
+  if (c.fel !== "valoare") return c;
+  if (!Number.isFinite(c.n)) return { fel: "lipsa" };
+  if (vizitatori && c.n > 0 && c.n < 10) return { fel: "ascuns" };
+  return c.n === 0 ? { fel: "valoare", n: 0 } : c;
+}
+
+/**
+ * O cifră cu unitatea ei, cum se arată omului, după `vizibila`. Unitățile: „angajați” și „oameni” cu plural, „s” ca
+ * durată, „%” lipit de număr, „raport” (o parte din 1) ca procent; orice altă unitate se scrie după număr.
+ */
+export function textValoare(c: Cifra, unitate: string | undefined, vizitatori: boolean): string {
+  const v = vizibila(c, vizitatori);
+  if (v.fel !== "valoare") return textCifra(v);
+  const n = v.n;
   switch (unitate) {
     case "angajați":
       return textAngajati(n);
@@ -132,9 +143,9 @@ export function textValoare(c: Cifra, unitate?: string): string {
     case "%":
       return `${n.toLocaleString("ro-RO")}%`;
     case "raport":
-      return `${Math.round(n * 100)}%`;
+      return `${Math.round(n * 100) || 0}%`;
     default:
-      return textCifra(c, unitate);
+      return textCifra(v, unitate);
   }
 }
 
@@ -142,13 +153,18 @@ export type Chip = { eticheta: string; valoare: string; laOra: string; angajati:
 
 /** Dovezile de pe card: primele trei, în ordinea primită (cele mai importante întâi). Inspectorul le arată pe toate. */
 export const chipuri = (d: Decizie, cate = 3): Chip[] =>
-  d.dovezi.slice(0, cate).map((x) => ({ eticheta: x.eticheta, valoare: textValoare(x.cifra, x.unitate), laOra: x.laOra, angajati: esteAngajati(x.unitate) }));
+  d.dovezi.slice(0, cate).map((x) => ({
+    eticheta: x.eticheta,
+    valoare: textValoare(x.cifra, x.unitate, x.vizitatori),
+    laOra: x.laOra,
+    angajati: esteAngajati(x.unitate),
+  }));
 
 export type RandText = {
   eticheta: string;
   inainte: string;
   dupa: string;
-  /** Doar când serverul spune ce sens e mai bun și cifra s-a mișcat. */
+  /** Doar când serverul spune ce sens e mai bun și ambele cifre văzute de om sunt numere, diferite. */
   sens: "mai bine" | "mai rău" | null;
   angajati: boolean;
   text: string;
@@ -156,15 +172,21 @@ export type RandText = {
 
 export const titluRezultat = (r: Rezultat) => `După 10 minute (${r.masuratLa})`;
 
+/**
+ * Rândurile rezultatului. Sensul se judecă doar din ce vede omul: dacă o parte e ascunsă (sub 10 sau „prea puțini”)
+ * sau lipsește, rândul nu primește niciun verdict, altfel „prea puțini → 12, mai bine” ar spune ce ascundem.
+ */
 export function randuriRezultat(r: Rezultat): RandText[] {
   return r.randuri.map((x) => {
+    const inainteV = vizibila(x.inainte, x.vizitatori);
+    const dupaV = vizibila(x.dupa, x.vizitatori);
     let sens: RandText["sens"] = null;
-    if (x.maiBine && x.inainte.fel === "valoare" && x.dupa.fel === "valoare" && x.inainte.n !== x.dupa.n) {
-      const scade = x.dupa.n < x.inainte.n;
+    if (x.maiBine && inainteV.fel === "valoare" && dupaV.fel === "valoare" && inainteV.n !== dupaV.n) {
+      const scade = dupaV.n < inainteV.n;
       sens = scade === (x.maiBine === "scade") ? "mai bine" : "mai rău";
     }
-    const inainte = textValoare(x.inainte, x.unitate);
-    const dupa = textValoare(x.dupa, x.unitate);
+    const inainte = textValoare(x.inainte, x.unitate, x.vizitatori);
+    const dupa = textValoare(x.dupa, x.unitate, x.vizitatori);
     return {
       eticheta: x.eticheta,
       inainte,
@@ -175,6 +197,10 @@ export function randuriRezultat(r: Rezultat): RandText[] {
     };
   });
 }
+
+/** Unde merge focusul când elementul lui dispare: primul candidat care mai există. Niciodată pe `<body>`. */
+export const tintaFocus = (candidati: string[], exista: (id: string) => boolean): string | null =>
+  candidati.find(exista) ?? null;
 
 // Comenzile în zbor: cât o comandă pentru o decizie așteaptă răspunsul, nicio altă comandă pentru aceeași decizie nu
 // pleacă, nici de pe card, nici din inspector. Un răspuns `ok: false` lasă mesajul lângă butoane până la comanda următoare.

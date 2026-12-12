@@ -7,8 +7,7 @@ import { Card } from "@/components/ui/card";
 import { esteAngajati, eticheta, etichetaActiune, randuriRezultat, textValoare } from "@/lib/agent/flux";
 import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
-import { ButoaneDecizie, EtichetaStare } from "./decizie-piese";
-import { idCard } from "./flux-card";
+import { ButoaneDecizie, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, idCard, recupereazaFocus } from "./decizie-piese";
 
 export type PropsInspector = {
   /** Decizia aleasă în flux; `null` când nu e aleasă niciuna. */
@@ -18,7 +17,6 @@ export type PropsInspector = {
   onInchide: () => void;
 };
 
-const ID_TITLU = "inspector-titlu";
 const ID_INCHIDE = "inspector-inchide";
 
 const Sectiune = ({ titlu, children }: { titlu: string; children: ReactNode }) => (
@@ -40,12 +38,13 @@ export function Inspector({ decizie, ...rest }: PropsInspector) {
 function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "decizie"> & { decizie: Decizie }) {
   const radacina = useRef<HTMLDivElement>(null);
 
-  // La închidere, focusul care era în inspector se întoarce pe cardul deciziei, ca tastatura să nu-și piardă locul.
+  // La închidere, focusul care era în inspector se întoarce pe cardul deciziei, ca tastatura să nu-și piardă locul;
+  // dacă filtrul a scos cardul din listă, pe filtru.
   const inchide = () => {
     const activ = document.activeElement;
     const inauntru = !activ || activ === document.body || radacina.current?.contains(activ);
     onInchide();
-    if (inauntru) requestAnimationFrame(() => document.getElementById(idCard(d.id))?.focus());
+    if (inauntru) recupereazaFocus([idCard(d.id), ID_FILTRU]);
   };
   const laEscape = useEffectEvent((e: KeyboardEvent) => {
     if (e.key === "Escape" && !e.defaultPrevented) inchide();
@@ -69,12 +68,12 @@ function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "deciz
       ref={radacina}
       size="sm"
       role="region"
-      aria-labelledby={ID_TITLU}
+      aria-labelledby={ID_TITLU_INSPECTOR}
       className="scroll-mt-36 gap-4 lg:scroll-mt-4"
     >
       <div className="flex items-start justify-between gap-3 px-(--card-spacing)">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={ID_TITLU} className="font-heading text-lg">
+          <h2 id={ID_TITLU_INSPECTOR} tabIndex={-1} className="rounded-sm font-heading text-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {d.rezumat}
           </h2>
           <p className="text-xs text-muted-foreground">
@@ -105,7 +104,7 @@ function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "deciz
           </div>
         )}
 
-        <ButoaneDecizie decizie={d} comenzi={comenzi} revino={ID_INCHIDE} />
+        <ButoaneDecizie decizie={d} comenzi={comenzi} revino={[ID_TITLU_INSPECTOR, ID_FILTRU]} alerta />
 
         {d.dovezi.length > 0 && (
           <Sectiune titlu="Pe ce cifre">
@@ -118,14 +117,14 @@ function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "deciz
                 </tr>
               </thead>
               <tbody>
-                {d.dovezi.map((x) => (
-                  <tr key={x.eticheta} className="border-t border-foreground/8 align-baseline first:border-t-0">
+                {d.dovezi.map((x, i) => (
+                  <tr key={`${i}-${x.eticheta}`} className="border-t border-foreground/8 align-baseline first:border-t-0">
                     <th scope="row" className="py-1.5 pr-3 text-left font-normal">
                       {x.eticheta}
                       <span className="block text-xs text-muted-foreground">{x.sursa}</span>
                     </th>
                     <td className={cn("py-1.5 pr-3 text-right font-medium whitespace-nowrap tabular-nums", esteAngajati(x.unitate) && "text-angajat")}>
-                      {textValoare(x.cifra, x.unitate)}
+                      {textValoare(x.cifra, x.unitate, x.vizitatori)}
                     </td>
                     <td className="py-1.5 text-right font-mono text-xs text-muted-foreground">{x.laOra}</td>
                   </tr>
@@ -168,8 +167,8 @@ function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "deciz
                 </tr>
               </thead>
               <tbody>
-                {rezultat.map((r) => (
-                  <tr key={r.eticheta} className="border-t border-foreground/8 align-baseline">
+                {rezultat.map((r, i) => (
+                  <tr key={`${i}-${r.eticheta}`} className="border-t border-foreground/8 align-baseline">
                     <th scope="row" className="py-1.5 pr-3 text-left font-normal">
                       {r.eticheta}
                     </th>

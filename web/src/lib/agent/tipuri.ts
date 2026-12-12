@@ -16,7 +16,14 @@ export type Treapta = "automata" | "cu_accept";
 export type Autor = "regula" | "agent" | "om";
 export type Loc = { fel: "poarta" | "zona" | "stand" | "alee" | "incident"; id: string; nume: string };
 /** O cifră pe care s-a sprijinit decizia, cu ora și sursa ei. */
-export type Dovada = { eticheta: string; cifra: Cifra; unitate?: string; laOra: string; sursa: string };
+export type Dovada = {
+  eticheta: string; cifra: Cifra; unitate?: string; laOra: string; sursa: string;
+  /**
+   * `true`: cifra numără vizitatori, deci regula celor 10 se aplică și în browser, oricare ar fi unitatea.
+   * `false`: o cifră operațională (angajați, linii, secunde, un raport, un număr de incidente), care nu se ascunde niciodată.
+   */
+  vizitatori: boolean;
+};
 export type Actiune = {
   id: string;
   fel: string;            // de ex. "muta_angajati"
@@ -36,7 +43,11 @@ export type Actiune = {
   sePoateAnula: boolean;
 };
 /** Un rând din rezultatul măsurat după o decizie: `maiBine` spune în ce sens e o îmbunătățire, dacă serverul o știe. */
-export type RandRezultat = { eticheta: string; inainte: Cifra; dupa: Cifra; unitate?: string; maiBine?: "scade" | "creste" };
+export type RandRezultat = {
+  eticheta: string; inainte: Cifra; dupa: Cifra; unitate?: string; maiBine?: "scade" | "creste";
+  /** Ca la `Dovada`: `true` pentru o cifră despre vizitatori, ascunsă sub 10; `false` pentru una operațională. */
+  vizitatori: boolean;
+};
 export type Rezultat = { masuratLa: string; randuri: RandRezultat[] };
 export type Decizie = {
   id: string;

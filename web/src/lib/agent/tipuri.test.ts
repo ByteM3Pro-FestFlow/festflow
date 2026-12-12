@@ -21,7 +21,7 @@ type SStareActiune = "propusa" | "in_executie" | "in_anulare" | "aplicata" | "re
 type STreapta = "automata" | "cu_accept";
 type SAutor = "regula" | "agent" | "om";
 type SLoc = { fel: "poarta" | "zona" | "stand" | "alee" | "incident"; id: string; nume: string };
-type SDovada = { eticheta: string; cifra: SCifra; unitate?: string; laOra: string; sursa: string };
+type SDovada = { eticheta: string; cifra: SCifra; unitate?: string; laOra: string; sursa: string; vizitatori: boolean };
 type SActiune = {
   id: string;
   fel: string;
@@ -35,7 +35,7 @@ type SActiune = {
   anulareRefuzata?: string;
   sePoateAnula: boolean;
 };
-type SRandRezultat = { eticheta: string; inainte: SCifra; dupa: SCifra; unitate?: string; maiBine?: "scade" | "creste" };
+type SRandRezultat = { eticheta: string; inainte: SCifra; dupa: SCifra; unitate?: string; maiBine?: "scade" | "creste"; vizitatori: boolean };
 type SRezultat = { masuratLa: string; randuri: SRandRezultat[] };
 type SDecizie = {
   id: string;

@@ -4,10 +4,7 @@ import type { ReactNode } from "react";
 import { chipuri, eticheta, etichetaActiune, locDecizie, randuriRezultat, titluRezultat } from "@/lib/agent/flux";
 import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
-import { ButoaneDecizie, EtichetaStare } from "./decizie-piese";
-
-/** Id-ul butonului care alege cardul unei decizii; focusul revine aici când se închide inspectorul. */
-export const idCard = (decizieId: string) => `flux-alege-${decizieId}`;
+import { ButoaneDecizie, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, idCard } from "./decizie-piese";
 
 type PropsCard = {
   decizie: Decizie;
@@ -88,8 +85,8 @@ function CardActiune({ decizie: d, ales, onAlege, comenzi }: PropsCard) {
 
       {dovezi.length > 0 && (
         <ul aria-label="Cifrele pe care s-a sprijinit" className="flex flex-wrap gap-1.5">
-          {dovezi.map((c) => (
-            <li key={c.eticheta} className="max-w-full rounded-md bg-foreground/5 px-2 py-1 text-xs">
+          {dovezi.map((c, i) => (
+            <li key={`${i}-${c.eticheta}`} className="max-w-full rounded-md bg-foreground/5 px-2 py-1 text-xs">
               <span className="text-muted-foreground">{c.eticheta}</span>{" "}
               <span className={cn("font-medium whitespace-nowrap tabular-nums", c.angajati && "text-angajat")}>{c.valoare}</span>{" "}
               <span className="font-mono whitespace-nowrap text-muted-foreground">· {c.laOra}</span>
@@ -109,13 +106,19 @@ function CardActiune({ decizie: d, ales, onAlege, comenzi }: PropsCard) {
         </ul>
       )}
 
-      <ButoaneDecizie decizie={d} comenzi={comenzi} revino={idCard(d.id)} className="relative z-10 self-start" />
+      <ButoaneDecizie
+        decizie={d}
+        comenzi={comenzi}
+        revino={[idCard(d.id), ID_TITLU_INSPECTOR, ID_FILTRU]}
+        alerta={!ales}
+        className="relative z-10 self-start"
+      />
 
       {d.rezultat && rezultat.length > 0 && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-sm text-muted-foreground">
           <dt className={cn(rezultat.length > 1 && "row-span-2")}>{titluRezultat(d.rezultat)}:</dt>
-          {rezultat.map((r) => (
-            <dd key={r.eticheta} className="col-start-2">
+          {rezultat.map((r, i) => (
+            <dd key={`${i}-${r.eticheta}`} className="col-start-2">
               {r.eticheta}{" "}
               <span className={cn("tabular-nums text-foreground", r.angajati && "text-angajat")}>
                 {r.inainte} → {r.dupa}
