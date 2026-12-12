@@ -29,6 +29,7 @@ from datetime import UTC, datetime, timedelta
 import numpy as np
 
 from . import settings as settings_mod
+from .autowalk import AutoWalkMixin
 from .dispatch import DispatchMixin
 from .observe import ObserveMixin
 from .phones import PhoneMixin
@@ -60,7 +61,8 @@ NO_ZONE, DEST_EXIT, DEST_POINT, DEST_NONE = 255, 254, 253, 255
     EV_DISPATCH,
     EV_CHALLENGE,
     EV_QUEUES,
-) = range(17)
+    EV_AUTOWALK,
+) = range(18)
 
 CLOSING_T = float(((CLOSING_LOCAL_HOUR + 24) - START_LOCAL_HOUR) * 3600)
 GROUP_SIZES = (1, 2, 3, 4, 5, 6)
@@ -262,7 +264,9 @@ def travel_seconds(distance_m: float) -> float:
     return 300.0 + near / 5.5 + mid / 12.5 + far / 19.5
 
 
-class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin):
+class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin):
+    _ev_autowalk = EV_AUTOWALK
+
     # The last five kilometres, one ring per kilometre (docs/05-localizare-geofencing.md).
     APPROACH_THRESHOLDS_M = (5000, 4000, 3000, 2000, 1000)
 
@@ -356,6 +360,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin):
         self._init_observe()
         self._init_dispatch()
         self._init_queues()
+        self._init_autowalk()
 
         self._refresh_routes()
         self._push(30.0, EV_REFRESH, None, 0)
@@ -2214,6 +2219,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin):
             raise CommandError("nu este o marionetă")
         if action == "move":
             x, y = _point(c.get("at"))
+            self.autowalk_dragged(a)  # a hand on the marker ends its walk
             self._place_puppet(a, x, y)
             return {"id": a.id}
         if action == "remove":
@@ -2249,6 +2255,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin):
         """The API no longer lists the real phone."""
         a = self.agents[agent_id]
         if a.external and a.state != GONE:
+            self.autowalk_forget(a)
             self._remove(a)
             self.log("info", "manual", f"{a.label}: telefonul real nu mai este în API")
 
@@ -2337,6 +2344,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin):
         EV_DISPATCH: DispatchMixin._on_dispatch,
         EV_CHALLENGE: DispatchMixin._on_challenge,
         EV_QUEUES: QueueMixin._on_queues,
+        EV_AUTOWALK: AutoWalkMixin._on_autowalk,
     }
 
 

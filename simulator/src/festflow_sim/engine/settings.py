@@ -293,6 +293,19 @@ SPECS = [
         help="Cât de des merg oamenii la baruri, mâncare, toalete, activări și atracții. "
         "La 0 nu se mai formează cozi.",
     ),
+    _n(
+        "autowalk_stop_wall_s",
+        "Oprirea minimă a unui telefon real care merge singur",
+        T,
+        20,
+        5,
+        120,
+        5,
+        "s reale",
+        help="Cât stă cel puțin într-o zonă, în secunde reale, un telefon real care merge "
+        "singur: cât îi trebuie iPhone-ului să confirme vizita. Pe ceasul serii, oprirea "
+        "are oricum cel puțin 2 minute.",
+    ),
 ]
 
 BY_KEY = {s["key"]: s for s in SPECS}

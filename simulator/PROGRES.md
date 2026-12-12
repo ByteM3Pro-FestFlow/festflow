@@ -2,6 +2,18 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: telefonul real merge singur prin festival (#154)
+
+**Stare:** gata în motor, cu teste. Încă nu se vede nicăieri: comutatorul din camera de control vine cu #157, iar drumul spre punte și favoriții din API cu #155.
+
+Marcajul unui iPhone real se mișca doar tras cu mouse-ul, deci recapitularea din aplicație rămânea aproape goală. Acum motorul îl poate trage el, ca pe un vizitator obișnuit. Regulile sunt în `README.md`, „Telefonul real care merge singur”; codul în `engine/autowalk.py`.
+
+- **Cum alege:** folosește codul de decizie al vizitatorilor (`_choose`, `_plan`), pe un grup privat pe care nu îl ține nicio listă și cu un generator propriu, pornit din `device_id`, pus în locul celui al mulțimii doar pe durata apelului.
+- **De ce nu schimbă seara:** marcajul rămâne marionetă. Poziția lui pe graful de alei stă într-un obiect separat, deci niciun contor de zonă, de alee, de coadă sau de senzor nu îl vede.
+- **Cifre, pe „Seara demo”, cu doi favoriți și mers de la 17:30:** 16 opriri în 6 zone diferite, la Arena pe toată durata ambelor concerte favorite, plecare spre ieșire la 05:57.
+- **Alegere:** o oprire ține cel puțin 20 de secunde reale (reglabil), adică 24 de minute simulate la 72×. Dacă până la favorit nu mai încape o oprire întreagă, telefonul se plimbă pe promenadă.
+- **Teste:** `tests/test_autowalk.py`, 11 teste, între care cele două din criteriile de acceptare: aceeași seară pentru mulțime cu mersul pornit și oprit; patru zone și prezența la scena favoritului.
+
 ## 12 decembrie 2026: cozile pe hartă și fereastra cozii
 
 **Stare:** gata în camera de control. Motorul și protocolul nu s-au schimbat: pagina desenează ce primea deja în `status.sensors`.
