@@ -1,5 +1,45 @@
 # Panouri web și design
 
+După pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`), pagina principală a panoului este cea de supraveghere a agentului de operațiuni. Panourile descrise mai jos rămân: sunt cifrele și harta pe care agentul le folosește și pe care omul le verifică.
+
+## Pagina de supraveghere a agentului
+
+Se construiește acum (taskurile R1–R10 din `docs/01-semifinala.md`): întâi pe date de probă, în spatele unui flag oprit implicit, apoi legată la backend după ce intră contractul C1. Până atunci, secțiunea aceasta este proiectul hotărât, nu cod existent.
+
+Pagina răspunde la o singură întrebare: ce a hotărât agentul și sunt de acord? Omul trebuie să înțeleagă o decizie în trei secunde. Este o secțiune nouă, „Agent”, în aplicația de staff, vizibilă doar adminului, prima în bara laterală; lângă nume stă numărul de propuneri care așteaptă acceptul. Respectă aceleași ghiduri ca restul aplicației (mai jos, „Aplicația de staff după ghidurile Apple”): gândită pentru un ecran de PC, o singură culoare de accent, carduri plate, nimic care pulsează.
+
+| Piesă | Unde | Ce arată |
+| --- | --- | --- |
+| Modul agentului | Bara de instrumente, mereu vizibil | Comutatorul „Oprit”, „Supravegheat”, „Autonom” și starea: activ, sau în pauză cu motivul (de exemplu, API-ul Claude nu răspunde) |
+| Banda de scor | Sub bara de instrumente | Scorul simulatorului pentru rularea de acum, lângă cele două valori de referință păstrate: fără dispecer și doar cu dispecer. Poartă eticheta „Date simulate” |
+| Cardurile porților | Un rând, câte unul pe poartă publică | Câți sosesc în următoarele 15 minute, câți angajați trebuie, câți sunt și diferența. Un marcaj spune când estimarea este o împărțire după intrările recente, nu vine din zonele de apropiere |
+| Fluxul de decizii | Coloana principală, cele mai noi întâi | Pe fiecare card: ce a văzut agentul (două sau trei cifre, cu ora lor), ce a hotărât, de ce într-o propoziție, starea, iar după zece minute ale serii rezultatul, cu înainte și după |
+| Inspectorul | Coloana din dreapta | Harta comună, cu poarta, zona sau standul deciziei alese scos în evidență, și decizia întreagă: dovezile, acțiunile, rezultatul. Fără o decizie aleasă: regulile permanente, care se pot șterge |
+| Chatul | Un sertar deschis din bara de instrumente | Întrebări către agent, cu răspunsul sosit în flux. Un răspuns care propune o regulă permanentă are confirmarea „Salvează ca regulă” |
+
+Butoanele unui card depind de starea acțiunii:
+
+| Stare | Ce vede omul | Butoane |
+| --- | --- | --- |
+| Propusă | „Așteaptă acceptul” și cât mai are până expiră | „Acceptă” (acțiunea principală), „Respinge” |
+| În execuție | „Se aplică” | Niciunul |
+| Aplicată | „Aplicată”, cu ora serii | „Anulează”, cât anularea mai este posibilă |
+| Refuzată | „Refuzată de o limită”, cu limita care a oprit-o | Niciunul |
+| Respinsă | „Respinsă” | Niciunul |
+| Anulată | „Anulată” | Niciunul |
+| Expirată | „Expirată: nu a fost acceptată la timp” | Niciunul |
+
+Reguli care țin pagina corectă:
+
+- Cifrele vin din backend, niciodată calculate în browser; pagina le citește prin rutele serverului Next.js, ca tokenul să nu ajungă în browser.
+- Un buton apăsat rămâne dezactivat până vine răspunsul și nu trimite de două ori.
+- Un grup de vizitatori sub 10 se vede ca „prea puțini”, și pe carduri, și în dovezile unei decizii. Datele vechi se văd ca vechi, cu vârsta lor, nu ca zero.
+- Angajații mutați de agent se deosebesc pe hartă de cei mutați de dispecer sau de mână. Angajații sunt violet peste tot.
+- Fiecare cifră de pe pagină are o unealtă MCP (`docs/13-mcp.md`).
+- Cu flagul oprit, `/admin`, `/user`, `/live` și `/business` arată exact ca înainte.
+
+După ce pagina este legată la backend, „Unde e nevoie de oameni” citește necesarul din backend. Calculul din browser (`web/src/lib/personal.ts`) rămâne doar ca rezervă fără server, marcat ca atare.
+
 ## Panoul de staff
 
 Panoul de staff răspunde la o singură întrebare: unde am nevoie de oameni în următoarea oră. Este o pagină web gândită întâi pentru telefon și tabletă și arată doar cifre agregate, niciodată persoane.
@@ -32,6 +72,7 @@ Aplicația este aceeași pentru ambele roluri; diferă ce poate face fiecare. Us
 | | Admin (`/admin`) | User, adică angajat (`/user`) |
 | --- | --- | --- |
 | Cifre, hartă, grafic, artiști, zone | Da | Da |
+| Secțiunea „Agent”: fluxul de decizii, modul, regulile permanente, chatul (când flagul e pornit) | Da | Nu |
 | „Unde e nevoie de oameni”, cu redistribuirea | Da | Nu |
 | „Zone de promovat”, cu trimiterea angajaților și oprirea notificărilor automate | Da | Nu |
 | Numărul de angajați pe zonă | Îl modifică | Îl vede |

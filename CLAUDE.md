@@ -2,7 +2,7 @@
 
 ## Suntem la hackathon, acum
 
-Hackathonul a început pe 12 decembrie 2026 și avem 10 ore. Nu mai suntem în pregătire: fiecare task trebuie să ducă la ceva ce se vede în demo. Planul pe ore, starea și taskurile sunt în `docs/01-semifinala.md`; citește-l înainte să începi.
+Hackathonul a început pe 12 decembrie 2026. Nu mai suntem în pregătire: fiecare task trebuie să ducă la ceva ce se vede în demo. În seara de 12 decembrie produsul s-a schimbat: construim un agent de operațiuni supravegheat de om (mai jos, „Ce construim”). Planul pe valuri, starea și taskurile sunt în `docs/01-semifinala.md`; citește-l înainte să începi.
 
 1. **Construiește, nu planifica.** Ia taskul tău, scrie varianta cea mai mică ce merge cap-coadă, apoi îmbunătățește-o.
 2. **Nu te opri să întrebi** ce poți decide singur din documentație. Alege varianta simplă, notează alegerea în PR și mergi mai departe. Întreabă doar dacă ești blocat de ceva ce poate face numai un om.
@@ -13,7 +13,21 @@ Hackathonul a început pe 12 decembrie 2026 și avem 10 ore. Nu mai suntem în p
 
 ## Ce construim
 
-Un demo funcțional cap-coadă: o aplicație iOS pentru vizitatori, un backend, panouri web (staff și admin) și un server MCP. Sistemul transformă locația telefoanelor în date operaționale: cine vine și când, câți oameni sunt înăuntru, cât stau și unde. Datele vin doar de la cei care au aplicația și au acceptat localizarea: sistemul măsoară un eșantion și îl extrapolează.
+Un agent AI de operațiuni pentru un festival, supravegheat de un om. Agentul vede toate datele sistemului, hotărăște ce e de făcut (unde lipsesc angajați, ce poartă va fi depășită, ce bar are coadă, unde e nevoie de oameni la un incident), execută singur mutările interne care se pot anula și le propune pe celelalte. Organizatorul urmărește fluxul de decizii, le acceptă pe cele sensibile dintr-o apăsare, poate anula orice decizie și poate pune agentul în pauză.
+
+Ce exista deja rămâne și are acum un rol în jurul agentului:
+
+| Piesă | La ce folosește acum |
+| --- | --- |
+| Aplicația iOS | Sursa datelor: locația telefoanelor devine sosiri, ocupare și timp petrecut. Zona de apropiere spune spre ce poartă vine fiecare om aflat pe drum. |
+| Backend | Calculează toate cifrele și detectează problemele, ține agentul, limitele lui și jurnalul deciziilor. |
+| Panouri web | Pagina de supraveghere: fluxul de decizii, modul agentului, cardurile porților, scorul și chatul. Hărțile și cifrele rămân. |
+| Simulator | Lumea în care acționează agentul și dovada că deciziile lui merg: mulțimea de pe hartă reacționează, iar seara primește un scor. |
+| MCP | Echipa Nibiru întreabă din propriul Claude ce vede și ce a hotărât agentul. |
+
+Datele vin doar de la cei care au aplicația și au acceptat localizarea: sistemul măsoară un eșantion și îl extrapolează.
+
+„Agentul” produsului nu este același lucru cu agenții AI care scriu codul: regulile de mai jos despre agenți, ramuri și PR-uri sunt pentru cei din urmă.
 
 Acest fișier se încarcă la fiecare sesiune, deci rămâne scurt. Detaliile stau în `docs/`: **deschide doar fișierele de care are nevoie taskul tău**, nu tot directorul.
 
@@ -29,6 +43,11 @@ Acest fișier se încarcă la fiecare sesiune, deci rămâne scurt. Detaliile st
 | MCP pentru client | Echipa Nibiru întreabă din propriul Claude tot ce se vede în panouri. |
 | Backend pe Mac mini M4 cu Omarchy Linux (ARM) | Imagini Docker arm64, tunel HTTPS public. |
 | Agenți complet autonomi | Fără aprobare umană pe PR-uri; siguranța vine din verificare independentă, teste de aur și revenire automată. |
+| Agentul hotărăște, omul supraveghează | Două trepte de autonomie. Mutările interne care se pot anula (angajați între posturi, culoare la porți, casieri la standuri, semnalarea unei zone) se execută singure. Tot ce ajunge la vizitatori, închiderea unei porți, zone sau alei și orice ține de un incident medical sau de securitate așteaptă o apăsare a omului. |
+| Modelul nu calculează nicio cifră | Fiecare cifră și fiecare problemă detectată vine din cod determinist din backend. Modelul doar ordonează, alege dintre acțiunile permise și explică. Agentul vede ce ar avea sistemul unui organizator real, niciodată adevărul din simulator. |
+| Limitele agentului stau în cod, nu în prompt | Maximul de angajați la o mutare, minimul pe post, pauza între două mutări pe același post și limita de notificări. O comandă refuzată se întoarce la model ca eroare. Dacă API-ul Claude nu răspunde, agentul intră vizibil în pauză. |
+| Dispecerul din simulator rămâne pornit sub agent | Regulile lui merg mai departe, deci agentul nu poate strica seara față de reguli. Scorul compară trei rulări: fără dispecer, doar dispecer, dispecer și agent. |
+| Zonele de apropiere dau personalul pe poartă | Telefonul află singur în ce zonă de apropiere este și trimite doar numele ei. Din asta rezultă, pe fiecare poartă, câți sosesc în următoarele 15 minute și câți angajați îi trebuie. |
 | Vizitatorul nu primește recompense | Beneficiul lui rămâne în aplicație: statistici personale și aglomerație. |
 | Stack | FastAPI, PostgreSQL cu PostGIS, Redis, Next.js, SwiftUI. |
 
@@ -59,19 +78,19 @@ Pornirea, actualizarea și accesul SSH la server: `infra/README.md`.
 | Fișier | Citește-l când |
 | --- | --- |
 | `docs/00-rezumat-decizii.md` | Vrei contextul complet: de ce Nibiru și toate deciziile cu implicațiile lor |
-| `docs/01-semifinala.md` | **Întâi pe acesta, la orice task din hackathon:** ce intră, starea, ordinea orelor, taskurile și modelul fiecăruia |
+| `docs/01-semifinala.md` | **Întâi pe acesta, la orice task din hackathon:** pivotul, ce intră, valurile, taskurile și modelul fiecăruia |
 | `docs/02-indicatori-si-prognoza.md` | Calculezi cifre: ocupare, sosiri, timp petrecut, scalare, prognoza pe artist |
 | `docs/03-arhitectura-infrastructura.md` | Atingi stack-ul, Docker, Mac mini, tunelul, porturile |
 | `docs/04-aplicatia-ios.md` | Lucrezi la ecranele aplicației iOS |
 | `docs/05-localizare-geofencing.md` | Lucrezi la localizare, zone, ETA, coada offline |
 | `docs/06-backend.md` | Lucrezi la modelul de date, endpoint-uri, procesare |
-| `docs/07-panouri-web-design.md` | Lucrezi la panoul de staff, de admin sau la design |
+| `docs/07-panouri-web-design.md` | Lucrezi la pagina de supraveghere a agentului, la panoul de staff, de admin sau la design |
 | `docs/08-senzori-hardware.md` | Lucrezi la senzorii de la intrări și la puntea lor |
-| `docs/09-simulator-harta-demo.md` | Lucrezi la simulator, harta demo, scenariul serii, desfășurarea demo-ului |
+| `docs/09-simulator-harta-demo.md` | Lucrezi la simulator, la legătura lui cu agentul, la harta demo, scenariul serii, desfășurarea demo-ului |
 | `docs/10-gdpr-app-store.md` | Atingi date personale, acorduri, texte de permisiune |
 | `docs/11-etape-livrare.md` | Planifici fazele de după semifinală; nu acum |
 | `docs/12-agenti-ci.md` | Configurezi bucla de agenți, CI, coada de merge |
-| `docs/13-mcp.md` | Lucrezi la serverul MCP |
+| `docs/13-mcp.md` | Lucrezi la agentul de operațiuni sau la serverul MCP |
 | `docs/14-statistici-predictii.md` | Lucrezi la statistici sau predicții noi |
 | `docs/15-riscuri-surse.md` | Vrei riscurile, întrebările deschise sau sursele |
 
@@ -103,7 +122,7 @@ Pipeline-ul de securitate respinge orice PR care încalcă regula.
 - **Un task, un domeniu.** Un task atinge un singur director dintre `ios/`, `backend/`, `web/`, `simulator/`, `sensors/`, `infra/`.
 - **Migrările se fac pe rând.** Proiectul Xcode se generează din configurare; nu se editează `.xcodeproj`.
 - **Ce nu e gata stă în spatele unui feature flag.**
-- **Modele.** Taskurile complexe merg la Fable (`claude-fable-5-2`), restul la Opus 5.5 (`claude-opus-5-5`). Complex înseamnă: alte componente depind de el; poate trece testele și da cifre greșite; ține stare sau timp; atinge mai multe directoare. Un task Opus care pică verificarea de două ori trece la Fable.
-- **Date.** Panourile și MCP arată doar agregate, niciodată o persoană, și ascund orice grup sub 10 persoane. Datele simulate sunt marcate vizibil ca simulate.
+- **Modele.** Taskurile complexe merg la Fable (`claude-fable-5-2`), restul la Opus 5.5 (`claude-opus-5-5`). Complex înseamnă: alte componente depind de el; poate trece testele și da cifre greșite; ține stare sau timp; atinge mai multe directoare. Un task Opus care pică verificarea de două ori trece la Fable. La taskurile complexe ale pivotului, proiectarea, invarianții și cazurile de test le scrie Fable, iar implementarea o poate face Opus 5.5 după ele.
+- **Date.** Panourile, MCP și agentul de operațiuni văd și arată doar agregate, niciodată o persoană, și ascund orice grup sub 10 persoane. Numărul de angajați pe posturi și incidentele sunt date operaționale și nu se ascund sub prag. Datele simulate sunt marcate vizibil ca simulate.
 - **Secrete.** Niciun secret în repo. Agenții nu fac deploy direct.
 - **Limba.** Documentația este în română.

@@ -14,6 +14,29 @@ Urmărirea locației este partea care poate bloca proiectul, atât legal, cât �
 - **Evaluare de impact.** Monitorizarea locației la scară mare cere foarte probabil o evaluare de impact (DPIA) înainte de lansare.
 - **Minori.** În România, vârsta de la care un minor își poate da singur acordul pentru servicii online este 16 ani ([White & Case](https://www.whitecase.com/insight-our-thinking/gdpr-guide-national-implementation-romania)), iar unele evenimente Nibiru primesc public de la 14 ani ([program](https://zilesinopti.ro/nibiru/embed/)). Pentru demo, cea mai simplă variantă e localizarea doar pentru conturi de 16+. Există și un proiect de lege privind „majoratul online”, votat de Senat în octombrie 2025 ([CMS](https://cms.law/en/rou/legal-updates/romania-approves-draft-law-creating-stricter-rules-for-protecting-children-online)); stadiul lui trebuie verificat.
 
+## Ce schimbă pivotul spre agentul de operațiuni
+
+Verificat pe 13 decembrie 2026, față de pivotul din `docs/00-rezumat-decizii.md`. Regulile de mai sus rămân toate; se adaugă cele de mai jos.
+
+- **Agentul lucrează doar cu agregate.** Tot ce citește și spune agentul despre vizitatori respectă pragul de 10 persoane. La model nu ajung niciodată evenimente brute, identificatori de dispozitiv sau poziții. Regula este verificată în cod și în teste, nu lăsată pe seama promptului (`docs/13-mcp.md`).
+- **Nicio decizie despre un vizitator anume.** Agentul hotărăște despre posturi, porți, standuri și zone. O notificare hotărâtă de el pleacă spre toți cei aflați într-un loc care au acceptat notificări, niciodată spre o persoană aleasă, și doar după ce un om o acceptă.
+- **Angajații.** Agentul vede câți angajați sunt la fiecare post și pe ce rol, nu numele lor și nu locația telefonului lor. Mutările lui sunt date operaționale.
+- **Zona de apropiere este o dată nouă.** Până acum, de pe drum plecau doar distanța și timpul până la sosire, deci serverul nu știa din ce direcție vine cineva. Identificatorul zonei de apropiere spune prin ce loc trece omul (de exemplu gara sau o parcare). Rămâne pseudonimizat, pleacă doar de la cei cu bilet activ, în ziua evenimentului, se potrivește pe telefon și nu este însoțit de coordonate (`docs/05-localizare-geofencing.md`). În panouri și la agent ajunge doar ca total pe zonă, cu pragul de 10.
+
+Ce trebuie schimbat în aplicație, în același PR cu zona de apropiere de pe telefon (R11, #104), nu înainte:
+
+- Textul permisiunii „Întotdeauna” (`NSLocationAlwaysAndWhenInUseUsageDescription`, în `ios/project.yml`) spune azi: „Cu bilet activ, aplicația trimite și cât de aproape ești și ora estimată a sosirii.” Devine: „Cu bilet activ, aplicația trimite și cât de aproape ești, prin ce zonă de acces treci (de exemplu gara sau parcarea) și ora estimată a sosirii.” Restul textului rămâne.
+- Ecranul de acord pentru localizare din aplicație primește aceeași propoziție.
+
+Textul permisiunii „Când folosești aplicația” și cel al camerei nu se schimbă. Până când R11 intră, aplicația nu trimite nicio zonă și textele de azi sunt corecte.
+
+De hotărât de un om, nu de un agent:
+
+1. **Formularea de mai sus** a textului de permisiune.
+2. **Acordul pentru notificările hotărâte de agent.** Acordul de azi este pentru „notificări despre activări”. O notificare operațională („barul de lângă scenă e liber”) are alt scop. Pentru demo pleacă doar la cei care au acceptat notificările; dacă îi trebuie un acord propriu este o decizie a echipei și, la un pilot real, a unui jurist.
+3. **Angajații mutați de un sistem automat.** La un pilot real, repartizarea oamenilor de către un agent trebuie discutată cu angajatorul și trecută în evaluarea de impact. În demo, personalul este simulat.
+4. **Evaluarea de impact** trebuie să acopere și agentul: ce date primește modelul, cine este furnizorul lui și ce se păstrează în jurnalul deciziilor.
+
 ## App Store
 
 Apple acceptă localizarea doar când este legată direct de funcțiile pe care aplicația le oferă utilizatorului și cere ca textul de permisiune să descrie clar și complet folosirea datelor ([ghid Apple](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-purpose-strings)). O aplicație care urmărește în fundal doar pentru statisticile organizatorului riscă respingerea. Pentru hackathon nu trecem prin App Review: aplicația se instalează din Xcode sau prin TestFlight, deci regula contează abia la o lansare publică.

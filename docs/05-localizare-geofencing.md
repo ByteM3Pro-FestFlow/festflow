@@ -58,6 +58,38 @@ Cu inele atât de apropiate, timpul de drum sosește cu doar câteva minute îna
 
 Cine nu are bilet nu apare pe inele: în afara perimetrului nu este urmărit deloc.
 
+După pivot, panoul arată pe drum și zonele de apropiere, cu numărul lor și cu poarta spre care duce fiecare (vederea „Pe drum”, #106), tot fără puncte individuale în afara incintei și cu „prea puțini” sub 10 telefoane.
+
+## Zonele de apropiere
+
+**Cerință, după pivotul din 12 decembrie 2026:** agentul de operațiuni trebuie să știe, pentru fiecare poartă, câți oameni sosesc în următoarele 15 minute, ca să afle câți angajați îi trebuie acelei porți (`docs/13-mcp.md`). Inelele spun cât de aproape este fiecare, dar nu și spre ce poartă vine. Zonele de apropiere completează asta.
+
+O zonă de apropiere este un poligon din afara incintei, pe un drum pe care se vine la Nibiru: o gară, o parcare, o stație de navetă, un drum de mers pe jos. Fiecare zonă stă la cel mult vreo 2 km de incintă, are cel puțin vreo 100 m lățime și duce la exact o poartă publică. Zonele vin din harta demo, odată cu celelalte poligoane.
+
+Ce se construiește (taskul R11 din `docs/01-semifinala.md`, #104), după ce intră contractul C2 și zonele pe hartă. Până atunci, secțiunea aceasta este proiectul hotărât, nu cod existent:
+
+| Întrebare | Răspuns |
+| --- | --- |
+| Ce se potrivește | Poziția telefonului cu poligoanele zonelor de apropiere, **pe telefon**, cu aceeași verificare de poligon ca în incintă |
+| Când | Doar pe ultima parte a drumului, în interiorul ultimului inel; raza exactă vine cu contractul C2. Mai departe de el nu se schimbă nimic față de azi |
+| Ce se trimite | Doar identificatorul zonei, pe evenimentul `approach`, lângă distanța și timpul de drum care pleacă și azi |
+| Ce nu se trimite niciodată | Coordonate din afara incintei. Regula existentă rămâne întreagă: nicio poziție din afara incintei nu pleacă de pe telefon |
+| Cât de des | O zonă se anunță o singură dată pe seară, ca pragurile de distanță de azi |
+| Pentru cine | Aceleași condiții ca la inele: bilet activ, în ziua evenimentului, doar pe drumul spre locație. Cine nu are bilet nu este urmărit în afara perimetrului |
+| Precizie | Punctele cu precizie raportată mai slabă de 50 m se ignoră, ca în incintă |
+| Când se oprește | Ca azi: după ce telefonul a fost în incintă, în seara aceea nu mai pleacă niciun `approach` |
+
+Un telefon care nu trimite nicio zonă (versiune veche, precizie slabă, drum pe care nu e nicio zonă) rămâne numărat pe inele, iar backendul împarte sosirile lui între porți după intrările recente și spune asta în răspuns.
+
+Logica stă în `LocationCore`, ca Swift pur cu teste, deci se verifică fără telefon: un traseu înregistrat care traversează o zonă, unul care trece pe lângă ea, unul cu precizie slabă și unul care intră în două zone.
+
+Încă deschis:
+
+- Cum obține telefonul, pe ultima parte a drumului, poziții destul de bune pentru o zonă de 100 m fără să consume bateria: serviciul de schimbări semnificative, folosit azi pe drum, este prea grosier. Se hotărăște în proiectul taskului R11.
+- Comportamentul cu GPS real nu se poate verifica fără un telefon pe teren; intră pe lista de teste făcute de un om (#77).
+
+Ce înseamnă pentru confidențialitate este în `docs/10-gdpr-app-store.md`.
+
 ## Coada offline
 
 Fiecare eveniment primește un UUID și ora telefonului, apoi se scrie întâi local. Trimiterea se face în loturi printr-un `URLSession` de fundal, când `NWPathMonitor` vede rețea. Serverul ignoră duplicatele după UUID, iar telefonul șterge un eveniment doar după confirmare. Astfel o rețea căzută întârzie datele, dar nu le pierde. Dacă scrierea locală eșuează, de exemplu cu discul plin, evenimentul rămâne în memorie și se reîncearcă; o scriere ruptă la jumătate nu strică evenimentul următor.
