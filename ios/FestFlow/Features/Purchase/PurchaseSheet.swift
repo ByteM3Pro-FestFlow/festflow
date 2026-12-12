@@ -9,6 +9,7 @@ struct PurchaseSheet: View {
     let onPurchased: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Nil înseamnă primul tip de bilet, ales implicit.
     @State private var selectedOfferID: TicketOffer.ID?
     @State private var isBuying = false
@@ -27,24 +28,28 @@ struct PurchaseSheet: View {
 
     private var heldTicket: Ticket? { isBuying ? ticketBeforePurchase : model.ticket }
 
+    /// Adevărat cât se alege biletul și cât se așteaptă comanda; fals pe confirmare și când biletul e deja pe telefon.
+    private var isChoosing: Bool {
+        guard purchased == nil else { return false }
+        return heldTicket?.eventID != festival.id
+    }
+
     var body: some View {
         NavigationStack {
-            content
+            // Stările se înlocuiesc una pe alta în același loc, nu una sub alta cât durează trecerea.
+            ZStack { content }
                 .background(Theme.background)
                 .foregroundStyle(Theme.text)
                 .navigationTitle(purchased == nil ? "Cumpără un bilet" : "")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Închide") { dismiss() }.disabled(isBuying)
-                    }
-                }
+                .toolbar { closeButton }
         }
         // O comandă pornită nu se poate abandona la jumătate: biletul ar ajunge pe telefon fără ca vizitatorul să afle.
+        // Comanda durează o clipă, deci foaia o așteaptă în loc să ceară confirmarea închiderii.
         .interactiveDismissDisabled(isBuying)
         .presentationBackground(Theme.background)
-        .sensoryFeedback(.success, trigger: purchased) { $1 != nil }
-        .sensoryFeedback(.error, trigger: failure) { $1 != nil }
+        .sensoryFeedback(Theme.Haptic.success, trigger: purchased) { $1 != nil }
+        .sensoryFeedback(Theme.Haptic.failure, trigger: failure) { $1 != nil }
         .onDisappear { if showsTicketAfterClosing { onPurchased() } }
         #if DEBUG
         .task { applyDebugState() }
@@ -55,10 +60,28 @@ struct PurchaseSheet: View {
     private var content: some View {
         if let purchased {
             PurchaseDoneView(ticket: purchased, festival: festival, showTicket: showTicket)
+                .transition(.rise)
         } else if let held = heldTicket, held.eventID == festival.id {
             AlreadyHeldView(ticket: held, festival: festival, showTicket: showTicket)
+                .transition(.rise)
         } else {
             offerChoice
+                .transition(.rise)
+        }
+    }
+
+    /// Cât se alege, „Anulează”, în stânga: foaia se închide fără nicio comandă. După aceea nu mai e nimic de
+    /// anulat, iar „Gata”, în dreapta, închide foaia lăsând vizitatorul unde era (ghidurile Apple pentru foi).
+    @ToolbarContentBuilder
+    private var closeButton: some ToolbarContent {
+        if isChoosing {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Anulează") { dismiss() }.disabled(isBuying)
+            }
+        } else {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Gata") { dismiss() }
+            }
         }
     }
 
@@ -91,7 +114,8 @@ struct PurchaseSheet: View {
                         .foregroundStyle(Theme.secondaryText)
                 }
                 .disabled(isBuying)
-                .sensoryFeedback(.selection, trigger: selectedOfferID)
+                // Pe biletul efectiv ales: o atingere pe cel deja bifat nu schimbă nimic, deci nu vibrează.
+                .sensoryFeedback(Theme.Haptic.selection, trigger: selectedOffer?.id)
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.vertical, Theme.Space.m)
@@ -108,6 +132,7 @@ struct PurchaseSheet: View {
                 Text("Total").font(.headline)
                 Spacer()
                 PriceText(lei: offer.priceLei, size: 30)
+                    .modifier(NumericChange(value: offer.priceLei))
             }
             .accessibilityElement(children: .combine)
 
@@ -118,6 +143,8 @@ struct PurchaseSheet: View {
             .font(.footnote)
             .foregroundStyle(Theme.secondaryText)
 
+            // Apare pe loc, fără tranziție: un rând nou într-o bară care crește în sus ar trece o clipă peste
+            // nota de deasupra. Eroarea se simte oricum prin vibrație și se aude cu VoiceOver.
             if let failure {
                 Label(failure, systemImage: "exclamationmark.circle")
                     .font(.callout)
@@ -129,10 +156,13 @@ struct PurchaseSheet: View {
                     ProgressView().tint(Theme.text).accessibilityLabel("Se confirmă comanda")
                 } else {
                     Text("Confirmă comanda · \(priceText(lei: offer.priceLei))")
+                        .modifier(NumericChange(value: offer.priceLei))
                 }
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(isBuying)
+            // Doar butonul: eticheta trece în indicator fără să sară, iar restul barei nu se mișcă.
+            .motion(value: isBuying)
         }
     }
 
@@ -144,7 +174,7 @@ struct PurchaseSheet: View {
         Task {
             do {
                 try await model.purchaseTicket(offer, for: festival)
-                withAnimation { purchased = model.ticket }
+                withAnimation(FestFlow.motion(reduced: reduceMotion)) { purchased = model.ticket }
                 AccessibilityNotification.Announcement("Comanda e confirmată. Ai bilet la \(festival.name).").post()
             } catch {
                 failure = error.localizedDescription
@@ -255,10 +285,19 @@ private struct OfferCard: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .foregroundStyle(isSelected ? Theme.ticketed : Theme.secondaryText)
-                    .accessibilityHidden(true)
+                // Cercul gol rămâne pe loc; bifa apare peste el, ca să se vadă ce s-a ales.
+                ZStack {
+                    Image(systemName: "circle")
+                        .foregroundStyle(Theme.secondaryText)
+                        .opacity(isSelected ? 0 : 1)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.ticketed)
+                            .transition(.pop)
+                    }
+                }
+                .font(.title2)
+                .accessibilityHidden(true)
             }
             .card()
             .overlay {
@@ -267,10 +306,24 @@ private struct OfferCard: View {
                 }
             }
             .contentShape(.rect(cornerRadius: Theme.Radius.card))
+            .motion(value: isSelected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Un preț care se schimbă pe loc: cifrele trec la noua valoare în loc să sară. Cu „Reducere mișcare”, cifrele
+/// nu se mai rostogolesc, doar se estompează.
+private struct NumericChange: ViewModifier {
+    let value: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(value)))
+            .motion(value: value)
     }
 }
 
@@ -319,23 +372,35 @@ private struct AlreadyHeldView: View {
 
 // MARK: - Confirmare
 
+/// Singurul moment din aplicație cu mișcarea „accentuată”: o cumpărare încheiată merită confirmată (ghidurile Apple,
+/// Feedback). Doar desenul și titlul o primesc, iar „Vezi biletul” se poate apăsa de la început.
 private struct PurchaseDoneView: View {
     let ticket: Ticket
     let festival: Festival
     let showTicket: () -> Void
+    @State private var hasArrived = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.l) {
                 // Înălțime fixă: într-o listă care se derulează, suprafața pusă în locul unui desen lipsă nu are
-                // înălțime proprie și s-ar strânge la o dungă.
-                Artwork(name: Illustration.purchaseDone, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 200)
-                    .clipShape(.rect(cornerRadius: Theme.Radius.card))
+                // înălțime proprie și s-ar strânge la o dungă. Tot ea ține locul desenului până apare.
+                ZStack {
+                    if hasArrived {
+                        Artwork(name: Illustration.purchaseDone, contentMode: .fit)
+                            .clipShape(.rect(cornerRadius: Theme.Radius.card))
+                            .transition(.pop)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 200)
                 Text("Ai bilet!")
                     .poster(72, relativeTo: .largeTitle)
                     .accessibilityAddTraits(.isHeader)
+                    // Urcă la locul lui fără să miște restul paginii, care e deja așezat.
+                    .opacity(hasArrived ? 1 : 0)
+                    .offset(y: hasArrived || reduceMotion ? 0 : Theme.Motion.entranceOffset)
                     .padding(.top, Theme.Space.s)
                 Text("Comanda e confirmată. Biletul e pe acest telefon, în fila Bilet.")
                     .font(.title3)
@@ -352,6 +417,10 @@ private struct PurchaseDoneView: View {
             ActionBar {
                 Button("Vezi biletul", action: showTicket).buttonStyle(PrimaryButtonStyle())
             }
+        }
+        .onAppear {
+            guard !hasArrived else { return }
+            withAnimation(FestFlow.motion(Theme.Motion.emphasized, reduced: reduceMotion)) { hasArrived = true }
         }
     }
 
