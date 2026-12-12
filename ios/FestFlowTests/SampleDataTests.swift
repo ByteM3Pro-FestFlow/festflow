@@ -50,17 +50,11 @@ struct SampleDataTests {
         }
     }
 
-    @Test func mapDetailsMatchTheSharedMap() async throws {
+    @Test func mapDetailsMatchTheSharedMap() {
         let details = VenueDetails.demo
         #expect(details.alleys.count == 33)
         #expect(details.gates.map(\.id) == ["poarta-vest", "poarta-est", "poarta-arena"])
         #expect(details.points.count == 177)
-
-        // Fiecare zonă și fiecare poartă are cifra ei, altfel harta ar avea locuri gri.
-        let activity = try await service.venueActivity()
-        let zoneIDs = try await service.venueLayout().zones.map(\.id)
-        #expect(Set(activity.loads.keys) == Set(zoneIDs))
-        #expect(Set(activity.entries.keys) == Set(details.gates.map(\.id)))
     }
 
     @Test func visitsAreConsistent() async throws {

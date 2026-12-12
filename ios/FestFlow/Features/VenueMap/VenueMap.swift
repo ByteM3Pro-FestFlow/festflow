@@ -2,7 +2,8 @@ import CoreLocation
 import LocationCore
 import SwiftUI
 
-/// Harta din panou, desenată la fel: aceeași rotire, aceleași alei, zone, intrări și pictograme.
+/// Harta festivalului, desenată ca în panou: aceeași rotire, aceleași alei, zone, intrări și pictograme.
+/// Cât de aglomerat e undeva se vede doar în panou.
 /// Nu folosește hărți de pe internet, deci merge și fără semnal.
 struct VenueMap: View {
     /// Cât de mărită e harta și unde a fost trasă.
@@ -31,7 +32,6 @@ struct VenueMap: View {
 
     let layout: VenueLayout
     let details: VenueDetails
-    let activity: VenueActivity
     let category: VenueDetails.Category?
     let showsPosition: Bool
     @Binding var viewport: Viewport
@@ -55,10 +55,19 @@ struct VenueMap: View {
 
     private struct PlacedLabel: Identifiable {
         let zone: VenueZone
-        let center: CGPoint
-        let showsName: Bool
+        let frame: CGRect
+        /// Gol când numele nu încape.
+        let lines: [String]
 
         var id: VenueZone.ID { zone.id }
+    }
+
+    private struct PlacedGate: Identifiable {
+        let gate: VenueDetails.Gate
+        let frame: CGRect
+        let showsName: Bool
+
+        var id: VenueDetails.Gate.ID { gate.id }
     }
 
     var body: some View {
@@ -177,19 +186,9 @@ struct VenueMap: View {
 
     private func draw(_ zone: VenueZone, in context: inout GraphicsContext, projection: VenueProjection) {
         let path = projection.path(zone.zone.polygon)
-        let load = activity.loads[zone.id]
-        let color = load.map { LoadLevel($0).color } ?? Theme.forecast
-        // Cu cât zona e mai plină, cu atât umplerea și haloul sunt mai intense.
-        let intensity = load.map { LoadLevel.intensity($0) } ?? 0.25
-        let glow = max(0, (intensity - 0.4) / 0.6) * 0.5
         let isSelected = zone.id == selectedZoneID
-        context.drawLayer { halo in
-            halo.addFilter(.blur(radius: 6))
-            halo.stroke(path, with: .color(color.opacity(glow)), lineWidth: 9)
-        }
-        context.fill(path, with: .color(color.opacity(0.04 + 0.3 * intensity)))
-        let edge = isSelected ? Theme.text : color.opacity(0.35 + 0.55 * intensity)
-        context.stroke(path, with: .color(edge), lineWidth: isSelected ? 2 : 1)
+        context.fill(path, with: .color(zone.color.opacity(isSelected ? 0.26 : 0.14)))
+        context.stroke(path, with: .color(isSelected ? Theme.text : zone.color.opacity(0.6)), lineWidth: isSelected ? 2 : 1)
     }
 
     // MARK: Punctele de interes
@@ -237,50 +236,71 @@ struct VenueMap: View {
 
     // MARK: Etichetele
 
-    /// Numele apare unde are loc, întâi la zonele mari; la celelalte rămâne procentul, până mărești harta.
+    /// Numele apare unde are loc, pe un rând sau pe două, întâi la zonele mari; la celelalte rămâne simbolul,
+    /// până mărești harta.
     private func placedLabels(_ projection: VenueProjection, obstacles: [CGRect]) -> [PlacedLabel] {
         let zones = layout.zones
             .map { (zone: $0, bounds: projection.path($0.zone.polygon).boundingRect) }
             .sorted { $0.bounds.width * $0.bounds.height > $1.bounds.width * $1.bounds.height }
-        var taken = obstacles + zones.map { CGRect(center: $0.bounds.center, size: CGSize(width: 34, height: 18)) }
+        var taken = obstacles + zones.map { CGRect(center: $0.bounds.center, side: 18) }
         return zones.indices.map { index in
             let (zone, bounds) = zones[index]
-            let full = CGRect(center: bounds.center, size: CGSize(width: ZoneLabel.width(of: zone.name), height: 34))
             let own = obstacles.count + index
-            let isFree = taken.indices.allSatisfy { $0 == own || !taken[$0].intersects(full) }
-            let showsName = isFree || zone.id == selectedZoneID
+            func frame(_ lines: [String]) -> CGRect {
+                CGRect(center: bounds.center, size: ZoneLabel.size(of: lines, hasTicket: zone.requiresTicket))
+            }
+            func isFree(_ lines: [String]) -> Bool {
+                let full = frame(lines)
+                return taken.indices.allSatisfy { $0 == own || !taken[$0].intersects(full) }
+            }
+            let variants = [[zone.name], ZoneLabel.twoLines(zone.name)]
+            let lines = variants.first(where: isFree) ?? (zone.id == selectedZoneID ? variants[0] : [])
+            if !lines.isEmpty { taken[own] = frame(lines) }
+            return PlacedLabel(zone: zone, frame: taken[own], lines: lines)
+        }
+    }
+
+    /// Zonele au întâietate: intrarea își arată numele doar dacă mai are loc, altfel rămâne pictograma.
+    private func placedGates(
+        _ gates: [VenueDetails.Gate], around labels: [PlacedLabel], projection: VenueProjection, in size: CGSize
+    ) -> [PlacedGate] {
+        var taken = labels.map(\.frame) + gates.map { gateFrame($0, showsName: false, projection: projection, in: size) }
+        return gates.indices.map { index in
+            let own = labels.count + index
+            let full = gateFrame(gates[index], showsName: true, projection: projection, in: size)
+            let showsName = taken.indices.allSatisfy { $0 == own || !taken[$0].intersects(full) }
             if showsName { taken[own] = full }
-            return PlacedLabel(zone: zone, center: bounds.center, showsName: showsName)
+            return PlacedGate(gate: gates[index], frame: taken[own], showsName: showsName)
         }
     }
 
     private func labels(_ projection: VenueProjection, in size: CGSize) -> some View {
         let frame = CGRect(origin: .zero, size: size)
         let gates = details.gates.filter { frame.contains(projection.point($0.point)) }
-        let obstacles = gates.map { gateFrame($0, projection: projection, in: size) }
+        let obstacles = gates.map { gateFrame($0, showsName: false, projection: projection, in: size) }
+        let zones = placedLabels(projection, obstacles: obstacles)
         return ZStack(alignment: .topLeading) {
-            ForEach(placedLabels(projection, obstacles: obstacles)) { label in
+            ForEach(zones) { label in
                 Button { select(label.zone.id) } label: {
-                    ZoneLabel(
-                        zone: label.zone, load: activity.loads[label.zone.id], showsName: label.showsName,
-                        isSelected: label.zone.id == selectedZoneID
-                    )
+                    ZoneLabel(zone: label.zone, lines: label.lines, isSelected: label.zone.id == selectedZoneID)
                 }
                 .buttonStyle(.plain)
-                .position(label.center)
+                .position(label.frame.center)
             }
-            ForEach(gates) { gate in
-                GateLabel(gate: gate, entries: activity.entries[gate.id])
-                    .position(gateFrame(gate, projection: projection, in: size).center)
+            ForEach(placedGates(gates, around: zones, projection: projection, in: size)) { placed in
+                GateLabel(gate: placed.gate, showsName: placed.showsName)
+                    .position(placed.frame.center)
                     .allowsHitTesting(false)
             }
         }
     }
 
     /// Eticheta stă deasupra porții, dar nu iese din cadru.
-    private func gateFrame(_ gate: VenueDetails.Gate, projection: VenueProjection, in size: CGSize) -> CGRect {
+    private func gateFrame(
+        _ gate: VenueDetails.Gate, showsName: Bool, projection: VenueProjection, in size: CGSize
+    ) -> CGRect {
         let point = projection.point(gate.point)
-        let width = GateLabel.width(entries: activity.entries[gate.id])
+        let width = GateLabel.width(of: showsName ? gate.name : nil)
         let above = point.y - 10 - GateLabel.height
         return CGRect(
             x: min(max(point.x - width / 2, 4), size.width - width - 4),
@@ -363,81 +383,55 @@ extension CGRect {
 
 // MARK: - Etichete
 
-/// Cât de plină e o zonă, cu aceleași praguri și pictograme ca în panou.
-enum LoadLevel {
-    case low, high, full
-
-    private static let almostFull = 0.8
-
-    init(_ load: Double) { self = load >= 1 ? .full : load >= Self.almostFull ? .high : .low }
-
-    /// 0 când zona e goală, 1 când mai are puțin până la auriu.
-    static func intensity(_ load: Double) -> Double { min(1, max(0, load / almostFull)) }
-
-    var color: Color {
-        switch self {
-        case .low: Theme.loadLow
-        case .high: Theme.loadHigh
-        case .full: Theme.loadFull
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .low: "harta-lejer"
-        case .high: "harta-aproape-plin"
-        case .full: "harta-plin"
-        }
-    }
-}
-
-extension Double {
-    /// Ca în panou: procentul lipit de cifră.
-    var percentText: String { "\(Int((self * 100).rounded()))%" }
-}
-
 /// Textul nu crește cu setarea de text mare, ca să nu iasă din zonă; VoiceOver citește tot.
 private struct ZoneLabel: View {
     let zone: VenueZone
-    let load: Double?
-    let showsName: Bool
+    /// Gol când numele nu încape: rămâne simbolul zonei.
+    let lines: [String]
     let isSelected: Bool
 
-    static func width(of name: String) -> CGFloat { measure(name, font: "Inter-Medium", size: 11) + 12 }
+    private static let lineHeight: CGFloat = 14
+
+    static func size(of lines: [String], hasTicket: Bool) -> CGSize {
+        let text = lines.map { measure($0, font: "Inter-Medium", size: 11) }.max() ?? 0
+        return CGSize(width: text + (hasTicket ? 15 : 0) + 12, height: CGFloat(lines.count) * lineHeight + 4)
+    }
+
+    /// Rupe numele la spațiul cel mai apropiat de mijloc.
+    static func twoLines(_ name: String) -> [String] {
+        let words = name.split(separator: " ").map(String.init)
+        guard words.count > 1 else { return [name] }
+        return (1..<words.count)
+            .map { [words[..<$0].joined(separator: " "), words[$0...].joined(separator: " ")] }
+            .min { abs($0[0].count - $0[1].count) < abs($1[0].count - $1[1].count) } ?? [name]
+    }
 
     var body: some View {
-        VStack(spacing: 1) {
-            if showsName { Text(zone.name).font(.custom("Inter-Medium", fixedSize: 11)) }
-            if let load {
-                HStack(spacing: 3) {
-                    if showsName {
-                        Image(LoadLevel(load).symbol)
-                            .resizable()
-                            .frame(width: 10, height: 10)
-                            .foregroundStyle(LoadLevel(load).color)
-                    }
-                    Text(load.percentText).font(.custom("JetBrainsMono-Medium", fixedSize: 10))
-                }
-            } else if !showsName {
+        HStack(spacing: 4) {
+            if lines.isEmpty {
                 Image(systemName: zone.symbol).font(.system(size: 10, weight: .semibold))
+            } else {
+                if zone.requiresTicket {
+                    Image(systemName: "ticket.fill").font(.system(size: 8)).frame(width: 11).foregroundStyle(Theme.ticketed)
+                }
+                VStack(spacing: 0) {
+                    ForEach(lines, id: \.self) { line in
+                        Text(line).font(.custom("Inter-Medium", fixedSize: 11)).frame(height: Self.lineHeight)
+                    }
+                }
             }
         }
         .lineLimit(1)
         .fixedSize()
         .foregroundStyle(Theme.text)
-        .padding(.horizontal, showsName ? 6 : 4)
+        .padding(.horizontal, lines.isEmpty ? 3 : 6)
         .padding(.vertical, 2)
         .background(Theme.background.opacity(isSelected ? 0.85 : 0.65), in: .rect(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.text.opacity(isSelected ? 1 : 0)))
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
+        .accessibilityLabel("\(zone.name), \(zone.accessText)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var spoken: String {
-        let filled = load.map { ", \($0.percentText) plină" } ?? ""
-        return "\(zone.name), \(zone.accessText)\(filled)"
     }
 }
 
@@ -445,17 +439,17 @@ private struct GateLabel: View {
     static let height: CGFloat = 20
 
     let gate: VenueDetails.Gate
-    /// Nil când nu știm câți au intrat.
-    let entries: Int?
+    let showsName: Bool
 
-    static func width(entries: Int?) -> CGFloat {
-        24 + (entries.map { measure($0.formatted(), font: "JetBrainsMono-Medium", size: 10) + 4 } ?? 0)
+    /// Fără nume rămâne doar pictograma.
+    static func width(of name: String?) -> CGFloat {
+        24 + (name.map { measure($0, font: "Inter-Medium", size: 10) + 4 } ?? 0)
     }
 
     var body: some View {
         HStack(spacing: 4) {
             Image("harta-poarta").resizable().frame(width: 12, height: 12)
-            if let entries { Text(entries.formatted()).font(.custom("JetBrainsMono-Medium", fixedSize: 10)) }
+            if showsName { Text(gate.name).font(.custom("Inter-Medium", fixedSize: 10)) }
         }
         .lineLimit(1)
         .fixedSize()
@@ -465,7 +459,7 @@ private struct GateLabel: View {
         .background(Theme.surface, in: .capsule)
         .overlay(Capsule().strokeBorder(Theme.text.opacity(0.15)))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(gate.name + (entries.map { ", \($0) intrări în ultimele 30 de minute" } ?? ""))
+        .accessibilityLabel(gate.name)
     }
 }
 

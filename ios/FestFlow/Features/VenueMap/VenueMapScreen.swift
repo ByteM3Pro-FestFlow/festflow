@@ -34,9 +34,9 @@ private struct VenueContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ScreenHeader(title: "Harta", isSampleData: model.isSampleData)
-                if model.activity != VenueActivity() { MapLegend() }
+                MapLegend()
                 VenueMap(
-                    layout: venue.layout, details: details, activity: model.activity, category: category,
+                    layout: venue.layout, details: details, category: category,
                     showsPosition: permission.access.showsPosition, viewport: $viewport,
                     selectedZoneID: $selectedZoneID, selectedPointID: $selectedPointID
                 )
@@ -129,8 +129,7 @@ private struct VenueContent: View {
             statistics.timePerZone().first { $0.zoneID == zone.id }
                 .map { " Ai stat aici \($0.duration.durationText)." } ?? " Încă n-ai fost aici."
         }
-        let load = model.activity.loads[zone.id].map { ", \($0.percentText) plină acum" }
-        return "\(zone.requiresTicket ? "Cu bilet" : "Acces liber")\(load ?? "").\(visit ?? "")"
+        return "\(zone.requiresTicket ? "Cu bilet" : "Acces liber").\(visit ?? "")"
     }
 
     private func description(_ title: String, _ text: String, color: Color) -> some View {
@@ -152,7 +151,7 @@ extension VenueZone {
     var color: Color { requiresTicket ? Theme.ticketed : Theme.open }
     var accessText: String { requiresTicket ? "cu bilet" : "acces liber" }
 
-    /// Ține locul procentului, când nu îl știm și numele nu încape.
+    /// Ține locul numelui, când acesta nu încape.
     var symbol: String {
         switch kind {
         case .stage: "music.mic"
@@ -164,28 +163,14 @@ extension VenueZone {
     }
 }
 
-/// Aceleași cuvinte ca deasupra hărții din panou.
 private struct MapLegend: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 14) {
-                HStack(spacing: 5) {
-                    Text("zonă goală")
-                    Capsule()
-                        .fill(LinearGradient(
-                            colors: [Theme.loadLow.opacity(0.15), Theme.loadLow], startPoint: .leading, endPoint: .trailing
-                        ))
-                        .frame(width: 34, height: 5)
-                    Text("mai plină")
-                }
-                entry("peste 80%", Theme.loadHigh)
-            }
-            HStack(spacing: 14) {
-                entry("peste capacitate", Theme.loadFull)
-                HStack(spacing: 5) {
-                    Image("harta-poarta").resizable().frame(width: 13, height: 13)
-                    Text("intrări în ultimele 30 min")
-                }
+        HStack(spacing: 14) {
+            entry("Cu bilet", Theme.ticketed)
+            entry("Acces liber, promenadă", Theme.open)
+            HStack(spacing: 5) {
+                Image("harta-poarta").resizable().frame(width: 13, height: 13)
+                Text("intrare")
             }
         }
         .font(.text(.caption))
@@ -195,7 +180,7 @@ private struct MapLegend: View {
 
     private func entry(_ text: String, _ color: Color) -> some View {
         HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 6, height: 6)
+            Circle().fill(color).frame(width: 7, height: 7)
             Text(text)
         }
     }

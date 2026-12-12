@@ -30,8 +30,8 @@ figcaption{font-size:17px;color:#a1a1aa;margin-top:12px;text-align:center}
 .p{font-family:D;font-weight:400;letter-spacing:-.025em}
 .leg{display:flex;flex-direction:column;gap:5px;margin:14px 0;font:400 12px T;color:var(--ff-text-secondary)}.leg div{display:flex;gap:14px}.leg span{display:flex;gap:5px;align-items:center}
 .harta{position:relative;overflow:hidden;border-radius:14px;box-shadow:inset 0 0 0 1px var(--margine);background:radial-gradient(#f5f5f812 .8px,transparent 1px) 0 0/18px 18px,var(--ff-background)}
-.ezona{position:absolute;transform:translate(-50%,-50%);text-align:center;font:500 11px/14px T;white-space:nowrap;border-radius:8px;background:#07070aa6}.ezona span{display:flex;gap:3px;align-items:center;justify-content:center;font:10px/13px M}
-.eporti{position:absolute;height:20px;display:flex;gap:4px;align-items:center;justify-content:center;border-radius:99px;background:var(--ff-surface);box-shadow:inset 0 0 0 1px #f5f5f826;font:10px M}
+.ezona{position:absolute;display:flex;gap:4px;align-items:center;transform:translate(-50%,-50%);text-align:center;font:500 11px/14px T;white-space:nowrap;border-radius:8px;background:#07070aa6}
+.eporti{position:absolute;height:20px;display:flex;gap:4px;align-items:center;justify-content:center;border-radius:99px;background:var(--ff-surface);box-shadow:inset 0 0 0 1px #f5f5f826;font:500 10px T;white-space:nowrap}
 .cat{display:flex;gap:6px;margin:14px -16px;padding-left:16px;overflow:hidden}.cat span{flex:none;display:flex;gap:6px;align-items:center;height:44px;padding:0 12px;border-radius:99px;background:var(--ff-surface);box-shadow:inset 0 0 0 1px var(--margine);font:500 13px T}.cat i{font-style:normal;opacity:.7}
 .zoom{width:44px;height:44px;margin-left:-8px;border-radius:50%;display:grid;place-content:center;background:var(--ff-surface);box-shadow:inset 0 0 0 1px var(--margine)}
 .mic{letter-spacing:0!important}
@@ -107,30 +107,32 @@ const mar=v=>{const x=v.map(p=>p[0]),y=v.map(p=>p[1]);return[Math.min(...x),Math
 const [mx0,my0,mx1,my1]=mar(per.map(metri)), sc=Math.min((lat-16)/(mx1-mx0),(ina-16)/(my1-my0));
 const pt=p=>{const[x,y]=metri(p);return[(x-(mx0+mx1)/2)*sc+lat/2,(y-(my0+my1)/2)*sc+ina/2]};
 const cale=v=>"M"+v.map(p=>pt(p).map(n=>n.toFixed(1))).join("L")+"Z";
-// Cifrele din SampleFestivalService: simularea panoului, sâmbătă la 23:54.
-const plin_={"arena":.64,"scena-centrala":.36,"beraria":.7,"sala-comedie":.31,"loc-joaca":.62,"parc-distractii":.42,"muzeul-planetelor":.06,"space-theatre":.5,"food-corner":.8};
-const intrari={"poarta-vest":4900,"poarta-est":4075,"poarta-arena":8050};
-const treapta=x=>x>=1?["plin","--ff-load-full"]:x>=.8?["aproape-plin","--ff-load-high"]:["lejer","--ff-load-low"];
+const culoare=z=>`var(${z.requires_ticket?"--ff-ticket":"--ff-promenade"})`;
 const masor=document.createElement("canvas").getContext("2d"), latime=(t,f)=>(masor.font=f,Math.ceil(masor.measureText(t).width));
-await document.fonts.load("500 11px T");await document.fonts.load("10px M");
+await document.fonts.load("500 11px T");
 const alese=ale("poi"), categorii=[["medical","Medical"],["toilet","Toalete"],["activation","Activări"],["attraction","Experiențe"],["service","Servicii"],["drink","Băuturi"],["food","Mâncare"],["shop","Magazine"]];
 const lp=Math.min(26,Math.max(13,10+5*sc)), vazute=[];
 for(const[c]of categorii)for(const p of alese.filter(p=>p.properties.category==c)){const q=pt(p.geometry.coordinates);if(vazute.every(([,r])=>Math.abs(r[0]-q[0])>=lp+2||Math.abs(r[1]-q[1])>=lp+2))vazute.push([c,q])}
 const dr=(x,y,w,h)=>[x-w/2,y-h/2,x+w/2,y+h/2], taie=(a,b)=>a[0]<b[2]&&b[0]<a[2]&&a[1]<b[3]&&b[1]<a[3];
-const porti=ale("gate").filter(g=>g.properties.access!="staff").map(g=>{const[x,y]=pt(g.geometry.coordinates),t=intrari[g.properties.id].toLocaleString("ro-RO"),w=28+latime(t,"10px M"),sus=y-30;return{x,y,t,w,l:Math.min(Math.max(x-w/2,4),lat-w-4),s:sus<4?y+10:sus}});
+const poarta=(g,nume)=>{const[x,y]=pt(g.geometry.coordinates),t=nume?g.properties.name:"",w=24+(t?latime(t,"500 10px T")+4:0),sus=y-30;return{x,y,t,w,l:Math.min(Math.max(x-w/2,4),lat-w-4),s:sus<4?y+10:sus}};
+const intr=ale("gate").filter(g=>g.properties.access!="staff"), cadruP=g=>[g.l,g.s,g.l+g.w,g.s+20];
 const zone=ale("zone").map(z=>({...z.properties,v:z.geometry.coordinates[0],m:mar(z.geometry.coordinates[0].map(pt))})).map(z=>({...z,c:[(z.m[0]+z.m[2])/2,(z.m[1]+z.m[3])/2],a:(z.m[2]-z.m[0])*(z.m[3]-z.m[1])})).sort((a,b)=>b.a-a.a);
-const ocupat=[...porti.map(g=>[g.l,g.s,g.l+g.w,g.s+20]),...zone.map(z=>dr(...z.c,34,18))];
-const etichete=zone.map((z,i)=>{const r=dr(...z.c,latime(z.name,"500 11px T")+12,34),eu=porti.length+i,lib=ocupat.every((o,k)=>k==eu||!taie(o,r));if(lib)ocupat[eu]=r;
- const[n,c]=treapta(plin_[z.id]);return`<div class="ezona" style="left:${z.c[0]}px;top:${z.c[1]}px;padding:2px ${lib?6:4}px">${lib?`<div>${z.name}</div>`:""}<span>${lib?pic(n,10,`color:var(${c});stroke-width:2.4`):""}${Math.round(plin_[z.id]*100)}%</span></div>`}).join("");
-const desen=`<svg width="${lat}" height="${ina}" style="position:absolute;inset:0"><defs><filter id="hal" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+const ocupat=[...intr.map(g=>cadruP(poarta(g))),...zone.map(z=>dr(...z.c,18,18))];
+const doua=n=>{const c=n.split(" "),v=c.slice(1).map((_,i)=>[c.slice(0,i+1).join(" "),c.slice(i+1).join(" ")]);return v.sort((a,b)=>Math.abs(a[0].length-a[1].length)-Math.abs(b[0].length-b[1].length))[0]??[n]};
+const bilet='<svg width="11" height="11" viewBox="0 0 24 24" style="fill:var(--ff-ticket)"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>';
+const etichete=zone.map((z,i)=>{const eu=intr.length+i,cadru=l=>dr(...z.c,Math.max(...l.map(x=>latime(x,"500 11px T")))+(z.requires_ticket?15:0)+12,l.length*14+4);
+ const l=[[z.name],doua(z.name)].find(l=>ocupat.every((o,k)=>k==eu||!taie(o,cadru(l))))??[];if(l.length)ocupat[eu]=cadru(l);
+ return`<div class="ezona" style="left:${z.c[0]}px;top:${z.c[1]}px;padding:2px ${l.length?6:3}px">${l.length?(z.requires_ticket?bilet:"")+`<div>${l.join("<br>")}</div>`:ic("sparkles",11)}</div>`}).join("");
+const porti=intr.map((g,i)=>{const p=poarta(g,1),lib=ocupat.every((o,k)=>k==i||!taie(o,cadruP(p)));if(lib)ocupat[i]=cadruP(p);return lib?p:poarta(g)});
+const desen=`<svg width="${lat}" height="${ina}" style="position:absolute;inset:0">
 <path d="${cale(per)}" fill="#f5f5f805" stroke="#f5f5f833" stroke-width="1.2" stroke-dasharray="4 6"/>
 ${ale("path").map(a=>`<path d="${cale(a.geometry.coordinates).slice(0,-1)}" style="stroke:var(--ff-line);stroke-width:${a.properties.width_m*sc};stroke-linecap:round;fill:none"/>`).join("")}
-${zone.map(z=>{const x=plin_[z.id],c=`var(${treapta(x)[1]})`,t=Math.min(1,x/.8),d=cale(z.v);return`<path d="${d}" filter="url(#hal)" style="fill:none;stroke:${c};stroke-width:9;stroke-opacity:${Math.max(0,(t-.4)/.6)*.5}"/><path d="${d}" style="fill:${c};fill-opacity:${.04+.3*t};stroke:${c};stroke-opacity:${.35+.55*t}"/>`}).join("")}
+${zone.map(z=>`<path d="${cale(z.v)}" style="fill:${culoare(z)};fill-opacity:.14;stroke:${culoare(z)};stroke-opacity:.6"/>`).join("")}
 ${vazute.map(([c,[x,y]])=>`<circle cx="${x}" cy="${y}" r="${lp/2}" style="fill:var(--ff-surface);stroke:var(--ff-control)"/><g transform="translate(${x-lp*.325} ${y-lp*.325}) scale(${lp*.65/24})" style="fill:none;stroke:var(--ff-text-secondary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round">${PICTOGRAME[c]}</g>`).join("")}
 ${porti.map(g=>`<circle cx="${g.x}" cy="${g.y}" r="5" style="fill:var(--ff-background);stroke:var(--ff-text-secondary);stroke-width:2"/>`).join("")}</svg>`;
-const punct=(c,t)=>`<span><i style="width:6px;height:6px;border-radius:50%;background:var(${c})"></i>${t}</span>`;
+const punct=(c,t)=>`<span><i style="width:7px;height:7px;border-radius:50%;background:var(${c})"></i>${t}</span>`;
 pune("file","Harta",ecran(2,`<div class="g">${cap("Harta")}
-<div class="leg"><div><span>zonă goală<i style="width:34px;height:5px;border-radius:9px;background:linear-gradient(90deg,color-mix(in srgb,var(--ff-load-low) 15%,transparent),var(--ff-load-low))"></i>mai plină</span>${punct("--ff-load-high","peste 80%")}</div><div>${punct("--ff-load-full","peste capacitate")}<span>${pic("poarta",13)}intrări în ultimele 30 min</span></div></div>
+<div class="leg"><div>${punct("--ff-ticket","Cu bilet")}${punct("--ff-promenade","Acces liber, promenadă")}<span>${pic("poarta",13)}intrare</span></div></div>
 <div class="harta" style="height:${ina}px">${desen}${etichete}${porti.map(g=>`<div class="eporti" style="left:${g.l}px;top:${g.s}px;width:${g.w}px">${pic("poarta",12)}${g.t}</div>`).join("")}</div>
 <div class="cat">${categorii.map(([c,n])=>`<span>${pic(c,16)}${n} <i>${alese.filter(p=>p.properties.category==c).length}</i></span>`).join("")}</div>
 <div style="display:flex;gap:12px;align-items:flex-start"><div class="sub" style="flex:1;font-size:13px;line-height:17px">Apasă pe o zonă sau pe o pictogramă pentru detalii. Hartă demo, nu planul oficial.</div>${["M5 12h14M12 5v14","M5 12h14","M15 3h6v6M21 3l-7 7M9 21H3v-6M3 21l7-7"].map(d=>`<span class="zoom"><svg class="i" width="15" height="15" viewBox="0 0 24 24" style="stroke-width:2.4"><path d="${d}"/></svg></span>`).join("")}</div>

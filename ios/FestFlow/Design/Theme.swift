@@ -10,12 +10,6 @@ nonisolated enum Theme {
     static let line = Color(DesignTokens.line)
     /// Marginea mai vizibilă a unui control sau a unei pictograme de pe hartă.
     static let control = Color(DesignTokens.control)
-    /// Cât de plină e o zonă; nimic altceva nu folosește verdele, auriul și roșul.
-    static let loadLow = Color(DesignTokens.loadLow)
-    static let loadHigh = Color(DesignTokens.loadHigh)
-    static let loadFull = Color(DesignTokens.loadFull)
-    /// O zonă despre care nu știm cât e de plină.
-    static let forecast = Color(DesignTokens.forecast)
     /// Partea neumplută a unei bare.
     static let track = Color(DesignTokens.text).opacity(0.1)
 

@@ -53,17 +53,6 @@ struct SampleFestivalService: FestivalService {
         )
     }
 
-    /// Cifrele din simularea panoului, sâmbătă la 23:54.
-    func venueActivity() async throws -> VenueActivity {
-        VenueActivity(
-            loads: [
-                "arena": 0.64, "scena-centrala": 0.36, "beraria": 0.70, "sala-comedie": 0.31, "loc-joaca": 0.62,
-                "parc-distractii": 0.42, "muzeul-planetelor": 0.06, "space-theatre": 0.50, "food-corner": 0.80,
-            ],
-            entries: ["poarta-vest": 4900, "poarta-est": 4075, "poarta-arena": 8050]
-        )
-    }
-
     // MARK: Program
 
     private var sampleEvent: FestivalEvent {

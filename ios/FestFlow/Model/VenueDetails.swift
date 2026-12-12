@@ -81,14 +81,6 @@ struct VenueDetails: Sendable {
     }
 }
 
-/// Cât de plin e fiecare loc acum. Doar cifre de grup, aceleași ca în panou; gol cât nu le știm.
-struct VenueActivity: Hashable, Sendable {
-    /// Oamenii din zonă împărțiți la capacitate: 1 înseamnă plină.
-    var loads: [VenueZone.ID: Double] = [:]
-    /// Câți au intrat pe fiecare poartă în ultimele 30 de minute.
-    var entries: [VenueDetails.Gate.ID: Int] = [:]
-}
-
 private struct DetailsFile: Decodable {
     struct Feature: Decodable {
         struct Properties: Decodable {

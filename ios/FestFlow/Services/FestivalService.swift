@@ -11,16 +11,9 @@ protocol FestivalService: Sendable {
     /// Evenimentul în curs, și pentru cine nu are bilet.
     func currentEvent() async throws -> FestivalEvent
     func venueLayout() async throws -> VenueLayout
-    /// Cât de pline sunt zonele acum; gol când serviciul nu o spune.
-    func venueActivity() async throws -> VenueActivity
     func statistics() async throws -> VisitorStatistics
     /// Artiștii favoriți, în ordinea preferinței.
     func saveFavourites(_ artistIDs: [Artist.ID], eventID: FestivalEvent.ID) async throws
-}
-
-extension FestivalService {
-    // Serverul are cifrele la `GET /v1/events/{event_id}/occupancy`, dar operația nu e încă în clientul generat.
-    func venueActivity() async throws -> VenueActivity { VenueActivity() }
 }
 
 enum FestivalServiceError: LocalizedError, Equatable {

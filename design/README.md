@@ -51,7 +51,8 @@ Este aceeași în toate aplicațiile, desenată din `map/demo-map.geojson`, făr
 
 - rotită cu 20°, ca zonele să stea drepte, pe un fundal cu o grilă rară de puncte;
 - perimetrul e o linie întreruptă, iar aleile au lățimea reală;
-- zona e verde sub 80%, aurie până la 100% și roșie peste; cu cât e mai plină, cu atât umplerea și haloul sunt mai intense. Fără cifră, zona e gri;
+- în panou și în simulator, zona e verde sub 80%, aurie până la 100% și roșie peste; cu cât e mai plină, cu atât umplerea și haloul sunt mai intense. Fără cifră, zona e gri;
+- în aplicația de iPhone, zona e roz dacă se intră cu bilet și albastră dacă are acces liber. Gradul de aglomerație nu apare: e o informație pentru echipă;
 - punctele de interes sunt pictograme gri într-un cerc. Când nu încap toate, rămân în ordinea: medical, toalete, activări, experiențe, servicii, băuturi, mâncare, magazine;
 - intrarea e un cerc cu eticheta deasupra. Intrarea angajaților nu apare în aplicația vizitatorilor;
 - zona aleasă are conturul alb.

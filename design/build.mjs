@@ -76,7 +76,9 @@ const pictograme = readdirSync(cale("pictograme")).filter((f) => f.endsWith(".sv
 }));
 const json = (x) => `${JSON.stringify(x, null, 2)}\n`;
 const info = { author: "xcode", version: 1 };
-const catalog = pictograme.flatMap(({ id, svg }) => [
+// Cât de plină e o zonă se vede doar în panou și în simulator, nu și pe harta vizitatorului.
+const INCARCARE = ["lejer", "aproape-plin", "plin"];
+const catalog = pictograme.filter(({ id }) => !INCARCARE.includes(id)).flatMap(({ id, svg }) => [
   [`generated/Pictograme.xcassets/harta-${id}.imageset/${id}.svg`, svg],
   [`generated/Pictograme.xcassets/harta-${id}.imageset/Contents.json`, json({
     images: [{ filename: `${id}.svg`, idiom: "universal" }],

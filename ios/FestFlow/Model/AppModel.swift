@@ -17,8 +17,6 @@ final class AppModel {
     private(set) var ticket: Ticket?
     private(set) var event: LoadState<FestivalEvent> = .loading
     private(set) var venue: LoadState<VenueData> = .loading
-    /// Cât de pline sunt zonele acum. Fără cifre, harta se vede la fel, cu zonele gri.
-    private(set) var activity = VenueActivity()
     /// Separat de hartă: dacă statisticile nu vin, harta se vede oricum.
     private(set) var statistics: LoadState<VisitorStatistics> = .loading
     /// Artiștii favoriți, în ordinea preferinței.
@@ -129,9 +127,7 @@ final class AppModel {
 
     func loadVenue() async {
         async let statistics: Void = loadStatistics()
-        async let figures = try? service.venueActivity()
         await loadLayout()
-        activity = await figures ?? activity
         await statistics
     }
 
