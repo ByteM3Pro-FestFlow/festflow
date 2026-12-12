@@ -34,6 +34,21 @@ extension Date {
         return text.prefix(1).uppercased(with: .romanian) + text.dropFirst()
     }
 
+    /// „sâm.”, fără punct: „SÂM”
+    var weekdayCode: String {
+        festivalFormat(.dateTime.weekday(.abbreviated)).replacing(".", with: "")
+    }
+
+    /// „sâmbătă”
+    var weekdayName: String {
+        festivalFormat(.dateTime.weekday(.wide))
+    }
+
+    /// „12”
+    var dayNumber: String {
+        festivalFormat(.dateTime.day())
+    }
+
     /// „12 dec.”
     var shortDayText: String {
         festivalFormat(.dateTime.day().month(.abbreviated))
@@ -53,4 +68,23 @@ extension TimeInterval {
             .units(allowed: [.hours, .minutes], width: .wide).locale(.romanian)
         )
     }
+}
+
+/// „10–13 iulie”, sau „30 iunie – 2 iulie” când festivalul trece dintr-o lună în alta.
+func festivalDateRange(from first: Date, to last: Date) -> String {
+    let calendar = Calendar.festival
+    let month = { (date: Date) in calendar.monthSymbols[calendar.component(.month, from: date) - 1] }
+    if first == last { return "\(first.dayNumber) \(month(first))" }
+    if calendar.isDate(first, equalTo: last, toGranularity: .month) {
+        return "\(first.dayNumber)–\(last.dayNumber) \(month(last))"
+    }
+    return "\(first.dayNumber) \(month(first)) – \(last.dayNumber) \(month(last))"
+}
+
+/// Numărul cu substantivul lui: „1 concert”, „3 concerte”, „20 de concerte”.
+func counted(_ count: Int, one: String, many: String) -> String {
+    if count == 1 { return "1 \(one)" }
+    let lastTwo = count % 100
+    let needsDe = count != 0 && (lastTwo == 0 || lastTwo >= 20)
+    return "\(count) \(needsDe ? "de " : "")\(many)"
 }
