@@ -41,6 +41,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://festflow:${POSTGRES_PASSWORD}@postgres:5432/festflow
       REDIS_URL: redis://redis:6379/0
+      # Fără token, API-ul pornește, dar /mcp rămâne oprit.
+      MCP_TOKEN: ${MCP_TOKEN:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

@@ -32,7 +32,7 @@ Intrarea se face cu cheie SSH. Parola nu se scrie în repo, iar agenții nu fac 
 Pe server, fișierele stau în `~/festflow/infra`. Pe un laptop, aceiași pași merg din directorul `infra/` al repo-ului, fără tunel.
 
 ```bash
-cp .env.example .env   # apoi pune o parolă: openssl rand -hex 24
+cp .env.example .env   # apoi pune o parolă: openssl rand -hex 24, și un MCP_TOKEN: openssl rand -hex 32
 docker compose up -d --wait
 docker compose ps
 ```
@@ -43,6 +43,8 @@ Actualizarea serverului, din rădăcina repo-ului de pe laptop:
 rsync -a --exclude .venv --exclude __pycache__ --exclude .pytest_cache --exclude .env -e 'ssh -p 4444' backend infra andrei@andreinita.go.ro:festflow/
 ssh -p 4444 andrei@andreinita.go.ro 'cd festflow/infra && docker compose up -d --build --wait'
 ```
+
+`.env` nu se copiază la actualizare. Dacă îi lipsește `MCP_TOKEN`, API-ul pornește, dar `/mcp` răspunde 404.
 
 Verificarea, de oriunde:
 
