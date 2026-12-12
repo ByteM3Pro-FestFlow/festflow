@@ -72,6 +72,11 @@ final class AppModel {
     /// Fals până când serverul răspunde despre biletul salvat. Telefonul îl poate avea dinainte de a fi legat
     /// la server, sau serverul îl poate pierde când baza de date e refăcută.
     @ObservationIgnored private var isTicketConfirmed: Bool
+    /// Adevărat de la primul `unknown_device` până se încheie trimiterea de după el. Încă un `unknown_device` în
+    /// acest timp ține de aceeași golire a serii și nu mai pornește nimic.
+    @ObservationIgnored private var isResending = false
+    /// Înregistrarea telefonului după o golire, când nu există bilet de trimis.
+    @ObservationIgnored private var deviceTask: Task<Void, Never>?
 
     private enum Key {
         static let ticket = "ticket"
@@ -171,6 +176,7 @@ final class AppModel {
     /// Festivalul rămâne ales, deci programul se vede în continuare; favoriții lui se șterg odată cu biletul.
     func removeTicket() {
         saveTask?.cancel()
+        isResending = false
         if let eventID = ticket?.eventID { storeFavourites([], for: eventID) }
         ticket = nil
         favouritesSaveFailed = false
@@ -334,6 +340,8 @@ final class AppModel {
                 // Poate serverul nu mai știe telefonul: următoarea încercare ia totul de la capăt.
                 isTicketConfirmed = service.isSampleData
             }
+            // O salvare anulată lasă încheierea celei care a înlocuit-o.
+            if !Task.isCancelled { isResending = false }
         }
     }
 
@@ -350,6 +358,32 @@ final class AppModel {
         isTicketConfirmed = true
     }
 
-    /// Pentru teste: așteaptă salvarea pornită de ultima modificare.
-    func waitForPendingSave() async { await saveTask?.value }
+    // MARK: Când serverul uită telefonul
+
+    /// Serverul a refuzat un eveniment cu `unknown_device`: seara a fost golită (`POST /v1/simulation/reset`) sau baza
+    /// de date a fost refăcută, deci serverul a uitat și biletul, și favoriții. Pleacă din nou, fără repornire,
+    /// o singură dată pentru fiecare golire: telefonul, biletul salvat și favoriții lui, în această ordine
+    /// (`registerTicket` înregistrează întâi telefonul). Fără bilet pleacă doar telefonul.
+    ///
+    /// Un bilet refuzat (pe alt telefon) se arată în `ticketProblem` și nu se mai cere. O eroare de rețea se reîncearcă
+    /// la următorul `unknown_device` sau la următoarea salvare. Pe telefon nu se șterge nimic.
+    func serverForgotDevice() {
+        guard !service.isSampleData, !isResending else { return }
+        isResending = true
+        guard ticket != nil else {
+            deviceTask = Task { [service] in
+                try? await service.registerDevice()
+                isResending = false
+            }
+            return
+        }
+        isTicketConfirmed = false
+        scheduleSave()
+    }
+
+    /// Pentru teste: așteaptă salvarea pornită de ultima modificare și înregistrarea de după o golire.
+    func waitForPendingSave() async {
+        await deviceTask?.value
+        await saveTask?.value
+    }
 }
