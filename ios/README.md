@@ -41,6 +41,10 @@ Cu `--check`, scriptul spune doar dacă este la zi. Prima rulare descarcă gener
 ## Teste
 
 ```bash
+python3 -m unittest discover -s scripts
+```
+
+```bash
 for p in LocationCore SyncQueue APIClient; do swift test --package-path Packages/$p || break; done
 ```
 
@@ -55,6 +59,21 @@ xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platf
 3. În Xcode: Settings, Accounts, contul Apple al echipei din `Config/Base.xcconfig`. Pentru alt cont, pune `DEVELOPMENT_TEAM` și `APP_BUNDLE_ID` în `Config/Local.xcconfig` și rulează `xcodegen generate`.
 4. Alege telefonul ca destinație și apasă Run. Cu un cont Apple gratuit, la prima pornire mergi pe telefon la Setări, General, VPN și gestionare dispozitiv și aprobă dezvoltatorul; aplicația expiră după 7 zile.
 5. În aplicație: Harta, „Vezi unde ești pe hartă”, Continuă, apoi în cererea iOS „Permiteți în timpul utilizării aplicației”, cu „Localizare precisă: Da”. Pasul al doilea: „Permite „Întotdeauna””, apoi „Schimbați la permisiune permanentă”. „Permiteți o dată” nu ajunge. Cererea pentru „Întotdeauna” apare o singură dată; dacă ai refuzat-o, schimbi din Setări, Aplicații, FestFlow, Localizare.
+
+## iPhone-ul mutat pe hartă
+
+În demo, „iPhone 1” se trage pe harta din panou, iar telefonul crede că a ajuns acolo. Puntea rulează pe Mac-ul la care este legat telefonul, cu aplicația deja pornită o dată pe el, cu `API_TOKEN` configurat:
+
+```bash
+API_BASE_URL=https://api.andreinita.com API_TOKEN=... scripts/iphone-bridge.py --device <udid> --label "iPhone 1" --ticket --send-events
+```
+
+- UDID-ul este în `xcrun devicectl list devices`. Pentru Simulator: `--simulator <udid>`.
+- `--send-events` trimite evenimentele în locul aplicației. Se scoate când aplicația le trimite singură (`FeatureFlags.zoneTracking`), altfel ar sosi de două ori.
+- Al doilea telefon: încă o punte, cu `--label "iPhone 2"`, fără `--ticket` pentru cel de pe promenadă.
+- Ctrl+C redă telefonului locația adevărată. Dacă puntea a fost oprită forțat: `xcrun devicectl device simulate location clear --device <udid>`.
+
+Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coadă în Simulator; pe un iPhone fizic încă nu.
 
 ## Cum e împărțit codul
 
