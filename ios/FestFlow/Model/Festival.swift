@@ -34,6 +34,8 @@ struct FestivalEvent: Identifiable, Hashable, Codable, Sendable {
     let name: String
     let venue: String
     let nights: [FestivalNight]
+    /// Serverul marchează evenimentul demo, ale cărui date vin și de la telefoane virtuale.
+    var isSimulated = false
 
     /// Artiștii în ordinea programului, o singură dată fiecare.
     var artists: [Artist] {
@@ -76,19 +78,52 @@ struct VisitorStatistics: Hashable, Sendable {
         var duration: TimeInterval { end.timeIntervalSince(start) }
     }
 
+    /// Intervalul petrecut în perimetru într-o seară.
+    struct Stay: Hashable, Sendable {
+        let arrival: Date
+        let departure: Date
+
+        var duration: TimeInterval { departure.timeIntervalSince(arrival) }
+    }
+
     struct Day: Identifiable, Hashable, Sendable {
         /// Același id cu seara din program.
         let id: FestivalNight.ID
         let date: Date
-        let arrival: Date
-        let departure: Date
+        /// Timpul în perimetru. Poate depăși suma zonelor: între ele rămân alei care nu sunt zone.
+        let timeInVenue: TimeInterval
+        let zones: [ZoneTime]
+        /// Nil când știm doar totalurile, ca în răspunsul serverului.
+        let stay: Stay?
+        /// Vizitele una câte una; goală când știm doar totalurile.
         let visits: [Visit]
 
-        /// Timpul în perimetru. Poate depăși suma zonelor: între ele rămân alei care nu sunt zone.
-        var timeInVenue: TimeInterval { departure.timeIntervalSince(arrival) }
+        /// Din vizitele ținute minte pe telefon.
+        init(id: FestivalNight.ID, date: Date, stay: Stay, visits: [Visit]) {
+            self.id = id
+            self.date = date
+            self.stay = stay
+            self.visits = visits
+            timeInVenue = stay.duration
+            zones = Dictionary(grouping: visits, by: \.zoneID).map { zoneID, visits in
+                ZoneTime(zoneID: zoneID, duration: visits.reduce(0) { $0 + $1.duration })
+            }
+        }
+
+        /// Din totalurile calculate de server.
+        init(id: FestivalNight.ID, date: Date, timeInVenue: TimeInterval, zones: [ZoneTime]) {
+            self.id = id
+            self.date = date
+            self.timeInVenue = timeInVenue
+            self.zones = zones
+            stay = nil
+            visits = []
+        }
     }
 
     let days: [Day]
+    /// Momentul pentru care sunt valabile cifrele, pe ceasul evenimentului.
+    let asOf: Date
 
     func timeInVenue(dayID: Day.ID? = nil) -> TimeInterval {
         days.filter { dayID == nil || $0.id == dayID }.reduce(0) { $0 + $1.timeInVenue }
@@ -98,7 +133,7 @@ struct VisitorStatistics: Hashable, Sendable {
     func timePerZone(dayID: Day.ID? = nil) -> [ZoneTime] {
         var totals: [VenueZone.ID: TimeInterval] = [:]
         for day in days where dayID == nil || day.id == dayID {
-            for visit in day.visits { totals[visit.zoneID, default: 0] += visit.duration }
+            for entry in day.zones { totals[entry.zoneID, default: 0] += entry.duration }
         }
         return totals
             .map { ZoneTime(zoneID: $0.key, duration: $0.value) }

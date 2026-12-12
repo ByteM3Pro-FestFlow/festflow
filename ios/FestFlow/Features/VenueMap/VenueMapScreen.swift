@@ -57,7 +57,11 @@ private struct VenueContent: View {
     }
 
     private func selected(_ zone: VenueZone) -> some View {
-        let time = venue.statistics.timePerZone().first { $0.zoneID == zone.id }?.duration
+        // Fără statistici încărcate nu știm dacă a fost aici, deci spunem doar accesul.
+        let visit = model.statistics.value.map { statistics in
+            statistics.timePerZone().first { $0.zoneID == zone.id }
+                .map { " Ai stat aici \($0.duration.durationText)." } ?? " Încă n-ai fost aici."
+        }
         return HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(zone.name)
@@ -65,7 +69,7 @@ private struct VenueContent: View {
                     .foregroundStyle(zone.color)
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
-                Text("\(zone.requiresTicket ? "Cu bilet" : "Acces liber"). \(time.map { "Ai stat aici \($0.durationText)." } ?? "Încă n-ai fost aici.")")
+                Text("\(zone.requiresTicket ? "Cu bilet" : "Acces liber").\(visit ?? "")")
                     .font(.callout)
                     .foregroundStyle(Theme.secondaryText)
             }
