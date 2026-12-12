@@ -145,6 +145,14 @@ def build_server(engine: AsyncEngine) -> MCPServer:
     async def get_data_quality(event_id: schemas.Slug | None = None) -> schemas.DataQuality:
         return await data_quality.get_data_quality(engine, await event_or_demo(event_id))
 
+    @read_tool("get_pois")
+    async def get_pois(
+        event_id: schemas.Slug | None = None,
+        category: schemas.PoiCategory | None = None,
+        zone_id: schemas.Slug | None = None,
+    ) -> schemas.PoiCollection:
+        return await content.get_pois(engine, await event_or_demo(event_id), category, zone_id)
+
     return server
 
 

@@ -11,8 +11,7 @@ from tests.test_figures import EVENT, PATH, PERIMETER, Night, enter, leave, stam
 from tests.test_mcp import TOKEN, serve, with_client
 
 # Uneltele din contract care nu au încă un serviciu în spate (vezi docs/13-mcp.md).
-# `get_pois` așteaptă ruta `GET /v1/events/{event_id}/pois`, pe care backendul nu o servește încă.
-WITHOUT_SERVICE = {"get_pois"}
+WITHOUT_SERVICE: set[str] = set()
 
 # Unealta, argumentele ei și ruta REST cu parametrii care trebuie să dea același răspuns.
 CASES = [
