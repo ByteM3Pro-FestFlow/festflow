@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { type Filtru, filtreaza, numarAsteapta } from "@/lib/agent/flux";
+import { textFaraDate } from "@/lib/agent/text";
 import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 import { ID_FILTRU } from "./decizie-piese";
@@ -16,10 +17,12 @@ export type PropsFlux = {
   /** Comenzile pe care fluxul le poate oferi direct pe rând. */
   comenzi: Pick<ComenziAgent, "accepta" | "respinge" | "anuleaza">;
   oraSerii: string;
+  /** De ce serverul nu a dat lista deciziilor; cele știute rămân pe ecran, cu acest rând deasupra. */
+  faraDate?: string;
 };
 
 /** Fluxul deciziilor agentului, cele mai noi întâi: un card pe decizie, iar un clic pe card o deschide în inspector. */
-export function FluxDecizii({ decizii, aleasa, onAlege, comenzi }: PropsFlux) {
+export function FluxDecizii({ decizii, aleasa, onAlege, comenzi, faraDate }: PropsFlux) {
   const [filtru, setFiltru] = useState<Filtru>("toate");
   const optiuni: { id: Filtru; nume: string }[] = [
     { id: "toate", nume: "Toate" },
@@ -52,8 +55,13 @@ export function FluxDecizii({ decizii, aleasa, onAlege, comenzi }: PropsFlux) {
         </div>
       </div>
 
+      {faraDate !== undefined && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {textFaraDate("Decizii", faraDate)}
+        </p>
+      )}
       {decizii.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Agentul nu a luat încă nicio decizie în seara aceasta.</p>
+        faraDate === undefined && <p className="text-sm text-muted-foreground">Agentul nu a luat încă nicio decizie în seara aceasta.</p>
       ) : vizibile.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nicio decizie nu așteaptă acceptul.</p>
       ) : (

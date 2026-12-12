@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FlaskConical } from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { useAgent } from "@/lib/agent/use-agent";
 import { FluxDecizii } from "./flux";
 import { Inspector } from "./inspector";
@@ -50,7 +51,7 @@ export function PaginaAgent() {
         <p className="flex items-center gap-1.5 text-xs font-medium lg:col-span-2 lg:row-start-1">
           <FlaskConical aria-hidden className="size-3.5" />
           Date simulate
-          <span className="font-normal text-muted-foreground">· decizii de probă, seara la {tablou.oraSerii}</span>
+          <span className="font-normal text-muted-foreground">· seara la {tablou.oraSerii}</span>
         </p>
       )}
       {/* Lipită sub bara de instrumente; fundalul și cei 0,75rem de sus și de jos (cât golul grilei) acoperă ce trece pe dedesubt. */}
@@ -60,23 +61,39 @@ export function PaginaAgent() {
       >
         <ModAgent mod={tablou.mod} stare={tablou.stare} onMod={comenzi.schimbaModul} />
       </div>
-      <div className="min-w-0 lg:col-span-2 lg:row-start-4">
-        <CarduriPorti porti={tablou.porti} oraSerii={tablou.oraSerii} />
-      </div>
-      <div className="min-w-0 lg:col-start-1 lg:row-start-5">
-        <FluxDecizii decizii={tablou.decizii} aleasa={decizieAleasa} onAlege={setDecizieAleasa} comenzi={comenzi} oraSerii={tablou.oraSerii} />
-      </div>
-      {/* Lipită sub bara modului; mai lungă decât ecranul, se derulează în interior. */}
-      <div className="min-w-0 lg:sticky lg:top-[calc(var(--bara-sus)+var(--bara-mod,5rem))] lg:col-start-2 lg:row-start-5 lg:-m-px lg:max-h-[calc(100svh-var(--bara-sus)-var(--bara-mod,5rem)-1rem)] lg:overflow-y-auto lg:p-px">
-        {decizie ? (
-          <Inspector decizie={decizie} comenzi={comenzi} oraSerii={tablou.oraSerii} onInchide={() => setDecizieAleasa(null)} />
-        ) : (
-          <ReguliPermanente reguli={tablou.reguli} onSterge={comenzi.stergeRegula} />
-        )}
-      </div>
-      <div className="min-w-0 lg:col-span-2 lg:row-start-3">
-        <BandaScor scor={tablou.scor} />
-      </div>
+      {tablou.stare.fel === "necitit" ? (
+        // Până la prima citire nu se arată nimic ca zero sau ca „nicio poartă”.
+        <Card size="sm" role="status" className="px-3.5 py-2.5 lg:col-span-2 lg:row-start-3">
+          <p className="text-sm text-muted-foreground">Se citesc datele agentului…</p>
+        </Card>
+      ) : (
+        <>
+          <div className="min-w-0 lg:col-span-2 lg:row-start-4">
+            <CarduriPorti porti={tablou.porti} oraSerii={tablou.oraSerii} faraDate={tablou.faraDate.porti} />
+          </div>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-5">
+            <FluxDecizii
+              decizii={tablou.decizii}
+              aleasa={decizieAleasa}
+              onAlege={setDecizieAleasa}
+              comenzi={comenzi}
+              oraSerii={tablou.oraSerii}
+              faraDate={tablou.faraDate.decizii}
+            />
+          </div>
+          {/* Lipită sub bara modului; mai lungă decât ecranul, se derulează în interior. */}
+          <div className="min-w-0 lg:sticky lg:top-[calc(var(--bara-sus)+var(--bara-mod,5rem))] lg:col-start-2 lg:row-start-5 lg:-m-px lg:max-h-[calc(100svh-var(--bara-sus)-var(--bara-mod,5rem)-1rem)] lg:overflow-y-auto lg:p-px">
+            {decizie ? (
+              <Inspector decizie={decizie} comenzi={comenzi} oraSerii={tablou.oraSerii} onInchide={() => setDecizieAleasa(null)} />
+            ) : (
+              <ReguliPermanente reguli={tablou.reguli} onSterge={comenzi.stergeRegula} faraDate={tablou.faraDate.reguli} />
+            )}
+          </div>
+          <div className="min-w-0 lg:col-span-2 lg:row-start-3">
+            <BandaScor scor={tablou.scor} faraDate={tablou.faraDate.scor} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

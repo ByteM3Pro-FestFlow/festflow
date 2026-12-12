@@ -129,3 +129,9 @@ test("o cifră de scor care nu e număr sau e negativă se arată „–”", ()
   assert.deepEqual(r[10].valori, ["–"]);
   assert.ok(r.every((x) => x.valori.every((v) => !v.includes("NaN") && !v.includes("Infinity"))));
 });
+
+test("scorul fără date de la server spune de ce, în locul cifrelor", async () => {
+  const { arataScor: arata, FARA_SCOR: fara } = await import("./scor.ts");
+  assert.equal(arata(null, "serverul nu are încă aceste date"), "Scorul simulatorului: fără date, serverul nu are încă aceste date.");
+  assert.equal(arata(null), fara);
+});

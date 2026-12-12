@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type EvRegula, RAND_LINISTIT, REGULI, type RandRegula, pasRegula } from "@/lib/agent/mod";
+import { textFaraDate } from "@/lib/agent/text";
 import type { Raspuns, Regula } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 
@@ -11,12 +12,14 @@ export type PropsReguli = {
   /** În ordinea în care au fost adăugate, cea mai veche întâi. */
   reguli: Regula[];
   onSterge: (id: string) => Promise<Raspuns>;
+  /** De ce serverul nu a dat regulile. */
+  faraDate?: string;
 };
 
 const FARA_RASPUNS = "Regula nu s-a șters: serverul nu a răspuns.";
 
 /** Regulile permanente date agentului din chat; fiecare se poate șterge, după o întrebare pe rândul ei. */
-export function ReguliPermanente({ reguli, onSterge }: PropsReguli) {
+export function ReguliPermanente({ reguli, onSterge, faraDate }: PropsReguli) {
   const [randuri, setRanduri] = useState<Record<string, RandRegula>>({});
   const butoane = useRef<Record<string, HTMLButtonElement | null>>({});
   const titlu = useRef<HTMLDivElement>(null);
@@ -58,7 +61,9 @@ export function ReguliPermanente({ reguli, onSterge }: PropsReguli) {
         <CardDescription>{REGULI.descriere}</CardDescription>
       </CardHeader>
       <CardContent>
-        {reguli.length === 0 ? (
+        {faraDate !== undefined ? (
+          <p className="text-sm text-muted-foreground">{textFaraDate("Reguli", faraDate)}</p>
+        ) : reguli.length === 0 ? (
           <p className="text-sm text-muted-foreground">{REGULI.gol}</p>
         ) : (
           <ul className="flex flex-col">

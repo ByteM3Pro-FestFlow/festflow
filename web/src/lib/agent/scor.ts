@@ -1,5 +1,5 @@
 // Textele benzii cu scorul simulatorului. Cifrele se arată cum sunt: fără câștigători, fără săgeți, fără „mai bine”.
-import { textDurata, textMinuteOm, textNumar, textProcent, textVizitatori } from "./text.ts";
+import { textDurata, textFaraDate, textMinuteOm, textNumar, textProcent, textVizitatori } from "./text.ts";
 import type { Scor, TreiScoruri } from "./tipuri";
 
 type Masura = { eticheta: string; text: (s: Scor) => string };
@@ -28,8 +28,15 @@ export const ETICHETE = TOATE.map((m) => m.eticheta);
 
 export const FARA_SCOR = "Simulatorul nu a trimis încă un scor.";
 
-/** Mesajul de arătat în locul scorului, sau `null` când există un scor. */
-export const arataScor = (t: TreiScoruri | null): string | null => (t?.acum ? null : FARA_SCOR);
+/** Scorul este ultimul primit: tabloul operațional nu mai vine. */
+export const SCOR_VECHI = "date vechi: simulatorul nu mai trimite tabloul operațional";
+
+/**
+ * Mesajul de arătat în locul scorului, sau `null` când există un scor. `faraDate` este motivul pentru care serverul nu
+ * a dat tabloul operațional; atunci nu se spune că simulatorul nu a trimis scorul, fiindcă nu se știe.
+ */
+export const arataScor = (t: TreiScoruri | null, faraDate?: string): string | null =>
+  faraDate !== undefined ? textFaraDate("Scorul simulatorului", faraDate) : t?.acum ? null : FARA_SCOR;
 
 export type Referinta = { nume: "doar dispecer" | "fără dispecer"; valoare: string };
 

@@ -2,11 +2,10 @@
 
 import "./hig.css";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { MotionConfig } from "motion/react";
 import { ArrowUpRight, Bot, ChartSpline, FlaskConical, Gauge, LayoutGrid, Map as HartaIcon, Pause, Play, RotateCcw, X } from "lucide-react";
-import { AsteaptaAccept } from "@/components/agent/numar";
-import { PaginaAgent } from "@/components/agent/pagina";
 import { Intrare } from "@/components/angajat/intrare";
 import { Misiune } from "@/components/angajat/misiune";
 import { DeUrmarit, Echipa, ZonaMea } from "@/components/angajat/zona-mea";
@@ -44,6 +43,11 @@ const SECTIUNI = [
   { id: "seara", nume: "Seara", Icon: ChartSpline },
   { id: "zone", nume: "Zone", Icon: LayoutGrid },
 ] as const;
+// Codul secțiunii „Agent” (componentele, magazinul, rețeaua lui) se încarcă doar când secțiunea e pornită și se
+// arată: cu AGENT_UI nesetat, nimic din el nu ajunge să ruleze în browser.
+const PaginaAgent = dynamic(() => import("@/components/agent/pagina").then((m) => m.PaginaAgent), { ssr: false });
+const AsteaptaAccept = dynamic(() => import("@/components/agent/numar").then((m) => m.AsteaptaAccept), { ssr: false });
+
 // Secțiunea din care adminul supraveghează agentul de operațiuni; există doar cu AGENT_UI=1 (web/src/lib/agent/flag.ts).
 const AGENT = { id: "agent", nume: "Agent", Icon: Bot } as const;
 type Sectiune = (typeof SECTIUNI)[number]["id"] | typeof AGENT.id;

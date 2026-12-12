@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TABLOU_PROBA } from "./date-proba.ts";
-import { aplica, asteaptaAccept } from "./stare.ts";
+import { TABLOU_GOL, aplica, asteaptaAccept } from "./stare.ts";
 import type { Actiune, Decizie, TablouAgent } from "./tipuri.ts";
 
 const actiune = (id: string, stare: Actiune["stare"], extra: Partial<Actiune> = {}): Actiune => ({
@@ -240,4 +240,99 @@ test("așteaptă acceptul în datele de probă: o decizie, apoi niciuna după ac
   assert.equal(asteaptaAccept(acceptat), 0);
   const executat = aplica(acceptat, { fel: "executata", decizieId: propuse[0].id });
   assert.ok(executat.decizii.find((d) => d.id === propuse[0].id)!.actiuni.every((a) => a.stare === "aplicata"));
+});
+
+// --- Date de la server ---
+
+/** O decizie cu revizie și moment, ca de la server. */
+const dinServer = (id: string, revizie: number, minut: number, stare: Actiune["stare"] = "aplicata"): Decizie => ({
+  ...decizie(id, [actiune(`${id}-a`, stare)]),
+  revizie,
+  moment: Date.UTC(2025, 6, 12, 18, minut),
+});
+const ids = (t: TablouAgent) => t.decizii.map((d) => `${d.id}@${d.revizie}`);
+
+test("o versiune mai veche a unei decizii nu o înlocuiește pe cea mai nouă", () => {
+  const t = aplica(TABLOU_GOL, { fel: "decizie_noua", decizie: dinServer("a", 5, 30) });
+  assert.equal(aplica(t, { fel: "decizie_noua", decizie: dinServer("a", 4, 30) }), t);
+  assert.equal(aplica(t, { fel: "decizie_noua", decizie: dinServer("a", 5, 30) }), t, "aceeași revizie, livrată de două ori");
+  assert.deepEqual(ids(aplica(t, { fel: "decizie_noua", decizie: dinServer("a", 6, 30) })), ["a@6"]);
+});
+
+test("o decizie sosită mai târziu își ia locul după momentul ei, cele mai noi întâi", () => {
+  let t = aplica(TABLOU_GOL, { fel: "decizii_dupa", decizii: [dinServer("b", 2, 40), dinServer("a", 3, 30)] });
+  t = aplica(t, { fel: "decizie_noua", decizie: dinServer("c", 4, 35) });
+  assert.deepEqual(ids(t), ["b@2", "c@4", "a@3"]);
+  t = aplica(t, { fel: "decizie_noua", decizie: dinServer("d", 5, 20) });
+  assert.deepEqual(ids(t), ["b@2", "c@4", "a@3", "d@5"]);
+});
+
+test("lista citită și fluxul live se suprapun: nimic pierdut, nimic dublat, versiunea mai nouă rămâne", () => {
+  // Pe flux au venit: „a” la revizia 12 (după listă) și „x” la 11 (nouă, după listă).
+  let t = aplica(TABLOU_GOL, { fel: "decizie_noua", decizie: dinServer("a", 12, 30, "anulata") });
+  t = aplica(t, { fel: "decizie_noua", decizie: dinServer("x", 11, 45, "propusa") });
+  // O decizie veche, rămasă din altă citire, cu revizie sub cea a listei și care nu mai e în listă.
+  t = aplica(t, { fel: "decizie_noua", decizie: dinServer("vechi", 3, 10) });
+  // Lista a fost citită la revizia 10: „a” e acolo la 9, „b” la 10.
+  const lista = [dinServer("b", 10, 40), dinServer("a", 9, 30)];
+  const n = aplica(t, { fel: "instantaneu", inst: { ceas: null, simulat: true, decizii: { ok: true, date: { decizii: lista, revizie: 10 } } } });
+  assert.deepEqual(ids(n), ["x@11", "b@10", "a@12"]);
+  assert.equal(n.decizii.find((d) => d.id === "a")?.actiuni[0].stare, "anulata");
+  // Aceeași listă, din nou: același rezultat.
+  assert.deepEqual(ids(aplica(n, { fel: "instantaneu", inst: { ceas: null, simulat: true, decizii: { ok: true, date: { decizii: lista, revizie: 10 } } } })), ids(n));
+});
+
+test("golirea serii șterge deciziile; o golire repetată nu schimbă nimic", () => {
+  const t = aplica(TABLOU_GOL, { fel: "decizie_noua", decizie: dinServer("a", 1, 30) });
+  const g = aplica(t, { fel: "decizii_golite" });
+  assert.deepEqual(g.decizii, []);
+  assert.equal(aplica(g, { fel: "decizii_golite" }), g);
+});
+
+test("starea agentului vine de la server, chiar și în locul uneia indisponibile", () => {
+  const t = aplica(TABLOU_GOL, { fel: "stare_agent", mod: "supravegheat", stare: { fel: "activ" } });
+  assert.equal(t.mod, "supravegheat");
+  assert.deepEqual(t.stare, { fel: "activ" });
+  // Comanda „mod” a datelor de probă nu merge cât agentul nu a fost citit.
+  assert.equal(aplica(TABLOU_GOL, { fel: "mod", mod: "autonom" }), TABLOU_GOL);
+});
+
+test("o citire completă: fiecare parte pe cont propriu, cu „fără date” pentru ce lipsește", () => {
+  const porti = TABLOU_PROBA.porti;
+  const t = aplica(TABLOU_GOL, {
+    fel: "instantaneu",
+    inst: {
+      ceas: { acumMs: Date.UTC(2025, 6, 12, 18, 41), viteza: 10, merge: true },
+      simulat: true,
+      agent: { ok: false, text: "serverul nu are încă agentul de operațiuni." },
+      decizii: { ok: false, text: "serverul nu are încă aceste date" },
+      porti: { ok: true, date: porti },
+      scor: { ok: false, text: "serverul nu răspunde" },
+      reguli: { ok: true, date: [] },
+    },
+  });
+  assert.equal(t.oraSerii, "21:41");
+  assert.equal(t.simulat, true);
+  assert.deepEqual(t.stare, { fel: "indisponibil", text: "serverul nu are încă agentul de operațiuni." });
+  assert.deepEqual(t.faraDate, { decizii: "serverul nu are încă aceste date", scor: "serverul nu răspunde" });
+  assert.equal(t.porti, porti);
+  assert.equal(t.scor, null);
+  // Porțile cad, scorul revine: fiecare își schimbă doar partea lui.
+  const u = aplica(t, { fel: "instantaneu", inst: { ceas: null, simulat: null, porti: { ok: false, text: "x" }, scor: { ok: true, date: TABLOU_PROBA.scor } } });
+  assert.deepEqual(u.porti, []);
+  assert.deepEqual(u.faraDate, { decizii: "serverul nu are încă aceste date", porti: "x" });
+  assert.equal(u.scor, TABLOU_PROBA.scor);
+  assert.equal(u.oraSerii, "21:41", "fără ceas, ora rămâne");
+  assert.equal(u.stare, t.stare, "partea agentului nu a fost cerută");
+});
+
+test("termenele propunerilor se pun la zi cu ora serii; restul rămâne neatins", () => {
+  const expira = Date.UTC(2025, 6, 12, 18, 47);
+  const d = { ...dinServer("p", 1, 40, "propusa"), actiuni: [actiune("p-a", "propusa", { expiraLaMs: expira, expiraInMin: 6 })] };
+  const t = aplica(TABLOU_GOL, { fel: "decizie_noua", decizie: d });
+  const u = aplica(t, { fel: "termene", acumMs: Date.UTC(2025, 6, 12, 18, 44) });
+  assert.equal(u.decizii[0].actiuni[0].expiraInMin, 3);
+  assert.equal(aplica(u, { fel: "termene", acumMs: Date.UTC(2025, 6, 12, 18, 44) }), u, "aceeași oră: nimic nou");
+  const fara = aplica(TABLOU_GOL, { fel: "decizie_noua", decizie: dinServer("q", 1, 40) });
+  assert.equal(aplica(fara, { fel: "termene", acumMs: 0 }), fara);
 });

@@ -55,5 +55,8 @@ export const textMinuteOm = (n: number | null) => (bun(n) ? `${textNumar(n)} min
 /** O durată care poate lipsi. */
 export const textDurata = (sec: number | null) => (bun(sec) ? textSecunde(sec + 0) : "–");
 
+/** O parte a paginii pe care serverul nu a dat-o: „Porți: fără date, serverul nu răspunde.” */
+export const textFaraDate = (ce: string, motiv: string) => `${ce}: fără date, ${motiv.trim().replace(/[.!]$/, "")}.`;
+
 /** Un număr de vizitatori: un grup sub 10 nu se arată. Zero rămâne zero. */
 export const textVizitatori = (n: number | null) => (!bun(n) ? "–" : n > 0 && n < 10 ? "prea puțini" : textNumar(n));

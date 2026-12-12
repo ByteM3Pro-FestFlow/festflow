@@ -89,3 +89,9 @@ test("formatele nu arată niciodată „NaN”, o cifră negativă care nu poate
   assert.equal(textMinuteOm(-0), "0 min-om");
   assert.equal(textDurata(-0), "0 s");
 });
+
+test("o parte fără date: ce, apoi motivul, cu un singur punct", async () => {
+  const { textFaraDate } = await import("./text.ts");
+  assert.equal(textFaraDate("Porți", "serverul nu răspunde"), "Porți: fără date, serverul nu răspunde.");
+  assert.equal(textFaraDate("Porți", "serverul nu răspunde."), "Porți: fără date, serverul nu răspunde.");
+});
