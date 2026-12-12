@@ -103,6 +103,8 @@ class FakeApi:
     def __init__(self):
         self.puppet = None
         self.target = {}
+        # Nil pe un server care nu trimite încă `notify_sequence`.
+        self.notify = None
 
     def call(self, method, path, body=None):
         if path.endswith("/zones"):
@@ -113,7 +115,10 @@ class FakeApi:
             self.puppet = body["devices"][0]
             return {"devices": 1}
         if path == "/v1/simulation/puppets":
-            return {"puppets": [{"device_id": self.puppet["device_id"], "sequence": 0, **self.target}] if self.puppet else []}
+            if not self.puppet:
+                return {"puppets": []}
+            pressed = {} if self.notify is None else {"notify_sequence": self.notify}
+            return {"puppets": [{"device_id": self.puppet["device_id"], "sequence": 0, **self.target, **pressed}]}
         raise AssertionError(path)
 
     def move(self, place, sequence):
@@ -169,6 +174,64 @@ class BridgeTest(unittest.TestCase):
         self.api.move(ARENA, 1)
         self.follow()
         self.phone.move.assert_called_with(*ARENA)
+
+    def press(self, count):
+        self.api.notify = count
+        self.follow()
+        return self.phone.notify.call_count
+
+    def test_the_first_notify_sequence_seen_is_only_remembered(self):
+        self.assertEqual(self.press(4), 0)
+        self.assertEqual(self.press(4), 0)
+
+    def test_each_increase_posts_once(self):
+        self.press(0)
+        self.assertEqual(self.press(1), 1)
+        self.phone.notify.assert_called_with("com.andreinita.festflow.demo.activare")
+        self.assertEqual(self.press(1), 1)
+        self.assertEqual(self.press(2), 2)
+        self.assertEqual(self.press(2), 2)
+
+    def test_a_jump_of_several_posts_once(self):
+        self.press(1)
+        self.assertEqual(self.press(5), 1)
+        self.assertEqual(self.press(5), 1)
+
+    def test_after_a_reset_to_zero_an_increase_posts_again(self):
+        self.press(3)
+        self.assertEqual(self.press(4), 1)
+        self.assertEqual(self.press(0), 1)
+        self.assertEqual(self.press(1), 2)
+
+    def test_a_server_without_notify_sequence_posts_nothing(self):
+        self.assertEqual(self.press(None), 0)
+        self.api.move(BAR, 1)
+        self.assertEqual(self.press(None), 0)
+        self.phone.move.assert_called_once_with(*BAR)
+        # Câmpul apare mai târziu: prima valoare se ține doar minte, iar lipsa lui nu o șterge.
+        self.assertEqual(self.press(2), 0)
+        self.assertEqual(self.press(None), 0)
+        self.assertEqual(self.press(3), 1)
+
+    def test_a_failed_post_is_tried_again(self):
+        self.press(0)
+        self.phone.notify.side_effect = [RuntimeError("cablul a căzut"), None]
+        with self.assertRaises(RuntimeError):
+            self.press(1)
+        self.assertEqual(self.press(1), 2)
+
+    def test_the_simulator_gets_the_signal_through_notifyutil(self):
+        with unittest.mock.patch.object(bridge.Phone, "_run") as run:
+            bridge.Phone("SIM", simulator=True).notify(bridge.DEMO_NOTIFICATION)
+            bridge.Phone("FIZIC", simulator=False).notify(bridge.DEMO_NOTIFICATION)
+        name = "com.andreinita.festflow.demo.activare"
+        self.assertEqual(
+            [call.args for call in run.call_args_list],
+            [
+                ("simctl", "spawn", "SIM", "notifyutil", "-p", name),
+                ("devicectl", "device", "notification", "post", "--device", "FIZIC", "--name", name),
+            ],
+        )
 
 
 if __name__ == "__main__":

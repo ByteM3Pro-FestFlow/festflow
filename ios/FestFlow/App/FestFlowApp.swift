@@ -62,6 +62,10 @@ struct FestFlowApp: App {
         // Pornește aici, nu la apariția ecranului: sistemul poate trezi aplicația în fundal, fără ecran.
         engine.start()
         _engine = State(initialValue: engine)
+        if FeatureFlags.demoNotification, let notifier {
+            // Doar pentru demo: la semnalul punții, activarea cea mai apropiată de unde e telefonul acum.
+            DemoTrigger.observe { notifier.announceNearest(to: engine.lastKnownPosition ?? engine.venueCenter) }
+        }
     }
 
     static func makeModel(defaults: UserDefaults = .standard) -> AppModel {

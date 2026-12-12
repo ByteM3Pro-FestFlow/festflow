@@ -49,9 +49,11 @@ struct APIFestivalServiceTests {
         #expect(crowding.level(of: "arena") == .free)
         #expect(crowding.level(of: "berarie") == .nearlyFull)
         // Sub 10 telefoane: nici oameni, nici treaptă.
-        #expect(crowding.zones["loc-joaca"] == .init(load: nil, people: nil))
+        #expect(crowding.zones["loc-joaca"] == .init(load: nil, people: nil, isHidden: true))
         #expect(crowding.level(of: "loc-joaca") == nil)
         #expect(crowding.level(of: "necunoscuta") == nil)
+        // Pe hartă: 0,3 / 0,85 = 0,35, deci moderat; 0,85 e peste 80 %; zona ascunsă e liberă, nu gri.
+        #expect(crowding.relativeLevels == ["arena": .moderate, "berarie": .nearlyFull, "loc-joaca": .nearlyEmpty])
         #expect(await server.requests.last?.line == "GET /v1/events/beach-please-2025/occupancy")
     }
 
