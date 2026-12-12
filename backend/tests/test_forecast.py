@@ -537,3 +537,154 @@ def test_without_a_simulation_the_default_evening_is_the_last_one(night, monkeyp
     assert night.card("nav") == card("ended", 10, not_departed=10, expected=some(9, 10), actual=ZERO)
     arrivals = night.arrivals()
     assert (arrivals["next_15m"], arrivals["next_60m"]) == (ZERO, ZERO)
+
+
+# --- Inelele de distanță ---
+
+
+def rings(night, **params):
+    """Inelele, după prag: (în inel acum, dintre ei sosesc în 15 minute)."""
+    result = night.get(f"{PATH}/approach-rings", **{"evening": "2025-07-12", **params})
+    assert [ring["distance_m"] for ring in result["rings"]] == [5000, 4000, 3000, 2000, 1000]
+    return {ring["distance_m"]: (ring["on_the_way"], ring["arriving_15m"]) for ring in result["rings"]}
+
+
+def test_phones_are_counted_in_the_ring_of_their_last_approach(night):
+    # Acum este 20:50; „în 15 minute” înseamnă înainte de 21:05.
+    # 12 telefoane la 5 km, ajung la 20:55.
+    night.each(night.crowd(12), approach("20:30", 1500, distance=5000))
+    # 11 au trecut de 5 km și apoi de 3 km (2.950 m ține de inelul de 3.000); ajung la 21:10.
+    night.each(
+        night.crowd(11),
+        approach("20:35", 1200, distance=5000),
+        approach("20:45", 1500, distance=2950),
+    )
+    # 3 telefoane la 1 km: prea puține.
+    night.each(night.crowd(3), approach("20:48", 300, distance=1000))
+    # 10 au trecut de 2 km și au intrat: nu mai sunt pe niciun inel.
+    night.each(night.crowd(10), approach("20:40", 600, distance=2000), enter(PERIMETER, "20:49"))
+    # 10 au fost înăuntru, au plecat și vin din nou: la 4 km, ajung la 20:59.
+    night.each(
+        night.crowd(10),
+        enter(PERIMETER, "19:00"),
+        leave(PERIMETER, "20:00"),
+        approach("20:44", 900, distance=4000),
+    )
+    # 10 trebuiau să ajungă la 20:10 și nu au intrat: după 30 de minute nu mai sunt pe drum.
+    night.each(night.crowd(10), approach("20:00", 600, distance=2000))
+    # 10 trebuiau să ajungă la 20:25, acum 25 de minute: încă pe drum, „sosesc acum”.
+    night.each(night.crowd(10), approach("20:15", 600, distance=2000))
+    # 10 sunt la 5,2 km, dincolo de ultimul inel: pe drum în sosiri, dar pe niciun inel.
+    night.each(night.crowd(10), approach("20:45", 600, distance=5200))
+    result = night.get(f"{PATH}/approach-rings", evening="2025-07-12")
+    assert {name: result[name] for name in ("event_id", "evening", "as_of", "simulated", "puppets")} == {
+        "event_id": EVENT, "evening": "2025-07-12", "as_of": stamp("20:50"), "simulated": True, "puppets": [],
+    }  # fmt: skip
+    assert rings(night) == {
+        5000: (shown(12), shown(12)),
+        4000: (shown(10), shown(10)),
+        3000: (shown(11), ZERO),
+        2000: (shown(10), shown(10)),
+        1000: (HIDDEN, HIDDEN),
+    }
+    # Aceleași telefoane ca în sosiri: 12 + 3 + 10 + 10 de pe inele și cele 10 de la 5,2 km.
+    assert night.arrivals()["next_15m"] == shown(45)
+
+
+def test_arriving_in_exactly_15_minutes_is_not_within_15_minutes(night):
+    night.each(night.crowd(10), approach("20:45", 1200, distance=1000))  # 21:05:00
+    night.each(night.crowd(10), approach("20:45", 1199, distance=2000))  # 21:04:59
+    assert rings(night) == {
+        5000: (ZERO, ZERO),
+        4000: (ZERO, ZERO),
+        3000: (ZERO, ZERO),
+        2000: (shown(10), shown(10)),
+        1000: (shown(10), ZERO),
+    }
+    assert night.arrivals()["next_15m"] == shown(10)
+
+
+def test_rings_are_scaled_like_the_other_figures(night):
+    night.each(night.crowd(20, "nav"), enter(PERIMETER, "20:30"), enter("arena", "20:35"))
+    night.each(night.crowd(12), approach("20:45", 600, distance=3000))
+    assert rings(night)[3000] == (shown(12), shown(12))  # fără reper, un telefon este un om
+    # Poarta Arenei a numărat 100 de intrări, față de 20 de telefoane cu bilet: factorul 5.
+    send(night.api, counted("senzor-poarta-arena", 100, "20:40"))
+    assert rings(night)[3000] == (some(60, 12), some(60, 12))
+    assert rings(night)[1000] == (ZERO, ZERO)
+
+
+def test_a_puppet_on_the_way_is_named_with_its_ring_and_eta(night):
+    puppet = str(uuid4())
+    body = {
+        "event_id": EVENT,
+        "devices": [
+            {"device_id": puppet, "label": "iPhone 1", "puppet": True, "has_ticket": True, "favorite_artist_ids": []}
+        ],
+    }  # fmt: skip
+    night.api.post("/v1/simulation/devices", json=body).raise_for_status()
+
+    def puppets():
+        return night.get(f"{PATH}/approach-rings", evening="2025-07-12")["puppets"]
+
+    assert puppets() == []
+    # La 2.987 m, cu 12 minute de drum de la 20:44: ajunge la 20:56, peste 6 minute.
+    night.send(puppet, approach("20:44", 720, distance=2987))
+    named = {"device_id": puppet, "label": "iPhone 1", "distance_m": 3000, "eta_seconds": 360}
+    assert puppets() == [named]
+    # Singură în inel: cifra este ascunsă, numele nu.
+    assert rings(night)[3000] == (HIDDEN, HIDDEN)
+    # Cu încă 9 telefoane sunt 10: marioneta se numără ca oricare.
+    night.each(night.crowd(9), approach("20:44", 720, distance=3000))
+    assert rings(night)[3000] == (shown(10), shown(10))
+    # Mai aproape, cu ora sosirii trecută: „sosește acum”.
+    night.send(puppet, approach("20:46", 60, distance=900))
+    assert puppets() == [{**named, "distance_m": 1000, "eta_seconds": 0}]
+    night.send(puppet, enter(PERIMETER, "20:49"))
+    assert puppets() == []
+    assert rings(night)[3000] == (HIDDEN, HIDDEN)
+
+
+def test_rings_use_the_clock_of_the_phone(night, monkeypatch):
+    # O secundă reală ține un minut din seară: 20:00 la ancoră, 20:50 după 50 de secunde.
+    wall = at("12:00") + timedelta(days=518)
+    anchor = clock.Anchor(wall=wall, event=at("20:00"), speed=60, running=True)
+
+    async def current(_):
+        return clock.Clock(
+            now=at("20:50"), wall_now=wall + timedelta(seconds=50), simulated=True, anchors=(anchor,)
+        )
+
+    monkeypatch.setattr(clock, "current", current)
+    sent = (wall + timedelta(seconds=40)).strftime("%Y-%m-%dT%H:%M:%SZ")  # 20:40 în seară
+    # 20 de secunde reale de drum sunt 20 de minute din seară: ajung la 21:00.
+    night.phones(10, approach("20:40", 20, distance=4000, occurred_at=sent, time_basis="wall"), ticket=True, virtual=False)  # fmt: skip
+    # 35 de secunde reale: ajung la 21:15, după cele 15 minute.
+    night.phones(10, approach("20:40", 35, distance=5000, occurred_at=sent, time_basis="wall"), ticket=True, virtual=False)  # fmt: skip
+    # Pe ceasul evenimentului, 20 de minute sunt 1.200 de secunde: ajung tot la 21:00.
+    night.phones(10, approach("20:40", 1200, distance=3000), ticket=True, virtual=False)
+    # Trimis la 20:10 pe ceasul real (secunda 10), cu 5 secunde de drum: 20:15, acum 35 de minute.
+    old = (wall + timedelta(seconds=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    night.phones(10, approach("20:10", 5, distance=1000, occurred_at=old, time_basis="wall"), ticket=True, virtual=False)  # fmt: skip
+    assert rings(night) == {
+        5000: (shown(10), ZERO),
+        4000: (shown(10), shown(10)),
+        3000: (shown(10), shown(10)),
+        2000: (ZERO, ZERO),
+        1000: (ZERO, ZERO),
+    }
+
+
+def test_rings_of_other_evenings_and_unknown_resources(night):
+    night.each(night.crowd(10), approach("20:45", 600, distance=3000))
+    # Spre o seară care nu a început și nu este în fereastra semnalelor nu este nimeni pe drum.
+    assert all(ring == (ZERO, ZERO) for ring in rings(night, evening="2025-07-13").values())
+    # Seara de 11 iulie s-a încheiat: cine este acum pe drum nu merge spre ea.
+    assert all(ring == (ZERO, ZERO) for ring in rings(night, evening="2025-07-11").values())
+    assert rings(night)[3000] == (shown(10), shown(10))
+    for path, params in [
+        (f"{PATH}/approach-rings", {"evening": "2025-07-20"}),
+        ("/v1/events/alt-festival/approach-rings", {}),
+    ]:
+        response = night.api.get(path, params=params)
+        assert (response.status_code, response.json()["code"]) == (404, "not_found"), path

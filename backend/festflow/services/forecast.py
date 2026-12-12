@@ -67,6 +67,14 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
 - **Cifre ascunse.** Fiecare cifră se ascunde după numărul ei de telefoane. Curba măsurată se
   ascunde în plus când partea de promenadă de la același moment este ascunsă, ca în
   `visitor-split`: altfel s-ar afla prin scădere din total.
+- **Inelele de distanță** (`/approach-rings`) numără aceleași telefoane „pe drum” ca prognoza,
+  la `now`, după distanța ultimului lor `approach`. Inelul este cel mai mic prag din
+  `approach_thresholds_m` care este cel puțin cât distanța: un semnal de la 2.950 m ține de
+  inelul de 3.000. Un telefon aflat dincolo de cel mai depărtat prag rămâne pe drum în prognoză,
+  dar nu este în niciun inel. `arriving_15m` are regula lui `next_15m`: ora sosirii înainte de
+  `now` plus 15 minute, deci exact 15 minute nu intră. După sfârșitul serii nu mai este nimeni
+  pe drum spre ea. O marionetă aflată pe drum apare cu nume și cu timpul rămas până la sosire
+  (zero când ora a trecut); în cifre se numără ca orice telefon.
 - **Scalarea** trece doar prin `_factors`: factorul publicului cu bilet din seara cerută, așa cum
   este acum, aplicat tuturor intervalelor, și celor trecute, ca în `visitor-split`. Cât porțile
   nu au numărat destul, factorul este 1; când apare, toate cele trei curbe cresc împreună.
@@ -88,7 +96,15 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from festflow import schemas
 from festflow.errors import not_found
-from festflow.models import Artist, Device, LocationEvent, Performance, Preference, Ticket
+from festflow.models import (
+    Artist,
+    Device,
+    Event,
+    LocationEvent,
+    Performance,
+    Preference,
+    Ticket,
+)
 from festflow.services import estimates, figures, sensors
 from festflow.services.clock import Clock
 from festflow.services.figures import INTERVAL, Snapshot
@@ -109,6 +125,8 @@ FALLBACK_SPEED_MPS = 10
 # Cât mai este numărat cine este înăuntru fără fereastră sau după ea.
 LINGER = timedelta(minutes=30)
 NEXT = (timedelta(minutes=15), timedelta(minutes=30), timedelta(minutes=60))
+# Fereastra lui `arriving_15m` de pe inele: aceeași ca a lui `next_15m`.
+RING_AHEAD = NEXT[0]
 # Panoul cere sosirile și prognoza deodată, la două secunde: se calculează o singură dată.
 SHARED_SECONDS = 1.0
 
@@ -132,6 +150,8 @@ class Guest:
     """Un telefon cu bilet: favoriții din seara cerută și semnalele lui, în ordinea orei."""
 
     virtual: bool
+    puppet: bool = False
+    label: str | None = None
     favorites: list[int] = field(default_factory=list)
     """Pozițiile concertelor alese, în lista serii."""
     starts: list[datetime] = field(default_factory=list)
@@ -147,6 +167,8 @@ class Guest:
     stay_starts: list[datetime] = field(default_factory=list)
     sent: list[datetime] = field(default_factory=list)
     eta: list[datetime] = field(default_factory=list)
+    distance: list[int] = field(default_factory=list)
+    """Distanța fiecărui `approach`, în metri, în aceeași ordine ca `sent`."""
 
     def state(self, moment: datetime) -> tuple[int, datetime | None]:
         """Starea la un moment dat și, pentru cine e pe drum, ora la care ajunge."""
@@ -163,6 +185,10 @@ class Guest:
                 return GONE, None
             return ON_THE_WAY, max(arrival, moment)
         return (NOT_DEPARTED if left is None else GONE), None
+
+    def last_distance(self, moment: datetime) -> int:
+        """Distanța ultimului `approach` de până la un moment; doar pentru cine este pe drum."""
+        return self.distance[bisect_right(self.sent, moment) - 1]
 
     def next_arrival(self, moment: datetime) -> datetime | None:
         """Când este așteptat un neplecat: înaintea următorului favorit care nu a început."""
@@ -232,6 +258,15 @@ class Card:
 
 
 @dataclass(frozen=True)
+class Ring:
+    """Un inel de distanță înainte de scalare: cine este în el și cine ajunge în 15 minute."""
+
+    distance_m: int
+    on_the_way: Tally
+    arriving: Tally
+
+
+@dataclass(frozen=True)
 class Outlook:
     """Tot ce întorc cele două endpoint-uri, înainte de ascundere și de scalare."""
 
@@ -254,6 +289,9 @@ class Outlook:
     cards: list[Card]
     artist_ids: frozenset[str]
     """Toți artiștii din programul evenimentului, din orice seară."""
+    rings: list[Ring]
+    """De la cel mai depărtat la cel mai apropiat."""
+    puppets: list[schemas.PuppetApproach]
 
 
 async def _performances(connection: AsyncConnection, event_id: str) -> list[Row]:
@@ -288,7 +326,9 @@ async def _guests(
 
     guests: dict[UUID, Guest] = {}
     rows = await connection.execute(
-        select(Device.id, Device.virtual, Preference.favorite_artist_ids)
+        select(
+            Device.id, Device.virtual, Device.puppet, Device.label, Preference.favorite_artist_ids
+        )
         .join(Ticket, Ticket.device_id == Device.id)
         .outerjoin(
             Preference, (Preference.device_id == Device.id) & (Preference.event_id == event_id)
@@ -298,7 +338,7 @@ async def _guests(
     for row in rows:
         if row.id in guests:
             continue
-        guest = guests[row.id] = Guest(virtual=row.virtual)
+        guest = guests[row.id] = Guest(virtual=row.virtual, puppet=row.puppet, label=row.label)
         chosen = {
             index
             for artist in row.favorite_artist_ids or ()
@@ -327,7 +367,7 @@ async def _guests(
         )
         guest.stay_starts = [visit.start for visit in guest.stays]
 
-    signals: dict[UUID, list[tuple[datetime, datetime]]] = {}
+    signals: dict[UUID, list[tuple[datetime, datetime, int]]] = {}
     rows = await connection.execute(
         select(
             LocationEvent.device_id,
@@ -348,13 +388,16 @@ async def _guests(
             seconds = (row.distance_m or 0) / FALLBACK_SPEED_MPS
         # Durata este pe ceasul semnalului, deci se adună înainte de trecerea pe ceasul serii.
         arrival = clock.to_event(row.occurred_at + timedelta(seconds=seconds), row.time_basis)
-        signals.setdefault(row.device_id, []).append((sent, max(arrival, sent)))
+        signals.setdefault(row.device_id, []).append(
+            (sent, max(arrival, sent), row.distance_m or 0)
+        )
     for device_id, items in signals.items():
         guest = guests[device_id]
         # La aceeași secundă rămâne semnalul cu sosirea cea mai târzie, oricum ar fi sosit.
         items.sort()
-        guest.sent = [sent for sent, _ in items]
-        guest.eta = [arrival for _, arrival in items]
+        guest.sent = [sent for sent, _, _ in items]
+        guest.eta = [arrival for _, arrival, _ in items]
+        guest.distance = [distance for _, _, distance in items]
     return guests
 
 
@@ -436,12 +479,51 @@ def _card(performance: Row, index: int, guests: list[Guest], now: datetime) -> C
     return Card(performance, status, chosen, inside, on_time, late, not_departed, expected, started)
 
 
+def _rings(
+    guests: dict[UUID, Guest], thresholds: Sequence[int], now: datetime, evening_over: bool
+) -> tuple[list[Ring], list[schemas.PuppetApproach]]:
+    """Telefoanele de pe drum, pe inele, și marionetele dintre ele.
+
+    „Pe drum” este starea din `Guest.state`, aceeași ca pe carduri și în sosiri.
+    """
+    nearest_first = sorted(set(thresholds))
+    on_the_way = dict.fromkeys(nearest_first, Tally())
+    arriving = dict.fromkeys(nearest_first, Tally())
+    puppets = []
+    for device_id, guest in guests.items():
+        if evening_over:
+            break
+        state, arrival = guest.state(now)
+        if state != ON_THE_WAY:
+            continue
+        index = bisect_left(nearest_first, guest.last_distance(now))
+        if index == len(nearest_first):
+            continue
+        ring = nearest_first[index]
+        on_the_way[ring] = on_the_way[ring].plus()
+        if arrival < now + RING_AHEAD:
+            arriving[ring] = arriving[ring].plus()
+        if guest.puppet:
+            puppets.append(
+                schemas.PuppetApproach(
+                    device_id=device_id,
+                    label=guest.label or "iPhone",
+                    distance_m=ring,
+                    eta_seconds=int((arrival - now).total_seconds()),
+                )
+            )
+    puppets.sort(key=lambda puppet: (puppet.label, str(puppet.device_id)))
+    rings = [Ring(ring, on_the_way[ring], arriving[ring]) for ring in reversed(nearest_first)]
+    return rings, puppets
+
+
 def _outlook(
     snapshot: Snapshot,
     night: Row,
     performances: list[Row],
     guests: dict[UUID, Guest],
     factors: estimates.Factors,
+    thresholds: Sequence[int] = (),
 ) -> Outlook:
     now = snapshot.clock.now
     tonight = [row for row in performances if row.evening == night.evening]
@@ -465,6 +547,7 @@ def _outlook(
     evening_over = now >= night.ends_at
 
     _mark_groups(everyone, ends)
+    rings, puppets = _rings(guests, thresholds, now, evening_over)
 
     for guest in everyone:
         leaves_at = guest.leaves_at
@@ -559,6 +642,8 @@ def _outlook(
             for index, performance in enumerate(tonight)
         ],
         artist_ids=frozenset(row.artist_id for row in performances),
+        rings=rings,
+        puppets=puppets,
     )
 
 
@@ -569,7 +654,12 @@ async def _load(engine: AsyncEngine, event_id: str, evening: date | None) -> Out
         performances = await _performances(connection, event_id)
         tonight = [row for row in performances if row.evening == night.evening]
         guests = await _guests(connection, snapshot, night, tonight)
-    return _outlook(snapshot, night, performances, guests, _factors(snapshot, night))
+        thresholds = await connection.scalar(
+            select(Event.approach_thresholds_m).where(Event.id == event_id)
+        )
+    return _outlook(
+        snapshot, night, performances, guests, _factors(snapshot, night), thresholds or ()
+    )
 
 
 class _Shared:
@@ -707,4 +797,25 @@ async def get_arrivals(
             outlook.arrivals_corrected,
             outlook.arrivals_actual,
         ),
+    )
+
+
+async def get_approach_rings(
+    engine: AsyncEngine, event_id: str, evening: date | None = None
+) -> schemas.ApproachRings:
+    outlook = await _shared.outlook(engine, event_id, evening)
+    return schemas.ApproachRings(
+        event_id=event_id,
+        evening=outlook.night.evening,
+        as_of=outlook.now,
+        simulated=outlook.simulated,
+        rings=[
+            schemas.ApproachRing(
+                distance_m=ring.distance_m,
+                on_the_way=_estimate(ring.on_the_way, outlook.factors),
+                arriving_15m=_estimate(ring.arriving, outlook.factors),
+            )
+            for ring in outlook.rings
+        ],
+        puppets=outlook.puppets,
     )
