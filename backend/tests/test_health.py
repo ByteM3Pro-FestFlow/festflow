@@ -1,0 +1,40 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from festflow import health
+from festflow.main import app
+
+
+async def passes(request):
+    return None
+
+
+@pytest.fixture
+def client():
+    with TestClient(app) as client:
+        yield client
+
+
+def test_healthy_when_both_services_answer(client, monkeypatch):
+    monkeypatch.setattr(health, "check_database", passes)
+    monkeypatch.setattr(health, "check_redis", passes)
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "database": "ok", "redis": "ok"}
+
+
+def test_reports_which_service_is_down(client, monkeypatch):
+    monkeypatch.setattr(health, "check_redis", passes)
+    response = client.get("/health")
+    assert response.status_code == 503
+    assert response.json() == {"status": "error", "database": "error", "redis": "ok"}
+
+
+def test_failure_details_stay_out_of_the_response(client):
+    response = client.get("/health")
+    assert response.status_code == 503
+    assert response.json() == {"status": "error", "database": "error", "redis": "error"}
+
+
+def test_health_is_not_part_of_the_contract():
+    assert "/health" not in app.openapi()["paths"]
