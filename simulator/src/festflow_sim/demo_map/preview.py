@@ -5,13 +5,25 @@ Drawn in the local frame (metres); the north arrow shows the anchor bearing.
 
 from __future__ import annotations
 
+import math
 from xml.sax.saxutils import escape
 
-from .model import DemoMap, Point, Ring, Zone, bounds, centroid
+from .model import (
+    POI_CATEGORIES,
+    DemoMap,
+    Poi,
+    Point,
+    Ring,
+    Zone,
+    bounds,
+    centroid,
+    point_in_ring,
+)
 
 _MARGIN = 48.0
 _TOP = 78.0
 _BOTTOM = 112.0
+_POI_ROW = 26.0  # extra legend row when the map has points of interest
 
 _GROUND = "#f4ead6"
 _WALKWAY = "#e3d2ad"
@@ -28,6 +40,28 @@ _ZONE_LABEL = {
     "attraction": "atracție",
 }
 _TICKET_STROKE = "#7b1fa2"
+_POI_FILL = {
+    "toilet": "#1565c0",
+    "food": "#e65100",
+    "drink": "#00897b",
+    "shop": "#8e24aa",
+    "activation": "#d50000",
+    "attraction": "#2e7d32",
+    "service": "#607d8b",
+    "medical": "#ffffff",
+}
+_POI_LABEL = {
+    "toilet": "toaletă",
+    "food": "mâncare",
+    "drink": "bar, cafenea",
+    "shop": "magazin",
+    "activation": "activare de partener",
+    "attraction": "atracție mică",
+    "service": "serviciu",
+    "medical": "medical",
+}
+_MEDICAL_STROKE = "#c62828"
+_PANEL_LINE = 11.6
 _SENSOR = "#d32f2f"
 _FONT = "font-family=\"'Inter','Segoe UI',Helvetica,Arial,sans-serif\""
 
@@ -40,9 +74,18 @@ def _thousands(value: int) -> str:
     return f"{value:,}".replace(",", ".")
 
 
+def _count(n: int, one: str, many: str) -> str:
+    """Romanian count: 1 zonă, 9 zone, 177 de puncte."""
+    if n == 1:
+        return f"1 {one}"
+    return f"{n} {many}" if n == 0 or 1 <= n % 100 <= 19 else f"{n} de {many}"
+
+
 def to_svg(m: DemoMap, scale: float = 2.0) -> str:
-    width = m.width_m * scale + 2 * _MARGIN
-    height = _TOP + m.height_m * scale + _BOTTOM
+    map_width = m.width_m * scale + 2 * _MARGIN
+    height = _TOP + m.height_m * scale + _BOTTOM + (_POI_ROW if m.pois else 0.0)
+    panel, panel_width = _poi_panel(m, map_width, _TOP, m.height_m * scale)
+    width = map_width + panel_width
 
     def sx(x: float) -> float:
         return _MARGIN + x * scale
@@ -72,7 +115,11 @@ def to_svg(m: DemoMap, scale: float = 2.0) -> str:
     ]
 
     # Title block.
-    title = f"Harta demo · {len(m.zones)} zone, {len(m.sensors)} senzori, la scară"
+    parts = [f"{len(m.zones)} zone"]
+    if m.pois:
+        parts.append(_count(len(m.pois), "punct de interes", "puncte de interes"))
+    parts.append(f"{len(m.sensors)} senzori")
+    title = f"Harta demo · {', '.join(parts)}, la scară"
     lat_hemi = "N" if m.anchor.lat >= 0 else "S"
     lon_hemi = "E" if m.anchor.lon >= 0 else "V"
     subtitle = (
@@ -110,8 +157,13 @@ def to_svg(m: DemoMap, scale: float = 2.0) -> str:
             x, y = node.position
             out.append(f'<circle cx="{_num(sx(x))}" cy="{_num(sy(y))}" r="2.4" fill="#6f664f"/>')
 
+    # Points of interest: small markers, under the zone names.
+    markers = [(sx(poi.position[0]), sy(poi.position[1])) for poi in m.pois]
+    for poi, (x, y) in zip(m.pois, markers, strict=True):
+        out += _poi_marker(poi, x, y)
+
     for zone in m.zones:
-        out += _zone_label(zone, sx, sy, scale, text)
+        out += _zone_label(zone, sx, sy, scale, text, markers)
 
     # Gates (diamonds) with their sensors (red rings).
     sensor_gates = {s.gate_id for s in m.sensors}
@@ -126,35 +178,157 @@ def to_svg(m: DemoMap, scale: float = 2.0) -> str:
         out.append(_gate_label(m, gate.position, gate.name, sx, sy, text))
 
     out += _scale_bar(sx, sy, scale, text)
-    out += _north_arrow(m, width, text)
+    out += _north_arrow(m, map_width, text)
     out += _legend(m, sy, text)
+    out += panel
     out.append("</svg>")
     return "\n".join(out) + "\n"
 
 
-def _zone_label(zone: Zone, sx, sy, scale: float, text) -> list[str]:
+def _zone_label(zone: Zone, sx, sy, scale: float, text, markers=()) -> list[str]:
+    """The name of a zone and its figures, centred where they hide the fewest markers.
+
+    `markers` are the drawn positions of the points of interest. With none, the label
+    sits on the centroid of the zone.
+    """
     min_x, min_y, max_x, max_y = bounds(zone.polygon)
-    cx, cy = centroid(zone.polygon)
-    x, y = sx(cx), sy(cy)
     access = "cu bilet" if zone.requires_ticket else "acces liber"
     capacity = f"cap. {_thousands(zone.capacity)}"
     size = f"{_num(max_x - min_x)} × {_num(max_y - min_y)} m"
+    grey = {"text_anchor": "middle", "fill": "#444"}
+    bold = {"text_anchor": "middle", "font_weight": "700"}
     if (max_x - min_x) * scale < 140:  # a narrow zone: short lines
-        return [
-            text(x, y - 10, zone.name, 12, text_anchor="middle", font_weight="700"),
-            text(x, y + 5, access, 10, text_anchor="middle", fill="#444"),
-            text(x, y + 18, capacity, 10, text_anchor="middle", fill="#444"),
+        rows = [(-10, zone.name, 12, bold), (5, access, 10, grey), (18, capacity, 10, grey)]
+    elif (max_y - min_y) * scale < 100:  # a low zone: two lines
+        rows = [(-3, zone.name, 13, bold), (13, f"{access} · {capacity}", 11, grey)]
+    else:
+        rows = [
+            (-12, zone.name, 14, bold),
+            (5, size, 11, grey),
+            (20, f"{access} · {capacity}", 11, grey),
         ]
-    if (max_y - min_y) * scale < 100:  # a low zone: two lines
-        return [
-            text(x, y - 3, zone.name, 13, text_anchor="middle", font_weight="700"),
-            text(x, y + 13, f"{access} · {capacity}", 11, text_anchor="middle", fill="#444"),
-        ]
+
+    cx, cy = centroid(zone.polygon)
+    x, y = sx(cx), sy(cy)
+    if markers:
+        half = max(0.3 * font * len(content) for _dy, content, font, _attrs in rows) + 4
+        top, bottom = rows[0][0] - rows[0][2], rows[-1][0] + 4
+        outline = tuple((sx(px), sy(py)) for px, py in zone.polygon)
+
+        def hidden(at: Point) -> int:
+            return sum(
+                abs(mx - at[0]) < half + 5 and top - 5 < my - at[1] < bottom + 5
+                for mx, my in markers
+            )
+
+        def fits(at: Point) -> bool:
+            corners = [(at[0] + dx, at[1] + dy) for dx in (-half, half) for dy in (top, bottom)]
+            return all(point_in_ring(corner, outline) for corner in corners)
+
+        shifts = [(dx, dy) for dy in range(-90, 91, 6) for dx in range(-90, 91, 6)]
+        places = [(x + dx, y + dy) for dx, dy in shifts if fits((x + dx, y + dy))]
+        if places and hidden((x, y)):
+            x, y = min(places, key=lambda at: (hidden(at), math.dist(at, (x, y))))
+
+    out = []
+    for dy, content, font, attrs in rows:
+        if markers:  # a white halo keeps the name readable next to the markers
+            halo = {"stroke": "#ffffff", "stroke_width": "3.2", "stroke_linejoin": "round"}
+            out.append(text(x, y + dy, content, font, **{**attrs, "fill": "#ffffff"}, **halo))
+        out.append(text(x, y + dy, content, font, **attrs))
+    return out
+
+
+def _poi_glyph(poi: Poi) -> str:
+    """What is written on the marker: the mark from the official legend, where there is one."""
+    if poi.legend:
+        return poi.legend
+    return {"toilet": "WC", "medical": "+"}.get(poi.category, "")
+
+
+def _poi_marker(poi: Poi, x: float, y: float, r: float | None = None) -> list[str]:
+    fill = _POI_FILL[poi.category]
+    glyph = _poi_glyph(poi)
+    ink = _MEDICAL_STROKE if poi.category == "medical" else "#ffffff"
+    stroke = _MEDICAL_STROKE if poi.category == "medical" else "#ffffff"
+    if r is None:
+        r = 4.8 if glyph else 3.2
+    if poi.category == "toilet":
+        shape = (
+            f'<rect x="{_num(x - 7)}" y="{_num(y - 4.6)}" width="14" height="9.2" rx="2.2" '
+            f'fill="{fill}" stroke="{stroke}" stroke-width="0.8"/>'
+        )
+    else:
+        shape = (
+            f'<circle cx="{_num(x)}" cy="{_num(y)}" r="{_num(r)}" fill="{fill}" '
+            f'stroke="{stroke}" stroke-width="0.8"/>'
+        )
+    if not glyph:
+        return [shape]
+    size = "5.6" if len(glyph) < 3 else "4.6"
+    if glyph == "+":
+        size = "8"
     return [
-        text(x, y - 12, zone.name, 14, text_anchor="middle", font_weight="700"),
-        text(x, y + 5, size, 11, text_anchor="middle", fill="#444"),
-        text(x, y + 20, f"{access} · {capacity}", 11, text_anchor="middle", fill="#444"),
+        shape,
+        f'<text x="{_num(x)}" y="{_num(y + (2.8 if glyph == "+" else 2))}" font-size="{size}" '
+        f'font-weight="700" text-anchor="middle" fill="{ink}">{escape(glyph)}</text>',
     ]
+
+
+def _poi_panel(m: DemoMap, x0: float, y0: float, height: float) -> tuple[list[str], float]:
+    """The list of points of interest beside the map, by section of the official legend.
+
+    Returns the SVG elements and the width they take; nothing for a map without points.
+    """
+    if not m.pois:
+        return [], 0.0
+
+    # One line per distinct (mark, name) of a section, with how many times it appears.
+    sections: dict[str, dict[tuple[str, str, str], list[Poi]]] = {}
+    for poi in m.pois:
+        entries = sections.setdefault(poi.legend_section or "Altele", {})
+        entries.setdefault((poi.legend or "", poi.name, poi.category), []).append(poi)
+
+    def order(item):
+        (mark, _name, _category), _pois = item
+        return (0, int(mark), "") if mark.isdigit() else (1 if mark else 2, 0, mark)
+
+    max_lines = int(height // _PANEL_LINE)
+    columns: list[list[tuple[str, object]]] = [[]]
+    for title, entries in sections.items():
+        lines = [("title", title)]
+        lines += [("entry", item) for item in sorted(entries.items(), key=order)]
+        used = len(columns[-1]) + (1 if columns[-1] else 0)
+        if columns[-1] and used + len(lines) > max_lines:
+            columns.append([])
+        elif columns[-1]:
+            columns[-1].append(("gap", None))
+        columns[-1] += lines
+
+    out = []
+    x = x0
+    for column in columns:
+        widest = 0.0
+        y = y0 + 10
+        for what, value in column:
+            if what == "title":
+                out.append(
+                    f'<text x="{_num(x)}" y="{_num(y)}" font-size="10.5" font-weight="700">'
+                    f"{escape(str(value))}</text>"
+                )
+                widest = max(widest, 6.2 * len(str(value)))
+            elif what == "entry":
+                (_mark, name, _category), pois = value
+                label = name if len(pois) == 1 else f"{name} ×{len(pois)}"
+                out += _poi_marker(pois[0], x + 7, y - 3.2, r=4.8)
+                out.append(
+                    f'<text x="{_num(x + 18)}" y="{_num(y)}" font-size="9.5" fill="#333">'
+                    f"{escape(label)}</text>"
+                )
+                widest = max(widest, 18 + 5.1 * len(label))
+            y += _PANEL_LINE
+        x += widest + 22
+    return out, x - x0 + _MARGIN - 22
 
 
 def _diamond(x: float, y: float, r: float) -> str:
@@ -237,4 +411,21 @@ def _legend(m: DemoMap, sy, text) -> list[str]:
         f'stroke="{_SENSOR}" stroke-width="2.4"/>'
     )
     out.append(text(x + 24, y, "senzor de prezență", 11))
+    if not m.pois:
+        return out
+
+    # Points of interest, by category, with how many there are.
+    y += _POI_ROW
+    x = _MARGIN
+    out.append(text(x, y, "puncte de interes:", 11, font_weight="600"))
+    x += 122
+    counts = {c: sum(p.category == c for p in m.pois) for c in POI_CATEGORIES}
+    for category, count in counts.items():
+        if not count:
+            continue
+        label = f"{_POI_LABEL[category]} ({count})"
+        sample = Poi(id="", name="", category=category, position=(0.0, 0.0), zone_id="")
+        out += _poi_marker(sample, x + 7, y - 4, r=4.8)
+        out.append(text(x + 18, y, label, 11))
+        x += 34 + 6.2 * len(label)
     return out
