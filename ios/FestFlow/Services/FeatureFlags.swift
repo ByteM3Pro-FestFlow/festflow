@@ -7,6 +7,10 @@ enum FeatureFlags {
     /// Cele trei puncte de control de sub hartă, pentru demo și depanare. De oprit într-o versiune publică.
     static let trackingCheckpoint = true
 
+    /// Notificarea locală când vizitatorul este lângă o activare a unui partener. Hotărârea se ia pe telefon,
+    /// din pozițiile pe care le vede motorul de localizare, deci merge doar cu `zoneTracking`.
+    static let nearbyActivations = true
+
     /// Adevărat doar în aplicația „FestFlow Demo” (ținta `FestFlowDemo`): pornește plină, cu datele din ea,
     /// și nu caută niciun server.
     static let isDemoApp: Bool = {
