@@ -55,7 +55,7 @@ Din rădăcina repo-ului de pe laptop, cu `main` adus la zi:
 rsync -a --delete \
   --exclude .env --exclude .venv --exclude node_modules --exclude .next --exclude __pycache__ \
   --exclude .pytest_cache --exclude .ruff_cache --exclude 'web/public/maplibre' \
-  -e 'ssh -p 4444' backend infra web simulator map .dockerignore andrei@andreinita.go.ro:festflow/
+  -e 'ssh -p 4444' backend infra web simulator map design .dockerignore andrei@andreinita.go.ro:festflow/
 ssh -p 4444 andrei@andreinita.go.ro 'cd festflow/infra \
   && for s in api web simulator; do docker tag festflow-${s} festflow-${s}:anterior 2>/dev/null; done; \
   docker compose build && docker compose run --rm migrate && docker compose up -d --wait'

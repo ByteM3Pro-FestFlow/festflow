@@ -369,9 +369,10 @@ export function HartaLive({
     return { x: e.clientX - cadru.left, y: e.clientY - cadru.top };
   };
 
+  const detalii = ocupare?.zones.find((z) => z.zone_id === ales);
   return (
     <>
-    <div className={cn("@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-clip rounded-xl bg-background ring-1 ring-border", alegere && "cursor-crosshair ring-2 ring-primary [&_canvas]:cursor-crosshair")}>
+    <div className={cn("@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-clip caroiaj rounded-lg bg-background ring-1 ring-foreground/8", alegere && "cursor-crosshair ring-2 ring-primary [&_canvas]:cursor-crosshair")}>
       {/* MapLibre pune pe container propria poziționare, deci dimensiunea vine din părinte. */}
       <div className="absolute inset-0">
         <div ref={container} className="size-full" />
@@ -401,7 +402,7 @@ export function HartaLive({
                   else if (!g.personal) alegere.gata({ gate: g.id }, g.pct);
                 }}
                 className={cn(
-                  "pointer-events-auto flex items-center gap-1.5 rounded-md bg-background/85 px-2 py-1 text-xs whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "pointer-events-auto flex items-center gap-1.5 rounded-full bg-card px-2 py-1 text-[11px] leading-tight whitespace-nowrap text-muted-foreground ring-1 ring-foreground/15 outline-none @lg:px-2.5 focus-visible:ring-2 focus-visible:ring-ring",
                   g.personal && "border border-foreground/60 text-foreground",
                   selectie?.fel === "poarta" && selectie.id === g.id && "ring-2 ring-foreground",
                 )}
@@ -444,11 +445,11 @@ export function HartaLive({
                   : onSelectie(z.zone_id === ales ? null : { fel: "zona", id: z.zone_id })
               }
               className={cn(
-                "pointer-events-auto absolute top-0 left-0 rounded-md bg-background/80 px-1.5 py-1 text-center leading-tight whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2.5",
-                z.zone_id === ales && "ring-2 ring-foreground",
+                "pointer-events-auto absolute top-0 left-0 rounded-[10px] bg-background/65 px-1.5 py-1 text-center leading-tight backdrop-blur-[3px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2.5",
+                z.zone_id === ales && "bg-background/85 ring-1 ring-foreground",
               )}
             >
-              <span className="hidden text-xs text-muted-foreground @lg:block">{z.name}</span>
+              <span className="hidden text-xs font-medium text-muted-foreground @lg:block">{z.name}</span>
               <span className="flex items-center justify-center gap-1.5 font-mono text-sm font-medium tabular-nums @lg:text-xl">
                 {inchisa && <Lock role="img" aria-label="închisă" className="size-4 text-plin" />}
                 {n && n.culoare !== "lejer" && <n.Icon aria-hidden className={cn("size-4", n.text)} />}
@@ -537,6 +538,25 @@ export function HartaLive({
           Apasă pe hartă: {alegere.ce}
         </p>
       )}
+      {detalii && harta && (
+        <dl
+          aria-hidden
+          className="pointer-events-none absolute bottom-4 left-4 hidden w-70 grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg bg-card/88 p-3.5 text-xs shadow-[0_12px_32px_rgb(0_0_0/0.32)] ring-1 ring-foreground/15 backdrop-blur-[18px] sm:grid [&_dd]:text-right [&_dd]:font-mono [&_dt]:text-muted-foreground"
+        >
+          <div className="col-span-full mb-0.5 flex items-center justify-between gap-2">
+            <strong className="font-heading text-sm font-semibold">{detalii.name}</strong>
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              <i className={cn("size-1.5 rounded-full", detalii.requires_ticket ? "bg-bilet" : "bg-promenada")} />
+              {detalii.requires_ticket ? "cu bilet" : "acces liber"}
+            </span>
+          </div>
+          <dt>Oameni acum</dt>
+          <dd>
+            {detalii.people.total.hidden ? "sub 10" : detalii.people.total.people?.toLocaleString("ro-RO")}
+            {detalii.capacity !== undefined && ` din ${detalii.capacity.toLocaleString("ro-RO")}`}
+          </dd>
+        </dl>
+      )}
       {punct && (
         <p role="status" className="pointer-events-none absolute top-3 left-3 max-w-[70%] rounded-md bg-background/85 px-2 py-1 text-xs text-muted-foreground">
           <strong className="font-medium text-foreground">{punct.nume}</strong>,{" "}
@@ -554,12 +574,31 @@ export function HartaLive({
           { nume: "Micșorează harta", Icon: Minus, laClick: () => harta?.zoomOut() },
           { nume: "Arată toată harta", Icon: Maximize, laClick: () => harta && incadreaza(harta, 400) },
         ].map((b) => (
-          <Button key={b.nume} variant="secondary" size="icon-lg" className="size-11" aria-label={b.nume} disabled={!harta} onClick={b.laClick}>
+          <Button key={b.nume} variant="secondary" size="icon-lg" className="size-11 lg:size-8.5" aria-label={b.nume} disabled={!harta} onClick={b.laClick}>
             <b.Icon />
           </Button>
         ))}
       </div>
     </div>
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <span className="flex items-center gap-1.5">
+        <i className="size-1.5 rounded-full bg-bilet" /> cu bilet
+      </span>
+      <span className="flex items-center gap-1.5">
+        <i className="size-1.5 rounded-full bg-promenada" /> promenadă
+      </span>
+      <span className="flex items-center gap-1.5">
+        zonă goală
+        <i className="h-1.5 w-14 rounded-full bg-linear-to-r from-lejer/15 to-lejer" />
+        mai plină
+      </span>
+      <span className="flex items-center gap-1.5">
+        <i className="size-1.5 rounded-full bg-aproape-plin" /> peste 80%
+      </span>
+      <span className="flex items-center gap-1.5">
+        <i className="size-1.5 rounded-full bg-plin" /> peste capacitate
+      </span>
+    </p>
     <div role="group" aria-label="Puncte de interes" className="flex gap-1.5 overflow-x-auto py-1 sm:flex-wrap sm:overflow-visible">
       {CATEGORII.map((c) => (
         <Button
@@ -569,14 +608,14 @@ export function HartaLive({
             else categorii.current.delete(c.id);
           }}
           variant={categorie === c.id ? "default" : "secondary"}
-          className="h-11 shrink-0 gap-1.5 px-2.5 sm:h-9"
+          className="h-11 shrink-0 gap-1.5 px-3 text-xs lg:h-8"
           aria-pressed={categorie === c.id}
           onClick={() => {
             setCategorie(categorie === c.id ? null : c.id);
             setPunct(null);
           }}
         >
-          <c.Icon aria-hidden /> {c.nume} <span className="font-mono tabular-nums opacity-70">{cate(c.id)}</span>
+          <c.Icon aria-hidden /> {c.nume} <span className="opacity-70">{cate(c.id)}</span>
         </Button>
       ))}
     </div>

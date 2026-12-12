@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import case, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -21,8 +21,13 @@ async def register_device(
         .values(id=device_id, **values)
         .on_conflict_do_update(
             index_elements=[Device.id],
-            # O marionetă este mereu virtuală, deci un telefon declarat real nu mai este marionetă.
-            set_={**values, "puppet": Device.puppet & registration.virtual},
+            # Aplicația de pe un iPhone mutat de punte se declară telefon real la fiecare pornire.
+            # Pozițiile lui rămân însă simulate, deci rămâne marionetă, virtual și cu numele din
+            # panou până la golirea serii; altfel ar dispărea de pe hartă la fiecare înregistrare.
+            set_={
+                "virtual": case((Device.puppet, True), else_=registration.virtual),
+                "label": case((Device.puppet, Device.label), else_=registration.label),
+            },
         )
         .returning(Device.id, Device.virtual, Device.puppet, Device.label, Device.created_at)
     )

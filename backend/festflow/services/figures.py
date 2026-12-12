@@ -1,26 +1,30 @@
-"""Cifrele din vizite: ocupare, timp petrecut, bilet sau promenadă, statisticile unui telefon."""
+"""Cifrele din vizite și de la senzori: ocupare, timp petrecut, bilet sau promenadă, contoarele
+porților, statisticile unui telefon."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from statistics import median
 from uuid import UUID
 
-from sqlalchemy import Row, select
+from sqlalchemy import Row, func, select
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from festflow import schemas
 from festflow.errors import not_found
 from festflow.models import Device, Evening, Event, Zone
 from festflow.services import clock as event_clock
-from festflow.services import estimates
+from festflow.services import estimates, sensors
 from festflow.services.clock import Clock
+from festflow.services.sensors import Gate
 from festflow.services.visits import Phone, Visit, load_phones
 
 INTERVAL = timedelta(minutes=15)
 TREND_WINDOW = timedelta(minutes=15)
 TREND_FLAT = 0.05
 DEPARTED_WINDOW = timedelta(hours=1)
+# Prima seară nu are una înainte: porțile ei numără de la început.
+FIRST_OPENING = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 async def require_event(connection: AsyncConnection, event_id: str) -> None:
@@ -31,10 +35,18 @@ async def require_event(connection: AsyncConnection, event_id: str) -> None:
 async def _evening(
     connection: AsyncConnection, event_id: str, asked: date | None, now: datetime
 ) -> Row:
-    """Seara cerută; implicit cea în curs, între seri următoarea, după ultima, ultima."""
+    """Seara cerută; implicit cea în curs, între seri următoarea, după ultima, ultima.
+
+    `opens_at` este sfârșitul serii dinainte: de atunci, trecerile de la porți sunt ale acestei
+    seri, fiindcă lumea intră înaintea primului concert.
+    """
+    previous = func.lag(Evening.ends_at).over(order_by=Evening.starts_at)
     rows = (
         await connection.execute(
-            select(Evening.evening, Evening.starts_at, Evening.ends_at)
+            select(
+                Evening.evening, Evening.starts_at, Evening.ends_at,
+                func.coalesce(previous, FIRST_OPENING).label("opens_at"),
+            )  # fmt: skip
             .where(Evening.event_id == event_id)
             .order_by(Evening.starts_at)
         )
@@ -111,6 +123,16 @@ class Snapshot:
     perimeter_id: str | None
     zones: list[Row]
     phones: list[Phone]
+    night: Row
+    """Seara în curs; pe ea se calculează factorii de scalare."""
+    gates: list[Gate]
+    scaling: list[schemas.ScalingFactor]
+
+
+def _scaling(
+    gates: list[Gate], phones: list[Phone], perimeter_id: str | None, night: Row, now: datetime
+) -> list[schemas.ScalingFactor]:
+    return sensors.scaling(gates, phones, perimeter_id, night.opens_at, night.ends_at, now)
 
 
 async def load_snapshot(
@@ -119,8 +141,11 @@ async def load_snapshot(
     await require_event(connection, event_id)
     perimeter_id, zones = await _zones(connection, event_id, zone_id)
     clock = await event_clock.current(connection)
+    night = await _evening(connection, event_id, None, clock.now)
     phones = await load_phones(connection, event_id, clock)
-    return Snapshot(event_id, clock, perimeter_id, zones, phones)
+    gates = await sensors.load_gates(connection, event_id, clock)
+    scaling = _scaling(gates, phones, perimeter_id, night, clock.now)
+    return Snapshot(event_id, clock, perimeter_id, zones, phones, night, gates, scaling)
 
 
 async def get_occupancy(
@@ -132,7 +157,7 @@ async def get_occupancy(
 
 def occupancy(snapshot: Snapshot) -> schemas.Occupancy:
     clock, phones = snapshot.clock, snapshot.phones
-    now, factors = clock.now, estimates.NO_REFERENCE
+    now, factors = clock.now, sensors.factors(snapshot.scaling)
 
     def zone_occupancy(zone: Row) -> schemas.ZoneOccupancy:
         people = estimates.breakdown(_present(phones, zone.id, now), factors)
@@ -227,12 +252,17 @@ async def get_visitor_split(
         perimeter_id, _ = await _zones(connection, event_id)
         clock = await event_clock.current(connection)
         night = await _evening(connection, event_id, evening, clock.now)
+        tonight = await _evening(connection, event_id, None, clock.now)
         phones = await load_phones(connection, event_id, clock)
+        gates = await sensors.load_gates(connection, event_id, clock)
+    # Fiecare seară cu factorii ei; `now` este cifra din ocupare, deci cu ai serii în curs.
+    asked, current = (
+        sensors.factors(_scaling(gates, phones, perimeter_id, row, clock.now))
+        for row in (night, tonight)
+    )
 
-    def inside(moment: datetime) -> schemas.AudienceBreakdown:
-        return estimates.breakdown(
-            _present(phones, perimeter_id, moment), estimates.NO_REFERENCE
-        )
+    def inside(moment: datetime, factors: estimates.Factors = asked) -> schemas.AudienceBreakdown:
+        return estimates.breakdown(_present(phones, perimeter_id, moment), factors)
 
     series = []
     starts_at = night.starts_at
@@ -250,9 +280,20 @@ async def get_visitor_split(
         as_of=clock.now,
         simulated=_simulated(clock, phones),
         interval_minutes=int(INTERVAL.total_seconds()) // 60,
-        now=inside(clock.now),
+        now=inside(clock.now, current),
         series=series,
     )
+
+
+async def get_sensor_counts(
+    engine: AsyncEngine, event_id: str, evening: date | None = None
+) -> schemas.SensorCounts:
+    async with engine.connect() as connection:
+        await require_event(connection, event_id)
+        clock = await event_clock.current(connection)
+        night = await _evening(connection, event_id, evening, clock.now)
+        gates = await sensors.load_gates(connection, event_id, clock)
+    return sensors.counts(event_id, clock, night, night.opens_at, gates)
 
 
 async def get_visitor_stats(

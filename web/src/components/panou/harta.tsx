@@ -39,7 +39,7 @@ export const cate = (c: CategoriePunct) => PUNCTE_INTERES.filter((p) => p.catego
 export async function pictograma(svg: SVGElement) {
   const copie = svg.cloneNode(true) as SVGElement;
   copie.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  copie.setAttribute("stroke", culoare("foreground"));
+  copie.setAttribute("stroke", culoare("muted-foreground"));
   copie.setAttribute("width", "26");
   copie.setAttribute("height", "26");
   const img = new Image();
@@ -47,8 +47,8 @@ export async function pictograma(svg: SVGElement) {
   await img.decode();
   const c = Object.assign(document.createElement("canvas"), { width: 40, height: 40 }).getContext("2d")!;
   c.beginPath();
-  c.roundRect(1, 1, 38, 38, 10);
-  c.fillStyle = culoare("background");
+  c.roundRect(1, 1, 38, 38, 19);
+  c.fillStyle = culoare("card");
   c.fill();
   c.strokeStyle = culoare("input");
   c.lineWidth = 2;
@@ -140,12 +140,12 @@ export async function creeazaHarta(container: HTMLElement) {
         },
       },
       layers: [
-        { id: "perimetru", type: "fill", source: "perimetru", paint: { "fill-color": culoare("muted") } },
+        { id: "perimetru", type: "fill", source: "perimetru", paint: { "fill-color": culoare("foreground"), "fill-opacity": 0.02 } },
         {
           id: "perimetru-linie",
           type: "line",
           source: "perimetru",
-          paint: { "line-color": culoare("muted-foreground"), "line-width": 1.5, "line-dasharray": [4, 3] },
+          paint: { "line-color": culoare("foreground"), "line-opacity": 0.2, "line-width": 1.2, "line-dasharray": [3, 5] },
         },
         {
           id: "alei",
@@ -153,7 +153,7 @@ export async function creeazaHarta(container: HTMLElement) {
           source: "alei",
           layout: { "line-cap": "round" },
           paint: {
-            "line-color": culoare("input"),
+            "line-color": culoare("accent"),
             // Lățimea reală, în metri, la orice zoom.
             "line-width": [
               "interpolate", ["exponential", 2], ["zoom"],
@@ -163,13 +163,25 @@ export async function creeazaHarta(container: HTMLElement) {
           },
         },
         {
+          // Haloul din jurul zonelor pline.
+          id: "zone-halou",
+          type: "line",
+          source: "zone",
+          paint: {
+            "line-color": ["to-color", ["feature-state", "culoare"], culoare("prezis")],
+            "line-width": 26,
+            "line-blur": 24,
+            "line-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0.4, 0, 1, 0.5],
+          },
+        },
+        {
           id: "zone",
           type: "fill",
           source: "zone",
           paint: {
             "fill-color": ["to-color", ["feature-state", "culoare"], culoare("prezis")],
             // Cu cât zona e mai plină, cu atât umplerea e mai intensă.
-            "fill-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.06, 1, 0.6],
+            "fill-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.04, 1, 0.34],
           },
         },
         {
@@ -181,8 +193,8 @@ export async function creeazaHarta(container: HTMLElement) {
               "case", ["boolean", ["feature-state", "ales"], false], culoare("foreground"),
               ["to-color", ["feature-state", "culoare"], culoare("prezis")],
             ],
-            "line-width": ["case", ["boolean", ["feature-state", "ales"], false], 3, 1.5],
-            "line-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.5, 1, 1],
+            "line-width": ["case", ["boolean", ["feature-state", "ales"], false], 2, 1],
+            "line-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.35, 1, 0.9],
           },
         },
         {
