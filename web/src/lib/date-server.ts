@@ -1,8 +1,8 @@
 // Transformă răspunsurile API-ului (contracts/openapi.yaml) în cifrele pe care le arată panoul.
 import type { components } from "./api/schema";
 import { PORTI, PROMENADA, ZONE } from "./harta";
-import { type CardArtist, type PunctCurba, type StarePoarta, type StareZona, VIZITATORI_PER_ANGAJAT } from "./simulare";
-import { SEARA_MIN } from "./program";
+import { type CardArtist, type PunctCurba, type StarePoarta, type StareZona, VIZITATORI_PER_ANGAJAT, stareConcert } from "./simulare";
+import { ARTISTI, SEARA_MIN } from "./program";
 
 type Scheme = components["schemas"];
 export type Instantaneu = {
@@ -77,12 +77,34 @@ const artisti = (f: Scheme["Forecast"]): CardArtist[] =>
     nume: a.artist.name,
     start: minut(a.starts_at),
     final: minut(a.ends_at),
+    stare: a.status,
     total: oameni(a.chosen),
     inauntru: oameni(a.inside),
     laTimp: oameni(a.on_time),
     intarzie: oameni(a.late),
     neplecati: oameni(a.not_departed),
     plecati: undefined,
+    // Lipsa unui câmp rămâne `undefined`, deci "–": nicio cifră nu se inventează.
+    prognoza: oameni(a.expected_at_start),
+    masurat: oameni(a.actual_at_start),
+  }));
+
+/** Când `GET /forecast` nu răspunde (cade, expiră sau serverul nu are seara), cardurile arată programul și "–". */
+const artistiFaraCifre = (timp: number): CardArtist[] =>
+  ARTISTI.map(({ id, nume, start, final }) => ({
+    id,
+    nume,
+    start,
+    final,
+    stare: stareConcert(start, final, timp),
+    total: undefined,
+    inauntru: undefined,
+    laTimp: undefined,
+    intarzie: undefined,
+    neplecati: undefined,
+    plecati: undefined,
+    prognoza: undefined,
+    masurat: undefined,
   }));
 
 const porti = (s: Scheme["SensorCounts"] | null): StarePoarta[] =>
@@ -110,6 +132,6 @@ export function dinServer(i: Seara) {
     zone: zone(i),
     porti: porti(i.sensors),
     puncte: i.forecast ? curbe(i.forecast.curve, timp) : [],
-    artisti: i.forecast ? artisti(i.forecast) : [],
+    artisti: i.forecast ? artisti(i.forecast) : artistiFaraCifre(timp),
   };
 }
