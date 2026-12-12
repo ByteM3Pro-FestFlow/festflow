@@ -145,7 +145,7 @@ async def load_gates(connection: AsyncConnection, event_id: str, clock: Clock) -
     ]
 
 
-def _silence(clock: Clock, since: datetime) -> float:
+def silence(clock: Clock, since: datetime) -> float:
     """Secundele reale trecute de la `since`, fără cele în care simularea a stat.
 
     Cât simularea stă, senzorii virtuali nu au ce trimite: starea lor rămâne cea de la oprire,
@@ -177,7 +177,7 @@ def counts(
         sensor = gate.sensor
         heard = (
             gate.last_received is not None
-            and _silence(clock, gate.last_received) <= SILENCE_SECONDS
+            and silence(clock, gate.last_received) <= SILENCE_SECONDS
         )
         tonight = [
             reading for reading in gate.readings if opens_at < reading.end <= night.ends_at

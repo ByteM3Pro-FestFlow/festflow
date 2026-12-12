@@ -96,7 +96,9 @@ def database(postgres_dsn, seeded_database):
     """O conexiune directă la baza demo, adusă la starea de după încărcare."""
     with psycopg.connect(postgres_dsn, autocommit=True) as connection:
         connection.execute("UPDATE tickets SET device_id = NULL, status = 'issued', registered_at = NULL")
-        for table in ("location_events", "sensor_readings", "puppet_targets", "clock_anchors"):
+        for table in (
+            "location_events", "sensor_readings", "queue_readings", "puppet_targets", "clock_anchors",
+        ):
             connection.execute(f"DELETE FROM {table}")
         connection.execute("DELETE FROM tickets WHERE code NOT LIKE 'FF-DEMO-%'")
         connection.execute("DELETE FROM preferences")

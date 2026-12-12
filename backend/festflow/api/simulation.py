@@ -50,6 +50,16 @@ async def move_puppet(
 
 
 @router.post(
+    "/simulation/puppets/{device_id}/notify",
+    operation_id="notifyPuppet",
+    responses=errors(404, 422),
+    response_model_exclude_none=True,
+)
+async def notify_puppet(device_id: schemas.Uuid, engine: Engine) -> schemas.Puppet:
+    return await simulation.notify_puppet(engine, device_id)
+
+
+@router.post(
     "/simulation/reset", operation_id="resetSimulation", status_code=204, responses=errors()
 )
 async def reset_simulation(engine: Engine) -> None:
