@@ -18,6 +18,17 @@ Ring = tuple[Point, ...]
 ZONE_TYPES = ("stage", "bar", "stand", "attraction")
 PATH_TYPES = ("promenade", "alley")
 NODE_KINDS = ("gate", "junction", "entry")
+# What a point of interest is, for a visitor. A closed set: clients switch on it.
+POI_CATEGORIES = (
+    "toilet",  # toilet block
+    "food",  # food stand
+    "drink",  # bar, coffee stand
+    "shop",  # merchant stand or store
+    "activation",  # sponsor or partner activation
+    "attraction",  # small venue, ride, sports ground, music spot
+    "service",  # top-up, ATM, lockers, tickets, help desk, deposit return, police, VIP
+    "medical",  # hospital, first aid
+)
 
 _SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
@@ -44,6 +55,13 @@ class Rules:
     min_zone_width_m: float = 40.0
     min_zone_gap_m: float = 8.0
     min_perimeter_margin_m: float = 10.0
+    # Two points of interest closer than this are the same spot.
+    min_poi_spacing_m: float = 2.0
+    # A toilet or a stand must be this close to a path or to a zone, or nobody gets to it.
+    max_poi_walk_m: float = 40.0
+    # A point of interest keeps this distance from a zone edge, so that every client
+    # agrees on the zone it belongs to.
+    min_poi_edge_clearance_m: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -104,6 +122,27 @@ class PathEdge:
 
 
 @dataclass(frozen=True)
+class Poi:
+    """A point of interest: something too small for a geofence (a stand, a toilet block).
+
+    GPS cannot tell whether a phone is at a stand a few metres wide, so a point of
+    interest is not a zone: it is a place to show on the map, to search, to route to,
+    and to relate to the zone that contains it. `zone_id` is that zone, or the
+    perimeter id when the point lies on the promenade.
+    """
+
+    id: str
+    name: str
+    category: str
+    position: Point
+    zone_id: str
+    brand: str | None = None
+    legend: str | None = None
+    legend_section: str | None = None
+    footprint_m: tuple[float, float] | None = None
+
+
+@dataclass(frozen=True)
 class DemoMap:
     id: str
     name: str
@@ -120,9 +159,13 @@ class DemoMap:
     nodes: tuple[Node, ...]
     paths: tuple[PathEdge, ...]
     rules: Rules = field(default_factory=Rules)
+    pois: tuple[Poi, ...] = ()
 
     def zone(self, zone_id: str) -> Zone:
         return _by_id(self.zones, zone_id, "zone")
+
+    def poi(self, poi_id: str) -> Poi:
+        return _by_id(self.pois, poi_id, "poi")
 
     def gate(self, gate_id: str) -> Gate:
         return _by_id(self.gates, gate_id, "gate")
@@ -142,6 +185,11 @@ class DemoMap:
             if point_in_ring(point, zone.polygon):
                 return zone
         return None
+
+    def area_id_at(self, point: Point) -> str:
+        """The id of the zone a point falls in, or the perimeter id on the promenade."""
+        zone = self.zone_at(point)
+        return zone.id if zone else self.perimeter_id
 
 
 def _by_id(items, item_id: str, what: str):
@@ -217,6 +265,36 @@ def _text(value, what: str) -> str:
 def _point(value) -> Point:
     x, y = value
     return (float(x), float(y))
+
+
+def _optional_text(value, what: str) -> str | None:
+    return None if value is None else _text(value, what)
+
+
+def _pois(raw: list, zones: tuple[Zone, ...], perimeter_id: str) -> tuple[Poi, ...]:
+    """Points of interest. `zone_id` is not written in the source: it follows from the position."""
+    pois = []
+    for p in raw:
+        poi_id = _text(p["id"], "poi id")
+        position = _point(p["position"])
+        inside = next((z.id for z in zones if point_in_ring(position, z.polygon)), perimeter_id)
+        footprint = p.get("footprint_m")
+        pois.append(
+            Poi(
+                id=poi_id,
+                name=_text(p["name"], f"poi {poi_id}: name"),
+                category=_text(p["category"], f"poi {poi_id}: category"),
+                position=position,
+                zone_id=inside,
+                brand=_optional_text(p.get("brand"), f"poi {poi_id}: brand"),
+                legend=_optional_text(p.get("legend"), f"poi {poi_id}: legend"),
+                legend_section=_optional_text(
+                    p.get("legend_section"), f"poi {poi_id}: legend_section"
+                ),
+                footprint_m=None if footprint is None else _point(footprint),
+            )
+        )
+    return tuple(pois)
 
 
 def load_source(path: Path | str) -> DemoMap:
@@ -297,6 +375,7 @@ def _from_source(raw: dict) -> DemoMap:
         )
         for p in graph["paths"]
     )
+    perimeter_id = _text(perimeter["id"], "perimeter id")
     return DemoMap(
         id=_text(meta["id"], "map id"),
         name=meta["name"],
@@ -309,7 +388,7 @@ def _from_source(raw: dict) -> DemoMap:
             bearing_deg=float(anchor.get("bearing_deg", 0.0)),
             local_m=_point(anchor["local_m"]),
         ),
-        perimeter_id=_text(perimeter["id"], "perimeter id"),
+        perimeter_id=perimeter_id,
         perimeter_name=perimeter["name"],
         perimeter=normalise_ring(perimeter["polygon"]),
         zones=zones,
@@ -318,4 +397,5 @@ def _from_source(raw: dict) -> DemoMap:
         nodes=tuple(nodes),
         paths=paths,
         rules=Rules(**{k: float(v) for k, v in raw.get("rules", {}).items()}),
+        pois=_pois(raw.get("pois", []), zones, perimeter_id),
     )

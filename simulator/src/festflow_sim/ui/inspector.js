@@ -5,9 +5,11 @@
 import { $, h, esc, fmt, pct } from "./dom.js";
 import { fmtDuration } from "./protocol.js";
 import { Chart } from "./charts.js";
+import { roleIcon } from "./staff.js";
+import { poiIcon, poiGlyph, categoryLabel } from "./poi.js";
 
 const KIND_LABEL = {
-  agent: "Persoană", group: "Grup", wave: "Val", zone: "Zonă", gate: "Poartă", path: "Alee", region: "Regiune",
+  agent: "Persoană", group: "Grup", wave: "Val", zone: "Zonă", gate: "Poartă", path: "Alee", region: "Regiune", poi: "Punct de interes",
 };
 const ROLE_LABEL = { visitor: "Vizitator", staff: "Personal", puppet: "Marionetă" };
 const PROFILE_LABEL = { punctual: "punctual", late: "întârziat", night_owl: "nocturn", early_leaver: "pleacă devreme" };
@@ -116,13 +118,14 @@ export class Inspector {
       case "gate": return map?.gateById.get(sel.id)?.name ?? sel.id;
       case "path": return sel.id;
       case "region": return `r ${Math.round(sel.r)} m`;
+      case "poi": return map?.poiById.get(sel.id)?.name ?? sel.id;
       default: return "";
     }
   }
 
   buildActions(sel, data, box) {
     const app = this.app;
-    const btn = (label, fn, cls = "") => h(`button.btn.btn-sm${cls}`, { on: { click: fn } }, label);
+    const btn = (label, fn, cls = "", title = "") => h(`button.btn.btn-sm${cls}`, { title, on: { click: fn } }, label);
     const target = app.targetFor(sel);
     switch (sel.kind) {
       case "agent": {
@@ -131,6 +134,20 @@ export class Inspector {
           follow.textContent = app.follow ? "Nu mai urmări" : "Urmărește";
         });
         box.append(follow, btn("Centrează", () => app.centerOnSelection()));
+        if (data?.role === "staff") {
+          box.append(
+            btn("Trimite la…", () => app.startStaffDispatch([sel.id]), ".btn-accent"),
+            btn(app.staffSel.has(sel.id) ? "Scoate din selecție" : "Adaugă la selecție", () => {
+              if (app.staffSel.has(sel.id)) app.staffSel.delete(sel.id);
+              else app.staffSel.add(sel.id);
+              this.key = null;
+              this.render();
+            }),
+          );
+          if (data.pinned) box.append(btn("Eliberează fixarea", () => app.staffRelease([sel.id]), "", "Dispecerul îl poate muta din nou"));
+          box.append(btn("Scoate din tură", () => app.command({ cmd: "staff", action: "remove", ids: [sel.id] }).then((r) => r && app.select(null)), ".btn-danger"));
+          break;
+        }
         if (data?.group_id != null) box.append(btn(`Grupul #${data.group_id}`, () => app.select({ kind: "group", id: data.group_id })));
         if (data?.wave_id != null) box.append(btn(`Valul #${data.wave_id}`, () => app.select({ kind: "wave", id: data.wave_id })));
         box.append(
@@ -139,12 +156,6 @@ export class Inspector {
           btn("Trimite afară", () => app.direct(target, "leave"), ".btn-danger"),
         );
         if (data?.role === "puppet") box.append(btn("Șterge marioneta", () => app.command({ cmd: "puppet", action: "remove", id: sel.id }).then((r) => r && app.select(null)), ".btn-danger"));
-        if (data?.role === "staff") {
-          box.append(
-            btn("Trimite la…", () => app.useTool("staff", { staffMode: "dispatch" })),
-            btn("Scoate din tură", () => app.command({ cmd: "staff", action: "remove", ids: [sel.id] }).then((r) => r && app.select(null)), ".btn-danger"),
-          );
-        }
         break;
       }
       case "group":
@@ -202,6 +213,18 @@ export class Inspector {
         lanesInput.addEventListener("change", () => setLanes(+lanesInput.value));
         break;
       }
+      case "poi": {
+        const at = { at: [sel.x, sel.y] };
+        const staffIds = app.selectedStaffIds();
+        if (staffIds.length) box.append(btn(`Trimite aici personalul selectat (${staffIds.length})`, () => app.staffDispatch(staffIds, at), ".btn-accent"));
+        for (const r of app.state.hello?.staff_roles ?? []) box.append(btn(`+ ${r.name ?? r.id} aici`, () => app.command({ cmd: "staff", action: "add", role: r.id, count: 1, ...at }), "", "Adaugă un om din personal lângă punct"));
+        box.append(btn("Val aici", () => app.waveAt(at), "", "Un val cu setările din unealta Val"));
+        for (const k of app.dispatch.kinds().filter((c) => (c.fields ?? []).some((f) => f.type === "place"))) {
+          box.append(btn(`Provocare: ${k.label ?? k.kind}`, () => app.dispatch.quickStart(k.kind, at), ".btn-danger"));
+        }
+        box.append(btn("Centrează", () => app.centerOnSelection()));
+        break;
+      }
       case "path": {
         const closed = !!data?.closed;
         box.append(btn(closed ? "Deschide aleea" : "Închide aleea", () => app.command({ cmd: "path", id: sel.id, closed: !closed }), closed ? "" : ".btn-danger"));
@@ -223,7 +246,7 @@ export class Inspector {
     if (pv && data.pull != null && document.activeElement?.id !== "insp-pull") pv.textContent = fmt(data.pull, 1);
     // toggles whose label depends on state: rebuild if it changed
     const sel = this.app.sel;
-    const stateKey = sel?.kind === "gate" ? data.open : sel?.kind === "zone" || sel?.kind === "path" ? data.closed : sel?.kind === "agent" ? data.role : null;
+    const stateKey = sel?.kind === "gate" ? data.open : sel?.kind === "zone" || sel?.kind === "path" ? data.closed : sel?.kind === "agent" ? `${data.role}:${data.pinned}` : null;
     if (this.stateKey !== undefined && this.stateKey !== stateKey) {
       this.key = null; // forces a static rebuild on next render
       this.stateKey = stateKey;
@@ -236,6 +259,7 @@ export class Inspector {
   // -------------------------------------------------------------- data part
 
   renderData(sel, d) {
+    if (sel.kind === "poi") return this.poi(sel, d);
     switch (d.kind ?? sel.kind) {
       case "agent": return this.agent(d);
       case "group": return this.group(d);
@@ -300,8 +324,8 @@ export class Inspector {
 
   agent(d) {
     const app = this.app;
-    const role = d.role === "staff" ? `Personal · ${esc(app.staffRoleName(d.staff_role))}` : ROLE_LABEL[d.role] ?? esc(d.role ?? "—");
-    const tags = [
+    const role = d.role === "staff" ? `${roleIcon(d.staff_role, 16)} Personal · ${esc(app.staffRoleName(d.staff_role))}` : ROLE_LABEL[d.role] ?? esc(d.role ?? "—");
+    const tags = d.role === "staff" ? "" : [
       d.ticket ? `<span class="tag t">bilet</span>` : `<span class="tag p">promenadă</span>`,
       d.app ? `<span class="tag ok">aplicație</span>` : `<span class="tag">fără aplicație</span>`,
       d.manual ? `<span class="tag m">dirijat manual</span>` : "",
@@ -315,7 +339,9 @@ export class Inspector {
       ["Stare", esc(d.state_label ?? app.stateLabel(d.state)), "txt"],
       ["Zona reală", this.zoneLink(d.zone_id), "txt"],
       ["Merge spre", d.dest == null ? `<span class="dim">fără țintă</span>` : this.zoneLink(d.dest), "txt"],
-      d.role === "staff" && d.post != null && ["Post", `${this.place(d.post)}${d.at_post === false ? ` <span class="tag m">pe drum spre post</span>` : d.at_post ? ` <span class="tag ok">la post</span>` : ""}`, "txt"],
+      d.role === "staff" && ["Post", d.post == null ? "patrulă" : `${d.post === "promenade" ? "punct pe alei" : this.place(d.post)}${d.at_post === false ? ` <span class="tag m">pe drum spre post</span>` : d.at_post ? ` <span class="tag ok">la post</span>` : ""}`, "txt"],
+      d.role === "staff" && d.pinned != null && ["Fixat", d.pinned ? `<span class="tag w">da, de mână</span>` : `<span class="dim">nu: îl mută dispecerul</span>`, "txt"],
+      d.role === "staff" && d.challenge_id != null && ["Provocare", `#${esc(d.challenge_id)}`],
       ["Poziție", Array.isArray(d.pos) ? `${fmt(d.pos[0], 1)}, ${fmt(d.pos[1], 1)} m` : `<span class="dim">nu e pe hartă</span>`],
       d.arrive_t != null && ["Ajunge la poartă", `${this.t(d.arrive_t)}${d.gate_id ? ` · ${this.gateLink(d.gate_id)}` : ""}`, "txt"],
       d.gone_t != null && ["A plecat la", this.t(d.gone_t)],
@@ -342,6 +368,9 @@ export class Inspector {
     }
     if (Array.isArray(d.favorites) && d.favorites.length) {
       out += `<div class="insp-sec">Favoriți</div><table class="mini-tbl">${d.favorites.map((f) => `<tr><td>${esc(f.name ?? f.artist_id)}</td><td class="n mono">${this.t(f.start_t)}</td></tr>`).join("")}</table>`;
+    }
+    if (Array.isArray(d.shift?.posts) && d.shift.posts.length) {
+      out += `<div class="insp-sec">Tura</div><div class="hist">${d.shift.posts.slice().reverse().map((e) => `<div><span class="t">${this.t(e.t)}</span><span>${esc(e.text)}</span></div>`).join("")}</div>`;
     }
     if (Array.isArray(d.visits) && d.visits.length) {
       out += `<div class="insp-sec">Vizite (${d.visits.length})</div><table class="mini-tbl">${d.visits.slice().reverse().map((v) => `<tr><td>${this.zoneLink(v.zone_id)}</td><td class="n mono">${this.t(v.enter_t)}–${v.exit_t == null ? "acum" : this.t(v.exit_t)}</td><td class="n mono">${v.exit_t == null ? "" : fmtDuration(v.exit_t - v.enter_t)}</td></tr>`).join("")}</table>`;
@@ -453,6 +482,32 @@ export class Inspector {
       ["Densitate", `<span class="${d.density >= 3 ? "bad" : d.density >= 1.5 ? "warn" : ""}">${fmt(d.density, 2)} pers./m²</span>`],
       d.speed_factor != null && ["Factor de viteză", fmt(d.speed_factor, 2)],
     ]) + `<div class="insp-sec">Eșantion</div>${this.ids("agent", d.sample)}`;
+  }
+
+  /** A point of interest: what it is, then the region of 15 m around it. */
+  poi(sel, d) {
+    const app = this.app;
+    const p = app.state.map?.poiById.get(sel.id);
+    if (!p) return `<div class="empty">Punctul nu mai este pe hartă.</div>`;
+    const zone = p.zone_id && p.zone_id !== app.state.map.perimeterId ? this.zoneLink(p.zone_id) : `<span class="dim">promenadă</span>`;
+    let out = `<div class="poi-head">${poiIcon(p.category, 26, poiGlyph(p))}<div><b>${esc(categoryLabel(app, p.category))}</b>${p.brand ? `<div class="dim">${esc(p.brand)}</div>` : ""}</div></div>`;
+    out += this.kv([
+      ["Zona", zone, "txt"],
+      p.legend != null && ["Semn pe hartă", `<b>${esc(p.legend)}</b>${p.legend_section ? ` <span class="dim">· ${esc(p.legend_section)}</span>` : ""}`, "txt"],
+      p.legend == null && p.legend_section && ["Secțiune", esc(p.legend_section), "txt"],
+      ["Coordonate", `${fmt(p.x, 1)}, ${fmt(p.y, 1)} m`],
+    ]);
+    out += `<div class="insp-sec">Cine e în jur · ${fmt(sel.r ?? 15)} m</div>`;
+    out += this.kv([
+      ["Oameni", `<b>${fmt(d.people)}</b>`],
+      ["Bilet / promenadă", `<span style="color:var(--ticket)">${fmt(d.ticket)}</span> / <span style="color:var(--promenade)">${fmt(d.promenade)}</span>`],
+      ["Telefoane", fmt(d.devices)],
+      ["Personal", `<b>${fmt(d.staff)}</b>`],
+      d.r ? ["Densitate", `${fmt(d.people / (Math.PI * d.r * d.r), 2)} pers./m²`] : null,
+    ]);
+    if (d.by_state) out += `<div class="insp-sec">După stare</div>${this.counts(d.by_state, STATE_KEY_LABEL)}`;
+    out += `<div class="insp-sec">Eșantion</div>${this.ids("agent", d.sample)}`;
+    return out;
   }
 
   region(d) {

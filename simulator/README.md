@@ -33,7 +33,9 @@ Cu `--publish --reset-api`, fiecare rulare nouă cere întâi API-ului să golea
 - **Intervii pe hartă.** Închizi și deschizi porți, zone și alei, schimbi capacități și culoare, trimiți oameni dintr-o regiune într-o zonă, îi scoți din incintă sau îi lași din nou să decidă singuri.
 - **Tragi o marionetă** cu mouse-ul și vezi vizitele ei închizându-se și deschizându-se.
 - **Muți personalul.** Personalul ajuns la o poartă îi dă culoare în plus, deci coada scade.
+- **Pornești dispecerul automat și îi dai provocări:** o urgență medicală, un val la o poartă, personal mai puțin. El mută personalul și spune de ce; tu vezi ce a rămas descoperit.
 - **Injectezi incidente:** rețea căzută, artist întârziat, evacuarea unei zone, trafic care îi întârzie pe cei aflați pe drum.
+- **Vezi harta detaliată:** cele 177 de puncte de interes din `map/` (standuri, toalete, activări ale partenerilor) ajung în pagină odată cu harta. Oamenii din simulare nu merg încă la ele.
 - **Inspectezi orice:** un om (starea, planul, favoriții, drumul, ce crede telefonul lui, istoricul), un grup, un val, o zonă, o poartă, o alee sau o regiune desenată cu Shift și tragere.
 
 Protocolul dintre pagină și motor este în [`PROTOCOL.md`](PROTOCOL.md).
@@ -61,6 +63,35 @@ Câteva lucruri de știut:
 - **Publicarea nu schimbă seara.** Id-urile evenimentelor vin dintr-un generator separat de cel al deciziilor, deci seara este aceeași cu sau fără `--publish` și la orice ritm al senzorilor.
 - **Ceasul.** Timpul simulat pornește la 17:00 (14:00 UTC), cu o oră înainte de primul concert. Complexul se închide la 06:00, iar rularea se oprește la 06:30.
 
+### Dispecerul automat și provocările
+
+Codul este în `engine/dispatch.py`. Totul se întâmplă pe o grilă de 30 de secunde simulate, deci rezultatul nu depinde de viteza de redare.
+
+**Nevoile** se calculează mereu, și cu dispecerul oprit, ca să se vadă ce lipsește:
+
+| Unde | De câți oameni e nevoie |
+| --- | --- |
+| Poartă deschisă | Câte culoare trebuie ca așteptarea celor de la coadă să nu treacă de țintă și ca poarta să țină pasul cu sosirile, cele din ultimele cinci minute și cele așteptate în următoarele cinci; cel puțin minimul din setări |
+| Zonă | Un om de securitate la un număr de vizitatori (implicit 600), de la jumătatea acestui număr în sus; încă doi la o evacuare |
+| Alee | Un steward de la 1,2 oameni pe metru pătrat, doi de la dublu. Un steward ajuns pe alee mărește viteza de mers cu un sfert, doi cu jumătate |
+| Incident | Câți medici sau oameni de securitate cere provocarea |
+
+**Dispecerul**, când este pornit (`dispatcher` din setări), acoperă nevoile în ordinea gravității:
+
+1. Alege întâi după rol (la poartă: personal de poartă, apoi securitate; în zone și pe alei: securitate, apoi poartă; la urgențe medicale: doar medici), apoi pe cel care ajunge cel mai repede pe jos. Nu trimite pe cineva care nu are cum să ajungă.
+2. Nu ia de la un post ceea ce îi trebuie acelui post. Singura excepție: un incident poate lua un om de la o acoperire clar mai puțin gravă. De la o poartă cu așteptarea peste țintă nu ia pe nimeni, nici pentru un incident.
+3. Cine a ajuns la un post rămâne acolo un timp minim (implicit 5 minute), iar un post își păstrează oamenii până când nevoia scade vizibil, nu la prima fluctuație. Așa nimeni nu face naveta.
+4. Când nevoia dispare, omul se întoarce la postul lui de bază sau la patrulare.
+5. Pe cei trimiși de mână nu îi mută până nu sunt eliberați.
+6. Când sunt mai multe incidente deodată, fiecare primește primul om înainte ca vreunul să îl primească pe al doilea; un incident fără nimeni poate lua un om de la unul care are cel puțin doi.
+7. Un om acoperă un singur lucru: cine răspunde la un incident de lângă o poartă nu este numărat și ca un culoar al ei.
+
+Fiecare mutare apare în jurnal cu motivul ei, de exemplu „Trimit Securitate 4 (patrulare) la Val așteptat la Acces rapid Vest: coadă 96, așteptare 1,3 min, sosiri 27/min, așteptate 273/min”.
+
+**Provocările** se pornesc din pagină sau dintr-un scenariu și se încheie cu „rezolvată” sau „pierdută”: urgență medicală, incident de securitate, val la o poartă, mulțime spre o zonă, personal redus, poartă blocată. Regulile fiecăreia sunt în `PROTOCOL.md`. Un incident nu rămâne deschis la nesfârșit: dacă nu ajunge nimeni până la termen, sau dacă cei care lucrau la el pleacă și nu mai vine nimeni în același termen, este pierdut; la sfârșitul serii, tot ce a rămas deschis este pierdut. Scenariul „Seară cu provocări” pornește dispecerul și îi dă șapte la ore fixe.
+
+**Scorul** arată cât de bine merge: partea de nevoi acoperite, minutele în care a lipsit câte un om, cea mai lungă așteptare la o poartă, provocările rezolvate și pierdute, timpul mediu de răspuns.
+
 ### Verificările de consistență
 
 La fiecare secundă reală, motorul își compară evidențele între ele și cu geometria. Rezultatul apare în colțul paginii; orice verificare picată este un defect al motorului și intră și în jurnal.
@@ -78,6 +109,7 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 | `phone_events` | Fiecare intrare trimisă de un telefon are o ieșire sau o vizită încă deschisă |
 | `liveness` | Fiecare om de pe hartă are un pas următor programat |
 | `clock` | Niciun eveniment nu a rămas în urma ceasului |
+| `staffing` | Personalul fiecărei porți și stewarzii fiecărei alei = oamenii aflați la acele posturi; fiecare om care răspunde la o provocare ține de una încă deschisă și nu este numărat și ca un culoar; nicio provocare nu are mai mulți oameni decât cere |
 | `capacity` | Avertisment: nicio zonă peste capacitate |
 
 ## Scenarii și program
@@ -91,7 +123,7 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 uv run pytest                           # testele, inclusiv seara de aur
 uv run ruff check . && uv run ruff format --check .
 node tools/ui_smoke.mjs                 # verifică protocolul pe un server pornit
-uv run festflow-sim map build           # regenerează harta din map/demo-map.toml
+uv run festflow-sim map build           # regenerează GeoJSON-ul, desenul și listele de puncte de interes
 uv run festflow-sim map check
 ```
 

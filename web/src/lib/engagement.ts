@@ -11,7 +11,7 @@ export const PRAG_SCADERE = 0.35;
 const LOC_LIBER = 0.5;
 const ZONA_PLINA = 0.6;
 const MIN_TELEFOANE = 15;
-const OAMENI_PE_VOLUNTAR = 100;
+const PIERDUTI_PE_ANGAJAT = 100;
 
 const LIBERE = ZONE.filter((z) => !z.bilet);
 
@@ -54,9 +54,9 @@ export function engagement(lista: Telefon[], t: number, fataDe = t): Engagement[
 }
 
 type StareZona = { id: ZonaId; nume: string; bilet: boolean; incarcare: number | null; incarcareOra: number | null };
-export type Promovare = Engagement & { loc: ZonaId; numeLoc: string; voluntari: number };
+export type Promovare = Engagement & { loc: ZonaId; numeLoc: string; angajati: number };
 
-/** Zonele de promovat, cu scăderea cea mai mare întâi, și locul în care voluntarii găsesc oamenii. */
+/** Zonele de promovat, cu scăderea cea mai mare întâi, și locul în care angajații găsesc oamenii. */
 export function dePromovat(masurate: Engagement[], zone: StareZona[]): Promovare[] {
   const varf = (z: StareZona) => Math.max(z.incarcare ?? 0, z.incarcareOra ?? 0);
   return masurate
@@ -75,7 +75,7 @@ export function dePromovat(masurate: Engagement[], zone: StareZona[]): Promovare
         ...e,
         loc: loc.id,
         numeLoc: loc.nume,
-        voluntari: Math.min(4, Math.max(2, Math.ceil(e.pierduti / OAMENI_PE_VOLUNTAR))),
+        angajati: Math.min(4, Math.max(2, Math.ceil(e.pierduti / PIERDUTI_PE_ANGAJAT))),
       };
     });
 }

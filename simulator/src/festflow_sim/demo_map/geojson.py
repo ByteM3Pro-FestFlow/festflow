@@ -17,6 +17,7 @@ from .model import (
     Gate,
     Node,
     PathEdge,
+    Poi,
     Point,
     Ring,
     Sensor,
@@ -126,6 +127,21 @@ def to_geojson(m: DemoMap) -> dict:
                 width_m=path.width_m,
                 length_m=round(m.edge_length(path), 2),
                 **{"from": path.from_id, "to": path.to_id},
+            )
+        )
+    for poi in m.pois:
+        features.append(
+            _feature(
+                {"type": "Point", "coordinates": _position(a, poi.position)},
+                kind="poi",
+                id=poi.id,
+                name=poi.name,
+                category=poi.category,
+                zone_id=poi.zone_id,
+                brand=poi.brand,
+                legend=poi.legend,
+                legend_section=poi.legend_section,
+                footprint_m=None if poi.footprint_m is None else list(poi.footprint_m),
             )
         )
 
@@ -261,5 +277,23 @@ def from_geojson(collection: dict) -> DemoMap:
                 width_m=f["properties"]["width_m"],
             )
             for f in by_kind.get("path", [])
+        ),
+        pois=tuple(
+            Poi(
+                id=f["properties"]["id"],
+                name=f["properties"]["name"],
+                category=f["properties"]["category"],
+                position=local(f["geometry"]["coordinates"]),
+                zone_id=f["properties"]["zone_id"],
+                brand=f["properties"].get("brand"),
+                legend=f["properties"].get("legend"),
+                legend_section=f["properties"].get("legend_section"),
+                footprint_m=(
+                    tuple(f["properties"]["footprint_m"])
+                    if "footprint_m" in f["properties"]
+                    else None
+                ),
+            )
+            for f in by_kind.get("poi", [])
         ),
     )

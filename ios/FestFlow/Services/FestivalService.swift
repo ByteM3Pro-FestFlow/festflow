@@ -1,6 +1,6 @@
 import Foundation
 
-/// Tot ce cer ecranele de la server. Implementarea reală va împacheta clientul generat din `APIClient`;
+/// Tot ce cer ecranele de la server. `APIFestivalService` vorbește cu serverul, `SampleFestivalService` merge fără el;
 /// ecranele cunosc doar protocolul.
 protocol FestivalService: Sendable {
     /// Adevărat când datele sunt inventate; interfața le marchează vizibil.
@@ -19,11 +19,19 @@ protocol FestivalService: Sendable {
 enum FestivalServiceError: LocalizedError, Equatable {
     case unknownTicket
     case unknownEvent
+    case ticketInUse
+    case offline
+    case notAuthorized
+    case serverProblem
 
     var errorDescription: String? {
         switch self {
         case .unknownTicket: "Codul nu aparține niciunui bilet. Verifică-l și încearcă din nou."
         case .unknownEvent: "Evenimentul de pe bilet nu a fost găsit."
+        case .ticketInUse: "Biletul este deja pe alt telefon."
+        case .offline: "Nu am ajuns la server. Verifică internetul și încearcă din nou."
+        case .notAuthorized: "Serverul nu recunoaște aplicația. Tokenul din configurare lipsește sau e greșit."
+        case .serverProblem: "Serverul a răspuns neașteptat. Încearcă din nou peste puțin timp."
         }
     }
 }

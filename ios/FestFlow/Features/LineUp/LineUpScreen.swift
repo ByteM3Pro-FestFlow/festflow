@@ -203,7 +203,7 @@ private struct FavouritesList: View {
                 .font(.callout)
                 .foregroundStyle(Theme.error)
         } else {
-            Text(model.isSampleData
+            Text(model.isOffline
                 ? "Ordinea contează: adunată cu a celorlalți, arată la ce ore vine lumea. În versiunea demo rămâne pe telefon."
                 : "Ordinea contează: adunată cu a celorlalți, arată organizatorului la ce ore vine lumea.")
                 .font(.footnote)

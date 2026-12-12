@@ -3,8 +3,10 @@
 //   node tools/ui_smoke.mjs [ws://127.0.0.1:8765/ws]
 //
 // Checks: hello, a status, a binary frame that decodes consistently, one inspect
-// round trip (agent if any dots, else the first zone), series, and that the page
-// files are served. Exits non-zero on failure.
+// round trip (agent if any dots, else the first zone), staff (flag bit 2 and the
+// inspect fields the Personal tab uses), the optional dispatcher / challenges
+// messages when the server sends them, the points of interest in hello.map when
+// present, series, and that the page files are served. Exits non-zero on failure.
 
 import { decodeFrame, FLAG } from "../src/festflow_sim/ui/protocol.js";
 import { createState, reduce, applyFrame, watchData } from "../src/festflow_sim/ui/store.js";
@@ -186,9 +188,139 @@ async function run() {
     ok(`unknown command -> error "${e.message}"`);
   }
 
+  await staffChecks();
+  await dispatcherChecks();
+  poiChecks();
+
   check(seen.unknown.length === 0, `no unknown message types (${seen.unknown.join(", ")})`);
   ok(`log entries received: ${seen.log}`);
   await httpCheck();
+}
+
+/** Staff on the map: flag bit 2 matches totals.staff; inspect has the fields the Personal tab uses. */
+async function staffChecks() {
+  const f = state.frame;
+  const ids = [];
+  for (let i = 0; i < f.n; i++) if (f.attrs[4 * i] & FLAG.STAFF) ids.push(f.ids[i]);
+  const total = state.status?.totals?.staff;
+  if (typeof total === "number") check(ids.length === total, `staff in frame (flag bit 2) = ${ids.length}, totals.staff = ${total}`);
+  if (!ids.length) {
+    ok("no staff on the map: staff inspect not checked");
+    return;
+  }
+  const roles = new Set((state.hello.staff_roles ?? []).map((r) => r.id));
+  const d = (await conn.request({ cmd: "inspect", target: { agent: ids[0] } })).data;
+  check(d?.role === "staff", `inspect staff #${ids[0]} -> role=${d?.role}`);
+  check(roles.has(d?.staff_role), `staff_role "${d?.staff_role}" is one of hello.staff_roles`);
+  check("post" in (d ?? {}) && "at_post" in (d ?? {}), `staff inspect has post=${JSON.stringify(d?.post)} at_post=${d?.at_post}`);
+  check(typeof d?.label === "string" && d.label.length > 0, `staff label "${d?.label}"`);
+}
+
+const POI_CATEGORIES = new Set(["toilet", "food", "drink", "shop", "activation", "attraction", "service", "medical"]);
+
+/** hello.map.pois and hello.map.poi_categories: optional, checked when present. */
+function poiChecks() {
+  const m = state.hello.map;
+  if (!Array.isArray(m.pois)) {
+    ok("no hello.map.pois (layer hidden)");
+    return;
+  }
+  const ids = new Set();
+  const places = new Set([state.map.perimeterId, ...state.map.zones.map((z) => z.id)]);
+  const [x0, y0, x1, y1] = state.map.bbox;
+  let bad = 0;
+  for (const p of m.pois) {
+    const problems = [];
+    if (!p.id || ids.has(p.id)) problems.push("id missing or repeated");
+    ids.add(p.id);
+    if (!p.name) problems.push("no name");
+    if (!POI_CATEGORIES.has(p.category)) problems.push(`category ${p.category}`);
+    if (typeof p.x !== "number" || typeof p.y !== "number" || p.x < x0 - 1 || p.x > x1 + 1 || p.y < y0 - 1 || p.y > y1 + 1) problems.push(`position ${p.x}, ${p.y} outside the map`);
+    if (p.zone_id != null && !places.has(p.zone_id)) problems.push(`zone_id ${p.zone_id} unknown`);
+    if (problems.length) {
+      bad++;
+      if (bad <= 5) fail(`poi ${p.id}: ${problems.join(", ")}`);
+    }
+  }
+  check(bad === 0, `hello.map.pois: ${m.pois.length} points, ids unique, categories known, positions on the map (${bad} bad)`);
+  check(state.map.pois.length === m.pois.length, `every point of interest reaches the page (${state.map.pois.length})`);
+  if (Array.isArray(m.poi_categories)) {
+    const counts = new Map();
+    for (const p of m.pois) counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+    const wrong = m.poi_categories.filter((c) => !POI_CATEGORIES.has(c.id) || !c.label || c.count !== (counts.get(c.id) ?? 0));
+    check(wrong.length === 0, `hello.map.poi_categories: ${m.poi_categories.map((c) => `${c.id} ${c.count}`).join(", ")} (counts match the points)`);
+  } else ok("no hello.map.poi_categories (labels from the page)");
+  for (const q of ["red bull", "toaleta", "kfc"]) {
+    const n = state.map.pois.filter((p) => q.split(" ").every((w) => p.search.includes(w))).length;
+    check(n > 0, `search "${q}" finds ${n} point(s)`);
+  }
+}
+
+const FIELD_TYPES = new Set(["number", "bool", "select", "zone", "gate", "place"]);
+const STAFF_STATES = new Set(["post", "moving", "patrol", "responding", "working"]);
+const CHALLENGE_STATES = new Set(["open", "responding", "working", "resolved", "failed"]);
+
+/** Optional parts of the protocol: checked only when the server sends them. */
+async function dispatcherChecks() {
+  const h = state.hello;
+  const st = state.status;
+  const disp = (h.settings ?? []).find((s) => s.key === "dispatcher");
+  if (disp) check(disp.type === "bool" && disp.live === true, `setting dispatcher: type=${disp.type} live=${disp.live}`);
+  else ok("no dispatcher setting (toggle hidden)");
+
+  if (Array.isArray(h.challenges)) {
+    check(h.challenges.length > 0, `hello.challenges: ${h.challenges.map((c) => c.kind).join(", ")}`);
+    for (const c of h.challenges) {
+      if (!c.kind || !c.label || !Array.isArray(c.fields)) fail(`challenge ${JSON.stringify(c).slice(0, 80)}: needs kind, label, fields`);
+      for (const fl of c.fields ?? []) {
+        if (!fl.key || !FIELD_TYPES.has(fl.type)) fail(`challenge ${c.kind} field ${fl.key}: unknown type ${fl.type}`);
+        if (fl.type === "select" && !Array.isArray(fl.options)) fail(`challenge ${c.kind} field ${fl.key}: select without options`);
+      }
+    }
+  } else ok("no hello.challenges (challenge section hidden)");
+
+  const sf = st.staffing;
+  if (sf) {
+    check(Array.isArray(sf.staff) && Array.isArray(sf.needs), `status.staffing: ${sf.staff?.length} staff, ${sf.needs?.length} needs, ${sf.decisions?.length ?? 0} decisions`);
+    const frameIds = new Set();
+    const f = state.frame;
+    for (let i = 0; i < f.n; i++) if (f.attrs[4 * i] & FLAG.STAFF) frameIds.add(f.ids[i]);
+    const bad = (sf.staff ?? []).filter((s) => !STAFF_STATES.has(s.state) || s.post == null || typeof s.post.kind !== "string");
+    check(bad.length === 0, `staffing.staff states and posts well formed (${bad.length} bad)`);
+    const missing = (sf.staff ?? []).filter((s) => !frameIds.has(s.id)).length;
+    if (missing) console.warn(`warn ${missing} staffing.staff ids not in the last frame (frames and status are not in lockstep)`);
+    const needBad = (sf.needs ?? []).filter((n) => n.shortfall !== Math.max(0, n.required - n.present - n.en_route));
+    check(needBad.length === 0, `needs: shortfall = max(0, required − present − en_route) (${needBad.length} bad)`);
+    if (sf.score) check(typeof sf.score.coverage === "number", `staffing.score.coverage = ${sf.score.coverage}`);
+  } else ok("no status.staffing (Personal tab uses frames + inspect)");
+
+  if (Array.isArray(st.challenges)) {
+    const bad = st.challenges.filter((c) => !CHALLENGE_STATES.has(c.state) || typeof c.x !== "number" || typeof c.y !== "number");
+    check(bad.length === 0, `status.challenges: ${st.challenges.length}, states and x/y well formed (${bad.length} bad)`);
+  } else ok("no status.challenges");
+
+  // start a challenge, see it in a status, clear it
+  const kind = (h.challenges ?? []).find((c) => (c.fields ?? []).every((fl) => fl.type !== "gate" && fl.type !== "zone" && fl.type !== "select"));
+  if (kind) {
+    const msg = { cmd: "challenge", kind: kind.kind };
+    for (const fl of kind.fields ?? []) {
+      if (fl.type === "place") msg.zone = state.map.zones[0].id;
+      else if (fl.default !== undefined) msg[fl.key] = fl.default;
+    }
+    const r = await conn.request(msg);
+    const id = r.result?.challenge_id;
+    check(r.type === "ok" && id != null, `challenge ${kind.kind} -> challenge_id ${id}`);
+    await waitFor(() => (state.status?.challenges ?? []).some((c) => c.id === id), `challenge #${id} in status.challenges`, 4000).then(
+      () => ok(`challenge #${id} shows up in status.challenges`),
+      (e) => fail(e.message),
+    );
+    const c = await conn.request({ cmd: "challenge_clear", id });
+    check(c.type === "ok", `challenge_clear #${id} -> ${c.type}`);
+  }
+  if (sf?.staff?.length) {
+    const rel = await conn.request({ cmd: "staff", action: "release", ids: [sf.staff[0].id] });
+    check(rel.type === "ok", `staff release -> ${rel.type}`);
+  }
 }
 
 const hard = setTimeout(() => {

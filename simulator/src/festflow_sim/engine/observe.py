@@ -25,6 +25,17 @@ STATE_LABELS = {
 }
 STATE_KEYS = {1: "queued", 2: "walking", 3: "dwelling", 4: "lingering", 5: "leaving"}
 SAMPLE = 12
+# The categories of points of interest, in the order the page lists them.
+POI_LABELS = (
+    ("toilet", "Toalete"),
+    ("food", "Mâncare"),
+    ("drink", "Băuturi"),
+    ("shop", "Magazine"),
+    ("activation", "Activări parteneri"),
+    ("attraction", "Atracții"),
+    ("service", "Servicii"),
+    ("medical", "Medical"),
+)
 
 
 class ObserveMixin:
@@ -107,6 +118,10 @@ class ObserveMixin:
             row[f"gate_in:{g.info.id}"] = g.in_total
             row[f"gate_out:{g.info.id}"] = g.out_total
             row[f"queue:{g.info.id}"] = len(g.queue)
+        score = self.dispatch_score
+        row["coverage"] = round(score["coverage"], 3)
+        row["needs_open"] = score["needs_open"]
+        row["staff_shortfall"] = score["shortfall"]
         for key, value in row.items():
             data.setdefault(key, []).append(value)
         self._last_minute = (self.arrivals, self.departed)
@@ -274,6 +289,8 @@ class ObserveMixin:
                 "devices": int(self.APP[:n].sum()),
                 "offline_queued": len(self.offline_queue),
             },
+            "staffing": self.staffing_status(),
+            "challenges": self.challenges_status(),
             "consistency": self.check_consistency(),
         }
 
@@ -440,6 +457,9 @@ class ObserveMixin:
             late >= self.t - 1e-6,
             f"următorul eveniment la {late:.1f}, ceasul la {self.t:.1f}",
         )
+
+        ok, detail = self.check_staffing()
+        add("staffing", "Evidența personalului = oamenii de la posturi", ok, detail)
 
         over = [
             f"{w.zones[i].name} ({self.zone_people[i]}/{self.zone_capacity[i]})"
@@ -622,6 +642,15 @@ class ObserveMixin:
                 if post[0] == "zone"
                 else "promenade"
             )
+            data["staff_state"] = self._staff_state(a)
+            data["pinned"] = a.pinned
+            data["need_id"] = a.need
+            data["challenge_id"] = a.challenge
+            data["home"] = self._post_view(a.home)
+            data["eta_s"] = self._staff_eta(a)
+            data["shift"] = {
+                "posts": [{"t": round(t, 1), "text": text} for t, text in a.shift[-30:]]
+            }
         if a.app:
             data["phone"] = {
                 "zone_id": self._zone_id(int(self.CONF[i])),
@@ -808,12 +837,32 @@ class ObserveMixin:
 
     # ------------------------------------------------------------------ hello
 
+    @staticmethod
+    def _poi_view(poi) -> dict:
+        """A point of interest of the map (a stand, a toilet block, a partner's activation)."""
+        view = {
+            "id": poi.id,
+            "name": poi.name,
+            "category": poi.category,
+            "x": round(poi.position[0], 1),
+            "y": round(poi.position[1], 1),
+            "zone_id": poi.zone_id,
+        }
+        for key in ("brand", "legend", "legend_section"):
+            if getattr(poi, key) is not None:
+                view[key] = getattr(poi, key)
+        return view
+
     def hello(self) -> dict:
         from . import settings as settings_mod
         from .core import STAFF_ROLES
+        from .dispatch import CHALLENGE_SPECS
 
         w = self.world
         m = w.map
+        counts: dict[str, int] = {}
+        for poi in m.pois:
+            counts[poi.category] = counts.get(poi.category, 0) + 1
         return {
             "type": "hello",
             "protocol": 1,
@@ -872,6 +921,12 @@ class ObserveMixin:
                     }
                     for i, e in enumerate(w.edges)
                 ],
+                "pois": [self._poi_view(poi) for poi in m.pois],
+                "poi_categories": [
+                    {"id": key, "label": label, "count": counts[key]}
+                    for key, label in POI_LABELS
+                    if counts.get(key)
+                ],
             },
             "lineup": [
                 {
@@ -890,4 +945,5 @@ class ObserveMixin:
                 for spec in settings_mod.SPECS
             ],
             "staff_roles": [{"id": k, "name": v} for k, v in STAFF_ROLES.items()],
+            "challenges": CHALLENGE_SPECS,
         }

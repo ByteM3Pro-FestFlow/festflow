@@ -9,7 +9,7 @@ enum RecapPage: Hashable {
         var pages: [RecapPage] = [.opening, .time]
         if !recap.artists.isEmpty { pages.append(.topArtist) }
         if recap.artists.count > 1 { pages.append(.ranking) }
-        if !recap.favourites.isEmpty { pages.append(.favourites) }
+        if recap.knowsVisits, !recap.favourites.isEmpty { pages.append(.favourites) }
         if !recap.zones.isEmpty { pages.append(.zones) }
         if recap.timeAfterMidnight > 0 { pages.append(.night) }
         if !recap.zones.isEmpty { pages.append(.profile) }

@@ -14,7 +14,7 @@
       "type": "location",
       "occurred_at": "2025-07-12T18:06:00Z",
       "time_basis": "event",
-      "position": { "lat": 43.9643, "lon": 28.6392, "accuracy_m": 7 }
+      "position": { "lat": 43.9663, "lon": 28.6411, "accuracy_m": 7 }
     },
     {
       "id": "4f5e6d7c-8b9a-4a1b-9c2d-3e4f5a6b7c08",
@@ -22,7 +22,7 @@
       "type": "zone_enter",
       "occurred_at": "2025-07-12T18:06:00Z",
       "time_basis": "event",
-      "zone_id": "terasa-baruri"
+      "zone_id": "beraria"
     }
   ]
 }

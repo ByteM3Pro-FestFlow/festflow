@@ -1,0 +1,12 @@
+generate:
+  - types
+  - client
+accessModifier: public
+namingStrategy: idiomatic
+# Doar ce folosește telefonul; panoul și simulatorul își generează clienții lor.
+filter:
+  tags:
+    - dispozitive
+    - continut
+  operations:
+    - ingestLocationEvents
