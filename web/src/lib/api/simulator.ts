@@ -14,6 +14,8 @@ type Asteptat = { gata: (raspuns: Json) => void; expira: ReturnType<typeof setTi
 
 /** Bitul din cadrul de poziții care spune că omul este din personal. */
 const PERSONAL = 4;
+/** Bitul care spune că omul are bilet. */
+const BILET = 1;
 const JURNAL = 60;
 
 class Legatura {
@@ -121,19 +123,38 @@ class Legatura {
     }
   }
 
-  /** Din cadrul binar rămân doar oamenii din personal: vizitatorii vin de la API, ca telefoane. */
+  /**
+   * Cadrul binar, împărțit în două: personalul, cu id, pentru camera de control, și toți vizitatorii, pentru hartă.
+   * Vizitatorii pleacă strâns, în base64: id-uri `u32`, apoi `x, y` în decimetri `i16`, apoi câte un octet „are bilet”.
+   */
   private cadru(date: ArrayBuffer) {
     const v = new DataView(date);
     if (v.getUint8(0) !== 1) return;
     const n = v.getUint32(4, true);
     const personal: [number, number, number][] = [];
+    let m = 0;
+    for (let i = 0; i < n; i++) if (!(v.getUint8(16 + 8 * n + 4 * i) & PERSONAL)) m++;
+    const strans = new DataView(new ArrayBuffer(9 * m));
+    let k = 0;
     for (let i = 0; i < n; i++) {
-      if (!(v.getUint8(16 + 8 * n + 4 * i) & PERSONAL)) continue;
+      const steaguri = v.getUint8(16 + 8 * n + 4 * i);
       const loc = 16 + 4 * n + 4 * i;
-      personal.push([v.getUint32(16 + 4 * i, true), v.getInt16(loc, true) / 10, v.getInt16(loc + 2, true) / 10]);
+      const [id, x, y] = [v.getUint32(16 + 4 * i, true), v.getInt16(loc, true), v.getInt16(loc + 2, true)];
+      if (steaguri & PERSONAL) {
+        personal.push([id, x / 10, y / 10]);
+        continue;
+      }
+      strans.setUint32(4 * k, id, true);
+      strans.setInt16(4 * m + 4 * k, x, true);
+      strans.setInt16(4 * m + 4 * k + 2, y, true);
+      strans.setUint8(8 * m + k, steaguri & BILET);
+      k++;
     }
+    const oameni = { n: m, date: Buffer.from(strans.buffer).toString("base64") };
     this.ultimele.set("personal", personal);
+    this.ultimele.set("oameni", oameni);
     this.trimite("personal", personal);
+    this.trimite("oameni", oameni);
   }
 }
 
