@@ -60,6 +60,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         FFAPIBaseURL: $(API_BASE_URL)
+        FFAPIToken: $(API_TOKEN)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [location]

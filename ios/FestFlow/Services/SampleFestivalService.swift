@@ -1,7 +1,7 @@
 import Foundation
 import LocationCore
 
-/// Datele demo, până când aplicația vorbește cu serverul. Programul este cel anunțat pentru Main Stage la
+/// Datele demo, pentru când aplicația nu are un server configurat. Programul este cel anunțat pentru Main Stage la
 /// Beach, Please! 2025, iar harta este cea din `map/demo-map.geojson`, comună tuturor componentelor. Biletul și vizitele sunt inventate.
 struct SampleFestivalService: FestivalService {
     static let ticketCode = "FF-DEMO-2026"
@@ -61,7 +61,7 @@ struct SampleFestivalService: FestivalService {
             name: lineUp.name,
             venue: lineUp.venue,
             nights: lineUp.evenings.compactMap { evening in
-                guard let date = Self.date(evening.evening) else { return nil }
+                guard let date = Calendar.festival.date(fromDay: evening.evening) else { return nil }
                 return FestivalNight(id: evening.evening, date: date, performances: performances(evening, on: date))
             }
         )
@@ -107,26 +107,21 @@ struct SampleFestivalService: FestivalService {
                 ("arena", "23:56", "03:02"),
             ]),
         ]
-        return VisitorStatistics(days: plan.compactMap { entry in
-            guard let date = Self.date(entry.evening) else { return nil }
+        let days = plan.compactMap { entry -> VisitorStatistics.Day? in
+            guard let date = Calendar.festival.date(fromDay: entry.evening) else { return nil }
             let at = { (clock: String) in Self.time(Self.minutes(clock), after: date) }
             return VisitorStatistics.Day(
                 id: entry.evening,
                 date: date,
-                arrival: at(entry.arrival),
-                departure: at(entry.departure),
+                stay: .init(arrival: at(entry.arrival), departure: at(entry.departure)),
                 visits: entry.visits.map { .init(zoneID: $0.0, start: at($0.1), end: at($0.2)) }
             )
-        })
+        }
+        // Povestea se spune după festival, deci toți artiștii au cântat deja.
+        return VisitorStatistics(days: days, asOf: sampleEvent.nights.last?.performances.last?.end ?? .now)
     }
 
     // MARK: Timp
-
-    private static func date(_ day: String) -> Date? {
-        let parts = day.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        return Calendar.festival.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
-    }
 
     /// Minutele de la ora 00:00 a serii. Seara ține de la 18:00 la 06:00, deci o oră de dinainte de prânz
     /// este din ziua următoare.

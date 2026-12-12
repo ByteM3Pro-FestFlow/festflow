@@ -30,9 +30,9 @@ struct FestivalRecapTests {
             ),
             zones: [zone("scena", .stage), zone("bar", .bar)],
             statistics: VisitorStatistics(days: [.init(
-                id: "n", date: midnight, arrival: at(arrival), departure: at(departure),
+                id: "n", date: midnight, stay: .init(arrival: at(arrival), departure: at(departure)),
                 visits: visits.map { .init(zoneID: $0.0, start: at($0.1), end: at($0.2)) }
-            )]),
+            )], asOf: at(48)),
             favourites: favourites.map { Artist(id: $0, name: $0) }
         )
     }
@@ -92,11 +92,28 @@ struct FestivalRecapTests {
         let recap = try #require(FestivalRecap(
             event: event, zones: [],
             statistics: VisitorStatistics(days: [.init(
-                id: "n", date: Self.midnight, arrival: Self.at(19), departure: Self.at(22), visits: []
-            )]),
-            favourites: sets.map(\.artist), now: Self.at(22)
+                id: "n", date: Self.midnight, stay: .init(arrival: Self.at(19), departure: Self.at(22)), visits: []
+            )], asOf: Self.at(22)),
+            favourites: sets.map(\.artist)
         ))
         #expect(recap.favourites.map(\.id) == ["a"])
+    }
+
+    /// Serverul dă doar totaluri: fără artiști prinși și fără ora plecării, dar timpul și zonele rămân.
+    @Test func serverTotalsSkipThePagesTheyCannotTell() throws {
+        let recap = try #require(FestivalRecap(
+            event: FestivalEvent(id: "e", name: "E", venue: "V", nights: []),
+            zones: [Self.zone("scena", .stage), Self.zone("bar", .bar)],
+            statistics: VisitorStatistics(days: [.init(
+                id: "n", date: Self.midnight, timeInVenue: 7200,
+                zones: [.init(zoneID: "scena", duration: 5400), .init(zoneID: "bar", duration: 600)]
+            )], asOf: Self.at(30)),
+            favourites: []
+        ))
+        #expect(RecapPage.pages(for: recap) == [.opening, .time, .zones, .profile, .summary])
+        #expect(recap.promenadeTime == 1200)
+        #expect(recap.stagePercent == 75)
+        #expect(recap.latestDeparture == nil)
     }
 
     @Test func emptyPagesAreLeftOut() throws {
@@ -104,7 +121,7 @@ struct FestivalRecapTests {
         #expect(RecapPage.pages(for: recap) == [.opening, .time, .summary])
         #expect(FestivalRecap(
             event: FestivalEvent(id: "e", name: "E", venue: "V", nights: []), zones: [],
-            statistics: VisitorStatistics(days: []), favourites: []
+            statistics: VisitorStatistics(days: [], asOf: Self.midnight), favourites: []
         ) == nil)
     }
 
