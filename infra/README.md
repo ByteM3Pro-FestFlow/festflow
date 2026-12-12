@@ -136,11 +136,13 @@ journalctl --user -u cloudflared-festflow -n 50
 
 Dacă la prezentare cade internetul sau tunelul, tot demo-ul pornește pe laptopul de prezentare: panoul, API-ul, simulatorul, baza de date și Redis. Fără tunel, fără Mac mini; serverul nu se atinge. `infra/local.sh` pune `compose.local.yaml` peste `compose.yaml` și atinge doar proiectul Compose `festflow`.
 
-Față de server, rezerva schimbă două lucruri: API-ul ascultă pe toate interfețele (portul 8000), ca să ajungă la el iPhone-urile din aceeași rețea, și `CONTROL_PIN` devine obligatoriu. Celelalte porturi rămân pe `127.0.0.1`, iar tot `/v1` cere în continuare `MCP_TOKEN`.
+Față de server, rezerva schimbă două lucruri: API-ul ascultă pe toate interfețele (portul 8000), ca să ajungă la el iPhone-urile din aceeași rețea, și `CONTROL_PIN` devine obligatoriu. Celelalte porturi rămân pe `127.0.0.1`.
+
+**Riscul portului deschis:** `/v1` și `/mcp` cer tokenul, dar pe `http` simplu tokenul trece necriptat, deci oricine ascultă pe un Wi-Fi deschis sau comun îl poate citi. `/health`, `/`, `/docs` și `/openapi.json` răspund oricui din rețea, fără token, dar nu conțin date ale serii. Folosește o rețea pe care o controlezi (hotspotul unui telefon al echipei).
 
 ### Înainte de prezentare, cu internet
 
-1. **Docker Desktop instalat și deschis**, cu „Engine running”. Scriptul nu îl pornește singur: dacă Docker nu răspunde, se oprește și spune asta.
+1. **Docker Desktop instalat și deschis**, cu „Engine running”. Scriptul nu îl pornește singur: dacă Docker nu răspunde, se oprește și spune asta. Docker Compose trebuie să fie 2.24.4 sau mai nou, pentru `!override` din `compose.local.yaml`: verifică cu `docker compose version`; scriptul se oprește pe unul mai vechi.
 2. **Repo-ul pe `main`, adus la zi:** `git switch main && git pull`.
 3. **Prima construire, cu internet:** `infra/local.sh porneste`. Build-ul descarcă imaginile de bază, pachetele npm și Python și fonturile panoului. **Prima construire nu se poate face fără internet**, deci se face înainte de prezentare și se reia după fiecare `git pull`.
 4. **O probă:** `infra/local.sh stare`, deschide `http://localhost:3000`, apoi `infra/local.sh opreste`.
@@ -149,7 +151,7 @@ La prima rulare, scriptul creează `infra/.env` din `.env.example`, cu `POSTGRES
 
 ### La demo
 
-Din orice director:
+Din rădăcina repo-ului (din alt director, cu calea scriptului, de exemplu `~/festflow/infra/local.sh`):
 
 ```bash
 infra/local.sh porneste   # construiește, pornește și așteaptă să fie totul sănătos
@@ -157,7 +159,9 @@ infra/local.sh stare      # containerele și răspunsul de la /health
 infra/local.sh opreste    # oprește containerele; baza de date și Redis rămân pe volume
 ```
 
-Fără internet, build-ul pică. Dacă imaginile au fost construite o dată, scriptul scrie „ATENȚIE” și pornește cu ele. Dacă nu au fost, se oprește: atunci rezerva nu se poate porni.
+Dacă build-ul pică (de exemplu fără internet) și imaginile au fost construite o dată, scriptul scrie „ATENȚIE” și pornește cu ele; avertismentul, cu data fiecărei imagini, se repetă la final. Dacă nu au fost construite niciodată, se oprește: atunci rezerva nu se poate porni.
+
+Scriptul lucrează doar cu Docker-ul de pe laptop: dacă `DOCKER_HOST` sau contextul Docker curent duc în altă parte (de exemplu la server), se oprește fără să atingă nimic. Un `infra/.env` căruia îi lipsește `POSTGRES_PASSWORD`, `MCP_TOKEN` sau `CONTROL_PIN` nu se completează singur: scriptul spune ce linie trebuie adăugată.
 
 La final, `porneste` scrie adresele și cât a durat:
 
@@ -191,8 +195,8 @@ Camera de control se deschide la `http://localhost:3000/simulare` și cere PIN-u
 
 ### iPhone-urile
 
-1. **Aceeași rețea:** laptopul și telefoanele pe același Wi-Fi, sau telefoanele conectate la hotspotul laptopului. Dacă firewall-ul macOS este pornit, permite conexiunile de intrare pentru Docker.
-2. **Proba din telefon:** în Safari, `http://<nume-mac>.local:8000/health` trebuie să arate același răspuns ca pe laptop.
+1. **Aceeași rețea** (neîncercat pe telefoane): hotspotul unui telefon, cu laptopul și celelalte telefoane conectate la el, sau un Wi-Fi fără izolarea clienților. Izolarea clienților, des pornită pe rețelele de oaspeți, blochează și numele `.local`, și portul 8000. Hotspotul laptopului nu ajută când cade internetul: macOS partajează doar o altă conexiune. Dacă firewall-ul macOS este pornit, permite conexiunile de intrare pentru Docker.
+2. **Proba din telefon:** în Safari, `http://<nume-mac>.local:8000/health` trebuie să arate același răspuns ca pe laptop. Dacă numele `.local` nu se găsește, folosește IP-ul laptopului, din `ipconfig getifaddr en0`: `http://<IP>:8000` (neîncercat pe telefoane).
 3. **Aplicația, construită pentru API-ul local:** în `ios/`, copiază `Config/Local.xcconfig.example` ca `Config/Local.xcconfig` (dacă nu există deja) și pune în el:
 
    ```
@@ -200,15 +204,21 @@ Camera de control se deschide la `http://localhost:3000/simulare` și cere PIN-u
    API_TOKEN = <MCP_TOKEN din infra/.env>
    ```
 
-   `$()` rămâne așa: desparte cele două bare, altfel xcconfig le citește ca început de comentariu. Apoi construiește și instalează din nou aplicația pe fiecare telefon, ca în `ios/README.md`, „Instalarea pe un iPhone”. Tokenul și adresa intră în aplicație la build, deci telefoanele construite pentru server nu merg pe rezervă fără o nouă instalare. Puntea `scripts/demo-iphones.py` citește același `Config/Local.xcconfig`, deci vorbește și ea cu API-ul local.
+   Cu IP în loc de nume: `API_BASE_URL = http:/$()/<IP>:8000`. `$()` rămâne așa: desparte cele două bare, altfel xcconfig le citește ca început de comentariu. Apoi construiește și instalează din nou aplicația pe fiecare telefon, ca în `ios/README.md`, „Instalarea pe un iPhone”. Tokenul și adresa intră în aplicație la build, deci telefoanele construite pentru server nu merg pe rezervă fără o nouă instalare. Puntea `scripts/demo-iphones.py` citește același `Config/Local.xcconfig`, deci vorbește și ea cu API-ul local.
 4. **`http` simplu spre `.local`:** aplicația `FestFlow` îl are permis deja (`NSAllowsLocalNetworking` în `ios/project.yml`). La prima legătură, iOS cere acordul pentru rețeaua locală: apasă „Permite”. Dacă a fost refuzat: Setări, Aplicații, FestFlow, Rețea locală. „FestFlow Demo” nu folosește serverul deloc.
 5. **După demo:** pune la loc adresa și tokenul serverului în `Config/Local.xcconfig` și instalează din nou.
 
+### Senzorul real de la poartă
+
+Pi-ul trimite la adresa publică, deci în rezervă nu apare nimic de la el până nu e îndreptat spre laptop. În `/etc/festflow-sensor.env` de pe Pi (vezi [„Senzorul de la poarta personalului”](#senzorul-de-la-poarta-personalului)): `FESTFLOW_API_URL=http://<nume-mac>.local:8000` și `FESTFLOW_TOKEN=<MCP_TOKEN din infra/.env de pe laptop>`, apoi `sudo systemctl restart festflow-sensor`. După demo, pune la loc valorile serverului. Neîncercat.
+
+### MCP
+
+Partea cu MCP din demo nu merge în rezervă: claude.ai are nevoie de adresa publică HTTPS, pe care laptopul nu o are, iar `transport_security()` din `backend/festflow/mcp_server.py` acceptă doar numele `127.0.0.1`, `localhost`, `[::1]`, `api.andreinita.com` și `api`, nu `<nume-mac>.local`.
+
 ### Agentul de operațiuni
 
-- Cu `ANTHROPIC_API_KEY` în `infra/.env` și cu internet, agentul rulează și pe laptop. Cheia se pune doar în `infra/.env`, niciodată în repo.
-- Fără internet, agentul nu ajunge la model și apare ca pus pe pauză. Dispecerul, simulatorul și panoul merg mai departe.
-- `AGENT_UI=1` în `infra/.env` arată secțiunea „Agent” din `/admin`.
+Agentul nu este încă în `main`, iar secțiunea „Agent” din panou este deocamdată doar pe `feat/web`; Compose trece de acum variabilele, ca să meargă când ajung. După planul din `docs/13-mcp.md`, agentul din rezervă ar cere în `infra/.env` `AGENT_ENABLED=1` și `ANTHROPIC_API_KEY` (cheia doar acolo, niciodată în repo), plus `AGENT_UI=1` pentru secțiunea din `/admin`; restul setărilor lui au valori implicite în backend. Cu internet ar rula ca pe server; fără internet n-ar ajunge la model și ar apărea „în pauză”, iar dispecerul, simulatorul și panoul ar merge mai departe. Neverificat încă.
 
 ### Ce nu s-a măsurat încă
 
