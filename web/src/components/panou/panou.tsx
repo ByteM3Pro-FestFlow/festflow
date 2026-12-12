@@ -239,6 +239,8 @@ export function Panou({ rol }: { rol: Rol }) {
 
         <Cifre {...situatieAcum} istoric={istoric} zone={zone} filtrat={artist !== null} />
 
+        <Senzori lista={server?.senzori ?? null} />
+
         {/* Pe telefon coloanele dispar, iar acțiunile trec înaintea hărții. */}
         <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.52fr)_minmax(0,0.98fr)] lg:items-start">
           <div className="contents min-w-0 flex-col gap-4 lg:flex">

@@ -11,7 +11,7 @@ const Cifra = ({ n }: { n: number | undefined }) =>
 function Rand({ r }: { r: RandSenzor }) {
   const ok = r.stare === "ok";
   return (
-    <TableRow className="h-13">
+    <TableRow className="h-11">
       <TableCell>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium">{r.nume}</span>
@@ -34,22 +34,22 @@ function Rand({ r }: { r: RandSenzor }) {
       </TableCell>
       {ok ? (
         <>
-          <TableCell className="text-right font-mono text-base tabular-nums">
+          <TableCell className="text-right text-sm font-medium tabular-nums">
             <Cifra n={r.intrari} />
           </TableCell>
-          <TableCell className="text-right font-mono text-base tabular-nums">
+          <TableCell className="text-right text-sm font-medium tabular-nums">
             <Cifra n={r.iesiri} />
           </TableCell>
-          <TableCell className="text-right font-mono text-base tabular-nums">
+          <TableCell className="text-right text-sm font-medium tabular-nums">
             <Cifra n={r.ramasi} />
           </TableCell>
         </>
       ) : (
-        <TableCell colSpan={3} className="text-right text-muted-foreground">
+        <TableCell colSpan={3} className="text-center text-muted-foreground">
           {r.stare === "fara-semnal" ? "fără semnal" : "fără citiri în seara asta"}
         </TableCell>
       )}
-      <TableCell className="text-right font-mono tabular-nums">{r.ultima ?? <span className="font-sans text-muted-foreground">–</span>}</TableCell>
+      <TableCell className="text-right tabular-nums">{r.ultima ?? <span className="text-muted-foreground">–</span>}</TableCell>
     </TableRow>
   );
 }
