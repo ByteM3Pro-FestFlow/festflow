@@ -114,7 +114,7 @@ Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coa
 | `Packages/APIClient` | Adresa API-ului și, după ce `contracts/` ajunge în `main`, clientul generat. |
 | `FestFlow/Services` | `FestivalService`, protocolul din spatele ecranelor, și `SampleFestivalService`, cu datele demo. |
 | `FestFlow/Features` | Cele patru ecrane. |
-| `FestFlow/Location` | Permisiunea de localizare, în doi pași. |
+| `FestFlow/Location` | Permisiunea de localizare, în doi pași, motorul de localizare și notificarea despre activările din apropiere. |
 | `FestFlow/Design/Theme.swift` | Toate culorile, litera de afiș și paletele poveștii. Nicio culoare nu se scrie în altă parte. |
 
 ### Localizarea
@@ -137,6 +137,18 @@ Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coa
 - Sub o locație simulată (Simulator, iPhone-ul mutat pe hartă) un telefon care stă pe loc poate primi poziția o singură dată. După 20 de secunde de liniște motorul o cere din nou, iar cât o ieșire își așteaptă a doua poziție, după 2,5 secunde.
 - La prima pornire a fiecărui proces, în afara serilor de eveniment, se opresc și supravegherile rămase de la o pornire anterioară.
 - Din Simulator: `xcrun simctl location <udid> set 43.966086,28.641551` pune telefonul în Berărie.
+
+### Activările din apropiere
+
+Lângă o activare a unui partener, telefonul arată o notificare locală: „Red Bull e la 40 m de tine”. Hotărăște singur, din pozițiile pe care le are deja; serverul nu află nimic (`docs/07-panouri-web-design.md`, „Varianta de demo: notificarea pleacă de pe telefon”).
+
+- **Regula** este `NearbyActivations`, în `LocationCore`: vizitator confirmat în incintă, poziție cu precizie de cel mult 50 m, cel mult 60 m până la activare. Fiecare activare se anunță o dată pe seară și cel mult una la 10 minute ale serii, pe ceasul evenimentului. O seară nouă sau repornită le ia de la capăt. Starea stă în `stare.json`, lângă vizite.
+- **Activările** sunt cele 23 de puncte cu `category: activation` din `map/demo-map.geojson`, pus în aplicație la build. Serverul nu servește încă `GET /v1/events/{event_id}/pois`.
+- **Acordul** se cere separat de localizare, din rândul „Activări lângă tine” de sub hartă, care apare doar cât nu a fost cerut niciodată. Fără el nu apare notificarea, dar activarea este marcată pe hartă la fel.
+- **La apăsarea notificării** se deschide Harta, cu activarea marcată și cu numele și distanța ei sub hartă. Notificarea apare și cu aplicația deschisă.
+- Regula se verifică la fiecare poziție primită. Un telefon care stă pe loc lângă a doua activare o află la următoarea poziție, în Simulator după cel mult 20 de secunde.
+- Merge doar cu server și cu urmărirea pornită (`FeatureFlags.nearbyActivations`, `zoneTracking`). „FestFlow Demo” nu are motor de localizare, deci nici notificări.
+- Din Simulator, cu telefonul deja în incintă: `xcrun simctl location <udid> set 43.9641761,28.6431255` îl pune lângă Red Bull.
 
 ### Datele demo
 

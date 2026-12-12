@@ -1,11 +1,17 @@
 """Serverul MCP de la /mcp: unelte subțiri peste aceleași servicii ca REST."""
 
+import inspect
+import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import date
+from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from redis.asyncio import Redis
@@ -15,13 +21,21 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
-from festflow import config
+from festflow import config, schemas
 from festflow.auth import token_matches
-from festflow.services import system
+from festflow.errors import ApiError, not_found
+from festflow.services import content, figures, forecast, system
 
 log = logging.getLogger(__name__)
 
 PATH = "/mcp"
+
+# Copie a `contracts/mcp/tools.json`, fiindcă imaginea Docker vede doar `backend/`;
+# `tests/test_mcp_tools.py` cere să fie identică cu originalul.
+CONTRACT = {
+    tool["name"]: tool
+    for tool in json.loads((Path(__file__).with_name("mcp_tools.json")).read_text())["tools"]
+}
 
 INSTRUCTIONS = (
     "FestFlow transformă locația telefoanelor de la un festival în date agregate pentru "
@@ -54,6 +68,93 @@ def build_server(engine: AsyncEngine, redis: Redis) -> MCPServer:
     )
     async def get_data_quality() -> system.DataQuality:
         return await system.get_data_quality(engine, redis)
+
+    async def event_or_demo(event_id: str | None) -> str:
+        """Fără `event_id`, evenimentul demo: primul din `GET /v1/events`."""
+        if event_id is not None:
+            return event_id
+        events = (await content.list_events(engine)).events
+        if not events:
+            raise not_found("Evenimentul")
+        return events[0].event_id
+
+    def read_tool(name: str) -> Callable[[Callable[..., Awaitable[Any]]], None]:
+        """O unealtă de citire, cu numele, textele și schemele din contract.
+
+        Funcția primește aceleași argumente ca ruta REST și întoarce ce întoarce serviciul ei;
+        ieșirea este JSON-ul pe care l-ar trimite ruta, fără câmpurile lipsă.
+        """
+        spec = CONTRACT[name]
+
+        def register(fn: Callable[..., Awaitable[Any]]) -> None:
+            async def call(**arguments: Any) -> dict[str, Any]:
+                try:
+                    result = await fn(**arguments)
+                except ApiError as error:
+                    raise ToolError(error.message) from error
+                return result.model_dump(mode="json", exclude_none=True)
+
+            signature = inspect.signature(fn)
+            call.__signature__ = signature.replace(  # ty: ignore[unresolved-attribute]
+                return_annotation=dict[str, Any]
+            )
+            hints = spec["annotations"]
+            # MCPServer.add_tool nu întoarce unealta, iar schemele trebuie puse după înregistrare.
+            tool = server._tool_manager.add_tool(
+                call,
+                name=name,
+                title=spec["title"],
+                description=spec["description"],
+                annotations=ToolAnnotations(
+                    read_only_hint=hints["readOnlyHint"],
+                    idempotent_hint=hints["idempotentHint"],
+                    open_world_hint=hints["openWorldHint"],
+                ),
+                meta=spec["_meta"],
+            )
+            # Schemele din contract, nu cele deduse din Python: clientul vede exact contractul.
+            # Argumentele trec și prin validarea Pydantic a semnăturii, cu aceleași tipuri ca REST.
+            tool.parameters = spec["inputSchema"]
+            tool.output_schema = spec["outputSchema"]
+
+        return register
+
+    @read_tool("get_live_occupancy")
+    async def get_live_occupancy(
+        event_id: schemas.Slug | None = None, zone_id: schemas.Slug | None = None
+    ) -> schemas.Occupancy:
+        return await figures.get_occupancy(engine, await event_or_demo(event_id), zone_id)
+
+    @read_tool("get_dwell_stats")
+    async def get_dwell_stats(
+        event_id: schemas.Slug | None = None,
+        evening: date | None = None,
+        zone_id: schemas.Slug | None = None,
+        audience: schemas.AudienceScope | None = None,
+    ) -> schemas.Dwell:
+        event = await event_or_demo(event_id)
+        return await figures.get_dwell(engine, event, evening, zone_id, audience or "all")
+
+    @read_tool("get_visitor_split")
+    async def get_visitor_split(
+        event_id: schemas.Slug | None = None, evening: date | None = None
+    ) -> schemas.VisitorSplit:
+        return await figures.get_visitor_split(engine, await event_or_demo(event_id), evening)
+
+    @read_tool("get_arrival_forecast")
+    async def get_arrival_forecast(
+        event_id: schemas.Slug | None = None, evening: date | None = None
+    ) -> schemas.Arrivals:
+        return await forecast.get_arrivals(engine, await event_or_demo(event_id), evening)
+
+    @read_tool("get_artist_forecast")
+    async def get_artist_forecast(
+        event_id: schemas.Slug | None = None,
+        evening: date | None = None,
+        artist_id: schemas.Slug | None = None,
+    ) -> schemas.Forecast:
+        event = await event_or_demo(event_id)
+        return await forecast.get_forecast(engine, event, evening, artist_id)
 
     return server
 

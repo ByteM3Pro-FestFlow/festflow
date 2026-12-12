@@ -25,6 +25,7 @@ private struct VenueContent: View {
     @Environment(AppModel.self) private var model
     @Environment(LocationEngine.self) private var engine: LocationEngine?
     @Environment(LocationPermission.self) private var permission
+    @Environment(ActivationNotifier.self) private var notifier: ActivationNotifier?
     @State private var selectedZoneID: VenueZone.ID?
     @State private var isExplainingLocation = false
 
@@ -35,7 +36,8 @@ private struct VenueContent: View {
                 .padding(.top, 12)
                 .padding(.bottom, 8)
             VenueMap(
-                layout: venue.layout, selectedZoneID: $selectedZoneID, showsPosition: permission.access.showsPosition
+                layout: venue.layout, selectedZoneID: $selectedZoneID, showsPosition: permission.access.showsPosition,
+                activation: notifier?.announcement?.activation
             )
             panel
         }
@@ -46,11 +48,16 @@ private struct VenueContent: View {
         VStack(alignment: .leading, spacing: 14) {
             if let zone = selectedZoneID.flatMap(venue.zone) {
                 selected(zone)
+            } else if let notifier, let found = notifier.announcement {
+                ActivationRow(found: found) { notifier.dismiss() }
             } else {
                 MapLegend()
             }
             Rectangle().fill(Theme.line).frame(height: 1)
             LocationStatusRow { isExplainingLocation = true }
+            if let notifier, notifier.authorization == .notAsked {
+                NotificationPermissionRow { await notifier.requestAuthorization() }
+            }
             if FeatureFlags.trackingCheckpoint, let checkpoint = engine?.checkpoint {
                 CheckpointView(checkpoint: checkpoint)
             }
@@ -94,11 +101,16 @@ private struct VenueMap: View {
     let layout: VenueLayout
     @Binding var selectedZoneID: VenueZone.ID?
     let showsPosition: Bool
+    /// Activarea anunțată, marcată pe hartă cât rândul ei e deschis.
+    let activation: Activation?
     @State private var camera: MapCameraPosition
     private let placements: [VenueZone.ID: ZoneMarker.NamePlacement]
 
-    init(layout: VenueLayout, selectedZoneID: Binding<VenueZone.ID?>, showsPosition: Bool) {
+    init(
+        layout: VenueLayout, selectedZoneID: Binding<VenueZone.ID?>, showsPosition: Bool, activation: Activation?
+    ) {
         self.layout = layout
+        self.activation = activation
         placements = Self.placements(of: layout.zones)
         self.showsPosition = showsPosition
         _selectedZoneID = selectedZoneID
@@ -128,6 +140,12 @@ private struct VenueMap: View {
                     .annotationTitles(.hidden)
                 }
             }
+            if let activation {
+                Annotation(activation.name, coordinate: CLLocationCoordinate2D(activation.location), anchor: .center) {
+                    ActivationMarker(name: activation.name)
+                }
+                .annotationTitles(.hidden)
+            }
             if showsPosition { UserAnnotation { PositionMarker() } }
         }
         .tint(Theme.position)
@@ -145,6 +163,19 @@ private struct VenueMap: View {
                 }
             }
         }
+        .onChange(of: activation, initial: true) { _, activation in
+            guard selectedZoneID == nil else { return }
+            withAnimation(.easeOut(duration: 0.4)) {
+                camera = activation.map(Self.surroundings) ?? Self.overview(of: layout)
+            }
+        }
+    }
+
+    /// Activarea și cei 60 m din jurul ei, în care se află și vizitatorul.
+    private static func surroundings(of activation: Activation) -> MapCameraPosition {
+        region(
+            around: [(-1.0, -1.0), (1, 1)].map { activation.location.offset(east: $0.0 * 90, north: $0.1 * 90) },
+            margin: 1)
     }
 
     /// Numele stă sub simbol; dacă acolo e simbolul altei zone, trece deasupra, iar dacă nici acolo nu are loc,
@@ -239,6 +270,34 @@ private struct PositionMarker: View {
     }
 }
 
+/// Activarea anunțată: aceeași formă ca poziția vizitatorului, în culoarea textului, ca să nu se confunde cu zonele.
+private struct ActivationMarker: View {
+    let name: String
+
+    var body: some View {
+        Image(systemName: "megaphone.fill")
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(Theme.background)
+            .frame(width: 34, height: 34)
+            .background(Theme.text, in: .circle)
+            .overlay { Circle().stroke(Theme.background, lineWidth: 2) }
+            .overlay(alignment: .bottom) {
+                Text(name)
+                    .font(.system(size: 15, weight: .heavy).width(.compressed))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.background)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(Theme.text, in: .capsule)
+                    .fixedSize()
+                    .offset(y: 30)
+            }
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel("Activare: \(name)")
+    }
+}
+
 extension CLLocationCoordinate2D {
     init(_ point: GeoPoint) {
         self.init(latitude: point.latitude, longitude: point.longitude)
@@ -275,6 +334,63 @@ private struct MapLegend: View {
             Circle().fill(color).frame(width: 10, height: 10)
             Text(text)
         }
+    }
+}
+
+// MARK: - Activările din apropiere
+
+/// Activarea anunțată, sub hartă. Apare și fără permisiunea de notificări.
+private struct ActivationRow: View {
+    let found: NearbyActivations.Announcement
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(found.activation.name)
+                    .poster(44)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                Text("Activare a unui partener, la \(ActivationNotifier.distanceText(found.distance)) de tine.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button(action: close) {
+                Image(systemName: "xmark").font(.body.weight(.bold)).frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Închide activarea")
+        }
+    }
+}
+
+/// Acordul pentru notificări, separat de localizare. Apare doar cât nu a fost cerut niciodată.
+private struct NotificationPermissionRow: View {
+    let request: () async -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "bell.badge")
+                .font(.title3)
+                .foregroundStyle(Theme.secondaryText)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Activări lângă tine").font(.body.weight(.semibold))
+                Text("Te anunțăm când ești lângă o activare a unui partener. Nu pleacă nimic de pe telefon.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            Button("Permite") { Task { await request() } }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.ticketed)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+        }
+        .frame(minHeight: 44)
     }
 }
 

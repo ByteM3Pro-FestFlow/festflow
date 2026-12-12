@@ -2,6 +2,55 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: ceasul nu mai așteaptă după coadă; testul pe un API adevărat
+
+**Stare:** reparația ceasului este gata, cu test pe API-ul fals. Testul de integrare există, dar nu a fost rulat pe un backend adevărat la această schimbare: Docker nu rula și nu a fost pornit. Rularea cap-coadă consemnată rămâne cea din PR #57. Această intrare înlocuiește ce scria mai jos, la intrarea despre motor, despre apelurile care lipseau din backend.
+
+### Ceasul pleacă înaintea următorului lot (#89)
+
+Până acum, `Publisher._pass` citea ceasul o singură dată, la începutul trecerii, iar trecerea se încheia doar când toate cozile erau goale în același timp. Motorul adaugă evenimente tot timpul, deci cu un API lent (de exemplu prin tunel) pauza și schimbarea vitezei nu mai plecau, iar ceasul backend-ului mergea mai departe la 72× cât camera de control stătea în pauză.
+
+Acum, un ceas pus cu `set_clock` pleacă înaintea fiecărui lot, oricât de pline ar fi cozile. Ordinea unei rulări noi rămâne aceeași: golire (cu `--reset-api`), ceas, telefoane, apoi citiri și evenimente.
+
+`tests/test_publisher_clock.py` verifică asta cu un API fals care răspunde în 0,3 s la orice apel și cu evenimente oferite continuu, 4.000 pe secundă, de peste două ori mai multe decât poate primi. Pauza și trecerea la 10× ajung la API după 0,25–0,30 s, adică cel mult cât lotul aflat deja pe drum, cu coada încă plină. Pe codul vechi, același test pică: ceasul nu pleacă deloc.
+
+### Apelurile din backend
+
+Citite din `backend/festflow/api/` (`simulation.py`, `ingestion.py`, `aggregates.py`, `live.py`), în codul adus la zi din `main`. Toate cele cinci apeluri pe care le face simulatorul există acum.
+
+| Apel | Ce face | Cine îl folosește din `simulator/` |
+| --- | --- | --- |
+| `POST /v1/simulation/reset` | Golește seara: evenimente, citiri, ținte de marionete, ceas și telefoane virtuale | Trimiterea la API, doar cu `--reset-api` |
+| `PUT /v1/simulation/clock` | Ceasul evenimentului | Trimiterea la API: la pornire, la pauză, la schimbarea vitezei și la 10 s cât seara merge |
+| `POST /v1/simulation/devices` | Înregistrează telefoanele virtuale. Un singur favorit necunoscut respinge cu 422 tot lotul | Trimiterea la API |
+| `POST /v1/sensor-readings` | Citirile senzorilor | Trimiterea la API |
+| `POST /v1/location-events` | Evenimentele telefoanelor | Trimiterea la API |
+| `GET /v1/simulation/puppets`, `POST /v1/simulation/puppets/{device_id}/move` | Țintele marionetelor | Nimeni încă; citirea lor se face separat |
+| `GET /v1/clock` | Ceasul, așa cum îl vede backend-ul | Testul de integrare |
+| `GET /v1/events/{event_id}/occupancy`, `/dwell`, `/visitor-split`, `/sensors` | Cifrele serii | Testul de integrare citește ocuparea |
+
+### Rularea cap-coadă (#88)
+
+- **Nu a fost refăcută aici.** La această schimbare Docker nu rula și nu a fost pornit, deci criteriile 1 și 2 din #88 nu sunt verificate de ea.
+- **Consemnată în PR #57** (Compose complet): pe un Mac arm64, sub alt nume de proiect și cu alte porturi, pornire de la zero, 2.114 telefoane și evenimente primite fără refuzuri, iar a doua pornire păstrează datele. Prin Compose, simulatorul pornește cu comanda din `simulator/Dockerfile`: `--publish --reset-api --wait-for-start`, cu scenariul implicit `seara-demo`. PR-ul nu notează viteza și nici `queued` sau `errors`.
+- **Comparația din PR #59**, pe seara demo, între cifrele backend-ului și adevărul din simulator: în incintă 2.710 oameni adevărați față de 2.690 estimați la 21:00 și 3.151 față de 3.101 la 23:00; în Arena 1.397 față de 1.231 și 1.154 față de 1.121. Totalurile senzorilor coincid exact cu contoarele porților. Zonele ies puțin sub adevăr pentru că telefoanele confirmă intrarea cu întârziere (vezi „Ce arată simulatorul despre măsurătoare”, mai jos). Comparația este în oameni estimați, nu în telefoane pe zonă față de `status.zones[].phone_devices` la 21:00, 23:00 și 02:00, cum cere #88: aceea nu a fost făcută.
+- **Testul de integrare:** `tests/test_api_integration.py`. Rulează doar când `FESTFLOW_API_URL` este setat și doar pe un backend de pe aceeași mașină (`127.0.0.1`, `localhost`, `::1`), pentru că golește seara de pe API. Altfel este sărit, inclusiv pentru adresa publică și pentru `http://api:8000` din containerul simulatorului. Publică `seara-mica` până la 21:00, 23:00 și 02:00, cu ceasul pus în pauză la fiecare oprire, și cere: `rejected == 0`, `errors == 0`, coada goală și tot ce s-a oferit trimis; `GET /v1/clock` arată ultimul ceas (pauză, 72×, 02:00), iar ocuparea are `as_of` pe același ceas. Telefoanele pe zone nu le compară.
+
+  ```
+  FESTFLOW_API_URL=http://127.0.0.1:8000 FESTFLOW_API_TOKEN=… uv run pytest tests/test_api_integration.py -v
+  ```
+
+### Poarta personalului și senzorul real
+
+- `poarta-personal` („Intrare personal”, în spatele Arenei) are `access: "staff"`, iar senzorul ei, `senzor-poarta-personal`, este singurul real (`virtual: false`). Nicio alee nu duce la ea și simulatorul o ignoră, deci senzorul numără doar oameni adevărați (`map/README.md`).
+- Backend-ul (PR #59) o arată în `GET /v1/events/{event_id}/sensors`, cu `access`, dar nu o folosește în niciun reper al factorului de scalare: numără personal, nu vizitatori. Felul porții se ia din hartă, chiar dacă baza de date a rămas în urmă.
+- Senzorul real trimite pe ceasul `wall`, iar serverul îi așază citirile pe ceasul evenimentului din ultimul `PUT /v1/simulation/clock` (`contracts/README.md`, „Timp simulat”). De aceea contează reparația de mai sus: cu ceasul backend-ului rămas la 72× cât camera de control e în pauză, trecerile adevărate ar apărea la altă oră a serii.
+
+### Ce rămâne
+
+1. Rularea pe un backend local: testul de integrare și `seara-mica` cu `--publish --reset-api` la 72×, până la `rejected == 0` și `queued == 0` (criteriul 1 din #88).
+2. Telefoanele pe zonă din ocupare față de `status.zones[].phone_devices`, la 21:00, 23:00 și 02:00 (criteriul 2 din #88).
+
 ## 12 decembrie 2026: dispecerul automat și provocările
 
 **Stare:** gata în motor, cu teste. Pagina care le arată vine separat (ramura de interfață). Cu dispecerul oprit, seara este neschimbată: seara de aur dă aceleași cifre.
