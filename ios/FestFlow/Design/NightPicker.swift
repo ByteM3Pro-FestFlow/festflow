@@ -12,17 +12,22 @@ struct NightPicker<Selection: Hashable>: View {
 
     let items: [Item]
     @Binding var selection: Selection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 6) {
             ForEach(items) { item in
                 let isSelected = item.id == selection
                 Button {
-                    withAnimation(.easeOut(duration: 0.2)) { selection = item.id }
+                    withAnimation(FestFlow.motion(reduced: reduceMotion)) { selection = item.id }
                 } label: {
                     VStack(spacing: -2) {
                         Text(item.top).poster(15, relativeTo: .caption)
+                        // Un număr care se schimbă sub ochii omului, cum e cel al favoriților: cifra nouă o înlocuiește
+                        // pe cea veche în sensul în care s-a schimbat, deci se vede că s-a adunat sau s-a scăzut.
                         Text(item.bottom).poster(34, relativeTo: .title2)
+                            .contentTransition(countChange(item.bottom))
+                            .motion(value: item.bottom)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -30,12 +35,19 @@ struct NightPicker<Selection: Hashable>: View {
                     .frame(maxWidth: .infinity, minHeight: 64)
                     .background(isSelected ? Theme.text : Theme.surface, in: .rect(cornerRadius: Theme.cornerRadius))
                 }
-                .buttonStyle(.plain)
+                // Buton scris de mână: fără stil propriu nu ar arăta că a fost apăsat.
+                .buttonStyle(PressableStyle())
                 .accessibilityLabel(item.spoken)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .sensoryFeedback(.selection, trigger: selection)
+        .sensoryFeedback(Theme.Haptic.selection, trigger: selection)
+    }
+
+    /// Cifrele se rostogolesc doar fără „Reducere mișcare”; cu ea, doar estompare.
+    private func countChange(_ text: String) -> ContentTransition {
+        if reduceMotion { return .opacity }
+        return Double(text).map { .numericText(value: $0) } ?? .numericText()
     }
 }
