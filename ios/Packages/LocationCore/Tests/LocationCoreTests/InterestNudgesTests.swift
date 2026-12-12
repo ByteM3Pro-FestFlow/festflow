@@ -176,3 +176,76 @@ func zoneMustBeFreeAndNotRisingAcrossThreeSamples(loads: [Double], expected: Boo
     #expect(observe(&nudges, -3500) == nil)
     #expect(observe(&nudges, -3500 + delay) != nil)
 }
+
+// MARK: Coada de la stand
+
+private func queue(
+    _ level: QueueReading.Level, _ trend: QueueReading.Trend, isFresh: Bool = true, waiting: Int = 4
+) -> QueueReading {
+    QueueReading(poiID: essence.id, waiting: waiting, waitSeconds: 180, level: level, trend: trend, isFresh: isFresh)
+}
+
+@Test(arguments: [
+    (QueueReading.Level.free, QueueReading.Trend.falling, true),
+    (.free, .steady, true),
+    (.free, .rising, false),
+    (.moderate, .falling, false),
+    (.busy, .steady, false),
+])
+func freshQueueDecidesForAPromenadeActivation(level: QueueReading.Level, trend: QueueReading.Trend, expected: Bool) {
+    // Pe promenadă, fără zonă și fără nicio citire de încărcare: contează doar coada.
+    var nudges = InterestNudges()
+    nudges.record(queues: [queue(level, trend)], at: at(-5), evening: evening)
+    _ = observe(&nudges, 0, interests: [interest(zone: nil)])
+    #expect((observe(&nudges, delay, interests: [interest(zone: nil)]) != nil) == expected)
+}
+
+@Test func freshQueueWinsOverTheZoneLoad() {
+    // Zona e liberă și liniștită, dar la stand e coadă: nu se anunță.
+    var busy = nudges()
+    busy.record(queues: [queue(.busy, .steady)], at: at(-5), evening: evening)
+    _ = observe(&busy, 0)
+    #expect(observe(&busy, delay) == nil)
+    // Zona e aproape plină, dar la stand e liber: se anunță.
+    var free = nudges(loads: [0.85, 0.85, 0.90])
+    free.record(queues: [queue(.free, .falling)], at: at(-5), evening: evening)
+    _ = observe(&free, 0)
+    #expect(observe(&free, delay) != nil)
+}
+
+@Test func staleOrMissingQueueFallsBackToTheZone() {
+    // Citire veche, care ar spune „ocupat”: contează zona, liberă.
+    var stale = nudges()
+    stale.record(queues: [queue(.busy, .rising, isFresh: false)], at: at(-5), evening: evening)
+    _ = observe(&stale, 0)
+    #expect(observe(&stale, delay) != nil)
+    // Citire veche care ar spune „liber”, pe promenadă: necunoscut.
+    var unknown = InterestNudges()
+    unknown.record(queues: [queue(.free, .falling, isFresh: false)], at: at(-5), evening: evening)
+    _ = observe(&unknown, 0, interests: [interest(zone: nil)])
+    #expect(observe(&unknown, delay, interests: [interest(zone: nil)]) == nil)
+    // Standul dispare din răspunsul următor: coada lui nu mai e cunoscută.
+    var gone = InterestNudges()
+    gone.record(queues: [queue(.free, .steady)], at: at(-5), evening: evening)
+    _ = observe(&gone, 0, interests: [interest(zone: nil)])
+    gone.record(queues: [], at: at(10), evening: evening)
+    #expect(observe(&gone, delay, interests: [interest(zone: nil)]) == nil)
+}
+
+@Test func queueThatStartsRisingDuringTheDelayCancelsTheNudge() {
+    var nudges = InterestNudges()
+    nudges.record(queues: [queue(.free, .steady)], at: at(-5), evening: evening)
+    #expect(observe(&nudges, 0, interests: [interest(zone: nil)]) == nil)
+    nudges.record(queues: [queue(.free, .rising, waiting: 9)], at: at(20), evening: evening)
+    #expect(observe(&nudges, delay, interests: [interest(zone: nil)]) == nil)
+}
+
+@Test func nudgeQuietsNearbyActivationsToo() {
+    var nearby = NearbyActivations()
+    nearby.noteAnnouncement(at: t0, evening: evening)
+    #expect(nearby.lastAnnouncement == t0)
+    // La 10 m de activare, dar în liniștea de 10 minute de după anunțul de interes.
+    let point = spot.offset(east: 10, north: 0)
+    #expect(nearby.observe(point, accuracy: 5, isInside: true, at: at(599), evening: evening, among: [essence]) == nil)
+    #expect(nearby.observe(point, accuracy: 5, isInside: true, at: at(600), evening: evening, among: [essence]) != nil)
+}

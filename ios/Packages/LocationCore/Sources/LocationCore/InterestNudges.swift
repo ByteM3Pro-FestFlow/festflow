@@ -4,9 +4,9 @@ import Foundation
 /// Totul se întâmplă pe telefon: interesele și intervalele nu pleacă nicăieri, iar aglomerația vine din
 /// totalurile de grup ale serverului. Timpul este cel al evenimentului, ca la `NearbyActivations`.
 ///
-/// Aglomerația unei activări este încărcarea zonei care o conține. O activare de pe promenadă nu are zonă cu
-/// capacitate, iar răspunsul de ocupare nu dă oamenii de pe promenadă ca loc (doar publicul fără bilet), deci
-/// rămâne necunoscută și nu se anunță niciodată.
+/// Aglomerația unei activări vine printr-un `CrowdSignal`, din două surse. Coada de la stand (`QueueReading`),
+/// când există o citire proaspătă, are întâietate. Altfel contează încărcarea zonei care conține activarea;
+/// o activare de pe promenadă nu are zonă cu capacitate, deci fără coadă rămâne necunoscută și nu se anunță.
 ///
 /// Ca să nu ajungă toți deodată, fiecare telefon așteaptă o întârziere proprie, de 0–4 minute ale serii, scoasă
 /// din identificatorul telefonului și al activării, și verifică din nou condiția după ea. Este doar o împrăștiere:
@@ -53,6 +53,8 @@ public struct InterestNudges: Hashable, Sendable, Codable {
     /// Ultimele încărcări ale fiecărei zone, de la cea mai veche.
     private var loads: [Zone.ID: [Double]] = [:]
     private var lastSample: Date?
+    /// Ultima citire a cozii de la fiecare stand.
+    private var queues: [Activation.ID: QueueReading] = [:]
     /// De când așteaptă fiecare activare a cărei condiție e îndeplinită: ora la care se verifică din nou.
     private var due: [Activation.ID: Date] = [:]
     private var latest: Date?
@@ -70,10 +72,24 @@ public struct InterestNudges: Hashable, Sendable, Codable {
         }
     }
 
+    /// Cozile de la standuri, cum le dă serverul acum. Înlocuiesc tot ce se știa: un stand care lipsește din
+    /// răspuns nu mai are coadă cunoscută.
+    public mutating func record(queues readings: [QueueReading], at eventTime: Date, evening: String) {
+        follow(eventTime, evening: evening)
+        queues = Dictionary(readings.map { ($0.poiID, $0) }, uniquingKeysWith: { _, last in last })
+    }
+
+    /// Ce se știe acum despre aglomerația unei activări; nil înseamnă necunoscut.
+    public func signal(for interest: Interest) -> CrowdSignal? {
+        queues[interest.activation.id].flatMap(CrowdSignal.init(queue:))
+            ?? interest.zoneID.flatMap { loads[$0] }.flatMap(CrowdSignal.init(zoneLoads:))
+    }
+
     /// Activarea de anunțat acum, dacă există. Condițiile, toate:
     /// - vizitatorul este în incintă, cu poziție cunoscută;
     /// - ora serii este în intervalul ales (sau oricând, fără interval);
-    /// - zona activării este „liberă” la ultima citire și nu a crescut de-a lungul ultimelor trei citiri;
+    /// - coada de la stand este „liberă” și nu crește; fără o citire proaspătă a cozii, zona activării este
+    ///   „liberă” la ultima citire și nu a crescut de-a lungul ultimelor trei citiri;
     /// - mersul (linia dreaptă × 1,3, la 1,2 m/s) ține sub 6 minute;
     /// - a trecut întârzierea proprie telefonului, iar condițiile de mai sus sunt încă îndeplinite;
     /// - activarea nu a mai fost anunțată în seara aceasta și au trecut 10 minute ale serii de la orice alt anunț,
@@ -93,7 +109,7 @@ public struct InterestNudges: Hashable, Sendable, Codable {
         for interest in interests where !nudged.contains(interest.activation.id) {
             let walk = Self.walk(from: position, to: interest.activation.location)
             guard interest.window?.contains(eventTime) ?? true, walk < Self.longestWalk,
-                let zoneID = interest.zoneID, let history = loads[zoneID], Self.isFreeAndNotRising(history)
+                signal(for: interest)?.invitesVisit ?? false
             else { continue }
             let id = interest.activation.id
             let moment = due[id] ?? eventTime.addingTimeInterval(Self.delay(deviceID: deviceID, activationID: id))
@@ -114,12 +130,6 @@ public struct InterestNudges: Hashable, Sendable, Codable {
     /// Mersul estimat între două puncte, în secunde.
     public static func walk(from: GeoPoint, to: GeoPoint) -> TimeInterval {
         from.distance(to: to) * detour / walkingSpeed
-    }
-
-    /// Liberă la ultima citire și, din trei citiri, ultima nu e peste prima. Cu mai puțin de trei, necunoscut.
-    static func isFreeAndNotRising(_ history: [Double]) -> Bool {
-        guard history.count >= trendSamples, let first = history.first, let last = history.last else { return false }
-        return CrowdLevel(load: last) == .free && last <= first
     }
 
     /// Întârzierea proprie telefonului pentru o activare: 0–240 de secunde ale serii, aceeași la fiecare pornire
