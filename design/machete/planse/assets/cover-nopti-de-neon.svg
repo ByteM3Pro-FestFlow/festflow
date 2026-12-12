@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <!-- cover-nopti-de-neon: noapte la malul mării, hoteluri cu contur de neon, un inel de lumină și reflexia lui.
+       Culoarea dominantă: indigo. Paleta temei FestFlow (#166). Fără text. -->
+  <defs>
+    <linearGradient id="cer" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="300">
+      <stop offset="0" stop-color="#18101D"/><stop offset="1" stop-color="#4C35B8"/>
+    </linearGradient>
+  </defs>
+  <!-- cer -->
+  <rect width="800" height="500" fill="#4C35B8"/>
+  <rect width="800" height="300" fill="url(#cer)" opacity="0.55"/>
+  <!-- stele și sclipiri -->
+  <g fill="#F8F6FA">
+    <path d="M118 46 Q122 58 134 62 Q122 66 118 78 Q114 66 102 62 Q114 58 118 46 Z"/>
+    <path d="M688 70 Q691 78 699 81 Q691 84 688 92 Q685 84 677 81 Q685 78 688 70 Z"/>
+    <circle cx="44" cy="96" r="2.5"/><circle cx="210" cy="30" r="3"/><circle cx="300" cy="84" r="2"/>
+    <circle cx="510" cy="40" r="2.5"/><circle cx="592" cy="22" r="2"/><circle cx="760" cy="34" r="3"/><circle cx="742" cy="142" r="2"/>
+  </g>
+  <!-- lasere -->
+  <g stroke-width="3" stroke-linecap="round" opacity="0.7">
+    <line x1="132" y1="150" x2="520" y2="0" stroke="#BCE7FF"/>
+    <line x1="676" y1="160" x2="300" y2="0" stroke="#FFA0D1"/>
+  </g>
+  <!-- inelul de neon, pe orizont -->
+  <circle cx="400" cy="300" r="176" fill="none" stroke="#FFA0D1" stroke-width="16" opacity="0.25"/>
+  <circle cx="400" cy="300" r="176" fill="none" stroke="#FFA0D1" stroke-width="7"/>
+  <circle cx="400" cy="300" r="144" fill="none" stroke="#BCE7FF" stroke-width="4"/>
+  <circle cx="400" cy="300" r="112" fill="#C1A5FC" opacity="0.22"/>
+  <!-- orașul de pe mal -->
+  <g fill="#18101D">
+    <rect x="0" y="200" width="56" height="100"/>
+    <rect x="64" y="150" width="76" height="150"/>
+    <rect x="148" y="228" width="54" height="72"/>
+    <rect x="208" y="186" width="44" height="114"/>
+    <rect x="258" y="250" width="80" height="50"/>
+    <rect x="462" y="244" width="72" height="56"/>
+    <rect x="540" y="196" width="50" height="104"/>
+    <rect x="598" y="160" width="84" height="140"/>
+    <rect x="690" y="216" width="48" height="84"/>
+    <rect x="744" y="182" width="56" height="118"/>
+  </g>
+  <!-- contururi de neon pe acoperișuri -->
+  <g fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M64 300 V150 H140 V300" stroke="#FFA0D1"/>
+    <path d="M208 300 V186 H252" stroke="#BCE7FF"/>
+    <path d="M540 196 H590 V300" stroke="#BCE7FF"/>
+    <path d="M598 300 V160 H682 V300" stroke="#F3A6E4"/>
+    <path d="M744 300 V182 H800" stroke="#FFA0D1"/>
+  </g>
+  <!-- ferestre aprinse -->
+  <g fill="#BCE7FF" opacity="0.85">
+    <rect x="82" y="174" width="10" height="8" rx="2"/><rect x="112" y="174" width="10" height="8" rx="2"/>
+    <rect x="82" y="202" width="10" height="8" rx="2"/><rect x="112" y="230" width="10" height="8" rx="2"/>
+    <rect x="616" y="184" width="10" height="8" rx="2"/><rect x="646" y="184" width="10" height="8" rx="2"/>
+    <rect x="616" y="240" width="10" height="8" rx="2"/><rect x="646" y="212" width="10" height="8" rx="2"/>
+    <rect x="18" y="226" width="10" height="8" rx="2"/><rect x="760" y="206" width="10" height="8" rx="2"/>
+  </g>
+  <g fill="#FFA0D1" opacity="0.85">
+    <rect x="222" y="208" width="10" height="8" rx="2"/><rect x="222" y="246" width="10" height="8" rx="2"/>
+    <rect x="556" y="220" width="10" height="8" rx="2"/><rect x="704" y="240" width="10" height="8" rx="2"/>
+    <rect x="164" y="252" width="10" height="8" rx="2"/><rect x="484" y="264" width="10" height="8" rx="2"/>
+  </g>
+  <!-- linia țărmului, apoi marea -->
+  <defs>
+    <linearGradient id="apa" gradientUnits="userSpaceOnUse" x1="0" y1="300" x2="0" y2="500">
+      <stop offset="0" stop-color="#4C35B8" stop-opacity="0.55"/><stop offset="1" stop-color="#4C35B8" stop-opacity="0.15"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="300" width="800" height="200" fill="#18101D"/>
+  <rect x="0" y="300" width="800" height="200" fill="url(#apa)"/>
+  <rect x="0" y="298" width="800" height="4" fill="#BCE7FF" opacity="0.9"/>
+  <!-- reflexii -->
+  <g stroke-linecap="round" fill="none">
+    <path d="M224 320 H576" stroke="#FFA0D1" stroke-width="6" opacity="0.7"/>
+    <path d="M256 340 H544" stroke="#BCE7FF" stroke-width="4" opacity="0.5"/>
+    <path d="M300 358 H500" stroke="#FFA0D1" stroke-width="4" opacity="0.35"/>
+    <path d="M350 374 H450" stroke="#BCE7FF" stroke-width="3" opacity="0.25"/>
+    <path d="M72 322 H132 M612 322 H668" stroke="#FFA0D1" stroke-width="4" opacity="0.4"/>
+    <path d="M546 336 H586 M214 336 H246" stroke="#BCE7FF" stroke-width="3" opacity="0.35"/>
+  </g>
+</svg>

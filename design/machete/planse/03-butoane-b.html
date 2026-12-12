@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1828x850">
+<title>Butoane: măsuri, atingere și text mare</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare și cote. Culorile, literele, razele și distanțele vin din kit,
+   cu excepțiile numite mai jos (mărimea de la xxxLarge și opacitatea apăsării fără micșorare). */
+.rand.patru { gap: 36px; flex-wrap: nowrap; align-items: stretch; margin-top: 40px; }
+.board figure { align-items: stretch; }
+.board figcaption { align-self: center; }
+.pan { width: 402px; flex: 1; background: var(--bg); color: var(--text); border-radius: var(--r-card); padding: var(--l) var(--l) var(--xl); display: flex; flex-direction: column; gap: var(--m); -webkit-font-smoothing: antialiased; }
+.pan-head { display: flex; flex-direction: column; gap: var(--xs); padding: var(--xs) 0 var(--s); }
+.pan .t2 { color: var(--text2); }
+.eticheta { display: flex; justify-content: space-between; align-items: baseline; gap: var(--m); margin-top: var(--s); }
+.pan .sep { margin: var(--s) 0; }
+
+/* Cote: liniile sunt în culoarea secundară, valorile pe o etichetă inversată. */
+.val { display: inline-block; background: var(--text); color: var(--bg); border-radius: var(--r-small); padding: 0 var(--xs); white-space: nowrap; }
+.cu-cota { display: flex; align-items: center; gap: var(--s); }
+.cu-cota > .btn { flex: 1; width: auto; }
+.cota-v { width: var(--s); height: var(--button); border: 1px solid var(--text2); border-left: 0; position: relative; flex: none; margin-right: var(--xxl); }
+.cota-v .val { position: absolute; left: calc(100% + var(--xs)); top: 50%; translate: 0 -50%; }
+.cota-h { height: var(--s); border: 1px solid var(--text2); border-top: 0; position: relative; margin-top: var(--xs); }
+.cota-h .val { position: absolute; top: calc(100% + var(--xs)); left: 50%; translate: -50%; }
+.btn { position: relative; }
+.margine { position: absolute; top: 0; bottom: 0; width: var(--xl); background: currentColor; opacity: .14; }
+.margine.st { left: 0; border-radius: var(--r-pill) 0 0 var(--r-pill); }
+.margine.dr { right: 0; border-radius: 0 var(--r-pill) var(--r-pill) 0; }
+.specs { display: flex; flex-direction: column; gap: var(--s); margin-top: var(--s); }
+.specs > div { display: flex; justify-content: space-between; gap: var(--m); }
+.specs .t-time { color: var(--text); text-align: right; }
+
+/* Suprafața de atingere: chenar punctat. */
+.atinge { outline: 1px dashed var(--text); outline-offset: 0; border-radius: var(--r-small); }
+.fantoma { border-radius: var(--r-pill); outline: 1px dashed var(--text2); outline-offset: -1px; }
+.mic-row .row { min-height: 52px; }
+.mic-row .t-time { width: 48px; color: var(--text2); }
+.lead-hit { display: flex; align-items: center; height: var(--hit); padding: 0; }
+.cap-foaie { display: flex; align-items: center; justify-content: space-between; min-height: 52px; background: var(--surface); border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--line); padding: 0 var(--s) 0 var(--l); }
+.legenda-hit { display: flex; gap: var(--s); align-items: center; flex-wrap: wrap; }
+
+/* Păstrează lățimea: textul rămâne, ascuns, iar rotița stă peste el. */
+.pastreaza { display: inline-flex; flex-direction: column; }
+.ascuns { visibility: hidden; }
+.btn .spin.peste { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+.perechi { display: flex; gap: var(--xl); align-items: flex-start; padding-bottom: var(--l); }
+
+/* Apăsat cu „Reducere mișcare”: doar opacitatea din Theme.Motion (0,8), fără micșorare. */
+.btn.redus { opacity: .8; }
+
+/* AX1, prima mărime de accesibilitate: titlul de card la 28 pt, mărimea iOS de la acea treaptă (nu e în kit). */
+.mare .btn { font-size: 28px; line-height: 34px; padding: var(--m) var(--xl); }
+.mare .btn.taiat { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; line-height: var(--button); padding-top: 0; padding-bottom: 0; }
+.nu { display: flex; align-items: center; gap: var(--s); color: var(--error); }
+.nu .sf { width: 15px; height: 15px; }
+.da { display: flex; align-items: center; gap: var(--s); }
+.da .sf { width: 15px; height: 15px; }
+</style>
+</head>
+<body class="board">
+<h1>Butoane: măsuri, atingere și text mare</h1>
+<p class="sub">Detaliile din #169, pe tema închisă: din ce e făcut butonul, cum răspunde la apăsare, cât de mare e suprafața care se atinge și ce face cu un text care nu mai încape.</p>
+
+<div class="rand patru">
+<!-- ======================= anatomie ======================= -->
+<figure>
+<div class="pan">
+  <div class="pan-head"><span class="t-heading">Din ce e făcut</span><span class="t-body t2">Pastilă de 50, textul la 24 de margini</span></div>
+  <div class="eticheta"><span class="t-body em">Principal</span></div>
+  <div class="cu-cota"><div class="btn primary"><i class="margine st"></i>Cumpără bilet<i class="margine dr"></i></div><div class="cota-v"><span class="val t-label">50</span></div></div>
+  <div class="eticheta"><span class="t-body em">Secundar</span></div>
+  <div class="cu-cota"><div class="btn secondary"><i class="margine st"></i>Scrie codul<i class="margine dr"></i></div><div class="cota-v"><span class="val t-label">50</span></div></div>
+  <div class="sep"></div>
+  <div class="specs">
+    <div><span class="t-body t2">Înălțime</span><span class="t-time">cel puțin 50 pt</span></div>
+    <div><span class="t-body t2">Rază</span><span class="t-time">pastilă</span></div>
+    <div><span class="t-body t2">Marginile textului</span><span class="t-time">24 pt, partea estompată</span></div>
+    <div><span class="t-body t2">Text</span><span class="t-time">titlu de card, 17 semialdin</span></div>
+    <div><span class="t-body t2">Principal</span><span class="t-time">roz → capătul degradeului</span></div>
+    <div><span class="t-body t2">Secundar</span><span class="t-time">contur de 1 pt, culoarea de control</span></div>
+    <div><span class="t-body t2">Distructiv</span><span class="t-time">text roșu, contur roșu estompat</span></div>
+  </div>
+</div>
+<figcaption><span class="issue">#169</span>Anatomia butonului</figcaption>
+</figure>
+
+<!-- ======================= apăsat, se încarcă ======================= -->
+<figure>
+<div class="pan">
+  <div class="pan-head"><span class="t-heading">Apăsat și se încarcă</span><span class="t-body t2">Theme.Motion.quick: 0,18 s, ușor la final</span></div>
+  <div class="eticheta"><span class="t-body em">Apăsat</span><span class="t-label t2">scară 0,97 · opacitate 0,8</span></div>
+  <div class="fantoma"><div class="btn primary pressed">Cumpără bilet</div></div>
+  <div class="eticheta"><span class="t-body em">Apăsat, cu „Reducere mișcare”</span><span class="t-label t2">doar opacitate 0,8</span></div>
+  <div class="btn primary redus">Cumpără bilet</div>
+  <p class="t-body t2">Linia punctată e marginea butonului nemișcat.</p>
+  <div class="sep"></div>
+  <div class="eticheta" style="margin-top:0"><span class="t-body em">Se încarcă: aceeași lățime</span></div>
+  <div class="perechi">
+    <div class="pastreaza"><div class="btn secondary small">Schimbă</div><div class="cota-h"><span class="val t-label">aceeași</span></div></div>
+    <div class="pastreaza"><div class="btn secondary small" aria-label="Schimbă, se încarcă"><span class="ascuns">Schimbă</span><span class="spin peste"></span></div><div class="cota-h"><span class="val t-label">aceeași</span></div></div>
+  </div>
+  <p class="t-body t2">Textul rămâne, ascuns, sub rotiță, deci butonul nu se strânge. Cât se încarcă, nu mai răspunde la atingere, iar VoiceOver spune „Schimbă, se încarcă”.</p>
+</div>
+<figcaption><span class="issue">#169</span>Apăsarea și încărcarea</figcaption>
+</figure>
+
+<!-- ======================= suprafața de atingere ======================= -->
+<figure>
+<div class="pan">
+  <div class="pan-head"><span class="t-heading">Suprafața de atingere</span><span class="t-body t2">Cel puțin 44 × 44, chiar dacă se vede mai puțin</span></div>
+  <div class="eticheta"><span class="t-body em">Doar pictogramă, în rând</span><span class="val t-label">44 × 44</span></div>
+  <div class="mic-row">
+    <div class="row"><span class="t-time">21:15</span><span class="main t-title">Swae Lee</span><span class="icon-btn atinge"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div>
+  </div>
+  <div class="eticheta"><span class="t-body em">Închide, în capul unei foi</span><span class="val t-label">30 vizibil · 44</span></div>
+  <div class="cap-foaie"><span class="t-heading">Alege biletul</span><span class="round atinge"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span></div>
+  <div class="eticheta"><span class="t-body em">Butonul mic din rând</span><span class="val t-label">36 vizibil · 44</span></div>
+  <div class="card flush">
+    <div class="row"><div class="main"><div class="t-lead">Beach, Please! 2025</div><div class="t-body">Festivalul ales</div></div><span class="lead-hit atinge"><span class="btn secondary small">Schimbă</span></span></div>
+  </div>
+  <p class="t-body t2">Chenarul punctat e partea care răspunde la atingere. La butonul mic, suprafața se lungește în sus și în jos până la 44.</p>
+</div>
+<figcaption><span class="issue">#169</span>Atingerea: 44 × 44 peste tot</figcaption>
+</figure>
+
+<!-- ======================= text mare ======================= -->
+<figure>
+<div class="pan mare">
+  <div class="pan-head"><span class="t-heading">Text mare</span><span class="t-body t2">La AX1, prima mărime de accesibilitate: 28 pt</span></div>
+  <div class="eticheta"><span class="da t-body em"><i class="sf" style="--s:url(../kit/symbols/checkmark.png)"></i>Două rânduri, butonul crește</span></div>
+  <div class="btn primary">Confirmă comanda · 1.249 lei</div>
+  <div class="eticheta"><span class="da t-body em"><i class="sf" style="--s:url(../kit/symbols/checkmark.png)"></i>Un text scurt rămâne pe un rând</span></div>
+  <div class="btn destructive">Elimină biletul</div>
+  <div class="eticheta"><span class="nu t-body em"><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i>Nu: textul tăiat</span></div>
+  <div class="btn primary taiat">Confirmă comanda · 1.249 lei</div>
+  <div class="sep"></div>
+  <p class="t-body t2">Textul trece pe al doilea rând înainte să fie tăiat. Butonul își păstrează forma de pastilă și cel puțin 50 de înălțime; deasupra și dedesubtul textului rămân câte 12.</p>
+</div>
+<figcaption><span class="issue">#169</span>Text mare: rândul al doilea, nu tăietura</figcaption>
+</figure>
+</div>
+</body>
+</html>

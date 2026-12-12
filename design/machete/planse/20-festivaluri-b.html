@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1480x1240">
+<title>20 · Festivaluri: tema deschisă, cel mai mic și cel mai mare iPhone</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Fără culori, mărimi de text, raze sau distanțe noi. */
+.cards { display: flex; flex-direction: column; gap: var(--xxl); padding-top: var(--s); }
+.fcard { display: flex; flex-direction: column; gap: var(--m); flex: none; }
+.cover { aspect-ratio: 8 / 5; border-radius: var(--r-card); overflow: hidden; background: var(--raised); flex: none; }
+.cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fcard .txt { display: flex; flex-direction: column; gap: var(--xs); }
+.fcard .name { display: flex; align-items: center; justify-content: space-between; gap: var(--m); }
+.board .rand { align-items: flex-end; }
+/* Derulat: conținutul trece pe sub bara de navigare, care acoperă și bara de stare (20 pt pe telefonul mic). */
+.under .screen { margin-top: -20px; }
+.under .nav { position: absolute; top: 0; left: 0; right: 0; height: 64px; padding-top: 20px; }
+.under .cards { margin-top: -22px; }
+</style>
+</head>
+<body class="board">
+<h1>Festivaluri: tema deschisă și mărimile de ecran</h1>
+<p class="sub">Același card pe tema deschisă și pe cel mai mic și cel mai mare iPhone. Coperta ține raportul 8:5 pe toată lățimea, deci cardul crește cu telefonul, iar textele de sub ea nu se taie.</p>
+
+<div class="rand" style="margin-top:32px">
+
+<!-- ======================= tema deschisă ======================= -->
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivaluri</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="cards">
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-beach-please.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Beach, Please! 2025</span></div>
+            <span class="t-body t2">10–13 iulie 2025 · Costinești</span>
+          </div>
+        </div>
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-nopti-de-neon.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Nopți de Neon 2027</span><span class="chip"><i class="sf" style="--s:url(../kit/symbols/checkmark.png)"></i>Ales</span></div>
+            <span class="t-body t2">18–20 iunie 2027 · Mamaia Nord</span>
+          </div>
+        </div>
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-foc-de-tabara.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Foc de Tabără 2027</span></div>
+            <span class="t-body t2">6–8 august 2027 · Râșnov</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#180</span>Catalogul · tema deschisă</b>Fără bilet, cu Nopți de Neon 2027 ales: eticheta „Ales” e simplă, cu bifă. „Ai bilet” rămâne singura roz.</figcaption>
+</figure>
+
+<!-- ======================= iPhone SE ======================= -->
+<figure>
+<div class="phone se under">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="nav inline"><span></span><span class="title">Festivaluri</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="cards">
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-beach-please.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Beach, Please! 2025</span><span class="chip ticket"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Ai bilet</span></div>
+            <span class="t-body t2">10–13 iulie 2025 · Costinești</span>
+          </div>
+        </div>
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-nopti-de-neon.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Nopți de Neon 2027</span></div>
+            <span class="t-body t2">18–20 iunie 2027 · Mamaia Nord</span>
+          </div>
+        </div>
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-foc-de-tabara.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Foc de Tabără 2027</span></div>
+            <span class="t-body t2">6–8 august 2027 · Râșnov</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#190</span>Cel mai mic iPhone · 375 × 667, derulat</b>Titlul mare s-a strâns în bară, iar „Date simulate” a rămas în ea. Numele și „Ai bilet” încap pe un rând.</figcaption>
+</figure>
+
+<!-- ======================= iPhone Pro Max ======================= -->
+<figure>
+<div class="phone max">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivaluri</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="cards">
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-beach-please.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Beach, Please! 2025</span><span class="chip ticket"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Ai bilet</span></div>
+            <span class="t-body t2">10–13 iulie 2025 · Costinești</span>
+          </div>
+        </div>
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-nopti-de-neon.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Nopți de Neon 2027</span></div>
+            <span class="t-body t2">18–20 iunie 2027 · Mamaia Nord</span>
+          </div>
+        </div>
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-foc-de-tabara.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Foc de Tabără 2027</span></div>
+            <span class="t-body t2">6–8 august 2027 · Râșnov</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#190</span>iPhone Pro Max · 440 × 956</b>Copertele cresc cu lățimea; al treilea festival se vede sub bara de file, deci ecranul nu pare gol.</figcaption>
+</figure>
+
+</div>
+</body>
+</html>

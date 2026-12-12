@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="2222x3500">
+<title>41 · Aceeași temă în cele trei aplicații</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<link rel="stylesheet" href="../../generated/tokens.css">
+<style>
+/* Stiluri locale: așezare. Culorile, razele și distanțele vin din kit (--*) și din tokenii panoului (--ff-*). */
+code { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; font-size: 12.5px; }
+.board h2 .issue { vertical-align: 4px; }
+
+/* Rândul de sus: trei aplicații, una lângă alta. */
+.trei { display: grid; grid-template-columns: 422px 800px 800px; gap: 0 44px; margin-top: 40px; align-items: start; }
+.trei > section { display: flex; flex-direction: column; gap: 14px; }
+.trei h2 { margin: 0 0 6px !important; }
+.trei h2 span.t2 { font-weight: 400; }
+.trei figcaption { text-align: left !important; max-width: none !important; }
+.trei .phone { margin: 10px; }
+.shot { position: relative; width: 800px; border-radius: var(--r-inner); overflow: hidden; box-shadow: 0 0 0 1px var(--control), 0 24px 60px var(--scrim); }
+.shot > img { display: block; }
+.shot.full > img { width: 800px; height: 500px; }
+.shot.crop { height: 392px; }
+.shot.crop > img { position: absolute; max-width: none; }
+.shot .eticheta { position: absolute; left: var(--m); bottom: var(--m); }
+
+/* Harta din telefon: aceeași așezare ca în planșa 13 (cutia ține locul hărții MapKit). */
+.mapbox { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--surface); box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line); }
+.stage { position: absolute; width: calc(370px * var(--k)); height: calc(330px * var(--k)); left: calc(50% - var(--fx) * var(--k) * 1px); top: calc(50% - var(--fy) * var(--k) * 1px); }
+.stage > .map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map .poarta { display: none; }
+.lbl { position: absolute; left: calc(var(--x) * var(--k) * 1px); top: calc(var(--y) * var(--k) * 1px); translate: -50% -50%;
+  display: inline-flex; align-items: center; gap: var(--xs); padding: var(--xs) var(--s); border-radius: var(--r-small);
+  background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--text); white-space: nowrap; }
+.lbl .sf { width: 13px; height: 13px; }
+.lbl.tk .sf { color: var(--ticket); }
+.lbl.pr .sf { color: var(--promenade); }
+.here { position: absolute; left: calc(var(--x) * var(--k) * 1px); top: calc(var(--y) * var(--k) * 1px); translate: -50% -50%; }
+.recentre { position: absolute; top: var(--m); right: var(--m); width: var(--hit); height: var(--hit); border-radius: var(--r-pill);
+  display: grid; place-items: center; color: var(--position); background: var(--glass); backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px var(--glass-line), 0 8px 30px rgb(0 0 0 / .28); }
+.recentre .sf { width: 20px; height: 20px; }
+.panel { flex: none; padding-top: var(--m); }
+.panel > .sep { margin: var(--m) 0 var(--xs); }
+.legend { display: flex; gap: var(--xl); align-items: center; }
+.legend .lg { display: inline-flex; align-items: center; gap: var(--s); }
+.legend .lg .sf { margin-left: calc(-1 * var(--xs)); }
+.map.sw { width: 22px; height: 16px; flex: none; }
+.lead-icon.pos { color: var(--position) !important; }
+
+/* Tabelul de sensuri. */
+table.sensuri { width: 100%; border-collapse: collapse; }
+.sensuri th { font: 500 12px/16px var(--sf); color: var(--text2); text-align: left; padding: 0 var(--l) var(--s) 0; border-bottom: 1px solid var(--control); white-space: nowrap; }
+.sensuri td { padding: var(--m) var(--l) var(--m) 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--text2); }
+.sensuri td b { color: var(--text); font-weight: 600; }
+.sensuri td.sens { width: 250px; }
+.sensuri td.sens b { display: flex; align-items: center; gap: var(--s); font: 600 15px/20px var(--sf); }
+.sensuri td.sens code { display: block; color: var(--text2); margin-top: 2px; }
+.sensuri td:nth-child(2) { width: 150px; }
+.sensuri td:nth-child(3) { width: 200px; }
+.sensuri td:nth-child(4) { width: 420px; }
+.mostra { display: inline-flex; align-items: center; gap: var(--s); padding: 6px var(--m) 6px 6px; border-radius: var(--r-control); background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.mostra i { width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--glass-line); }
+.mostra code { font-size: 12px; }
+.obs { display: block; font: 400 12px/16px var(--sf); color: var(--text2); margin-top: var(--xs); }
+.lipsa { display: inline-block; font: 400 13px/34px var(--sf); color: var(--text2); opacity: .75; }
+.nou { display: inline-flex; align-items: center; height: 20px; padding: 0 var(--s); border-radius: var(--r-pill); font: 600 11px/14px var(--sf); color: var(--text); box-shadow: inset 0 0 0 1px var(--control); }
+
+/* Jos: #195 în stânga, pagina /design în dreapta. */
+.jos { display: grid; grid-template-columns: 1fr 1220px; gap: 0 48px; margin-top: 56px; align-items: start; }
+.jos h2 { margin: 0 0 20px !important; }
+.stanga p.lead { font: 600 22px/28px var(--sf); letter-spacing: -.015em; margin-bottom: var(--s); color: var(--text); }
+.stanga code { white-space: nowrap; }
+.stanga p { color: var(--text2); margin-bottom: var(--m); }
+.stanga p b { color: var(--text); }
+.stanga h3 { font: 600 17px/22px var(--sf); margin: var(--xl) 0 var(--s); }
+table.tok { width: 100%; border-collapse: collapse; }
+.tok td { padding: var(--s) var(--m) var(--s) 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--text2); }
+.tok td:first-child { width: 150px; color: var(--text); font-weight: 600; }
+.tok td code { color: var(--text); }
+.tok td .sub2 { display: block; font: 400 13px/18px var(--sf); color: var(--text2); margin-top: 2px; }
+.lista { padding-left: 18px; color: var(--text2); }
+.lista li { margin-bottom: 6px; }
+.lista b { color: var(--text); }
+.atentie { margin-top: var(--l); padding: var(--l); border-radius: var(--r-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--control); }
+.atentie b { color: var(--text); }
+
+/* Pagina /design, în stilul panoului: litere Plus Jakarta Sans și Inter, carduri cu contur fin și linie de lumină sus. */
+.fereastra { border-radius: var(--r-card); overflow: hidden; box-shadow: 0 0 0 1px var(--control), 0 30px 80px var(--scrim); }
+.bara-url { height: 40px; display: flex; align-items: center; gap: var(--s); padding: 0 var(--l); background: var(--ff-surface-raised); border-bottom: 1px solid var(--ff-line); }
+.bara-url .pct { width: 10px; height: 10px; border-radius: 50%; background: var(--ff-control); }
+.bara-url .adr { margin-left: var(--l); flex: 1; height: 26px; border-radius: var(--r-pill); background: var(--ff-background); display: flex; align-items: center; padding: 0 var(--m); color: var(--ff-text-secondary); }
+.panou { font-family: Inter, sans-serif; font-size: var(--ff-body-size); line-height: var(--ff-body-line); color: var(--ff-text); padding: var(--xl);
+  background: radial-gradient(900px 420px at 8% -8%, color-mix(in srgb, var(--ff-brand) 9%, transparent), transparent 70%),
+              radial-gradient(700px 400px at 100% 0%, color-mix(in srgb, var(--ff-glow) 8%, transparent), transparent 70%),
+              radial-gradient(900px 500px at 70% 110%, color-mix(in srgb, var(--ff-promenade) 6%, transparent), transparent 70%), var(--ff-background); }
+.panou header { padding: var(--s) 0 var(--xl); border-bottom: 1px solid var(--ff-line); margin-bottom: var(--l); display: flex; justify-content: space-between; align-items: flex-end; gap: var(--xl); }
+.panou h1 { font-family: "Plus Jakarta Sans"; font-weight: 600; font-size: calc(var(--ff-figure-size) * 1.333); line-height: 1.1; letter-spacing: var(--ff-figure-tracking); }
+.panou header p { color: var(--ff-text-secondary); font-size: var(--ff-lead-size); line-height: var(--ff-lead-line); margin-top: var(--s); max-width: 680px; }
+.badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 var(--s); border-radius: var(--r-pill); font: 500 11px/14px Inter; color: var(--ff-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ff-text) 18%, transparent); white-space: nowrap; margin-left: var(--s); vertical-align: 1px; }
+.badge.mare { height: 30px; padding: 0 var(--m); font-size: var(--ff-label-size); margin: 0; }
+.badge.mare .sf { width: 14px; height: 14px; }
+.grila { display: grid; gap: var(--l); margin-bottom: var(--l); align-items: start; }
+.g3 { grid-template-columns: repeat(3, 1fr); }
+.g2 { grid-template-columns: 1fr 1fr; }
+.g21 { grid-template-columns: minmax(0, 1fr) 340px; }
+.stiva { display: flex; flex-direction: column; gap: var(--l); }
+.c { position: relative; border-radius: var(--ff-radius-card); background: color-mix(in srgb, var(--ff-surface) 80%, transparent); padding: 18px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ff-text) 8%, transparent), inset 0 1px 0 color-mix(in srgb, var(--ff-text) 6.5%, transparent), 0 10px 34px rgb(0 0 0 / .34); }
+.c::before { content: ""; position: absolute; top: 0; left: 18px; right: 18px; height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ff-text) 22%, transparent), transparent); }
+.c h4 { font-family: "Plus Jakarta Sans"; font-weight: var(--ff-heading-weight); font-size: var(--ff-heading-size); line-height: var(--ff-heading-line); letter-spacing: var(--ff-heading-tracking); display: flex; align-items: center; }
+.c .d { color: var(--ff-text-secondary); font-size: var(--ff-label-size); line-height: var(--ff-label-line); margin: 2px 0 var(--l); }
+.c ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: var(--m); }
+.pereche { display: inline-flex; flex: none; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--ff-control); }
+.pereche i { width: 40px; height: 40px; }
+.pereche.mic i { width: 22px; height: 22px; }
+.mostra-p { display: flex; align-items: center; gap: var(--m); }
+.mostra-p .txt { min-width: 0; }
+.mostra-p .u { display: flex; align-items: center; font-weight: 500; }
+.mostra-p .jos-b { margin: var(--xs) 0 0; }
+.mostra-p .m { display: block; font-size: var(--ff-label-size); line-height: var(--ff-label-line); color: var(--ff-text-secondary); }
+.c ul.ui { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s) var(--m); }
+.c ul.ui li { display: flex; align-items: center; gap: var(--s); font-size: var(--ff-label-size); }
+.c ul.ui .badge { margin-left: 0; height: 18px; font-size: 10px; }
+.c ul.dist { gap: var(--s); }
+.c ul.dist li { display: grid; grid-template-columns: 34px 40px 44px 1fr; align-items: center; gap: var(--m); }
+.c ul.dur li { display: grid; grid-template-columns: 90px 1fr 48px; align-items: center; gap: 2px var(--m); }
+.c ul.dist .u, .c ul.dur .u { color: var(--ff-text-secondary); font-size: var(--ff-label-size); line-height: var(--ff-label-line); }
+.c ul.dur .u { grid-column: 2 / 4; }
+.c ul.dist code.v { text-align: left; }
+.c code.n { color: var(--ff-text); }
+.c code.v { color: var(--ff-text-secondary); text-align: right; }
+.bara { height: 16px; display: flex; align-items: center; }
+.bara i { display: block; height: 16px; border-radius: 3px; background: color-mix(in srgb, var(--ff-text-secondary) 55%, transparent); box-shadow: inset 0 0 0 1px var(--ff-text-secondary); }
+.timp { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ff-text) 8%, transparent); overflow: hidden; }
+.timp i { display: block; height: 100%; border-radius: 3px; background: var(--ff-text-secondary); }
+.roluri { list-style: none; padding: 0; }
+.roluri li { display: grid; grid-template-columns: minmax(0, 1fr) 150px; align-items: baseline; gap: var(--m); padding: var(--m) 0; border-top: 1px solid color-mix(in srgb, var(--ff-text) 8%, transparent); }
+.roluri li:first-child { border-top: 0; padding-top: 0; }
+.roluri .m { color: var(--ff-text-secondary); font-size: var(--ff-label-size); line-height: var(--ff-label-line); }
+.r-figure { font: var(--ff-figure-weight) var(--ff-figure-size)/var(--ff-figure-line) "Plus Jakarta Sans"; letter-spacing: var(--ff-figure-tracking); }
+.r-title { font: var(--ff-title-weight) var(--ff-title-size)/var(--ff-title-line) "Plus Jakarta Sans"; letter-spacing: var(--ff-title-tracking); }
+.r-heading { font: var(--ff-heading-weight) var(--ff-heading-size)/var(--ff-heading-line) "Plus Jakarta Sans"; letter-spacing: var(--ff-heading-tracking); }
+.r-lead { font: var(--ff-lead-weight) var(--ff-lead-size)/var(--ff-lead-line) Inter; }
+.r-body { font: var(--ff-body-weight) var(--ff-body-size)/var(--ff-body-line) Inter; }
+.r-label { font: var(--ff-label-weight) var(--ff-label-size)/var(--ff-label-line) Inter; }
+.col-h { font: 500 var(--ff-label-size)/var(--ff-label-line) Inter; color: var(--ff-text-secondary); text-transform: uppercase; letter-spacing: .06em; margin-bottom: var(--m); display: flex; align-items: center; }
+.col-h .badge { text-transform: none; letter-spacing: 0; }
+</style>
+</head>
+<body class="board">
+<h1>Aceeași temă pe iPhone, în panou și în simulator</h1>
+<p class="sub">„Cu bilet”, promenada, angajații și încărcarea zonelor au aceeași culoare în toate trei aplicațiile.</p>
+
+<div class="trei">
+<section>
+<h2>iPhone <span class="t2">· vizitatorul</span></h2>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Harta</span><span class="sim">Date simulate</span></div>
+    <div class="mapbox" style="--k:1.078;--fx:185;--fy:165"><div class="stage"><svg class="map" viewBox="0 0 370 330" xmlns="http://www.w3.org/2000/svg">
+  <path class="perim" d="M6.0,224.2L13.6,240.5L131.6,266.4L203.4,299.2L271.4,323.9L319.8,191.3L345.8,183.8L364.0,134.0L358.9,116.9L303.9,97.0L289.2,100.1L199.2,67.5L193.7,45.2L85.7,6.0L6.0,224.2Z"/>
+  <path class="alee promenade" stroke-width="7.5" d="M80.3,20.9L115.5,48.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M115.5,48.4L122.3,63.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M122.3,63.9L147.1,76.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M147.1,76.8L208.6,99.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L274.1,122.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.1,122.8L271.6,138.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M271.6,138.9L304.5,154.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M304.5,154.2L294.3,182.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M294.3,182.1L274.5,236.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.5,236.4L256.7,285.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M256.7,285.2L278.7,303.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="7.5" d="M195.8,134.0L180.4,176.3"/>
+  <path class="alee promenade" stroke-width="7.5" d="M180.4,176.3L172.0,199.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M122.3,63.9L118.3,74.8"/>
+  <path class="alee promenade" stroke-width="5.3" d="M118.3,74.8L108.3,102.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M108.3,102.2L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M172.0,199.2L186.0,204.3"/>
+  <path class="alee promenade" stroke-width="6.4" d="M186.0,204.3L232.0,221.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M232.0,221.0L246.5,226.2"/>
+  <path class="alee promenade" stroke-width="6.4" d="M246.5,226.2L274.5,236.4"/>
+  <path class="alee alley" stroke-width="3.2" d="M118.3,74.8L111.8,72.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M147.1,76.8L150.9,66.3"/>
+  <path class="alee alley" stroke-width="5.3" d="M274.1,122.8L282.1,124.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M195.8,134.0L200.3,135.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M294.3,182.1L287.3,179.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M108.3,102.2L114.5,110.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M172.0,199.2L148.0,190.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M180.4,176.3L192.4,180.7"/>
+  <path class="alee alley" stroke-width="3.2" d="M192.4,180.7L223.9,178.0"/>
+  <path class="alee alley" stroke-width="6.4" d="M186.0,204.3L184.4,208.8"/>
+  <path class="alee alley" stroke-width="3.2" d="M232.0,221.0L232.9,218.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M246.5,226.2L245.2,229.7"/>
+  <path class="zona bilet" data-id="arena" d="M129.7,254.4L195.7,278.4L216.9,220.6L150.9,196.6L129.7,254.4Z"/>
+  <path class="zona prom" data-id="scena-centrala" d="M279.4,131.5L305.7,147.9L333.3,154.5L342.7,142.7L315.5,111.9L287.9,108.1L279.4,131.5Z"/>
+  <path class="zona prom" data-id="beraria" d="M79.7,80.0L105.6,89.4L116.8,59.0L90.7,49.6L79.7,80.0Z"/>
+  <path class="zona bilet" data-id="sala-comedie" d="M215.9,212.3L262.4,229.2L269.9,208.8L223.4,191.9L215.9,212.3Z"/>
+  <path class="zona prom" data-id="loc-joaca" d="M203.2,276.6L242.2,290.7L262.2,235.9L223.2,221.8L203.2,276.6Z"/>
+  <path class="zona prom" data-id="parc-distractii" d="M127.4,57.8L174.4,74.8L184.0,48.4L137.0,31.4L127.4,57.8Z"/>
+  <path class="zona prom" data-id="muzeul-planetelor" d="M42.1,184.3L95.6,203.7L144.7,199.5L170.0,130.2L106.0,107.0L98.5,127.5L67.0,116.0L42.1,184.3Z"/>
+  <path class="zona prom" data-id="space-theatre" d="M220.8,186.5L250.3,197.2L258.0,176.2L228.5,165.5L220.8,186.5Z"/>
+  <path class="zona prom" data-id="food-corner" d="M195.6,148.5L286.6,181.6L288.2,177.1L278.5,152.6L257.3,128.6L207.1,117.2L195.6,148.5Z"/>
+  <circle class="poarta" data-id="poarta-vest" cx="80.3" cy="20.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-est" cx="278.7" cy="303.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-arena" cx="184.4" cy="208.8" r="3.5"/>
+  <circle class="poarta" data-id="poarta-personal" cx="167.5" cy="282.8" r="3.5"/>
+</svg><span class="lbl t-label tk" style="--x:152;--y:242"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Nibiru Arena</span><span class="lbl t-label tk" style="--x:256;--y:216"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>The Fool</span><span class="lbl t-label pr" style="--x:300;--y:118"><i class="sf" style="--s:url(../kit/symbols/music.mic.png)"></i>Scena centrală</span><span class="lbl t-label pr" style="--x:92;--y:80"><i class="sf" style="--s:url(../kit/symbols/wineglass.png)"></i>Berăria Nibiru</span><span class="lbl t-label pr" style="--x:242;--y:276"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Hype Play</span><span class="lbl t-label pr" style="--x:158;--y:47"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Parcul de distracții</span><span class="lbl t-label pr" style="--x:103;--y:153"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Muzeul Planetelor</span><span class="lbl t-label pr" style="--x:239;--y:185"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Space Theatre</span><span class="lbl t-label pr" style="--x:242;--y:152"><i class="sf" style="--s:url(../kit/symbols/fork.knife.png)"></i>Food Corner</span><span class="here" style="--x:160;--y:214"></span></div><span class="recentre"><i class="sf" style="--s:url(../kit/symbols/location.fill.png)"></i></span></div>
+    <div class="scroll tabbed panel"><div class="legend t-body"><span class="lg"><svg class="map sw" viewBox="0 0 22 16"><rect class="zona bilet" x="1" y="1" width="20" height="14"/></svg><i class="sf s c-ticket" style="--s:url(../kit/symbols/ticket.png)"></i>Cu bilet</span><span class="lg"><svg class="map sw" viewBox="0 0 22 16"><rect class="zona prom" x="1" y="1" width="20" height="14"/></svg>Promenadă, acces liber</span></div><div class="sep"></div><div class="row"><span class="lead-icon pos"><i class="sf" style="--s:url(../kit/symbols/location.fill.png)"></i></span><div class="main"><div class="t-heading">Ești în Nibiru Arena</div><div class="t-body">O poți opri oricând</div></div><span class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></span></div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/map.fill.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#166</span>Harta, pe tema închisă</b>Zonele cu bilet au contur plin și pictograma biletului; promenada are contur întrerupt. Punctul albastru „ești aici” e singura culoare nouă și apare doar pe iPhone.</figcaption>
+</section>
+
+<section>
+<h2>Panoul web <span class="t2">· neschimbat</span></h2>
+<div class="shot full"><img src="../../../web/capturi/live.jpg" alt=""></div>
+<div class="shot crop"><img src="../../../web/capturi/admin-se-intampla.png" alt="" style="width:1471.26px;left:-64.37px;top:-589.43px"></div>
+<figcaption><b><span class="issue">#195</span>Capturile de acum: <code>/live</code> sus, harta din <code>/admin</code> jos</b>Puncte roz pentru cei cu bilet, albastru deschis pentru promenadă, zone de la verde spre roșu. Panoul își păstrează valorile: tema doar adaugă tokeni, nu schimbă niciunul de pe tema închisă.</figcaption>
+</section>
+
+<section>
+<h2>Simulatorul <span class="t2">· după</span></h2>
+<div class="shot full"><img src="../poze/40-simulator-dupa.png" alt="" style="width:800px;height:500px"></div>
+<div class="shot crop"><img src="../poze/40-simulator-dupa.png" alt="" style="width:1440px;left:-262px;top:-498px"></div>
+<figcaption><b><span class="issue">#194</span>Macheta „după” din planșa 40: întreagă sus, decupată la mărime reală jos</b>Aceleași puncte și contururi ca pe iPhone, personalul în violet, încărcarea zonelor cu pragurile panoului (80% și 100%), aceeași pastilă „Date simulate”.</figcaption>
+</section>
+</div>
+
+<h2 style="margin-top:56px"><span class="issue">#166</span>Ce înseamnă fiecare culoare și unde apare</h2>
+<table class="sensuri">
+<thead><tr><th>Sens și token</th><th>Pe tema închisă</th><th>Pe tema deschisă (doar iPhone)</th><th>Pe iPhone</th><th>În panou</th><th>În simulator</th></tr></thead>
+<tbody>
+<tr><td class="sens"><b>Cu bilet</b><code>--ff-ticket</code></td><td><span class="mostra dark"><i style="background:var(--ticket)"></i><code>#FFA0D1</code></span></td><td><span class="mostra light"><i style="background:var(--ticket)"></i><code>#BE185D</code></span></td><td>Nibiru Arena și The Fool: umplere roz, contur plin și pictograma biletului; „Cu bilet” în legendă.</td><td>Punctele roz de pe hartă, partea roz a barei din „În incintă”, „cu bilet” în legendă.</td><td>Punctele roz, conturul plin al zonelor cu bilet, „Cu bilet” în legendă și sub „În incintă”.</td></tr>
+<tr><td class="sens"><b>Promenadă, acces liber</b><code>--ff-promenade</code></td><td><span class="mostra dark"><i style="background:var(--promenade)"></i><code>#BCE7FF</code></span></td><td><span class="mostra light"><i style="background:var(--promenade)"></i><code>#0A759E</code></span><span class="obs">azi #0B7FAB, doar 4,2:1</span></td><td>Celelalte șapte zone: umplere abia vizibilă, contur întrerupt; „Promenadă, acces liber”.</td><td>Punctele albastru deschis, partea albastră a barei din „În incintă”, „promenadă” în legendă.</td><td>Punctele albastru deschis, conturul întrerupt al zonelor, „Promenadă” în legendă.</td></tr>
+<tr><td class="sens"><b>Angajați</b><code>--ff-staff</code></td><td><span class="mostra dark"><i style="background:var(--staff)"></i><code>#9B78F5</code></span></td><td><span class="lipsa">nu apare pe iPhone</span></td><td>Nu apare: angajații se văd doar în panou și în simulator.</td><td><b>Azi: pătrate albe</b> pe hartă, iar <code>--ff-staff</code> nu e folosit nicăieri. Tema le-ar face violet: singura schimbare vizibilă în panou, de hotărât.</td><td>Toate formele personalului, în același violet: pătrat la poartă, romb la securitate, cruce la medical.</td></tr>
+<tr><td class="sens"><b>Lejer, sub 80%</b><code>--ff-load-low</code></td><td><span class="mostra dark"><i style="background:var(--load-low)"></i><code>#4A9A36</code></span></td><td><span class="lipsa">nu apare pe iPhone</span></td><td>Nu apare: încărcarea zonelor rămâne pentru echipă.</td><td>Umplerea zonelor pe hartă, „Lejer” cu bifă și bara din tabelul „Zone”.</td><td>Umplerea zonelor, bara din tabelul „Zone”, „zonă &lt;80%” în legendă.</td></tr>
+<tr><td class="sens"><b>Aproape plin, 80–100%</b><code>--ff-load-high</code></td><td><span class="mostra dark"><i style="background:var(--load-high)"></i><code>#DDBB63</code></span></td><td><span class="lipsa">nu apare pe iPhone</span></td><td>Nu apare.</td><td>„Aproape plin” cu triunghi, „peste 80%” în legendă.</td><td>Berăria Nibiru la 87%, cozile lungi de la porți, aleea aglomerată.</td></tr>
+<tr><td class="sens"><b>Peste capacitate</b><code>--ff-load-full</code></td><td><span class="mostra dark"><i style="background:var(--load-full)"></i><code>#F2666E</code></span></td><td><span class="lipsa">nu apare pe iPhone</span></td><td>Nu apare.</td><td>„Peste capacitate” cu octogon, „peste capacitate” în legendă.</td><td>The Fool la 101%, numărul provocărilor deschise.</td></tr>
+<tr><td class="sens"><b>Acțiunea principală, elementul ales</b><code>--ff-brand</code></td><td><span class="mostra dark"><i style="background:var(--brand)"></i><code>#FFA0D1</code></span></td><td><span class="mostra light"><i style="background:var(--brand)"></i><code>#BE185D</code></span></td><td>Fila aleasă din bara de jos, butonul principal.</td><td>Butonul „Întreabă angajații”. E rozul de la „cu bilet”, ca pe iPhone.</td><td>Unealta, viteza și fila alese, „Auto”, dispecerul pornit.</td></tr>
+<tr><td class="sens"><b>Ești aici<span class="nou">nou</span></b><code>--ff-position</code></td><td><span class="mostra dark"><i style="background:var(--position)"></i><code>#4C9BFF</code></span></td><td><span class="mostra light"><i style="background:var(--position)"></i><code>#0A6CFF</code></span></td><td>Punctul albastru și pictograma din rândul localizării.</td><td>Nu apare: telefoanele echipei rămân etichetele albe „iPhone 1”.</td><td>Nu apare: marionetele au inelul roz al elementului ales.</td></tr>
+<tr><td class="sens"><b>„Date simulate”</b><code>--ff-text-secondary</code></td><td><span class="mostra dark"><i style="background:var(--text2)"></i><code>#A0A0B4</code></span></td><td><span class="mostra light"><i style="background:var(--text2)"></i><code>#616075</code></span></td><td>Pastila cu contur din dreapta titlului, pe fiecare filă.</td><td>Pastila cu contur din bara de sus.</td><td>Pastila cu contur de sub „FestFlow” (înainte: DATE SIMULATE, plină).</td></tr>
+</tbody>
+</table>
+<p class="nota" style="margin-top:var(--m);max-width:none">Pe tema închisă, panoul și simulatorul folosesc exact valorile din <code>design/generated/tokens.css</code>; iPhone-ul le ia din <code>DesignTokens.swift</code>, generat din același <code>tokens.json</code>. Panoul și simulatorul nu au temă deschisă. Culoarea nu stă niciodată singură: lângă ea e mereu un cuvânt, o formă sau un contur.</p>
+
+<div class="jos">
+<section class="stanga">
+<h2><span class="issue">#195</span>Ce înseamnă tema pentru panou</h2>
+<p class="lead">Panoul își păstrează valorile de acum.</p>
+<p>Cele 20 de culori de pe tema închisă, cele patru raze (18, 14, 12, 8), literele și cele șase roluri de text ale panoului rămân exact cum sunt. Panoul nu folosește tema deschisă. <b>Deci <code>/admin</code>, <code>/user</code> și <code>/live</code> arată la fel</b> după <code>node design/build.mjs</code>; pe <code>/design</code> apar doar secțiunile noi, iar mostra promenadei pe deschis se închide puțin.</p>
+<p>Nu se șterge și nu se redenumește niciun token, deci nicio pagină nu rămâne cu un nume vechi.</p>
+
+<h3>Ce se adaugă în <code>design/tokens.json</code></h3>
+<table class="tok">
+<tr><td>Distanțe</td><td><code>--ff-space-xs</code> <code>-s</code> <code>-m</code> <code>-l</code> <code>-xl</code> <code>-xxl</code><span class="sub2">4, 8, 12, 16, 24, 32 px. Grilă de 4; marginea ecranului pe iPhone e 16.</span></td></tr>
+<tr><td>Durate</td><td><code>--ff-duration-quick</code> <code>-standard</code> <code>-emphasized</code> <code>-reduced</code><span class="sub2">0,18 s, 0,3 s, 0,55 s cu arc; 0,2 s, doar estompare, cu „Reducere mișcare”.</span></td></tr>
+<tr><td>„Ești aici”</td><td><code>--ff-position</code><span class="sub2">#4C9BFF pe închis, #0A6CFF pe deschis. Doar pe iPhone: punctul de pe hartă și pictograma localizării.</span></td></tr>
+<tr><td>Text pe iPhone</td><td><code>type.ios</code>: screen, figure, title, heading, lead, body, label, time<span class="sub2">Fiecare rol e legat de un stil de text din iOS, deci crește cu Dynamic Type. Se generează doar în <code>DesignTokens.swift</code>; în <code>tokens.css</code> nu intră, pentru că panoul nu folosește SF Pro.</span></td></tr>
+</table>
+
+<h3>Ce se schimbă</h3>
+<table class="tok">
+<tr><td>Promenadă, pe deschis</td><td><code>--ff-promenade</code> sub <code>[data-theme="light"]</code>: #0B7FAB → #0A759E<span class="sub2">De la 4,2:1 la 4,8:1 pe fundalul deschis. Panoul nu folosește tema deschisă, deci nu se vede nicăieri în afară de mostra de pe <code>/design</code>.</span></td></tr>
+</table>
+
+<h3>Ce rămâne la fel</h3>
+<ul class="lista">
+<li><b>Toate culorile de pe tema închisă</b>, inclusiv <code>--ff-corrected</code> și <code>--ff-glow</code>.</li>
+<li><b>Razele</b> <code>--ff-radius-card</code>, <code>-inner</code>, <code>-control</code>, <code>-small</code>.</li>
+<li><b>Rolurile de text ale panoului</b>: figure, title, heading, lead, body, label, cu Plus Jakarta Sans, Inter și JetBrains Mono.</li>
+<li><b>Linia de lumină de sus a cardului</b>, care rămâne doar în panou.</li>
+</ul>
+
+<div class="atentie">
+<p style="margin:0"><b>De hotărât: personalul pe hartă.</b> <code>harta-live.tsx</code> desenează angajații ca pătrate în culoarea textului, deci albe, iar <code>--ff-staff</code> nu apare nicăieri în <code>web/src</code>. Tema și simulatorul îi arată în violet. Dacă panoul trece și el pe violet, e singura schimbare vizibilă pe <code>/live</code> și <code>/admin</code>; dacă nu, simulatorul ar putea folosi tot alb.</p>
+</div>
+</section>
+
+<section>
+<h2><span class="issue">#166</span>Pagina <code style="font-size:inherit">/design</code> cu tema finală</h2>
+<div class="fereastra">
+<div class="bara-url"><i class="pct"></i><i class="pct"></i><i class="pct"></i><span class="adr"><code>festflow.andreinita.com/design</code></span></div>
+<div class="panou">
+<header><div><h1>Sistem de design</h1><p>Culorile, literele, distanțele și duratele comune panoului, aplicației de iPhone și simulatorului. Sursa este design/tokens.json.</p></div>
+<span class="badge mare"><i class="sf" style="--s:url(../kit/symbols/checkmark.seal.fill.png)"></i>Tema din #166</span></header>
+
+<div class="grila g3">
+<div class="c"><h4>Public</h4><p class="d">Cine e omul din cifră. Aceeași culoare pe hartă, în grafice și în aplicație.</p><ul><li class="mostra-p"><span class="pereche"><i class="dark" style="background:var(--ticket)"></i><i class="light" style="background:var(--ticket)"></i></span><span class="txt"><span class="u">Vizitator cu bilet</span><span class="m">ticket, #ffa0d1 pe întunecat, #be185d pe deschis</span></span></li><li class="mostra-p"><span class="pereche"><i class="dark" style="background:var(--promenade)"></i><i class="light" style="background:var(--promenade)"></i></span><span class="txt"><span class="u">Vizitator de promenadă, acces liber</span><span class="m">promenade, #bce7ff pe întunecat, #0a759e pe deschis</span><span class="badge jos-b">schimbat pe deschis</span></span></li><li class="mostra-p"><span class="pereche"><i class="dark" style="background:var(--staff)"></i><i class="light" style="background:var(--staff)"></i></span><span class="txt"><span class="u">Angajați</span><span class="m">staff, #9b78f5 pe întunecat, #4c35b8 pe deschis</span></span></li><li class="mostra-p"><span class="pereche"><i class="dark" style="background:var(--forecast)"></i><i class="light" style="background:var(--forecast)"></i></span><span class="txt"><span class="u">Prognoza din preferințe</span><span class="m">forecast, #85858e pe întunecat, #6b7280 pe deschis</span></span></li></ul></div>
+<div class="c"><h4>Încărcare</h4><p class="d">Doar pentru cât de plină e o zonă, mereu cu pictogramă sau procent. Pe iPhone nu apare.</p><ul><li class="mostra-p"><span class="pereche"><i class="dark" style="background:var(--load-low)"></i><i class="light" style="background:var(--load-low)"></i></span><span class="txt"><span class="u">Zonă sub 80% din capacitate</span><span class="m">loadLow, #4a9a36 pe întunecat, #0a7d1d pe deschis</span></span></li><li class="mostra-p"><span class="pereche"><i class="dark" style="background:var(--load-high)"></i><i class="light" style="background:var(--load-high)"></i></span><span class="txt"><span class="u">Zonă între 80% și 100%</span><span class="m">loadHigh, #ddbb63 pe întunecat, #8a5a00 pe deschis</span></span></li><li class="mostra-p"><span class="pereche"><i class="dark" style="background:var(--load-full)"></i><i class="light" style="background:var(--load-full)"></i></span><span class="txt"><span class="u">Zonă peste capacitate</span><span class="m">loadFull, #f2666e pe întunecat, #b3261e pe deschis</span></span></li></ul></div>
+<div class="c"><h4>Interfață</h4><p class="d">Fundaluri, text și acțiuni; stânga pe întunecat, dreapta pe deschis.</p><ul class="ui"><li><span class="pereche mic"><i class="dark" style="background:var(--bg)"></i><i class="light" style="background:var(--bg)"></i></span><span>background</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--surface)"></i><i class="light" style="background:var(--surface)"></i></span><span>surface</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--raised)"></i><i class="light" style="background:var(--raised)"></i></span><span>surfaceRaised</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--line)"></i><i class="light" style="background:var(--line)"></i></span><span>line</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--control)"></i><i class="light" style="background:var(--control)"></i></span><span>control</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--text)"></i><i class="light" style="background:var(--text)"></i></span><span>text</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--text2)"></i><i class="light" style="background:var(--text2)"></i></span><span>textSecondary</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--brand)"></i><i class="light" style="background:var(--brand)"></i></span><span>brand</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--brand-end)"></i><i class="light" style="background:var(--brand-end)"></i></span><span>brandEnd</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--on-brand)"></i><i class="light" style="background:var(--on-brand)"></i></span><span>onBrand</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--error)"></i><i class="light" style="background:var(--error)"></i></span><span>error</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--staff)"></i><i class="light" style="background:var(--staff)"></i></span><span>corrected</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--glow)"></i><i class="light" style="background:var(--glow)"></i></span><span>glow</span></li><li><span class="pereche mic"><i class="dark" style="background:var(--position)"></i><i class="light" style="background:var(--position)"></i></span><span>position</span><span class=badge>nou</span></li></ul></div>
+</div>
+
+<div class="grila g21" style="margin:0">
+<div class="c"><h4>Tipografie</h4><p class="d">Plus Jakarta Sans la titluri și cifre mari, Inter la text, JetBrains Mono la ore. Pe iPhone, doar litera sistemului, cu stilurile de text din iOS, deci crește cu Dynamic Type.</p>
+<div class="grila g2" style="margin:0;gap:var(--xxl)">
+<div><div class="col-h">Panou și simulator</div><ul class="roluri panou-r"><li><span class="ex r-figure">23.820</span><span class="m">figure, 27/30, 600<br>Cifra mare a unui card</span></li><li><span class="ex r-title">Mai trebuie 3 angajați</span><span class="m">title, 19/25, 600<br>Mesajul principal</span></li><li><span class="ex r-heading">Unde e nevoie de oameni</span><span class="m">heading, 15/21, 600<br>Titlul unui card</span></li><li><span class="ex r-lead">Muzeul Planetelor</span><span class="m">lead, 14/20, 500<br>Numele unei zone</span></li><li><span class="ex r-body">Cea mai plină zonă întâi</span><span class="m">body, 13/19, 400<br>Textul obișnuit</span></li><li><span class="ex r-label">treceri în ultimele 5 min</span><span class="m">label, 12/16, 400<br>Legende, etichete</span></li></ul></div>
+<div><div class="col-h">iPhone<span class="badge">nou</span></div><ul class="roluri ios"><li><span class="ex t-screen">Harta</span><span class="m">screen, 34 pt<br>.largeTitle, aldin</span></li><li><span class="ex t-figure">4 h 20 min</span><span class="m">figure, 34 pt<br>.largeTitle, cifre egale</span></li><li><span class="ex t-title">A$AP Rocky</span><span class="m">title, 22 pt<br>.title2, aldin</span></li><li><span class="ex t-heading">Ești în Nibiru Arena</span><span class="m">heading, 17 pt<br>.headline</span></li><li><span class="ex t-lead">Muzeul Planetelor</span><span class="m">lead, 17 pt<br>.body</span></li><li><span class="ex t-body">O poți opri oricând</span><span class="m">body, 15 pt<br>.subheadline</span></li><li><span class="ex t-label">Promenadă, acces liber</span><span class="m">label, 12 pt<br>.caption</span></li><li><span class="ex t-time">00:00–01:30</span><span class="m">time, 15 pt<br>.subheadline, cifre egale</span></li></ul></div>
+</div>
+</div>
+<div class="stiva">
+<div class="c"><h4>Distanțe<span class="badge">nou</span></h4><p class="d">Grilă de 4, aceeași pe iPhone și în panou.</p><ul class="dist"><li><code class="n">xs</code><span class="bara"><i style="width:var(--xs)"></i></span><code class="v">4 px</code><span class="u">pictogramă și text</span></li><li><code class="n">s</code><span class="bara"><i style="width:var(--s)"></i></span><code class="v">8 px</code><span class="u">rânduri strânse</span></li><li><code class="n">m</code><span class="bara"><i style="width:var(--m)"></i></span><code class="v">12 px</code><span class="u">în interiorul unui bloc</span></li><li><code class="n">l</code><span class="bara"><i style="width:var(--l)"></i></span><code class="v">16 px</code><span class="u">marginea ecranului</span></li><li><code class="n">xl</code><span class="bara"><i style="width:var(--xl)"></i></span><code class="v">24 px</code><span class="u">între secțiuni</span></li><li><code class="n">xxl</code><span class="bara"><i style="width:var(--xxl)"></i></span><code class="v">32 px</code><span class="u">între grupuri</span></li></ul></div>
+<div class="c"><h4>Durate<span class="badge">nou</span></h4><p class="d">Bara arată lungimea, față de cea mai lungă.</p><ul class="dur"><li><code class="n">quick</code><span class="timp"><i style="width:32.7%"></i></span><code class="v">0,18 s</code><span class="u">Răspuns la atingere</span></li><li><code class="n">standard</code><span class="timp"><i style="width:54.5%"></i></span><code class="v">0,3 s</code><span class="u">Schimbare de stare</span></li><li><code class="n">emphasized</code><span class="timp"><i style="width:100.0%"></i></span><code class="v">0,55 s</code><span class="u">Momente rare, cu arc</span></li><li><code class="n">reduced</code><span class="timp"><i style="width:36.4%"></i></span><code class="v">0,2 s</code><span class="u">Cu „Reducere mișcare”: doar estompare</span></li></ul></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+</body>
+</html>

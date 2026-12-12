@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1910x1210">
+<title>13 · Harta</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, mărimile de text, razele și distanțele vin din kit. */
+.lineup > * { flex: none; }
+.lineup > .state { flex: 1; }
+.state img { margin-bottom: var(--s); }
+.festival { margin-top: calc(-1 * var(--xs)); }
+.lineup .nights { margin: var(--m) 0 var(--s); }
+/* Ora și numele stau pe aceeași linie de bază; steaua e centrată pe literele mari, ca un simbol SF lângă text. */
+.bl { display: flex; align-items: baseline; gap: var(--m); }
+.bl .t-time { width: 48px; flex: none; color: var(--text2); }
+.bl .t-title { min-width: 0; }
+.fav .t-title { color: var(--brand); }
+.foot { padding: var(--l) 0 var(--xl); }
+/* Derulat: titlul de secțiune rămâne fixat sub bară, rândurile trec pe sub el. */
+.pinned { position: relative; }
+.pinned .stuck { position: absolute; z-index: 5; top: 0; left: 0; right: 0; padding: var(--s) var(--l); background: var(--bar);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-bottom: 1px solid var(--line); }
+.pinned .under { margin-top: var(--s); }
+/* Marginea de jos a derulării (iOS 26): conținutul se estompează sub bara de file, nu iese pe lângă ea. */
+.screen::after { content: ""; position: absolute; z-index: 24; left: 0; right: 0; bottom: 0; height: 130px; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--bg) 35%); }
+/* Decupaj: doar partea de sus a unui telefon, estompată spre planșă. */
+.crop { height: 500px; overflow: hidden; padding: 10px 10px 0; margin: -10px -10px 0;
+  -webkit-mask-image: linear-gradient(to bottom, black 72%, transparent); mask-image: linear-gradient(to bottom, black 72%, transparent); }
+/* „Ai ales”, în ordinea preferinței. */
+.rank .idx { min-width: var(--xl); color: var(--brand); }
+.rank .main .t-time { color: var(--text2); }
+.rank { gap: var(--s); }
+/* Se încarcă: forma ține rolul de text al textului pe care îl înlocuiește. */
+.sk > .skel.line { display: inline-block; vertical-align: middle; }
+.skel.icon { display: block; width: 22px; height: 22px; border-radius: var(--r-pill); }
+.nights.loading > div { gap: var(--xs); }
+
+/* Harta: cutia ține locul hărții MapKit; desenul din kit e pus pe o „scenă” scalată cu --k și centrată pe (--fx, --fy).
+   Etichetele sunt HTML, așezate în aceleași unități, deci rămân la 12 pt oricât s-ar apropia harta. */
+.mapbox { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--surface);
+  box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line); }
+.stage { position: absolute; width: calc(370px * var(--k)); height: calc(330px * var(--k));
+  left: calc(50% - var(--fx) * var(--k) * 1px); top: calc(50% - var(--fy) * var(--k) * 1px); }
+.stage > .map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.zoomed .map .zona, .zoomed .map .perim { vector-effect: non-scaling-stroke; }
+/* Porțile nu apar pe harta vizitatorului (SampleFestivalService păstrează doar perimetrul și zonele). */
+.map .poarta { display: none; }
+.map .zona.bilet.sel { fill: color-mix(in srgb, var(--ticket) 50%, transparent); stroke-width: 3; }
+.lbl { position: absolute; left: calc(var(--x) * var(--k) * 1px); top: calc(var(--y) * var(--k) * 1px); translate: -50% -50%;
+  display: inline-flex; align-items: center; gap: var(--xs); padding: var(--xs) var(--s); border-radius: var(--r-small);
+  background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--text); white-space: nowrap; }
+.lbl .sf { width: 13px; height: 13px; }
+.lbl.tk .sf { color: var(--ticket); }
+.lbl.pr .sf { color: var(--promenade); }
+.lbl.sel { background: var(--ticket); color: var(--on-brand); }
+.lbl.sel .sf { color: var(--on-brand); }
+.here { position: absolute; left: calc(var(--x) * var(--k) * 1px); top: calc(var(--y) * var(--k) * 1px); translate: -50% -50%; }
+.recentre { position: absolute; top: var(--m); right: var(--m); width: var(--hit); height: var(--hit); border-radius: var(--r-pill);
+  display: grid; place-items: center; color: var(--position); background: var(--glass);
+  backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px var(--glass-line), 0 8px 30px rgb(0 0 0 / .28); }
+.recentre .sf { width: 20px; height: 20px; }
+/* Sub hartă: legenda (sau zona aleasă), apoi rândul localizării; nimic nu stă peste hartă. */
+.panel { flex: none; padding-top: var(--m); }
+.panel > .sep { margin: var(--m) 0 var(--xs); }
+.legend { display: flex; gap: var(--xl); align-items: center; }
+.legend .lg { display: inline-flex; align-items: center; gap: var(--s); }
+.legend .lg .sf { margin-left: calc(-1 * var(--xs)); }
+.map.sw { width: 22px; height: 16px; flex: none; }
+.lead-icon.pos { color: var(--position); }
+.zone { display: flex; flex-direction: column; gap: var(--s); }
+.zone .zhead { display: flex; align-items: center; justify-content: space-between; margin: calc(-1 * var(--xs)) calc(-1 * var(--s)) 0 0; }
+.zone .zline { display: flex; align-items: center; gap: var(--s); }
+.phone.se .panel { padding-bottom: 84px; }
+/* Harta nu derulează: legenda și rândul stau deasupra barei de file, deci fără estompare. */
+.screen:has(.mapbox)::after { display: none; }
+</style>
+</head>
+<body class="board">
+<h1>„Harta”: zonele, legenda și localizarea</h1>
+<p class="sub">Propunerea pentru #179. „Cu bilet” e roz, cu contur plin și pictograma biletului; promenada e albastru deschis, cu contur întrerupt și pictograma locului: se deosebesc și fără culoare.</p>
+<div class="rand" style="margin-top:32px">
+<figure>
+<div class="phone ">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Harta</span><span class="sim">Date simulate</span></div>
+    <div class="mapbox" style="--k:1.078;--fx:185;--fy:165"><div class="stage"><svg class="map" viewBox="0 0 370 330" xmlns="http://www.w3.org/2000/svg">
+  <path class="perim" d="M6.0,224.2L13.6,240.5L131.6,266.4L203.4,299.2L271.4,323.9L319.8,191.3L345.8,183.8L364.0,134.0L358.9,116.9L303.9,97.0L289.2,100.1L199.2,67.5L193.7,45.2L85.7,6.0L6.0,224.2Z"/>
+  <path class="alee promenade" stroke-width="7.5" d="M80.3,20.9L115.5,48.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M115.5,48.4L122.3,63.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M122.3,63.9L147.1,76.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M147.1,76.8L208.6,99.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L274.1,122.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.1,122.8L271.6,138.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M271.6,138.9L304.5,154.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M304.5,154.2L294.3,182.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M294.3,182.1L274.5,236.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.5,236.4L256.7,285.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M256.7,285.2L278.7,303.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="7.5" d="M195.8,134.0L180.4,176.3"/>
+  <path class="alee promenade" stroke-width="7.5" d="M180.4,176.3L172.0,199.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M122.3,63.9L118.3,74.8"/>
+  <path class="alee promenade" stroke-width="5.3" d="M118.3,74.8L108.3,102.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M108.3,102.2L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M172.0,199.2L186.0,204.3"/>
+  <path class="alee promenade" stroke-width="6.4" d="M186.0,204.3L232.0,221.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M232.0,221.0L246.5,226.2"/>
+  <path class="alee promenade" stroke-width="6.4" d="M246.5,226.2L274.5,236.4"/>
+  <path class="alee alley" stroke-width="3.2" d="M118.3,74.8L111.8,72.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M147.1,76.8L150.9,66.3"/>
+  <path class="alee alley" stroke-width="5.3" d="M274.1,122.8L282.1,124.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M195.8,134.0L200.3,135.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M294.3,182.1L287.3,179.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M108.3,102.2L114.5,110.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M172.0,199.2L148.0,190.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M180.4,176.3L192.4,180.7"/>
+  <path class="alee alley" stroke-width="3.2" d="M192.4,180.7L223.9,178.0"/>
+  <path class="alee alley" stroke-width="6.4" d="M186.0,204.3L184.4,208.8"/>
+  <path class="alee alley" stroke-width="3.2" d="M232.0,221.0L232.9,218.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M246.5,226.2L245.2,229.7"/>
+  <path class="zona bilet" data-id="arena" d="M129.7,254.4L195.7,278.4L216.9,220.6L150.9,196.6L129.7,254.4Z"/>
+  <path class="zona prom" data-id="scena-centrala" d="M279.4,131.5L305.7,147.9L333.3,154.5L342.7,142.7L315.5,111.9L287.9,108.1L279.4,131.5Z"/>
+  <path class="zona prom" data-id="beraria" d="M79.7,80.0L105.6,89.4L116.8,59.0L90.7,49.6L79.7,80.0Z"/>
+  <path class="zona bilet" data-id="sala-comedie" d="M215.9,212.3L262.4,229.2L269.9,208.8L223.4,191.9L215.9,212.3Z"/>
+  <path class="zona prom" data-id="loc-joaca" d="M203.2,276.6L242.2,290.7L262.2,235.9L223.2,221.8L203.2,276.6Z"/>
+  <path class="zona prom" data-id="parc-distractii" d="M127.4,57.8L174.4,74.8L184.0,48.4L137.0,31.4L127.4,57.8Z"/>
+  <path class="zona prom" data-id="muzeul-planetelor" d="M42.1,184.3L95.6,203.7L144.7,199.5L170.0,130.2L106.0,107.0L98.5,127.5L67.0,116.0L42.1,184.3Z"/>
+  <path class="zona prom" data-id="space-theatre" d="M220.8,186.5L250.3,197.2L258.0,176.2L228.5,165.5L220.8,186.5Z"/>
+  <path class="zona prom" data-id="food-corner" d="M195.6,148.5L286.6,181.6L288.2,177.1L278.5,152.6L257.3,128.6L207.1,117.2L195.6,148.5Z"/>
+  <circle class="poarta" data-id="poarta-vest" cx="80.3" cy="20.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-est" cx="278.7" cy="303.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-arena" cx="184.4" cy="208.8" r="3.5"/>
+  <circle class="poarta" data-id="poarta-personal" cx="167.5" cy="282.8" r="3.5"/>
+</svg><span class="lbl t-label tk" style="--x:152;--y:242"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Nibiru Arena</span><span class="lbl t-label tk" style="--x:256;--y:216"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>The Fool</span><span class="lbl t-label pr" style="--x:300;--y:118"><i class="sf" style="--s:url(../kit/symbols/music.mic.png)"></i>Scena centrală</span><span class="lbl t-label pr" style="--x:92;--y:80"><i class="sf" style="--s:url(../kit/symbols/wineglass.png)"></i>Berăria Nibiru</span><span class="lbl t-label pr" style="--x:242;--y:276"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Hype Play</span><span class="lbl t-label pr" style="--x:158;--y:47"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Parcul de distracții</span><span class="lbl t-label pr" style="--x:103;--y:153"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Muzeul Planetelor</span><span class="lbl t-label pr" style="--x:239;--y:185"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Space Theatre</span><span class="lbl t-label pr" style="--x:242;--y:152"><i class="sf" style="--s:url(../kit/symbols/fork.knife.png)"></i>Food Corner</span></div></div>
+    <div class="scroll tabbed panel"><div class="legend t-body"><span class="lg"><svg class="map sw" viewBox="0 0 22 16"><rect class="zona bilet" x="1" y="1" width="20" height="14"/></svg><i class="sf s c-ticket" style="--s:url(../kit/symbols/ticket.png)"></i>Cu bilet</span><span class="lg"><svg class="map sw" viewBox="0 0 22 16"><rect class="zona prom" x="1" y="1" width="20" height="14"/></svg>Promenadă, acces liber</span></div><div class="sep"></div><div class="row"><span class="lead-icon"><i class="sf" style="--s:url(../kit/symbols/location.slash.png)"></i></span><div class="main"><div class="t-heading">Vezi unde ești pe hartă</div><div class="t-body">Pornește localizarea, în doi pași</div></div><span class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></span></div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/map.fill.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#179</span>Fără localizare · tema închisă</b>Harta merge și fără permisiune. În aplicație, dedesubt e MapKit cu stilul estompat; aici e desenat doar stratul festivalului.</figcaption>
+</figure>
+<figure>
+<div class="phone ">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Harta</span><span class="sim">Date simulate</span></div>
+    <div class="mapbox" style="--k:1.078;--fx:185;--fy:165"><div class="stage"><svg class="map" viewBox="0 0 370 330" xmlns="http://www.w3.org/2000/svg">
+  <path class="perim" d="M6.0,224.2L13.6,240.5L131.6,266.4L203.4,299.2L271.4,323.9L319.8,191.3L345.8,183.8L364.0,134.0L358.9,116.9L303.9,97.0L289.2,100.1L199.2,67.5L193.7,45.2L85.7,6.0L6.0,224.2Z"/>
+  <path class="alee promenade" stroke-width="7.5" d="M80.3,20.9L115.5,48.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M115.5,48.4L122.3,63.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M122.3,63.9L147.1,76.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M147.1,76.8L208.6,99.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L274.1,122.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.1,122.8L271.6,138.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M271.6,138.9L304.5,154.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M304.5,154.2L294.3,182.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M294.3,182.1L274.5,236.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.5,236.4L256.7,285.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M256.7,285.2L278.7,303.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="7.5" d="M195.8,134.0L180.4,176.3"/>
+  <path class="alee promenade" stroke-width="7.5" d="M180.4,176.3L172.0,199.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M122.3,63.9L118.3,74.8"/>
+  <path class="alee promenade" stroke-width="5.3" d="M118.3,74.8L108.3,102.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M108.3,102.2L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M172.0,199.2L186.0,204.3"/>
+  <path class="alee promenade" stroke-width="6.4" d="M186.0,204.3L232.0,221.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M232.0,221.0L246.5,226.2"/>
+  <path class="alee promenade" stroke-width="6.4" d="M246.5,226.2L274.5,236.4"/>
+  <path class="alee alley" stroke-width="3.2" d="M118.3,74.8L111.8,72.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M147.1,76.8L150.9,66.3"/>
+  <path class="alee alley" stroke-width="5.3" d="M274.1,122.8L282.1,124.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M195.8,134.0L200.3,135.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M294.3,182.1L287.3,179.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M108.3,102.2L114.5,110.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M172.0,199.2L148.0,190.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M180.4,176.3L192.4,180.7"/>
+  <path class="alee alley" stroke-width="3.2" d="M192.4,180.7L223.9,178.0"/>
+  <path class="alee alley" stroke-width="6.4" d="M186.0,204.3L184.4,208.8"/>
+  <path class="alee alley" stroke-width="3.2" d="M232.0,221.0L232.9,218.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M246.5,226.2L245.2,229.7"/>
+  <path class="zona bilet" data-id="arena" d="M129.7,254.4L195.7,278.4L216.9,220.6L150.9,196.6L129.7,254.4Z"/>
+  <path class="zona prom" data-id="scena-centrala" d="M279.4,131.5L305.7,147.9L333.3,154.5L342.7,142.7L315.5,111.9L287.9,108.1L279.4,131.5Z"/>
+  <path class="zona prom" data-id="beraria" d="M79.7,80.0L105.6,89.4L116.8,59.0L90.7,49.6L79.7,80.0Z"/>
+  <path class="zona bilet" data-id="sala-comedie" d="M215.9,212.3L262.4,229.2L269.9,208.8L223.4,191.9L215.9,212.3Z"/>
+  <path class="zona prom" data-id="loc-joaca" d="M203.2,276.6L242.2,290.7L262.2,235.9L223.2,221.8L203.2,276.6Z"/>
+  <path class="zona prom" data-id="parc-distractii" d="M127.4,57.8L174.4,74.8L184.0,48.4L137.0,31.4L127.4,57.8Z"/>
+  <path class="zona prom" data-id="muzeul-planetelor" d="M42.1,184.3L95.6,203.7L144.7,199.5L170.0,130.2L106.0,107.0L98.5,127.5L67.0,116.0L42.1,184.3Z"/>
+  <path class="zona prom" data-id="space-theatre" d="M220.8,186.5L250.3,197.2L258.0,176.2L228.5,165.5L220.8,186.5Z"/>
+  <path class="zona prom" data-id="food-corner" d="M195.6,148.5L286.6,181.6L288.2,177.1L278.5,152.6L257.3,128.6L207.1,117.2L195.6,148.5Z"/>
+  <circle class="poarta" data-id="poarta-vest" cx="80.3" cy="20.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-est" cx="278.7" cy="303.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-arena" cx="184.4" cy="208.8" r="3.5"/>
+  <circle class="poarta" data-id="poarta-personal" cx="167.5" cy="282.8" r="3.5"/>
+</svg><span class="lbl t-label tk" style="--x:152;--y:242"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Nibiru Arena</span><span class="lbl t-label tk" style="--x:256;--y:216"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>The Fool</span><span class="lbl t-label pr" style="--x:300;--y:118"><i class="sf" style="--s:url(../kit/symbols/music.mic.png)"></i>Scena centrală</span><span class="lbl t-label pr" style="--x:92;--y:80"><i class="sf" style="--s:url(../kit/symbols/wineglass.png)"></i>Berăria Nibiru</span><span class="lbl t-label pr" style="--x:242;--y:276"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Hype Play</span><span class="lbl t-label pr" style="--x:158;--y:47"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Parcul de distracții</span><span class="lbl t-label pr" style="--x:103;--y:153"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Muzeul Planetelor</span><span class="lbl t-label pr" style="--x:239;--y:185"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Space Theatre</span><span class="lbl t-label pr" style="--x:242;--y:152"><i class="sf" style="--s:url(../kit/symbols/fork.knife.png)"></i>Food Corner</span><span class="here" style="--x:160;--y:214"></span></div><span class="recentre"><i class="sf" style="--s:url(../kit/symbols/location.fill.png)"></i></span></div>
+    <div class="scroll tabbed panel"><div class="legend t-body"><span class="lg"><svg class="map sw" viewBox="0 0 22 16"><rect class="zona bilet" x="1" y="1" width="20" height="14"/></svg><i class="sf s c-ticket" style="--s:url(../kit/symbols/ticket.png)"></i>Cu bilet</span><span class="lg"><svg class="map sw" viewBox="0 0 22 16"><rect class="zona prom" x="1" y="1" width="20" height="14"/></svg>Promenadă, acces liber</span></div><div class="sep"></div><div class="row"><span class="lead-icon pos"><i class="sf" style="--s:url(../kit/symbols/location.fill.png)"></i></span><div class="main"><div class="t-heading">Ești în Nibiru Arena</div><div class="t-body">O poți opri oricând</div></div><span class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></span></div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/map.fill.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#179</span>Cu localizare</b>Punctul albastru din Hărți, în Nibiru Arena; butonul de recentrare are 44 × 44. Rândul spune unde ești.</figcaption>
+</figure>
+<figure>
+<div class="phone ">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Harta</span><span class="sim">Date simulate</span></div>
+    <div class="mapbox zoomed" style="--k:1.54;--fx:173.3;--fy:236"><div class="stage"><svg class="map" viewBox="0 0 370 330" xmlns="http://www.w3.org/2000/svg">
+  <path class="perim" d="M6.0,224.2L13.6,240.5L131.6,266.4L203.4,299.2L271.4,323.9L319.8,191.3L345.8,183.8L364.0,134.0L358.9,116.9L303.9,97.0L289.2,100.1L199.2,67.5L193.7,45.2L85.7,6.0L6.0,224.2Z"/>
+  <path class="alee promenade" stroke-width="7.5" d="M80.3,20.9L115.5,48.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M115.5,48.4L122.3,63.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M122.3,63.9L147.1,76.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M147.1,76.8L208.6,99.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L274.1,122.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.1,122.8L271.6,138.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M271.6,138.9L304.5,154.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M304.5,154.2L294.3,182.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M294.3,182.1L274.5,236.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.5,236.4L256.7,285.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M256.7,285.2L278.7,303.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="7.5" d="M195.8,134.0L180.4,176.3"/>
+  <path class="alee promenade" stroke-width="7.5" d="M180.4,176.3L172.0,199.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M122.3,63.9L118.3,74.8"/>
+  <path class="alee promenade" stroke-width="5.3" d="M118.3,74.8L108.3,102.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M108.3,102.2L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M172.0,199.2L186.0,204.3"/>
+  <path class="alee promenade" stroke-width="6.4" d="M186.0,204.3L232.0,221.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M232.0,221.0L246.5,226.2"/>
+  <path class="alee promenade" stroke-width="6.4" d="M246.5,226.2L274.5,236.4"/>
+  <path class="alee alley" stroke-width="3.2" d="M118.3,74.8L111.8,72.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M147.1,76.8L150.9,66.3"/>
+  <path class="alee alley" stroke-width="5.3" d="M274.1,122.8L282.1,124.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M195.8,134.0L200.3,135.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M294.3,182.1L287.3,179.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M108.3,102.2L114.5,110.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M172.0,199.2L148.0,190.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M180.4,176.3L192.4,180.7"/>
+  <path class="alee alley" stroke-width="3.2" d="M192.4,180.7L223.9,178.0"/>
+  <path class="alee alley" stroke-width="6.4" d="M186.0,204.3L184.4,208.8"/>
+  <path class="alee alley" stroke-width="3.2" d="M232.0,221.0L232.9,218.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M246.5,226.2L245.2,229.7"/>
+  <path class="zona bilet sel" data-id="arena" d="M129.7,254.4L195.7,278.4L216.9,220.6L150.9,196.6L129.7,254.4Z"/>
+  <path class="zona prom" data-id="scena-centrala" d="M279.4,131.5L305.7,147.9L333.3,154.5L342.7,142.7L315.5,111.9L287.9,108.1L279.4,131.5Z"/>
+  <path class="zona prom" data-id="beraria" d="M79.7,80.0L105.6,89.4L116.8,59.0L90.7,49.6L79.7,80.0Z"/>
+  <path class="zona bilet" data-id="sala-comedie" d="M215.9,212.3L262.4,229.2L269.9,208.8L223.4,191.9L215.9,212.3Z"/>
+  <path class="zona prom" data-id="loc-joaca" d="M203.2,276.6L242.2,290.7L262.2,235.9L223.2,221.8L203.2,276.6Z"/>
+  <path class="zona prom" data-id="parc-distractii" d="M127.4,57.8L174.4,74.8L184.0,48.4L137.0,31.4L127.4,57.8Z"/>
+  <path class="zona prom" data-id="muzeul-planetelor" d="M42.1,184.3L95.6,203.7L144.7,199.5L170.0,130.2L106.0,107.0L98.5,127.5L67.0,116.0L42.1,184.3Z"/>
+  <path class="zona prom" data-id="space-theatre" d="M220.8,186.5L250.3,197.2L258.0,176.2L228.5,165.5L220.8,186.5Z"/>
+  <path class="zona prom" data-id="food-corner" d="M195.6,148.5L286.6,181.6L288.2,177.1L278.5,152.6L257.3,128.6L207.1,117.2L195.6,148.5Z"/>
+  <circle class="poarta" data-id="poarta-vest" cx="80.3" cy="20.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-est" cx="278.7" cy="303.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-arena" cx="184.4" cy="208.8" r="3.5"/>
+  <circle class="poarta" data-id="poarta-personal" cx="167.5" cy="282.8" r="3.5"/>
+</svg><span class="lbl t-label tk sel" style="--x:173.3;--y:232"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Nibiru Arena</span><span class="lbl t-label tk" style="--x:256;--y:216"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>The Fool</span><span class="lbl t-label pr" style="--x:242;--y:276"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Hype Play</span><span class="lbl t-label pr" style="--x:103;--y:153"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Muzeul Planetelor</span><span class="lbl t-label pr" style="--x:239;--y:185"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Space Theatre</span><span class="lbl t-label pr" style="--x:242;--y:152"><i class="sf" style="--s:url(../kit/symbols/fork.knife.png)"></i>Food Corner</span></div></div>
+    <div class="scroll tabbed panel"><div class="card zone"><div class="zhead"><span class="t-title">Nibiru Arena</span><span class="round"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span></div><div class="zline"><span class="chip ticket"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Cu bilet</span><span class="t-body t2">Ai stat aici 20 h 8 min.</span></div></div><div class="sep"></div><div class="row"><span class="lead-icon"><i class="sf" style="--s:url(../kit/symbols/location.fill.png)"></i></span><div class="main"><div class="t-heading">Localizarea e pornită</div><div class="t-body">O poți opri oricând</div></div><span class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></span></div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/map.fill.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#179</span>Nibiru Arena aleasă</b>Harta se apropie de zonă. Cardul ia locul legendei, cu ce arată ecranul de acum: accesul și timpul petrecut acolo.</figcaption>
+</figure>
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Harta</span><span class="sim">Date simulate</span></div>
+    <div class="mapbox" style="--k:1.078;--fx:185;--fy:165"><div class="stage"><svg class="map" viewBox="0 0 370 330" xmlns="http://www.w3.org/2000/svg">
+  <path class="perim" d="M6.0,224.2L13.6,240.5L131.6,266.4L203.4,299.2L271.4,323.9L319.8,191.3L345.8,183.8L364.0,134.0L358.9,116.9L303.9,97.0L289.2,100.1L199.2,67.5L193.7,45.2L85.7,6.0L6.0,224.2Z"/>
+  <path class="alee promenade" stroke-width="7.5" d="M80.3,20.9L115.5,48.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M115.5,48.4L122.3,63.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M122.3,63.9L147.1,76.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M147.1,76.8L208.6,99.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L274.1,122.8"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.1,122.8L271.6,138.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M271.6,138.9L304.5,154.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M304.5,154.2L294.3,182.1"/>
+  <path class="alee promenade" stroke-width="7.5" d="M294.3,182.1L274.5,236.4"/>
+  <path class="alee promenade" stroke-width="7.5" d="M274.5,236.4L256.7,285.2"/>
+  <path class="alee promenade" stroke-width="7.5" d="M256.7,285.2L278.7,303.9"/>
+  <path class="alee promenade" stroke-width="7.5" d="M208.6,99.1L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="7.5" d="M195.8,134.0L180.4,176.3"/>
+  <path class="alee promenade" stroke-width="7.5" d="M180.4,176.3L172.0,199.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M122.3,63.9L118.3,74.8"/>
+  <path class="alee promenade" stroke-width="5.3" d="M118.3,74.8L108.3,102.2"/>
+  <path class="alee promenade" stroke-width="5.3" d="M108.3,102.2L195.8,134.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M172.0,199.2L186.0,204.3"/>
+  <path class="alee promenade" stroke-width="6.4" d="M186.0,204.3L232.0,221.0"/>
+  <path class="alee promenade" stroke-width="6.4" d="M232.0,221.0L246.5,226.2"/>
+  <path class="alee promenade" stroke-width="6.4" d="M246.5,226.2L274.5,236.4"/>
+  <path class="alee alley" stroke-width="3.2" d="M118.3,74.8L111.8,72.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M147.1,76.8L150.9,66.3"/>
+  <path class="alee alley" stroke-width="5.3" d="M274.1,122.8L282.1,124.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M195.8,134.0L200.3,135.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M294.3,182.1L287.3,179.6"/>
+  <path class="alee alley" stroke-width="3.2" d="M108.3,102.2L114.5,110.1"/>
+  <path class="alee alley" stroke-width="3.2" d="M172.0,199.2L148.0,190.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M180.4,176.3L192.4,180.7"/>
+  <path class="alee alley" stroke-width="3.2" d="M192.4,180.7L223.9,178.0"/>
+  <path class="alee alley" stroke-width="6.4" d="M186.0,204.3L184.4,208.8"/>
+  <path class="alee alley" stroke-width="3.2" d="M232.0,221.0L232.9,218.5"/>
+  <path class="alee alley" stroke-width="3.2" d="M246.5,226.2L245.2,229.7"/>
+  <path class="zona bilet" data-id="arena" d="M129.7,254.4L195.7,278.4L216.9,220.6L150.9,196.6L129.7,254.4Z"/>
+  <path class="zona prom" data-id="scena-centrala" d="M279.4,131.5L305.7,147.9L333.3,154.5L342.7,142.7L315.5,111.9L287.9,108.1L279.4,131.5Z"/>
+  <path class="zona prom" data-id="beraria" d="M79.7,80.0L105.6,89.4L116.8,59.0L90.7,49.6L79.7,80.0Z"/>
+  <path class="zona bilet" data-id="sala-comedie" d="M215.9,212.3L262.4,229.2L269.9,208.8L223.4,191.9L215.9,212.3Z"/>
+  <path class="zona prom" data-id="loc-joaca" d="M203.2,276.6L242.2,290.7L262.2,235.9L223.2,221.8L203.2,276.6Z"/>
+  <path class="zona prom" data-id="parc-distractii" d="M127.4,57.8L174.4,74.8L184.0,48.4L137.0,31.4L127.4,57.8Z"/>
+  <path class="zona prom" data-id="muzeul-planetelor" d="M42.1,184.3L95.6,203.7L144.7,199.5L170.0,130.2L106.0,107.0L98.5,127.5L67.0,116.0L42.1,184.3Z"/>
+  <path class="zona prom" data-id="space-theatre" d="M220.8,186.5L250.3,197.2L258.0,176.2L228.5,165.5L220.8,186.5Z"/>
+  <path class="zona prom" data-id="food-corner" d="M195.6,148.5L286.6,181.6L288.2,177.1L278.5,152.6L257.3,128.6L207.1,117.2L195.6,148.5Z"/>
+  <circle class="poarta" data-id="poarta-vest" cx="80.3" cy="20.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-est" cx="278.7" cy="303.9" r="3.5"/>
+  <circle class="poarta" data-id="poarta-arena" cx="184.4" cy="208.8" r="3.5"/>
+  <circle class="poarta" data-id="poarta-personal" cx="167.5" cy="282.8" r="3.5"/>
+</svg><span class="lbl t-label tk" style="--x:152;--y:242"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Nibiru Arena</span><span class="lbl t-label tk" style="--x:256;--y:216"><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>The Fool</span><span class="lbl t-label pr" style="--x:300;--y:118"><i class="sf" style="--s:url(../kit/symbols/music.mic.png)"></i>Scena centrală</span><span class="lbl t-label pr" style="--x:92;--y:80"><i class="sf" style="--s:url(../kit/symbols/wineglass.png)"></i>Berăria Nibiru</span><span class="lbl t-label pr" style="--x:242;--y:276"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Hype Play</span><span class="lbl t-label pr" style="--x:158;--y:47"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Parcul de distracții</span><span class="lbl t-label pr" style="--x:103;--y:153"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Muzeul Planetelor</span><span class="lbl t-label pr" style="--x:239;--y:185"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Space Theatre</span><span class="lbl t-label pr" style="--x:242;--y:152"><i class="sf" style="--s:url(../kit/symbols/fork.knife.png)"></i>Food Corner</span></div></div>
+    <div class="scroll tabbed panel"><div class="legend t-body"><span class="lg"><svg class="map sw" viewBox="0 0 22 16"><rect class="zona bilet" x="1" y="1" width="20" height="14"/></svg><i class="sf s c-ticket" style="--s:url(../kit/symbols/ticket.png)"></i>Cu bilet</span><span class="lg"><svg class="map sw" viewBox="0 0 22 16"><rect class="zona prom" x="1" y="1" width="20" height="14"/></svg>Promenadă, acces liber</span></div><div class="sep"></div><div class="row"><span class="lead-icon"><i class="sf" style="--s:url(../kit/symbols/location.slash.png)"></i></span><div class="main"><div class="t-heading">Vezi unde ești pe hartă</div><div class="t-body">Pornește localizarea, în doi pași</div></div><span class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></span></div></div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/map.fill.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#179</span>Fără localizare · tema deschisă</b>Etichetele au un fundal de 70 %, deci se citesc pe zona roz, pe albastru și pe hârtie.</figcaption>
+</figure>
+</div>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1480x1270">
+<title>Festivalul tău: tema deschisă și mărimile</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Fără culori, mărimi de text, raze sau distanțe noi. */
+/* Lipsește din kit: paleta poveștii. Valorile indigo sunt cele din TEMA.md („indigo #4C35B8, text deschis, accent albastru deschis”). */
+.indigo { --story-bg: #4c35b8; --story-fg: #f8f6fa; --story-accent: #bce7ff; }
+.pink   { --story-bg: var(--brand); --story-fg: var(--on-brand); --story-accent: var(--on-brand); }
+
+.scroll > *:not(.state) { flex: none; }
+
+/* Cardul poveștii: un singur buton. */
+.story { border-radius: var(--r-card); padding: var(--xl) var(--l) var(--l); background: var(--story-bg); color: var(--story-fg);
+  display: flex; flex-direction: column; gap: var(--xl); margin-top: var(--s); }
+.story .lines { display: flex; flex-direction: column; gap: var(--l); } /* cu mai puțin, virgula din Ș atinge rândul următor */
+.story.compact .lines { gap: var(--m); } /* rândurile de 48: virgula din Ș trece de rând cu 12 */
+.story .acc { color: var(--story-accent); }
+.story .go { display: flex; align-items: center; justify-content: space-between; gap: var(--m); }
+.story .play { width: var(--button); height: var(--button); border-radius: var(--r-pill); background: var(--story-fg); color: var(--story-bg); display: grid; place-items: center; flex: none; }
+
+.nights.pick { margin-top: var(--xl); }
+.total { display: flex; flex-direction: column; margin-top: var(--xl); }
+.legend { display: flex; gap: var(--m); color: var(--text2); }
+.legend > span { display: inline-flex; align-items: center; gap: var(--xs); }
+.zones { display: flex; flex-direction: column; gap: var(--l); }
+.z { display: flex; flex-direction: column; gap: var(--s); }
+.z .zt { display: flex; align-items: baseline; justify-content: space-between; gap: var(--m); }
+.z .t-time { color: var(--text2); text-align: right; }
+
+</style>
+</head>
+<body class="board">
+<h1>„Festivalul tău”: tema deschisă, cel mai mic și cel mai mare iPhone</h1>
+<p class="sub">Starea cu vizite pe tema deschisă, pe iPhone SE și pe iPhone 17 Pro Max. Cardul indigo e la fel pe ambele teme.</p>
+
+<div class="rand" style="margin-top:32px">
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivalul tău</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="story indigo">
+        <div class="lines"><span class="p p-hero">4 seri</span><span class="p p-hero acc">18 artiști</span><span class="p p-hero">30 de ore</span></div>
+        <div class="go"><span class="t-heading">Pornește povestea</span><span class="play"><i class="sf" style="--s:url(../kit/symbols/play.fill.png)"></i></span></div>
+      </div>
+      <div class="nights pick">
+        <div class="all on"><span>Toate</span><b>4</b></div>
+        <div><span>joi</span><b>10</b></div>
+        <div><span>vin</span><b>11</b></div>
+        <div><span>sâm</span><b>12</b></div>
+        <div><span>dum</span><b>13</b></div>
+      </div>
+      <div class="total"><span class="t-body t2">În Nibiru</span><span class="t-figure">30 h 31 min</span></div>
+      <div class="section"><span>Pe zone</span><span class="legend t-label"><span><i class="dot c-ticket"></i>Cu bilet</span><span><i class="dot c-prom"></i>Promenadă</span></span></div>
+      <div class="zones">
+        <div class="z"><div class="zt"><span class="t-lead">Nibiru Arena</span><span class="t-time">20 h 8 min</span></div><div class="bar"><i style="width:100%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Food Corner</span><span class="t-time">1 h 38 min</span></div><div class="bar"><i class="prom" style="width:8.1%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Berăria Nibiru</span><span class="t-time">1 h 25 min</span></div><div class="bar"><i class="prom" style="width:7%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Scena centrală</span><span class="t-time">1 h 3 min</span></div><div class="bar"><i class="prom" style="width:5.2%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Muzeul Planetelor</span><span class="t-time">49 min</span></div><div class="bar"><i class="prom" style="width:4.1%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Hype Play</span><span class="t-time">24 min</span></div><div class="bar"><i class="prom" style="width:2%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Parcul de distracții</span><span class="t-time">17 min</span></div><div class="bar"><i class="prom" style="width:1.4%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Promenadă și alei</span><span class="t-time">4 h 47 min</span></div><div class="bar"><i class="prom" style="width:23.8%"></i></div></div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#183</span><span class="issue">#188</span>Tema deschisă · cu vizite</b>Roz #BE185D pentru zonele cu bilet, albastru #0A759E pentru promenadă. Contururile căsuțelor se văd pe fundalul deschis.</figcaption>
+</figure>
+<figure>
+<div class="phone se">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivalul tău</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="story indigo compact">
+        <div class="lines"><span class="p p-title">4 seri</span><span class="p p-title acc">18 artiști</span><span class="p p-title">30 de ore</span></div>
+        <div class="go"><span class="t-heading">Pornește povestea</span><span class="play"><i class="sf" style="--s:url(../kit/symbols/play.fill.png)"></i></span></div>
+      </div>
+      <div class="nights pick">
+        <div class="all on"><span>Toate</span><b>4</b></div>
+        <div><span>joi</span><b>10</b></div>
+        <div><span>vin</span><b>11</b></div>
+        <div><span>sâm</span><b>12</b></div>
+        <div><span>dum</span><b>13</b></div>
+      </div>
+      <div class="total"><span class="t-body t2">În Nibiru</span><span class="t-figure">30 h 31 min</span></div>
+      <div class="section"><span>Pe zone</span><span class="legend t-label"><span><i class="dot c-ticket"></i>Cu bilet</span><span><i class="dot c-prom"></i>Promenadă</span></span></div>
+      <div class="zones">
+        <div class="z"><div class="zt"><span class="t-lead">Nibiru Arena</span><span class="t-time">20 h 8 min</span></div><div class="bar"><i style="width:100%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Food Corner</span><span class="t-time">1 h 38 min</span></div><div class="bar"><i class="prom" style="width:8.1%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Berăria Nibiru</span><span class="t-time">1 h 25 min</span></div><div class="bar"><i class="prom" style="width:7%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Scena centrală</span><span class="t-time">1 h 3 min</span></div><div class="bar"><i class="prom" style="width:5.2%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Muzeul Planetelor</span><span class="t-time">49 min</span></div><div class="bar"><i class="prom" style="width:4.1%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Hype Play</span><span class="t-time">24 min</span></div><div class="bar"><i class="prom" style="width:2%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Parcul de distracții</span><span class="t-time">17 min</span></div><div class="bar"><i class="prom" style="width:1.4%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Promenadă și alei</span><span class="t-time">4 h 47 min</span></div><div class="bar"><i class="prom" style="width:23.8%"></i></div></div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#183</span><span class="issue">#190</span>iPhone SE · 375 × 667</b>Pe ecranul scund, rândurile cardului trec de la 84 la 48 de puncte, ca totalul să se vadă fără derulare. Nimic nu se taie.</figcaption>
+</figure>
+<figure>
+<div class="phone max">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivalul tău</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="story indigo">
+        <div class="lines"><span class="p p-hero">4 seri</span><span class="p p-hero acc">18 artiști</span><span class="p p-hero">30 de ore</span></div>
+        <div class="go"><span class="t-heading">Pornește povestea</span><span class="play"><i class="sf" style="--s:url(../kit/symbols/play.fill.png)"></i></span></div>
+      </div>
+      <div class="nights pick">
+        <div class="all on"><span>Toate</span><b>4</b></div>
+        <div><span>joi</span><b>10</b></div>
+        <div><span>vin</span><b>11</b></div>
+        <div><span>sâm</span><b>12</b></div>
+        <div><span>dum</span><b>13</b></div>
+      </div>
+      <div class="total"><span class="t-body t2">În Nibiru</span><span class="t-figure">30 h 31 min</span></div>
+      <div class="section"><span>Pe zone</span><span class="legend t-label"><span><i class="dot c-ticket"></i>Cu bilet</span><span><i class="dot c-prom"></i>Promenadă</span></span></div>
+      <div class="zones">
+        <div class="z"><div class="zt"><span class="t-lead">Nibiru Arena</span><span class="t-time">20 h 8 min</span></div><div class="bar"><i style="width:100%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Food Corner</span><span class="t-time">1 h 38 min</span></div><div class="bar"><i class="prom" style="width:8.1%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Berăria Nibiru</span><span class="t-time">1 h 25 min</span></div><div class="bar"><i class="prom" style="width:7%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Scena centrală</span><span class="t-time">1 h 3 min</span></div><div class="bar"><i class="prom" style="width:5.2%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Muzeul Planetelor</span><span class="t-time">49 min</span></div><div class="bar"><i class="prom" style="width:4.1%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Hype Play</span><span class="t-time">24 min</span></div><div class="bar"><i class="prom" style="width:2%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Parcul de distracții</span><span class="t-time">17 min</span></div><div class="bar"><i class="prom" style="width:1.4%"></i></div></div>
+        <div class="z"><div class="zt"><span class="t-lead">Promenadă și alei</span><span class="t-time">4 h 47 min</span></div><div class="bar"><i class="prom" style="width:23.8%"></i></div></div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#183</span><span class="issue">#190</span>iPhone 17 Pro Max · 440 × 956</b>Același card; dedesubt încap totalul și primele zone, deci ecranul nu arată gol.</figcaption>
+</figure>
+</div>
+</body>
+</html>

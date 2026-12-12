@@ -1,0 +1,121 @@
+/* Planșele 31-poveste-*: povestea „Festivalul tău” (#185) pe tema propusă.
+   Stiluri locale, în afara kitului:
+   1. paleta poveștii, definită aici o singură dată, din TEMA.md (rândul „Paleta poveștii”);
+   2. așezarea cadrelor, din variabilele kitului;
+   3. două piese care lipsesc din kit: linia de afiș (2 pt, în culoarea textului) și rolul propus .giant
+      (litera de afiș la 250, ca `p-figure` mărit cu zoom), spuse în raport. */
+
+/* ---------- Paleta poveștii: șase fundaluri plate ---------- */
+/* --pb este fundalul, ca un cadru să-l poată folosi și ca „tăietură” peste o bară. */
+.pal-noapte   { --pb: #07070a; background: var(--pb); color: #f8f6fa; --accent: #ffa0d1; }
+.pal-roz      { --pb: #ffa0d1; background: var(--pb); color: #18101d; --accent: #4c35b8; }
+.pal-albastru { --pb: #bce7ff; background: var(--pb); color: #18101d; --accent: #4c35b8; }
+.pal-lila     { --pb: #c1a5fc; background: var(--pb); color: #18101d; --accent: #18101d; }
+.pal-hartie   { --pb: #f8f6fa; background: var(--pb); color: #18101d; --accent: #be185d; }
+.pal-indigo   { --pb: #4c35b8; background: var(--pb); color: #f8f6fa; --accent: #bce7ff; }
+.accent { color: var(--accent); }
+
+/* ---------- Telefonul poveștii ---------- */
+/* Zona sigură: 59 sus (bara de stare, insula), 34 jos (indicatorul). Pe telefonul mic: 20 și 0. */
+.story { --safe-bottom: 34px; --ps: 1; }
+.story.se { --safe-bottom: 0px; --ps: .933; }   /* posterScale = lățimea / 402, între 0,9 și 1,2 */
+.story.max { --ps: 1.095; }
+.story .status { color: inherit; }
+.story .home { background: currentColor; }
+.story .p { zoom: var(--ps); }
+.story .p-figure.giant, .poster .p-figure.giant { zoom: calc(250 / 180 * var(--ps)); }   /* rol propus: 250 */
+.p.lower { text-transform: none; }
+.story .screen { padding-top: var(--s); }
+
+/* Bara de sus: aceeași pe toate cadrele. */
+.chrome { flex: none; padding: 0 var(--xl); position: relative; z-index: 10; }
+.segs { display: flex; gap: var(--xs); }
+.segs .bar { flex: 1; background: color-mix(in srgb, currentColor 30%, transparent); }
+.segs .bar > i { background: currentColor; }
+.ctl { display: flex; align-items: center; height: var(--hit); margin-top: var(--s); }
+.ctl .sim { margin-right: auto; }
+.ctl .icon-btn { color: inherit; }
+/* Pictograma lui X se aliniază cu marginea barelor; zona de atingere trece de ea. */
+.ctl .icon-btn:last-child { margin-right: calc((22px - var(--hit)) / 2); }
+.hit { outline: 1.5px dashed currentColor; outline-offset: -1.5px; }
+
+/* Conținutul cadrului, între bara de sus și zona sigură de jos. */
+.frame { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative;
+  padding: var(--xl) var(--xl) calc(var(--safe-bottom) + var(--xl)); }
+.frame > .t-lead { margin-top: var(--s); }
+.faded { opacity: .2; }
+.rule { height: 2px; background: currentColor; flex: none; }
+/* Pe două rânduri, virgula de sub Ț și Ș atinge rândul următor la interlinia rolului (0,9): aici 1,1. */
+.p.two { line-height: 1.1; }
+
+/* 1 · Deschiderea: bannerul cu numele festivalului. */
+.marquee { flex: 1; min-height: 0; margin: 0 calc(-1 * var(--xl)) var(--xl); overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+.marquee > div { white-space: nowrap; flex: none; }
+.marquee > div.main { color: var(--accent); }
+
+/* 2 · Timpul: coloanele serilor. */
+.chart { flex: 1; min-height: 0; max-height: 320px; display: flex; gap: var(--s); margin-top: var(--xl); }
+.chart .col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; }
+.chart .area { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: var(--xs); text-align: center; }
+.chart .area > i { display: block; background: currentColor; }
+.chart .area > i.top { background: var(--accent); }
+.chart .col > .p { text-align: center; margin-top: var(--s); }
+
+/* 3 · Artistul: același nume, lipit de mai multe ori. */
+.echo { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; margin: var(--l) 0; overflow: hidden; }
+.echo > div { flex: none; overflow: visible; }
+.echo > div > span { display: block; transform-origin: 0 0; white-space: nowrap; }
+
+/* 4 · Artiștii: afișul cu nume. */
+.rank { margin: auto 0; display: flex; flex-direction: column; }
+.rank > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--m); padding: var(--s) 0 0; border-top: 2px solid currentColor; }
+.rank > div + div { margin-top: var(--m); }
+.rank > div > .p { white-space: nowrap; }
+
+/* 5 · Favoriții. */
+.favs { margin: auto 0; display: flex; flex-direction: column; gap: var(--s); }
+.favs > div { display: flex; align-items: center; gap: var(--xs); }
+/* Pictograma kitului .sf.xl (44); desenul ocupă cam două treimi din cutie, deci se trage spre margine. */
+.favs > div > .sf { margin-left: calc(-1 * var(--s)); }
+.favs > div.missed .p { opacity: .62; }
+
+/* 6 · Zonele: blocuri cât partea lor din timp, de la o margine la alta. */
+.blocks { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: var(--l) calc(-1 * var(--xl)) calc(-1 * var(--xl)); }
+.block { flex-basis: 0; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--m); padding: 0 var(--xl); position: relative; }
+.block.big { align-items: flex-end; padding-bottom: var(--l); }
+.block .p { white-space: nowrap; }
+/* Ultimul bloc își continuă culoarea sub indicatorul de jos; textul lui rămâne deasupra. */
+.block:last-child::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--safe-bottom); background: inherit; }
+
+/* 7 · Noaptea: când ai venit și când ai plecat, pe axa 18:00–06:00. */
+.timeline { margin: auto 0; display: flex; flex-direction: column; gap: var(--m); }
+.tl { display: flex; align-items: center; gap: var(--m); }
+.tl > .p { width: 72px; flex: none; }
+.track { flex: 1; height: var(--xxl); position: relative; background: color-mix(in srgb, currentColor 18%, transparent); }
+.track > i { position: absolute; top: 0; bottom: 0; background: var(--accent); }
+.track > b { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; translate: -1px; background: var(--pb); }
+.axis { display: flex; justify-content: space-between; padding-left: calc(72px + var(--m)); }
+
+/* 8 · Profilul: undele de sunet pleacă din josul ecranului. */
+.rings { flex: 1; min-height: 0; margin: var(--xl) calc(-1 * var(--xl)) calc(-1 * (var(--safe-bottom) + var(--xl))); position: relative; color: var(--accent); }
+.rings svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.frame > .p + .t-lead.reason { margin-top: var(--m); }
+
+/* 9 · Afișul: cardul care se trimite, plus butonul. */
+.poster { border-radius: var(--r-card); padding: var(--xl); display: flex; flex-direction: column; overflow: hidden; }
+.frame > .poster { flex: 1; min-height: 0; }
+.poster .ph { display: flex; align-items: center; justify-content: space-between; gap: var(--s); }
+.poster .ph .p { white-space: nowrap; }
+.poster > .rule.top { margin: var(--m) 0 var(--l); }
+.poster .sp { flex: 1; min-height: var(--m); }
+.poster .pa { display: flex; flex-direction: column; }
+.poster .pa .p { white-space: nowrap; }
+.poster .pf { display: flex; justify-content: space-between; align-items: flex-start; margin-top: var(--m); }
+.poster .pf > div { display: flex; flex-direction: column; }
+.frame > .btn { margin-top: var(--l); }
+/* Imaginea trimisă: același afiș, 360 × 640, fără colțuri rotunjite. */
+.poster.export { width: 360px; height: 640px; border-radius: 0; flex: none; }
+
+/* ---------- Planșa ---------- */
+.board .rand { align-items: flex-start; }
+.board figcaption .issue { vertical-align: 2px; }

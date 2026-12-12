@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1910x1190">
+<title>20 · Festivaluri: catalogul, starea apăsată, încărcarea și eroarea</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Fără culori, mărimi de text, raze sau distanțe noi. */
+.cards { display: flex; flex-direction: column; gap: var(--xxl); padding-top: var(--s); }
+.fcard { display: flex; flex-direction: column; gap: var(--m); flex: none; }
+.cover { aspect-ratio: 8 / 5; border-radius: var(--r-card); overflow: hidden; background: var(--raised); flex: none; }
+.cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fcard .txt { display: flex; flex-direction: column; gap: var(--xs); }
+.fcard .name { display: flex; align-items: center; justify-content: space-between; gap: var(--m); }
+/* Forma de încărcare ia înălțimea rândului de text pe care îl ține: ecranul nu sare când sosește lista. */
+.sk > .skel.line { display: inline-block; vertical-align: middle; }
+/* Planșa: prim-planul cardului apăsat. */
+.closeup { display: flex; flex-direction: column; gap: var(--xl); width: 422px; }
+.closeup .panel { background: var(--bg); color: var(--text); border-radius: var(--r-card); padding: var(--l); width: 402px; margin: 0 10px; }
+.closeup .nota { padding: 0 10px; }
+.closeup .nota b { display: block; }
+.fcard.target { outline: 1px dashed var(--brand); outline-offset: var(--s); border-radius: var(--r-card); }
+.fcard.pressed { transform: scale(.97); opacity: .8; }
+</style>
+</head>
+<body class="board">
+<h1>Festivaluri: catalogul</h1>
+<p class="sub">Fila „Festivaluri” pe tema închisă, cu vizitatorul din demo (are bilet la Beach, Please! 2025). Cardul are mereu aceeași ordine: coperta, sub ea numele, datele cu locul și starea, dacă există. Pe copertă nu stă niciun text.</p>
+
+<div class="rand" style="margin-top:32px">
+
+<!-- ======================= catalogul, tema închisă ======================= -->
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivaluri</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="cards">
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-beach-please.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Beach, Please! 2025</span><span class="chip ticket"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Ai bilet</span></div>
+            <span class="t-body t2">10–13 iulie 2025 · Costinești</span>
+          </div>
+        </div>
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-nopti-de-neon.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Nopți de Neon 2027</span></div>
+            <span class="t-body t2">18–20 iunie 2027 · Mamaia Nord</span>
+          </div>
+        </div>
+        <div class="fcard">
+          <div class="cover"><img src="assets/cover-foc-de-tabara.svg" alt=""></div>
+          <div class="txt">
+            <div class="name"><span class="t-title">Foc de Tabără 2027</span></div>
+            <span class="t-body t2">6–8 august 2027 · Râșnov</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#180</span>Catalogul · tema închisă</b>Titlul mare se strânge în bară la derulare; „Date simulate” rămâne în dreapta lui.</figcaption>
+</figure>
+
+<!-- ======================= cardul apăsat, prim-plan ======================= -->
+<figure>
+<div class="closeup">
+  <p class="nota"><b>Normal</b>Tot cardul e o singură țintă de atingere (conturul punctat) și un singur element pentru VoiceOver.</p>
+  <div class="panel">
+    <div class="fcard target">
+      <div class="cover"><img src="assets/cover-beach-please.svg" alt=""></div>
+      <div class="txt">
+        <div class="name"><span class="t-title">Beach, Please! 2025</span><span class="chip ticket"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Ai bilet</span></div>
+        <span class="t-body t2">10–13 iulie 2025 · Costinești</span>
+      </div>
+    </div>
+  </div>
+  <p class="nota"><b>Apăsat · <code>PressableStyle</code></b>Scară 0,97 și opacitate 0,8, în 0,18 s. Cu „Reducere mișcare” rămâne doar opacitatea.</p>
+  <div class="panel">
+    <div class="fcard pressed">
+      <div class="cover"><img src="assets/cover-beach-please.svg" alt=""></div>
+      <div class="txt">
+        <div class="name"><span class="t-title">Beach, Please! 2025</span><span class="chip ticket"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Ai bilet</span></div>
+        <span class="t-body t2">10–13 iulie 2025 · Costinești</span>
+      </div>
+    </div>
+  </div>
+</div>
+<figcaption><b><span class="issue">#180</span>Cardul apăsat · prim-plan</b>VoiceOver: „Beach, Please! 2025. Ai bilet. 10–13 iulie 2025, Costinești”.</figcaption>
+</figure>
+
+<!-- ======================= se încarcă ======================= -->
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivaluri</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="cards">
+        <div class="fcard">
+          <div class="skel cover"></div>
+          <div class="txt">
+            <div class="t-title sk">&#8203;<span class="skel line" style="width:58%"></span></div>
+            <div class="t-body sk">&#8203;<span class="skel line" style="width:46%"></span></div>
+          </div>
+        </div>
+        <div class="fcard">
+          <div class="skel cover"></div>
+          <div class="txt">
+            <div class="t-title sk">&#8203;<span class="skel line" style="width:58%"></span></div>
+            <div class="t-body sk">&#8203;<span class="skel line" style="width:46%"></span></div>
+          </div>
+        </div>
+        <div class="fcard">
+          <div class="skel cover"></div>
+        </div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#180</span>Se încarcă</b>Forme de copertă din #171 și câte două rânduri, la înălțimea textului. VoiceOver: „Se încarcă festivalurile”.</figcaption>
+</figure>
+
+<!-- ======================= eroare ======================= -->
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivaluri</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="state">
+        <div class="art"><i class="sf" style="--s:url(../kit/symbols/wifi.exclamationmark.png)"></i></div>
+        <span class="t-heading">Nu s-a putut încărca</span>
+        <span class="t-body">Nu am ajuns la server. Verifică internetul și încearcă din nou.</span>
+        <div class="btn primary">Încearcă din nou</div>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="on"><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.fill.png)"></i>Festivaluri</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+      <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#180</span>Eroare</b>Starea din kit, cu o singură acțiune: „Încearcă din nou”. Trasul în jos reîncarcă și el lista.</figcaption>
+</figure>
+
+</div>
+</body>
+</html>

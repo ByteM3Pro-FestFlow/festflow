@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="0 0 360 360">
+  <!-- spot-ticket: un bilet de festival, înclinat, care așteaptă să fie adăugat. Paleta temei FestFlow. -->
+  <circle cx="62" cy="78" r="8" fill="#BCE7FF"/>
+  <circle cx="98" cy="52" r="5" fill="#FFA0D1"/>
+  <circle cx="30" cy="142" r="6" fill="#C1A5FC"/>
+  <circle cx="300" cy="300" r="6" fill="#FFA0D1"/>
+  <path d="M74 281 Q78.2 291.8 89 296 Q78.2 300.2 74 311 Q69.8 300.2 59 296 Q69.8 291.8 74 281 Z" fill="#C1A5FC"/>
+  <path d="M332 204 Q334.8 211.2 342 214 Q334.8 216.8 332 224 Q329.2 216.8 322 214 Q329.2 211.2 332 204 Z" fill="#F8F6FA"/>
+  <g transform="translate(176 192) rotate(-10) scale(0.8)">
+    <path d="M-154 -85 H56 A14 14 0 0 0 70 -71 H74 V71 H70 A14 14 0 0 0 56 85 H-154 A16 16 0 0 1 -170 69 V-69 A16 16 0 0 1 -154 -85 Z" fill="#FFA0D1"/>
+    <path d="M70 -71 A14 14 0 0 0 84 -85 H154 A16 16 0 0 1 170 -69 V69 A16 16 0 0 1 154 85 H84 A14 14 0 0 0 70 71 Z" fill="#BCE7FF"/>
+    <path d="M70 -54 v8 M70 -36 v8 M70 -18 v8 M70 0 v8 M70 18 v8 M70 36 v8" stroke="#18101D" stroke-opacity="0.55" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <circle cx="-100" cy="0" r="50" fill="#18101D"/>
+    <polygon points="-100.0,-28.0 -91.8,-8.3 -70.5,-6.6 -86.7,7.3 -81.8,28.1 -100.0,17.0 -118.2,28.1 -113.3,7.3 -129.5,-6.6 -108.2,-8.3" fill="#FFA0D1" stroke="#FFA0D1" stroke-width="6" stroke-linejoin="round"/>
+    <rect x="-28" y="-24" width="14" height="48" rx="7" fill="#18101D"/>
+    <rect x="-4" y="-46" width="14" height="92" rx="7" fill="#18101D"/>
+    <rect x="20" y="-32" width="14" height="64" rx="7" fill="#18101D"/>
+    <rect x="44" y="-16" width="14" height="32" rx="7" fill="#F8F6FA"/>
+    <rect x="86" y="-36" width="72" height="72" rx="10" fill="#F8F6FA"/>
+    <path d="M94 -28 h20 v20 h-20 Z M130 -28 h20 v20 h-20 Z M94 8 h20 v20 h-20 Z" fill="#18101D"/>
+    <path d="M100 -22 h8 v8 h-8 Z M136 -22 h8 v8 h-8 Z M100 14 h8 v8 h-8 Z" fill="#F8F6FA"/>
+    <path d="M120 -6 h8 v8 h-8 Z M120 4 h16 v8 h-16 Z M128 14 h8 v8 h-8 Z M140 4 h10 v16 h-10 Z M130 22 h20 v6 h-20 Z" fill="#18101D"/>
+  </g>
+  <circle cx="300" cy="84" r="32" fill="#C1A5FC"/>
+  <path d="M300 68 V100 M284 84 H316" stroke="#18101D" stroke-width="9" stroke-linecap="round" fill="none"/>
+</svg>

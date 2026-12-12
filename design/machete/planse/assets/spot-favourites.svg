@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="0 0 360 360">
+  <!-- spot-favourites: o stea mare, stele mici, un microfon și unde de sunet. Paleta temei FestFlow. -->
+  <polygon points="58.0,53.0 62.7,63.5 74.2,64.7 65.6,72.5 68.0,83.8 58.0,78.0 48.0,83.8 50.4,72.5 41.8,64.7 53.3,63.5" fill="#BCE7FF" stroke="#BCE7FF" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="61.8,260.3 65.2,275.1 79.8,278.9 66.8,286.7 67.6,301.8 56.3,291.8 42.2,297.3 48.1,283.4 38.6,271.7 53.6,273.0" fill="#C1A5FC" stroke="#C1A5FC" stroke-width="6" stroke-linejoin="round"/>
+  <polygon points="313.2,284.2 319.1,293.7 330.1,292.5 322.9,301.0 327.5,311.1 317.2,306.9 309.0,314.4 309.8,303.3 300.2,297.8 311.0,295.1" fill="#BCE7FF" stroke="#BCE7FF" stroke-width="5" stroke-linejoin="round"/>
+  <circle cx="214" cy="44" r="6" fill="#FFA0D1"/>
+  <circle cx="26" cy="176" r="5" fill="#BCE7FF"/>
+  <circle cx="168" cy="326" r="6" fill="#C1A5FC"/>
+  <polygon points="146.0,76.0 174.2,139.2 243.0,146.5 191.7,192.8 206.0,260.5 146.0,226.0 86.0,260.5 100.3,192.8 49.0,146.5 117.8,139.2" fill="#FFA0D1" stroke="#FFA0D1" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M112 133 Q116.76 145.24 129 150 Q116.76 154.76 112 167 Q107.24 154.76 95 150 Q107.24 145.24 112 133 Z" fill="#F8F6FA"/>
+  <circle cx="84" cy="164" r="4.5" fill="#F8F6FA"/>
+  <path d="M268 112 A54 54 0 0 1 326 142" stroke="#BCE7FF" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <path d="M266 88 A76 76 0 0 1 344 128" stroke="#BCE7FF" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <g transform="translate(272 206) rotate(26) scale(0.86)">
+    <path d="M-17 6 H17 L11 82 A11 11 0 0 1 0 92 A11 11 0 0 1 -11 82 Z" fill="#BCE7FF" stroke="#BCE7FF" stroke-width="6" stroke-linejoin="round"/>
+    <rect x="-27" y="-12" width="54" height="20" rx="8" fill="#18101D"/>
+    <circle cx="0" cy="-48" r="38" fill="#C1A5FC"/>
+    <path d="M-30 -64 H30 M-37 -48 H37 M-30 -32 H30" stroke="#18101D" stroke-opacity="0.75" stroke-width="6" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1680x900">
+<title>Festivalul tău: cardul poveștii</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Fără culori, mărimi de text, raze sau distanțe noi. */
+/* Lipsește din kit: paleta poveștii. Valorile indigo sunt cele din TEMA.md („indigo #4C35B8, text deschis, accent albastru deschis”). */
+.indigo { --story-bg: #4c35b8; --story-fg: #f8f6fa; --story-accent: #bce7ff; }
+.pink   { --story-bg: var(--brand); --story-fg: var(--on-brand); --story-accent: var(--on-brand); }
+
+.scroll > *:not(.state) { flex: none; }
+
+/* Cardul poveștii: un singur buton. */
+.story { border-radius: var(--r-card); padding: var(--xl) var(--l) var(--l); background: var(--story-bg); color: var(--story-fg);
+  display: flex; flex-direction: column; gap: var(--xl); margin-top: var(--s); }
+.story .lines { display: flex; flex-direction: column; gap: var(--l); } /* cu mai puțin, virgula din Ș atinge rândul următor */
+.story.compact .lines { gap: var(--m); } /* rândurile de 48: virgula din Ș trece de rând cu 12 */
+.story .acc { color: var(--story-accent); }
+.story .go { display: flex; align-items: center; justify-content: space-between; gap: var(--m); }
+.story .play { width: var(--button); height: var(--button); border-radius: var(--r-pill); background: var(--story-fg); color: var(--story-bg); display: grid; place-items: center; flex: none; }
+
+.nights.pick { margin-top: var(--xl); }
+.total { display: flex; flex-direction: column; margin-top: var(--xl); }
+.legend { display: flex; gap: var(--m); color: var(--text2); }
+.legend > span { display: inline-flex; align-items: center; gap: var(--xs); }
+.zones { display: flex; flex-direction: column; gap: var(--l); }
+.z { display: flex; flex-direction: column; gap: var(--s); }
+.z .zt { display: flex; align-items: baseline; justify-content: space-between; gap: var(--m); }
+.z .t-time { color: var(--text2); text-align: right; }
+/* Decupaj de ecran: fundalul și textul temei, fără ramă de telefon. */
+.zoom { width: 402px; background: var(--bg); color: var(--text); padding: var(--l); border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--control);
+  display: flex; flex-direction: column; }
+.zoom > * { flex: none; }
+.zoom .large { padding: 0 0 var(--s); }
+.zoom .story { margin-top: 0; }
+.press { position: relative; }
+.story.pressed { transform: scale(.97); opacity: .8; } /* aceleași valori ca .btn.pressed din kit */
+.ghost { position: absolute; inset: 0; border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--control); }
+.groups { display: flex; gap: 72px; align-items: flex-start; }
+.groups h2 { margin-top: 32px; }
+.alt .zoom { zoom: .75; }          /* alternativa, la trei sferturi */
+.alt figcaption { max-width: 302px; }
+
+</style>
+</head>
+<body class="board">
+<h1>„Festivalul tău”: cardul poveștii, apăsat și pe roz</h1>
+<p class="sub">Tot cardul e un singur buton. Propunerea e indigo; în dreapta, mai mică, alternativa pe roz, pe ambele teme.</p>
+
+<div class="groups">
+<section>
+<h2>Apăsarea</h2>
+<div class="rand">
+<figure>
+<div class="zoom">
+  <div class="large"><span class="t-screen">Festivalul tău</span><span class="sim">Date simulate</span></div>
+  <div class="story indigo">
+        <div class="lines"><span class="p p-hero">4 seri</span><span class="p p-hero acc">18 artiști</span><span class="p p-hero">30 de ore</span></div>
+        <div class="go"><span class="t-heading">Pornește povestea</span><span class="play"><i class="sf" style="--s:url(../kit/symbols/play.fill.png)"></i></span></div>
+      </div>
+  <div class="nights pick">
+        <div class="all on"><span>Toate</span><b>4</b></div>
+        <div><span>joi</span><b>10</b></div>
+        <div><span>vin</span><b>11</b></div>
+        <div><span>sâm</span><b>12</b></div>
+        <div><span>dum</span><b>13</b></div>
+      </div>
+</div>
+<figcaption><b><span class="issue">#183</span>Normal</b>VoiceOver citește tot cardul ca un singur element: „Pornește povestea”, buton.</figcaption>
+</figure>
+<figure>
+<div class="zoom">
+  <div class="large"><span class="t-screen">Festivalul tău</span><span class="sim">Date simulate</span></div>
+  <div class="press"><div class="story indigo pressed">
+        <div class="lines"><span class="p p-hero">4 seri</span><span class="p p-hero acc">18 artiști</span><span class="p p-hero">30 de ore</span></div>
+        <div class="go"><span class="t-heading">Pornește povestea</span><span class="play"><i class="sf" style="--s:url(../kit/symbols/play.fill.png)"></i></span></div>
+      </div><div class="ghost"></div></div>
+  <div class="nights pick">
+        <div class="all on"><span>Toate</span><b>4</b></div>
+        <div><span>joi</span><b>10</b></div>
+        <div><span>vin</span><b>11</b></div>
+        <div><span>sâm</span><b>12</b></div>
+        <div><span>dum</span><b>13</b></div>
+      </div>
+</div>
+<figcaption><b><span class="issue">#183</span>Apăsat</b>Scară 0,97 și opacitate 0,8, în 0,18 s; conturul subțire arată marginea cardului neapăsat. Cu „Reducere mișcare”, doar opacitatea.</figcaption>
+</figure>
+</div>
+</section>
+<section class="alt">
+<h2>Alternativa: cardul pe roz</h2>
+<div class="rand">
+<figure>
+<div class="zoom">
+  <div class="large"><span class="t-screen">Festivalul tău</span><span class="sim">Date simulate</span></div>
+  <div class="story pink">
+        <div class="lines"><span class="p p-hero">4 seri</span><span class="p p-hero acc">18 artiști</span><span class="p p-hero">30 de ore</span></div>
+        <div class="go"><span class="t-heading">Pornește povestea</span><span class="play"><i class="sf" style="--s:url(../kit/symbols/play.fill.png)"></i></span></div>
+      </div>
+  <div class="nights pick">
+        <div class="all on"><span>Toate</span><b>4</b></div>
+        <div><span>joi</span><b>10</b></div>
+        <div><span>vin</span><b>11</b></div>
+        <div><span>sâm</span><b>12</b></div>
+        <div><span>dum</span><b>13</b></div>
+      </div>
+</div>
+<figcaption><b><span class="issue">#183</span>Roz · tema închisă</b>Lângă căsuța „Toate”, tot roz, cardul se confundă cu selecția.</figcaption>
+</figure>
+<figure>
+<div class="zoom light">
+  <div class="large"><span class="t-screen">Festivalul tău</span><span class="sim">Date simulate</span></div>
+  <div class="story pink">
+        <div class="lines"><span class="p p-hero">4 seri</span><span class="p p-hero acc">18 artiști</span><span class="p p-hero">30 de ore</span></div>
+        <div class="go"><span class="t-heading">Pornește povestea</span><span class="play"><i class="sf" style="--s:url(../kit/symbols/play.fill.png)"></i></span></div>
+      </div>
+  <div class="nights pick">
+        <div class="all on"><span>Toate</span><b>4</b></div>
+        <div><span>joi</span><b>10</b></div>
+        <div><span>vin</span><b>11</b></div>
+        <div><span>sâm</span><b>12</b></div>
+        <div><span>dum</span><b>13</b></div>
+      </div>
+</div>
+<figcaption><b><span class="issue">#183</span><span class="issue">#188</span>Roz · tema deschisă</b>#BE185D cu text alb: contrast bun, dar rozul apare de trei ori în primul ecran.</figcaption>
+</figure>
+</div>
+</section>
+</div>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1930x2350">
+<title>31 · Povestea „Festivalul tău”: verificări</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<link rel="stylesheet" href="31-poveste.css">
+<script src="31-poveste.js"></script>
+<style>
+/* Doar așezare și adnotări. Adnotările folosesc culoarea textului cadrului și eticheta pastilă din kit. */
+/* Zonele de atingere încep sub rândul cu X (123 pt) și se opresc deasupra indicatorului. */
+.annot { position: absolute; inset: 123px 0 var(--safe-bottom); z-index: 5; pointer-events: none; }
+.annot .zone { position: absolute; top: 0; bottom: 0; outline: 2px dashed currentColor; outline-offset: -2px; }
+.annot .zone.back { left: var(--xs); width: calc(33.333% - var(--xs)); background: color-mix(in srgb, currentColor 8%, transparent); }
+.annot .zone.fwd { left: 33.333%; right: var(--xs); }
+/* Etichetele stau în benzile goale ale cadrului: sub titlu și deasupra ultimului rând. */
+.annot .zone .chip { position: absolute; left: 50%; translate: -50%; top: 614px; }
+.annot .tag { position: absolute; top: 81px; right: var(--l); }
+
+.steps { display: flex; gap: 24px; align-items: flex-start; }
+.thumb { width: 296px; height: 626px; position: relative; flex: none; }
+.thumb > .phone { position: absolute; left: 0; top: 0; transform: scale(.7); transform-origin: 0 0; }
+.thumb > .phone + .phone { opacity: .5; }
+.rand > .nota { max-width: 360px; padding-top: 4px; }
+.rand > .nota p + p { margin-top: 12px; }
+</style>
+</head>
+<body class="board">
+<h1>Povestea „Festivalul tău”: verificări pe mărimi, atingeri și mișcare redusă</h1>
+<p class="sub">Cadrul cu cuvântul cel mai mare și afișul final, pe iPhone SE și pe Pro Max; un cadru cu zonele de atingere desenate.</p>
+
+<h2>Cel mai mic și cel mai mare iPhone: nimic nu se taie, nimic nu intră sub ceas sau sub indicator</h2>
+<div class="rand">
+  <figure>
+    <div data-story="topArtist" data-size="se"></div>
+    <figcaption><b><span class="issue">#185</span>3 · Artistul de top · iPhone SE</b>375 × 667 · paleta indigo · litera de afiș × 0,93</figcaption>
+  </figure>
+  <figure>
+    <div data-story="summary" data-size="se"></div>
+    <figcaption><b><span class="issue">#185</span>9 · Afișul final · iPhone SE</b>375 × 667 · paleta noapte, afiș indigo</figcaption>
+  </figure>
+  <figure>
+    <div data-story="topArtist" data-size="max"></div>
+    <figcaption><b><span class="issue">#185</span>3 · Artistul de top · Pro Max</b>440 × 956 · paleta indigo · litera de afiș × 1,09</figcaption>
+  </figure>
+  <figure>
+    <div data-story="summary" data-size="max"></div>
+    <figcaption><b><span class="issue">#185</span>9 · Afișul final · Pro Max</b>440 × 956 · paleta noapte, afiș indigo</figcaption>
+  </figure>
+</div>
+
+<h2>Atingeri, închidere și „Reducere mișcare”</h2>
+<div class="rand">
+  <figure>
+    <div data-story="ranking" data-hit data-extra="annotated"></div>
+    <figcaption><b><span class="issue">#185</span>4 · Artiștii prinși, cu zonele de atingere</b>paleta hârtie · cu «Reducere mișcare», cadrele se schimbă prin estompare</figcaption>
+  </figure>
+    <div class="steps">
+      <figure>
+        <div class="thumb"><div data-story="ranking" data-extra="reduced"></div></div>
+        <figcaption><b><span class="issue">#185</span>0 s</b>cadrul 4, paleta hârtie</figcaption>
+      </figure>
+      <figure>
+        <div class="thumb"><div data-story="ranking" data-extra="reduced"></div><div data-story="favourites" data-extra="reduced"></div></div>
+        <figcaption><b><span class="issue">#185</span>0,1 s</b>estompare, fără deplasare</figcaption>
+      </figure>
+      <figure>
+        <div class="thumb"><div data-story="favourites" data-extra="reduced"></div></div>
+        <figcaption><b><span class="issue">#185</span>0,2 s</b>cadrul 5, paleta lila</figcaption>
+      </figure>
+    </div>
+    <div class="nota">
+      <p><b>Cu «Reducere mișcare», cadrele se schimbă prin estompare</b> de 0,2 s, fără deplasare. Elementele sunt la locul lor din prima, bannerul din deschidere și undele din profil stau pe loc.</p>
+      <p>Cadrele nu mai trec singure: segmentul curent e plin din prima, iar butonul de pauză dispare, ca în cele trei poze de mai sus. Bara de sus, eticheta și X rămân pe loc.</p>
+      <p>Fără mișcare redusă: un cadru stă 6,5 s, elementele urcă 36 pt și se limpezesc unul după altul, la 0,11 s distanță.</p>
+      <p><b>Atingeri, pe toate cadrele.</b> O treime din stânga: cadrul anterior. Două treimi din dreapta: cadrul următor. Ține apăsat: pauză. Trage în jos sau X: închide. X și pauza au câte 44 × 44 pt.</p>
+    </div>
+</div>
+
+<script>
+buildBoard().then(() => {
+  // Adnotările stau peste cadrul marcat „annotated”.
+  const phone = document.querySelector('.phone.annotated');
+  phone.insertAdjacentHTML('beforeend', `
+    <div class="annot">
+      <div class="zone back"><span class="chip">${sym('chevron.left')}Înapoi</span></div>
+      <div class="zone fwd"><span class="chip">Înainte${sym('chevron.right')}</span></div>
+      <span class="chip tag">${sym('hand.tap')}X: închide · 44 × 44</span>
+    </div>`);
+});
+</script>
+</body>
+</html>

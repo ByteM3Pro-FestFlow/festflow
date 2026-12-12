@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1910x1190">
+<title>06 · Selectorul de seară, în context</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, mărimile de text, razele și distanțele vin din kit. */
+
+.scroll > *:not(.state) { flex: none; }
+.lineup .row { min-height: 56px; }
+.lineup .t-time { width: 48px; color: var(--text2); flex: none; }
+.fav .t-title { color: var(--brand); }
+.favs .rank { width: 28px; flex: none; color: var(--brand); }
+.favs .handle { color: var(--control); }
+.foot { color: var(--text2); padding: var(--m) 0; }
+.total { display: flex; flex-direction: column; margin-top: var(--xl); }
+.legend { display: flex; gap: var(--m); color: var(--text2); }
+.legend > span { display: inline-flex; align-items: center; gap: var(--xs); }
+.zones { display: flex; flex-direction: column; gap: var(--l); }
+.z { display: flex; flex-direction: column; gap: var(--s); }
+.z .zt { display: flex; align-items: baseline; justify-content: space-between; gap: var(--m); }
+.z .t-time { color: var(--text2); text-align: right; }
+.nights.pick { margin-top: var(--xl); }
+
+.nights > div.all > span { display: inline-flex; align-items: center; gap: var(--xs); }
+.nights > div.all > span .sf { width: 12px; height: 12px; margin: 0; color: inherit; }
+.nights > .vsep { width: 1px; align-self: stretch; margin: var(--m) 0; background: var(--control); flex: none; }
+.nights > div.all { margin-right: 0; }
+
+.indigo { --story-bg: #4c35b8; --story-fg: #f8f6fa; --story-accent: #bce7ff; }
+.story { border-radius: var(--r-card); padding: var(--xl) var(--l) var(--l); background: var(--story-bg); color: var(--story-fg);
+  display: flex; flex-direction: column; gap: var(--xl); margin-top: var(--s); flex: none; }
+.story .lines { display: flex; flex-direction: column; gap: var(--l); }
+.story .acc { color: var(--story-accent); }
+.story .go { display: flex; align-items: center; justify-content: space-between; gap: var(--m); }
+.story .play { width: var(--button); height: var(--button); border-radius: var(--r-pill); background: var(--story-fg); color: var(--story-bg); display: grid; place-items: center; flex: none; }
+
+.nights.top { margin: var(--s) 0 var(--m); }
+
+</style>
+</head>
+<body class="board">
+<h1>Selectorul de seară, în context</h1>
+<p class="sub">#172. O singură piesă pe „Program” și pe „Festivalul tău”. Seara aleasă are fundal plin și litere mai groase, deci se vede și fără culoare. Prima căsuță nu e o seară: are pictogramă sau cuvânt în locul zilei și o linie după ea.</p>
+<div class="rand" style="margin-top:32px">
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed lineup ">
+      <div class="nights top">
+  <div class="all"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>6</b></div><i class="vsep"></i>
+  <div class="on"><span>joi</span><b>10</b></div>
+  <div><span>vin</span><b>11</b></div>
+  <div><span>sâm</span><b>12</b></div>
+  <div><span>dum</span><b>13</b></div>
+</div>
+      <div class="row"><span class="t-time">18:00</span><span class="main t-title">Cojo</span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-time">18:35</span><span class="main t-title">YNY Sebi</span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-time">19:30</span><span class="main t-title">IDK</span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-time">21:15</span><span class="main t-title">Swae Lee</span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row fav"><span class="t-time">22:30</span><span class="main t-title">Yeat</span><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span></div>
+      <div class="section">După miezul nopții</div>
+      <div class="row"><span class="t-time">00:20</span><span class="main t-title">Young Thug</span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-time">01:45</span><span class="main t-title">Lancey Foux</span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-time">02:55</span><span class="main t-title">Lazer Dim 700</span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-time">03:35</span><span class="main t-title">Rava</span><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#172</span>Program · tema închisă</b>Prima căsuță, „Ai ales”, are steaua și numărul favoriților; o linie o desparte de seri. Joi e aleasă.</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivalul tău</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="story indigo">
+        <div class="lines"><span class="p p-hero">4 seri</span><span class="p p-hero acc">18 artiști</span><span class="p p-hero">30 de ore</span></div>
+        <div class="go"><span class="t-heading">Pornește povestea</span><span class="play"><i class="sf" style="--s:url(../kit/symbols/play.fill.png)"></i></span></div>
+      </div>
+      <div class="nights pick">
+  <div class="all on"><span>Toate</span><b>4</b></div><i class="vsep"></i>
+  <div><span>joi</span><b>10</b></div>
+  <div><span>vin</span><b>11</b></div>
+  <div><span>sâm</span><b>12</b></div>
+  <div><span>dum</span><b>13</b></div>
+</div>
+      <div class="total"><span class="t-body t2">În Nibiru</span><span class="t-figure">30 h 31 min</span></div>
+      <div class="section"><span>Pe zone</span><span class="legend t-label"><span><i class="dot c-ticket"></i>Cu bilet</span><span><i class="dot c-prom"></i>Promenadă</span></span></div>
+      <div class="zones"><div class="z"><div class="zt"><span class="t-lead">Nibiru Arena</span><span class="t-time">20 h 8 min</span></div><div class="bar"><i style="width:100%"></i></div></div><div class="z"><div class="zt"><span class="t-lead">Food Corner</span><span class="t-time">1 h 38 min</span></div><div class="bar"><i class="prom" style="width:8.1%"></i></div></div><div class="z"><div class="zt"><span class="t-lead">Berăria Nibiru</span><span class="t-time">1 h 25 min</span></div><div class="bar"><i class="prom" style="width:7%"></i></div></div><div class="z"><div class="zt"><span class="t-lead">Scena centrală</span><span class="t-time">1 h 3 min</span></div><div class="bar"><i class="prom" style="width:5.2%"></i></div></div></div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#172</span>Festivalul tău · tema închisă</b>Aceeași piesă; prima căsuță e „Toate”, cu numărul serilor. E aleasă, deci totalul e pe tot festivalul.</figcaption>
+</figure>
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed lineup favs">
+      <div class="nights top">
+  <div class="all on"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>6</b></div><i class="vsep"></i>
+  <div><span>joi</span><b>10</b></div>
+  <div><span>vin</span><b>11</b></div>
+  <div><span>sâm</span><b>12</b></div>
+  <div><span>dum</span><b>13</b></div>
+</div>
+      <div class="row"><span class="t-title rank num">1</span><div class="main"><div class="t-heading">A$AP Rocky</div><div class="t-body num">seara de sâmbătă, 00:00</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn handle"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-title rank num">2</span><div class="main"><div class="t-heading">Yeat</div><div class="t-body num">seara de joi, 22:30</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn handle"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-title rank num">3</span><div class="main"><div class="t-heading">Ken Carson</div><div class="t-body num">seara de duminică, 00:00</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn handle"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-title rank num">4</span><div class="main"><div class="t-heading">21 Savage</div><div class="t-body num">seara de vineri, 00:00</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn handle"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-title rank num">5</span><div class="main"><div class="t-heading">INNA</div><div class="t-body num">seara de duminică, 20:40</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn handle"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div>
+      <div class="sep"></div>
+      <div class="row"><span class="t-title rank num">6</span><div class="main"><div class="t-heading">Puya</div><div class="t-body num">seara de vineri, 03:40</div></div><span class="icon-btn on"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span><span class="icon-btn handle"><i class="sf" style="--s:url(../kit/symbols/line.3.horizontal.png)"></i></span></div>
+      <div class="t-label foot">Ordinea contează: adunată cu a celorlalți, arată la ce ore vine lumea. În versiunea demo rămâne pe telefon.</div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#172</span>Program · tema deschisă · „Ai ales”</b>Prima căsuță aleasă: lista favoriților, în ordinea preferinței, cu mânerele de mutare.</figcaption>
+</figure>
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Festivalul tău</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="story indigo">
+        <div class="lines"><span class="p p-hero">4 seri</span><span class="p p-hero acc">18 artiști</span><span class="p p-hero">30 de ore</span></div>
+        <div class="go"><span class="t-heading">Pornește povestea</span><span class="play"><i class="sf" style="--s:url(../kit/symbols/play.fill.png)"></i></span></div>
+      </div>
+      <div class="nights pick">
+  <div class="all"><span>Toate</span><b>4</b></div><i class="vsep"></i>
+  <div><span>joi</span><b>10</b></div>
+  <div><span>vin</span><b>11</b></div>
+  <div class="on"><span>sâm</span><b>12</b></div>
+  <div><span>dum</span><b>13</b></div>
+</div>
+      <div class="total"><span class="t-body t2">În Nibiru</span><span class="t-figure">10 h 53 min</span></div>
+      <div class="section"><span>Pe zone</span><span class="legend t-label"><span><i class="dot c-ticket"></i>Cu bilet</span><span><i class="dot c-prom"></i>Promenadă</span></span></div>
+      <div class="zones"><div class="z"><div class="zt"><span class="t-lead">Nibiru Arena</span><span class="t-time">7 h 16 min</span></div><div class="bar"><i style="width:100%"></i></div></div><div class="z"><div class="zt"><span class="t-lead">Muzeul Planetelor</span><span class="t-time">49 min</span></div><div class="bar"><i class="prom" style="width:11.2%"></i></div></div><div class="z"><div class="zt"><span class="t-lead">Food Corner</span><span class="t-time">35 min</span></div><div class="bar"><i class="prom" style="width:8%"></i></div></div><div class="z"><div class="zt"><span class="t-lead">Hype Play</span><span class="t-time">24 min</span></div><div class="bar"><i class="prom" style="width:5.5%"></i></div></div></div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#172</span>Festivalul tău · tema deschisă · sâmbătă</b>O seară aleasă: totalul și zonele sunt doar ale serii de sâmbătă, 12 iulie.</figcaption>
+</figure>
+</div>
+</body>
+</html>

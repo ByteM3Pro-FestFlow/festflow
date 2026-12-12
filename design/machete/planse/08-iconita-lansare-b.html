@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1950x2290">
+<title>08 · Ecranul de lansare și culoarea de accent</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, mărimile de text, razele și distanțele vin din kit. */
+
+.scroll > *:not(.state) { flex: none; }
+.pairs { display: flex; gap: var(--xxl); margin-top: var(--xxl); }
+.pair { display: flex; gap: var(--s); }
+.arrow { align-self: stretch; display: grid; place-items: center; color: var(--text2); padding-bottom: var(--xxl); }
+.arrow .sf { width: 24px; height: 24px; }
+.confirm { position: absolute; z-index: 60; left: var(--s); right: var(--s); bottom: var(--xxl); display: flex; flex-direction: column; gap: var(--s); }
+.confirm > div { background: var(--glass); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--glass-line); overflow: hidden; }
+.confirm .head { padding: var(--l) var(--xl) var(--m); text-align: center; display: flex; flex-direction: column; gap: var(--xs); color: var(--text2); }
+.confirm .act { min-height: calc(var(--button) + var(--s)); display: grid; place-items: center; }
+.confirm .act.danger { color: var(--error); }
+.confirm .act.cancel { color: var(--brand); }
+.phone .home.over { z-index: 70; }
+/* Culoarea de accent: mostra, contrastul și controalele sistemului care o iau. */
+.accent { display: flex; flex-direction: column; gap: var(--xl); width: 560px; }
+.apanel { background: var(--bg); color: var(--text); border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--line); padding: var(--xl);
+  display: flex; flex-direction: column; gap: var(--m); }
+.swatch { display: flex; align-items: center; gap: var(--l); }
+.swatch .chipc { width: 64px; height: 64px; border-radius: var(--r-inner); background: var(--brand); flex: none; }
+.swatch .t2 { color: var(--text2); }
+.apanel .nav { padding: 0; height: var(--hit); }
+.apanel .card.flush .row { padding: var(--s) var(--l); }
+.apanel .lead-icon .sf { color: var(--text2); }
+.apanel .btn.link.small { padding: 0; min-height: var(--hit); }
+.minitabs { position: relative; height: 70px; }
+.minitabs .tabs { left: 0; right: 0; bottom: 0; }
+
+.ticket { position: relative; flex: none; overflow: hidden; border-radius: var(--r-card);
+  background: linear-gradient(135deg, var(--brand), var(--brand-end)); color: var(--on-brand); }
+.ticket .top { padding: var(--xl) var(--xl) var(--l); display: flex; flex-direction: column; gap: var(--m); }
+.ticket .meta { display: flex; justify-content: space-between; gap: var(--m); }
+.ticket .perf { position: relative; height: var(--xl); display: flex; align-items: center; padding: 0 var(--xl); }
+.ticket .perf::before, .ticket .perf::after { content: ""; position: absolute; top: 0; width: var(--xl); height: var(--xl); border-radius: 50%; background: var(--bg); }
+.ticket .perf::before { left: calc(-1 * var(--m)); }
+.ticket .perf::after { right: calc(-1 * var(--m)); }
+.ticket .perf i { flex: 1; height: 2px; opacity: .4;
+  background: repeating-linear-gradient(90deg, currentColor 0 var(--s), transparent var(--s) calc(2 * var(--s) - var(--xs) / 2)); }
+.ticket .bottom { padding: var(--l) var(--xl) var(--xl); display: flex; flex-direction: column; align-items: center; gap: var(--m); }
+.ticket .type { display: flex; flex-direction: column; align-items: center; }
+.ticket .code { color: color-mix(in srgb, var(--on-brand) 72%, transparent); }
+.qr { background: var(--qr-bg); border-radius: var(--r-inner); padding: var(--xxl); }
+.qr svg { display: block; width: 147px; height: 147px; fill: var(--qr-ink); shape-rendering: crispEdges; }
+.fav .lead-icon { color: var(--brand); }
+.btn.link.remove { color: var(--error); min-height: var(--hit); margin-top: var(--s); }
+.top-gap { margin-top: var(--s); }
+
+</style>
+</head>
+<body class="board">
+<h1>Ecranul de lansare și culoarea de accent</h1>
+<p class="sub">#187. Ecranul de lansare are doar fundalul temei, deci trecerea la primul ecran nu clipește. Culoarea de accent a temei intră în catalog, pe ambele teme, și o iau toate controalele sistemului.</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="qr" viewBox="0 0 21 21"><path d="M0 0h7v1h-7zM8 0h3v1h-3zM14 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM10 1h1v1h-1zM12 1h1v1h-1zM14 1h1v1h-1zM20 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM9 2h4v1h-4zM14 2h1v1h-1zM16 2h3v1h-3zM20 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h2v1h-2zM14 3h1v1h-1zM16 3h3v1h-3zM20 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM16 4h3v1h-3zM20 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h2v1h-2zM14 5h1v1h-1zM20 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h7v1h-7zM8 7h1v1h-1zM11 7h2v1h-2zM0 8h1v1h-1zM4 8h1v1h-1zM6 8h4v1h-4zM11 8h1v1h-1zM13 8h5v1h-5zM20 8h1v1h-1zM1 9h1v1h-1zM3 9h1v1h-1zM8 9h1v1h-1zM11 9h2v1h-2zM17 9h1v1h-1zM19 9h1v1h-1zM3 10h9v1h-9zM15 10h4v1h-4zM0 11h1v1h-1zM4 11h2v1h-2zM15 11h1v1h-1zM17 11h4v1h-4zM2 12h1v1h-1zM5 12h2v1h-2zM9 12h1v1h-1zM12 12h3v1h-3zM16 12h1v1h-1zM18 12h2v1h-2zM8 13h2v1h-2zM12 13h4v1h-4zM17 13h3v1h-3zM0 14h7v1h-7zM8 14h2v1h-2zM12 14h1v1h-1zM16 14h2v1h-2zM0 15h1v1h-1zM6 15h1v1h-1zM9 15h4v1h-4zM15 15h4v1h-4zM20 15h1v1h-1zM0 16h1v1h-1zM2 16h3v1h-3zM6 16h1v1h-1zM8 16h1v1h-1zM11 16h1v1h-1zM13 16h2v1h-2zM16 16h1v1h-1zM20 16h1v1h-1zM0 17h1v1h-1zM2 17h3v1h-3zM6 17h1v1h-1zM9 17h1v1h-1zM11 17h2v1h-2zM18 17h3v1h-3zM0 18h1v1h-1zM2 18h3v1h-3zM6 18h1v1h-1zM11 18h1v1h-1zM14 18h3v1h-3zM18 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM9 19h2v1h-2zM13 19h2v1h-2zM17 19h1v1h-1zM20 19h1v1h-1zM0 20h7v1h-7zM8 20h3v1h-3zM12 20h3v1h-3zM19 20h2v1h-2z"/></symbol>
+</defs></svg><div class="pairs"><div class="pair"><figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen"></div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#187</span>Lansare · tema închisă</b>Doar fundalul temei, #07070A. Nimic de citit, nimic care să sară.</figcaption>
+</figure>
+<div class="arrow"><i class="sf" style="--s:url(../kit/symbols/chevron.right.png)"></i></div>
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Bilet</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="ticket top-gap">
+        <div class="top">
+          <span class="p p-title">Beach, Please!<br>2025</span>
+          <div class="meta t-heading"><span class="num">10–13 iulie</span><span>Costinești</span></div>
+        </div>
+        <div class="perf"><i></i></div>
+        <div class="bottom">
+          <div class="qr"><svg viewBox="0 0 21 21"><use href="#qr"/></svg></div>
+          <div class="type"><span class="t-heading">Cu bilet</span><span class="t-body num code">FF-DEMO-2026</span></div>
+        </div>
+      </div>
+      <div class="section">Primul tău favorit</div>
+      <div class="card flush fav"><div class="row">
+        <span class="lead-icon"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span>
+        <div class="main"><div class="t-heading">Yeat</div><div class="t-body num">seara de joi, 22:30</div></div>
+        <span class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></span>
+      </div></div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Bilet</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#187</span>Primul ecran · Bilet</b>Același fundal: titlul și biletul apar peste el, fără alb între ele.</figcaption>
+</figure></div><div class="pair"><figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen"></div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#187</span>Lansare · tema deschisă</b>#F8F6FA, după setarea telefonului; aceeași culoare cu fundalul ecranelor.</figcaption>
+</figure>
+<div class="arrow"><i class="sf" style="--s:url(../kit/symbols/chevron.right.png)"></i></div>
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Bilet</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="ticket top-gap">
+        <div class="top">
+          <span class="p p-title">Beach, Please!<br>2025</span>
+          <div class="meta t-heading"><span class="num">10–13 iulie</span><span>Costinești</span></div>
+        </div>
+        <div class="perf"><i></i></div>
+        <div class="bottom">
+          <div class="qr"><svg viewBox="0 0 21 21"><use href="#qr"/></svg></div>
+          <div class="type"><span class="t-heading">Cu bilet</span><span class="t-body num code">FF-DEMO-2026</span></div>
+        </div>
+      </div>
+      <div class="section">Primul tău favorit</div>
+      <div class="card flush fav"><div class="row">
+        <span class="lead-icon"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span>
+        <div class="main"><div class="t-heading">Yeat</div><div class="t-body num">seara de joi, 22:30</div></div>
+        <span class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></span>
+      </div></div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Bilet</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#187</span>Primul ecran · Bilet · tema deschisă</b>Pornirea nu clipește nici pe tema deschisă.</figcaption>
+</figure></div></div><h2>Culoarea de accent</h2><div class="rand"><figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Bilet</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="ticket top-gap">
+        <div class="top">
+          <span class="p p-title">Beach, Please!<br>2025</span>
+          <div class="meta t-heading"><span class="num">10–13 iulie</span><span>Costinești</span></div>
+        </div>
+        <div class="perf"><i></i></div>
+        <div class="bottom">
+          <div class="qr"><svg viewBox="0 0 21 21"><use href="#qr"/></svg></div>
+          <div class="type"><span class="t-heading">Cu bilet</span><span class="t-body num code">FF-DEMO-2026</span></div>
+        </div>
+      </div>
+      <div class="section">Primul tău favorit</div>
+      <div class="card flush fav"><div class="row">
+        <span class="lead-icon"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span>
+        <div class="main"><div class="t-heading">Yeat</div><div class="t-body num">seara de joi, 22:30</div></div>
+        <span class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></span>
+      </div></div>
+      <div class="btn link small remove">Elimină biletul de pe telefon</div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Bilet</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="dim"></div>
+  <div class="confirm">
+    <div>
+      <div class="head"><span class="t-label em">Elimini biletul?</span><span class="t-label">Se șterge de pe telefon împreună cu lista de favoriți. Îl poți adăuga din nou cu același cod.</span></div>
+      <div class="sep"></div>
+      <div class="act danger t-lead">Elimină biletul</div>
+    </div>
+    <div><div class="act cancel t-heading">Păstrează</div></div>
+  </div>
+  <div class="home over"></div>
+</div>
+<figcaption><b><span class="issue">#187</span>Accent în confirmarea sistemului</b>„Păstrează” ia culoarea de accent; acțiunea distructivă rămâne în culoarea de eroare.</figcaption>
+</figure>
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="large"><span class="t-screen">Bilet</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed">
+      <div class="ticket top-gap">
+        <div class="top">
+          <span class="p p-title">Beach, Please!<br>2025</span>
+          <div class="meta t-heading"><span class="num">10–13 iulie</span><span>Costinești</span></div>
+        </div>
+        <div class="perf"><i></i></div>
+        <div class="bottom">
+          <div class="qr"><svg viewBox="0 0 21 21"><use href="#qr"/></svg></div>
+          <div class="type"><span class="t-heading">Cu bilet</span><span class="t-body num code">FF-DEMO-2026</span></div>
+        </div>
+      </div>
+      <div class="section">Primul tău favorit</div>
+      <div class="card flush fav"><div class="row">
+        <span class="lead-icon"><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i></span>
+        <div class="main"><div class="t-heading">Yeat</div><div class="t-body num">seara de joi, 22:30</div></div>
+        <span class="end"><i class="sf chev" style="--s:url(../kit/symbols/chevron.right.png)"></i></span>
+      </div></div>
+      <div class="btn link small remove">Elimină biletul de pe telefon</div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/ticket.fill.png)"></i>Bilet</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="dim"></div>
+  <div class="confirm">
+    <div>
+      <div class="head"><span class="t-label em">Elimini biletul?</span><span class="t-label">Se șterge de pe telefon împreună cu lista de favoriți. Îl poți adăuga din nou cu același cod.</span></div>
+      <div class="sep"></div>
+      <div class="act danger t-lead">Elimină biletul</div>
+    </div>
+    <div><div class="act cancel t-heading">Păstrează</div></div>
+  </div>
+  <div class="home over"></div>
+</div>
+<figcaption><b><span class="issue">#187</span>Același dialog · tema deschisă</b>Accentul devine #BE185D, la fel ca rozul „Cu bilet” de pe tema deschisă.</figcaption>
+</figure>
+<div class="accent"><div class="apanel">
+    <div class="swatch"><span class="chipc"></span><div><div class="t-heading">Accent · tema închisă</div>
+      <div class="t-body t2 num">#FFA0D1 pe #07070A: 10,7 : 1</div></div></div>
+    <div class="nav"><span class="back"><i class="sf" style="--s:url(../kit/symbols/chevron.left.png)"></i>Festivaluri</span></div>
+    <div class="card flush"><div class="row"><span class="lead-icon"><i class="sf" style="--s:url(../kit/symbols/bell.badge.png)"></i></span>
+      <div class="main"><div class="t-heading">Activări lângă tine</div><div class="t-body">Te anunțăm când ești lângă o activare a unui partener. Nu pleacă nimic de pe telefon.</div></div>
+      <span class="btn link small">Permite</span></div></div>
+    <div class="minitabs"><div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div></div>
+  </div><div class="apanel light">
+    <div class="swatch"><span class="chipc"></span><div><div class="t-heading">Accent · tema deschisă</div>
+      <div class="t-body t2 num">#BE185D pe #F8F6FA: 5,6 : 1</div></div></div>
+    <div class="nav"><span class="back"><i class="sf" style="--s:url(../kit/symbols/chevron.left.png)"></i>Festivaluri</span></div>
+    <div class="card flush"><div class="row"><span class="lead-icon"><i class="sf" style="--s:url(../kit/symbols/bell.badge.png)"></i></span>
+      <div class="main"><div class="t-heading">Activări lângă tine</div><div class="t-body">Te anunțăm când ești lângă o activare a unui partener. Nu pleacă nimic de pe telefon.</div></div>
+      <span class="btn link small">Permite</span></div></div>
+    <div class="minitabs"><div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div></div>
+  </div>
+    <p class="nota"><b>Implementare.</b> Culoarea <code>AccentColor</code> din catalog, cu o valoare pentru fiecare temă, numită în <code>project.yml</code>
+    (<code>ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME</code>); ecranul de lansare primește <code>UILaunchScreen → UIColorName</code> cu fundalul temei.
+    Accentul ajunge singur în butonul „înapoi”, în legături, în fila aleasă și în dialogurile sistemului.</p></div></div>
+</body>
+</html>

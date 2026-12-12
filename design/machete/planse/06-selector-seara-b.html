@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1600x1250">
+<title>06 · Selectorul de seară: text mare, mărimi, accesibilitate</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, mărimile de text, razele și distanțele vin din kit. */
+
+.scroll > *:not(.state) { flex: none; }
+.lineup .row { min-height: 56px; }
+.lineup .t-time { width: 48px; color: var(--text2); flex: none; }
+.fav .t-title { color: var(--brand); }
+.favs .rank { width: 28px; flex: none; color: var(--brand); }
+.favs .handle { color: var(--control); }
+.foot { color: var(--text2); padding: var(--m) 0; }
+.total { display: flex; flex-direction: column; margin-top: var(--xl); }
+.legend { display: flex; gap: var(--m); color: var(--text2); }
+.legend > span { display: inline-flex; align-items: center; gap: var(--xs); }
+.zones { display: flex; flex-direction: column; gap: var(--l); }
+.z { display: flex; flex-direction: column; gap: var(--s); }
+.z .zt { display: flex; align-items: baseline; justify-content: space-between; gap: var(--m); }
+.z .t-time { color: var(--text2); text-align: right; }
+.nights.pick { margin-top: var(--xl); }
+
+.nights > div.all > span { display: inline-flex; align-items: center; gap: var(--xs); }
+.nights > div.all > span .sf { width: 12px; height: 12px; margin: 0; color: inherit; }
+.nights > .vsep { width: 1px; align-self: stretch; margin: var(--m) 0; background: var(--control); flex: none; }
+.nights > div.all { margin-right: 0; }
+
+.indigo { --story-bg: #4c35b8; --story-fg: #f8f6fa; --story-accent: #bce7ff; }
+.story { border-radius: var(--r-card); padding: var(--xl) var(--l) var(--l); background: var(--story-bg); color: var(--story-fg);
+  display: flex; flex-direction: column; gap: var(--xl); margin-top: var(--s); flex: none; }
+.story .lines { display: flex; flex-direction: column; gap: var(--l); }
+.story .acc { color: var(--story-accent); }
+.story .go { display: flex; align-items: center; justify-content: space-between; gap: var(--m); }
+.story .play { width: var(--button); height: var(--button); border-radius: var(--r-pill); background: var(--story-fg); color: var(--story-bg); display: grid; place-items: center; flex: none; }
+
+.ax5 { --ax-caption: 43px; --ax-caption-lh: 51px; --ax-title3: 55px; --ax-title3-lh: 66px;
+       --ax-subhead: 49px; --ax-subhead-lh: 58px; --ax-title2: 56px; --ax-title2-lh: 66px; }
+/* Bara strânsă, cu selectorul prins sub titlu (vezi planșa 07): titlul strâns din bară nu crește cu textul. */
+.screen.under-status { margin-top: -59px; }
+.nav.over { position: absolute; top: 0; left: 0; right: 0; height: auto; min-height: calc(59px + var(--hit)); padding-top: 59px; }
+.nav .stub { width: 84px; }
+.barwrap { position: absolute; top: 0; left: 0; right: 0; z-index: 20; background: var(--bar);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-bottom: 1px solid var(--line); padding-top: 59px; }
+.barwrap .nav.inline { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: 0; }
+.barwrap .pinned { padding: var(--xs) 0 var(--m); }
+/* Rândul de seri derulează orizontal: pleacă de la marginea de 16 și iese pe sub marginea din dreapta, estompat. */
+.hs { overflow: hidden; padding-left: var(--l);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--xxl)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--xxl)), transparent); }
+.ax5 .nights { width: max-content; }
+.ax5 .nights > div { flex: none; padding: var(--s) var(--m); }
+.ax5 .nights > div > span { font-size: var(--ax-caption); line-height: var(--ax-caption-lh); }
+.ax5 .nights > div > b { font-size: var(--ax-title3); line-height: var(--ax-title3-lh); }
+.ax5 .nights > div.all > span .sf { width: var(--ax-caption); height: var(--ax-caption); }
+.ax5 .nights > div.all > span { gap: var(--s); }
+/* La mărimile de accesibilitate, ora trece deasupra numelui, ca numele să nu se rupă. */
+.ax5 .scroll .row { align-items: flex-start; padding: var(--m) 0; }
+.ax5 .row .main { display: flex; flex-direction: column; }
+.ax5 .row .t-time { font-size: var(--ax-subhead); line-height: var(--ax-subhead-lh); color: var(--text2); width: auto; }
+.ax5 .row .t-title { font-size: var(--ax-title2); line-height: var(--ax-title2-lh); }
+.ax5 .row .icon-btn .sf { width: 26px; height: 26px; }
+.ax5 .scroll { padding-top: calc(59px + var(--hit) + var(--m)); }
+.ax5 .hs { margin: 0 calc(-1 * var(--l)) var(--s); }
+
+/* Prim-planuri. */
+.right { display: flex; flex-direction: column; gap: var(--xl); width: 980px; }
+.closeup { background: var(--bg); color: var(--text); border-radius: var(--r-card); box-shadow: inset 0 0 0 1px var(--line);
+  padding: var(--xl) var(--xl) var(--xl); display: flex; flex-direction: column; gap: var(--m); }
+.closeup > .t-heading { color: var(--text); }
+.closeup > .t-body { color: var(--text2); }
+.z2 { zoom: 2; width: 370px; position: relative; }
+.z2.measured { margin-bottom: var(--xxl); }
+/* Măsurătorile, în albastrul punctului „ești aici”. */
+.m { position: absolute; color: var(--position); font: 600 12px/16px var(--sf); white-space: nowrap; }
+.m.v { border-left: 1px solid currentColor; }
+.m.v::before, .m.v::after { content: ""; position: absolute; left: -4px; width: 7px; border-top: 1px solid currentColor; }
+.m.v::before { top: 0; } .m.v::after { bottom: 0; }
+.m.v span { position: absolute; left: 6px; top: 50%; translate: 0 -50%; }
+.m.h { border-top: 1px solid currentColor; }
+.m.h::before, .m.h::after { content: ""; position: absolute; top: -4px; height: 7px; border-left: 1px solid currentColor; }
+.m.h::before { left: 0; } .m.h::after { right: 0; }
+.m.h span { position: absolute; top: var(--xs); left: 50%; translate: -50% 0; }
+.m.sq { border: 1px dashed currentColor; background: color-mix(in srgb, currentColor 14%, transparent); }
+.m.sq span { position: absolute; top: calc(100% + var(--l) + var(--xs)); left: 50%; translate: -50% 0; }
+.gray { display: grid; grid-template-columns: 1fr 1fr; gap: var(--xl); }
+.gray .closeup .nights { filter: grayscale(1); }
+.va { display: grid; grid-template-columns: 1fr 1fr; gap: var(--xl); }
+.va .nota b { display: block; margin-bottom: var(--xs); }
+.va .nota p + p { margin-top: var(--s); }
+
+</style>
+</head>
+<body class="board">
+<h1>Selectorul de seară: text mare, mărimi, accesibilitate</h1>
+<p class="sub">#172. La textul cel mai mare, căsuțele nu se strâng și nu taie textul: rândul derulează. Prim-planurile arată mărimile, seara aleasă fără culoare și ce citește VoiceOver.</p>
+<div class="rand" style="margin-top:32px; gap: 40px 56px">
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen under-status ax5">
+    <div class="nav inline over"><span class="stub"></span><span class="title">Program</span><span class="sim">Date simulate</span></div>
+    <div class="scroll tabbed lineup">
+      <div class="hs"><div class="nights">
+  <div class="all"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>6</b></div><i class="vsep"></i>
+  <div class="on"><span>joi</span><b>10</b></div>
+  <div><span>vin</span><b>11</b></div>
+  <div><span>sâm</span><b>12</b></div>
+  <div><span>dum</span><b>13</b></div>
+</div></div>
+      <div class="row"><div class="main"><span class="t-time">18:00</span><span class="t-title">Cojo</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main"><span class="t-time">18:35</span><span class="t-title">YNY Sebi</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main"><span class="t-time">19:30</span><span class="t-title">IDK</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div><div class="row"><div class="main"><span class="t-time">21:15</span><span class="t-title">Swae Lee</span></div><span class="icon-btn"><i class="sf" style="--s:url(../kit/symbols/star.png)"></i></span></div><div class="sep"></div>
+    </div>
+<div class="tabs">
+  <div><i class="sf" style="--s:url(../kit/symbols/rectangle.stack.png)"></i>Festivaluri</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/ticket.png)"></i>Bilet</div>
+  <div class="on"><i class="sf" style="--s:url(../kit/symbols/music.note.list.png)"></i>Program</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/map.png)"></i>Harta</div>
+  <div><i class="sf" style="--s:url(../kit/symbols/sparkles.png)"></i>Al tău</div>
+</div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><b><span class="issue">#172</span>Cea mai mare mărime de text (AX5), derulat puțin</b>Titlul a trecut în bară. Căsuțele cresc cu textul și nu se taie: rândul derulează orizontal și se estompează la marginea din dreapta. Bara de file nu crește; o apăsare lungă arată eticheta mărită, ca în sistem.</figcaption>
+</figure>
+<div class="right">
+  <div class="closeup">
+    <span class="t-heading">Prim-plan · tema închisă · mărit de 2 ori</span>
+    <div class="z2 measured">
+        <div class="nights">
+  <div class="all"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>6</b></div><i class="vsep"></i>
+  <div class="on"><span>joi</span><b>10</b></div>
+  <div><span>vin</span><b>11</b></div>
+  <div><span>sâm</span><b>12</b></div>
+  <div><span>dum</span><b>13</b></div>
+</div>
+        <div class="m v" style="left:378px; top:0; height:60px"><span>60</span></div>
+        <div class="m sq" style="left:166.5px; top:8px; width:44px; height:44px"><span>44 × 44</span></div>
+        <div class="m h" style="left:80.8px; top:68px; width:67.8px"><span>68</span></div>
+        <div class="m h" style="left:308.1px; top:68px; width:56px"><span>min. 56</span></div>
+      </div>
+    <span class="t-body">Fiecare căsuță are 60 pt înălțime, peste minimul de 44 × 44 (pătratul punctat), și cel puțin 56 pt lățime; pe iPhone 17 are 68.
+    Seara aleasă: fundal roz plin, ziua la 700 și cifra la 800, față de 500 și 600 pe celelalte.</span>
+  </div>
+  <div class="closeup light">
+    <span class="t-heading">Prim-plan · tema deschisă · mărit de 2 ori</span>
+    <div class="z2"><div class="nights">
+  <div class="all on"><span>Toate</span><b>4</b></div><i class="vsep"></i>
+  <div><span>joi</span><b>10</b></div>
+  <div><span>vin</span><b>11</b></div>
+  <div><span>sâm</span><b>12</b></div>
+  <div><span>dum</span><b>13</b></div>
+</div></div>
+    <span class="t-body">„Toate” ales. Prima căsuță are un cuvânt în locul zilei și stă despărțită de seri de o linie, deci nu se citește ca o dată.</span>
+  </div>
+  <div class="gray">
+    <div class="closeup"><span class="t-heading">Fără culoare · tema închisă</span><div class="nights">
+  <div class="all"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>6</b></div><i class="vsep"></i>
+  <div><span>joi</span><b>10</b></div>
+  <div><span>vin</span><b>11</b></div>
+  <div class="on"><span>sâm</span><b>12</b></div>
+  <div><span>dum</span><b>13</b></div>
+</div>
+      <span class="t-body">Sâmbăta aleasă se recunoaște după fundalul plin și literele groase.</span></div>
+    <div class="closeup light"><span class="t-heading">Fără culoare · tema deschisă</span><div class="nights">
+  <div class="all on"><span><i class="sf" style="--s:url(../kit/symbols/star.fill.png)"></i>Ai ales</span><b>6</b></div><i class="vsep"></i>
+  <div><span>joi</span><b>10</b></div>
+  <div><span>vin</span><b>11</b></div>
+  <div><span>sâm</span><b>12</b></div>
+  <div><span>dum</span><b>13</b></div>
+</div>
+      <span class="t-body">„Ai ales” ales: la fel, fundal plin și litere groase.</span></div>
+  </div>
+  <div class="va">
+    <div class="nota"><b>VoiceOver</b><p>Rândul e un grup, „Seara”. Fiecare căsuță e un buton: „Joi, 10 iulie. Selectat. Buton.”, „Favoriții tăi, 6. Buton.”, „Toate serile. Buton.”</p></div>
+    <div class="nota"><b>Mișcare și vibrație</b><p>Fundalul roz trece pe căsuța nouă în 0,3 s (<code>Theme.Motion.standard</code>), cu vibrația <code>Theme.Haptic.selection</code>. Cu „Reducere mișcare”: doar estompare, 0,2 s.</p></div>
+  </div>
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1552x3436">
+<title>Simulatorul pe tema comună: înainte și după</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<link rel="stylesheet" href="../../generated/tokens.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile vechi apar doar ca mostre, în atributele style ale tabelului. */
+.ecran { align-items: flex-start !important; gap: var(--m) !important; }
+.ecran img { display: block; width: 1440px; height: 900px; border-radius: var(--r-inner); box-shadow: 0 0 0 1px var(--line), 0 24px 60px var(--scrim); }
+.ecran figcaption { max-width: 1200px !important; text-align: left !important; }
+.ecran figcaption b { display: inline !important; }
+.board h2 .issue { vertical-align: 4px; }
+.jos { display: grid; grid-template-columns: 800px 1fr; gap: 40px; margin-top: 8px; align-items: start; }
+.jos h2 { margin-top: 0 !important; }
+table.map { width: 100%; border-collapse: collapse; }
+table.map th { font: 500 12px/16px var(--sf); color: var(--text2); text-align: left; padding: 0 var(--s) var(--s); border-bottom: 1px solid var(--control); }
+table.map td { padding: var(--s); border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.map th.n, table.map td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--text2); width: 44px; }
+td.sens b { display: block; font: 600 15px/20px var(--sf); }
+td.sens span { display: block; font: 400 12px/16px var(--sf); color: var(--text2); }
+td.vechi { width: 250px; }
+td.vechi, td.nou { line-height: 0; }
+.sw { display: inline-block; width: 18px; height: 18px; border-radius: 5px; margin: 2px 4px 2px 0; box-shadow: inset 0 0 0 1px var(--glass-line); vertical-align: middle; }
+.sw.l { width: 24px; height: 24px; border-radius: 7px; margin: 0; }
+.plus { display: inline-block; font: 400 12px/18px var(--sf); color: var(--text2); vertical-align: middle; margin-left: 2px; }
+.tok { display: inline-flex; align-items: center; margin: 2px var(--m) 2px 0; line-height: 18px; }
+code { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; font-size: 12.5px; }
+.tok code { color: var(--text); }
+.total { margin-top: var(--m); }
+.dreapta { display: flex; flex-direction: column; gap: var(--m); }
+.sens-card { display: flex; flex-direction: column; gap: var(--s); }
+.sens-card .sus { display: flex; align-items: center; justify-content: space-between; gap: var(--m); }
+.pereche { display: inline-flex; align-items: center; gap: 4px; }
+.sageata { color: var(--text2); margin: 0 6px; transform: rotate(45deg); }
+.sens-card p code { font-size: 12px; }
+ul.nota { padding-left: 18px; margin-top: var(--s); max-width: none; }
+ul.nota li { margin-bottom: 6px; }
+.dreapta h2 { margin: var(--xl) 0 0 !important; }
+.dreapta h2:first-child { margin-top: 0 !important; }
+</style>
+</head>
+<body class="board">
+<h1>Simulatorul pe tema comună: camera de control înainte și după</h1>
+<p class="sub">Aceeași machetă a camerei de control, la 22:48 în seara demo: cu <code>style.css</code> de acum și cu o copie pe tokenii <code>--ff-*</code>.</p>
+
+<h2><span class="issue">#194</span>Înainte: <code>style.css</code> de acum</h2>
+<figure class="ecran">
+<img src="../poze/40-simulator-inainte.png" alt="">
+<figcaption><b>Înainte.</b> 66 de culori scrise direct în <code>style.css</code>, harta pictată cu culorile din <code>map.js</code>, litera sistemului. „Cu bilet” are auriul avertismentelor, promenada e turcoaz, angajații au patru culori, iar selecția e albastră.</figcaption>
+</figure>
+
+<h2><span class="issue">#194</span>După: aceleași reguli, pe variabilele <code>--ff-*</code></h2>
+<figure class="ecran">
+<img src="../poze/40-simulator-dupa.png" alt="">
+<figcaption><b>După.</b> <code>style-dupa.css</code> are aceleași reguli; culorile vin din tokeni, literele sunt Inter, Plus Jakarta Sans și JetBrains Mono. Roz: cu bilet și elementul ales. Albastru deschis: promenada. Violet: angajații. Verde, auriu, roșu: doar încărcarea.</figcaption>
+</figure>
+
+<div class="jos" style="margin-top:56px">
+<section>
+<h2>Ce culori apar și în ce se transformă</h2>
+<table class="map">
+<thead><tr><th>Sens</th><th>Înainte, în <code>style.css</code></th><th class="n">Locuri</th><th>După</th></tr></thead>
+<tbody>
+<tr><td class="sens"><b>Fundal, umbre, voal</b><span>umbrele și voalul de dialog sunt fundalul cu transparență</span></td><td class="vechi"><i class="sw" style="background:#0a0e13" title="#0a0e13"></i><span class="plus">+3 transp.</span></td><td class="n">8</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-background)"></i><code>--ff-background</code></span></td></tr>
+<tr><td class="sens"><b>Panouri, casete peste hartă</b><span>legenda, bara hărții, programul: suprafața la 94%</span></td><td class="vechi"><i class="sw" style="background:#0f151c" title="#0f151c"></i><span class="plus">+2 transp.</span></td><td class="n">6</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-surface)"></i><code>--ff-surface</code></span></td></tr>
+<tr><td class="sens"><b>Butoane, câmpuri, meniuri</b><span>al treilea pas, la butoane: ridicat + 5% text</span></td><td class="vechi"><i class="sw" style="background:#151d27" title="#151d27"></i><i class="sw" style="background:#1c2633" title="#1c2633"></i><i class="sw" style="background:#213044" title="#213044"></i><i class="sw" style="background:#141c26" title="#141c26"></i><span class="plus">+2 transp.</span></td><td class="n">6</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-surface-raised)"></i><code>--ff-surface-raised</code></span></td></tr>
+<tr><td class="sens"><b>Linii și contururi</b></td><td class="vechi"><i class="sw" style="background:#222e3c" title="#222e3c"></i><i class="sw" style="background:#33435a" title="#33435a"></i><i class="sw" style="background:#3a4656" title="#3a4656"></i></td><td class="n">3</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-line)"></i><code>--ff-line</code></span><span class="tok"><i class="sw" style="background:var(--ff-control)"></i><code>--ff-control</code></span></td></tr>
+<tr><td class="sens"><b>Text</b><span>și eticheta „Date simulate”, acum cu contur</span></td><td class="vechi"><i class="sw" style="background:#e6ecf3" title="#e6ecf3"></i><i class="sw" style="background:#1a1203" title="#1a1203"></i><i class="sw" style="background:#ffffff" title="#ffffff"></i></td><td class="n">5</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-text)"></i><code>--ff-text</code></span></td></tr>
+<tr><td class="sens"><b>Text secundar</b><span>„faint”: secundar la 82% peste suprafață</span></td><td class="vechi"><i class="sw" style="background:#a3b1c2" title="#a3b1c2"></i><i class="sw" style="background:#7f8da0" title="#7f8da0"></i><i class="sw" style="background:#c9d2dd" title="#c9d2dd"></i></td><td class="n">3</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-text-secondary)"></i><code>--ff-text-secondary</code></span></td></tr>
+<tr><td class="sens"><b>Selectat, acțiunea principală</b><span>viteza aleasă, unealta, dispecerul pornit, „Pornește”</span></td><td class="vechi"><i class="sw" style="background:#6ea8fe" title="#6ea8fe"></i><i class="sw" style="background:#2a5aa8" title="#2a5aa8"></i><i class="sw" style="background:#ffffff" title="#ffffff"></i><i class="sw" style="background:#3268c0" title="#3268c0"></i><i class="sw" style="background:#06140c" title="#06140c"></i><i class="sw" style="background:#dbe6ff" title="#dbe6ff"></i><i class="sw" style="background:#a9c9ff" title="#a9c9ff"></i><i class="sw" style="background:#06101f" title="#06101f"></i><span class="plus">+8 transp.</span></td><td class="n">25</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-brand)"></i><code>--ff-brand</code></span><span class="tok"><i class="sw" style="background:var(--ff-brand-end)"></i><code>--ff-brand-end</code></span><span class="tok"><i class="sw" style="background:var(--ff-on-brand)"></i><code>--ff-on-brand</code></span></td></tr>
+<tr><td class="sens"><b>Cu bilet</b></td><td class="vechi"><i class="sw" style="background:#f5b031" title="#f5b031"></i><span class="plus">+1 transp.</span></td><td class="n">2</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-ticket)"></i><code>--ff-ticket</code></span></td></tr>
+<tr><td class="sens"><b>Promenadă</b></td><td class="vechi"><i class="sw" style="background:#2fc6e8" title="#2fc6e8"></i><span class="plus">+1 transp.</span></td><td class="n">2</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-promenade)"></i><code>--ff-promenade</code></span></td></tr>
+<tr><td class="sens"><b>Angajați</b><span>text pe violet: fundalul</span></td><td class="vechi"><i class="sw" style="background:#c08bff" title="#c08bff"></i><i class="sw" style="background:#12081f" title="#12081f"></i><span class="plus">+1 transp.</span></td><td class="n">3</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-staff)"></i><code>--ff-staff</code></span></td></tr>
+<tr><td class="sens"><b>Lejer, în regulă</b><span>verificări trecute, conexiune</span></td><td class="vechi"><i class="sw" style="background:#4fd18b" title="#4fd18b"></i><span class="plus">+3 transp.</span></td><td class="n">5</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-load-low)"></i><code>--ff-load-low</code></span></td></tr>
+<tr><td class="sens"><b>Aproape plin, avertisment</b><span>cozi, alee aglomerată, jurnal</span></td><td class="vechi"><i class="sw" style="background:#f5b031" title="#f5b031"></i><i class="sw" style="background:#ffdc94" title="#ffdc94"></i><span class="plus">+6 transp.</span></td><td class="n">10</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-load-high)"></i><code>--ff-load-high</code></span></td></tr>
+<tr><td class="sens"><b>Peste capacitate, eroare</b><span>text pe roșu: fundalul, nu alb</span></td><td class="vechi"><i class="sw" style="background:#ff5468" title="#ff5468"></i><i class="sw" style="background:#ffc2ca" title="#ffc2ca"></i><i class="sw" style="background:#ffffff" title="#ffffff"></i><i class="sw" style="background:#ffb3bd" title="#ffb3bd"></i><span class="plus">+6 transp.</span></td><td class="n">16</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-load-full)"></i><code>--ff-load-full</code></span><span class="tok"><i class="sw" style="background:var(--ff-error)"></i><code>--ff-error</code></span></td></tr>
+<tr><td class="sens"><b>Mod manual</b><span>neutru: portocaliul nu are sens în temă</span></td><td class="vechi"><i class="sw" style="background:#ff8a4c" title="#ff8a4c"></i><i class="sw" style="background:#140a04" title="#140a04"></i><span class="plus">+1 transp.</span></td><td class="n">4</td><td class="nou"><span class="tok"><i class="sw" style="background:var(--ff-text)"></i><code>--ff-text</code></span></td></tr>
+</tbody>
+</table>
+<p class="nota total"><b>98 de locuri, 66 de valori distincte</b> (issue-ul numără 54; fișierul a crescut între timp). Transparențele devin <code>color-mix(in srgb, var(--ff-…) N%, transparent)</code>, cu aceeași opacitate. În copie nu rămâne nicio culoare scrisă direct.</p>
+</section>
+
+<section class="dreapta">
+<h2>Aceleași culori ca în panou și pe iPhone</h2>
+<div class="card sens-card"><div class="sus"><span class="t-heading">Cu bilet</span><span class="pereche"><i class="sw l" style="background:#f5b031"></i><i class="sf s sageata" style="--s:url(../kit/symbols/arrow.up.right.png)"></i><i class="sw l" style="background:var(--ff-ticket)"></i></span></div><p class="t-body t2">Înainte avea aceeași culoare ca avertismentele (<code>#F5B031</code>). Acum e rozul din panou și de pe iPhone: punctele de pe hartă, bara și cifra din „În incintă”, legenda, eticheta <i>cu bilet</i>, conturul plin al zonelor cu bilet.</p></div><div class="card sens-card"><div class="sus"><span class="t-heading">Promenadă</span><span class="pereche"><i class="sw l" style="background:#2fc6e8"></i><i class="sf s sageata" style="--s:url(../kit/symbols/arrow.up.right.png)"></i><i class="sw l" style="background:var(--ff-promenade)"></i></span></div><p class="t-body t2">Turcoazul devine albastrul deschis al panoului. Zonele cu acces liber au conturul întrerupt, ca pe iPhone: se deosebesc de cele cu bilet și fără culoare.</p></div><div class="card sens-card"><div class="sus"><span class="t-heading">Angajați</span><span class="pereche"><i class="sw l" style="background:#c08bff"></i><i class="sw l" style="background:#4f8cff"></i><i class="sw l" style="background:#ff4d5e"></i><i class="sw l" style="background:#d16bff"></i><i class="sf s sageata" style="--s:url(../kit/symbols/arrow.up.right.png)"></i><i class="sw l" style="background:var(--ff-staff)"></i></span></div><p class="t-body t2">Patru culori, una pe rol (medicalul era roșu, ca eroarea), devin violetul angajaților din tokeni. Rolul îl spune forma: pătrat la poartă, romb la securitate, cruce la medical.</p></div><div class="card sens-card"><div class="sus"><span class="t-heading">Încărcarea zonelor</span><span class="pereche"><i class="sw l" style="background:#f5b031"></i><i class="sw l" style="background:#ff8c3c"></i><i class="sw l" style="background:#ff5468"></i><i class="sw l" style="background:#4fd18b"></i><i class="sf s sageata" style="--s:url(../kit/symbols/arrow.up.right.png)"></i><i class="sw l" style="background:var(--ff-load-low)"></i><i class="sw l" style="background:var(--ff-load-high)"></i><i class="sw l" style="background:var(--ff-load-full)"></i></span></div><p class="t-body t2">Umplerea hărții avea praguri la 50% și 85%, barele din tabel la 70% și 90%. Acum: verde sub 80%, auriu 80–100% („Aproape plin”), roșu peste („Peste capacitate”), ca în panou. Pe iPhone nu apare.</p></div>
+
+<h2>Ce se mai schimbă, în afară de culori</h2>
+<ul class="nota">
+<li><b>Literele.</b> Inter la text, Plus Jakarta Sans la logo și la cifrele mari din dreapta, JetBrains Mono la ceas, la viteze și la coloanele de cifre. Mărimile rămân.</li>
+<li><b>Cuvintele din <code>tokens.json</code>.</b> „Date simulate” în loc de DATE SIMULATE, „În incintă” în loc de „Înăuntru”, „Cu bilet” în loc de „Bilet” în legendă.</li>
+<li><b>Harta.</b> Tipul zonei nu mai are culoare: violetul scenelor, albastrul atracțiilor și verdele standurilor se confundau cu angajații, cu promenada și cu încărcarea. Conturul spune accesul, umplerea spune încărcarea, iar perimetrul e întrerupt, ca geofence-ul din panou.</li>
+<li><b>Punctele de interes.</b> Aceleași pictograme, în gri. Partenerii nu mai sunt roz, ca să nu semene cu „cu bilet”.</li>
+<li><b>Ce nu se schimbă.</b> Așezarea, mărimile, razele de 5–8 px (nu pastile) și densitatea.</li>
+</ul>
+
+<h2>Ce mai rămâne pentru cod</h2>
+<ul class="nota">
+<li>JS-ul mai are <b>165 de culori</b>: <code>map.js</code> 104, <code>poi.js</code> 21, <code>app.js</code> 11, <code>charts.js</code> 9, <code>panels.js</code> 9, <code>inspector.js</code> 5, <code>staff.js</code> 5, <code>dispatch.js</code> 1. Harta și graficele sunt canvas: citesc variabilele o dată, la pornire, cu <code>getComputedStyle</code>.</li>
+<li>Copia <code>ui/stil/tokens.css</code> se compară într-un test cu <code>design/generated/tokens.css</code>.</li>
+</ul>
+</section>
+</div>
+</body>
+</html>

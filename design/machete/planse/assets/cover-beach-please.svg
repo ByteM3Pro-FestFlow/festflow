@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <!-- cover-beach-please: apus roz peste mare, soarele pe orizont, o scenă pe plajă și un palmier.
+       Culoarea dominantă: roz. Paleta temei FestFlow (#166). Fără text. -->
+  <defs>
+    <linearGradient id="cer" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="300">
+      <stop offset="0" stop-color="#F3A6E4"/><stop offset="1" stop-color="#FFA0D1"/>
+    </linearGradient>
+  </defs>
+  <!-- cer -->
+  <rect width="800" height="500" fill="url(#cer)"/>
+  <!-- stele și sclipiri -->
+  <g fill="#F8F6FA">
+    <path d="M92 58 Q96 70 108 74 Q96 78 92 90 Q88 78 76 74 Q88 70 92 58 Z"/>
+    <path d="M706 44 Q709 52 717 55 Q709 58 706 66 Q703 58 695 55 Q703 52 706 44 Z"/>
+    <circle cx="168" cy="40" r="3"/><circle cx="246" cy="92" r="2.5"/><circle cx="388" cy="38" r="3"/>
+    <circle cx="640" cy="104" r="2.5"/><circle cx="758" cy="128" r="3"/><circle cx="40" cy="150" r="2.5"/>
+  </g>
+  <!-- fasciculele scenei -->
+  <g fill="#F8F6FA" opacity="0.4">
+    <polygon points="150,226 96,0 150,0"/>
+    <polygon points="196,214 220,0 276,0"/>
+    <polygon points="242,226 340,0 400,0"/>
+  </g>
+  <!-- soarele, pe jumătate în mare -->
+  <circle cx="540" cy="300" r="150" fill="#F8F6FA"/>
+  <g fill="#FFA0D1">
+    <rect x="380" y="246" width="320" height="6"/>
+    <rect x="380" y="264" width="320" height="9"/>
+    <rect x="380" y="284" width="320" height="12"/>
+  </g>
+  <!-- scena: aceeași scoică din spot-festival, ca siluetă pe orizont -->
+  <path d="M106 302 V262 A90 74 0 0 1 286 262 V302 Z" fill="#18101D"/>
+  <path d="M130 302 V266 A66 54 0 0 1 262 266 V302 Z" fill="#4C35B8"/>
+  <g fill="#FFA0D1">
+    <rect x="166" y="270" width="9" height="28" rx="4.5"/><rect x="181" y="256" width="9" height="42" rx="4.5"/>
+    <rect x="196" y="246" width="9" height="52" rx="4.5"/><rect x="211" y="260" width="9" height="38" rx="4.5"/>
+    <rect x="226" y="274" width="9" height="24" rx="4.5"/>
+  </g>
+  <g fill="#F8F6FA"><circle cx="150" cy="226" r="5"/><circle cx="196" cy="214" r="5"/><circle cx="242" cy="226" r="5"/></g>
+  <!-- marea -->
+  <rect x="0" y="300" width="800" height="200" fill="#4C35B8"/>
+  <!-- reflexia soarelui -->
+  <g fill="#F8F6FA" stroke="none">
+    <rect x="430" y="314" width="220" height="7" rx="3.5" opacity="0.85"/>
+    <rect x="456" y="334" width="168" height="6" rx="3" opacity="0.6"/>
+    <rect x="484" y="352" width="112" height="5" rx="2.5" opacity="0.4"/>
+    <rect x="510" y="368" width="60" height="4" rx="2" opacity="0.25"/>
+  </g>
+  <!-- valuri -->
+  <g fill="none" stroke="#BCE7FF" stroke-width="4" stroke-linecap="round" opacity="0.55">
+    <path d="M60 330 q18 -10 36 0 t36 0"/>
+    <path d="M230 352 q14 -8 28 0 t28 0"/>
+    <path d="M700 340 q14 -8 28 0 t28 0"/>
+  </g>
+  <!-- palmierul, pe un colț de plajă -->
+  <ellipse cx="760" cy="508" rx="150" ry="58" fill="#F3A6E4"/>
+  <path d="M724 470 C 726 400, 716 330, 690 262" fill="none" stroke="#18101D" stroke-width="13" stroke-linecap="round"/>
+  <g fill="#18101D">
+    <path d="M690 262 C 660 232, 610 228, 578 250 C 616 240, 652 246, 690 262 Z"/>
+    <path d="M690 262 C 662 214, 620 196, 588 200 C 626 214, 660 232, 690 262 Z"/>
+    <path d="M690 262 C 690 214, 712 186, 742 178 C 718 202, 704 228, 690 262 Z"/>
+    <path d="M690 262 C 724 230, 770 228, 800 248 C 764 240, 728 246, 690 262 Z"/>
+    <path d="M690 262 C 722 262, 756 284, 770 316 C 748 290, 720 274, 690 262 Z"/>
+    <path d="M690 262 C 664 270, 640 294, 634 326 C 650 296, 668 278, 690 262 Z"/>
+  </g>
+</svg>

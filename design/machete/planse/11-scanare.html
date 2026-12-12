@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="shot" content="1460x2300">
+<title>Scanarea biletului</title>
+<link rel="stylesheet" href="../kit/theme.css">
+<style>
+/* Stiluri locale: doar așezare. Culorile, razele și distanțele vin din variabilele kitului. */
+
+/* Camera: rămâne închisă pe ambele teme, deci ecranul de scanare folosește mereu tema închisă.
+   Imaginea camerei e simulată: un degrade neutru, estompat, și o foaie cu un cod QR. */
+.cam { position: absolute; inset: 0; overflow: hidden; }
+.cam .feed { position: absolute; inset: calc(-1 * var(--xxl));
+  background:
+    radial-gradient(60% 38% at 50% 44%, color-mix(in srgb, var(--text) 34%, transparent), transparent 72%),
+    radial-gradient(70% 30% at 30% 8%, color-mix(in srgb, var(--text2) 40%, transparent), transparent 70%),
+    radial-gradient(55% 34% at 14% 86%, color-mix(in srgb, var(--text2) 34%, transparent), transparent 70%),
+    radial-gradient(40% 28% at 92% 14%, color-mix(in srgb, var(--text2) 44%, transparent), transparent 70%),
+    radial-gradient(50% 30% at 85% 75%, color-mix(in srgb, var(--raised) 90%, transparent), transparent 70%),
+    linear-gradient(165deg, var(--control), var(--surface) 55%, var(--bg));
+  filter: blur(var(--l)); }
+.paper { position: absolute; left: 50%; top: 366px; width: 220px; height: 220px; margin: -110px 0 0 -110px; border-radius: var(--r-small);
+  background: color-mix(in srgb, var(--qr-bg) 80%, var(--control)); display: grid; place-items: center;
+  box-shadow: 0 var(--l) var(--xxl) rgb(0 0 0 / .45); }
+.paper svg { width: 168px; height: 168px; fill: var(--qr-ink); shape-rendering: crispEdges; }
+.paper.far { transform: translate(var(--xl), var(--xxl)) rotate(-9deg) scale(.86); filter: blur(1.5px); }
+.paper.held { transform: rotate(-3deg); }
+.paper.other { transform: rotate(4deg); }
+
+/* Ținta: pătratul în care se potrivește codul, cu colțuri marcate; în afara ei, imaginea se întunecă. */
+.target { position: absolute; z-index: 5; left: 50%; top: 236px; width: 260px; height: 260px; margin-left: -130px; border-radius: var(--r-card);
+  box-shadow: 0 0 0 1000px var(--scrim); color: var(--text); }
+.target .c { position: absolute; width: var(--xxl); height: var(--xxl); border: var(--xs) solid currentColor; }
+.target .tl { top: calc(var(--xs) / -2); left: calc(var(--xs) / -2); border-right: 0; border-bottom: 0; border-top-left-radius: var(--r-card); }
+.target .tr { top: calc(var(--xs) / -2); right: calc(var(--xs) / -2); border-left: 0; border-bottom: 0; border-top-right-radius: var(--r-card); }
+.target .bl { bottom: calc(var(--xs) / -2); left: calc(var(--xs) / -2); border-right: 0; border-top: 0; border-bottom-left-radius: var(--r-card); }
+.target .br { bottom: calc(var(--xs) / -2); right: calc(var(--xs) / -2); border-left: 0; border-top: 0; border-bottom-right-radius: var(--r-card); }
+.target.found { color: var(--brand); background: color-mix(in srgb, var(--brand) 22%, transparent); }
+.target.wrong { color: var(--error); }
+.target .ok { position: absolute; left: 50%; top: 50%; width: calc(var(--hit) + var(--l)); height: calc(var(--hit) + var(--l)); translate: -50% -50%;
+  border-radius: 50%; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; box-shadow: 0 var(--s) var(--xl) rgb(0 0 0 / .35); }
+
+/* Butonul de închidere pe cameră: piesa .round din kit, pe sticlă deschisă (ca butoanele din aplicația Cameră), ca să se vadă pe orice imagine. */
+.phone .cam ~ .screen .round > span { background: color-mix(in srgb, var(--text) 22%, transparent); color: var(--text); box-shadow: inset 0 0 0 1px var(--glass-line);
+  backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); }
+/* Cercul de 30 se aliniază la marginea de 16 pt; suprafața de 44 iese puțin spre margine, ca în iOS. */
+.nav { justify-content: flex-start; gap: var(--xs); padding-left: var(--s); }
+/* Suprafața de atingere, desenată: 44 × 44, mai mare decât cercul de 30. */
+.round.hit { outline: 1.5px dashed var(--brand); outline-offset: -1px; border-radius: var(--r-small); }
+.hit-label { color: var(--brand); }
+
+.below { position: absolute; z-index: 6; left: var(--l); right: var(--l); top: calc(496px - 59px + var(--xl)); display: flex; justify-content: center; }
+.pill { padding: var(--s) var(--l); border-radius: var(--r-pill); background: var(--glass); color: var(--text); box-shadow: inset 0 0 0 1px var(--glass-line);
+  backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); }
+/* Mesajul de sub țintă: un card pe sticlă, cu pictograma stării. */
+.msg { width: 100%; display: flex; gap: var(--m); align-items: flex-start; padding: var(--l); border-radius: var(--r-card); background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-line); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); }
+.msg .lead { flex: none; padding-top: 1px; }
+.msg .ok-ic { color: var(--brand); }
+.msg .err-ic { color: var(--error); }
+.msg .t2 { margin-top: 2px; }
+
+/* Fără cameră: ecran obișnuit, urmează tema. Acțiunile stau jos, la îndemâna degetului mare. */
+.state .t-body { max-width: 300px; }
+.actions { flex: none; padding: var(--m) var(--l) var(--xxl); display: flex; flex-direction: column; gap: var(--xs); }
+
+.board figcaption .vib { vertical-align: -3px; margin-right: 2px; }
+.board h2 { margin-top: 56px; }
+</style>
+</head>
+<body class="board">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <!-- Codul QR adevărat pentru FF-DEMO-2026 (CoreImage, corecție M) și un cod care nu e bilet. -->
+  <symbol id="qr" viewBox="0 0 21 21"><path d="M0 0h7v1h-7zM8 0h3v1h-3zM14 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM10 1h1v1h-1zM12 1h1v1h-1zM14 1h1v1h-1zM20 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM9 2h4v1h-4zM14 2h1v1h-1zM16 2h3v1h-3zM20 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h2v1h-2zM14 3h1v1h-1zM16 3h3v1h-3zM20 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM16 4h3v1h-3zM20 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h2v1h-2zM14 5h1v1h-1zM20 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h7v1h-7zM8 7h1v1h-1zM11 7h2v1h-2zM0 8h1v1h-1zM4 8h1v1h-1zM6 8h4v1h-4zM11 8h1v1h-1zM13 8h5v1h-5zM20 8h1v1h-1zM1 9h1v1h-1zM3 9h1v1h-1zM8 9h1v1h-1zM11 9h2v1h-2zM17 9h1v1h-1zM19 9h1v1h-1zM3 10h9v1h-9zM15 10h4v1h-4zM0 11h1v1h-1zM4 11h2v1h-2zM15 11h1v1h-1zM17 11h4v1h-4zM2 12h1v1h-1zM5 12h2v1h-2zM9 12h1v1h-1zM12 12h3v1h-3zM16 12h1v1h-1zM18 12h2v1h-2zM8 13h2v1h-2zM12 13h4v1h-4zM17 13h3v1h-3zM0 14h7v1h-7zM8 14h2v1h-2zM12 14h1v1h-1zM16 14h2v1h-2zM0 15h1v1h-1zM6 15h1v1h-1zM9 15h4v1h-4zM15 15h4v1h-4zM20 15h1v1h-1zM0 16h1v1h-1zM2 16h3v1h-3zM6 16h1v1h-1zM8 16h1v1h-1zM11 16h1v1h-1zM13 16h2v1h-2zM16 16h1v1h-1zM20 16h1v1h-1zM0 17h1v1h-1zM2 17h3v1h-3zM6 17h1v1h-1zM9 17h1v1h-1zM11 17h2v1h-2zM18 17h3v1h-3zM0 18h1v1h-1zM2 18h3v1h-3zM6 18h1v1h-1zM11 18h1v1h-1zM14 18h3v1h-3zM18 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM9 19h2v1h-2zM13 19h2v1h-2zM17 19h1v1h-1zM20 19h1v1h-1zM0 20h7v1h-7zM8 20h3v1h-3zM12 20h3v1h-3zM19 20h2v1h-2z"/></symbol>
+  <symbol id="qr-other" viewBox="0 0 21 21"><path d="M0 0h7v1h-7zM8 0h1v1h-1zM10 0h2v1h-2zM14 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM9 1h2v1h-2zM14 1h1v1h-1zM20 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM8 2h2v1h-2zM12 2h1v1h-1zM14 2h1v1h-1zM16 2h3v1h-3zM20 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM9 3h2v1h-2zM14 3h1v1h-1zM16 3h3v1h-3zM20 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM16 4h3v1h-3zM20 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM20 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h7v1h-7zM10 7h2v1h-2zM0 8h1v1h-1zM2 8h1v1h-1zM6 8h2v1h-2zM9 8h4v1h-4zM15 8h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM0 9h1v1h-1zM2 9h1v1h-1zM4 9h1v1h-1zM7 9h2v1h-2zM10 9h1v1h-1zM14 9h1v1h-1zM16 9h1v1h-1zM18 9h3v1h-3zM3 10h8v1h-8zM13 10h6v1h-6zM20 10h1v1h-1zM0 11h1v1h-1zM4 11h2v1h-2zM7 11h1v1h-1zM10 11h1v1h-1zM12 11h2v1h-2zM17 11h1v1h-1zM2 12h1v1h-1zM5 12h2v1h-2zM10 12h1v1h-1zM13 12h1v1h-1zM17 12h1v1h-1zM19 12h2v1h-2zM8 13h2v1h-2zM11 13h1v1h-1zM15 13h2v1h-2zM18 13h1v1h-1zM20 13h1v1h-1zM0 14h7v1h-7zM8 14h1v1h-1zM11 14h9v1h-9zM0 15h1v1h-1zM6 15h1v1h-1zM9 15h1v1h-1zM11 15h1v1h-1zM14 15h3v1h-3zM20 15h1v1h-1zM0 16h1v1h-1zM2 16h3v1h-3zM6 16h1v1h-1zM9 16h1v1h-1zM11 16h4v1h-4zM17 16h2v1h-2zM20 16h1v1h-1zM0 17h1v1h-1zM2 17h3v1h-3zM6 17h1v1h-1zM10 17h1v1h-1zM15 17h2v1h-2zM0 18h1v1h-1zM2 18h3v1h-3zM6 18h1v1h-1zM8 18h2v1h-2zM13 18h2v1h-2zM16 18h1v1h-1zM18 18h3v1h-3zM0 19h1v1h-1zM6 19h1v1h-1zM12 19h1v1h-1zM15 19h1v1h-1zM20 19h1v1h-1zM0 20h7v1h-7zM8 20h1v1h-1zM10 20h1v1h-1zM13 20h8v1h-8z"/></symbol>
+</defs></svg>
+
+<h1>Scanarea biletului, pe tot ecranul</h1>
+<p class="sub">Camera rămâne închisă pe ambele teme. Ținta e marcată, închiderea stă în colțul obișnuit din iOS, iar fiecare rezultat se simte și în mână: vibrație de reușită sau de eroare.</p>
+
+<div class="rand" style="margin-top:32px"><figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="cam"><div class="feed"></div><div class="paper far"><svg viewBox="0 0 21 21"><use href="#qr"/></svg></div></div>
+    <div class="target "><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="nav"><span class="round close hit"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span><span class="hit-label t-label">44 × 44 pt</span><span class="title">Scanează biletul</span></div>
+    <div class="below"><span class="pill t-body em">Îndreaptă camera spre codul QR de pe bilet</span></div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><span class="issue">#177</span><b>Se scanează</b>zona codului marcată; închiderea are 44 × 44, desenată punctat</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="cam"><div class="feed"></div><div class="paper held"><svg viewBox="0 0 21 21"><use href="#qr"/></svg></div></div>
+    <div class="target found"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span class="ok"><i class="sf l" style="--s:url(../kit/symbols/checkmark.png)"></i></span></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="nav"><span class="round close"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span><span class="title">Scanează biletul</span></div>
+    <div class="below"><div class="msg"><span class="lead ok-ic"><i class="sf" style="--s:url(../kit/symbols/checkmark.circle.fill.png)"></i></span><div><div class="t-heading">Bilet găsit</div><div class="t-body t2">Beach, Please! 2025 · <span class="num">FF-DEMO-2026</span></div></div></div></div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><span class="issue">#177</span><b>Cod recunoscut</b><i class="sf s vib" style="--s:url(../kit/symbols/iphone.radiowaves.left.and.right.png)"></i>vibrație: reușită · ținta devine roz, apoi ecranul se închide și biletul apare</figcaption>
+</figure>
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="cam"><div class="feed"></div><div class="paper other"><svg viewBox="0 0 21 21"><use href="#qr-other"/></svg></div></div>
+    <div class="target wrong"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="nav"><span class="round close"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span><span class="title">Scanează biletul</span></div>
+    <div class="below"><div class="msg"><span class="lead err-ic"><i class="sf" style="--s:url(../kit/symbols/exclamationmark.triangle.fill.png)"></i></span><div><div class="t-heading">Cod necunoscut</div><div class="t-body t2">Codul nu aparține niciunui bilet. Verifică-l și încearcă din nou.</div></div></div></div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><span class="issue">#177</span><b>Cod greșit</b><i class="sf s vib" style="--s:url(../kit/symbols/iphone.radiowaves.left.and.right.png)"></i>vibrație: eroare · mesajul rămâne, ecranul nu se închide, scanarea continuă</figcaption>
+</figure>
+</div>
+
+<h2>Fără acces la cameră: ecran obișnuit, pe ambele teme</h2>
+<div class="rand">
+<figure>
+<div class="phone">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="nav"><span class="round close"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span><span class="title">Scanează biletul</span></div>
+    <div class="state">
+      <div class="art"><i class="sf" style="--s:url(../kit/symbols/video.slash.fill.png)"></i></div>
+      <span class="t-title">Camera e oprită</span>
+      <span class="t-body">FestFlow folosește camera doar ca să citească codul QR de pe bilet. Pornește accesul din Setări sau scrie codul de mână.</span>
+    </div>
+    <div class="actions">
+      <div class="btn primary"><i class="sf" style="--s:url(../kit/symbols/gearshape.png)"></i>Deschide Setări</div>
+      <div class="btn link"><i class="sf" style="--s:url(../kit/symbols/keyboard.png)"></i>Scrie codul</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><span class="issue">#177</span><b>Fără acces la cameră</b>de ce e nevoie de cameră și drumul spre Setări</figcaption>
+</figure>
+
+<figure>
+<div class="phone light">
+  <div class="island"></div>
+  <div class="status"><span class="ora">9:41</span><span class="dreapta"><i class="sf" style="--s:url(../kit/symbols/cellularbars.png)"></i><i class="sf" style="--s:url(../kit/symbols/wifi.png)"></i><i class="sf bat" style="--s:url(../kit/symbols/battery.100percent.png)"></i></span></div>
+  <div class="screen">
+    <div class="nav"><span class="round close"><span><i class="sf" style="--s:url(../kit/symbols/xmark.png)"></i></span></span><span class="title">Scanează biletul</span></div>
+    <div class="state">
+      <div class="art"><i class="sf" style="--s:url(../kit/symbols/video.slash.fill.png)"></i></div>
+      <span class="t-title">Camera e oprită</span>
+      <span class="t-body">FestFlow folosește camera doar ca să citească codul QR de pe bilet. Pornește accesul din Setări sau scrie codul de mână.</span>
+    </div>
+    <div class="actions">
+      <div class="btn primary"><i class="sf" style="--s:url(../kit/symbols/gearshape.png)"></i>Deschide Setări</div>
+      <div class="btn link"><i class="sf" style="--s:url(../kit/symbols/keyboard.png)"></i>Scrie codul</div>
+    </div>
+  </div>
+  <div class="home"></div>
+</div>
+<figcaption><span class="issue">#177</span><b>Fără acces la cameră · tema deschisă</b>doar acest ecran urmează tema; camera rămâne închisă</figcaption>
+</figure>
+</div>
+</body>
+</html>
