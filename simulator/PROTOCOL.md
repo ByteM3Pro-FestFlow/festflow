@@ -60,7 +60,7 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 | 16 + 8n | `u8[4n]` | `flags, state, zone, dest` pentru fiecare |
 | 16 + 12n | `i16[2n]` | doar cu bitul 0: `x, y` raportate de telefon, în decimetri; `x = -32768` dacă nu există |
 
-- `flags`: bit 0 are bilet; bit 1 are aplicația; bit 2 personal; bit 3 marionetă; bit 4 telefonul crede altă zonă decât cea reală; bit 5 dirijat manual.
+- `flags`: bit 0 are bilet; bit 1 are aplicația; bit 2 personal; bit 3 marionetă; bit 4 telefonul crede altă zonă decât cea reală; bit 5 dirijat manual; bit 6 telefon real care merge singur (vezi „Telefonul real care merge singur”).
 - `state`: `1` la coadă la o poartă, `2` merge, `3` stă într-o zonă, `4` zăbovește pe promenadă, `5` pleacă spre ieșire.
 - `zone`: indexul zonei reale (`hello.map.zones[].index`), `255` dacă e pe promenadă sau afară.
 - `dest`: indexul zonei spre care merge, `254` ieșire, `253` un punct de pe promenadă, `255` fără țintă.
@@ -120,7 +120,7 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 
 `{"type": "inspect", "req": 7, "target": {…}, "data": {…}}`; `data` depinde de țintă:
 
-- **agent**: `{"kind": "agent", "id": 812, "role": "visitor"|"staff"|"puppet", "staff_role": "securitate", "label": "…", "ticket": true, "app": true, "device_id": "uuid", "group_id": 301, "group_size": 3, "wave_id": null, "state": 3, "state_label": "stă în zonă", "zone_id": "arena", "dest": "arena"|"exit"|"promenade"|null, "pos": [x, y], "reported": [x, y]|null, "gps_error_m": 7.2, "accuracy_m": 9, "speed_mps": 1.1, "profile": "punctual"|"late"|"night_owl"|"early_leaver", "favorites": [{"artist_id": "nav", "name": "NAV", "start_t": 15000}], "arrived_t": 9000, "leave_t": 31000, "next_decision_t": 14200, "activity": "La Nibiru Arena pentru NAV, până la 22:25", "route": [[x, y], …], "phone": {"zone_id": "arena", "candidate_zone_id": null, "candidate_since_t": null, "in_perimeter": true, "events_sent": 41}, "visits": [{"zone_id": "beraria", "enter_t": 9500, "exit_t": 11000}], "history": [{"t": 9000, "text": "A intrat pe la Acces rapid Vest"}], "manual": false}`
+- **agent**: `{"kind": "agent", "id": 812, "role": "visitor"|"staff"|"puppet", "staff_role": "securitate", "label": "…", "ticket": true, "app": true, "device_id": "uuid", "group_id": 301, "group_size": 3, "wave_id": null, "state": 3, "state_label": "stă în zonă", "zone_id": "arena", "dest": "arena"|"exit"|"promenade"|null, "pos": [x, y], "reported": [x, y]|null, "gps_error_m": 7.2, "accuracy_m": 9, "speed_mps": 1.1, "profile": "punctual"|"late"|"night_owl"|"early_leaver", "favorites": [{"artist_id": "nav", "name": "NAV", "start_t": 15000}], "arrived_t": 9000, "leave_t": 31000, "next_decision_t": 14200, "activity": "La Nibiru Arena pentru NAV, până la 22:25", "route": [[x, y], …], "phone": {"zone_id": "arena", "candidate_zone_id": null, "candidate_since_t": null, "in_perimeter": true, "events_sent": 41}, "visits": [{"zone_id": "beraria", "enter_t": 9500, "exit_t": 11000}], "history": [{"t": 9000, "text": "A intrat pe la Acces rapid Vest"}], "manual": false, "external": false, "autowalk": null}`. `external` este `true` pentru marcajul unui telefon real, iar `autowalk` este completat doar pentru el (vezi „Telefonul real care merge singur”)
 - **group**: `{"kind": "group", "id": 301, "size": 3, "ticket": true, "members": [id, …], "activity": "…", "favorites": […], "centroid": [x, y], "spread_m": 12.0, "wave_id": null}`
 - **wave**: `{"kind": "wave", "id": 2, "label": "Val manual 2", "created_t": 12000, "count": 300, "inside": 260, "departed": 0, "members_sample": [id, …], "by_zone": {"arena": 120, "promenade": 140}}`
 - **zone**: rândul din `status.zones` plus `{"kind": "zone", "name": "…", "type": "…", "requires_ticket": true, "ticket_people": 900, "promenade_people": 50, "staff": 2, "by_state": {"walking": 30, "dwelling": 920}, "top_next": [{"dest": "beraria", "n": 12}], "sample": [id, …], "visits_total": 2400, "series": {"step_s": 60, "t0": 0, "people": […], "phone_devices": […]}}`
@@ -169,7 +169,7 @@ Fiecare comandă este JSON cu `cmd` și, opțional, `req` (un număr întors în
 | `path` | `id`, `closed: bool` | Închide sau deschide o alee; rutele o ocolesc |
 | `incident` | `kind`: `network_outage` (`duration_s`), `artist_delay` (`performance_id`, `delay_s`), `evacuate` (`zone_id`), `arrival_delay` (`delay_s`, întârzie pe cei aflați pe drum), `clear` (`id`) | Injectează sau încheie un incident |
 | `direct` (doar vizitatori) | `target`: `{"agents": [id]}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"region": {"x", "y", "r"}}` sau `{"all": true}`; `action`: `goto` (`zone: id` sau `at: [x, y]`), `leave`, `release` | Dirijează oameni: îi trimite într-o zonă sau într-un punct de pe promenadă, îi scoate din incintă (pe la o poartă deschisă; dacă toate sunt închise, așteaptă la poarta lor) sau îi lasă din nou să decidă singuri. `result: {"affected": 42}` |
-| `puppet` | `action`: `add` (`at: [x, y]`, `ticket?: bool`, `label?`), `move` (`id`, `at: [x, y]`), `remove` (`id`) | Marioneta: un telefon mutat cu mouse-ul. `move` se poate trimite des, în timpul tragerii; primește `ok`, dar nu și un `status` nou. `result: {"id": 9001}` |
+| `puppet` | `action`: `add` (`at: [x, y]`, `ticket?: bool`, `label?`), `move` (`id`, `at: [x, y]`), `remove` (`id`), `auto` (`id`, `on: bool`) | Marioneta: un telefon mutat cu mouse-ul. `move` se poate trimite des, în timpul tragerii; primește `ok`, dar nu și un `status` nou. `result: {"id": 9001}`. `auto` pornește sau oprește mersul automat al unui telefon real și este refuzat pentru o marionetă obișnuită; `result: {"id": 9001, "autowalk": {…}}` |
 | `staff` | `action`: `add` (`role`, `count?`, `gate?: id` sau `zone?: id` sau `at?: [x, y]`), `dispatch` (`ids: [id]`, `gate?` sau `zone?` sau `at?`), `remove` (`ids`) | Personal: adaugă, trimite la un post, scoate. Personalul de la o poartă îi dă culoare în plus |
 | `stand` | `id` (un senzor de coadă, de exemplu `senzor-bar-12`), `open?: bool`, `servers?: int` (1–40) | Închide sau deschide un stand, ori schimbă câți oameni servește deodată. Cei aflați la coada unui stand închis renunță. `result: {"id", "open", "servers"}` |
 | `inspect` | `target`: `{"agent": id}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"gate": id}`, `{"path": id}` sau `{"region": {"x", "y", "r"}}` | Întoarce un `inspect` |
@@ -189,6 +189,29 @@ Unitatea reală din `sensors/` are două moduri. În modul poartă numără trec
 - `wait_s` este `queue × service_s ÷ servers`, ca la unitatea reală.
 
 Cozile sunt un strat peste seară, nu o parte din ea: oamenii de pe hartă nu merg la stand. La fiecare 30 de secunde simulate, sosirile unui stand se trag din oamenii din jurul lui, cu un generator propriu, deci aceeași sămânță dă aceeași seară cu sau fără cozi. Contractul nu are încă o citire de coadă, deci aceste cifre nu se trimit la API.
+
+## Telefonul real care merge singur
+
+Un iPhone real, listat de API, este pe hartă un marcaj de marionetă (`flags` bit 3, `inspect.external: true`). Mersul automat îl trage în locul mouse-ului: marcajul își alege țintele ca un vizitator, iar evenimentele pleacă tot de la telefon. Regulile sunt în `README.md`, „Telefonul real care merge singur”.
+
+- **Comanda:** `{"cmd": "puppet", "action": "auto", "id": 9001, "on": true}`. Implicit este oprit, pe fiecare telefon în parte. Pentru o marionetă obișnuită sau pentru alt om comanda este refuzată cu `error`.
+- **`flags` bit 6** (valoarea 64) este pus cât timp telefonul merge singur.
+- **`inspect.autowalk`**, doar la un telefon real; `null` în rest:
+
+```json
+{"on": true, "stopped": null, "activity": "La Nibiru Arena pentru NAV, până la 22:25",
+ "zone_id": "arena", "until_t": 19512.4, "ticket": true, "stops": 5,
+ "favorites": [{"artist_id": "nav", "name": "NAV", "start_t": 15000, "end_t": 19500}]}
+```
+
+- `on`: merge singur acum. `stopped`: de ce s-a oprit ultima dată (`"tras cu mouse-ul"`, `"oprit din camera de control"`, `"seara s-a încheiat: a ajuns la ieșire"`), `null` cât merge sau dacă nu a mers niciodată.
+- `activity` și `zone_id`: ținta de acum (`zone_id` lipsește la o plimbare pe promenadă). `until_t`: când se încheie oprirea de acum; `null` cât este pe drum.
+- `ticket`: tratat ca telefon cu bilet, adică are cel puțin un favorit. `favorites`: artiștii aleși în aplicație care cântă în seara aceasta. `stops`: câte opriri în zone a făcut.
+- La un telefon real care merge singur, câmpurile obișnuite `activity`, `dest` și `favorites` din `inspect` arată aceleași lucruri.
+- O mutare cu `puppet move`, din camera de control sau din panoul web, oprește mersul: `on` devine `false`, iar `stopped` spune de ce. Pornește din nou doar cu `auto`.
+- Setarea `autowalk_stop_wall_s` este timpul real minim al unei opriri.
+
+Toate câmpurile sunt opționale pentru pagină: un motor mai vechi nu le trimite, iar o pagină mai veche le ignoră.
 
 ## Dispecerul automat și provocările
 

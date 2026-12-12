@@ -783,6 +783,94 @@ def test_without_an_answer_about_favourites_the_phone_walks_the_promenade(status
     publisher.close()
 
 
+def test_the_control_room_starts_and_stops_a_real_phones_walk():
+    room = ControlRoom("seara-demo", Publisher(), {"people": 200})
+    client = Client(None)
+    e = room.engine
+    marker = e.adopt_puppet("iphone-1", "iPhone 1", 300.0, 200.0)
+    room.real_phones["iphone-1"] = marker
+    room.handle(client, {"cmd": "step", "seconds": 3600})
+
+    # off until asked for; the inspector says so and the frame carries no flag
+    seen = e.inspect({"agent": marker})
+    assert seen["external"] and seen["autowalk"]["on"] is False
+    assert seen["autowalk"]["stopped"] is None
+    assert not e.FLAGS[marker] & 64
+
+    reply = room.handle(client, {"cmd": "puppet", "action": "auto", "id": marker, "on": True})
+    assert reply[0]["type"] == "ok" and reply[0]["result"]["id"] == marker
+    assert reply[0]["result"]["autowalk"]["on"] is True
+    assert e.FLAGS[marker] & 64 and e.FLAGS[marker] & 8
+    room.handle(client, {"cmd": "step", "seconds": 5400})
+    seen = e.inspect({"agent": marker})
+    walk = seen["autowalk"]
+    assert walk["on"] and walk["stops"] >= 1 and walk["activity"]
+    assert seen["activity"] == walk["activity"]
+    assert seen["dest"] in {walk["zone_id"], "promenade"}
+    assert seen["role"] == "puppet" and seen["visits"]
+
+    # a hand on the marker: it stays where it was put, and the inspector says why it stopped
+    room.handle(client, {"cmd": "puppet", "action": "move", "id": marker, "at": [300.0, 200.0]})
+    walk = e.inspect({"agent": marker})["autowalk"]
+    assert walk["on"] is False and walk["stopped"] == "tras cu mouse-ul"
+    assert not e.FLAGS[marker] & 64
+    room.handle(client, {"cmd": "step", "seconds": 1800})
+    assert e.pos(e.agents[marker]) == (300.0, 200.0)
+
+    # on again only when asked, and off from the control room
+    room.handle(client, {"cmd": "puppet", "action": "auto", "id": marker, "on": True})
+    room.handle(client, {"cmd": "step", "seconds": 1800})
+    assert e.pos(e.agents[marker]) != (300.0, 200.0)
+    reply = room.handle(client, {"cmd": "puppet", "action": "auto", "id": marker, "on": False})
+    assert reply[0]["result"]["autowalk"]["stopped"] == "oprit din camera de control"
+    assert failures(e) == []
+
+
+def test_the_walk_is_refused_for_anything_but_a_real_phone(room):
+    client = Client(None)
+    e = room.engine
+    puppet = room.handle(client, {"cmd": "puppet", "action": "add", "at": [200.0, 200.0]})
+    puppet_id = puppet[0]["result"]["id"]
+    before = bytes(e.FLAGS)
+    for command in (
+        {"cmd": "puppet", "action": "auto", "id": puppet_id, "on": True},  # an ordinary puppet
+        {"cmd": "puppet", "action": "auto", "id": 0, "on": True},  # a visitor
+        {"cmd": "puppet", "action": "auto", "id": 10**9, "on": True},
+        {"cmd": "puppet", "action": "auto", "on": True},
+    ):
+        with pytest.raises(CommandError):
+            room.handle(client, command)
+    marker = e.adopt_puppet("iphone-1", "iPhone 1", 300.0, 200.0)
+    before = bytes(e.FLAGS)
+    for command in (
+        {"cmd": "puppet", "action": "auto", "id": marker},  # no `on`
+        {"cmd": "puppet", "action": "auto", "id": marker, "on": "da"},
+        {"cmd": "puppet", "action": "auto", "id": marker, "on": 1},
+    ):
+        with pytest.raises(CommandError):
+            room.handle(client, command)
+    with pytest.raises(CommandError):  # viewing only
+        room.handle(
+            Client(None, view_only=True),
+            {"cmd": "puppet", "action": "auto", "id": marker, "on": True},
+        )
+    assert bytes(e.FLAGS) == before and not e.autowalk_info(e.agents[marker])["on"]
+    # an ordinary puppet and a visitor carry nothing of it in the inspector
+    assert e.inspect({"agent": puppet_id})["autowalk"] is None
+    assert e.inspect({"agent": puppet_id})["external"] is False
+    assert e.inspect({"agent": 0})["autowalk"] is None
+
+
+def test_the_minimum_stop_is_a_setting_the_page_can_change(room):
+    client = Client(None)
+    spec = next(s for s in room.hello()["settings"] if s["key"] == "autowalk_stop_wall_s")
+    assert spec["value"] == 20 and spec["live"]
+    room.handle(client, {"cmd": "clock", "speed": 72})
+    assert room.engine._aw_min_stop() == 20 * 72
+    room.handle(client, {"cmd": "set", "key": "autowalk_stop_wall_s", "value": 30})
+    assert room.engine._aw_min_stop() == 30 * 72
+
+
 def test_without_publishing_the_walk_stays_on_the_simulator_map():
     room = ControlRoom("seara-demo", Publisher(), {"people": 200})
     e = room.engine

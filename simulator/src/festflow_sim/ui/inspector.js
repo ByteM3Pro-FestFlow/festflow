@@ -156,7 +156,13 @@ export class Inspector {
           btn("Eliberează", () => app.direct(target, "release")),
           btn("Trimite afară", () => app.direct(target, "leave"), ".btn-danger"),
         );
-        if (data?.role === "puppet") box.append(btn("Șterge marioneta", () => app.command({ cmd: "puppet", action: "remove", id: sel.id }).then((r) => r && app.select(null)), ".btn-danger"));
+        if (data?.role === "puppet" && data.external) {
+          // a real phone: only its bridge takes it off the map; here it can walk on its own
+          const on = !!data.autowalk?.on;
+          box.append(h("label.switch", { title: "Telefonul își alege singur țintele, ca un vizitator: după favoriții din aplicație și după oră. Dacă îl tragi cu mouse-ul, se oprește." },
+            h("input", { type: "checkbox", id: "insp-autowalk", checked: on, disabled: app.viewOnly, on: { change: (ev) => app.command({ cmd: "puppet", action: "auto", id: sel.id, on: ev.target.checked }) } }),
+            h("span", {}, "Merge singur")));
+        } else if (data?.role === "puppet") box.append(btn("Șterge marioneta", () => app.command({ cmd: "puppet", action: "remove", id: sel.id }).then((r) => r && app.select(null)), ".btn-danger"));
         break;
       }
       case "group":
@@ -247,7 +253,7 @@ export class Inspector {
     if (pv && data.pull != null && document.activeElement?.id !== "insp-pull") pv.textContent = fmt(data.pull, 1);
     // toggles whose label depends on state: rebuild if it changed
     const sel = this.app.sel;
-    const stateKey = sel?.kind === "gate" ? data.open : sel?.kind === "zone" || sel?.kind === "path" ? data.closed : sel?.kind === "agent" ? `${data.role}:${data.pinned}` : null;
+    const stateKey = sel?.kind === "gate" ? data.open : sel?.kind === "zone" || sel?.kind === "path" ? data.closed : sel?.kind === "agent" ? `${data.role}:${data.pinned}:${data.autowalk?.on}` : null;
     if (this.stateKey !== undefined && this.stateKey !== stateKey) {
       this.key = null; // forces a static rebuild on next render
       this.stateKey = stateKey;
@@ -328,15 +334,16 @@ export class Inspector {
     const role = d.role === "staff" ? `${roleIcon(d.staff_role, 16)} Personal · ${esc(app.staffRoleName(d.staff_role))}` : ROLE_LABEL[d.role] ?? esc(d.role ?? "—");
     const tags = d.role === "staff" ? "" : [
       d.ticket ? `<span class="tag t">bilet</span>` : `<span class="tag p">promenadă</span>`,
-      d.app ? `<span class="tag ok">aplicație</span>` : `<span class="tag">fără aplicație</span>`,
+      d.external ? `<span class="tag" title="Evenimentele vin de la telefonul adevărat, nu de la simulator">raportează singur</span>` : d.app ? `<span class="tag ok">aplicație</span>` : `<span class="tag">fără aplicație</span>`,
       d.manual ? `<span class="tag m">dirijat manual</span>` : "",
     ].join(" ");
     const ph = d.phone ?? {};
     const mismatch = d.app && ph.zone_id !== undefined && (ph.zone_id ?? null) !== (d.zone_id ?? null);
     let out = "";
     if (d.activity) out += `<div class="activity">${esc(d.activity)}</div>`;
+    if (d.autowalk) out += this.autowalk(d.autowalk);
     out += this.kv([
-      ["Rol", `${role} ${tags}`, "txt"],
+      ["Rol", `${d.external ? "Telefon real" : role} ${tags}`, "txt"],
       ["Stare", esc(d.state_label ?? app.stateLabel(d.state)), "txt"],
       ["Zona reală", this.zoneLink(d.zone_id), "txt"],
       ["Merge spre", d.dest == null ? `<span class="dim">fără țintă</span>` : this.zoneLink(d.dest), "txt"],
@@ -380,6 +387,22 @@ export class Inspector {
       out += `<div class="insp-sec">Istoric</div><div class="hist">${d.history.slice().reverse().map((e) => `<div><span class="t">${this.t(e.t)}</span><span>${esc(e.text)}</span></div>`).join("")}</div>`;
     }
     return out;
+  }
+
+  /** A real phone's own walk: on or off, where it is heading, why it stopped. */
+  autowalk(w) {
+    const state = w.on
+      ? `<span class="tag ok">merge singur</span>`
+      : w.stopped
+        ? `<span class="tag w">oprit</span> <span class="dim">${esc(w.stopped)}</span>`
+        : `<span class="dim">oprit; pornește-l cu comutatorul de sus</span>`;
+    return `<div class="insp-sec">Mers automat</div>${this.kv([
+      ["Mers", state, "txt"],
+      w.on && w.until_t != null && ["Stă până la", this.t(w.until_t)],
+      w.on && w.until_t == null && ["Acum", `<span class="dim">pe drum</span>`, "txt"],
+      ["Tratat ca", w.ticket ? `<span class="tag t">bilet</span> <span class="dim">are favoriți</span>` : `<span class="tag p">promenadă</span> <span class="dim">fără favoriți în API</span>`, "txt"],
+      ["Opriri în zone", fmt(w.stops)],
+    ])}`;
   }
 
   group(d) {

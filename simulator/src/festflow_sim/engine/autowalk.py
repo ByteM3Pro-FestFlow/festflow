@@ -26,7 +26,7 @@ from contextlib import contextmanager
 INF = float("inf")
 WALK, DWELL, LINGER, LEAVE, GONE = 2, 3, 4, 5, 6
 STAFF, PUPPET = 1, 2
-F_TICKET = 1
+F_TICKET, F_AUTO = 1, 64
 NO_ZONE = 255
 
 MIN_STOP_S = 120.0  # the phone confirms a visit after two minutes on the event clock
@@ -165,6 +165,7 @@ class AutoWalkMixin:
         if aw is not None:
             aw.on = False
             aw.epoch += 1
+            self.FLAGS[a.id] = int(self.FLAGS[a.id]) & ~F_AUTO & 0xFF
 
     # ------------------------------------------------------------------ state
 
@@ -204,6 +205,7 @@ class AutoWalkMixin:
         a, sh, w = aw.agent, aw.shadow, self.world
         aw.on = True
         aw.why = None
+        self.FLAGS[a.id] = int(self.FLAGS[a.id]) | F_AUTO
         aw.epoch += 1
         aw.steps = []
         aw.leg = None
@@ -242,6 +244,7 @@ class AutoWalkMixin:
         a = aw.agent
         aw.on = False
         aw.why = why
+        self.FLAGS[a.id] = int(self.FLAGS[a.id]) & ~F_AUTO & 0xFF
         aw.epoch += 1
         aw.steps = []
         aw.leg = None

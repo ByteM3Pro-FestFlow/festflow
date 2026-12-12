@@ -71,6 +71,7 @@ Cu `--speed N`, seara merge cu N× până la prima schimbare din scenariu (20:00
 - **Adaugi valuri de oameni** la o poartă sau direct într-un punct, cu pondere de bilete și de aplicație, destinație și durată de ședere.
 - **Intervii pe hartă.** Închizi și deschizi porți, zone și alei, schimbi capacități și culoare, trimiți oameni dintr-o regiune într-o zonă, îi scoți din incintă sau îi lași din nou să decidă singuri.
 - **Tragi o marionetă** cu mouse-ul și vezi vizitele ei închizându-se și deschizându-se.
+- **Lași un iPhone real să meargă singur.** Selectezi marcajul telefonului și pornești comutatorul „Merge singur” din fila „Detalii”: marcajul pleacă pe alei și se oprește în zone, după favoriții aleși în aplicație. Cât merge singur are un inel verde care se rotește, iar inspectorul arată unde merge și până când stă. Dacă îl tragi cu mouse-ul, rămâne unde l-ai lăsat, comutatorul trece pe oprit și inspectorul spune de ce. Comutatorul apare doar la telefoanele reale; timpul real minim al unei opriri este setarea „Oprirea minimă a unui telefon real care merge singur”.
 - **Muți personalul.** Personalul ajuns la o poartă îi dă culoare în plus, deci coada scade.
 - **Pornești dispecerul automat și îi dai provocări:** o urgență medicală, un val la o poartă, personal mai puțin. El mută personalul și spune de ce; tu vezi ce a rămas descoperit.
 - **Injectezi incidente:** rețea căzută, artist întârziat, evacuarea unei zone, trafic care îi întârzie pe cei aflați pe drum.
@@ -168,7 +169,7 @@ Un iPhone real, listat de API, este în simulator doar un marcaj: nu este om, nu
 
 | | Regula |
 | --- | --- |
-| Pornire | Oprit implicit. Se pornește pe fiecare telefon în parte, cu `Engine.autowalk(id, True)` |
+| Pornire | Oprit implicit. Se pornește pe fiecare telefon în parte, cu comutatorul „Merge singur” din camera de control (comanda `puppet`, acțiunea `auto`) |
 | Ținte | Ca un vizitator: după artiștii favoriți și oră, cu opriri la bar, la mâncare, la atracții și la scenă. Folosește chiar codul de decizie al vizitatorilor |
 | Favoriți | `Engine.autowalk_favorites(id, [artist_id, …])`. Cu cel puțin un favorit din programul serii, telefonul este tratat ca telefon cu bilet; fără, rămâne în zonele cu acces liber |
 | Mers | Doar pe alei, cu viteză de pieton. În zonă se oprește în treimea de locuri cea mai depărtată de margine |
