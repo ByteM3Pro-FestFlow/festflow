@@ -14,12 +14,12 @@ const schimbare = (x: number) => `${x > 0 ? "+" : "−"}${Math.abs(Math.round(x 
 
 function DePromovat({ p, liberi, onIntreaba }: { p: Promovare; liberi: number; onIntreaba: () => void }) {
   return (
-    <li className="flex flex-col gap-3 rounded-lg bg-muted/60 p-4">
-      <h3 className="flex items-center gap-2 text-base font-medium">
-        <TrendingDown aria-hidden className="size-4" /> {p.nume}
+    <li className="flex flex-col gap-2 rounded-lg border border-foreground/8 bg-foreground/3 p-3.5 @md:col-span-full">
+      <h3 className="flex items-center gap-2 font-heading text-base font-semibold">
+        <TrendingDown aria-hidden className="size-4 text-promenada" /> {p.nume}
       </h3>
-      <p className="text-2xl font-semibold tracking-tight">Engagement {schimbare(p.schimbare)}</p>
-      <p className="text-sm text-muted-foreground">
+      <p className="font-heading text-2xl">Engagement {schimbare(p.schimbare)}</p>
+      <p className="text-xs text-muted-foreground">
         În ultimele 30 de minute, față de ora dinainte. Cam {cuOameni(p.pierduti)} mai puțin decât era de
         așteptat.
       </p>
@@ -27,7 +27,7 @@ function DePromovat({ p, liberi, onIntreaba }: { p: Promovare; liberi: number; o
         {angajati(p.angajati)} la {p.numeLoc} pot invita oamenii aici.
       </p>
       {liberi > 0 ? (
-        <Button size="lg" className="mt-auto h-11 self-start px-4" onClick={onIntreaba}>
+        <Button size="lg" className="mt-auto h-11 self-start px-4 lg:h-9" onClick={onIntreaba}>
           Întreabă angajații
         </Button>
       ) : (
@@ -39,23 +39,23 @@ function DePromovat({ p, liberi, onIntreaba }: { p: Promovare; liberi: number; o
 
 function Misiune({ cerere, acum, onTermina }: { cerere: Cerere; acum?: Engagement; onTermina: () => void }) {
   return (
-    <li className="flex flex-col gap-3 rounded-lg bg-muted/60 p-4">
+    <li className="flex flex-col gap-2 rounded-lg border border-foreground/8 bg-foreground/3 p-3.5 @md:col-span-full">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-base font-medium">
+        <h3 className="flex items-center gap-2 font-heading text-base font-semibold">
           <Megaphone aria-hidden className="size-4 text-primary" /> {cerere.numeZona}
         </h3>
-        <p className="text-sm text-muted-foreground">cerere de la {ora(cerere.trimisa)}</p>
+        <p className="text-xs text-muted-foreground">cerere de la {ora(cerere.trimisa)}</p>
       </div>
-      <p className="text-2xl font-semibold tracking-tight">{angajati(cerere.inchisa?.alesi.length ?? 0)} pe teren</p>
+      <p className="font-heading text-2xl">{angajati(cerere.inchisa?.alesi.length ?? 0)} pe teren</p>
       <p className="text-sm">
         La {cerere.promovare?.numeLoc}, invită oamenii la {cerere.numeZona}.
       </p>
       {acum && (
-        <p className="text-sm text-muted-foreground">
-          Engagement acum: <span className="font-mono text-foreground">{schimbare(acum.schimbare)}</span> față de dinaintea scăderii
+        <p className="text-xs text-muted-foreground">
+          Engagement acum: <span className="text-foreground">{schimbare(acum.schimbare)}</span> față de dinaintea scăderii
         </p>
       )}
-      <Button size="lg" variant="secondary" className="mt-auto h-11 self-start px-4" onClick={onTermina}>
+      <Button size="lg" variant="secondary" className="mt-auto h-11 self-start px-4 lg:h-9" onClick={onTermina}>
         Încheie misiunea
       </Button>
     </li>
@@ -96,11 +96,11 @@ export function ZoneDePromovat({
         <CardTitle>Zone de promovat</CardTitle>
         <CardDescription>Unde a scăzut engagement-ul. Angajați fără zonă fixă, disponibili: {liberi}{server && ". Cardul acesta e încă simulat în browser."}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="@container">
         {noi.length + deschise.length + misiuni.length === 0 ? (
           <p className="text-base">Nicio zonă cu acces liber nu a scăzut mult față de ora dinainte.</p>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid gap-2.5 @md:grid-cols-2">
             {deschise.map((c) => (
               <InAsteptare key={c.id} cerere={c} acum={acum} onConfirma={() => onConfirma(c)} onAnuleaza={() => onAnuleaza(c)} />
             ))}

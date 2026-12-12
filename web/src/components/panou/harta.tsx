@@ -51,7 +51,7 @@ const cate = (c: CategoriePunct) => PUNCTE_INTERES.filter((p) => p.categorie ===
 async function pictograma(svg: SVGElement) {
   const copie = svg.cloneNode(true) as SVGElement;
   copie.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  copie.setAttribute("stroke", culoare("foreground"));
+  copie.setAttribute("stroke", culoare("muted-foreground"));
   copie.setAttribute("width", "26");
   copie.setAttribute("height", "26");
   const img = new Image();
@@ -59,8 +59,8 @@ async function pictograma(svg: SVGElement) {
   await img.decode();
   const c = Object.assign(document.createElement("canvas"), { width: 40, height: 40 }).getContext("2d")!;
   c.beginPath();
-  c.roundRect(1, 1, 38, 38, 10);
-  c.fillStyle = culoare("background");
+  c.roundRect(1, 1, 38, 38, 19);
+  c.fillStyle = culoare("card");
   c.fill();
   c.strokeStyle = culoare("input");
   c.lineWidth = 2;
@@ -152,12 +152,12 @@ async function creeazaHarta(container: HTMLElement) {
         },
       },
       layers: [
-        { id: "perimetru", type: "fill", source: "perimetru", paint: { "fill-color": culoare("muted") } },
+        { id: "perimetru", type: "fill", source: "perimetru", paint: { "fill-color": culoare("foreground"), "fill-opacity": 0.02 } },
         {
           id: "perimetru-linie",
           type: "line",
           source: "perimetru",
-          paint: { "line-color": culoare("muted-foreground"), "line-width": 1.5, "line-dasharray": [4, 3] },
+          paint: { "line-color": culoare("foreground"), "line-opacity": 0.2, "line-width": 1.2, "line-dasharray": [3, 5] },
         },
         {
           id: "alei",
@@ -165,7 +165,7 @@ async function creeazaHarta(container: HTMLElement) {
           source: "alei",
           layout: { "line-cap": "round" },
           paint: {
-            "line-color": culoare("input"),
+            "line-color": culoare("accent"),
             // Lățimea reală, în metri, la orice zoom.
             "line-width": [
               "interpolate", ["exponential", 2], ["zoom"],
@@ -175,13 +175,25 @@ async function creeazaHarta(container: HTMLElement) {
           },
         },
         {
+          // Haloul din jurul zonelor pline.
+          id: "zone-halou",
+          type: "line",
+          source: "zone",
+          paint: {
+            "line-color": ["to-color", ["feature-state", "culoare"], culoare("prezis")],
+            "line-width": 26,
+            "line-blur": 24,
+            "line-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0.4, 0, 1, 0.5],
+          },
+        },
+        {
           id: "zone",
           type: "fill",
           source: "zone",
           paint: {
             "fill-color": ["to-color", ["feature-state", "culoare"], culoare("prezis")],
             // Cu cât zona e mai plină, cu atât umplerea e mai intensă.
-            "fill-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.06, 1, 0.6],
+            "fill-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.04, 1, 0.34],
           },
         },
         {
@@ -193,8 +205,8 @@ async function creeazaHarta(container: HTMLElement) {
               "case", ["boolean", ["feature-state", "ales"], false], culoare("foreground"),
               ["to-color", ["feature-state", "culoare"], culoare("prezis")],
             ],
-            "line-width": ["case", ["boolean", ["feature-state", "ales"], false], 3, 1.5],
-            "line-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.5, 1, 1],
+            "line-width": ["case", ["boolean", ["feature-state", "ales"], false], 2, 1],
+            "line-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.35, 1, 0.9],
           },
         },
         {
@@ -411,11 +423,11 @@ export function Harta({
         <CardTitle>Harta live</CardTitle>
         <CardDescription className="flex flex-wrap gap-x-4 gap-y-1">
           <span className="flex items-center gap-1.5">
-            <i className="size-2 rounded-full bg-bilet" /> cu bilet
+            <i className="size-1.5 rounded-full bg-bilet" /> cu bilet
           </span>
           {!filtrat && (
             <span className="flex items-center gap-1.5">
-              <i className="size-2 rounded-full bg-promenada" /> fără bilet
+              <i className="size-1.5 rounded-full bg-promenada" /> promenadă
             </span>
           )}
           <span>{server ? "1 punct = 1 telefon" : `1 punct = ${SCALARE} de oameni`}</span>
@@ -426,21 +438,21 @@ export function Harta({
             <span className="flex flex-wrap items-center gap-x-3">
               <span className="flex items-center gap-1.5">
                 zonă goală
-                <i className="h-2.5 w-14 rounded-sm bg-linear-to-r from-lejer/10 to-lejer ring-1 ring-border" />
+                <i className="h-1.5 w-14 rounded-full bg-linear-to-r from-lejer/15 to-lejer" />
                 mai plină
               </span>
               <span className="flex items-center gap-1.5">
-                <i className="size-2.5 rounded-sm bg-aproape-plin" /> peste 80%
+                <i className="size-1.5 rounded-full bg-aproape-plin" /> peste 80%
               </span>
               <span className="flex items-center gap-1.5">
-                <i className="size-2.5 rounded-sm bg-plin" /> peste capacitate
+                <i className="size-1.5 rounded-full bg-plin" /> peste capacitate
               </span>
             </span>
           )}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div className="@container relative aspect-[5/4] w-full overflow-hidden rounded-lg bg-background">
+        <div className="@container relative aspect-[5/4] w-full overflow-hidden caroiaj rounded-lg bg-background ring-1 ring-foreground/8">
           {/* MapLibre pune pe container propria poziționare, deci dimensiunea vine din părinte. */}
           <div className="absolute inset-0">
             <div ref={container} className="size-full" />
@@ -462,12 +474,12 @@ export function Harta({
                   aria-label={`${z.nume}, oameni acum: ${afiseaza(z.oameni)}${filtrat || z.incarcare === null ? "" : `, ${procent(z.incarcare)} plină`}`}
                   onClick={() => onAlege(z.id)}
                   className={cn(
-                    "pointer-events-auto absolute top-0 left-0 rounded-md bg-background/80 px-1 py-0.5 text-center text-xs leading-tight whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2 @lg:py-1",
-                    z.id === ales && "ring-2 ring-foreground",
+                    "pointer-events-auto absolute top-0 left-0 rounded-[10px] bg-background/65 px-1 py-0.5 text-center text-xs leading-tight backdrop-blur-[3px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2 @lg:py-1",
+                    z.id === ales && "bg-background/85 ring-1 ring-foreground",
                   )}
                 >
                   <span className="hidden font-medium @lg:block">{z.nume}</span>
-                  <span className="flex items-center justify-center gap-1 font-mono tabular-nums">
+                  <span className="flex items-center justify-center gap-1 font-mono text-[11px]">
                     {filtrat || !n || z.incarcare === null ? (
                       afiseaza(z.oameni)
                     ) : (
@@ -489,14 +501,45 @@ export function Harta({
                   if (el) etichetePorti.current.set(g.id, el);
                   else etichetePorti.current.delete(g.id);
                 }}
-                className="absolute top-0 left-0 flex items-center gap-1 rounded-md bg-background/80 px-1 py-0.5 text-xs leading-tight whitespace-nowrap text-muted-foreground @lg:px-1.5"
+                className="absolute top-0 left-0 flex items-center gap-1 rounded-full bg-card px-1.5 py-0.5 font-mono text-[11px] leading-tight whitespace-nowrap ring-1 ring-foreground/15 @lg:px-2.5 @lg:py-1"
               >
                 <DoorOpen aria-hidden className="size-3.5 shrink-0" />
                 <span className="sr-only @lg:not-sr-only">{g.nume}</span>
-                <span className="font-mono tabular-nums">{afiseaza(g.intrari)}</span>
+                {afiseaza(g.intrari)}
               </li>
             ))}
           </ul>
+          {detalii && harta && (
+            <dl
+              aria-hidden
+              className="pointer-events-none absolute bottom-4 left-4 hidden w-70 grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg bg-card/88 p-3.5 text-xs shadow-[0_12px_32px_rgb(0_0_0/0.32)] ring-1 ring-foreground/15 backdrop-blur-[18px] sm:grid [&_dd]:text-right [&_dd]:font-mono [&_dt]:text-muted-foreground"
+            >
+              <div className="col-span-full mb-0.5 flex items-center justify-between gap-2">
+                <strong className="font-heading text-sm font-semibold">{detalii.nume}</strong>
+                <span className="flex items-center gap-1.5 text-muted-foreground">
+                  <i className={cn("size-1.5 rounded-full", detalii.bilet ? "bg-bilet" : "bg-promenada")} />
+                  {detalii.bilet ? "cu bilet" : "acces liber"}
+                </span>
+              </div>
+              <dt>Oameni acum</dt>
+              <dd>
+                {afiseaza(detalii.oameni)}
+                {!filtrat && detalii.capacitate !== null && ` din ${detalii.capacitate.toLocaleString("ro-RO")}`}
+              </dd>
+              {!filtrat && detalii.incarcareOra !== null && (
+                <>
+                  <dt>Peste o oră</dt>
+                  <dd>{procent(detalii.incarcareOra)} plină</dd>
+                </>
+              )}
+              {detalii.timpMediu !== null && (
+                <>
+                  <dt>Timp mediu petrecut</dt>
+                  <dd>{detalii.timpMediu} min</dd>
+                </>
+              )}
+            </dl>
+          )}
           {eroare && (
             <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground">
               Harta nu a pornit în acest browser. Cifrele pe zone sunt în tabelul de mai jos.
@@ -512,19 +555,19 @@ export function Harta({
                 else butoane.current.delete(c.id);
               }}
               variant={categorie === c.id ? "default" : "secondary"}
-              className="h-11 shrink-0 gap-1.5 px-2.5 sm:h-9"
+              className="h-11 shrink-0 gap-1.5 px-3 text-xs lg:h-8"
               aria-pressed={categorie === c.id}
               onClick={() => {
                 setCategorie(categorie === c.id ? null : c.id);
                 setPunct(null);
               }}
             >
-              <c.Icon aria-hidden /> {c.nume} <span className="font-mono tabular-nums opacity-70">{cate(c.id)}</span>
+              <c.Icon aria-hidden /> {c.nume} <span className="opacity-70">{cate(c.id)}</span>
             </Button>
           ))}
         </div>
         <div className="flex items-start gap-3">
-          <p role="status" className="min-h-10 flex-1 text-sm text-muted-foreground">
+          <p role="status" className="min-h-10 flex-1 text-xs text-muted-foreground">
             {punct ? (
               <>
                 <strong className="font-medium text-foreground">{punct.nume}</strong>,{" "}
@@ -532,13 +575,14 @@ export function Harta({
                 {ZONE.find((z) => z.id === punct.zona)?.nume}.
               </>
             ) : detalii ? (
-              <>
+              // Pe ecran lat, aceleași cifre stau în fereastra de pe hartă.
+              <span className="sm:sr-only">
                 <strong className="font-medium text-foreground">{detalii.nume}</strong>,{" "}
                 {detalii.bilet ? "cu bilet" : "acces liber"}. Oameni acum: {afiseaza(detalii.oameni)}
                 {!filtrat && detalii.capacitate !== null && ` din ${detalii.capacitate.toLocaleString("ro-RO")}`}.
                 {!filtrat && detalii.incarcareOra !== null && ` Peste o oră: ${procent(detalii.incarcareOra)} plină.`}
                 {detalii.timpMediu !== null && ` Timp mediu petrecut: ${detalii.timpMediu} min.`}
-              </>
+              </span>
             ) : (
               "Apasă pe o zonă sau pe o pictogramă pentru detalii."
             )}{" "}
@@ -550,7 +594,7 @@ export function Harta({
               { nume: "Micșorează harta", Icon: Minus, laClick: () => harta?.zoomOut() },
               { nume: "Arată toată harta", Icon: Maximize, laClick: () => harta && incadreaza(harta, 400) },
             ].map((b) => (
-              <Button key={b.nume} variant="secondary" size="icon-lg" className="size-11" aria-label={b.nume} disabled={!harta} onClick={b.laClick}>
+              <Button key={b.nume} variant="secondary" size="icon-lg" className="size-11 lg:size-8.5" aria-label={b.nume} disabled={!harta} onClick={b.laClick}>
                 <b.Icon />
               </Button>
             ))}

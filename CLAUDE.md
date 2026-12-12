@@ -34,7 +34,7 @@ Acest fișier se încarcă la fiecare sesiune, deci rămâne scurt. Detaliile st
 
 ## Structura repo-ului
 
-`ios/`, `backend/`, `web/`, `contracts/`, `simulator/`, `sensors/`, `infra/`, `docs/`. Fiecare director de cod are propriul `CLAUDE.md` scurt, care se încarcă doar când lucrezi acolo și spune ce fișiere din `docs/` contează.
+`ios/`, `backend/`, `web/`, `contracts/`, `simulator/`, `sensors/`, `infra/`, `design/`, `docs/`. Fiecare director de cod are propriul `CLAUDE.md` scurt, care se încarcă doar când lucrezi acolo și spune ce fișiere din `docs/` contează.
 
 `map/` ține harta demo comună, pe care o citesc toate componentele: fișierul de folosit este `map/demo-map.geojson`, iar formatul și zonele sunt în `map/README.md`.
 
