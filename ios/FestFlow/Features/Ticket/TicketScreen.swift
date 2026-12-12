@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TicketScreen: View {
     let showLineUp: () -> Void
+    /// Deschide fila „Festivaluri”, de unde se cumpără un bilet.
+    let showDiscover: () -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {

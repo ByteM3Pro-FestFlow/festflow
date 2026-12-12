@@ -2,6 +2,8 @@ import SwiftUI
 
 struct LineUpScreen: View {
     let showTicket: () -> Void
+    /// Deschide fila „Festivaluri”, de unde se alege festivalul.
+    let showDiscover: () -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -13,12 +15,12 @@ struct LineUpScreen: View {
         }
         .background(Theme.background)
         .foregroundStyle(Theme.text)
-        .task(id: model.ticket) { await model.loadEvent() }
+        .task(id: model.chosenEventID) { await model.loadEvent() }
     }
 
     @ViewBuilder
     private var content: some View {
-        if model.ticket == nil {
+        if model.chosenEventID == nil {
             VStack(alignment: .leading, spacing: 20) {
                 Text("Cine cântă afli cu biletul.")
                     .poster(72, relativeTo: .largeTitle)

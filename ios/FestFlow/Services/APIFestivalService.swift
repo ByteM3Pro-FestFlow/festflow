@@ -8,13 +8,69 @@ import OpenAPIRuntime
 final class APIFestivalService: FestivalService {
     let isSampleData = false
 
+    /// Biletele emise pe server pentru demo: `FF-DEMO-0001` … `FF-DEMO-0100`.
+    static let demoTicketNumbers = 1...100
+
     private let client: any APIProtocol
     private let deviceID: String
+    private let catalog: FestivalCatalog
     private var registration: Task<Void, any Error>?
 
-    init(client: any APIProtocol, defaults: UserDefaults = .standard) {
+    init(client: any APIProtocol, defaults: UserDefaults = .standard, catalog: FestivalCatalog = .bundled) {
         self.client = client
+        self.catalog = catalog
         deviceID = Self.deviceID(in: defaults)
+    }
+
+    // MARK: Catalog și cumpărare
+
+    /// Evenimentele de pe server; în demo este unul singur. Textul, ilustrația și biletele vin din catalogul aplicației,
+    /// pentru că în contract nu există încă.
+    func festivals() async throws -> [Festival] {
+        let response = try await call { try await self.client.listEvents() }
+        let events: [Components.Schemas.Event]
+        switch response {
+        case .ok(let ok): events = try ok.body.json.events
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .undocumented: throw FestivalServiceError.serverProblem
+        }
+        return events.compactMap { event in
+            let nights = event.evenings.compactMap { Calendar.festival.date(fromDay: $0.evening) }
+            guard let first = nights.first, let last = nights.last else { return nil }
+            let presentation = catalog.presentation(for: event.eventId)
+            return Festival(
+                id: event.eventId,
+                name: event.name,
+                venue: event.venue.name,
+                firstNight: first,
+                lastNight: last,
+                tagline: presentation.tagline,
+                artwork: presentation.artwork,
+                headliners: presentation.headliners,
+                offers: presentation.offers,
+                isSimulated: event.simulated
+            )
+        }
+    }
+
+    /// Serverul nu vinde bilete. În demo, „cumpărarea” ia unul liber dintre cele emise dinainte și îl leagă de telefon,
+    /// exact ca la scanare; plata este simulată în aplicație.
+    func purchaseTicket(offerID: TicketOffer.ID, eventID: FestivalEvent.ID) async throws -> Ticket {
+        guard let offer = catalog.presentation(for: eventID).offers.first(where: { $0.id == offerID }) else {
+            throw FestivalServiceError.soldOut
+        }
+        // Câteva încercări la întâmplare ajung: alt telefon poate lua același bilet între timp.
+        for number in Self.demoTicketNumbers.shuffled().prefix(12) {
+            do {
+                var ticket = try await registerTicket(code: String(format: "FF-DEMO-%04d", number))
+                guard ticket.eventID == eventID else { throw FestivalServiceError.soldOut }
+                ticket.offerName = offer.name
+                return ticket
+            } catch FestivalServiceError.ticketInUse {
+                continue
+            }
+        }
+        throw FestivalServiceError.soldOut
     }
 
     // MARK: Telefonul și biletul

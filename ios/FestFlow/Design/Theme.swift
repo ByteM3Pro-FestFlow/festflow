@@ -1,7 +1,10 @@
 import SwiftUI
 
-/// Singurul loc cu valori de culoare. Tema întunecată este cea din docs/07;
-/// pe fundal deschis, violetul și turcoazul sunt închise cât să se citească.
+/// Direcția vizuală a aplicației, într-un singur fișier: culori, colțuri, distanțe și litera de afiș.
+/// Ecranele nu scriu valori proprii, deci o direcție nouă înseamnă alte valori aici, alte piese în
+/// `Components.swift` și alte desene în `Assets.xcassets/Illustrations`.
+///
+/// Tema întunecată este cea din docs/07; pe fundal deschis, violetul și turcoazul sunt închise cât să se citească.
 nonisolated enum Theme {
     static let background = Color(light: 0xF5F6F8, dark: 0x0B0D10)
     static let surface = Color(light: 0xFCFCFD, dark: 0x14171C)
@@ -22,9 +25,41 @@ nonisolated enum Theme {
     /// Codul QR rămâne închis pe deschis în ambele teme, altfel cititoarele îl pot refuza.
     static let codeBackground = Color(light: 0xFCFCFD, dark: 0xFCFCFD)
 
-    static let cornerRadius: CGFloat = 8
-    /// Marginea laterală a ecranelor, aceeași cu a titlului mare din iOS.
-    static let gutter: CGFloat = 16
+    /// Colțurile rotunjite.
+    nonisolated enum Radius {
+        /// Butoane, câmpuri, etichete.
+        static let control: CGFloat = 8
+        /// Carduri, biletul, ilustrațiile.
+        static let card: CGFloat = 14
+        /// Piese mici dintr-un card, cum e fundalul codului QR.
+        static let inset: CGFloat = 6
+    }
+
+    /// Distanțele dintre elemente, de la cea mai mică.
+    nonisolated enum Space {
+        static let xs: CGFloat = 4
+        static let s: CGFloat = 8
+        static let m: CGFloat = 12
+        /// Și marginea laterală a ecranelor, aceeași cu a titlului mare din iOS.
+        static let l: CGFloat = 16
+        static let xl: CGFloat = 22
+        static let xxl: CGFloat = 30
+    }
+
+    /// Litera de afiș: titluri, artiști și cifre mari. Vezi `poster(_:)`.
+    nonisolated enum Poster {
+        static let weight: Font.Weight = .black
+        static let width: Font.Width = .compressed
+        static let uppercase = true
+        /// Cu cât se strâng rândurile unui titlu pe mai multe rânduri, ca parte din mărimea literei.
+        static let lineTightening: CGFloat = 0.2
+    }
+
+    /// Înălțimea minimă a butoanelor mari.
+    static let buttonHeight: CGFloat = 54
+
+    static let cornerRadius = Radius.control
+    static let gutter = Space.l
 }
 
 extension Color {
@@ -105,13 +140,15 @@ private struct PosterType: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: size * scale, weight: .black).width(.compressed))
+            .font(.system(size: size * scale, weight: Theme.Poster.weight).width(Theme.Poster.width))
             .textCase(uppercase ? .uppercase : nil)
     }
 }
 
 extension View {
-    func poster(_ size: CGFloat, relativeTo style: Font.TextStyle = .title, uppercase: Bool = true) -> some View {
+    func poster(
+        _ size: CGFloat, relativeTo style: Font.TextStyle = .title, uppercase: Bool = Theme.Poster.uppercase
+    ) -> some View {
         // Plafonul stă în afara modificatorului, altfel @ScaledMetric de dinăuntru nu l-ar vedea.
         modifier(PosterType(size: size, relativeTo: style, uppercase: uppercase))
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -125,7 +162,7 @@ struct StackedPoster: View {
     @Environment(\.posterScale) private var scale
 
     var body: some View {
-        VStack(alignment: .leading, spacing: -size * scale * 0.2) {
+        VStack(alignment: .leading, spacing: -size * scale * Theme.Poster.lineTightening) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .poster(size, relativeTo: .largeTitle)
@@ -166,8 +203,8 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(.headline)
             .foregroundStyle(isEnabled ? Theme.background : Theme.secondaryText)
             .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(isEnabled ? Theme.text : Theme.line, in: .rect(cornerRadius: Theme.cornerRadius))
+            .frame(maxWidth: .infinity, minHeight: Theme.buttonHeight)
+            .background(isEnabled ? Theme.text : Theme.line, in: .rect(cornerRadius: Theme.Radius.control))
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
