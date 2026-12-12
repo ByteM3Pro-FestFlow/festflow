@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ButonDemo } from "@/components/demo";
 import { cn } from "@/lib/utils";
 
 const VEDERI = [
@@ -20,6 +21,7 @@ export function Marca() {
 /** Cele trei pagini sunt vederi ale aceleiași hărți, deci au același antet și se schimbă dintr-un loc. */
 export function Vederi({ aici }: { aici: string }) {
   return (
+    <>
     <nav aria-label="Vederi ale hărții" className="flex items-center rounded-full border bg-card p-1 text-sm">
       {VEDERI.map((v) => (
         <Link
@@ -42,5 +44,8 @@ export function Vederi({ aici }: { aici: string }) {
         Simulare
       </a>
     </nav>
+    {/* Turul demo se pornește din orice vedere; bara lui stă în layout, deci merge mai departe la schimbarea paginii. */}
+    <ButonDemo />
+    </>
   );
 }

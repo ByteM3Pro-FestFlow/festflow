@@ -104,3 +104,30 @@ Fiecare vizitator virtual decide singur unde merge: la scenă când cântă un a
 6. Întrebi Claude, prin MCP, câți oameni sunt la Scena centrală și cât stau în medie. Răspunsul are aceeași cifră ca panoul.
 
 Panourile marchează vizibil datele ca simulate, ca nimeni din echipa Nibiru să nu le ia drept cifre reale ale complexului. Ca rezervă, tot sistemul poate rula local pe un laptop, fără tunel, dacă internetul de la hackathon cade.
+
+## Butonul „Demo”: turul care merge singur
+
+În antetul celor trei vederi (Urmărire, Admin, Angajat) este un buton „Demo”. Apăsat, rulează singur un tur al serii pe simularea reală, cât vorbesc prezentatorii: trimite simulatorului aceleași comenzi ca fila Control, cu PIN-ul operatorului. Turul ține cam două minute și jumătate.
+
+| Pas | Ce vede sala | Ce se trimite | Cât ține |
+| --- | --- | --- | --- |
+| 1 | O seară nouă, derulată până vin primii oameni | `restart` cu `seara-demo`, dispecerul pornit, viteza 600× | până la 18:30, ora serii |
+| 2 | Lumea intră și se împarte pe zone | viteza 30× | 9 s |
+| 3 | Un val de 1.200 de oameni la Acces rapid Vest | `wave` la `poarta-vest`, întins pe 3 minute | 8 s |
+| 4 | Accesul Vest se închide, coada pleacă spre Est | `gate` cu `open: false` | 12 s |
+| 5 | Accesul Vest se redeschide | `gate` cu `open: true` | 7 s |
+| 6 | Urgență medicală în Nibiru Arena, dispecerul trimite medicii | `challenge` `medical`, gravitate 2 | până e rezolvată, cel mult 28 s |
+| 7 | Cade rețeaua: telefoanele tac, cifrele rămân | `incident` `network_outage` | 10 s |
+| 8 | Rețeaua revine, cifrele ajung din urmă | `incident` `clear` | 8 s |
+| 9 | Derulare spre headliner: Arena se umple, prognoza urcă | viteza 600× | până la 23:45, ora serii |
+| 10 | Seara merge mai departe, în ritm calm | viteza 10× | 6 s |
+
+Cum se poartă:
+
+- Pașii, textele și duratele sunt date, în `web/src/lib/demo.ts`; se schimbă doar acolo. Cel care îi rulează (`web/src/lib/demo-tur.ts`) stă în afara paginilor, deci trecerea între vederi nu oprește turul.
+- Cât rulează, o bară fixă jos arată pasul, textul lui, ora serii și cât a trecut din pas, cu butoanele „Pauză / Continuă”, „Pasul următor” și „Oprește”. „Pauză” oprește și ceasul serii. „Oprește” lasă seara cum e în clipa aceea, la 10×.
+- Înainte să pornească, bara avertizează că turul repornește seara pentru toți cei care o urmăresc. Un al doilea clic pe „Demo” cât turul rulează nu face nimic.
+- Scenariul își schimbă singur viteza la anumite ore (20:00, 20:30 și celelalte); turul o pune la loc pe cea a pasului.
+- O comandă refuzată se vede în bară, iar turul stă în pauză: la PIN greșit cere PIN-ul, iar dacă simulatorul tace arată „Simulatorul nu răspunde.” „Continuă” reia de la comanda rămasă.
+- Două tururi pornite din două browsere: cel de-al doilea repornește seara, iar primul vede că rularea nu mai e a lui și se oprește fără să mai trimită nimic. Al doilea nu este avertizat că un tur rula deja, pentru că starea simulatorului nu spune asta.
+- Fără backend, cifrele venite de la API rămân goale; turul are nevoie doar de simulator.
