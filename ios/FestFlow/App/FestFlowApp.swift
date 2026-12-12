@@ -14,6 +14,9 @@ struct FestFlowApp: App {
     @State private var notifier: ActivationNotifier?
 
     init() {
+        #if DEBUG
+        DebugLaunch.resetIfAsked()
+        #endif
         guard !FeatureFlags.isDemoApp else {
             _model = State(initialValue: Self.makeModel())
             return
@@ -21,6 +24,9 @@ struct FestFlowApp: App {
         let service = Self.service()
         let model = AppModel(service: service)
         _model = State(initialValue: model)
+        #if DEBUG
+        DebugLaunch.prepare(model)
+        #endif
         guard FeatureFlags.zoneTracking, let tracking = service as? any TrackingService else { return }
         let notifier = FeatureFlags.nearbyActivations ? ActivationNotifier() : nil
         _notifier = State(initialValue: notifier)
@@ -62,7 +68,8 @@ struct FestFlowApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            // Cine are deja bilet pornește de la el; ceilalți, de la festivaluri.
+            RootView(initialTab: initialTab)
                 .environment(model)
                 .environment(permission)
                 .environment(engine)
@@ -76,20 +83,36 @@ struct FestFlowApp: App {
                 .tint(Theme.ticketed)
         }
     }
+
+    private var initialTab: RootView.Tab {
+        #if DEBUG
+        if let tab = DebugLaunch.tab { return tab }
+        #endif
+        return model.ticket == nil && FeatureFlags.ticketShop ? .discover : .ticket
+    }
 }
 
 struct RootView: View {
-    enum Tab { case ticket, lineUp, map, recap }
+    enum Tab: String { case discover, ticket, lineUp, map, recap }
 
-    @State private var tab = Tab.ticket
+    @State private var tab: Tab
+
+    init(initialTab: Tab = .ticket) {
+        _tab = State(initialValue: initialTab)
+    }
     @Environment(ActivationNotifier.self) private var notifier: ActivationNotifier?
 
     var body: some View {
         TabView(selection: $tab) {
-            TicketScreen(showLineUp: { tab = .lineUp })
+            if FeatureFlags.ticketShop {
+                DiscoverScreen(showLineUp: { tab = .lineUp }, showTicket: { tab = .ticket })
+                    .tabItem { Label("Festivaluri", systemImage: "sparkles") }
+                    .tag(Tab.discover)
+            }
+            TicketScreen(showLineUp: { tab = .lineUp }, showDiscover: { tab = .discover })
                 .tabItem { Label("Bilet", systemImage: "ticket") }
                 .tag(Tab.ticket)
-            LineUpScreen(showTicket: { tab = .ticket })
+            LineUpScreen(showTicket: { tab = .ticket }, showDiscover: { tab = .discover })
                 .tabItem { Label("Program", systemImage: "music.note.list") }
                 .tag(Tab.lineUp)
             VenueMapScreen()

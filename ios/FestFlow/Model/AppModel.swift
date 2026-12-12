@@ -11,16 +11,22 @@ enum LoadState<Value> {
     }
 }
 
-/// Starea comună a ecranelor. Biletul și favoriții rămân pe telefon între porniri.
+/// Starea comună a ecranelor. Biletul, festivalul ales și favoriții rămân pe telefon între porniri.
 @Observable
 final class AppModel {
     private(set) var ticket: Ticket?
+    /// Festivalurile din care alege vizitatorul.
+    private(set) var catalog: LoadState<[Festival]> = .loading
+    /// Festivalul ales din catalog. Contează cât nu există bilet: biletul îl aduce pe al lui.
+    private(set) var selectedFestivalID: FestivalEvent.ID?
+    /// Programul festivalului ales (`chosenEventID`).
     private(set) var event: LoadState<FestivalEvent> = .loading
     private(set) var venue: LoadState<VenueData> = .loading
     /// Separat de hartă: dacă statisticile nu vin, harta se vede oricum.
     private(set) var statistics: LoadState<VisitorStatistics> = .loading
-    /// Artiștii favoriți, în ordinea preferinței.
-    private(set) var favouriteIDs: [Artist.ID] = []
+    /// Artiștii favoriți ai fiecărui festival, în ordinea preferinței. Cei aleși înainte de bilet rămân pe telefon
+    /// și pleacă la server odată cu el.
+    private var favouritesByEvent: [FestivalEvent.ID: [Artist.ID]] = [:]
     /// Adevărat când ultima ordine nu a ajuns la server; rămâne salvată pe telefon.
     private(set) var favouritesSaveFailed = false
     /// De ce nu recunoaște serverul biletul salvat pe telefon; nil cât totul e în regulă.
@@ -43,6 +49,18 @@ final class AppModel {
     /// Adevărat cât aplicația merge fără server: favoriții rămân pe telefon, iar codul demo e afișat.
     var isOffline: Bool { service.isSampleData }
 
+    /// Festivalul la care se referă programul și favoriții: cel de pe bilet sau, fără bilet, cel ales din catalog.
+    var chosenEventID: FestivalEvent.ID? { ticket?.eventID ?? selectedFestivalID }
+
+    /// Nil până se încarcă catalogul sau dacă festivalul ales nu mai e în el.
+    var chosenFestival: Festival? {
+        guard let chosenEventID else { return nil }
+        return catalog.value?.first { $0.id == chosenEventID }
+    }
+
+    /// Favoriții festivalului ales, în ordinea preferinței.
+    var favouriteIDs: [Artist.ID] { chosenEventID.flatMap { favouritesByEvent[$0] } ?? [] }
+
     @ObservationIgnored private let service: any FestivalService
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -52,7 +70,10 @@ final class AppModel {
 
     private enum Key {
         static let ticket = "ticket"
-        static let favourites = "favouriteArtistIDs"
+        static let selectedFestival = "selectedFestivalID"
+        static let favourites = "favouritesByEvent"
+        /// O singură listă, a biletului de atunci; versiunile de dinaintea catalogului.
+        static let legacyFavourites = "favouriteArtistIDs"
     }
 
     init(service: any FestivalService, defaults: UserDefaults = .standard) {
@@ -60,7 +81,48 @@ final class AppModel {
         self.defaults = defaults
         isTicketConfirmed = service.isSampleData
         ticket = defaults.data(forKey: Key.ticket).flatMap { try? JSONDecoder().decode(Ticket.self, from: $0) }
-        favouriteIDs = defaults.stringArray(forKey: Key.favourites) ?? []
+        selectedFestivalID = defaults.string(forKey: Key.selectedFestival)
+        // Un telefon cu bilet de dinaintea catalogului nu are încă un festival ales: îl primește pe al biletului
+        // și îl ține minte, altfel ar rămâne fără el la prima pornire de după eliminarea biletului.
+        if selectedFestivalID == nil, let eventID = ticket?.eventID { select(eventID) }
+        favouritesByEvent = defaults.dictionary(forKey: Key.favourites) as? [String: [String]] ?? [:]
+        if let legacy = defaults.stringArray(forKey: Key.legacyFavourites) {
+            if let eventID = ticket?.eventID, favouritesByEvent[eventID] == nil { storeFavourites(legacy, for: eventID) }
+            defaults.removeObject(forKey: Key.legacyFavourites)
+        }
+    }
+
+    // MARK: Catalog
+
+    func loadCatalog() async {
+        if catalog.value == nil { catalog = .loading }
+        do {
+            catalog = .loaded(try await service.festivals())
+        } catch {
+            guard catalog.value == nil, !Self.isCancellation(error) else { return }
+            catalog = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Un bilet ține programul pe festivalul lui: altul se poate alege abia după ce biletul e eliminat.
+    func canChoose(_ festival: Festival) -> Bool { ticket == nil || ticket?.eventID == festival.id }
+
+    /// Face din festival cel „ales”: fila Program îi arată programul, iar favoriții se aleg pentru el.
+    /// Nu face nimic dacă un bilet ține alt festival.
+    func chooseFestival(_ festival: Festival) {
+        guard canChoose(festival) else { return }
+        select(festival.id)
+        if event.value?.id != festival.id { event = .loading }
+    }
+
+    /// Programul unui festival, pentru pagina lui din catalog. Nu schimbă festivalul ales.
+    func lineUp(of festival: Festival) async throws -> FestivalEvent {
+        try await service.event(id: festival.id)
+    }
+
+    private func select(_ eventID: FestivalEvent.ID?) {
+        selectedFestivalID = eventID
+        defaults.set(eventID, forKey: Key.selectedFestival)
     }
 
     /// Modelul aplicației demo: biletul înregistrat și favoriții aleși, la fel la fiecare pornire.
@@ -79,46 +141,61 @@ final class AppModel {
         let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
         let newTicket = try await service.registerTicket(code: code)
         store(newTicket)
-        event = .loading
+        await loadEvent()
+    }
+
+    /// Cumpără biletul și îl pune pe telefon, în locul celui de dinainte. Favoriții aleși deja pentru festival rămân.
+    func purchaseTicket(_ offer: TicketOffer, for festival: Festival) async throws {
+        let newTicket = try await service.purchaseTicket(offerID: offer.id, eventID: festival.id)
+        store(newTicket)
         await loadEvent()
     }
 
     private func store(_ newTicket: Ticket) {
-        if newTicket.eventID != ticket?.eventID { storeFavourites([]) }
         ticket = newTicket
+        select(newTicket.eventID)
+        if event.value?.id != newTicket.eventID { event = .loading }
         defaults.set(try? JSONEncoder().encode(newTicket), forKey: Key.ticket)
         ticketProblem = nil
         isTicketConfirmed = true
-        // Serverul poate avea încă favoriții de dinainte ca biletul să fie eliminat de pe telefon.
+        // Pleacă favoriții aleși înainte de bilet. Și o listă goală se trimite: serverul poate avea încă
+        // favoriții de dinainte ca biletul să fie eliminat de pe telefon.
         scheduleSave()
     }
 
+    /// Festivalul rămâne ales, deci programul se vede în continuare; favoriții lui se șterg odată cu biletul.
     func removeTicket() {
         saveTask?.cancel()
+        if let eventID = ticket?.eventID { storeFavourites([], for: eventID) }
         ticket = nil
-        event = .loading
         favouritesSaveFailed = false
         ticketProblem = nil
         isTicketConfirmed = service.isSampleData
         defaults.removeObject(forKey: Key.ticket)
-        storeFavourites([])
     }
 
     // MARK: Încărcare
 
+    /// Încarcă programul festivalului ales. Fără festival ales nu face nimic.
     func loadEvent() async {
-        guard let eventID = ticket?.eventID else { return }
-        if event.value == nil { event = .loading }
+        guard let eventID = chosenEventID else { return }
+        if event.value?.id != eventID { event = .loading }
         do {
             let loaded = try await service.event(id: eventID)
-            guard ticket?.eventID == eventID else { return }
+            guard chosenEventID == eventID else { return }
             event = .loaded(loaded)
-            if !isTicketConfirmed { scheduleSave() }
+            if ticket != nil, !isTicketConfirmed { scheduleSave() }
         } catch FestivalServiceError.unknownEvent {
-            // Biletul salvat arată spre un eveniment care nu mai există: îl cerem din nou după cod, o singură dată.
-            await renewTicket(replacing: eventID)
+            if ticket != nil {
+                // Biletul salvat arată spre un eveniment care nu mai există: îl cerem din nou după cod, o singură dată.
+                await renewTicket(replacing: eventID)
+            } else if chosenEventID == eventID {
+                // Festivalul ales a dispărut din catalog: vizitatorul alege altul.
+                select(nil)
+                event = .loading
+            }
         } catch {
-            guard ticket?.eventID == eventID, event.value == nil, !Self.isCancellation(error) else { return }
+            guard chosenEventID == eventID, event.value?.id != eventID, !Self.isCancellation(error) else { return }
             event = .failed(error.localizedDescription)
         }
     }
@@ -127,10 +204,11 @@ final class AppModel {
         guard let code = ticket?.code else { return }
         let renewed = try? await service.registerTicket(code: code)
         guard ticket?.eventID == eventID else { return }
-        guard let renewed, renewed.eventID != eventID, let loaded = try? await service.event(id: renewed.eventID) else {
+        guard var renewed, renewed.eventID != eventID, let loaded = try? await service.event(id: renewed.eventID) else {
             event = .failed(FestivalServiceError.unknownEvent.localizedDescription)
             return
         }
+        renewed.offerName = ticket?.offerName
         store(renewed)
         event = .loaded(loaded)
     }
@@ -177,7 +255,8 @@ final class AppModel {
     // MARK: Favoriți
 
     var favouriteArtists: [Artist] {
-        let byID = Dictionary(uniqueKeysWithValues: (event.value?.artists ?? []).map { ($0.id, $0) })
+        guard let loaded = event.value, loaded.id == chosenEventID else { return [] }
+        let byID = Dictionary(uniqueKeysWithValues: loaded.artists.map { ($0.id, $0) })
         return favouriteIDs.compactMap { byID[$0] }
     }
 
@@ -208,21 +287,23 @@ final class AppModel {
     func retrySavingFavourites() { scheduleSave() }
 
     private func updateFavourites(_ ids: [Artist.ID]) {
-        storeFavourites(ids)
+        guard let eventID = chosenEventID else { return }
+        storeFavourites(ids, for: eventID)
         scheduleSave()
     }
 
-    private func storeFavourites(_ ids: [Artist.ID]) {
-        favouriteIDs = ids
-        defaults.set(ids, forKey: Key.favourites)
+    private func storeFavourites(_ ids: [Artist.ID], for eventID: FestivalEvent.ID) {
+        favouritesByEvent[eventID] = ids.isEmpty ? nil : ids
+        defaults.set(favouritesByEvent, forKey: Key.favourites)
     }
 
     /// Trimite favoriții și, înaintea lor, biletul pe care serverul nu l-a confirmat încă.
     /// Așteaptă puțin, ca o reordonare din mai multe mișcări să plece o singură dată.
+    /// Fără bilet nu pleacă nimic: serverul primește preferințe doar de la telefoane cu bilet.
     private func scheduleSave() {
         saveTask?.cancel()
         guard let ticket else { return }
-        let ids = favouriteIDs
+        let ids = favouritesByEvent[ticket.eventID] ?? []
         saveTask = Task { [service] in
             do {
                 try await Task.sleep(for: .milliseconds(400))

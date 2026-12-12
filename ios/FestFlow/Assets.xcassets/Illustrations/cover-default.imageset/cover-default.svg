@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+<defs>
+<linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="500">
+<stop offset="0" stop-color="#0B0D10"/><stop offset="0.85" stop-color="#4527C9"/><stop offset="1" stop-color="#4527C9"/>
+</linearGradient>
+<linearGradient id="disc" gradientUnits="userSpaceOnUse" x1="270" y1="100" x2="520" y2="370">
+<stop offset="0" stop-color="#8B7CF6"/><stop offset="0.55" stop-color="#4527C9"/><stop offset="1" stop-color="#0B0D10"/>
+</linearGradient>
+<linearGradient id="bars" gradientUnits="userSpaceOnUse" x1="0" y1="400" x2="0" y2="500">
+<stop offset="0" stop-color="#8B7CF6"/><stop offset="1" stop-color="#4527C9"/>
+</linearGradient>
+<linearGradient id="rayTeal" gradientUnits="userSpaceOnUse" x1="0" y1="30" x2="0" y2="404">
+<stop offset="0" stop-color="#2DD4BF" stop-opacity="0.8"/><stop offset="1" stop-color="#2DD4BF" stop-opacity="0.16"/>
+</linearGradient>
+<radialGradient id="poolTeal" cx="0.5" cy="0.5" r="0.5">
+<stop offset="0" stop-color="#2DD4BF" stop-opacity="0.95"/><stop offset="0.6" stop-color="#2DD4BF" stop-opacity="0.45"/><stop offset="1" stop-color="#2DD4BF" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="rayPink" gradientUnits="userSpaceOnUse" x1="0" y1="30" x2="0" y2="404">
+<stop offset="0" stop-color="#FF7AB6" stop-opacity="0.8"/><stop offset="1" stop-color="#FF7AB6" stop-opacity="0.16"/>
+</linearGradient>
+<radialGradient id="poolPink" cx="0.5" cy="0.5" r="0.5">
+<stop offset="0" stop-color="#FF7AB6" stop-opacity="0.95"/><stop offset="0.6" stop-color="#FF7AB6" stop-opacity="0.45"/><stop offset="1" stop-color="#FF7AB6" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="rayPaper" gradientUnits="userSpaceOnUse" x1="0" y1="30" x2="0" y2="404">
+<stop offset="0" stop-color="#F3EEE6" stop-opacity="0.8"/><stop offset="1" stop-color="#F3EEE6" stop-opacity="0.16"/>
+</linearGradient>
+<radialGradient id="poolPaper" cx="0.5" cy="0.5" r="0.5">
+<stop offset="0" stop-color="#F3EEE6" stop-opacity="0.95"/><stop offset="0.6" stop-color="#F3EEE6" stop-opacity="0.45"/><stop offset="1" stop-color="#F3EEE6" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<!-- background (full bleed) -->
+<rect x="0" y="0" width="800" height="500" fill="url(#bg)"/>
+<!-- big disc with two rings -->
+<circle cx="400" cy="236" r="152" fill="url(#disc)"/>
+<circle cx="400" cy="236" r="188" fill="none" stroke="#FF7AB6" stroke-width="6"/>
+<circle cx="400" cy="236" r="218" fill="none" stroke="#2DD4BF" stroke-width="3" opacity="0.7"/>
+<!-- floating shapes -->
+<polygon points="108,210 144,274 72,274" fill="none" stroke="#F3EEE6" stroke-width="4" stroke-linejoin="round" opacity="0.75"/>
+<polygon points="694,186 730,222 694,258 658,222" fill="none" stroke="#F3EEE6" stroke-width="4" stroke-linejoin="round" opacity="0.75"/>
+<!-- light rays from the rig -->
+<g><polygon points="92,32 108,32 294,404 186,404" fill="url(#rayTeal)"/><polygon points="242,32 258,32 174,404 66,404" fill="url(#rayPink)"/><polygon points="392,32 408,32 454,404 346,404" fill="url(#rayPaper)"/><polygon points="542,32 558,32 734,404 626,404" fill="url(#rayPink)"/><polygon points="692,32 708,32 614,404 506,404" fill="url(#rayTeal)"/></g>
+<!-- floor and light pools -->
+<path d="M0,404 Q400,388 800,404 V500 H0 Z" fill="#0B0D10"/>
+<g><ellipse cx="240" cy="408" rx="86" ry="14" fill="url(#poolTeal)"/><ellipse cx="120" cy="408" rx="86" ry="14" fill="url(#poolPink)"/><ellipse cx="400" cy="408" rx="86" ry="14" fill="url(#poolPaper)"/><ellipse cx="680" cy="408" rx="86" ry="14" fill="url(#poolPink)"/><ellipse cx="560" cy="408" rx="86" ry="14" fill="url(#poolTeal)"/></g>
+<!-- equalizer bars -->
+<path d="M8,500 V449 a7,7 0 0 1 14,0 V500ZM32,500 V428 a7,7 0 0 1 14,0 V500ZM56,500 V424 a7,7 0 0 1 14,0 V500ZM80,500 V414 a7,7 0 0 1 14,0 V500ZM104,500 V453 a7,7 0 0 1 14,0 V500ZM128,500 V469 a7,7 0 0 1 14,0 V500ZM152,500 V432 a7,7 0 0 1 14,0 V500ZM176,500 V430 a7,7 0 0 1 14,0 V500ZM200,500 V415 a7,7 0 0 1 14,0 V500ZM224,500 V424 a7,7 0 0 1 14,0 V500ZM248,500 V459 a7,7 0 0 1 14,0 V500ZM272,500 V463 a7,7 0 0 1 14,0 V500ZM296,500 V430 a7,7 0 0 1 14,0 V500ZM320,500 V419 a7,7 0 0 1 14,0 V500ZM344,500 V412 a7,7 0 0 1 14,0 V500ZM368,500 V439 a7,7 0 0 1 14,0 V500ZM392,500 V463 a7,7 0 0 1 14,0 V500ZM416,500 V461 a7,7 0 0 1 14,0 V500ZM440,500 V428 a7,7 0 0 1 14,0 V500ZM464,500 V407 a7,7 0 0 1 14,0 V500ZM488,500 V418 a7,7 0 0 1 14,0 V500ZM512,500 V432 a7,7 0 0 1 14,0 V500ZM536,500 V468 a7,7 0 0 1 14,0 V500ZM560,500 V439 a7,7 0 0 1 14,0 V500ZM584,500 V432 a7,7 0 0 1 14,0 V500ZM608,500 V420 a7,7 0 0 1 14,0 V500ZM632,500 V420 a7,7 0 0 1 14,0 V500ZM656,500 V441 a7,7 0 0 1 14,0 V500ZM680,500 V466 a7,7 0 0 1 14,0 V500ZM704,500 V446 a7,7 0 0 1 14,0 V500ZM728,500 V424 a7,7 0 0 1 14,0 V500ZM752,500 V423 a7,7 0 0 1 14,0 V500ZM776,500 V434 a7,7 0 0 1 14,0 V500Z" fill="url(#bars)" opacity="0.9"/>
+<!-- lighting rig: truss and fixtures -->
+<rect x="0" y="0" width="800" height="16" fill="#0B0D10"/>
+<rect x="0" y="16" width="800" height="3" fill="#F3EEE6" opacity="0.35"/>
+<circle cx="100" cy="30" r="22" fill="#2DD4BF" opacity="0.25"/>
+<circle cx="100" cy="30" r="14" fill="#0B0D10" stroke="#F3EEE6" stroke-width="3"/>
+<circle cx="100" cy="30" r="6" fill="#2DD4BF"/>
+<circle cx="250" cy="30" r="22" fill="#FF7AB6" opacity="0.25"/>
+<circle cx="250" cy="30" r="14" fill="#0B0D10" stroke="#F3EEE6" stroke-width="3"/>
+<circle cx="250" cy="30" r="6" fill="#FF7AB6"/>
+<circle cx="400" cy="30" r="22" fill="#F3EEE6" opacity="0.25"/>
+<circle cx="400" cy="30" r="14" fill="#0B0D10" stroke="#F3EEE6" stroke-width="3"/>
+<circle cx="400" cy="30" r="6" fill="#F3EEE6"/>
+<circle cx="550" cy="30" r="22" fill="#FF7AB6" opacity="0.25"/>
+<circle cx="550" cy="30" r="14" fill="#0B0D10" stroke="#F3EEE6" stroke-width="3"/>
+<circle cx="550" cy="30" r="6" fill="#FF7AB6"/>
+<circle cx="700" cy="30" r="22" fill="#2DD4BF" opacity="0.25"/>
+<circle cx="700" cy="30" r="14" fill="#0B0D10" stroke="#F3EEE6" stroke-width="3"/>
+<circle cx="700" cy="30" r="6" fill="#2DD4BF"/>
+</svg>

@@ -6,7 +6,11 @@ protocol FestivalService: Sendable {
     /// Adevărat când datele sunt inventate; interfața le marchează vizibil.
     var isSampleData: Bool { get }
 
+    /// Festivalurile din care alege vizitatorul, cu biletele puse în vânzare.
+    func festivals() async throws -> [Festival]
     func registerTicket(code: String) async throws -> Ticket
+    /// Cumpără un bilet și îl leagă de telefon. În demo plata este simulată.
+    func purchaseTicket(offerID: TicketOffer.ID, eventID: FestivalEvent.ID) async throws -> Ticket
     func event(id: FestivalEvent.ID) async throws -> FestivalEvent
     /// Evenimentul în curs, și pentru cine nu are bilet.
     func currentEvent() async throws -> FestivalEvent
@@ -20,6 +24,7 @@ enum FestivalServiceError: LocalizedError, Equatable {
     case unknownTicket
     case unknownEvent
     case ticketInUse
+    case soldOut
     case offline
     case notAuthorized
     case serverProblem
@@ -29,6 +34,7 @@ enum FestivalServiceError: LocalizedError, Equatable {
         case .unknownTicket: "Codul nu aparține niciunui bilet. Verifică-l și încearcă din nou."
         case .unknownEvent: "Evenimentul de pe bilet nu a fost găsit."
         case .ticketInUse: "Biletul este deja pe alt telefon."
+        case .soldOut: "Biletele de acest fel s-au terminat."
         case .offline: "Nu am ajuns la server. Verifică internetul și încearcă din nou."
         case .notAuthorized: "Serverul nu recunoaște aplicația. Tokenul din configurare lipsește sau e greșit."
         case .serverProblem: "Serverul a răspuns neașteptat. Încearcă din nou peste puțin timp."
