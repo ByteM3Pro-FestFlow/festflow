@@ -8,6 +8,9 @@ import LocationCore
 struct SampleFestivalService: FestivalService {
     /// Codul biletului pentru evenimentul demo. Fiecare festival din catalog are codul lui.
     static let ticketCode = "FF-DEMO-2026"
+    /// Favoriții cu care pornește aplicația demo, în ordinea preferinței. Se potrivesc cu vizitele de mai jos:
+    /// la primii cinci a fost, iar Puya a început la nouă minute după ce vizitatorul a plecat.
+    static let favouriteIDs = ["asap-rocky", "yeat", "ken-carson", "21-savage", "inna", "puya"]
     private static let stageZoneID = "arena"
 
     let isSampleData = true
@@ -41,6 +44,11 @@ struct SampleFestivalService: FestivalService {
                 isSimulated: true
             )
         }
+    }
+
+    /// Biletul evenimentului demo, cu care pornește aplicația „FestFlow Demo”.
+    var ticket: Ticket {
+        Ticket(code: Self.ticketCode, eventID: lineUps.first?.eventId ?? "", eventName: lineUps.first?.name ?? "")
     }
 
     func registerTicket(code: String) async throws -> Ticket {

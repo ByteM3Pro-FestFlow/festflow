@@ -50,6 +50,25 @@ extension Components {
             case stand = "stand"
             case attraction = "attraction"
         }
+        /// Ce este un punct de interes pentru vizitator. Listă închisă: un client alege
+        /// pictograma după ea fără o ramură „altceva”. `toilet`: toalete; `food`: standuri de
+        /// mâncare; `drink`: baruri și cafenele; `shop`: magazine și standuri de comercianți;
+        /// `activation`: activări ale partenerilor; `attraction`: experiențe, terenuri de
+        /// sport și locuri cu muzică mai mici decât o zonă; `service`: top-up, ATM, lockere,
+        /// bilete, help desk, garanție, VIP; `medical`: spital și puncte medicale.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PoiCategory`.
+        @frozen public enum PoiCategory: String, Codable, Hashable, Sendable, CaseIterable {
+            case toilet = "toilet"
+            case food = "food"
+            case drink = "drink"
+            case shop = "shop"
+            case activation = "activation"
+            case attraction = "attraction"
+            case service = "service"
+            case medical = "medical"
+        }
         /// Punct WGS84, în grade zecimale.
         ///
         /// - Remark: Generated from `#/components/schemas/Coordinates`.
@@ -687,7 +706,7 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Performance/stage_zone_id`.
             public var stageZoneId: Components.Schemas.Slug
-            /// Numele scenei, de exemplu „Scena centrală”.
+            /// Numele scenei, de exemplu „Main Stage”.
             ///
             /// - Remark: Generated from `#/components/schemas/Performance/stage_name`.
             public var stageName: Swift.String?
@@ -703,7 +722,7 @@ extension Components {
             ///   - performanceId:
             ///   - artist:
             ///   - stageZoneId: Zona în care se află scena.
-            ///   - stageName: Numele scenei, de exemplu „Scena centrală”.
+            ///   - stageName: Numele scenei, de exemplu „Main Stage”.
             ///   - evening:
             ///   - startsAt:
             ///   - endsAt:
@@ -831,7 +850,7 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/LonLat`.
         public typealias LonLat = [Swift.Double]
-        /// Proprietățile din harta demo (`simulator/data/demo-map.geojson`). Un element
+        /// Proprietățile din harta demo (`map/demo-map.geojson`). Un element
         /// `perimeter` are `monitor_circle`; un element `zone` are `zone_type`,
         /// `requires_ticket` și `capacity`.
         ///
@@ -933,6 +952,187 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case center
                 case radiusM = "radius_m"
+            }
+        }
+        /// GeoJSON `FeatureCollection` cu punctele de interes.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PoiCollection`.
+        public struct PoiCollection: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PoiCollection/type`.
+            @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case featureCollection = "FeatureCollection"
+            }
+            /// - Remark: Generated from `#/components/schemas/PoiCollection/type`.
+            public var _type: Components.Schemas.PoiCollection._TypePayload
+            /// - Remark: Generated from `#/components/schemas/PoiCollection/features`.
+            public var features: [Components.Schemas.PoiFeature]
+            /// Creates a new `PoiCollection`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - features:
+            public init(
+                _type: Components.Schemas.PoiCollection._TypePayload,
+                features: [Components.Schemas.PoiFeature]
+            ) {
+                self._type = _type
+                self.features = features
+            }
+            public enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case features
+            }
+        }
+        /// Un punct de interes din hartă. Id-ul lui este `properties.id`.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PoiFeature`.
+        public struct PoiFeature: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PoiFeature/type`.
+            @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case feature = "Feature"
+            }
+            /// - Remark: Generated from `#/components/schemas/PoiFeature/type`.
+            public var _type: Components.Schemas.PoiFeature._TypePayload
+            /// - Remark: Generated from `#/components/schemas/PoiFeature/geometry`.
+            public var geometry: Components.Schemas.PointGeometry
+            /// - Remark: Generated from `#/components/schemas/PoiFeature/properties`.
+            public var properties: Components.Schemas.PoiProperties
+            /// Creates a new `PoiFeature`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - geometry:
+            ///   - properties:
+            public init(
+                _type: Components.Schemas.PoiFeature._TypePayload,
+                geometry: Components.Schemas.PointGeometry,
+                properties: Components.Schemas.PoiProperties
+            ) {
+                self._type = _type
+                self.geometry = geometry
+                self.properties = properties
+            }
+            public enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case geometry
+                case properties
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PointGeometry`.
+        public struct PointGeometry: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PointGeometry/type`.
+            @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case point = "Point"
+            }
+            /// - Remark: Generated from `#/components/schemas/PointGeometry/type`.
+            public var _type: Components.Schemas.PointGeometry._TypePayload
+            /// - Remark: Generated from `#/components/schemas/PointGeometry/coordinates`.
+            public var coordinates: Components.Schemas.LonLat
+            /// Creates a new `PointGeometry`.
+            ///
+            /// - Parameters:
+            ///   - _type:
+            ///   - coordinates:
+            public init(
+                _type: Components.Schemas.PointGeometry._TypePayload,
+                coordinates: Components.Schemas.LonLat
+            ) {
+                self._type = _type
+                self.coordinates = coordinates
+            }
+            public enum CodingKeys: String, CodingKey {
+                case _type = "type"
+                case coordinates
+            }
+        }
+        /// Proprietățile unui element `poi` din harta demo (`map/demo-map.geojson`). Un stand
+        /// are 3–6 m, sub eroarea GPS, deci punctul dă locul și contextul, nu cifre proprii:
+        /// cifrele sunt ale zonei din `zone_id`.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PoiProperties`.
+        public struct PoiProperties: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PoiProperties/kind`.
+            @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case poi = "poi"
+            }
+            /// - Remark: Generated from `#/components/schemas/PoiProperties/kind`.
+            public var kind: Components.Schemas.PoiProperties.KindPayload
+            /// Unic în toată harta, nu doar între puncte.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiProperties/id`.
+            public var id: Components.Schemas.Slug
+            /// Numele din legenda hărții oficiale. Același nume poate apărea în mai multe locuri.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiProperties/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PoiProperties/category`.
+            public var category: Components.Schemas.PoiCategory
+            /// Zona care conține punctul, sau perimetrul pentru un punct de pe promenadă.
+            /// Este id-ul unui element din `GET /v1/events/{event_id}/zones`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiProperties/zone_id`.
+            public var zoneId: Components.Schemas.Slug
+            /// Marca partenerului, la activări și la locurile „by” un partener.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiProperties/brand`.
+            public var brand: Swift.String?
+            /// Semnul de pe harta oficială, un număr sau o literă.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiProperties/legend`.
+            public var legend: Swift.String?
+            /// Secțiunea din legenda hărții oficiale, de exemplu „Parteneri”.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiProperties/legend_section`.
+            public var legendSection: Swift.String?
+            /// Lățimea și adâncimea aproximative, în metri.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiProperties/footprint_m`.
+            public var footprintM: [Swift.Double]?
+            /// Creates a new `PoiProperties`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - id: Unic în toată harta, nu doar între puncte.
+            ///   - name: Numele din legenda hărții oficiale. Același nume poate apărea în mai multe locuri.
+            ///   - category:
+            ///   - zoneId: Zona care conține punctul, sau perimetrul pentru un punct de pe promenadă.
+            ///   - brand: Marca partenerului, la activări și la locurile „by” un partener.
+            ///   - legend: Semnul de pe harta oficială, un număr sau o literă.
+            ///   - legendSection: Secțiunea din legenda hărții oficiale, de exemplu „Parteneri”.
+            ///   - footprintM: Lățimea și adâncimea aproximative, în metri.
+            public init(
+                kind: Components.Schemas.PoiProperties.KindPayload,
+                id: Components.Schemas.Slug,
+                name: Swift.String,
+                category: Components.Schemas.PoiCategory,
+                zoneId: Components.Schemas.Slug,
+                brand: Swift.String? = nil,
+                legend: Swift.String? = nil,
+                legendSection: Swift.String? = nil,
+                footprintM: [Swift.Double]? = nil
+            ) {
+                self.kind = kind
+                self.id = id
+                self.name = name
+                self.category = category
+                self.zoneId = zoneId
+                self.brand = brand
+                self.legend = legend
+                self.legendSection = legendSection
+                self.footprintM = footprintM
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case id
+                case name
+                case category
+                case zoneId = "zone_id"
+                case brand
+                case legend
+                case legendSection = "legend_section"
+                case footprintM = "footprint_m"
             }
         }
         /// Poziția raportată de telefon.
@@ -1533,6 +1733,76 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case id
                 case reason
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Clock`.
+        public struct Clock: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Clock/mode`.
+            @frozen public enum ModePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case real = "real"
+                case simulated = "simulated"
+            }
+            /// - Remark: Generated from `#/components/schemas/Clock/mode`.
+            public var mode: Components.Schemas.Clock.ModePayload
+            /// Fals cât simularea este în pauză. Mereu adevărat în modul `real`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Clock/running`.
+            public var running: Swift.Bool
+            /// Câte secunde de eveniment trec într-o secundă reală. Este 1 în modul `real`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Clock/speed`.
+            public var speed: Swift.Double
+            /// Ora de acum pe ceasul evenimentului.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Clock/now`.
+            public var now: Components.Schemas.Timestamp
+            /// Ora reală a serverului.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Clock/wall_now`.
+            public var wallNow: Components.Schemas.Timestamp
+            /// Ora evenimentului la ultima ancoră.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Clock/anchor_event`.
+            public var anchorEvent: Components.Schemas.Timestamp
+            /// Ora reală la ultima ancoră.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Clock/anchor_wall`.
+            public var anchorWall: Components.Schemas.Timestamp
+            /// Creates a new `Clock`.
+            ///
+            /// - Parameters:
+            ///   - mode:
+            ///   - running: Fals cât simularea este în pauză. Mereu adevărat în modul `real`.
+            ///   - speed: Câte secunde de eveniment trec într-o secundă reală. Este 1 în modul `real`.
+            ///   - now: Ora de acum pe ceasul evenimentului.
+            ///   - wallNow: Ora reală a serverului.
+            ///   - anchorEvent: Ora evenimentului la ultima ancoră.
+            ///   - anchorWall: Ora reală la ultima ancoră.
+            public init(
+                mode: Components.Schemas.Clock.ModePayload,
+                running: Swift.Bool,
+                speed: Swift.Double,
+                now: Components.Schemas.Timestamp,
+                wallNow: Components.Schemas.Timestamp,
+                anchorEvent: Components.Schemas.Timestamp,
+                anchorWall: Components.Schemas.Timestamp
+            ) {
+                self.mode = mode
+                self.running = running
+                self.speed = speed
+                self.now = now
+                self.wallNow = wallNow
+                self.anchorEvent = anchorEvent
+                self.anchorWall = anchorWall
+            }
+            public enum CodingKeys: String, CodingKey {
+                case mode
+                case running
+                case speed
+                case now
+                case wallNow = "wall_now"
+                case anchorEvent = "anchor_event"
+                case anchorWall = "anchor_wall"
             }
         }
     }

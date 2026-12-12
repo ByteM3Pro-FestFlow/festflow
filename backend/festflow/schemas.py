@@ -439,6 +439,49 @@ class VisitorSplit(Output):
     series: list[SplitInterval]
 
 
+# --- Senzori și scalare ---
+
+
+class Count(Output):
+    hidden: bool
+    value: Counted = None
+
+
+class ScalingFactor(Output):
+    audience: Audience
+    factor: Annotated[float, Field(ge=1)]
+    basis: Literal["sensors", "none"]
+    reference_count: Counted = None
+    sample_entries: Count
+
+
+SensorStatus = Literal["ok", "no_data"]
+
+
+class SensorCount(Output):
+    sensor_id: Slug
+    name: str
+    gate_id: Slug
+    zone_id: Slug = None
+    access: Literal["public", "staff"] = None
+    location: Coordinates
+    virtual: bool
+    status: SensorStatus
+    last_reading_at: Timestamp = None
+    total: Counted = None
+    total_in: Counted = None
+    total_out: Counted = None
+    last_5m: Counted = None
+
+
+class SensorCounts(Output):
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    sensors: list[SensorCount]
+
+
 # --- Live și ceas ---
 
 
@@ -470,11 +513,6 @@ class LiveDot(Output):
 class LivePositions(Output):
     as_of: Timestamp
     dots: list[LiveDot]
-
-
-class Count(Output):
-    hidden: bool
-    value: Counted = None
 
 
 class ZoneChange(Output):
@@ -530,3 +568,65 @@ class Puppet(Output):
 
 class PuppetList(Output):
     puppets: list[Puppet]
+
+
+# --- Prognoză (la sfârșitul fișierului, ca să nu se calce cu schimbările de la agregate) ---
+
+
+class CurvePoint(Output):
+    starts_at: Timestamp
+    ends_at: Timestamp
+    predicted: Estimate
+    corrected: Estimate
+    actual: Estimate = None
+
+
+class Arrivals(Output):
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    interval_minutes: int
+    next_15m: Estimate
+    next_30m: Estimate
+    next_60m: Estimate
+    intervals: list[CurvePoint]
+
+
+class PeakInterval(Output):
+    starts_at: Timestamp
+    ends_at: Timestamp
+    people: Estimate
+
+
+class ForecastPeaks(Output):
+    predicted: PeakInterval
+    corrected: PeakInterval
+    actual: PeakInterval = None
+
+
+class ArtistCard(Output):
+    performance_id: Slug
+    artist: Artist
+    stage_zone_id: Slug
+    starts_at: Timestamp
+    ends_at: Timestamp
+    status: Literal["upcoming", "live", "ended"]
+    chosen: Estimate
+    inside: Estimate
+    on_time: Estimate
+    late: Estimate
+    not_departed: Estimate
+    expected_at_start: Estimate
+    actual_at_start: Estimate = None
+
+
+class Forecast(Output):
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    interval_minutes: int
+    curve: list[CurvePoint]
+    peak: ForecastPeaks
+    artists: list[ArtistCard]

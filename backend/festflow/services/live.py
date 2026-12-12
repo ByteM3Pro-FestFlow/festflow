@@ -1,4 +1,5 @@
-"""Fluxul live al panoului: ceasul, punctele, ocuparea și sosirile, o dată pe secundă reală."""
+"""Fluxul live al panoului: ceasul, punctele, ocuparea, sosirile și contoarele porților, o dată
+pe secundă reală."""
 
 import asyncio
 import secrets
@@ -13,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from festflow import schemas
 from festflow.services import clock as event_clock
-from festflow.services import estimates, figures
+from festflow.services import estimates, figures, sensors
 from festflow.services.clock import Clock
 from festflow.services.figures import Snapshot
 from festflow.services.visits import Phone, latest_event
@@ -35,7 +36,10 @@ class Frame:
     whereabouts: dict[UUID, str]
     """În ce zonă se află acum fiecare telefon; cele de pe promenadă lipsesc."""
     version: int
-    """Se schimbă odată cu orice vizită, deci și cu timpul petrecut și seriile."""
+    """Se schimbă odată cu orice vizită sau factor, deci și cu timpul petrecut și seriile."""
+    sensors: schemas.SensorCounts
+    readings: tuple
+    """Se schimbă la orice citire nouă de senzor."""
 
 
 def build_frame(snapshot: Snapshot, positions: dict[UUID, tuple[float, float]]) -> Frame:
@@ -48,12 +52,16 @@ def build_frame(snapshot: Snapshot, positions: dict[UUID, tuple[float, float]]) 
             dots.append((phone, *positions[phone.device_id]))
         for zone_id in here - {snapshot.perimeter_id}:
             whereabouts[phone.device_id] = zone_id
+    visits = sum(hash((phone.device_id, phone.audience, *phone.visits)) for phone in snapshot.phones)
+    night = snapshot.night
     return Frame(
         snapshot=snapshot,
         dots=dots,
         occupancy=figures.occupancy(snapshot),
         whereabouts=whereabouts,
-        version=sum(hash((phone.device_id, phone.audience, *phone.visits)) for phone in snapshot.phones),
+        version=hash((visits, *(scale.factor for scale in snapshot.scaling))),
+        sensors=sensors.counts(snapshot.event_id, snapshot.clock, night, night.opens_at, snapshot.gates),
+        readings=sensors.version(snapshot.gates),
     )
 
 
@@ -175,7 +183,7 @@ def _message(name: str, data: schemas.Output) -> str:
 async def messages(hub: LiveHub, event_id: str) -> AsyncIterator[str]:
     """Mesajele unei conexiuni: întâi starea completă, apoi doar ce se schimbă."""
     key = secrets.token_bytes(16)
-    anchors = occupancy = before = None
+    anchors = occupancy = before = counted = None
     aggregates_at, aggregates_of = 0.0, None
     while True:
         started = time.monotonic()
@@ -194,6 +202,11 @@ async def messages(hub: LiveHub, event_id: str) -> AsyncIterator[str]:
         ):
             yield _message("zone_activity", activity)
         before = frame.whereabouts
+        # O citire nouă se anunță chiar dacă nu schimbă nicio cifră; o stare schimbată, la fel.
+        heard = (frame.readings, frame.sensors.model_copy(update={"as_of": None}))
+        if heard != counted:
+            counted = heard
+            yield _message("sensors", frame.sensors)
         # Duratele cresc cu ceasul; cât stă, se recitesc doar dacă a sosit ceva nou.
         state = (snapshot.clock.now, frame.version)
         if started - aggregates_at >= AGGREGATES_SECONDS and state != aggregates_of:
@@ -201,7 +214,8 @@ async def messages(hub: LiveHub, event_id: str) -> AsyncIterator[str]:
             yield _message(
                 "aggregates_updated",
                 schemas.AggregatesUpdated(
-                    as_of=snapshot.clock.now, topics=["dwell", "visitor_split"]
+                    as_of=snapshot.clock.now,
+                    topics=["dwell", "arrivals", "visitor_split", "forecast"],
                 ),
             )
         await asyncio.sleep(max(0.0, TICK_SECONDS - (time.monotonic() - started)))

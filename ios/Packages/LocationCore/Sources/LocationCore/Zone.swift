@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Zone: Identifiable, Hashable, Sendable {
+public struct Zone: Identifiable, Hashable, Sendable, Codable {
     public let id: String
     public let name: String
     public let polygon: GeoPolygon
@@ -33,7 +33,7 @@ public struct LocationFix: Hashable, Sendable, Codable {
     }
 }
 
-/// Zonele unei incinte. Regulile de vizită (2 minute, ieșire confirmată) vin peste el, în taskul 13.
+/// Zonele unei incinte. Regulile de vizită (2 minute, ieșire confirmată) sunt în `VisitTracker`.
 public struct ZoneMap: Sendable {
     public let zones: [Zone]
 

@@ -149,14 +149,14 @@ export const TELEFOANE = creeazaTelefoane();
 
 const etapaLa = (p: Telefon, t: number) => (inauntru(p, t) ? p.etape.find((e) => t < e.pana) : undefined);
 
-export type PunctHarta = { pct: Punct; bilet: boolean };
+export type PunctHarta = { id: number; pct: Punct; bilet: boolean };
 
 /** Pozițiile de pe hartă, cu aceleași date ca `LiveDot` din contracte. */
 export function puncteHarta(lista: Telefon[], t: number): PunctHarta[] {
   const puncte: PunctHarta[] = [];
   for (const p of lista) {
     const e = etapaLa(p, t);
-    if (e) puncte.push({ pct: pozitie(e, t, ((p.id % 21) - 10) / 10), bilet: p.bilet });
+    if (e) puncte.push({ id: p.id, pct: pozitie(e, t, ((p.id % 21) - 10) / 10), bilet: p.bilet });
   }
   return puncte;
 }
@@ -214,28 +214,52 @@ export function curbe(lista: Telefon[], t: number): PunctCurba[] {
 /** O cifră despre oameni: `null` când e ascunsă fiindcă grupul e prea mic, `undefined` când sursa nu o dă. */
 export type Cifra = number | null | undefined;
 
+/** Ca `status` din contract: concertul urmează, e pe scenă acum sau s-a terminat. */
+export type StareConcert = "upcoming" | "live" | "ended";
+
+export const stareConcert = (start: number, final: number, t: number): StareConcert =>
+  t < start ? "upcoming" : t < final ? "live" : "ended";
+
+/**
+ * Cu cât timp înainte de start se oprește prognoza unui artist. `pondere` nu așteaptă pe nimeni din cei fără semnal
+ * în mai puțin de 30 de minute, deci la ora de start ar ajunge la măsurătoare și diferența ar fi mereu zero.
+ * Serverul (`forecast.py`) îngheață cardul chiar la start și numără neplecații cu rata de bază; cifrele nu sunt identice.
+ */
+const INCHIDERE_PROGNOZA = 30;
+
 export type CardArtist = {
   id: string;
   nume: string;
   start: number;
   final: number;
+  /** Din `status` pe server; în simulare, din ora curentă. */
+  stare: StareConcert;
   total: Cifra;
   inauntru: Cifra;
   laTimp: Cifra;
   intarzie: Cifra;
   neplecati: Cifra;
   plecati: Cifra;
+  /** `expected_at_start`: audiența estimată la ora de start. */
+  prognoza: Cifra;
+  /** `actual_at_start`: câți dintre ei erau în perimetru la start; `undefined` înainte de start. */
+  masurat: Cifra;
 };
 
 export function stareArtist(artist: number, t: number): CardArtist {
   const fani = telefoaneleFanilor(artist);
   const { id, nume, start, final } = ARTISTI[artist];
   const peDrum = fani.filter((p) => p.porneste <= t && t < p.soseste);
+  // Aceeași definiție ca pe server (docs/02): înăuntru numărat întreg, pe drum după ETA, neplecații cu rata de bază.
+  const prognozaLa = Math.min(t, start - INCHIDERE_PROGNOZA);
   return {
     id,
     nume,
     start,
     final,
+    stare: stareConcert(start, final, t),
+    prognoza: oameni(fani.reduce((n, p) => n + pondere(p, prognozaLa, start), 0)),
+    masurat: t < start ? undefined : oameni(numara(fani, (p) => inauntru(p, start))),
     total: oameni(fani.length),
     inauntru: oameni(numara(fani, (p) => inauntru(p, t))),
     laTimp: oameni(numara(peDrum, (p) => p.soseste <= start)),

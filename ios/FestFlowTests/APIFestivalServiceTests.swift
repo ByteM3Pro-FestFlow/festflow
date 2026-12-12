@@ -283,7 +283,7 @@ struct APIFestivalServiceTests {
 }
 
 /// Server fals: răspunde după cale, cu exemple care respectă contractul.
-private actor FakeServer: ClientTransport {
+actor FakeServer: ClientTransport {
     struct Request {
         let line: String
         let authorization: String?
@@ -297,8 +297,10 @@ private actor FakeServer: ClientTransport {
     private var takenTickets = 0
     /// Evenimente puse după cel demo în `GET /v1/events`.
     private var extraEvents: [String] = []
+    private var answers: [String: String] = [:]
 
     func fail(_ pathSuffix: String, status: Int) { failures[pathSuffix] = status }
+    func answer(_ operation: String, with json: String) { answers[operation] = json }
     func recover(_ pathSuffix: String) { failures[pathSuffix] = nil }
     func disconnect(_ isDown: Bool, error: URLError = URLError(.notConnectedToInternet)) { connectionError = isDown ? error : nil }
     func takeTickets(_ count: Int) { takenTickets = count }
@@ -320,7 +322,7 @@ private actor FakeServer: ClientTransport {
             takenTickets -= 1
             return reply(#"{"code":"ticket_taken","message":"Biletul este pe alt telefon"}"#, status: 409)
         }
-        return reply(Self.answer(to: operationID, path: path, sent: sent, extraEvents: extraEvents))
+        return reply(answers[operationID] ?? Self.answer(to: operationID, path: path, sent: sent, extraEvents: extraEvents))
     }
 
     /// Codul din corpul unei cereri `POST …/tickets`.
@@ -373,6 +375,11 @@ private actor FakeServer: ClientTransport {
             path.hasSuffix("2025-07-12")
                 ? stats(evening: "2025-07-12", total: 7200, zones: #"[{"zone_id":"arena","name":"Nibiru Arena","zone_type":"stage","seconds":5400,"visits":2}]"#)
                 : stats(evening: "2025-07-13", total: 0, zones: "[]")
+        case "getClock": """
+            {"mode":"simulated","running":true,"speed":72,"now":"2025-07-12T18:36:00Z","wall_now":"2026-12-12T14:03:00Z",
+             "anchor_event":"2025-07-12T15:00:00Z","anchor_wall":"2026-12-12T14:00:00Z"}
+            """
+        case "ingestLocationEvents": #"{"accepted":1,"duplicates":0,"rejected":[]}"#
         default: "{}"
         }
 

@@ -36,6 +36,24 @@ Față de `/admin`, browserul mai are două rute: `/api/server/marionete`, cu ti
 - Cele trei puncte de control de pe cardul fiecărui telefon (mutat, spus de telefon, confirmat de server) sunt aceleași ca în aplicație, sub hartă.
 - Dacă rulezi seara a doua oară, pornește simulatorul cu `--publish --reset-api`, altfel se amestecă cele două rulări.
 
+### Controlul simulării
+
+Aceeași pagină conduce și simulatorul din `simulator/`: coloana din dreapta are „Urmărire” și „Control”. Harta rămâne una singură și arată ce vine de la API; din simulator se adaugă doar personalul, cozile, ce e închis și provocările.
+
+| Filă | Ce face |
+| --- | --- |
+| Public | Scenariu sau manual, valuri de oameni, rețea căzută, trafic, artist întârziat |
+| Locuri | Zona, intrarea sau aleea aleasă pe hartă: închidere, capacitate, atracție, culoare, evacuare, dirijarea oamenilor |
+| Personal | Dispecerul automat, nevoile neacoperite, trimiterea unui om pe hartă |
+| Provocări | Formulare construite din ce anunță simulatorul (`hello.challenges`) |
+| Setări | Scenariul, repornirea serii, toate setările simulatorului și jurnalul |
+
+- Serverul Next.js ține o singură legătură cu simulatorul (`SIM_URL`, implicit `ws://127.0.0.1:8765/ws`) pentru toate panourile; browserul trece prin `/api/server/simulator`.
+- Cu `CONTROL_PIN` setat, comenzile cer PIN-ul; privitul rămâne liber. Fără el, oricine deschide pagina poate conduce simularea.
+- Comenzile care arată oameni unul câte unul (`inspect`, `watch`) nu trec prin panou.
+- Setările și provocările nu sunt scrise în panou: vin de la simulator, deci una nouă apare singură.
+- Fără simulator, pagina arată în continuare telefoanele și senzorii.
+
 ## Harta
 
 `src/lib/harta.ts` citește harta comună din `map/demo-map.geojson`: zonele, porțile, aleile și capacitățile nu sunt scrise în `web/`. Desenul este în `src/components/panou/harta.tsx`, cu MapLibre GL și fără hartă de fundal de pe internet. `src/lib/trasee.ts` plimbă telefoanele simulate pe alei; cu API-ul, pozițiile vin din fluxul live (`LiveDot`). Aleile nu trec prin API, deci rămân citite din fișier.

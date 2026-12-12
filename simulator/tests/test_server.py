@@ -4,6 +4,7 @@ evening."""
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 import time
@@ -12,10 +13,13 @@ from pathlib import Path
 
 import pytest
 
+from festflow_sim import cli
+from festflow_sim.demo_map.projection import to_wgs84
 from festflow_sim.engine import CommandError
+from festflow_sim.engine.core import PUPPET
 from festflow_sim.publisher import Publisher
 from festflow_sim.server import Client, ControlRoom
-from test_engine import at, failures, make
+from test_engine import WORLD, at, failures, make
 
 GOLDEN = Path(__file__).parent / "golden" / "seara-mica.json"
 
@@ -184,9 +188,28 @@ class FakeApi:
         self.delay = 0.0
         self.in_flight = 0
         self.seen: set[str] = set()
+        # Like the API: every puppet registered, its target and `sequence`.
+        self.puppets: dict[str, dict] = {}
+        self.puppet_reads = 0
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
+            def _reply(self, payload: dict) -> None:
+                reply = json.dumps(payload).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(reply)))
+                self.end_headers()
+                self.wfile.write(reply)
+
+            def do_GET(self):  # noqa: N802
+                if self.path != "/v1/simulation/puppets" or outer.status != 200:
+                    self.send_response(404 if outer.status == 200 else outer.status)
+                    self.end_headers()
+                    return
+                outer.puppet_reads += 1
+                self._reply({"puppets": [dict(p) for p in outer.puppets.values()]})
+
             def _handle(self):
                 length = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(length)) if length else {}
@@ -201,17 +224,20 @@ class FakeApi:
                 outer.calls.append(
                     (self.command, self.path, body, self.headers.get("Authorization", ""))
                 )
+                if self.path == "/v1/simulation/reset":
+                    outer.puppets.clear()
+                for device in body.get("devices") or []:
+                    if device.get("puppet"):
+                        outer.puppets.setdefault(
+                            device["device_id"],
+                            {"device_id": device["device_id"], "label": "", "sequence": 0},
+                        )
                 items = body.get("events") or body.get("readings") or []
                 new = [i["id"] for i in items if i.get("id") not in outer.seen]
                 outer.seen.update(new)
-                reply = json.dumps(
+                self._reply(
                     {"accepted": len(new), "duplicates": len(items) - len(new), "rejected": []}
-                ).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(reply)))
-                self.end_headers()
-                self.wfile.write(reply)
+                )
 
             do_POST = do_PUT = _handle  # noqa: N815
 
@@ -224,6 +250,21 @@ class FakeApi:
 
     def paths(self) -> list[str]:
         return [path for _, path, _, _ in self.calls]
+
+    def move(self, device_id: str, lon: float, lat: float) -> None:
+        """What `POST /v1/simulation/puppets/{device_id}/move` does."""
+        puppet = self.puppets.setdefault(device_id, {"device_id": device_id, "sequence": 0})
+        puppet["target"] = {"lat": lat, "lon": lon}
+        puppet["sequence"] += 1
+
+    def events_of(self, device_id: str) -> list[tuple[str, str]]:
+        return [
+            (ev["type"], ev["zone_id"])
+            for _, p, b, _ in self.calls
+            if p == "/v1/location-events"
+            for ev in b["events"]
+            if ev["device_id"] == device_id and ev["type"] != "location"
+        ]
 
 
 def wait_for(condition, seconds=15.0):
@@ -377,6 +418,188 @@ def test_reset_api_is_called_before_the_new_run_is_sent():
     assert "/v1/simulation/reset" not in quiet.paths()
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        {"cmd": "clock", "running": True},
+        {"cmd": "step", "seconds": 60},
+        {"cmd": "restart", "scenario": "seara-mica"},
+    ],
+)
+def test_wait_for_start_leaves_the_api_alone_until_a_run_begins(command):
+    """A container that restarts by itself must not empty the evening or move its clock."""
+    api = FakeApi()
+    publisher = Publisher(
+        api.url,
+        "tok",
+        "beach-please-2025",
+        timeout=2.0,
+        reset_remote=True,
+        wait_for_start=True,
+    )
+    room = ControlRoom("seara-mica", publisher)
+    client = object()
+    room.handle(client, {"cmd": "clock", "speed": 144})
+    room.handle(client, {"cmd": "clock", "running": False})
+    time.sleep(1.2)  # longer than the publisher's own wake-up
+    assert api.calls == []
+    room.handle(client, command)
+    assert wait_for(lambda: "/v1/simulation/clock" in api.paths())
+    publisher.close()
+    assert api.paths()[:2] == ["/v1/simulation/reset", "/v1/simulation/clock"]
+
+
+# ---------------------------------------------------------------------- puppets from the panel
+
+
+def seen_twice(api: FakeApi) -> bool:
+    """Two reads of the puppets after now: the first one's answer has been handled."""
+    reads = api.puppet_reads
+    return wait_for(lambda: api.puppet_reads >= reads + 2, seconds=5.0)
+
+
+def test_a_target_set_in_the_panel_moves_the_puppet_from_the_beer_garden_to_the_arena():
+    api = FakeApi()
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)
+    room = ControlRoom("seara-demo", publisher, {"people": 200, "gps_noise": 0})
+    client = Client(None)
+    e = room.engine
+    puppet = next(a for a in e.agents if a.kind == PUPPET and a.ticket)
+    room.handle(client, {"cmd": "step", "seconds": 300})
+    assert wait_for(lambda: ("zone_enter", "beraria") in api.events_of(puppet.device_id))
+    assert seen_twice(api)
+    assert room.pull_puppets() == 0  # registering it is not a move
+
+    arena = WORLD.zone_polys[WORLD.zone_index["arena"]].centroid
+    lon, lat = to_wgs84(WORLD.map.anchor, (arena.x, arena.y))
+    api.move(puppet.device_id, lon, lat)  # dragged in the panel
+    started = time.monotonic()
+    assert wait_for(lambda: room.pull_puppets() == 1, seconds=1.0)
+    assert time.monotonic() - started <= 1.0  # within a second of real time
+    assert WORLD.zones[e.ZONE[puppet.id]].id == "arena"
+    x, y = e.pos(puppet)
+    assert math.hypot(x - arena.x, y - arena.y) < 0.01  # lat/lon back to metres
+
+    room.handle(client, {"cmd": "step", "seconds": 300})
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    assert publisher.stats()["puppet_moves"] == 1
+    publisher.close()
+    assert api.events_of(puppet.device_id) == [
+        ("zone_enter", "perimetru"),
+        ("zone_enter", "beraria"),
+        ("zone_exit", "beraria"),
+        ("zone_enter", "arena"),
+    ]
+    assert failures(e) == []
+
+
+def test_only_this_runs_puppets_move_and_a_lower_sequence_is_not_a_move():
+    api = FakeApi()
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)
+    api.move("iphone-1", 28.64, 43.96)  # an iPhone driven by the Mac bridge
+    api.move("p-1", 28.60, 43.90)  # an old target, left by an earlier run of this seed
+    phone = {"has_ticket": True, "favorite_artist_ids": []}
+    publisher.offer(
+        [{"device_id": "p-1", "puppet": True, **phone}, {"device_id": "v-1", **phone}], [], []
+    )
+    assert wait_for(lambda: "/v1/simulation/devices" in api.paths())
+    assert seen_twice(api)
+    assert publisher.take_puppet_moves() == []  # the old target is only the reference
+
+    api.move("iphone-1", 28.65, 43.97)  # not ours: ignored
+    api.move("p-1", 28.64, 43.96)
+    moves: list[dict] = []
+    assert wait_for(lambda: moves.extend(publisher.take_puppet_moves()) or moves)
+    assert moves == [{"device_id": "p-1", "lat": 43.96, "lon": 28.64, "sequence": 2}]
+
+    # The API's evening was emptied (`/v1/simulation/reset`) and the panel moved it once.
+    api.puppets["p-1"] = {"device_id": "p-1", "target": {"lat": 43.0, "lon": 28.0}, "sequence": 1}
+    assert seen_twice(api)
+    assert publisher.take_puppet_moves() == []
+    api.move("p-1", 28.641, 43.961)  # the next drag counts again
+    moves.clear()
+    assert wait_for(lambda: moves.extend(publisher.take_puppet_moves()) or moves)
+    assert [m["sequence"] for m in moves] == [2]
+
+    publisher.reset()  # a new run: the old run's puppets are no longer ours
+    api.move("p-1", 28.0, 43.0)
+    time.sleep(0.6)
+    publisher.close()
+    assert publisher.take_puppet_moves() == []
+
+
+# ---------------------------------------------------------------------- the demo, without clicks
+
+
+def clock_puts(api: FakeApi) -> list[dict]:
+    return [b for _, p, b, _ in api.calls if p == "/v1/simulation/clock"]
+
+
+def test_start_and_speed_start_the_evening_without_a_click():
+    api = FakeApi()
+    publisher = Publisher(
+        api.url, "tok", "beach-please-2025", timeout=2.0, reset_remote=True, wait_for_start=True
+    )
+    room = ControlRoom("seara-demo", publisher, {"people": 200})
+    room.autostart(speed=36, start=True)
+    assert room.running and room.speed == 36
+    assert wait_for(lambda: any(b["running"] and b["speed"] == 36 for b in clock_puts(api)))
+    assert api.paths()[0] == "/v1/simulation/reset"  # --wait-for-start is released at once
+    publisher.close()
+    still = ControlRoom("seara-mica", Publisher())
+    still.autostart()
+    assert not still.running and still.speed == 72
+    with pytest.raises(CommandError):
+        still.autostart(speed=5000, start=True)
+    assert not still.running
+
+
+def test_the_command_line_passes_start_and_speed(monkeypatch):
+    seen = {}
+
+    def fake_run(host, port, scenario, publisher, overrides=None, speed=None, start=False):
+        seen.update(scenario=scenario, speed=speed, start=start)
+        return 0
+
+    monkeypatch.setattr("festflow_sim.server.run", fake_run)
+    assert cli.main(["run", "--scenario", "seara-demo", "--start", "--speed", "10"]) == 0
+    assert seen == {"scenario": "seara-demo", "speed": 10.0, "start": True}
+    seen.clear()
+    assert cli.main(["run", "--speed", "0"]) == 2 and seen == {}
+    assert cli.main(["run"]) == 0 and seen == {
+        "scenario": "seara-demo",
+        "speed": None,
+        "start": False,
+    }
+
+
+def test_the_scenario_changes_the_speed_on_the_simulated_clock_and_tells_the_api():
+    api = FakeApi()
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)
+    room = ControlRoom("seara-demo", publisher, {"people": 300})
+    client = Client(None)
+    e = room.engine
+    room.handle(client, {"cmd": "step", "seconds": 7200})
+    room.handle(client, {"cmd": "step", "seconds": at("19:59") - e.t})
+    assert room.speed == 72
+    room.handle(client, {"cmd": "clock", "running": True, "speed": 3600})
+    while e.t < at("20:00"):
+        room.advance(0.25)
+    assert e.t == at("20:00")  # it stops exactly at the change, then goes on slower
+    assert room.speed == 10 and room.running and e.sensor_window_s == 60
+    assert "Viteza 10×, din scenariu" in [x["text"] for x in e.log_entries]
+    assert wait_for(lambda: any(b["speed"] == 10 and b["running"] for b in clock_puts(api)))
+    room.advance(0.25)
+    assert e.t == pytest.approx(at("20:00") + 2.5)
+
+    room.handle(client, {"cmd": "clock", "running": False})
+    room.handle(client, {"cmd": "step", "seconds": at("22:00") - e.t})  # over three changes
+    assert room.speed == 72
+    room.handle(client, {"cmd": "restart"})  # a new run follows its own plan from the start
+    assert room._speed_plan[0] == (at("20:00"), 10.0)
+    publisher.close()
+
+
 def test_outage_holds_phone_events_exactly_and_releases_them_in_order():
     """The hold happens in simulated time, so it is exact at any playback speed."""
     e = make(people=400, app_share=1.0, emit=True)
@@ -404,11 +627,15 @@ def test_events_out_file_gets_every_event(tmp_path):
     assert publisher.wants_events and not publisher.enabled
     e = make(people=100, app_share=1.0, emit=True)
     e.run_until(at("18:30"))
-    publisher.offer([], e.outbox, e.readings_outbox)
+    devices = e.device_manifest(e.new_devices)
+    publisher.offer(devices, e.outbox, e.readings_outbox)
     publisher.close()
     lines = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    assert len(lines) == len(e.outbox) + len(e.readings_outbox)
-    assert lines[0] == e.outbox[0]
+    # In the order a delivery pass sends them: phones, readings, events.
+    assert lines == (
+        [{"device": d} for d in devices] + [{"reading": r} for r in e.readings_outbox] + e.outbox
+    )
+    assert devices and e.readings_outbox and e.outbox
 
 
 # ---------------------------------------------------------------------- golden evening
@@ -446,3 +673,41 @@ def test_golden_evening():
             json.dumps(figures, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
     assert figures == json.loads(GOLDEN.read_text(encoding="utf-8"))
+
+
+# ---- the control room behind the panel's proxy (/simulare) ----
+
+
+def test_local_requests_need_no_pin():
+    from festflow_sim.server import route
+
+    assert route("/ws", None, "4242") == ("ws", "")
+    assert route("/", None, "4242") == ("file", "index.html")
+    assert route("/app.js?v=1", None, "") == ("file", "app.js")
+
+
+def test_public_requests_need_the_operator_pin():
+    from festflow_sim.server import route
+
+    good = "altceva=1; festflow_pin=4242"
+    assert route("/public/ws", good, "4242") == ("ws", "")
+    assert route("/public/index.html", good, "4242") == ("file", "index.html")
+    assert route("/public/ws", None, "4242") == ("refuse", "")
+    assert route("/public/ws", "festflow_pin=0000", "4242") == ("refuse", "")
+    assert route("/public/index.html", None, "4242")[0] == "pin"
+    assert route("/public/style.css", "festflow_pin=424", "4242")[0] == "pin"
+
+
+def test_without_a_configured_pin_nothing_public_is_served():
+    from festflow_sim.server import route
+
+    assert route("/public/ws", "festflow_pin=", "") == ("refuse", "")
+    assert route("/public/index.html", "festflow_pin=", "")[0] == "pin"
+
+
+def test_a_public_path_cannot_reach_the_local_socket():
+    from festflow_sim.server import route
+
+    # The proxy always adds /public/; whatever follows is a file name, never the open socket.
+    assert route("/public/../ws", None, "4242")[0] == "pin"
+    assert route("/public/..%2Fws", "festflow_pin=4242", "4242") == ("file", "..%2Fws")
