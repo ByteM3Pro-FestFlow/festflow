@@ -402,6 +402,10 @@ final class AppModel {
             return
         }
         isTicketConfirmed = false
+        // O confirmare aflată pe drum a pornit înainte de golire (garda de mai sus oprește semnalele din timpul
+        // retrimiterii), deci poate să fi ajuns la server înaintea ei: se anulează, nu se așteaptă. Anulată, nu mai
+        // scrie nimic în model, iar salvarea care o aștepta e înlocuită chiar acum.
+        cancelConfirmation()
         scheduleSave()
     }
 

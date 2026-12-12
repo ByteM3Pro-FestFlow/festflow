@@ -153,6 +153,36 @@ struct ResendAfterResetTests {
         #expect((model.ticketProblem != nil) == ticketIsRefused)
     }
 
+    /// O confirmare pornită înainte de golire (la pornire, cu biletul încă neconfirmat) poate să fi ajuns la server
+    /// înainte de golire. Retrimiterea nu se agață de ea: pleacă un bilet nou, apoi favoriții.
+    @Test func aConfirmationFromBeforeTheResetIsNotJoinedByTheResend() async throws {
+        let (_, ticket, favourite) = try await connectedModel(RecordingService(isSampleData: false))
+        // Aplicația repornită, cu biletul salvat pe telefon și neconfirmat încă.
+        let service = RecordingService(isSampleData: false)
+        let model = AppModel(service: service, defaults: defaults)
+        service.ticketDelay = .milliseconds(800)
+
+        await model.loadEvent()
+        await waitUntil("biletul pleacă la pornire") { !service.registeredCodes.isEmpty }
+        model.serverForgotDevice()
+        await model.waitForPendingSave()
+
+        let favourites = RecordingService.Call.favourites(.init(artistIDs: [favourite], eventID: ticket.eventID))
+        #expect(service.calls == [.ticket(ticket.code), .ticket(ticket.code), favourites])
+        #expect(model.ticketProblem == nil)
+        #expect(!model.favouritesSaveFailed)
+
+        // Biletul e confirmat: un ecran deschis nu îl mai trimite.
+        service.ticketDelay = nil
+        await model.loadEvent()
+        await model.waitForPendingSave()
+        #expect(service.calls.count == 3)
+        // Retrimiterea s-a încheiat: o nouă golire trimite din nou.
+        model.serverForgotDevice()
+        await model.waitForPendingSave()
+        #expect(service.calls.suffix(2) == [.ticket(ticket.code), favourites])
+    }
+
     // MARK: 4. O eroare de rețea se reîncearcă și nu șterge nimic
 
     @Test(arguments: [true, false])
