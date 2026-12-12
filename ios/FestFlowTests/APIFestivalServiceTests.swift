@@ -24,7 +24,65 @@ struct APIFestivalServiceTests {
         return APIFestivalService(client: client, defaults: defaults)
     }
 
-    // MARK: Biletul
+    // MARK: Aglomerația
+
+    @Test func crowdingKeepsHiddenFiguresHiddenAndGradesTheRest() async throws {
+        await server.answer("getOccupancy", with: """
+            {"event_id":"beach-please-2025","as_of":"2025-07-12T21:00:00Z","simulated":true,
+             "inside":{"total":{"hidden":false,"people":12400,"devices":2480},"ticket":{"hidden":false,"people":9800,"devices":1960},
+                       "promenade":{"hidden":false,"people":2600,"devices":520}},
+             "departed_last_hour":{"hidden":false,"people":310,"devices":62},
+             "zones":[
+              {"zone_id":"arena","name":"Nibiru Arena","zone_type":"stage","requires_ticket":true,"capacity":30000,
+               "people":{"total":{"hidden":false,"people":9100,"devices":1820},"ticket":{"hidden":false,"people":9100,"devices":1820},
+                         "promenade":{"hidden":false,"people":0,"devices":0}},"load":0.3,"trend":"up"},
+              {"zone_id":"berarie","name":"Berărie","zone_type":"bar","requires_ticket":false,"capacity":1000,
+               "people":{"total":{"hidden":false,"people":850,"devices":170},"ticket":{"hidden":false,"people":600,"devices":120},
+                         "promenade":{"hidden":false,"people":250,"devices":50}},"load":0.85,"trend":"flat"},
+              {"zone_id":"loc-joaca","name":"Hype Play","zone_type":"attraction","requires_ticket":false,"capacity":1500,
+               "people":{"total":{"hidden":true},"ticket":{"hidden":true},"promenade":{"hidden":true}}}
+             ]}
+            """)
+        let crowding = try #require(try await service.crowding())
+        #expect(crowding.isSimulated)
+        #expect(crowding.zones["arena"] == .init(load: 0.3, people: 9100))
+        #expect(crowding.level(of: "arena") == .free)
+        #expect(crowding.level(of: "berarie") == .nearlyFull)
+        // Sub 10 telefoane: nici oameni, nici treaptă.
+        #expect(crowding.zones["loc-joaca"] == .init(load: nil, people: nil))
+        #expect(crowding.level(of: "loc-joaca") == nil)
+        #expect(crowding.level(of: "necunoscuta") == nil)
+        #expect(await server.requests.last?.line == "GET /v1/events/beach-please-2025/occupancy")
+    }
+
+    @Test func sampleDataHasNoCrowding() async throws {
+        #expect(try await SampleFestivalService().crowding() == nil)
+        #expect(try await SampleFestivalService().activationQueues().isEmpty)
+    }
+
+    @Test func queuesAreReadPerActivationAndNoDataIsNotFresh() async throws {
+        await server.answer("getQueues", with: """
+            {"event_id":"beach-please-2025","as_of":"2025-07-12T21:42:00Z","simulated":true,"queues":[
+              {"poi_id":"partener-essence","name":"Essence","category":"activation","zone_id":"perimetru","brand":"Essence",
+               "waiting":4,"wait_seconds":170,"level":"free","trend":"steady","measured_at":"2025-07-12T21:41:00Z","status":"ok"},
+              {"poi_id":"partener-lidl","name":"Lidl","category":"activation","zone_id":"muzeul-planetelor",
+               "waiting":14,"level":"busy","trend":"rising","measured_at":"2025-07-12T21:20:00Z","status":"no_data"}
+            ]}
+            """)
+        let queues = try await service.activationQueues()
+        #expect(queues == [
+            QueueReading(poiID: "partener-essence", waiting: 4, waitSeconds: 170, level: .free, trend: .steady, isFresh: true),
+            QueueReading(poiID: "partener-lidl", waiting: 14, level: .busy, trend: .rising, isFresh: false),
+        ])
+        #expect(await server.requests.last?.line == "GET /v1/events/beach-please-2025/queues")
+    }
+
+    @Test func serverWithoutQueuesMeansNoQueueData() async throws {
+        // Ruta nu există încă pe server: fără date, nu eroare.
+        await server.fail("/queues", status: 404)
+        #expect(try await service.activationQueues().isEmpty)
+    }
+
 
     @Test func ticketRegistersThePhoneFirstAndCarriesTheToken() async throws {
         let service = service

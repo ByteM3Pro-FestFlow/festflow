@@ -1,7 +1,7 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { Map as HartaGL } from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { DoorClosed, DoorOpen, FlaskConical, Lock, Maximize, Minus, Plus, Radio, Smartphone } from "lucide-react";
@@ -14,6 +14,7 @@ import { type CategoriePunct, PORTI, PUNCTE_INTERES, type Punct, ZONE, type Zona
 import { INELE_DRUM, INTRARE, type Inele, LATIME_INEL, PRAGURI, cifra, km, laDistanta, pragul, spre, useInele } from "@/lib/inele";
 import { intensitate, nivel } from "@/lib/incarcare";
 import { ANUNT_MS, type Marioneta, type Ocupare, type PunctLive, type Senzor, type Sosire } from "@/lib/live";
+import { oameniAcum, useOameni } from "@/lib/oameni";
 import type { Alegere, Selectie, StareSim, Transformare } from "@/lib/simulator";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +40,16 @@ const VEDERI = [
   { id: "drum", nume: "Drum" },
 ] as const;
 
+/** Ce puncte arată harta: toți oamenii din simulare sau doar telefoanele care au aplicația. */
+const PUNCTE = [
+  { id: "toti", nume: "Toți oamenii din simulare" },
+  { id: "telefoane", nume: "Doar telefoanele cu aplicația" },
+] as const;
+/** Cu atât peste încadrarea de pornire apar numele punctelor de interes, lângă pictograme. */
+const ZOOM_NUME = 1.5;
+const NUME_PUNCT = new Map(PUNCTE_INTERES.map((p) => [p.id, p.nume]));
+
+type Pata = { bilet: HTMLCanvasElement; promenada: HTMLCanvasElement; margine: number };
 type Alunecare = { de: Punct; la: Punct; inceput: number; bilet: boolean; marioneta?: string };
 type Puls = { zona: ZonaId; inceput: number; fel: "multi" | "cativa" | "plecare" };
 type Tragere = { x: number; y: number; dx: number; dy: number; deX: number; deY: number; pointer: number; pornita: boolean };
@@ -50,7 +61,7 @@ const unde = ({ de, la, inceput }: Alunecare, acum: number): Punct => {
 const aproape = (a: Punct, b: Punct) => Math.hypot((a[0] - b[0]) * 80_000, (a[1] - b[1]) * 111_000) < 15;
 const coordonate = (m: Marioneta): Punct | undefined => m.target && [m.target.lon, m.target.lat];
 
-export function HartaLive({
+export const HartaLive = memo(function HartaLive({
   puncte,
   ocupare,
   sosiri,
@@ -114,7 +125,18 @@ export function HartaLive({
   }, [drum, inele]);
   const etichetePorti = useRef(new Map<string, HTMLElement>());
   const lista = useRef(marionete);
-  const deDesenat = useRef({ sim, selectie });
+  // Toți oamenii din simulare, cât simulatorul îi trimite; altfel, sau la cerere, doar telefoanele cu aplicația.
+  const suntOameni = useOameni();
+  const [felPuncte, setFelPuncte] = useState<(typeof PUNCTE)[number]["id"]>("toti");
+  const toti = suntOameni && felPuncte === "toti";
+  const deDesenat = useRef({ sim, selectie, toti, categorie });
+  /** Ceva s-a schimbat pe hartă sau în pagină: etichetele se așază din nou la următorul cadru. */
+  const murdar = useRef(true);
+  /** Zoomul la care complexul umple cadrul; mărimea punctelor și numele se raportează la el. */
+  const zoomCadru = useRef(0);
+  useEffect(() => {
+    murdar.current = true;
+  });
   const laClic = useRef<(x: number, y: number, pct: Punct) => void>(() => {});
   useEffect(() => {
     lista.current = marionete;
@@ -126,8 +148,8 @@ export function HartaLive({
     }
   }, [marionete]);
   useEffect(() => {
-    deDesenat.current = { sim, selectie };
-  }, [sim, selectie]);
+    deDesenat.current = { sim, selectie, toti, categorie };
+  }, [sim, selectie, toti, categorie]);
 
   useEffect(() => {
     let inchis = false;
@@ -138,7 +160,11 @@ export function HartaLive({
         if (inchis) return noua.remove();
         noua.touchZoomRotate.disableRotation();
         noua.keyboard.disableRotation();
-        noua.on("resize", () => (peDrum.current.drum ? incadreazaDrum : incadreaza)(noua));
+        noua.on("resize", () => {
+          (peDrum.current.drum ? incadreazaDrum : incadreaza)(noua);
+          if (!peDrum.current.drum) zoomCadru.current = noua.getZoom();
+        });
+        noua.on("move", () => (murdar.current = true));
         noua.on("click", (e) => laClic.current(e.point.x, e.point.y, e.lngLat.toArray() as Punct));
         noua.on("load", async () => {
           for (const [id, buton] of categorii.current) {
@@ -148,6 +174,7 @@ export function HartaLive({
           }
           adaugaInele(noua);
           incadreaza(noua);
+          zoomCadru.current = noua.getZoom();
           setHarta(noua);
         });
       })
@@ -172,11 +199,12 @@ export function HartaLive({
       );
   }, [harta, ocupare, ales]);
 
-  // O categorie aleasă se vede toată, chiar dacă pictogramele se suprapun.
   useEffect(() => {
     if (!harta) return;
     harta.setFilter("puncte", categorie && categorie !== "toate" ? ["==", ["get", "categorie"], categorie] : null);
-    harta.setLayoutProperty("puncte", "icon-allow-overlap", true);
+    // Toate la un loc s-ar călca unele pe altele: cele care nu încap apar pe măsură ce mărești harta.
+    // O singură categorie aleasă se vede toată, chiar dacă pictogramele se suprapun.
+    harta.setLayoutProperty("puncte", "icon-allow-overlap", categorie !== "toate");
     harta.setLayoutProperty("puncte", "visibility", categorie && !drum ? "visible" : "none");
   }, [harta, categorie, drum]);
 
@@ -227,14 +255,100 @@ export function HartaLive({
   useEffect(() => {
     if (!harta) return;
     const putinaMiscare = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // Culorile se citesc o dată, nu la fiecare cadru.
+    const culori = new Map<string, string>();
+    const cul = (nume: string) => culori.get(nume) ?? culori.set(nume, culoare(nume)).get(nume)!;
+    const scris = getComputedStyle(document.body).fontFamily;
+    // Un punct desenat o dată, cu marginea lui, apoi copiat pentru fiecare om: mult mai ieftin decât câte un cerc.
+    const pete = new Map<string, Pata>();
+    const pata = (raza: number, dpr: number): Pata => {
+      const cheie = `${raza}|${dpr}`;
+      let p = pete.get(cheie);
+      if (!p) {
+        const margine = raza + 1.5;
+        const una = (nume: string) => {
+          const panza = Object.assign(document.createElement("canvas"), { width: Math.ceil(2 * margine * dpr), height: Math.ceil(2 * margine * dpr) });
+          const c = panza.getContext("2d")!;
+          c.scale(dpr, dpr);
+          for (const [culoarea, r] of [[cul("background"), raza + 1], [cul(nume), raza]] as const) {
+            c.fillStyle = culoarea;
+            c.beginPath();
+            c.arc(margine, margine, r, 0, 2 * Math.PI);
+            c.fill();
+          }
+          return panza;
+        };
+        p = { bilet: una("bilet"), promenada: una("promenada"), margine };
+        pete.set(cheie, p);
+      }
+      return p;
+    };
+    const latimi = new Map<string, number>();
+    /** Locurile ocupate de cifrele zonelor: numele punctelor de interes nu se scriu peste ele. */
+    let cutii: { x: number; y: number; w: number; h: number }[] = [];
+    const marimi = new Map<HTMLElement, { w: number; h: number }>();
+    let ultimii: unknown = null;
     let cadru = 0;
     const pas = () => {
+      cadru = requestAnimationFrame(pas);
       const acum = performance.now();
       const panza = canvas.current;
       const c = panza?.getContext("2d");
+      const { sim: s, selectie: aleasa, toti: cuToti, categorie: categoria } = deDesenat.current;
+      const { oameni: totiOamenii, loc: locOameni } = oameniAcum();
+      const o = cuToti && locOameni ? totiOamenii : null;
+      const tOameni = o && !putinaMiscare.matches && o.durata > 0 ? Math.min(1, (acum - o.inceput) / o.durata) : 1;
+      let aluneca = false;
+      for (const p of miscare.current.values())
+        if (acum - p.inceput < ALUNECARE_MS) {
+          aluneca = true;
+          break;
+        }
+      const telefoaneVii = aluneca || trase.current.size > 0 || asteptare.current.size > 0;
+      const pulseaza = !!s?.stare.challenges?.some((p) => !["resolved", "failed"].includes(p.state));
+      // Fără nimic în mișcare, harta nu se redesenează: privită doar, nu consumă nimic.
+      const viu = pulsuri.current.length > 0 || telefoaneVii || tOameni < 1 || o !== ultimii || pulseaza;
+      const mutat = murdar.current;
+      if (!viu && !mutat) return;
+      murdar.current = false;
+      ultimii = o;
+      const { clientWidth: latime, clientHeight: inaltime } = harta.getContainer();
+
+      // Etichetele se așază doar când harta s-a mișcat sau pagina s-a redesenat. Întâi toate citirile, apoi toate
+      // scrierile, ca browserul să nu recalculeze pagina pentru fiecare etichetă.
+      if (mutat) {
+        marimi.clear();
+        for (const el of [...etichetePorti.current.values(), ...etichete.current.values(), ...butoane.current.values()])
+          marimi.set(el, { w: el.offsetWidth, h: el.offsetHeight });
+        for (const g of PORTI) {
+          const el = etichetePorti.current.get(g.id);
+          if (!el) continue;
+          const { w: lat, h: inalt } = marimi.get(el)!;
+          const { x, y } = harta.project(g.pct);
+          const stanga = Math.min(Math.max(x - lat / 2, 4), latime - lat - 4);
+          // Porțile sunt pe margine: eticheta stă dedesubt sau, la marginea de jos, deasupra.
+          const sub = y + 12 + inalt < inaltime;
+          el.style.transform = `translate(${stanga}px, ${sub ? y + 10 : y - 10 - inalt}px)`;
+          el.style.visibility = x < -20 || x > latime + 20 || y < -20 || y > inaltime + 20 ? "hidden" : "";
+        }
+        // Cifrele inelelor urcă de la intrare spre marginea de sus, la mijlocul fiecărei benzi.
+        for (const [prag, el] of eticheteInele.current) {
+          const { x, y } = harta.project(laDistanta(INTRARE, prag - LATIME_INEL / 2, harta.getBearing()));
+          el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        }
+        cutii = [];
+        for (const [id, el] of etichete.current) {
+          const { x, y } = harta.project(CENTRE.get(id)!);
+          const { w: lat, h: inalt } = marimi.get(el)!;
+          cutii.push({ x: x - lat / 2 - 4, y: y - inalt / 2 - 4, w: lat + 8, h: inalt + 8 });
+          el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        }
+      }
+
       if (panza && c) {
-        const { clientWidth: w, clientHeight: h } = panza;
-        const dpr = window.devicePixelRatio || 1;
+        const [w, h] = [latime, inaltime];
+        // Peste 2, pânza ar avea de patru ori mai mulți pixeli fără ca punctele să se vadă mai bine.
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
         if (panza.width !== Math.round(w * dpr) || panza.height !== Math.round(h * dpr)) {
           panza.width = Math.round(w * dpr);
           panza.height = Math.round(h * dpr);
@@ -253,7 +367,7 @@ export function HartaLive({
           c.closePath();
           c.globalAlpha = (1 - t) * TARIE[p.fel];
           // O plecare doar se stinge, fără strălucire.
-          c.strokeStyle = c.shadowColor = culoare(p.fel === "plecare" ? "muted-foreground" : "foreground");
+          c.strokeStyle = c.shadowColor = cul(p.fel === "plecare" ? "muted-foreground" : "foreground");
           c.shadowBlur = p.fel === "plecare" ? 0 : 24 * (1 - t);
           c.lineWidth = p.fel === "multi" ? 4 : 2.5;
           c.stroke();
@@ -261,56 +375,94 @@ export function HartaLive({
         c.globalAlpha = 1;
         c.shadowBlur = 0;
 
-        const { sim: s, selectie: aleasa } = deDesenat.current;
-        const linie = (id: string, nume: string, latime: number, intrerupta: boolean) => {
+        const linie = (id: string, nume: string, grosime: number, intrerupta: boolean) => {
           const colturi = ALEI.get(id)?.map((p) => harta.project(p));
           if (!colturi) return;
           c.beginPath();
           for (const { x, y } of colturi) c.lineTo(x, y);
           c.setLineDash(intrerupta ? [7, 6] : []);
-          c.strokeStyle = culoare(nume);
-          c.lineWidth = latime;
+          c.strokeStyle = cul(nume);
+          c.lineWidth = grosime;
           c.stroke();
           c.setLineDash([]);
         };
         if (aleasa?.fel === "alee") linie(aleasa.id, "foreground", 3, false);
         for (const a of s?.stare.paths ?? []) if (a.closed) linie(a.id, "plin", 4, true);
 
-        const raza = Math.min(3.5, 1.2 + w / 1000 + Math.max(0, harta.getZoom() - 16.5));
-        const vizibile = [...miscare.current.values()]
-          .filter((p) => !p.marioneta)
-          .map((p) => ({ ...harta.project(putinaMiscare.matches ? p.la : unde(p, acum)), bilet: p.bilet }));
-        // Câte puncte sunt desenate, pentru testele care compară paginile între ele.
-        if (panza.dataset.puncte !== String(vizibile.length)) panza.dataset.puncte = String(vizibile.length);
-        for (const [nume, r, ce] of [
-          ["background", raza + 1, vizibile],
-          ["promenada", raza, vizibile.filter((p) => !p.bilet)],
-          ["bilet", raza, vizibile.filter((p) => p.bilet)],
-        ] as const) {
-          c.fillStyle = culoare(nume);
-          c.beginPath();
-          for (const { x, y } of ce) {
-            c.moveTo(x + r, y);
-            c.arc(x, y, r, 0, 2 * Math.PI);
+        // Punctele cresc puțin când mărești harta; de departe rămân mici, ca mulțimea să se vadă ca mulțime.
+        const peste = harta.getZoom() - zoomCadru.current;
+        const baza = o ? (w < 600 ? 1.25 : 1.75) : Math.min(2.5, 1.2 + w / 1000);
+        const raza = Math.round(4 * Math.min(4.5, Math.max(1, baza + 0.9 * peste))) / 4;
+        const { bilet, promenada, margine } = pata(raza, dpr);
+        let desenate = 0;
+        if (o && locOameni) {
+          // La scara complexului, drumul de la metri la pixeli e o transformare afină: trei puncte o dau pe toată.
+          const a = harta.project(locOameni.spreGrade([0, 0]));
+          const b = harta.project(locOameni.spreGrade([100, 0]));
+          const d = harta.project(locOameni.spreGrade([0, 100]));
+          const [ax, ay, bx, by] = [(b.x - a.x) / 100, (b.y - a.y) / 100, (d.x - a.x) / 100, (d.y - a.y) / 100];
+          const { de, la, n } = o;
+          for (let i = 0; i < n; i++) {
+            const mx = de[2 * i] + (la[2 * i] - de[2 * i]) * tOameni;
+            const my = de[2 * i + 1] + (la[2 * i + 1] - de[2 * i + 1]) * tOameni;
+            const x = a.x + ax * mx + bx * my;
+            const y = a.y + ay * mx + by * my;
+            if (x < -margine || y < -margine || x > w + margine || y > h + margine) continue;
+            c.drawImage(o.bilet[i] ? bilet : promenada, x - margine, y - margine, 2 * margine, 2 * margine);
           }
-          c.fill();
+          desenate = n;
+        } else {
+          for (const p of miscare.current.values()) {
+            if (p.marioneta) continue;
+            const { x, y } = harta.project(putinaMiscare.matches ? p.la : unde(p, acum));
+            c.drawImage(p.bilet ? bilet : promenada, x - margine, y - margine, 2 * margine, 2 * margine);
+            desenate++;
+          }
+        }
+        // Câte puncte sunt desenate, pentru testele care compară paginile între ele.
+        if (panza.dataset.puncte !== String(desenate)) panza.dataset.puncte = String(desenate);
+
+        // De aproape, fiecare punct de interes își primește numele, lângă pictogramă. Apar treptat, nu dintr-odată.
+        const tarie = Math.min(1, (peste - ZOOM_NUME) / 0.4);
+        if (tarie > 0 && categoria && !peDrum.current.drum) {
+          c.font = `500 11px ${scris}`;
+          c.textBaseline = "middle";
+          c.lineJoin = "round";
+          c.lineWidth = 3;
+          c.globalAlpha = tarie;
+          c.strokeStyle = cul("background");
+          c.fillStyle = cul("foreground");
+          const ocupate = cutii.slice();
+          for (const p of PUNCTE_INTERES) {
+            if (categoria !== "toate" && p.categorie !== categoria) continue;
+            const { x, y } = harta.project(p.pct);
+            if (x < -20 || y < -10 || x > w || y > h + 10) continue;
+            const nume = NUME_PUNCT.get(p.id)!;
+            const lat = latimi.get(nume) ?? latimi.set(nume, c.measureText(nume).width).get(nume)!;
+            const cutie = { x: x + 12, y: y - 8, w: lat + 6, h: 16 };
+            if (ocupate.some((q) => cutie.x < q.x + q.w && cutie.x + cutie.w > q.x && cutie.y < q.y + q.h && cutie.y + cutie.h > q.y)) continue;
+            ocupate.push(cutie);
+            c.strokeText(nume, x + 14, y);
+            c.fillText(nume, x + 14, y);
+          }
+          c.globalAlpha = 1;
         }
       }
 
-      if (c && deDesenat.current.sim) {
-        const { stare, personal, loc } = deDesenat.current.sim;
+      if (c && s) {
+        const { stare, personal, loc } = s;
         // Personalul: pătrate, ca să nu se confunde cu vizitatorii.
         for (const [, mx, my] of personal) {
           const { x, y } = harta.project(loc.spreGrade([mx, my]));
-          c.fillStyle = culoare("background");
+          c.fillStyle = cul("background");
           c.fillRect(x - 5.5, y - 5.5, 11, 11);
-          c.fillStyle = culoare("foreground");
+          c.fillStyle = cul("foreground");
           c.fillRect(x - 4, y - 4, 8, 8);
         }
         const inel = (mx: number, my: number, nume: string, puls: boolean) => {
           const { x, y } = harta.project(loc.spreGrade([mx, my]));
           const t = puls && !putinaMiscare.matches ? (acum % 1200) / 1200 : 0.2;
-          c.strokeStyle = culoare(nume);
+          c.strokeStyle = cul(nume);
           c.lineWidth = 3;
           c.beginPath();
           c.arc(x, y, 12, 0, 2 * Math.PI);
@@ -326,32 +478,11 @@ export function HartaLive({
           if (!["resolved", "failed"].includes(p.state)) inel(p.x, p.y, p.state === "open" ? "plin" : "aproape-plin", true);
       }
 
-      for (const g of PORTI) {
-        const el = etichetePorti.current.get(g.id);
-        if (!el) continue;
-        const { clientWidth: w, clientHeight: h } = harta.getContainer();
-        const { x, y } = harta.project(g.pct);
-        const stanga = Math.min(Math.max(x - el.offsetWidth / 2, 4), w - el.offsetWidth - 4);
-        // Porțile sunt pe margine: eticheta stă dedesubt sau, la marginea de jos, deasupra.
-        const sub = y + 12 + el.offsetHeight < h;
-        el.style.transform = `translate(${stanga}px, ${sub ? y + 10 : y - 10 - el.offsetHeight}px)`;
-        el.style.visibility = x < -20 || x > w + 20 || y < -20 || y > h + 20 ? "hidden" : "";
-      }
-
+      // Telefoanele echipei se mută doar când harta sau ele s-au mișcat.
+      if (!mutat && !telefoaneVii) return;
       const { drum: peDrumAcum, telefoane } = peDrum.current;
-      // Cifrele inelelor urcă de la intrare spre marginea de sus, la mijlocul fiecărei benzi.
-      for (const [prag, el] of eticheteInele.current) {
-        const { x, y } = harta.project(laDistanta(INTRARE, prag - LATIME_INEL / 2, harta.getBearing()));
-        el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
-      }
-
-      for (const [id, el] of etichete.current) {
-        const { x, y } = harta.project(CENTRE.get(id)!);
-        el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
-      }
-
-      const inIncinta = new Map([...miscare.current.values()].flatMap((p) => (p.marioneta ? [[p.marioneta, p] as const] : [])));
-      const { clientWidth: latime, clientHeight: inaltime } = harta.getContainer();
+      const inIncinta = new Map<string, Alunecare>();
+      for (const p of miscare.current.values()) if (p.marioneta) inIncinta.set(p.marioneta, p);
       const ocupate: { x: number; y: number }[] = [];
       lista.current.forEach((m, i) => {
         const el = butoane.current.get(m.device_id);
@@ -381,18 +512,19 @@ export function HartaLive({
           : pct ? harta.project(pct) : { x: 72, y: inaltime - 28 - SUB_PUNCT - i * 48 };
         if (!tragere?.pornita) {
           // Un telefon din afara hărții așteaptă la margine, ca să poată fi tras înapoi.
-          const margine = el.offsetWidth / 2 + 4;
+          const margine = (marimi.get(el)?.w ?? el.offsetWidth) / 2 + 4;
           loc.x = Math.min(Math.max(loc.x, margine), latime - margine);
           loc.y = Math.min(Math.max(loc.y, 10), inaltime - SUB_PUNCT - 26);
           // Două telefoane în același loc stau unul sub altul.
-          while (ocupate.some((o) => Math.abs(o.x - loc.x) < 80 && Math.abs(o.y - loc.y) < 40) && loc.y < inaltime - SUB_PUNCT - 26) loc.y += 46;
+          while (ocupate.some((q) => Math.abs(q.x - loc.x) < 80 && Math.abs(q.y - loc.y) < 40) && loc.y < inaltime - SUB_PUNCT - 26) loc.y += 46;
           ocupate.push(loc);
         }
-        el.style.transform = `translate(${loc.x}px, ${loc.y + SUB_PUNCT}px) translate(-50%, -50%)`;
-        el.style.visibility = "";
-        el.dataset.ajunge = String(asteptare.current.has(m.device_id));
+        const asezat = `translate(${loc.x}px, ${loc.y + SUB_PUNCT}px) translate(-50%, -50%)`;
+        if (el.style.transform !== asezat) el.style.transform = asezat;
+        if (el.style.visibility) el.style.visibility = "";
+        const ajunge = String(asteptare.current.has(m.device_id));
+        if (el.dataset.ajunge !== ajunge) el.dataset.ajunge = ajunge;
       });
-      cadru = requestAnimationFrame(pas);
     };
     cadru = requestAnimationFrame(pas);
     return () => cancelAnimationFrame(cadru);
@@ -506,7 +638,7 @@ export function HartaLive({
                   : onSelectie(z.zone_id === ales ? null : { fel: "zona", id: z.zone_id })
               }
               className={cn(
-                "pointer-events-auto absolute top-0 left-0 rounded-[10px] bg-background/65 px-1.5 py-1 text-center leading-tight backdrop-blur-[3px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2.5",
+                "pointer-events-auto absolute top-0 left-0 rounded-[10px] bg-background/80 px-1.5 py-1 text-center leading-tight whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2.5",
                 z.zone_id === ales && "bg-background/85 ring-1 ring-foreground",
               )}
             >
@@ -733,7 +865,23 @@ export function HartaLive({
         )}
       </p>
     ) : (
-    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+    <>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {suntOameni && (
+        <span role="group" aria-label="Ce puncte arată harta" className="flex gap-0.5 rounded-lg bg-secondary p-0.5">
+          {PUNCTE.map((f) => (
+            <Button
+              key={f.id}
+              variant={felPuncte === f.id ? "default" : "ghost"}
+              className="h-10 px-2.5 text-xs lg:h-7"
+              aria-pressed={felPuncte === f.id}
+              onClick={() => setFelPuncte(f.id)}
+            >
+              {f.nume}
+            </Button>
+          ))}
+        </span>
+      )}
       <span className="flex items-center gap-1.5">
         <i className="size-1.5 rounded-full bg-bilet" /> cu bilet
       </span>
@@ -751,7 +899,21 @@ export function HartaLive({
       <span className="flex items-center gap-1.5">
         <i className="size-1.5 rounded-full bg-plin" /> peste capacitate
       </span>
+    </div>
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <span>
+        {toti
+          ? "Pe hartă: toți oamenii din simulare, cu sau fără aplicație."
+          : "Pe hartă: doar telefoanele cu aplicația, fără nume."}{" "}
+        Cifrele zonelor sunt ce măsoară telefoanele, scalat la oameni.
+      </span>
+      {toti && (
+        <span className="flex items-center gap-1 text-foreground">
+          <FlaskConical aria-hidden className="size-3.5" /> Date simulate
+        </span>
+      )}
     </p>
+    </>
     )}
     <div role="group" aria-label="Puncte de interes" className={cn("flex gap-1.5 overflow-x-auto py-1 sm:flex-wrap sm:overflow-visible", drum && "hidden")}>
       <Button
@@ -786,4 +948,4 @@ export function HartaLive({
     </div>
     </>
   );
-}
+});

@@ -91,7 +91,11 @@ Tot ce are o specificație clară și stă într-un singur director merge la Opu
 | 22 | În panou: iPhone-ul tras pe hartă, numărul pe fiecare zonă și sosirile care se văd | Opus 5.5 | Orele 6–8 |
 | 23 | Inelele de distanță pe hartă, din kilometru în kilometru de la 5 la 1 km: cât de aproape de intrare sunt cei aflați pe drum, în panou și în aplicație (`docs/05-localizare-geofencing.md`) | Fable | După taskul 14 |
 | 24 | În aplicație, pe iPhone-urile conectate: notificare despre activările din apropierea vizitatorului (`docs/07-panouri-web-design.md`) | Fable | După taskul 13 |
+| 25 | Butonul „Demo”: un tur care pornește seara, aduce un val la o poartă și arată singur funcțiile, cât prezentăm (`docs/09-simulator-harta-demo.md`) | Fable | Acum |
+| 26 | În aplicație: zonele colorate după cât de aglomerate sunt, orientativ (`docs/04-aplicatia-ios.md`) | Opus 5.5 | Acum |
+| 27 | În aplicație: activările care te interesează, cu un interval ales, și anunțul „e mai liber acum”, eșalonat ca să nu ajungă toți odată (`docs/07-panouri-web-design.md`) | Fable | După taskul 24 |
+| 28 | Recomandări de activări după profil (vârstă, gen), doar cu acord separat (`docs/07-panouri-web-design.md`, `docs/10-gdpr-app-store.md`) | Fable | Pentru finală |
 
-Zece taskuri merg la Fable și paisprezece la Opus 5.5. Taskurile 7, 11 și 14 sunt în lanț și formează drumul critic, deci pornesc primele și nu așteaptă după nimic altceva.
+Treisprezece taskuri merg la Fable și cincisprezece la Opus 5.5. Taskurile 7, 11 și 14 sunt în lanț și formează drumul critic, deci pornesc primele și nu așteaptă după nimic altceva.
 
 Verificarea se face încrucișat: taskurile Opus sunt verificate de alt agent Opus, iar taskurile Fable și tot ce ține de cifre sunt verificate de un agent Fable cu context curat.

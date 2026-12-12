@@ -4,6 +4,7 @@ import { FLAG, STATE, STATE_LABELS, DEST_EXIT, DEST_PROMENADE, NO_REPORT } from 
 import { pointInPoly, segDist } from "./store.js";
 import { roleStyle, shapePath } from "./staff.js";
 import { drawPois } from "./poi.js";
+import { drawStandQueues } from "./standqueue.js";
 
 export const COLORS = {
   bg: "#0a0e13",
@@ -415,6 +416,7 @@ export class MapView {
     this.drawNeedFocus(map, now);
     this.drawGates(map, status);
     if (L.labels) this.drawLabels(map, zoneRows);
+    drawStandQueues(this); // over the crowd and the zone names, so a line stays readable
     this.drawHover(map);
     this.drawChallenges(now);
     this.drawStaffLines();
@@ -718,6 +720,23 @@ export class MapView {
       }
       ctx.fillStyle = "#ffffff";
       ctx.fill();
+      // a real phone walking on its own: a turning green ring around the marker
+      const auto = sp.puppets.filter((i) => f.attrs[4 * i] & FLAG.AUTO);
+      if (auto.length) {
+        ctx.beginPath();
+        for (const i of auto) {
+          if (drag && drag.id === f.ids[i]) continue;
+          ctx.moveTo(sx[i] + 13.5, sy[i]);
+          ctx.arc(sx[i], sy[i], 13.5, 0, Math.PI * 2);
+        }
+        ctx.setLineDash([5, 4]);
+        ctx.lineDashOffset = -(now / 70) % 9;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = COLORS.ok;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+      }
     }
   }
 

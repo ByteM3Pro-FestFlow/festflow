@@ -36,7 +36,8 @@ public struct NearbyActivations: Hashable, Sendable, Codable {
 
     private var evening: String?
     private var announced: Set<Activation.ID> = []
-    private var lastAnnouncement: Date?
+    /// Ora serii la care s-a anunțat ultima dată ceva, de aici sau din `InterestNudges`: cele două împart liniștea.
+    public private(set) var lastAnnouncement: Date?
     /// Cea mai târzie oră a serii văzută, ca să se observe o seară repornită.
     private var latest: Date?
 
@@ -54,11 +55,7 @@ public struct NearbyActivations: Hashable, Sendable, Codable {
         _ point: GeoPoint, accuracy: Double, isInside: Bool, at eventTime: Date, evening: String,
         among activations: [Activation]
     ) -> Announcement? {
-        if self.evening != evening || latest.map({ eventTime < $0.addingTimeInterval(-Self.restartStep) }) ?? false {
-            restart()
-            self.evening = evening
-        }
-        latest = max(latest ?? eventTime, eventTime)
+        follow(eventTime, evening: evening)
         guard isInside, accuracy >= 0, accuracy <= LocationFix.maximumAccuracy else { return nil }
         if let lastAnnouncement, eventTime.timeIntervalSince(lastAnnouncement) < Self.quietTime { return nil }
         let nearest = activations
@@ -70,5 +67,20 @@ public struct NearbyActivations: Hashable, Sendable, Codable {
         announced.insert(nearest.activation.id)
         lastAnnouncement = eventTime
         return nearest
+    }
+
+    /// Vizitatorul a fost anunțat despre altceva (o activare care îl interesează): liniștea de 10 minute pornește
+    /// și pentru activările din apropiere.
+    public mutating func noteAnnouncement(at eventTime: Date, evening: String) {
+        follow(eventTime, evening: evening)
+        lastAnnouncement = max(lastAnnouncement ?? eventTime, eventTime)
+    }
+
+    private mutating func follow(_ eventTime: Date, evening: String) {
+        if self.evening != evening || latest.map({ eventTime < $0.addingTimeInterval(-Self.restartStep) }) ?? false {
+            restart()
+            self.evening = evening
+        }
+        latest = max(latest ?? eventTime, eventTime)
     }
 }
