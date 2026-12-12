@@ -1,0 +1,43 @@
+# Backend
+
+Pentru demo ajunge un singur serviciu API cu o bază de date PostgreSQL și un proces de agregare, pornite cu Docker Compose pe un singur server. Propunere de stack, deschisă la schimbări: FastAPI, PostgreSQL cu PostGIS, Redis pentru starea live și un singur proiect web (React sau Next.js) pentru ambele panouri.
+
+## Model de date
+
+| Tabel | Ce ține |
+| --- | --- |
+| `users` | Cont, acorduri date cu dată și versiune, identificator pseudonim pentru analiză |
+| `devices` | Telefon real sau virtual; cele virtuale sunt marcate, ca să poată fi filtrate |
+| `events` | Festival sau zi de promenadă: interval, locație, perimetru |
+| `tickets` | Cod semnat, eveniment, stare (emis, înregistrat în cont, scanat la poartă), ora scanării |
+| `artists`, `performances` | Line-up: artist, scenă, oră de început și de sfârșit |
+| `zones` | Poligon, tip (perimetru, poartă, scenă, bar, stand, atracție), capacitate, eveniment opțional |
+| `attractions` | Titlu, descriere, galerie, program, zona de care aparține |
+| `preferences` | Artiștii favoriți în ordine și atracțiile bifate, per utilizator și eveniment |
+| `location_events` | Evenimentele brute de la telefon, doar adăugate, cu UUID unic |
+| `sensors` | Senzor, poarta la care stă, tip, real sau virtual |
+| `sensor_readings` | Treceri numărate pe interval, pe direcție dacă senzorul o distinge |
+| `visits` | Derivat: utilizator, zonă, intrare, ieșire, durată |
+| `aggregates` | Derivat, pe intervale de 5 minute: ocupare pe zonă, sosiri estimate, plecări, numărători de senzor, pe tip de public |
+
+## Grupuri de endpoint-uri
+
+- Autentificare și cont, inclusiv export și ștergere date
+- Bilete: înregistrare în cont, scanare la poartă
+- Conținut: evenimente, line-up, zone (GeoJSON), atracții
+- Preferințe
+- Ingestie: primire de loturi de evenimente, idempotentă
+- Statisticile vizitatorului
+- Flux live pentru panoul de staff (Server-Sent Events sau WebSocket)
+- Administrare și rapoarte, cu export CSV
+
+## Procesare
+
+1. Ingestia validează lotul și îl scrie în `location_events`.
+2. Un proces transformă intrările și ieșirile în `visits`. O vizită fără ieșire se închide automat dacă telefonul tace mai mult de un prag configurabil.
+3. La fiecare minut se recalculează `aggregates` și factorul de scalare din biletele scanate.
+4. Panoul de staff primește noile valori prin fluxul live.
+
+Prognoza pe artist și pe ore de vârf este descrisă în `docs/02-indicatori-si-prognoza.md`: pornește din preferințele declarate la înregistrarea biletului și se corectează live cu ETA-ul fiecărui telefon. Un model învățat are sens abia când există date din mai multe evenimente.
+
+La scară de festival mare s-ar schimba două lucruri: o coadă de mesaje între ingestie și procesare și o bază de date pentru serii de timp pentru evenimentele brute.

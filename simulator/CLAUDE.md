@@ -1,0 +1,9 @@
+# simulator/ — telefoane și senzori virtuali
+
+Citește: `docs/09-simulator-harta-demo.md` (harta, cele trei feluri de telefoane, scenariul serii, demo-ul). Pentru prognoza pe care trebuie să o confirme: `docs/02-indicatori-si-prognoza.md`. Pentru senzorii virtuali: `docs/08-senzori-hardware.md`. Pentru varianta de semifinală: `docs/01-semifinala.md`.
+
+- La semifinală: Python, lângă backend, cu același format de evenimente ca telefoanele reale. După: Swift, cu `LocationCore` comun cu aplicația.
+- Trimite prin aceeași ingestie ca telefoanele reale; dispozitivele și senzorii virtuali sunt marcați ca virtuali.
+- Telefoanele merg doar pe alei, cu viteză de pieton și eroare GPS de 5–15 m.
+- Scenariul fix al serii este și testul de aur din CI; schimbările lui cer actualizarea valorilor așteptate.
+- Motorul de simulare este task complex (Fable).
