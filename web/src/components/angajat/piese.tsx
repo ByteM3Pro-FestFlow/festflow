@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 /** O cifră care se derulează când se schimbă; textele („prea puțini”, „–”) nu au ce anima. */
 export function Numar({ valoare }: { valoare: Cifra }) {
   if (!valoare || valoare < 10) return <>{afiseaza(valoare)}</>;
-  return <NumberFlow value={valoare} locales="ro-RO" transformTiming={{ duration: 450, easing: "ease-out" }} />;
+  return <NumberFlow value={valoare} locales="ro-RO" transformTiming={{ duration: 300, easing: "ease-out" }} />;
 }
 
 /** Cât de plină e zona, ca inel mare, cu cifra în mijloc. */
@@ -23,7 +23,7 @@ export function InelMare({ parte, className, children }: { parte: number; classN
           stroke="currentColor"
           strokeDasharray={lungime}
           strokeDashoffset={lungime * (1 - Math.min(1, Math.max(0, parte)))}
-          className={cn("transition-[stroke-dashoffset] duration-700", className)}
+          className={cn("transition-[stroke-dashoffset] duration-300", className)}
         />
       </svg>
       <div className="flex flex-col items-center">{children}</div>
@@ -40,7 +40,7 @@ export function tendinta(t: StareZona["tendinta"]) {
   return `${t > 0 ? "+" : "−"}${Math.abs(t).toLocaleString("ro-RO")}`;
 }
 
-/** Titlul mic de deasupra unui card. */
+/** Rândul mic de deasupra unui titlu: spune ce fel de card este. */
 export function Eticheta({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <p className={cn("text-xs font-medium tracking-wide text-muted-foreground uppercase", className)}>{children}</p>;
+  return <p className={cn("text-xs font-medium text-muted-foreground", className)}>{children}</p>;
 }

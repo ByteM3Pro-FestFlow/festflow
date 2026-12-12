@@ -27,7 +27,7 @@ Nu există încă în contract, deci lipsesc când panoul e legat la server: pro
 
 ## Roluri: admin și user
 
-Cifrele sunt aceleași pentru ambele roluri; diferă ce poate face fiecare și cum arată pagina. Adminul lucrează în panou, pe un ecran mare. Userul este un angajat de la fața locului, nu un vizitator, și are aplicația lui, gândită pentru telefon (mai jos, „Aplicația angajatului”). Vizitatorii folosesc doar aplicația de iPhone.
+Aplicația este aceeași pentru ambele roluri; diferă ce poate face fiecare. Userul este un angajat de la fața locului, nu un vizitator: vizitatorii folosesc doar aplicația de iPhone.
 
 | | Admin (`/admin`) | User, adică angajat (`/user`) |
 | --- | --- | --- |
@@ -38,20 +38,19 @@ Cifrele sunt aceleași pentru ambele roluri; diferă ce poate face fiecare și c
 | Sondajul „Poți merge la …?” | Vede răspunsurile | Răspunde „Pot merge” sau „Nu pot” |
 | Ceasul și viteza simulării | Le controlează | Vede ora |
 
-### Aplicația angajatului (`/user`)
+### Aplicația de staff (`/admin` și `/user`)
 
-Răspunde la întrebarea angajatului: unde trebuie să fiu acum. Se deschide în browserul telefonului și, adăugată pe ecranul principal, arată ca o aplicație. Angajatul își scrie prenumele și alege zona în care lucrează, fără parolă, apoi are patru file:
+Cele două roluri folosesc aceeași aplicație web, gândită pentru un ecran de PC și construită după ghidurile Apple (mai jos, „Aplicația de staff după ghidurile Apple”):
 
-| Filă | Ce arată |
-| --- | --- |
-| Acum | Cererea adminului, dacă există; zona lui, cu încărcarea, oamenii, tendința și câți angajați sunt față de câți trebuie; cifrele serii; zonele trecute de 80% |
-| Hartă | Harta live, aceeași ca în panou |
-| Seara | Graficul cu cele trei curbe și artiștii care urmează |
-| Zone | Toate zonele, cea mai plină întâi, cu oameni, încărcare și angajați |
+- **Bara laterală:** comutatorul de rol (Admin sau Angajat), secțiunile „Acum”, „Seara” și „Zone”, legăturile spre Urmărire și Simulare, butonul „Demo” și starea datelor. Lângă „Acum” stă numărul de cereri care așteaptă: la admin cele deschise, la angajat cele fără răspuns.
+- **Bara de instrumente:** numele secțiunii și ora serii. Adminul are aici și derularea serii, cât aplicația rulează pe simularea din browser.
+- **„Acum”:** cele patru cifre mari și harta live, iar în dreapta, inspectorul cu ce este de făcut. La admin: „Unde e nevoie de oameni” și „Zone de promovat”. La angajat: cererea adminului, zona lui și zonele trecute de 80%.
+- **„Seara”:** graficul cu cele trei curbe și artiștii care urmează.
+- **„Zone”:** tabelul zonelor, în care adminul scrie câți angajați sunt, și senzorii de la intrări.
 
-O cerere nouă îl aduce pe fila „Acum”, orice ar privi, iar cardul ei rămâne luminat până răspunde. Cardul spune de ce e nevoie de el (cât de plină e zona și câți angajați lipsesc) și arată, pe o schiță a incintei, drumul pe alei din zona lui până acolo, cu distanța și timpul de mers. Timpul e o estimare, la viteza de pieton a simulării (75 m pe minut). După ce adminul confirmă, același card îi spune unde merge; „Am ajuns” îl închide doar pe telefonul lui.
+Angajatul își scrie prenumele și alege zona în inspector, fără parolă; până atunci vede cifrele, harta și zonele ca oricine. O cerere nouă îl aduce pe „Acum”. Cardul ei spune de ce e nevoie de el (cât de plină e zona și câți angajați lipsesc) și arată, pe o schiță a incintei, drumul pe alei din zona lui până acolo, cu distanța și timpul de mers. Timpul e o estimare, la viteza de pieton a simulării (75 m pe minut). După ce adminul confirmă, același card îi spune unde merge; „Am ajuns” îl închide doar pe ecranul lui. Angajatul fără zonă fixă vede cea mai plină zonă în locul zonei lui.
 
-Pe un ecran lat, harta live stă mereu lângă aplicație, deci fila „Hartă” dispare. Angajatul fără zonă fixă vede cea mai plină zonă în locul zonei lui.
+Pe un ecran îngust (telefon), bara laterală devine o bară de file jos, harta are fila ei, iar ce este de făcut trece înaintea cifrelor. Așa poate răspunde un angajat de pe telefon la cererea trimisă de pe PC.
 
 ### Redistribuirea personalului
 
@@ -185,9 +184,7 @@ Culorile, mărimile și cuvintele comune stau în `design/tokens.json`, descris 
 
 ### Pagina panoului
 
-1. **Bara de sus**, vizibilă și la derulare: eticheta „date simulate” cu starea datelor, viteza de derulare, ora simulată și bara serii, cu silueta publicului în spate. Sub ea, patru cifre mari: în incintă, sosesc în 30 de minute, au plecat în ultima oră, cea mai plină zonă.
-2. **Stânga, aproximativ trei cincimi din ecran:** harta, cu zonele colorate după încărcare și telefoanele ca puncte, roz sau albastru deschis; graficul cu cele trei curbe ale serii; tabelul zonelor: oameni acum, timp mediu petrecut, tendință, numărătoarea senzorului.
-3. **Dreapta:** unde e nevoie de oameni și zonele de promovat, doar la admin, apoi artiștii, cu cel care urmează primul. Pe telefon, primele două stau înaintea hărții.
+Așezarea este cea din „Aplicația de staff”, mai sus: bara laterală, bara de instrumente, conținutul și, pe „Acum”, inspectorul din dreapta.
 
 Harta arată zonele, aleile și cele trei intrări, fiecare cu numărul de oameni care au intrat în ultimele 30 de minute. Un punct reprezintă mai mulți oameni, cu factorul scris lângă legendă. Punctele de interes (standuri, toalete, baruri, activări) apar ca pictograme. Când nu încap toate, rămân întâi cele medicale și toaletele, iar restul apar când mărești harta; filtrele de sub hartă arată o singură categorie. Ele nu au cifre, pentru că GPS-ul nu poate spune cine a fost la un stand. Promenada, adică tot ce e în perimetru și nu ține de o zonă, nu are capacitate în hartă, deci apare fără grad de încărcare.
 
@@ -246,6 +243,19 @@ Pagina `/live` este și camera de control a serii. Harta este aceeași și arat�
 Intrarea personalului are singurul senzor real. Simularea nu trimite pe nimeni acolo, deci cifra ei crește doar când trece cineva prin fața senzorului, iar fiecare trecere apare în „Se întâmplă acum”. Cardul „Telefoanele noastre” spune câte iPhone-uri sunt conectate și unde este fiecare.
 
 Camera de control proprie a simulatorului (`simulator/`, portul 8765) rămâne pentru depanare: arată oameni unul câte unul și adevărul din simulare, ceea ce panoul nu face.
+
+### Aplicația de staff după ghidurile Apple
+
+Tema comună (#166) cere o interfață simplă, după ghidurile Apple (Human Interface Guidelines). Aplicația de staff le aplică astfel, doar în interiorul ei (`web/src/components/staff/hig.css`); pagina `/live` și simulatorul rămân cum sunt până se hotărăște tema:
+
+| Ce | Cum |
+| --- | --- |
+| Așezare | Bară laterală pentru secțiuni, bară de instrumente cu titlul și comenzile, inspector în dreapta; pe telefon, bară de file |
+| Literă | Litera sistemului (San Francisco pe Mac și pe iPhone), la mărimile din `design/tokens.json` |
+| Culoare | Una singură de accent, rozul de brand, pentru acțiunea principală și pentru ce e ales; restul sunt culorile cu sens (bilet, promenadă, încărcare, angajați) |
+| Carduri | Suprafață plină și contur de un pixel; fără umbră, fără linia de lumină, fără degradeuri |
+| Butoane | Acțiunea principală e plină, în culoarea de accent, una pe card; restul sunt gri |
+| Mișcare | Doar unde arată o schimbare: cifrele care se derulează, punctele de pe hartă. Nimic nu pulsează ca să atragă privirea |
 
 ### De unde vine fiecare piesă
 

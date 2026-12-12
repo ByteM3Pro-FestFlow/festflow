@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { AplicatieAngajat } from "@/components/angajat/aplicatie";
+import { AplicatieStaff } from "@/components/staff/aplicatie";
 
 export const metadata: Metadata = {
   title: "Angajat | FestFlow",
-  // Adăugată pe ecranul principal al telefonului, se deschide ca o aplicație, fără bara browserului.
+  // Adăugată pe ecranul principal al unui telefon sau al unei tablete, se deschide fără bara browserului.
   appleWebApp: { capable: true, title: "FestFlow", statusBarStyle: "black-translucent" },
 };
 
@@ -11,5 +11,5 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { viewportFit: "cover" };
 
 export default function Page() {
-  return <AplicatieAngajat />;
+  return <AplicatieStaff rol="user" />;
 }

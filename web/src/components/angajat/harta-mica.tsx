@@ -1,6 +1,3 @@
-"use client";
-
-import { motion, useReducedMotion } from "motion/react";
 import { ROTIRE } from "@/components/panou/harta";
 import { inMetri } from "@/lib/drum";
 import { PERIMETRU, type Punct, ZONE, type ZonaId, elemente } from "@/lib/harta";
@@ -32,14 +29,13 @@ const CONTUR = linie(PERIMETRU.geometry.coordinates[0]);
  * Nu arată oameni: e doar o schiță de orientare.
  */
 export function HartaMica({ de, la, drum, eticheta }: { de: ZonaId | null; la: ZonaId | null; drum: Punct[] | null; eticheta: string }) {
-  const linistit = useReducedMotion();
   const capat = drum && { start: pe(drum[0]).split(","), final: pe(drum[drum.length - 1]).split(",") };
   return (
     <svg
       viewBox={`0 0 ${LATIME + 2 * MARGINE} ${INALTIME + 2 * MARGINE}`}
       role="img"
       aria-label={eticheta}
-      className="w-full rounded-lg bg-background/60 text-foreground ring-1 ring-foreground/8 caroiaj"
+      className="w-full rounded-lg bg-background text-foreground ring-1 ring-foreground/8"
     >
       <polygon points={CONTUR} fill="currentColor" fillOpacity="0.025" stroke="currentColor" strokeOpacity="0.2" strokeDasharray="5 5" />
       {ALEI.map((a) => (
@@ -63,28 +59,8 @@ export function HartaMica({ de, la, drum, eticheta }: { de: ZonaId | null; la: Z
       {drum && capat && (
         <>
           <polyline points={linie(drum)} fill="none" stroke="var(--background)" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" opacity="0.7" />
-          <motion.polyline
-            points={linie(drum)}
-            fill="none"
-            stroke="var(--primary)"
-            strokeWidth="4.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeDasharray="2 11"
-            animate={linistit ? undefined : { strokeDashoffset: [0, -26] }}
-            transition={{ repeat: Infinity, duration: 1.1, ease: "linear" }}
-          />
+          <polyline points={linie(drum)} fill="none" stroke="var(--primary)" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="2 11" />
           <circle cx={capat.start[0]} cy={capat.start[1]} r="7" fill="var(--angajat)" stroke="var(--background)" strokeWidth="2.5" />
-          <motion.circle
-            cx={capat.final[0]}
-            cy={capat.final[1]}
-            fill="none"
-            stroke="var(--primary)"
-            strokeWidth="2"
-            initial={{ r: 8, opacity: 0.9 }}
-            animate={linistit ? undefined : { r: [8, 22], opacity: [0.9, 0] }}
-            transition={{ repeat: Infinity, duration: 1.6, ease: "easeOut" }}
-          />
           <circle cx={capat.final[0]} cy={capat.final[1]} r="7" fill="var(--primary)" stroke="var(--background)" strokeWidth="2.5" />
         </>
       )}

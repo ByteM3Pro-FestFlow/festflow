@@ -1,13 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { Check, CircleCheck, Footprints, MapPin, Megaphone, Users, X } from "lucide-react";
+import { BellRing, Check, CircleCheck, Footprints, MapPin, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type Cerere, raspunde } from "@/lib/cereri";
 import { drumIntre } from "@/lib/drum";
 import type { ZonaId } from "@/lib/harta";
-import { nivel } from "@/lib/incarcare";
 import type { Personal } from "@/lib/personal";
 import { ora } from "@/lib/program";
 import type { StareZona } from "@/lib/simulare";
@@ -18,13 +16,6 @@ import { HartaMica } from "./harta-mica";
 import { Eticheta } from "./piese";
 
 const metri = (m: number) => `${Math.round(m / 10) * 10} m`;
-const aparitie = {
-  layout: true,
-  initial: { opacity: 0, y: 18, scale: 0.97 },
-  animate: { opacity: 1, y: 0, scale: 1 },
-  exit: { opacity: 0, scale: 0.97, transition: { duration: 0.15 } },
-  transition: { type: "spring", stiffness: 380, damping: 30 },
-} as const;
 
 /** Schița incintei și, sub ea, de unde până unde și cât durează pe jos. */
 function Drum({ de, la }: { de: ZonaId; la: ZonaId }) {
@@ -37,25 +28,40 @@ function Drum({ de, la }: { de: ZonaId; la: ZonaId }) {
         drum={drum?.linie ?? null}
         eticheta={drum ? `Drumul pe alei de la ${numeZona(de)} la ${numeZona(la)}` : `${numeZona(la)} pe harta incintei`}
       />
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        {drum ? (
-          <>
+      {drum ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+          <dt className="text-muted-foreground">De la</dt>
+          <dd className="flex items-center gap-2">
             <i aria-hidden className="size-2 rounded-full bg-angajat" /> {numeZona(de)}
-            <span aria-hidden className="text-muted-foreground">→</span>
+          </dd>
+          <dt className="text-muted-foreground">Până la</dt>
+          <dd className="flex items-center gap-2">
             <i aria-hidden className="size-2 rounded-full bg-primary" /> {numeZona(la)}
-            <span className="ml-auto flex items-center gap-1.5 font-medium">
-              <Footprints aria-hidden className="size-4 text-primary" /> cam {drum.minute} min pe jos
-              <span className="font-normal text-muted-foreground">· {metri(drum.metri)}</span>
-            </span>
-          </>
-        ) : (
-          <>
-            <MapPin aria-hidden className="size-4 text-primary" /> {numeZona(la)}, marcată cu roz pe hartă
-          </>
-        )}
-      </p>
+          </dd>
+          <dt className="text-muted-foreground">Pe jos</dt>
+          <dd className="flex items-center gap-2">
+            <Footprints aria-hidden className="size-4 text-muted-foreground" /> cam {drum.minute} min
+            <span className="text-muted-foreground">· {metri(drum.metri)}</span>
+          </dd>
+        </dl>
+      ) : (
+        <p className="flex items-center gap-2 text-sm">
+          <MapPin aria-hidden className="size-4 text-primary" /> {numeZona(la)}, marcată pe hartă
+        </p>
+      )}
     </div>
   );
+}
+
+/** De ce e chemat: cât de plină e zona și câți colegi lipsesc, într-o propoziție. */
+function motiv(cerere: Cerere, zona: StareZona | undefined, prezenti: number) {
+  if (cerere.promovare) return `Stai la ${cerere.promovare.numeLoc} și inviți oamenii la ${cerere.numeZona}, care a pierdut public.`;
+  const lipsa = zona?.necesar ? zona.necesar - prezenti : 0;
+  const parti = [
+    zona?.incarcare != null && `Zona e la ${Math.round(zona.incarcare * 100)}% din capacitate`,
+    lipsa > 0 && (lipsa === 1 ? "lipsește un angajat" : `lipsesc ${lipsa} angajați`),
+  ].filter(Boolean);
+  return parti.length > 0 ? `${parti.join(" și ")}.` : null;
 }
 
 function Intrebare({ cerere, tura, zona, prezenti }: { cerere: Cerere; tura: Tura; zona?: StareZona; prezenti: number }) {
@@ -64,68 +70,40 @@ function Intrebare({ cerere, tura, zona, prezenti }: { cerere: Cerere; tura: Tur
     schimba(({ cereri }) => ({
       cereri: cereri.map((c) => (c.id === cerere.id ? raspunde(c, tura.eu, poate, Date.now()) : c)),
     }));
-  const n = zona && zona.incarcare !== null ? nivel(zona.incarcare) : null;
-  const lipsa = zona?.necesar ? zona.necesar - prezenti : 0;
-  const asteapta = ales === undefined;
+  const de = motiv(cerere, zona, prezenti);
   return (
-    <motion.li {...aparitie} className="relative">
-      {/* Lumina din spate cheamă privirea doar cât întrebarea nu are răspuns. */}
-      {asteapta && <div aria-hidden className="absolute -inset-1.5 rounded-xl bg-linear-135 from-primary/45 via-(--ff-glow)/30 to-angajat/45 blur-xl motion-safe:animate-pulse" />}
-      <div className={cn("relative rounded-xl p-px", asteapta ? "bg-linear-135 from-primary via-(--ff-glow) to-angajat" : "bg-foreground/15")}>
-        <div className="flex flex-col gap-4 rounded-[calc(var(--radius-xl)-1px)] bg-card p-4">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <Eticheta className={cn("flex items-center gap-2", asteapta && "text-primary")}>
-                <span aria-hidden className="relative flex size-2">
-                  {asteapta && <i className="absolute size-full rounded-full bg-primary motion-safe:animate-ping" />}
-                  <i className="relative size-2 rounded-full bg-primary" />
-                </span>
-                {asteapta ? "E nevoie de tine" : "Ai răspuns"}
-              </Eticheta>
-              <span className="font-mono text-xs text-muted-foreground">trimisă la {ora(cerere.trimisa)}</span>
-            </div>
-            <h2 className="font-heading text-2xl">
-              {cerere.promovare ? `Poți promova ${cerere.numeZona}?` : `Poți merge la ${cerere.numeZona}?`}
-            </h2>
-            {cerere.promovare ? (
-              <p className="flex items-start gap-2 text-base text-muted-foreground">
-                <Megaphone aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
-                Stai la {cerere.promovare.numeLoc} și inviți oamenii la {cerere.numeZona}, care a pierdut public.
-              </p>
-            ) : (
-              (n || lipsa > 0) && (
-                <ul className="flex flex-wrap gap-2 text-sm">
-                  {n && zona?.incarcare != null && (
-                    <li className="flex items-center gap-1.5 rounded-full bg-foreground/5 px-3 py-1 ring-1 ring-foreground/8">
-                      <n.Icon aria-hidden className={cn("size-4", n.text)} /> {Math.round(zona.incarcare * 100)}% din capacitate
-                    </li>
-                  )}
-                  {lipsa > 0 && (
-                    <li className="flex items-center gap-1.5 rounded-full bg-foreground/5 px-3 py-1 ring-1 ring-foreground/8">
-                      <Users aria-hidden className="size-4 text-angajat" /> {lipsa === 1 ? "lipsește un angajat" : `lipsesc ${lipsa} angajați`}
-                    </li>
-                  )}
-                </ul>
-              )
-            )}
-          </div>
-          <Drum de={tura.zona} la={locPromovare(cerere) ?? cerere.zona} />
-          <div role="group" aria-label={`Răspuns pentru ${cerere.numeZona}`} className="grid grid-cols-2 gap-3">
-            <Button variant={ales === true ? "default" : "outline"} aria-pressed={ales === true} className="h-14 text-base" onClick={() => trimite(true)}>
-              <Check /> {cerere.promovare ? "Pot" : "Pot merge"}
-            </Button>
-            <Button variant={ales === false ? "default" : "outline"} aria-pressed={ales === false} className="h-14 text-base" onClick={() => trimite(false)}>
-              <X /> Nu pot
-            </Button>
-          </div>
-          <p role="status" className="text-sm text-muted-foreground">
-            {ales === undefined
-              ? "Pleci doar după ce confirmă adminul."
-              : `${ales ? "Ai răspuns că poți. Rămâi pe loc până confirmă adminul." : "Ai răspuns că nu poți."} Te poți răzgândi până atunci.`}
-          </p>
+    <li className={cn("flex flex-col gap-4 rounded-xl p-4 ring-1", ales === undefined ? "bg-primary/10 ring-primary/35" : "bg-card ring-foreground/8")}>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <Eticheta className={cn("flex items-center gap-1.5", ales === undefined && "text-primary")}>
+            <BellRing aria-hidden className="size-3.5" /> {ales === undefined ? "Cerere de la admin" : "Ai răspuns"}
+          </Eticheta>
+          <time className="font-mono text-xs text-muted-foreground">{ora(cerere.trimisa)}</time>
         </div>
+        <h2 className="font-heading text-2xl">{cerere.promovare ? `Poți promova ${cerere.numeZona}?` : `Poți merge la ${cerere.numeZona}?`}</h2>
+        {de && <p className="text-sm text-muted-foreground">{de}</p>}
       </div>
-    </motion.li>
+      <Drum de={tura.zona} la={locPromovare(cerere) ?? cerere.zona} />
+      <div role="group" aria-label={`Răspuns pentru ${cerere.numeZona}`} className="grid grid-cols-2 gap-2">
+        {/* O singură acțiune principală: „Pot”. După un „Nu pot”, răspunsul dat rămâne cel marcat. */}
+        <Button variant={ales === false ? "outline" : "default"} aria-pressed={ales === true} className="h-11 text-base" onClick={() => trimite(true)}>
+          {ales === true && <Check />} {cerere.promovare ? "Pot" : "Pot merge"}
+        </Button>
+        <Button
+          variant="outline"
+          aria-pressed={ales === false}
+          className={cn("h-11 text-base", ales === false && "border-transparent bg-foreground text-background hover:text-background")}
+          onClick={() => trimite(false)}
+        >
+          {ales === false ? <Check /> : <X />} Nu pot
+        </Button>
+      </div>
+      <p role="status" className="text-xs text-muted-foreground">
+        {ales === undefined
+          ? "Pleci doar după ce confirmă adminul."
+          : `${ales ? "Rămâi pe loc până confirmă adminul." : "Ai răspuns că nu poți."} Te poți răzgândi până atunci.`}
+      </p>
+    </li>
   );
 }
 
@@ -135,10 +113,10 @@ function Hotarare({ ultima, tura, onInchide }: { ultima: NonNullable<Tura["ultim
   const incheiata = cerere.promovare?.terminata;
   const pleaca = ales && !incheiata;
   return (
-    <motion.li {...aparitie} className={cn("flex flex-col gap-4 rounded-xl bg-card p-4 ring-1", pleaca ? "ring-primary/45" : "ring-foreground/8")}>
-      <div className="flex flex-col gap-1.5">
-        <Eticheta className={cn("flex items-center gap-2", pleaca && "text-primary")}>
-          <CircleCheck aria-hidden className="size-4" /> {pleaca ? "Confirmat de admin" : incheiata ? "Misiune încheiată" : "Nu mai e nevoie"}
+    <li className={cn("flex flex-col gap-4 rounded-xl p-4 ring-1", pleaca ? "bg-primary/10 ring-primary/35" : "bg-card ring-foreground/8")}>
+      <div className="flex flex-col gap-1">
+        <Eticheta className={cn("flex items-center gap-1.5", pleaca && "text-primary")}>
+          <CircleCheck aria-hidden className="size-3.5" /> {pleaca ? "Confirmat de admin" : incheiata ? "Misiune încheiată" : "Nu mai e nevoie"}
         </Eticheta>
         <h2 role="status" className="font-heading text-2xl">
           {!ales
@@ -149,7 +127,7 @@ function Hotarare({ ultima, tura, onInchide }: { ultima: NonNullable<Tura["ultim
                 ? "Mulțumim!"
                 : `Mergi la ${cerere.promovare.numeLoc}`}
         </h2>
-        <p className="text-base text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {!ales
             ? `Pentru ${cerere.numeZona} au fost aleși colegii care au răspuns primii.`
             : !cerere.promovare
@@ -162,11 +140,11 @@ function Hotarare({ ultima, tura, onInchide }: { ultima: NonNullable<Tura["ultim
       {pleaca && <Drum de={dinZona} la={locPromovare(cerere) ?? cerere.zona} />}
       {/* O misiune de promovare în curs se încheie doar din panoul adminului. */}
       {(!cerere.promovare || incheiata || !ales) && (
-        <Button variant="outline" className="h-12 text-base" onClick={onInchide}>
-          <Check /> {pleaca ? "Am ajuns" : "Am înțeles"}
+        <Button variant={pleaca ? "default" : "outline"} className="h-11 text-base" onClick={onInchide}>
+          {pleaca ? "Am ajuns" : "Am înțeles"}
         </Button>
       )}
-    </motion.li>
+    </li>
   );
 }
 
@@ -177,29 +155,21 @@ export function Misiune({ tura, zone, personal }: { tura: Tura; zone: StareZona[
   const hotarare = deschise.length === 0 && ultima && !inchise.includes(ultima.cerere.id) ? ultima : null;
   return (
     <ul aria-label="Cereri pentru tine" className="flex flex-col gap-3">
-      <AnimatePresence mode="popLayout" initial={false}>
-        {deschise.map((c) => (
-          <Intrebare key={c.id} cerere={c} tura={tura} zona={zone.find((z) => z.id === c.zona)} prezenti={personal[c.zona] ?? 0} />
-        ))}
-        {hotarare && (
-          <Hotarare key={`hotarare-${hotarare.cerere.id}`} ultima={hotarare} tura={tura} onInchide={() => setInchise((v) => [...v, hotarare.cerere.id])} />
-        )}
-        {deschise.length === 0 && !hotarare && (
-          <motion.li key="liniste" {...aparitie} className="flex items-center gap-3 rounded-xl bg-card/80 p-4 ring-1 ring-foreground/8">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-angajat/15 text-angajat">
-              <CircleCheck aria-hidden className="size-5" />
+      {deschise.map((c) => (
+        <Intrebare key={c.id} cerere={c} tura={tura} zona={zone.find((z) => z.id === c.zona)} prezenti={personal[c.zona] ?? 0} />
+      ))}
+      {hotarare && <Hotarare ultima={hotarare} tura={tura} onInchide={() => setInchise((v) => [...v, hotarare.cerere.id])} />}
+      {deschise.length === 0 && !hotarare && (
+        <li className="flex items-center gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/8">
+          <CircleCheck aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+          <span>
+            <span className="block text-base font-medium">{tura.ocupat ? "Ești în misiune" : "Nicio cerere pentru tine"}</span>
+            <span className="block text-sm text-muted-foreground">
+              {tura.ocupat ? "Când adminul încheie misiunea, vezi aici." : "Când e nevoie de tine în altă parte, vezi aici unde și pe unde ajungi."}
             </span>
-            <span>
-              <span className="block text-base font-medium">{tura.ocupat ? "Ești în misiune" : "Ești unde trebuie"}</span>
-              <span className="block text-sm text-muted-foreground">
-                {tura.ocupat
-                  ? "Când adminul încheie misiunea, vezi aici."
-                  : "Când e nevoie de tine în altă parte, vezi aici unde și pe unde ajungi."}
-              </span>
-            </span>
-          </motion.li>
-        )}
-      </AnimatePresence>
+          </span>
+        </li>
+      )}
     </ul>
   );
 }
