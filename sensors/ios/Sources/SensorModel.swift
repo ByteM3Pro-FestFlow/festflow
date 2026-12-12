@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Adresa Pi-ului, așa cum o scrie omul: „192.168.1.42”, „raspberrypi.local” sau un URL întreg.
+/// Adresa Pi-ului, așa cum o scrie omul: „192.168.1.42”, „bytem3pro.local” sau un URL întreg.
 nonisolated enum PiAddress {
     static let port = 8080
 
@@ -9,7 +9,7 @@ nonisolated enum PiAddress {
         #if targetEnvironment(simulator)
         "127.0.0.1"
         #else
-        "raspberrypi.local"
+        "bytem3pro.local"        // Pi-ul echipei; find_pi.py îl găsește în rețea
         #endif
     }
 

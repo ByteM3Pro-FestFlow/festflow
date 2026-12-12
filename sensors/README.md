@@ -36,7 +36,7 @@ Pinii sunt cei fizici de pe Pi. Urmează etichetele de pe placa radarului, nu cu
 Codul ajunge pe Pi de pe laptop, din rădăcina repo-ului (prima dată se oprește după copiere și spune ce lipsește):
 
 ```bash
-bash sensors/deploy.sh <utilizator>@<pi>.local
+bash sensors/deploy.sh <utilizator>@bytem3pro.local
 ```
 
 Apoi, o singură dată, pe Pi:
@@ -65,6 +65,16 @@ Ora citirilor: Raspberry Pi 4 nu are ceas cu baterie, iar pornit fără internet
 
 Aplicația citește datele de la `http://<nume-pi>.local:8080/data`. Reglajele și resetarea merg doar prin `POST /set` și `POST /reset`, cu cheia din `FESTFLOW_KEY` în antetul `X-Festflow-Key`; altfel Pi-ul răspunde 401. Oricine din Wi-Fi-ul festivalului poate citi `/data`, dar nu poate goli contorul în timpul demo-ului. Fără `FESTFLOW_KEY`, doar Pi-ul însuși (127.0.0.1) poate schimba ceva, deci simulatorul de pe laptop merge fără cheie. Cheia, mai târziu: `sudo grep FESTFLOW_KEY /etc/festflow-sensor.env`.
 
+## Rețeaua
+
+Laptopul, telefonul cu aplicația și Pi-ul trebuie să fie în aceeași rețea. Pi-ul echipei se numește `bytem3pro` și se găsește ca `bytem3pro.local`.
+
+- **Găsește Pi-ul**, de pe laptop: `python3 sensors/find_pi.py`. Întreabă rețeaua ce Raspberry Pi-uri se anunță (după adresa lor hardware) și arată adresa, dacă aplicația răspunde și comanda SSH. Pe un hotspot încearcă și fiecare adresă; pe Wi-Fi-ul mare al sălii, nu atinge dispozitivele altora.
+- **SSH fără parolă:** o dată, de pe laptop, `ssh-copy-id <utilizator>@bytem3pro.local`; cere parola Pi-ului o singură dată.
+- **Hotspotul ca rezervă:** pe Pi, o dată, `bash network.sh`. Salvează hotspotul telefonului cu prioritate mai mică decât Wi-Fi-ul sălii, deci Pi-ul trece singur pe el când nu găsește altă rețea cunoscută. Ca să treacă acum: `sudo nmcli connection up festflow-hotspot`. Dacă Pi-ul nu vede hotspotul unui iPhone, pornește „Maximizează compatibilitatea” la Hotspot personal.
+- **Wi-Fi-ul sălii poate izola dispozitivele:** se văd prin mDNS, dar conexiunile nu trec. Atunci mută pe hotspot Pi-ul și tot ce trebuie să ajungă la el. Pe hotspot, Pi-ul are și internet pentru trimiterea la server.
+- **Din orice rețea (opțional):** Tailscale pe Pi și pe laptopuri (`curl -fsSL https://tailscale.com/install.sh | sh`, apoi `sudo tailscale up --ssh`, cu contul echipei). Așa SSH merge indiferent în ce rețea e fiecare.
+
 ## Aplicația de iPhone
 
 Aplicație SwiftUI separată de cea a vizitatorilor, pentru echipa care stă lângă senzor. Are două file:
@@ -76,9 +86,9 @@ Aplicație SwiftUI separată de cea a vizitatorilor, pentru echipa care stă lâ
 xcodegen generate && open SenzorFestFlow.xcodeproj
 ```
 
-Alege iPhone-ul (sau un simulator) și apasă Run. Instalarea pe un telefon are aceiași pași ca în `ios/README.md`. La prima pornire iOS cere acces la rețeaua locală: permite-l. În Reglaje scrie adresa Pi-ului (implicit `raspberrypi.local`; în simulator `127.0.0.1`) și cheia pentru reglaje. Cheia stă în Keychain-ul telefonului.
+Alege iPhone-ul (sau un simulator) și apasă Run. Instalarea pe un telefon are aceiași pași ca în `ios/README.md`. La prima pornire iOS cere acces la rețeaua locală: permite-l. În Reglaje scrie adresa Pi-ului (implicit `bytem3pro.local`, Pi-ul echipei; în simulator `127.0.0.1`) și cheia pentru reglaje. Cheia stă în Keychain-ul telefonului.
 
-Telefonul și Pi-ul trebuie să fie în aceeași rețea. Dacă Wi-Fi-ul sălii nu lasă dispozitivele să se vadă între ele, leagă Pi-ul la hotspotul iPhone-ului; așa are și internet pentru trimiterea la server.
+Telefonul și Pi-ul trebuie să fie în aceeași rețea; vezi „Rețeaua”.
 
 ## Fără senzori, pe un laptop
 
@@ -109,6 +119,8 @@ python3 sensors/festflow_sensor.py --replay sensors/tests/recordings/poarta-1.js
 | --- | --- |
 | `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`GET /data`, `POST /set`, `POST /reset` cu cheie) |
 | `deploy.sh` | Trimite codul de pe laptop pe Pi și repornește serviciul |
+| `find_pi.py` | Găsește Pi-ul în rețeaua laptopului |
+| `network.sh` | Pe Pi: hotspotul telefonului ca rețea de rezervă |
 | `drivers.py` | Radarul (UART, 256000 baud) și laserul (I2C) |
 | `gate.py` | Numărătoarea de la poartă |
 | `bar.py` | Logica cozii de la bar |
