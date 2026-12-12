@@ -30,6 +30,13 @@ def count(audiences: Iterable[schemas.Audience]) -> dict[schemas.Audience, int]:
     return counts
 
 
+def small_count(number: int) -> schemas.Count:
+    """Un număr de telefoane, cu aceeași regulă ca o estimare."""
+    if is_hidden(number):
+        return schemas.Count(hidden=True)
+    return schemas.Count(hidden=False, value=number)
+
+
 def estimate(devices: Mapping[schemas.Audience, int], factors: Factors) -> schemas.Estimate:
     total = sum(devices.values())
     if is_hidden(total):

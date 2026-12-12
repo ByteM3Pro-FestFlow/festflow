@@ -1,6 +1,7 @@
 """Cifrele din vizite: ocupare, timp petrecut, bilet sau promenadă, statisticile unui telefon."""
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from statistics import median
 from uuid import UUID
@@ -14,7 +15,7 @@ from festflow.models import Device, Evening, Event, Zone
 from festflow.services import clock as event_clock
 from festflow.services import estimates
 from festflow.services.clock import Clock
-from festflow.services.visits import Phone, load_phones
+from festflow.services.visits import Phone, Visit, load_phones
 
 INTERVAL = timedelta(minutes=15)
 TREND_WINDOW = timedelta(minutes=15)
@@ -22,7 +23,7 @@ TREND_FLAT = 0.05
 DEPARTED_WINDOW = timedelta(hours=1)
 
 
-async def _require_event(connection: AsyncConnection, event_id: str) -> None:
+async def require_event(connection: AsyncConnection, event_id: str) -> None:
     if await connection.scalar(select(Event.id).where(Event.id == event_id)) is None:
         raise not_found("Evenimentul")
 
@@ -70,11 +71,13 @@ def _simulated(clock: Clock, phones: Iterable[Phone]) -> bool:
     return clock.simulated or any(phone.virtual for phone in phones)
 
 
-def _durations(phone: Phone, zone_id: str | None, night: Row, now: datetime) -> list[float]:
-    """Cât a ținut, în seara dată, fiecare vizită a telefonului într-o zonă."""
+def _durations(
+    visits: list[Visit], zone_id: str | None, night: Row, now: datetime
+) -> list[float]:
+    """Cât a ținut, în seara dată, fiecare vizită într-o zonă."""
     return [
         seconds
-        for visit in phone.visits
+        for visit in visits
         if visit.zone_id == zone_id
         and (seconds := visit.seconds_within(night.starts_at, night.ends_at, now)) is not None
     ]
@@ -99,14 +102,36 @@ def _trend(before: schemas.Estimate, now: schemas.Estimate) -> str | None:
     return "up" if change > 0 else "down"
 
 
+@dataclass(frozen=True)
+class Snapshot:
+    """Tot ce se știe la un moment dat, citit o singură dată pentru mai multe cifre."""
+
+    event_id: str
+    clock: Clock
+    perimeter_id: str | None
+    zones: list[Row]
+    phones: list[Phone]
+
+
+async def load_snapshot(
+    connection: AsyncConnection, event_id: str, zone_id: str | None = None
+) -> Snapshot:
+    await require_event(connection, event_id)
+    perimeter_id, zones = await _zones(connection, event_id, zone_id)
+    clock = await event_clock.current(connection)
+    phones = await load_phones(connection, event_id, clock)
+    return Snapshot(event_id, clock, perimeter_id, zones, phones)
+
+
 async def get_occupancy(
     engine: AsyncEngine, event_id: str, zone_id: str | None = None
 ) -> schemas.Occupancy:
     async with engine.connect() as connection:
-        await _require_event(connection, event_id)
-        perimeter_id, zones = await _zones(connection, event_id, zone_id)
-        clock = await event_clock.current(connection)
-        phones = await load_phones(connection, event_id, clock)
+        return occupancy(await load_snapshot(connection, event_id, zone_id))
+
+
+def occupancy(snapshot: Snapshot) -> schemas.Occupancy:
+    clock, phones = snapshot.clock, snapshot.phones
     now, factors = clock.now, estimates.NO_REFERENCE
 
     def zone_occupancy(zone: Row) -> schemas.ZoneOccupancy:
@@ -131,12 +156,12 @@ async def get_occupancy(
         if any(now - DEPARTED_WINDOW < at <= now for at in phone.departures)
     )
     return schemas.Occupancy(
-        event_id=event_id,
+        event_id=snapshot.event_id,
         as_of=now,
         simulated=_simulated(clock, phones),
-        inside=estimates.breakdown(_present(phones, perimeter_id, now), factors),
+        inside=estimates.breakdown(_present(phones, snapshot.perimeter_id, now), factors),
         departed_last_hour=estimates.estimate(departed, factors),
-        zones=[zone_occupancy(zone) for zone in zones],
+        zones=[zone_occupancy(zone) for zone in snapshot.zones],
     )
 
 
@@ -148,7 +173,7 @@ async def get_dwell(
     audience: schemas.AudienceScope = "all",
 ) -> schemas.Dwell:
     async with engine.connect() as connection:
-        await _require_event(connection, event_id)
+        await require_event(connection, event_id)
         _, zones = await _zones(connection, event_id, zone_id)
         clock = await event_clock.current(connection)
         night = await _evening(connection, event_id, evening, clock.now)
@@ -159,7 +184,7 @@ async def get_dwell(
         visitors = [
             (phone.audience, times)
             for phone in phones
-            if (times := _durations(phone, zone.id, night, clock.now))
+            if (times := _durations(phone.visits, zone.id, night, clock.now))
         ]
         devices = estimates.count(who for who, _ in visitors)
         if audience == "all":
@@ -198,7 +223,7 @@ async def get_visitor_split(
     engine: AsyncEngine, event_id: str, evening: date | None = None
 ) -> schemas.VisitorSplit:
     async with engine.connect() as connection:
-        await _require_event(connection, event_id)
+        await require_event(connection, event_id)
         perimeter_id, _ = await _zones(connection, event_id)
         clock = await event_clock.current(connection)
         night = await _evening(connection, event_id, evening, clock.now)
@@ -238,16 +263,16 @@ async def get_visitor_stats(
         virtual = await connection.scalar(select(Device.virtual).where(Device.id == device_id))
         if virtual is None:
             raise not_found("Telefonul")
-        await _require_event(connection, event_id)
+        await require_event(connection, event_id)
         perimeter_id, zones = await _zones(connection, event_id)
         clock = await event_clock.current(connection)
         night = await _evening(connection, event_id, evening, clock.now)
         phones = await load_phones(connection, event_id, clock, device_id)
-    phone = phones[0] if phones else Phone("promenade", virtual, [], [])
-    current = {visit.zone_id for visit in phone.visits if visit.includes(clock.now)}
+    visits = phones[0].visits if phones else []
+    current = {visit.zone_id for visit in visits if visit.includes(clock.now)}
 
     def times(zone_id: str | None) -> list[int]:
-        return [estimates.rounded(time) for time in _durations(phone, zone_id, night, clock.now)]
+        return [estimates.rounded(time) for time in _durations(visits, zone_id, night, clock.now)]
 
     spent = [(zone, seconds) for zone in zones if (seconds := times(zone.id))]
     by_type: dict[str, int] = {}

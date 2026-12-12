@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from festflow import schemas
 from festflow.errors import ApiError, not_found
 from festflow.models import Device, Event, Performance, Preference, Ticket
+from festflow.services import evening_lock
 
 
 async def register_device(
@@ -26,6 +27,7 @@ async def register_device(
         .returning(Device.id, Device.virtual, Device.puppet, Device.label, Device.created_at)
     )
     async with engine.begin() as connection:
+        await evening_lock.writing(connection)
         row = (await connection.execute(statement)).one()
     return schemas.Device.of(
         device_id=row.id,
@@ -48,6 +50,7 @@ async def _require_event(connection: AsyncConnection, event_id: str) -> None:
 
 async def register_ticket(engine: AsyncEngine, device_id: UUID, code: str) -> schemas.Ticket:
     async with engine.begin() as connection:
+        await evening_lock.writing(connection)
         await _require_device(connection, device_id)
         # Condiția din UPDATE face ca, din două telefoane simultane, doar unul să ia biletul.
         await connection.execute(
@@ -98,6 +101,7 @@ async def set_preferences(
     engine: AsyncEngine, device_id: UUID, event_id: str, artist_ids: list[str]
 ) -> schemas.Preferences:
     async with engine.begin() as connection:
+        await evening_lock.writing(connection)
         await _require_device(connection, device_id)
         await _require_event(connection, event_id)
         known = await connection.scalars(

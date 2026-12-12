@@ -161,7 +161,8 @@ class LocationEvent(Base):
     __table_args__ = (
         CheckConstraint("type IN ('zone_enter', 'zone_exit', 'location', 'approach')", name="type"),
         CheckConstraint("time_basis IN ('wall', 'event')", name="time_basis"),
-        Index(None, "device_id", "occurred_at"),
+        # Ultimul semn al unui telefon se caută separat pe fiecare ceas.
+        Index(None, "device_id", "time_basis", "occurred_at"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -175,3 +176,63 @@ class LocationEvent(Base):
     distance_m: Mapped[int | None]
     eta_seconds: Mapped[int | None]
     received_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Sensor(Base):
+    """Senzorii din harta demo. `zone_id` este zona, sau perimetrul, în care se intră prin poartă."""
+
+    __tablename__ = "sensors"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), index=True)
+    map_order: Mapped[int]
+    name: Mapped[str]
+    gate_id: Mapped[str]
+    zone_id: Mapped[str] = mapped_column(ForeignKey("zones.id"))
+    location: Mapped[Any] = mapped_column(Geometry("POINT", 4326, spatial_index=False))
+    virtual: Mapped[bool]
+
+
+class SensorReading(Base):
+    """Citirile brute, așa cum au sosit. `measured_at` este pe ceasul din `time_basis`."""
+
+    __tablename__ = "sensor_readings"
+    __table_args__ = (
+        CheckConstraint("time_basis IN ('wall', 'event')", name="time_basis"),
+        CheckConstraint("direction IN ('in', 'out', 'unknown')", name="direction"),
+        Index(None, "sensor_id", "measured_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    sensor_id: Mapped[str] = mapped_column(ForeignKey("sensors.id"))
+    measured_at: Mapped[datetime]
+    time_basis: Mapped[str]
+    window_seconds: Mapped[int]
+    count: Mapped[int]
+    direction: Mapped[str]
+    virtual: Mapped[bool]
+    received_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ClockAnchor(Base):
+    """Istoricul ceasului simulat. Fără nicio ancoră, ceasul evenimentului este cel real."""
+
+    __tablename__ = "clock_anchors"
+    __table_args__ = (CheckConstraint("speed > 0", name="speed"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    wall: Mapped[datetime]
+    event: Mapped[datetime]
+    speed: Mapped[float]
+    running: Mapped[bool]
+
+
+class PuppetTarget(Base):
+    """Unde trebuie să ajungă o marionetă. `sequence` crește la fiecare mutare."""
+
+    __tablename__ = "puppet_targets"
+
+    device_id: Mapped[UUID] = mapped_column(ForeignKey("devices.id"), primary_key=True)
+    lat: Mapped[float]
+    lon: Mapped[float]
+    sequence: Mapped[int]
