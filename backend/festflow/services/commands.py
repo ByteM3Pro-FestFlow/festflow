@@ -1,0 +1,226 @@
+"""Coada de comenzi pentru simulator (contracts/README.md, „Operațiuni și agent”).
+
+Simulatorul nu primește conexiuni: citește des coada și raportează rezultatul fiecărei comenzi.
+
+- O comandă intră în coadă `pending`, cu `sequence` dat de bază. Numărul crește mereu și nu o ia
+  de la capăt, nici după golirea serii.
+- Citirea nu consumă: o comandă rămâne în listă până primește un rezultat sau expiră.
+- O comandă fără rezultat la mai mult de `COMMAND_EXPIRY_SECONDS` secunde reale după `created_at`
+  devine `expired` la următoarea citire a cozii. Exact la limită este încă `pending`. Pauza
+  simulării nu oprește acest termen: simulatorul citește și aplică și cât ceasul stă.
+- Un rezultat se păstrează o singură dată, sub blocarea rândului (`SELECT ... FOR UPDATE`).
+  Același `status` trimis a doua oară primește tot comanda păstrată și nu schimbă nimic (restul
+  câmpurilor se ignoră, ca în contract); alt `status` primește 409.
+- Un rezultat sosit după expirare se păstrează: spune ce s-a întâmplat de fapt în simulare.
+- `purpose` (`apply` sau `undo`) este doar al backend-ului și nu apare în niciun răspuns.
+
+`created_at` și `resolved_at` sunt ore reale, date de bază; `issued_at` este pe ceasul
+evenimentului, din `clock.py`.
+"""
+
+from datetime import datetime, timedelta
+from typing import Any, Literal
+from uuid import UUID, uuid4
+
+from sqlalchemy import Select, func, insert, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+from festflow import config, schemas
+from festflow.errors import ApiError, not_found
+from festflow.models import OperationsSnapshot, SimulationCommand
+from festflow.services import clock, estimates, evening_lock
+
+# Secunde reale fără rezultat după care o comandă expiră.
+COMMAND_EXPIRY_SECONDS = config.COMMAND_EXPIRY_SECONDS
+# Cele mai multe comenzi dintr-o citire a cozii, ca în contract.
+PAGE_SIZE = 100
+# `sequence` este `bigint`: peste acest număr nu poate exista nicio comandă.
+MAX_SEQUENCE = 2**63 - 1
+
+Purpose = Literal["apply", "undo"]
+Verdict = Literal["store", "repeat", "conflict"]
+
+_COLUMNS = (
+    SimulationCommand.id,
+    SimulationCommand.sequence,
+    SimulationCommand.event_id,
+    SimulationCommand.run_id,
+    SimulationCommand.issuer,
+    SimulationCommand.decision_id,
+    SimulationCommand.action,
+    SimulationCommand.status,
+    SimulationCommand.created_at,
+    SimulationCommand.result,
+)
+
+
+def normalise_notified(notified: dict[str, Any]) -> dict[str, Any]:
+    """`effect.notified` vine de la simulator, deci regula din `Count` se aplică din nou aici.
+
+    Între 1 și 9 telefoane, sau o valoare lângă `hidden: true`, devine `{"hidden": true}`, fără
+    valoare. Zero rămâne zero; de la 10 în sus cifra se arată.
+    """
+    value = notified.get("value")
+    if notified.get("hidden") or (value is not None and estimates.is_hidden(value)):
+        return {"hidden": True}
+    return notified
+
+
+def _stored_result(result: schemas.CommandResult) -> dict[str, Any]:
+    """Corpul păstrat în bază: cel trimis, cu `notified` adus la regula pragului."""
+    body = result.model_dump(mode="json", exclude_none=True)
+    effect = body.get("effect", {})
+    if "notified" in effect:
+        effect["notified"] = normalise_notified(effect["notified"])
+    return body
+
+
+def verdict(stored: dict[str, Any] | None, result: schemas.CommandResult) -> Verdict:
+    """Ce se face cu un rezultat nou, după cel păstrat: se păstrează, se repetă sau e conflict."""
+    if stored is None:
+        return "store"
+    return "repeat" if stored["status"] == result.status else "conflict"
+
+
+def _command(row: Any) -> schemas.SimulationCommand:
+    return schemas.SimulationCommand.of(
+        id=row.id, sequence=row.sequence, event_id=row.event_id, run_id=row.run_id,
+        issuer=row.issuer, decision_id=row.decision_id, action=row.action, status=row.status,
+        created_at=row.created_at, result=row.result,
+    )  # fmt: skip
+
+
+def _select() -> Select:
+    return select(*_COLUMNS)
+
+
+async def _run_id(connection: AsyncConnection, event_id: str) -> str | None:
+    """Rularea tabloului operațional păstrat acum pentru eveniment, dacă există unul."""
+    return await connection.scalar(
+        select(OperationsSnapshot.run_id).where(OperationsSnapshot.event_id == event_id)
+    )
+
+
+async def enqueue(
+    connection: AsyncConnection,
+    *,
+    event_id: str,
+    issuer: schemas.CommandIssuer,
+    action: schemas.Action,
+    decision_id: UUID | None = None,
+    action_id: UUID | None = None,
+    purpose: Purpose = "apply",
+) -> schemas.SimulationCommand:
+    """Pune o comandă în coadă, în tranzacția apelantului. `run_id` este al tabloului operațional
+    păstrat în acea clipă (None dacă nu există). `issued_at` este ora de acum de pe ceasul evenimentului."""
+    # Golirea serii nu trebuie să lase în urmă o comandă scrisă în timpul ei.
+    await evening_lock.writing(connection)
+    now = await clock.current(connection)
+    statement = (
+        insert(SimulationCommand)
+        .values(
+            id=uuid4(),
+            event_id=event_id,
+            run_id=await _run_id(connection, event_id),
+            issuer=issuer,
+            decision_id=decision_id,
+            action_id=action_id,
+            purpose=purpose,
+            action=action.model_dump(mode="json", by_alias=True, exclude_none=True),
+            issued_at=now.now,
+        )
+        .returning(*_COLUMNS)
+    )
+    return _command((await connection.execute(statement)).one())
+
+
+async def get(connection: AsyncConnection, command_id: UUID) -> schemas.SimulationCommand | None:
+    row = (await connection.execute(_select().where(SimulationCommand.id == command_id))).first()
+    return None if row is None else _command(row)
+
+
+async def expire_stale(connection: AsyncConnection, now: datetime | None = None) -> list[UUID]:
+    """Trece în `expired` comenzile `pending` mai vechi de COMMAND_EXPIRY_SECONDS; întoarce id-urile lor.
+
+    `now` este ora reală; implicit, ora tranzacției din bază, aceeași care a dat `created_at`.
+    """
+    moment = func.now() if now is None else now
+    # Strict mai vechi decât termenul: la exact COMMAND_EXPIRY_SECONDS comanda încă așteaptă.
+    deadline = moment - timedelta(seconds=COMMAND_EXPIRY_SECONDS)
+    statement = (
+        update(SimulationCommand)
+        .where(SimulationCommand.status == "pending", SimulationCommand.created_at < deadline)
+        .values(status="expired", resolved_at=moment)
+        .returning(SimulationCommand.id)
+    )
+    return list((await connection.scalars(statement)).all())
+
+
+async def expire_other_runs(connection: AsyncConnection, event_id: str, run_id: str) -> list[UUID]:
+    """Trece în `expired` comenzile `pending` ale evenimentului emise pentru altă rulare (sau fără rulare)."""
+    statement = (
+        update(SimulationCommand)
+        .where(
+            SimulationCommand.event_id == event_id,
+            SimulationCommand.status == "pending",
+            SimulationCommand.result.is_(None),
+            or_(SimulationCommand.run_id.is_(None), SimulationCommand.run_id != run_id),
+        )
+        .values(status="expired", resolved_at=func.now())
+        .returning(SimulationCommand.id)
+    )
+    return list((await connection.scalars(statement)).all())
+
+
+async def pending(engine: AsyncEngine, after: int = 0) -> schemas.SimulationCommandList:
+    """Comenzile care așteaptă, după `after`, în ordinea `sequence`; cele expirate ies întâi."""
+    async with engine.begin() as connection:
+        await expire_stale(connection)
+        if after >= MAX_SEQUENCE:
+            return schemas.SimulationCommandList(commands=[])
+        rows = await connection.execute(
+            _select()
+            .where(SimulationCommand.status == "pending", SimulationCommand.sequence > after)
+            .order_by(SimulationCommand.sequence)
+            .limit(PAGE_SIZE)
+        )
+        return schemas.SimulationCommandList(commands=[_command(row) for row in rows])
+
+
+async def record(
+    connection: AsyncConnection, command_id: UUID, result: schemas.CommandResult
+) -> tuple[schemas.SimulationCommand, bool]:
+    """Păstrează rezultatul, în tranzacția apelantului. Întoarce comanda și dacă s-a schimbat ceva.
+
+    Rândul rămâne blocat până la sfârșitul tranzacției, deci două rezultate trimise deodată
+    trec unul după altul: al doilea îl vede pe primul.
+    """
+    locked = _select().where(SimulationCommand.id == command_id).with_for_update()
+    row = (await connection.execute(locked)).first()
+    if row is None:
+        raise not_found("Comanda")
+    match verdict(row.result, result):
+        case "repeat":
+            return _command(row), False
+        case "conflict":
+            raise ApiError(409, "conflict", "Comanda are deja un rezultat cu altă stare.")
+    statement = (
+        update(SimulationCommand)
+        .where(SimulationCommand.id == command_id)
+        .values(
+            status=result.status,
+            result=_stored_result(result),
+            resolved_at=func.now(),
+        )
+        .returning(*_COLUMNS)
+    )
+    return _command((await connection.execute(statement)).one()), True
+
+
+async def report(
+    engine: AsyncEngine, command_id: UUID, result: schemas.CommandResult
+) -> schemas.SimulationCommand:
+    """Rezultatul trimis de simulator, într-o tranzacție a lui. Vezi `record`."""
+    async with engine.begin() as connection:
+        command, _ = await record(connection, command_id, result)
+    return command
