@@ -132,22 +132,29 @@ class FakeApi:
     def __init__(self):
         self.calls: list[tuple[str, str, dict, str]] = []
         self.fail = 0
+        self.status = 200
+        self.delay = 0.0
+        self.in_flight = 0
         self.seen: set[str] = set()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def _handle(self):
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                if outer.fail > 0:
-                    outer.fail -= 1
-                    self.send_response(503)
+                length = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(length)) if length else {}
+                outer.in_flight += 1
+                time.sleep(outer.delay)
+                outer.in_flight -= 1
+                if outer.fail > 0 or outer.status != 200:
+                    outer.fail = max(0, outer.fail - 1)
+                    self.send_response(503 if outer.status == 200 else outer.status)
                     self.end_headers()
                     return
                 outer.calls.append(
                     (self.command, self.path, body, self.headers.get("Authorization", ""))
                 )
                 items = body.get("events") or body.get("readings") or []
-                new = [i["id"] for i in items if i["id"] not in outer.seen]
+                new = [i["id"] for i in items if i.get("id") not in outer.seen]
                 outer.seen.update(new)
                 reply = json.dumps(
                     {"accepted": len(new), "duplicates": len(items) - len(new), "rejected": []}
@@ -224,27 +231,123 @@ def test_publisher_delivers_everything_once_in_batches_through_failures():
     assert stats["errors"] >= 1 and stats["online"]
 
 
-def test_phone_outage_holds_events_but_not_sensor_readings():
+def test_restart_during_a_send_does_not_eat_the_new_run():
+    """A batch of the old run is on the wire when the new run begins."""
     api = FakeApi()
-    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)
-    e = make(people=300, app_share=1.0, emit=True)
-    e.run_until(at("19:00"))
-    publisher.phones_offline = True
-    publisher.offer(e.device_manifest(e.new_devices), e.outbox, e.readings_outbox)
-    assert wait_for(lambda: publisher.stats()["sent_readings"] == len(e.readings_outbox))
-    time.sleep(0.3)
-    assert "/v1/location-events" not in api.paths()
-    assert publisher.stats()["queued_events"] == len(e.outbox)
-    assert not publisher.stats()["online"]
-    publisher.phones_offline = False
-    publisher.offer([], [], [])
-    publisher._wake.set()
-    assert wait_for(lambda: publisher.stats()["queued_events"] == 0)
+    api.delay = 0.4
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=5.0)
+    old = [{"id": f"old-{k}"} for k in range(1500)]
+    publisher.offer([], old, [])
+    assert wait_for(lambda: api.in_flight > 0)
+    publisher.reset()
+    new_devices = [{"device_id": f"dev-{k}"} for k in range(30)]
+    new = [{"id": f"new-{k}"} for k in range(600)]
+    publisher.offer(new_devices, new, [])
+    api.delay = 0.0
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
     publisher.close()
     delivered = [
         ev["id"] for _, p, b, _ in api.calls if p == "/v1/location-events" for ev in b["events"]
     ]
-    assert delivered == [ev["id"] for ev in e.outbox]  # filled in afterwards, nothing lost
+    assert [i for i in delivered if i.startswith("new-")] == [ev["id"] for ev in new]
+    assert len([i for i in delivered if i.startswith("old-")]) <= 1000  # only what had left
+    devices = [d for _, p, b, _ in api.calls if p == "/v1/simulation/devices" for d in b["devices"]]
+    assert devices == new_devices
+    assert "pop from an empty deque" not in publisher.stats()["last_error"]
+
+
+@pytest.mark.parametrize("reset_remote", [False, True])
+def test_a_new_run_always_starts_with_its_phones(reset_remote):
+    """Whatever was on the wire at restart, the new run's events never go out before
+    its devices (or before the remote reset, when that is on)."""
+    api = FakeApi()
+    api.delay = 0.3
+    publisher = Publisher(
+        api.url, "tok", "beach-please-2025", timeout=5.0, reset_remote=reset_remote
+    )
+    publisher.offer([{"device_id": "old-d"}], [{"id": "old-e"}], [])
+    assert wait_for(lambda: api.in_flight > 0)  # the old run's devices are being sent
+    publisher.reset()
+    publisher.set_clock("2025-07-12T14:00:00Z", 72, True)
+    publisher.offer([{"device_id": "new-d"}], [{"id": "new-e"}], [{"id": "new-r"}])
+    api.delay = 0.0
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    publisher.close()
+
+    def first(path, key, value):
+        return next(
+            k
+            for k, (_, p, b, _) in enumerate(api.calls)
+            if p == path and any(value in str(item) for item in b.get(key, []))
+        )
+
+    devices = first("/v1/simulation/devices", "devices", "new-d")
+    assert devices < first("/v1/location-events", "events", "new-e")
+    assert devices < first("/v1/sensor-readings", "readings", "new-r")
+    assert not any("old-e" in str(b) for _, _, b, _ in api.calls)  # dropped with the old run
+    paths = api.paths()
+    if reset_remote:
+        assert paths.index("/v1/simulation/reset") < paths.index("/v1/simulation/clock") < devices
+    else:
+        assert "/v1/simulation/reset" not in paths
+
+
+def test_only_an_unreadable_batch_is_dropped():
+    api = FakeApi()
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)
+    events = [{"id": f"e-{k}"} for k in range(5)]
+    api.status = 404  # a wrong address: keep everything and keep trying
+    publisher.offer([], events, [])
+    assert wait_for(lambda: not publisher.stats()["online"])
+    assert publisher.stats()["queued_events"] == 5 and publisher.stats()["rejected"] == 0
+    api.status = 422  # the server cannot read the batch: it would never pass
+    assert wait_for(lambda: publisher.stats()["queued_events"] == 0)
+    assert publisher.stats()["rejected"] == 5 and api.calls == []
+    publisher.close()
+
+
+def test_reset_api_is_called_before_the_new_run_is_sent():
+    api = FakeApi()
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0, reset_remote=True)
+    publisher.reset()
+    publisher.set_clock("2025-07-12T14:00:00Z", 72, False)
+    publisher.offer([{"device_id": "d"}], [{"id": "e"}], [])
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    publisher.close()
+    assert api.paths() == [
+        "/v1/simulation/reset",
+        "/v1/simulation/clock",
+        "/v1/simulation/devices",
+        "/v1/location-events",
+    ]
+    quiet = FakeApi()
+    plain = Publisher(quiet.url, "tok", "beach-please-2025", timeout=2.0)
+    plain.reset()
+    plain.offer([], [{"id": "e"}], [])
+    assert wait_for(lambda: plain.stats()["queued"] == 0)
+    plain.close()
+    assert "/v1/simulation/reset" not in quiet.paths()
+
+
+def test_outage_holds_phone_events_exactly_and_releases_them_in_order():
+    """The hold happens in simulated time, so it is exact at any playback speed."""
+    e = make(people=400, app_share=1.0, emit=True)
+    start, seconds = at("19:00"), 900
+    e.run_until(start)
+    before = len(e.outbox)
+    e.command({"cmd": "incident", "kind": "network_outage", "duration_s": seconds})
+    e.run_until(start + seconds - 1)
+    assert len(e.outbox) == before  # nothing leaves the phones
+    held = list(e.offline_queue)
+    assert len(held) > 500
+    assert len(e.readings_outbox) == 2 * 3 * int(e.t // 300)  # sensors keep reporting
+    e.run_until(start + seconds)
+    assert e.offline_queue == [] and not e.network_down
+    assert e.outbox[before : before + len(held)] == held  # filled in afterwards, in order
+    inside_outage = [
+        ev for ev in held if e.iso(start) <= ev["occurred_at"] < e.iso(start + seconds)
+    ]
+    assert len(inside_outage) > 0.9 * len(held)  # the rest are visits dated at their first fix
 
 
 def test_events_out_file_gets_every_event(tmp_path):

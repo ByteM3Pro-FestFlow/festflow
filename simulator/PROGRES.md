@@ -75,7 +75,7 @@ Ce există acum:
 - **Trimiterea la API** (`--publish`): înregistrează telefoanele, pune ceasul evenimentului, trimite loturi de cel mult 1.000 și ține o coadă până la confirmare. La o cădere de rețea simulată, evenimentele telefoanelor așteaptă și pleacă după aceea. Este testată doar cu un API fals, pentru că ingestia din backend nu există încă.
 - **Programul** zilei 3 de la Beach, Please! 2025 este în `data/lineup.toml`. Punctul din `docs/01-semifinala.md` cere toate cele patru zile, deci rămâne nebifat.
 - **Patru scenarii** în `scenarios/`: seara demo (6.000 de oameni, o rețea căzută la 21:30, A$AP Rocky întârziat cu 15 minute), o seară mică, una plină cu porți lente și un teren gol pentru lucru de mână.
-- **Teste:** 108 în total. Pe lângă cele 55 ale hărții: aceeași sămânță dă aceeași seară, indiferent de cum este tăiat timpul; o seară întreagă rămâne consistentă și se golește; oamenii rămân pe alei și nu depășesc viteza; regulile telefonului, verificate cu o marionetă; fiecare comandă; livrarea către API; seara de aur.
+- **Teste:** 124 în total. Pe lângă cele 55 ale hărții: aceeași sămânță dă aceeași seară, indiferent de cum este tăiat timpul; o seară întreagă rămâne consistentă și se golește; oamenii rămân pe alei și nu depășesc viteza; regulile telefonului, verificate cu o marionetă; fiecare comandă; livrarea către API; seara de aur.
 
 ### Ce arată simulatorul despre măsurătoare
 
@@ -97,10 +97,33 @@ Numărul de telefoane cu vizită confirmată într-o zonă iese mai mic decât a
 
 ### De hotărât sau de făcut de către echipă
 
-- **Backend:** când există ingestia, de rulat simulatorul cu `--publish` pe ea. Rămâne de făcut citirea țintelor marionetelor din `GET /v1/simulation/puppets`, ca marioneta să poată fi trasă și din panoul de staff.
-- **Backend:** `POST /v1/simulation/reset` nu este apelat la repornirea rulării, ca să nu șteargă datele altcuiva de pe serverul comun. De hotărât dacă repornirea din camera de control îl apelează.
+- **Backend, blochează legarea:** la 12 decembrie, ora 13:30, backend-ul din `main` are `POST /v1/location-events`, dar îi lipsesc `PUT /v1/simulation/clock`, `POST /v1/simulation/devices` și `POST /v1/sensor-readings`. Simulatorul pune întâi ceasul și înregistrează telefoanele, deci cu `--publish` rămâne să reîncerce până apar aceste trei apeluri; evenimentele unor telefoane neînregistrate ar fi oricum respinse.
+- **Backend:** când există cele trei apeluri, de rulat simulatorul cu `--publish` pe backend. Rămâne de făcut citirea țintelor marionetelor din `GET /v1/simulation/puppets`, ca marioneta să poată fi trasă și din panoul de staff.
+- **Backend:** `POST /v1/simulation/reset` este apelat la repornirea rulării doar cu `--publish --reset-api`, ca să nu șteargă din greșeală datele altcuiva de pe serverul comun. Fără el, vizitele rămase deschise din rularea veche rămân în backend.
+- **Backend:** cât simularea stă în pauză, senzorii virtuali nu trimit nimic, deci după 60 de secunde reale apar cu `no_data`. Ceasul evenimentului stă pe loc și o fereastră de zero secunde nu este o citire validă.
 - **Contracte** (PR separat): în `contracts/`, „Scena centrală” este dată ca nume de scenă pentru `arena`, iar pe hartă este zona separată `scena-centrala`. Întrebarea din demo despre „Scena centrală” va primi cifra altei zone decât cea din panou.
 - **Harta:** aleea de sud trece la 5–9 m de The Fool, Arena și Hype Play, deci telefoanele celor care merg pe ea raportează uneori poziții în zone cu bilet. Camera de control le numără la „Fals”.
+
+### Verificarea independentă a motorului
+
+O verificare independentă, cu context curat, a rulat mii de comenzi la întâmplare pe mai multe scenarii și semințe, a recitit fluxul de evenimente telefon cu telefon și a recalculat cifrele din pagină din starea brută. Evidențele motorului au rezistat la tot: nicio verificare de consistență picată și nicio excepție. A găsit însă două defecte grave în trimiterea către API și câteva de comportament. Toate sunt reparate și au teste, iar a doua trecere a verificării le-a confirmat reparate, fără regresii:
+
+| Defect | Reparația |
+| --- | --- |
+| Repornirea în timp ce un lot era pe drum ștergea din coadă evenimentele rulării noi | Loturile poartă numărul rulării; un lot vechi nu mai scoate nimic din coada nouă |
+| Cu `--publish`, seara ieșea alta decât fără, și depindea de viteza de redare | Id-urile evenimentelor au generator propriu, separat de cel al deciziilor |
+| La viteze mari, evenimentele scăpau în timpul căderii de rețea | Coada offline este acum în motor, pe timpul simulat |
+| Oamenii stăteau la coadă ore întregi la poarta închisă a Arenei sau la Arena plină | O poartă închisă face zona de neales; cine o găsește plină sau închisă își schimbă planul |
+| Cei trimiși spre ieșire rămâneau blocați dacă poarta lor se închidea | Își aleg altă poartă deschisă; dacă nu e niciuna, așteaptă și pleacă la prima deschisă |
+| Marioneta apărea în afara zonei și lipsea din numărul de telefoane | Zona marionetei vine din geometrie, iar telefonul ei intră la numărătoare |
+| După o repornire, evenimentele rulării noi puteau pleca înaintea înregistrării telefoanelor ei | Fiecare trecere de trimitere o ia de la capăt la o rulare nouă: golire (dacă e cerută), ceas, telefoane, senzori, evenimente |
+| O cădere de rețea încă activă la sfârșitul serii își păstra evenimentele | La 06:30 căderea se încheie și coada offline pleacă |
+| Loturile refuzate cu 404 sau 409 erau aruncate | Se aruncă doar cele cu 422, ca în contract |
+| O comandă refuzată aplica totuși câmpurile valide; id-uri cu tip greșit dădeau eroare internă | Comenzile validează tot înainte să schimbe ceva |
+| Puncte de locație trimise înainte de confirmarea intrării în perimetru; goluri de până la 135 s | Punctele pleacă doar după confirmare, la 60–120 s |
+| Arena putea trece cu câțiva oameni peste capacitate; cei întârziați intrau și după închidere | Capacitatea se verifică din nou la trecerea porții; după 06:00 nu mai intră nimeni din scenariu |
+
+Rămase cum sunt, cu bună știință: senzorii tac în pauză (vezi mai sus), iar cifrele „în 5 minute” acoperă cinci minute întregi plus minutul în curs.
 
 ### Găsit la a doua verificare a hărții
 

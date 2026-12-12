@@ -56,7 +56,9 @@ def _run(args) -> int:
     if args.publish and not token:
         print("error: --publish needs FESTFLOW_API_TOKEN", file=sys.stderr)
         return 2
-    publisher = Publisher(url, token, load_lineup().event_id, args.events_out)
+    publisher = Publisher(
+        url, token, load_lineup().event_id, args.events_out, reset_remote=args.reset_api
+    )
     return run(args.host, args.port, args.scenario, publisher)
 
 
@@ -80,6 +82,12 @@ def main(argv: list[str] | None = None) -> int:
         "--publish",
         action="store_true",
         help="send events to the API at FESTFLOW_API_URL, with the token in FESTFLOW_API_TOKEN",
+    )
+    run_parser.add_argument(
+        "--reset-api",
+        action="store_true",
+        help="with --publish: ask the API to empty the evening whenever a run (re)starts; "
+        "this deletes the simulated data of everyone using that API",
     )
     run_parser.add_argument(
         "--events-out", type=Path, help="also append every event to this JSON Lines file"

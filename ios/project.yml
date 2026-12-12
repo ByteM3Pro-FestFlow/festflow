@@ -34,6 +34,9 @@ targets:
     sources:
       - path: FestFlow
         excludes: [Info.plist]
+      # Harta comună, pusă în aplicație direct din locul ei, fără copie care să rămână în urmă.
+      - path: ../map/demo-map.geojson
+        buildPhase: resources
     dependencies:
       - package: LocationCore
       - package: SyncQueue

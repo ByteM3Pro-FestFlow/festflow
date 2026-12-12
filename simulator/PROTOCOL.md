@@ -77,7 +77,7 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
   "incidents": [{"id": 4, "kind": "network_outage", "label": "Rețea căzută", "until_t": 14000}],
   "publisher": {"enabled": false, "online": true, "phones_offline": false, "queued": 0, "queued_events": 0, "sent_events": 0, "sent_readings": 0, "sent_devices": 0, "rejected": 0, "errors": 0, "last_error": "", "target": ""},
   "events": {"zone_enter": 5100, "zone_exit": 4300, "location": 61000, "approach": 3900, "sensor_readings": 480},
-  "phones": {"devices": 2100, "fixes": 410000, "fixes_ignored": 0},
+  "phones": {"devices": 2100, "fixes": 410000, "fixes_ignored": 0, "offline_queued": 0},
   "consistency": {"ok": true, "checked_t": 13500.0, "checks": [{"id": "conservation", "label": "Oameni: toți sunt undeva", "ok": true, "severity": "error", "detail": "6000 = 2100 pe drum + 40 la coadă + 2900 înăuntru + 800 plecați + 160 nu au venit"}]},
   "watch": null
 }
@@ -92,7 +92,10 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 - `paths[].density` este în oameni pe metru pătrat, iar `speed_factor` este viteza de mers față de aleea liberă (între 0,1 și 1).
 - `consistency.checks[].severity` este `error` sau `warn`. Doar un `error` picat face `consistency.ok` fals; orice `error` picat este un defect al motorului. Verificările sunt descrise în `README.md`.
 - `incidents[]` au `id`, `kind`, `label` și, după caz, `until_t` și `zone` (indexul zonei evacuate).
-- `publisher.phones_offline` este adevărat cât ține o cădere de rețea simulată: evenimentele telefoanelor rămân în coadă (`queued_events`), citirile senzorilor pleacă.
+- `publisher.phones_offline` este adevărat cât ține o cădere de rețea simulată: evenimentele telefoanelor așteaptă în coada offline (`phones.offline_queued`, cuprinsă și în `publisher.queued_events`) și pleacă, în ordine, când rețeaua revine. Citirile senzorilor pleacă tot timpul.
+- `in_5m`, `out_5m`, `arrivals_5m` și `departures_5m` acoperă ultimele cinci minute simulate întregi plus minutul în curs.
+- Marionetele sunt telefoane, nu oameni: intră la `zones[].devices`, `phone_devices` și `phone_false`, dar nu la `people`.
+- Senzorul de la poarta Arenei numără și personalul care trece; cei de la intrările în complex numără doar vizitatori, pentru că personalul nu iese din incintă.
 
 ### `inspect` (răspuns la comanda `inspect`)
 
@@ -132,7 +135,7 @@ Precizări pentru `inspect`:
 
 ## De la pagină
 
-Fiecare comandă este JSON cu `cmd` și, opțional, `req` (un număr întors în răspuns). O comandă reușită fără răspuns propriu primește `{"type": "ok", "req": 7, "result": {…}}` și un `status` nou.
+Fiecare comandă este JSON cu `cmd` și, opțional, `req` (un număr întors în răspuns). O comandă reușită fără răspuns propriu primește `{"type": "ok", "req": 7, "result": {…}}` și un `status` nou. O comandă refuzată primește `error` și nu schimbă nimic, nici măcar câmpurile ei valide.
 
 | `cmd` | Câmpuri | Ce face |
 | --- | --- | --- |
@@ -142,11 +145,11 @@ Fiecare comandă este JSON cu `cmd` și, opțional, `req` (un număr întors în
 | `restart` | `scenario?: string`, `settings?: {key: value}` | Pornește o rulare nouă, oprită, de la ora 17:00. Setările lipsă iau valorile scenariului. Toți cei conectați primesc un `hello` nou |
 | `mode` | `mode: "auto"` sau `"manual"` | Vezi `status.mode` |
 | `wave` | `count` (1–5000), `gate?: id` sau `at?: [x, y]`, `ticket_share?` (0–1), `app_share?` (0–1), `dest?: zone id`, `spread_s?` (pe cât timp se întind sosirile), `stay_min?`, `label?` | Adaugă un val de oameni la o poartă a complexului (intră prin coadă) sau direct în incintă: un `at` aflat într-o zonă îi pune în zonă, altul îi pune pe cea mai apropiată alee. `result: {"wave_id": 2}` |
-| `gate` | `id`, `open?: bool`, `lanes?: int` (1–40) | Închide, deschide sau schimbă numărul de culoare ale unei porți |
-| `zone` | `id`, `closed?: bool`, `capacity?: int`, `pull?: number` (0–5) | Închide o zonă (nimeni nu mai intră), îi schimbă capacitatea sau atracția |
+| `gate` | `id`, `open?: bool`, `lanes?: int` (1–40) | Închide, deschide sau schimbă numărul de culoare de bază ale unei porți. La o intrare închisă, coada pleacă spre cealaltă intrare; la poarta Arenei închisă nu mai stă nimeni la coadă |
+| `zone` | `id`, `closed?: bool`, `capacity?: int`, `pull?: number` (0–5) | Închide o zonă (nimeni nu mai intră), îi schimbă capacitatea sau atracția. Cine găsește zona plină sau închisă își schimbă planul, nu așteaptă |
 | `path` | `id`, `closed: bool` | Închide sau deschide o alee; rutele o ocolesc |
 | `incident` | `kind`: `network_outage` (`duration_s`), `artist_delay` (`performance_id`, `delay_s`), `evacuate` (`zone_id`), `arrival_delay` (`delay_s`, întârzie pe cei aflați pe drum), `clear` (`id`) | Injectează sau încheie un incident |
-| `direct` (doar vizitatori) | `target`: `{"agents": [id]}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"region": {"x", "y", "r"}}` sau `{"all": true}`; `action`: `goto` (`zone: id` sau `at: [x, y]`), `leave`, `release` | Dirijează oameni: îi trimite într-o zonă sau într-un punct de pe promenadă, îi scoate din incintă sau îi lasă din nou să decidă singuri. `result: {"affected": 42}` |
+| `direct` (doar vizitatori) | `target`: `{"agents": [id]}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"region": {"x", "y", "r"}}` sau `{"all": true}`; `action`: `goto` (`zone: id` sau `at: [x, y]`), `leave`, `release` | Dirijează oameni: îi trimite într-o zonă sau într-un punct de pe promenadă, îi scoate din incintă (pe la o poartă deschisă; dacă toate sunt închise, așteaptă la poarta lor) sau îi lasă din nou să decidă singuri. `result: {"affected": 42}` |
 | `puppet` | `action`: `add` (`at: [x, y]`, `ticket?: bool`, `label?`), `move` (`id`, `at: [x, y]`), `remove` (`id`) | Marioneta: un telefon mutat cu mouse-ul. `move` se poate trimite des, în timpul tragerii; primește `ok`, dar nu și un `status` nou. `result: {"id": 9001}` |
 | `staff` | `action`: `add` (`role`, `count?`, `gate?: id` sau `zone?: id` sau `at?: [x, y]`), `dispatch` (`ids: [id]`, `gate?` sau `zone?` sau `at?`), `remove` (`ids`) | Personal: adaugă, trimite la un post, scoate. Personalul de la o poartă îi dă culoare în plus |
 | `inspect` | `target`: `{"agent": id}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"gate": id}`, `{"path": id}` sau `{"region": {"x", "y", "r"}}` | Întoarce un `inspect` |

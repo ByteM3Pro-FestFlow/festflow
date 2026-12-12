@@ -12,10 +12,11 @@ Decizii deja luate și ce implică:
 | Doar GPS și geofencing în aplicație | Zonele trebuie să aibă cel puțin 30–40 m lățime. Două baruri lipite devin o singură zonă. |
 | Senzori de prezență la intrări, unul la demo | Integrare separată, direct în backend și în panoul de staff. Aplicația nu știe de ei și nu depinde de ei. |
 | SwiftUI nativ | Doar iPhone, iOS 17 sau mai nou. Android rămâne în afara demo-ului. |
-| Fără roluri în demo | Un singur cont vede tot: partea de staff, partea de admin și serverul MCP. |
+| Două roluri în panou: admin și user | Adminul vede redistribuirea personalului și trimite întrebarea; userul (angajatul) primește un sondaj și răspunde dacă poate sau nu poate merge în zona respectivă. Serverul MCP vede ce vede adminul. În demo, rolul se alege la intrare, fără parolă. |
 | MCP pentru client | Echipa Nibiru întreabă din propriul Claude tot ce se vede în panouri. |
 | Backend pe Mac mini M4 cu Omarchy Linux (ARM) | Imagini Docker arm64 și un tunel HTTPS public, prin care ajung la server telefoanele și Claude. |
 | Agenți complet autonomi | Niciun PR nu așteaptă aprobare umană. Siguranța vine din verificare independentă, teste de aur și revenire automată. |
+| Notificări automate pentru activări | Când scade engagement-ul la o activare, participanții care au acceptat notificări sunt invitați acolo, fără confirmarea adminului. Adminul scrie textul dinainte și poate opri trimiterea. |
 | Vizitatorul nu primește recompense | Beneficiul lui rămâne în aplicație: statistici personale și informații despre aglomerație. |
 | Stack-ul propus este acceptat | FastAPI, PostgreSQL cu PostGIS, Redis, Next.js, SwiftUI. |
 

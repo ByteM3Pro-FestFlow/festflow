@@ -1,0 +1,52 @@
+import { PROMENADA, type ZonaId } from "./harta";
+
+export type Personal = Record<ZonaId, number>;
+
+/** Voluntarii nu țin de o zonă: stau într-un grup comun, din care pleacă în misiuni. */
+export const VOLUNTARI = "voluntari";
+
+/** Cine e unde la început; provizoriu, staff-ul îl corectează din tabel. */
+export const PERSONAL_INITIAL: Personal = {
+  arena: 80,
+  "scena-centrala": 13,
+  beraria: 3,
+  "sala-comedie": 1,
+  "loc-joaca": 3,
+  "parc-distractii": 2,
+  "muzeul-planetelor": 6,
+  "space-theatre": 1,
+  "food-corner": 8,
+  [PROMENADA]: 25,
+  [VOLUNTARI]: 10,
+};
+
+type Zona = { id: ZonaId; nume: string; necesar: number; incarcare: number | null; incarcareOra: number | null };
+/** `cati` pleacă de aici; `inPlus` e tot surplusul zonei, care poate fi mai mare decât nevoia. */
+type Mutare = { de: ZonaId; nume: string; cati: number; inPlus: number };
+export type Nevoie = { zona: Zona; prezenti: number; lipsa: number; mutari: Mutare[]; neacoperit: number };
+
+/** Zonele cu prea puțini angajați, cea mai plină întâi, și de unde pot veni ceilalți. */
+export function nevoi(zone: Zona[], personal: Personal, rezervati: Partial<Personal> = {}): Nevoie[] {
+  const surplus = zone
+    .map((z) => ({ de: z.id, nume: z.nume, cati: personal[z.id] - (rezervati[z.id] ?? 0) - z.necesar }))
+    .filter((s) => s.cati > 0)
+    .sort((a, b) => b.cati - a.cati);
+  const varf = (z: Zona) => Math.max(z.incarcare ?? 0, z.incarcareOra ?? 0);
+
+  return zone
+    .filter((z) => z.necesar > personal[z.id])
+    .sort((a, b) => varf(b) - varf(a))
+    .map((zona) => {
+      const lipsa = zona.necesar - personal[zona.id];
+      let neacoperit = lipsa;
+      const mutari: Mutare[] = [];
+      for (const s of surplus) {
+        const cati = Math.min(s.cati, neacoperit);
+        if (cati === 0) continue;
+        mutari.push({ ...s, cati, inPlus: s.cati });
+        s.cati -= cati;
+        neacoperit -= cati;
+      }
+      return { zona, prezenti: personal[zona.id], lipsa, mutari, neacoperit };
+    });
+}

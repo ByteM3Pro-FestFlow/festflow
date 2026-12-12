@@ -342,7 +342,8 @@ def test_location_points_come_every_one_to_two_minutes_from_inside(evening):
     ]
     assert len(gaps) > 10000
     assert min(gaps) >= 60
-    assert sum(1 for g in gaps if g <= 135) / len(gaps) > 0.97  # the rest: left and came back
+    # Longer gaps: a fix that fell outside the perimeter, or someone who left and came back.
+    assert sum(1 for g in gaps if g <= 120) / len(gaps) > 0.97
 
 
 def test_phone_counts_track_the_truth(evening):
@@ -745,7 +746,8 @@ def test_frame_layout_matches_the_protocol():
             x, y = e.pos(a)
             assert abs(xy[2 * k] / 10 - x) <= 0.051 and abs(xy[2 * k + 1] / 10 - y) <= 0.051
             assert attr[k, 1] == a.state
-            assert attr[k, 2] == (a.zone if a.zone >= 0 else 255)
+            zone = WORLD.zone_at(x, y) if a.kind == PUPPET else a.zone
+            assert attr[k, 2] == (zone if zone >= 0 else 255)
             assert bool(attr[k, 0] & 1) == a.ticket and bool(attr[k, 0] & 2) == a.app
         assert set(attr[:, 1]) <= {1, 2, 3, 4, 5}
         assert int((attr[:, 0] & 8 > 0).sum()) == 1
@@ -774,3 +776,213 @@ def test_queued_visitors_are_not_inside_yet():
     xs, ys = e.positions(waiting)
     assert len(waiting) > 250
     assert not WORLD.in_perimeter(xs, ys).any()
+
+
+# ---------------------------------------------------------------------- review findings
+
+
+def test_emitting_events_does_not_change_the_evening():
+    """Publishing, and how many sensor readings go out, must not steer behaviour."""
+    quiet, loud, chatty = make(), make(emit=True), make(emit=True)
+    chatty.set_sensor_window(10)
+    for e in (quiet, loud, chatty):
+        e.advance(4 * 3600)
+    assert digest(quiet) == digest(loud)
+
+    def world(e):
+        counts = {k: v for k, v in e.ev_counts.items() if k != "sensor_readings"}
+        gates = [(g.in_total, g.out_total) for g in e.gates]
+        return e.frame(reported=True), e.status()["totals"], counts, e.zone_people, gates
+
+    assert world(chatty) == world(loud)
+    assert len(chatty.readings_outbox) > 10 * len(loud.readings_outbox)
+    # The ids themselves are reproducible too.
+    again = make(emit=True)
+    again.advance(4 * 3600)
+    assert [ev["id"] for ev in again.outbox] == [ev["id"] for ev in loud.outbox]
+
+
+def test_nobody_queues_at_a_closed_arena_gate():
+    e = make(people=800)
+    e.run_until(at("20:30"))
+    gate = e.gates[WORLD.gate_index["poarta-arena"]]
+    e.command({"cmd": "gate", "id": "poarta-arena", "open": False})
+    entered = gate.in_total
+    for _ in range(40):
+        e.advance(300)
+        assert len(gate.queue) == 0
+    assert gate.in_total <= entered + 12  # at most those on the last metres at closing time
+    e.command({"cmd": "gate", "id": "poarta-arena", "open": True})
+    e.advance(1800)
+    assert gate.in_total > entered + 12
+    assert failures(e) == []
+
+
+def test_a_full_arena_turns_the_queue_away_and_never_overfills():
+    e = empty()
+    e.command({"cmd": "zone", "id": "arena", "capacity": 60})
+    e.command(
+        {
+            "cmd": "wave",
+            "count": 400,
+            "gate": "poarta-vest",
+            "dest": "arena",
+            "ticket_share": 1,
+            "spread_s": 0,
+        }
+    )
+    gate = e.gates[WORLD.gate_index["poarta-arena"]]
+    peak = longest = 0
+    for _ in range(240):
+        e.advance(30)
+        peak = max(peak, e.zone_people[e.arena])
+        longest = max([longest] + [e.t - a.q_t for a in gate.queue])
+    assert peak == 60
+    assert longest < 120  # nobody waits at a gate that will not let them in
+    assert failures(e) == []
+
+
+def test_people_told_to_leave_find_another_gate_when_theirs_closes():
+    e = empty()
+    e.command({"cmd": "wave", "count": 200, "at": [80, 406]})
+    e.advance(600)
+    e.command({"cmd": "direct", "target": {"all": True}, "action": "leave"})
+    e.command({"cmd": "gate", "id": "poarta-vest", "open": False})
+    e.advance(3600)
+    assert e.inside == 0 and e.departed == 200
+    assert e.gates[WORLD.gate_index["poarta-est"]].out_total == 200
+    # With every gate closed they wait, and leave when one opens again.
+    e.command({"cmd": "wave", "count": 50, "at": [300, 376]})
+    e.command({"cmd": "gate", "id": "poarta-est", "open": False})
+    e.command({"cmd": "direct", "target": {"all": True}, "action": "leave"})
+    e.advance(3600)
+    assert e.inside == 50 and failures(e) == []
+    e.command({"cmd": "gate", "id": "poarta-vest", "open": True})
+    e.advance(3600)
+    assert e.inside == 0
+
+
+def test_puppet_zone_is_shown_and_its_phone_is_counted():
+    e = empty()
+    e.command({"cmd": "set", "key": "gps_noise", "value": 0})
+    bar = WORLD.zone_polys[WORLD.zone_index["beraria"]].centroid
+    pid = e.command({"cmd": "puppet", "action": "add", "at": [bar.x, bar.y]})["id"]
+    e.advance(300)
+    raw = e.frame()
+    n = struct.unpack_from("<I", raw, 4)[0]
+    ids = list(np.frombuffer(raw, "<u4", n, 16))
+    attr = np.frombuffer(raw, np.uint8, 4 * n, 16 + 8 * n).reshape(n, 4)
+    flags, _, zone, _ = attr[ids.index(pid)]
+    assert zone == WORLD.zone_index["beraria"] and not flags & 16  # no "phone disagrees" flag
+    row = next(z for z in e.status()["zones"] if z["id"] == "beraria")
+    assert (row["people"], row["devices"], row["phone_devices"], row["phone_false"]) == (0, 1, 1, 0)
+    e.command({"cmd": "puppet", "action": "move", "id": pid, "at": [102, 361]})
+    assert e.frame()[16 + 8 * n + 4 * ids.index(pid) + 2] == 255
+    e.command({"cmd": "puppet", "action": "remove", "id": pid})
+    assert failures(e) == []
+
+
+def test_refused_commands_change_nothing_at_all():
+    e = empty()
+    gate = e.gates[WORLD.gate_index["poarta-vest"]]
+    bar = WORLD.zone_index["beraria"]
+    before = (gate.lanes, e.zone_capacity[bar], e.zone_pull[bar], len(e.log_entries))
+    for bad in (
+        {"cmd": "gate", "id": "poarta-vest", "lanes": 9, "open": "no"},
+        {"cmd": "zone", "id": "beraria", "capacity": 5, "closed": "yes"},
+        {"cmd": "zone", "id": "beraria", "pull": 2, "capacity": -1},
+        {"cmd": "gate", "id": ["poarta-vest"], "open": False},
+        {"cmd": "zone", "id": {"x": 1}, "closed": True},
+        {"cmd": "path", "id": ["a"], "closed": True},
+        {"cmd": "set", "key": ["walk_speed"], "value": 1},
+        {"cmd": "incident", "kind": "clear", "id": [1]},
+        {"cmd": "incident", "kind": "artist_delay", "performance_id": ["nav"], "delay_s": 600},
+        {"cmd": "direct", "target": {"group": [1]}, "action": "leave"},
+        {"cmd": "direct", "target": {"wave": {"a": 1}}, "action": "leave"},
+        {"cmd": "direct", "target": {"agents": 5}, "action": "leave"},
+        {"cmd": "direct", "target": {"zone": ["arena"]}, "action": "leave"},
+        {"cmd": "staff", "action": "add", "role": ["poarta"]},
+        {"cmd": "puppet", "action": "move", "id": True, "at": [1, 1]},
+    ):
+        with pytest.raises(CommandError):
+            e.command(bad)
+    for target in (
+        {"zone": ["arena"]},
+        {"gate": {"a": 1}},
+        {"path": ["x"]},
+        {"group": "1"},
+        {"wave": [1]},
+        {"agent": "5"},
+    ):
+        with pytest.raises(CommandError):
+            e.inspect(target)
+    assert (gate.lanes, e.zone_capacity[bar], e.zone_pull[bar], len(e.log_entries)) == before
+
+
+def test_those_delayed_past_closing_never_enter():
+    e = make(people=400)
+    e.run_until(at("05:20"))
+    e.command({"cmd": "wave", "count": 30, "gate": "poarta-vest", "spread_s": 0})
+    late = [g for g in e.groups.values() if not g.arrived and g.scripted]
+    for g in late:  # a jam that lasts past closing time
+        g.arrive_t = e.closing_t + 120
+    entered = e.arrivals
+    e.run_until(e.end_t)
+    assert e.arrivals == entered + 30  # the manual wave, nobody else
+    assert all(a.arrived_t is None for g in late for a in g.members)
+    assert e.inside == 0 and e.queued == 0 and e.approaching == 0
+    assert failures(e) == []
+
+
+def test_location_points_only_after_the_perimeter_visit_exists(evening):
+    confirmed: dict[str, str] = {}
+    for ev in evening.outbox:
+        if ev.get("zone_id") == "perimetru":
+            if ev["type"] == "zone_enter":
+                confirmed[ev["device_id"]] = ev["occurred_at"]
+            else:
+                confirmed.pop(ev["device_id"])
+        elif ev["type"] == "location":
+            assert confirmed[ev["device_id"]] <= ev["occurred_at"]
+
+
+def test_the_arena_sensor_counts_staff_too():
+    e = empty(staff_gate=0)
+    gate = e.gates[WORLD.gate_index["poarta-arena"]]
+    ids = e.command(
+        {"cmd": "staff", "action": "add", "role": "securitate", "count": 2, "gate": "poarta-vest"}
+    )["ids"]
+    e.command({"cmd": "staff", "action": "dispatch", "ids": ids, "zone": "arena"})
+    e.advance(1800)
+    assert (gate.in_total, gate.out_total, e.zone_staff[e.arena]) == (2, 0, 2)
+    e.command({"cmd": "staff", "action": "dispatch", "ids": ids, "gate": "poarta-vest"})
+    e.advance(1800)
+    assert (gate.in_total, gate.out_total, e.zone_staff[e.arena]) == (2, 2, 0)
+    assert failures(e) == []
+
+
+def test_closing_a_site_gate_closes_the_visits_of_those_sent_round():
+    e = empty(emit=True, staff_gate=0)
+    e.command({"cmd": "set", "key": "gate_rate", "value": 1})
+    e.command({"cmd": "wave", "count": 80, "gate": "poarta-vest", "app_share": 1, "spread_s": 0})
+    e.advance(900)  # long enough for phones in the queue to "confirm" the perimeter by GPS error
+    e.command({"cmd": "gate", "id": "poarta-vest", "open": False})
+    n = len(e.agents)
+    away = np.flatnonzero(~e.ONMAP[:n] & e.APP[:n])
+    assert len(away) > 40
+    assert not e.PER_CONF[away].any() and (e.CONF[away] == -1).all()
+    assert failures(e) == []
+
+
+def test_an_outage_still_running_at_the_end_releases_its_events():
+    e = make(people=300, app_share=1.0, emit=True)
+    e.run_until(e.end_t - 3600)
+    e.command({"cmd": "wave", "count": 60, "at": [300, 376], "app_share": 1, "stay_min": 600})
+    e.command({"cmd": "incident", "kind": "network_outage", "duration_s": 7200})
+    e.run_until(e.end_t - 1)
+    held = len(e.offline_queue)
+    assert held > 100 and e.network_down
+    sent = len(e.outbox)
+    e.run_until(e.end_t)
+    assert e.offline_queue == [] and not e.network_down
+    assert len(e.outbox) >= sent + held

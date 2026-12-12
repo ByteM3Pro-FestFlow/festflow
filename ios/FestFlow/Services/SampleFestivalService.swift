@@ -1,131 +1,208 @@
 import Foundation
 import LocationCore
 
-/// Date demo: artiști, program, hartă și statistici inventate, până când aplicația vorbește cu serverul.
+/// Datele demo, până când aplicația vorbește cu serverul. Programul este cel anunțat pentru Main Stage la
+/// Beach, Please! 2025, iar harta este cea din `map/demo-map.geojson`, comună tuturor componentelor. Biletul și vizitele sunt inventate.
 struct SampleFestivalService: FestivalService {
     static let ticketCode = "FF-DEMO-2026"
-    private static let eventID = "demo-festival"
+    private static let stageZoneID = "arena"
 
     let isSampleData = true
-    /// Prima seară a programului. Implicit ieri, ca demo-ul să aibă și o seară trecută, și una care urmează.
-    let firstNight: Date
+    private let lineUp: LineUpFile
+    private let map: ZonesFile
 
-    init(now: Date = .now) {
-        let today = Calendar.festival.startOfDay(for: now)
-        firstNight = Calendar.festival.date(byAdding: .day, value: -1, to: today) ?? today
+    init() {
+        // Resursele vin cu aplicația și sunt citite și în teste, deci o eroare aici e una de build.
+        lineUp = Self.resource("beach-please-2025", "json")
+        map = Self.resource("demo-map", "geojson")
     }
 
     func registerTicket(code: String) async throws -> Ticket {
         try await Task.sleep(for: .milliseconds(350))
         guard code.uppercased() == Self.ticketCode else { throw FestivalServiceError.unknownTicket }
-        return Ticket(code: Self.ticketCode, eventID: Self.eventID, eventName: "Festival demo")
+        return Ticket(code: Self.ticketCode, eventID: lineUp.eventId, eventName: lineUp.name)
     }
 
     func event(id: FestivalEvent.ID) async throws -> FestivalEvent {
-        guard id == Self.eventID else { throw FestivalServiceError.unknownEvent }
-        return FestivalEvent(id: id, name: "Festival demo", venue: "Arena", nights: nights)
+        guard id == lineUp.eventId else { throw FestivalServiceError.unknownEvent }
+        return sampleEvent
     }
+
+    func currentEvent() async throws -> FestivalEvent { sampleEvent }
 
     func saveFavourites(_ artistIDs: [Artist.ID], eventID: FestivalEvent.ID) async throws {}
 
+    func venueLayout() async throws -> VenueLayout {
+        // Fișierul ține și porți, senzori și alei; pe harta vizitatorului intră doar perimetrul și zonele.
+        let shapes = map.features.filter { ["perimeter", "zone"].contains($0.properties.kind) }.map { feature in
+            // GeoJSON scrie [lon, lat].
+            (feature.properties, GeoPolygon(vertices: (feature.geometry.coordinates.first ?? []).map {
+                GeoPoint(latitude: $0[1], longitude: $0[0])
+            }))
+        }
+        return VenueLayout(
+            perimeter: shapes.first { $0.0.kind == "perimeter" }?.1,
+            zones: shapes.compactMap { properties, polygon in
+                guard let kind = properties.zoneType.flatMap(VenueZone.Kind.init(rawValue:)) else { return nil }
+                return VenueZone(
+                    zone: Zone(id: properties.id, name: properties.name ?? properties.id, polygon: polygon),
+                    kind: kind,
+                    requiresTicket: properties.requiresTicket ?? false
+                )
+            }
+        )
+    }
+
     // MARK: Program
 
-    private var nights: [FestivalNight] {
-        // Minute de la ora 00:00 a serii; peste 1440 înseamnă după miezul nopții.
-        let program: [[(name: String, start: Int, length: Int)]] = [
-            [
-                ("Vera Nord", 1110, 50),
-                ("Karst", 1180, 60),
-                ("Mihnea Val", 1260, 60),
-                ("Nopți Albe", 1340, 70),
-                ("DJ Sirena", 1430, 90),
-            ],
-            [
-                ("Trei Faruri", 1110, 50),
-                ("Ozana Rei", 1180, 60),
-                ("Semnal Slab", 1260, 60),
-                ("Kilometrul Zero", 1340, 70),
-                ("Delta Lentă", 1430, 90),
-            ],
-            [
-                ("Căpșuni Reci", 1110, 50),
-                ("Ilinca Marin", 1180, 60),
-                ("Bloc 17", 1260, 60),
-                ("Fata Morgana", 1340, 70),
-                ("Ultimul Val", 1430, 90),
-            ],
-        ]
-        return program.enumerated().map { index, sets in
-            let midnight = day(index)
-            return FestivalNight(
-                id: "seara-\(index + 1)",
-                date: midnight,
-                performances: sets.enumerated().map { slot, set in
-                    let id = "s\(index + 1)-\(slot + 1)"
-                    return Performance(
-                        id: id,
-                        artist: Artist(id: "artist-\(id)", name: set.name),
-                        stage: "Main Stage",
-                        start: time(set.start, after: midnight),
-                        end: time(set.start + set.length, after: midnight)
-                    )
-                }
+    private var sampleEvent: FestivalEvent {
+        FestivalEvent(
+            id: lineUp.eventId,
+            name: lineUp.name,
+            venue: lineUp.venue,
+            nights: lineUp.evenings.compactMap { evening in
+                guard let date = Self.date(evening.evening) else { return nil }
+                return FestivalNight(id: evening.evening, date: date, performances: performances(evening, on: date))
+            }
+        )
+    }
+
+    /// Se anunță doar orele de început: un concert ține până la următorul moment din program,
+    /// iar ultimul până la ora 06:00, când se închide seara.
+    private func performances(_ evening: LineUpFile.Evening, on date: Date) -> [Performance] {
+        let starts = evening.slots.map { Self.time(Self.minutes($0.start), after: date) }
+        let ends = starts.dropFirst() + [Self.time(30 * 60, after: date)]
+        return zip(evening.slots, zip(starts, ends)).compactMap { slot, times in
+            guard let artistID = slot.artistId, let name = slot.artist else { return nil }
+            return Performance(
+                id: "\(evening.evening)-\(artistID)",
+                artist: Artist(id: artistID, name: name),
+                stage: lineUp.stage,
+                stageZoneID: Self.stageZoneID,
+                start: times.0,
+                end: times.1
             )
         }
     }
 
+    // MARK: Vizite inventate
+
+    func statistics() async throws -> VisitorStatistics {
+        let plan: [(evening: String, arrival: String, departure: String, visits: [(String, String, String)])] = [
+            ("2025-07-10", "20:46", "02:58", [
+                ("parc-distractii", "20:53", "21:10"), ("arena", "21:13", "22:05"), ("beraria", "22:11", "22:27"),
+                ("arena", "22:32", "01:41"), ("food-corner", "01:46", "02:21"),
+            ]),
+            ("2025-07-11", "20:58", "03:31", [
+                ("arena", "21:16", "22:03"), ("beraria", "22:09", "22:30"), ("arena", "22:36", "01:16"),
+                ("food-corner", "01:21", "01:49"), ("arena", "02:18", "03:24"),
+            ]),
+            ("2025-07-12", "18:44", "05:37", [
+                ("muzeul-planetelor", "18:52", "19:41"), ("food-corner", "19:48", "20:23"), ("arena", "21:06", "22:21"),
+                ("beraria", "22:27", "22:49"), ("arena", "22:54", "02:43"), ("loc-joaca", "02:48", "03:12"),
+                ("arena", "03:17", "05:29"),
+            ]),
+            ("2025-07-13", "20:21", "03:14", [
+                ("arena", "20:36", "21:48"), ("scena-centrala", "21:55", "22:58"), ("beraria", "23:05", "23:31"),
+                ("arena", "23:56", "03:02"),
+            ]),
+        ]
+        return VisitorStatistics(days: plan.compactMap { entry in
+            guard let date = Self.date(entry.evening) else { return nil }
+            let at = { (clock: String) in Self.time(Self.minutes(clock), after: date) }
+            return VisitorStatistics.Day(
+                id: entry.evening,
+                date: date,
+                arrival: at(entry.arrival),
+                departure: at(entry.departure),
+                visits: entry.visits.map { .init(zoneID: $0.0, start: at($0.1), end: at($0.2)) }
+            )
+        })
+    }
+
+    // MARK: Timp
+
+    private static func date(_ day: String) -> Date? {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return Calendar.festival.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// Minutele de la ora 00:00 a serii. Seara ține de la 18:00 la 06:00, deci o oră de dinainte de prânz
+    /// este din ziua următoare.
+    private static func minutes(_ clock: String) -> Int {
+        let parts = clock.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return 0 }
+        return (parts[0] < 12 ? parts[0] + 24 : parts[0]) * 60 + parts[1]
+    }
+
     /// Ora de pe ceas, nu secunde adunate la miezul nopții: altfel programul s-ar muta la schimbarea orei.
-    private func time(_ minutes: Int, after midnight: Date) -> Date {
+    private static func time(_ minutes: Int, after midnight: Date) -> Date {
         let calendar = Calendar.festival
         let day = calendar.date(byAdding: .day, value: minutes / 1440, to: midnight) ?? midnight
         return calendar.date(bySettingHour: minutes % 1440 / 60, minute: minutes % 60, second: 0, of: day) ?? day
     }
 
-    private func day(_ offset: Int) -> Date {
-        Calendar.festival.date(byAdding: .day, value: offset, to: firstNight) ?? firstNight
+    // MARK: Fișiere
+
+    private static func resource<File: Decodable>(_ name: String, _ ext: String) -> File {
+        guard let url = Bundle.main.url(forResource: name, withExtension: ext) else {
+            fatalError("Lipsește \(name).\(ext) din aplicație")
+        }
+        do {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            return try decoder.decode(File.self, from: Data(contentsOf: url))
+        } catch {
+            fatalError("\(name).\(ext) nu se poate citi: \(error)")
+        }
+    }
+}
+
+private struct LineUpFile: Decodable {
+    struct Evening: Decodable {
+        let evening: String
+        let slots: [Slot]
     }
 
-    // MARK: Hartă
+    struct Slot: Decodable {
+        let start: String
+        let artistId: String?
+        let artist: String?
+    }
 
-    /// Aceeași schemă ca în docs/09: promenada pe mijloc, zonele de o parte și de alta, cam 650 pe 300 m.
-    func venueZones() async throws -> [VenueZone] {
-        let anchor = GeoPoint(latitude: 43.9490, longitude: 28.6250)
+    let eventId: String
+    let name: String
+    let venue: String
+    let stage: String
+    let evenings: [Evening]
+}
 
-        func zone(
-            _ id: String, _ name: String, _ kind: VenueZone.Kind, requiresTicket: Bool = false,
-            x: Double, y: Double, width: Double, height: Double
-        ) -> VenueZone {
-            let corners = [(x, y), (x + width, y), (x + width, y + height), (x, y + height)]
-            let polygon = GeoPolygon(vertices: corners.map { anchor.offset(east: $0.0, north: $0.1) })
-            return VenueZone(zone: Zone(id: id, name: name, polygon: polygon), kind: kind, requiresTicket: requiresTicket)
+private struct ZonesFile: Decodable {
+    struct Feature: Decodable {
+        struct Properties: Decodable {
+            let kind: String
+            let id: String
+            let name: String?
+            let zoneType: String?
+            let requiresTicket: Bool?
         }
 
-        return [
-            zone("promenada", "Promenada", .promenade, x: 0, y: -22, width: 650, height: 44),
-            zone("bar-nord", "Bar Nord", .bar, x: 0, y: 32, width: 100, height: 100),
-            zone("arena", "Arena", .stage, requiresTicket: true, x: 115, y: 32, width: 220, height: 118),
-            zone("comedie", "Sala de comedie", .stage, requiresTicket: true, x: 350, y: 32, width: 120, height: 100),
-            zone("roata", "Roata mare", .attraction, x: 485, y: 32, width: 165, height: 100),
-            zone("standuri", "Standuri", .stand, x: 0, y: -132, width: 150, height: 100),
-            zone("scena", "Scena centrală", .stage, x: 165, y: -150, width: 190, height: 118),
-            zone("bar-sud", "Bar Sud", .bar, x: 370, y: -132, width: 100, height: 100),
-            zone("mancare", "Zona de mâncare", .stand, x: 485, y: -132, width: 165, height: 100),
-        ]
-    }
+        struct Geometry: Decodable {
+            /// Inelele unui poligon; gol pentru puncte și linii, care au altă formă.
+            let coordinates: [[[Double]]]
 
-    // MARK: Statistici
+            private enum CodingKeys: CodingKey { case coordinates }
 
-    func statistics() async throws -> VisitorStatistics {
-        func entry(_ zoneID: String, _ minutes: Int) -> VisitorStatistics.ZoneTime {
-            .init(zoneID: zoneID, duration: TimeInterval(minutes * 60))
+            init(from decoder: any Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                coordinates = (try? container.decode([[[Double]]].self, forKey: .coordinates)) ?? []
+            }
         }
-        return VisitorStatistics(days: [
-            .init(id: "ziua-1", date: day(0), timeInVenue: 248 * 60, zones: [
-                entry("arena", 142), entry("promenada", 38), entry("bar-nord", 31), entry("mancare", 24),
-            ]),
-            .init(id: "ziua-2", date: day(1), timeInVenue: 241 * 60, zones: [
-                entry("arena", 96), entry("scena", 57), entry("promenada", 45), entry("bar-sud", 22), entry("roata", 12),
-            ]),
-        ])
+
+        let properties: Properties
+        let geometry: Geometry
     }
+
+    let features: [Feature]
 }

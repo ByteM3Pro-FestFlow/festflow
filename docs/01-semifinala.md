@@ -12,9 +12,9 @@ Hackathonul a început pe 12 decembrie 2026. Orele din acest plan se numără de
 | Eveniment și program | Un eveniment ipotetic, cu programul Beach, Please! 2025 de pe Main Stage încărcat dintr-un fișier | Editarea programului din admin |
 | Simulator | Scris în Python, lângă backend: telefoane virtuale cu bilet și favoriți, pe alei, o seară accelerată, marioneta trasă cu mouse-ul | Varianta Swift, cu `LocationCore` comun cu aplicația |
 | Backend | Ingestie, vizite, ocupare pe zonă, timp petrecut, bilet sau promenadă, preferințe; acces cu un token fix | Conturi, bilete semnate |
-| Panou | O singură pagină: harta live, contoare pe zone, cele trei curbe ale serii, cardurile pe artist, marioneta | Panoul de admin, rapoartele |
+| Panou | O singură pagină: harta live, contoare pe zone, cele trei curbe ale serii, cardurile pe artist, marioneta. Două roluri: adminul vede redistribuirea personalului și trimite voluntari la zonele care pierd public, angajatul sau voluntarul răspunde la sondaj | Autentificare reală, modulele de configurare din admin, rapoartele |
 | MCP | Șase unelte de citire: ocupare, timp pe zonă, sosiri, ore de vârf și prognoza pe artist, bilet sau promenadă, calitatea datelor | Paritatea completă, uneltele de acțiune |
-| Aplicația iOS | Trei ecrane: scanarea biletului, programul cu alegerea artiștilor, harta cu statisticile mele; trimite evenimente reale și ETA, cu o coadă offline simplă | Atracții cu galerie, setări, coadă offline robustă |
+| Aplicația iOS | Trei ecrane: scanarea biletului, programul cu alegerea artiștilor, harta cu statisticile mele; trimite evenimente reale și ETA, cu o coadă offline simplă | Notificări automate când scade engagement-ul la o activare, atracții cu galerie, setări, coadă offline robustă |
 | Predicție | Ore de vârf din preferințe, corectate live cu ETA; un card pe artist | Calibrare pe date reale, intervale de încredere |
 | Senzor | Un endpoint care primește treceri și un contor în panou; senzori virtuali din simulator, cel real dacă e gata | Puntea, direcția, calibrarea |
 | Agenți și CI | Agenți Fable pe taskurile complexe și agenți Opus 5.5 pe rest, pe directoare separate, cu verificare încrucișată și CI cu lint, teste și scenariul de aur | Coada de merge, arbitrul, pipeline-ul de noapte |
@@ -31,7 +31,7 @@ Punctele nebifate blochează restul, deci se fac primele, în paralel. Contracte
 - [x] **Contractele:** formatul evenimentelor, endpoint-urile, schemele uneltelor MCP
 - [x] Harta demo ca GeoJSON: zone, alei, porți, senzori (`map/demo-map.geojson`, formatul în `map/README.md`)
 - [ ] Programul Beach, Please! 2025 de pe Main Stage ca fișier de date
-- [ ] Proiectul web cu Tailwind, shadcn/ui, variabilele de temă și scheletul de dashboard
+- [x] Proiectul web cu Tailwind, shadcn/ui, variabilele de temă și scheletul de dashboard
 - [ ] Proiectul Xcode gol, instalat pe ambele iPhone-uri, cu permisiunea de localizare „Întotdeauna” acordată
 - [ ] Un server MCP cu o singură unealtă, adăugat în Claude și apelat o dată
 - [ ] CI minim, verde

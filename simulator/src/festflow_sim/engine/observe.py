@@ -71,18 +71,19 @@ class ObserveMixin:
 
     def _phone_counts(self):
         """Per zone: devices truly there, devices whose phone confirmed a visit there,
-        and confirmed ones that are not there."""
+        and confirmed ones that are not there. Puppets are phones too, so they count
+        here, though not among the people."""
         n = self._n()
         nz = self.world.nz
-        dev = np.flatnonzero(self.APP[:n] & (self.KIND[:n] == VISITOR))
+        dev = np.flatnonzero(self.APP[:n])
         zone = self.ZONE[dev].astype(np.int16)
         zone[zone == NO_ZONE] = -1
         conf = self.CONF[dev]
-        inside = self.INS[dev]
-        true = np.bincount(zone[inside & (zone >= 0)], minlength=nz)
+        present = self.INS[dev] | ((self.KIND[dev] == PUPPET) & self.ONMAP[dev])
+        true = np.bincount(zone[present & (zone >= 0)], minlength=nz)
         phone = np.bincount(conf[conf >= 0], minlength=nz)
         false = np.bincount(conf[(conf >= 0) & (conf != zone)], minlength=nz)
-        return true, phone, false, int(inside.sum())
+        return true, phone, false, int(self.INS[dev].sum())
 
     def _record_minute(self) -> None:
         data = self.series_data
@@ -271,6 +272,7 @@ class ObserveMixin:
                 "fixes": self.fixes,
                 "fixes_ignored": self.fixes_ignored,
                 "devices": int(self.APP[:n].sum()),
+                "offline_queued": len(self.offline_queue),
             },
             "consistency": self.check_consistency(),
         }
@@ -484,12 +486,12 @@ class ObserveMixin:
         if "agent" in target:
             return self._inspect_agent(self._agent(target["agent"]))
         if "group" in target:
-            g = self.groups.get(target["group"])
+            g = self.groups.get(target["group"]) if isinstance(target["group"], int) else None
             if g is None:
                 raise CommandError("grup necunoscut")
             return self._inspect_group(g)
         if "wave" in target:
-            wave = self.waves.get(target["wave"])
+            wave = self.waves.get(target["wave"]) if isinstance(target["wave"], int) else None
             if wave is None:
                 raise CommandError("val necunoscut")
             return self._inspect_wave(wave)
@@ -498,7 +500,11 @@ class ObserveMixin:
         if "gate" in target:
             return self._inspect_gate(self._gate(target["gate"]))
         if "path" in target:
-            e = self.world.edge_index.get(target["path"])
+            e = (
+                self.world.edge_index.get(target["path"])
+                if isinstance(target["path"], str)
+                else None
+            )
             if e is None:
                 raise CommandError("alee necunoscută")
             return self._inspect_path(e)

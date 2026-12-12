@@ -25,7 +25,7 @@ Acest fișier se încarcă la fiecare sesiune, deci rămâne scurt. Detaliile st
 | Doar GPS și geofencing în aplicație | Zone de cel puțin 30–40 m lățime; două baruri lipite devin o singură zonă. |
 | Senzori de prezență la intrări, unul real la demo | Integrare separată, direct în backend și în panoul de staff. Aplicația nu depinde de ei. |
 | SwiftUI nativ | Doar iPhone, iOS 17+. Fără Android. |
-| Fără roluri în demo | Un singur cont vede tot: staff, admin, MCP. |
+| Două roluri în panou: admin și user | Adminul vede unde lipsește personal și întreabă echipa; userul (angajatul) răspunde dacă poate sau nu poate merge. MCP vede ce vede adminul. În demo, rolul se alege la intrare, fără parolă. |
 | MCP pentru client | Echipa Nibiru întreabă din propriul Claude tot ce se vede în panouri. |
 | Backend pe Mac mini M4 cu Omarchy Linux (ARM) | Imagini Docker arm64, tunel HTTPS public. |
 | Agenți complet autonomi | Fără aprobare umană pe PR-uri; siguranța vine din verificare independentă, teste de aur și revenire automată. |

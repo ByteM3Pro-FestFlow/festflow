@@ -16,6 +16,8 @@ struct Performance: Identifiable, Hashable, Codable, Sendable {
     let id: String
     let artist: Artist
     let stage: String
+    /// Zona în care se află scena; după ea aflăm ce concerte a prins vizitatorul.
+    let stageZoneID: String
     let start: Date
     let end: Date
 }
@@ -52,18 +54,38 @@ struct VenueZone: Identifiable, Hashable, Sendable {
     var name: String { zone.name }
 }
 
+/// Harta unui eveniment. Promenada este tot ce se află în perimetru și în afara zonelor.
+struct VenueLayout: Hashable, Sendable {
+    let perimeter: GeoPolygon?
+    let zones: [VenueZone]
+}
+
+/// Ce a făcut vizitatorul, seară de seară. Toate cifrele de pe ecrane se calculează din vizite,
+/// deci nu se pot contrazice între ele.
 struct VisitorStatistics: Hashable, Sendable {
     struct ZoneTime: Hashable, Sendable {
         let zoneID: VenueZone.ID
         let duration: TimeInterval
     }
 
+    struct Visit: Hashable, Sendable {
+        let zoneID: VenueZone.ID
+        let start: Date
+        let end: Date
+
+        var duration: TimeInterval { end.timeIntervalSince(start) }
+    }
+
     struct Day: Identifiable, Hashable, Sendable {
-        let id: String
+        /// Același id cu seara din program.
+        let id: FestivalNight.ID
         let date: Date
+        let arrival: Date
+        let departure: Date
+        let visits: [Visit]
+
         /// Timpul în perimetru. Poate depăși suma zonelor: între ele rămân alei care nu sunt zone.
-        let timeInVenue: TimeInterval
-        let zones: [ZoneTime]
+        var timeInVenue: TimeInterval { departure.timeIntervalSince(arrival) }
     }
 
     let days: [Day]
@@ -72,11 +94,11 @@ struct VisitorStatistics: Hashable, Sendable {
         days.filter { dayID == nil || $0.id == dayID }.reduce(0) { $0 + $1.timeInVenue }
     }
 
-    /// Timpul pe fiecare zonă, de la cel mai lung. `dayID` nil înseamnă toate zilele.
+    /// Timpul pe fiecare zonă, de la cel mai lung. `dayID` nil înseamnă toate serile.
     func timePerZone(dayID: Day.ID? = nil) -> [ZoneTime] {
         var totals: [VenueZone.ID: TimeInterval] = [:]
         for day in days where dayID == nil || day.id == dayID {
-            for entry in day.zones { totals[entry.zoneID, default: 0] += entry.duration }
+            for visit in day.visits { totals[visit.zoneID, default: 0] += visit.duration }
         }
         return totals
             .map { ZoneTime(zoneID: $0.key, duration: $0.value) }
