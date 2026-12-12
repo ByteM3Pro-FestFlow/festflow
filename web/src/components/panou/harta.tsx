@@ -7,7 +7,7 @@ import { INTRARE, type Inele, LATIME_INEL, PRAGURI, cerc } from "@/lib/inele";
 import { CADRU, type CategoriePunct, PERIMETRU, PORTI, PUNCTE_INTERES, type Punct, ZONE, elemente } from "@/lib/harta";
 
 /** Harta oficială e rotită față de nord; așa zonele stau drepte pe ecran. */
-const ROTIRE = 20;
+export const ROTIRE = 20;
 const LIMITE: [Punct, Punct] = [
   [CADRU[0], CADRU[1]],
   [CADRU[2], CADRU[3]],

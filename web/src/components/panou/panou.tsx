@@ -53,7 +53,7 @@ const parti = (total: Cifra, bilet: Cifra = null, promenada: Cifra = null) => ({
 });
 
 /** Simularea locală, în forma ocupării de pe server, ca să fie desenată de aceeași hartă. */
-const ocupareLocala = (zone: StareZona[], c: ReturnType<typeof cifre>): Ocupare => ({
+export const ocupareLocala = (zone: StareZona[], c: ReturnType<typeof cifre>): Ocupare => ({
   event_id: "local",
   as_of: new Date(0).toISOString(),
   simulated: true,
