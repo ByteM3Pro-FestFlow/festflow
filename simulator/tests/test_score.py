@@ -387,6 +387,24 @@ def test_short_run_timeline():
 # ---------------------------------------------------------------------- the command
 
 
+def broken(self):
+    """In place of `Engine.check_consistency`: one failed error check, one warning."""
+    return {
+        "ok": False,
+        "checked_t": self.t,
+        "checks": [
+            {
+                "id": "conservation",
+                "label": "x",
+                "ok": False,
+                "detail": "stricat",
+                "severity": "error",
+            },
+            {"id": "capacity", "label": "y", "ok": False, "detail": "plin", "severity": "warn"},
+        ],
+    }
+
+
 def test_until_stops_there(capsys):
     assert (
         cli.main(["score", "--scenario", "teren-gol", "--dispatcher", "off", "--until", "21:00"])
@@ -440,7 +458,6 @@ def test_out_writes_the_file_and_nothing_on_stdout(tmp_path, capsys):
         ["--dispatcher", "off", "--until", "07:00"],
         ["--dispatcher", "off", "--until", "18:00", "--write-baseline"],
         ["--dispatcher", "off", "--set", "seed=3", "--write-baseline"],
-        [],  # --dispatcher is required
     ],
 )
 def test_bad_arguments_exit_2(args, capsys):
@@ -468,22 +485,6 @@ def test_write_baseline(tmp_path, monkeypatch, capsys):
 
 
 def test_failed_consistency_check_exits_1(monkeypatch, capsys):
-    def broken(self):
-        return {
-            "ok": False,
-            "checked_t": self.t,
-            "checks": [
-                {
-                    "id": "conservation",
-                    "label": "x",
-                    "ok": False,
-                    "detail": "stricat",
-                    "severity": "error",
-                },
-                {"id": "capacity", "label": "y", "ok": False, "detail": "plin", "severity": "warn"},
-            ],
-        }
-
     monkeypatch.setattr(Engine, "check_consistency", broken)
     code = cli.main(["score", "--scenario", "teren-gol", "--dispatcher", "off", "--until", "19:00"])
     result = json.loads(capsys.readouterr().out)
@@ -493,3 +494,151 @@ def test_failed_consistency_check_exits_1(monkeypatch, capsys):
     assert [f["t"] for f in result["consistency"]["failed"]] == [1800.0, 3600.0, 5400.0, 7200.0]
     assert {f["id"] for f in result["consistency"]["failed"]} == {"conservation"}
     assert result["consistency"]["failed"][0]["detail"] == "stricat"
+
+
+def test_out_that_cannot_be_written_exits_2(tmp_path, capsys, monkeypatch):
+    ran = []
+    monkeypatch.setattr(score, "run_evening", lambda *a, **k: ran.append(a))
+    base = ["score", "--scenario", "teren-gol", "--dispatcher", "off", "--out"]
+    for target in (tmp_path / "nu-exista" / "score.json", tmp_path):
+        assert cli.main([*base, str(target)]) == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "eroare: --out" in captured.err
+    locked = tmp_path / "blocat"
+    locked.mkdir()
+    locked.chmod(0o500)
+    try:
+        assert cli.main([*base, str(locked / "score.json")]) == 2
+        assert "nu se poate scrie" in capsys.readouterr().err
+    finally:
+        locked.chmod(0o700)
+    assert ran == []  # refused before the evening runs
+
+
+def test_challenges_cleared_by_hand():
+    """A medical emergency cleared as soon as it starts, a blocked gate cleared mid-way,
+    and one left alone: with nobody to send, it is lost (counted, unlike the other two)."""
+
+    def clear(kind):
+        def run(engine):
+            open_ = [c for c in engine.challenges_status() if c["kind"] == kind]
+            return {"cmd": "challenge_clear", "id": open_[-1]["id"]}
+
+        return run
+
+    script = [
+        (600.0, {"cmd": "challenge", "kind": "medical", "zone": "arena"}),
+        (600.0, clear("medical")),
+        (
+            1200.0,
+            {"cmd": "challenge", "kind": "gate_failure", "gate": "poarta-est", "duration_s": 900},
+        ),
+        (1650.0, clear("gate_failure")),
+        (2400.0, {"cmd": "challenge", "kind": "medical", "zone": "beraria"}),
+    ]
+    engine, samples = score.run_evening("teren-gol", None, until_t=2 * 3600.0, script=script)
+    result = score.score(engine, samples)
+    states = {c["kind"] + str(c["id"]): c["state"] for c in result["incidents"]["list"]}
+    assert states == {"medical1": "cleared", "gate_failure2": "cleared", "medical3": "failed"}
+    counters = engine.staffing_status()["score"]
+    assert result["incidents"]["cleared"] == counters["challenges_cleared"] == 2
+    assert result["incidents"]["resolved"] == counters["challenges_resolved"] == 0
+    assert result["incidents"]["failed"] == counters["challenges_failed"] == 1
+    assert result["refused"] == []
+    assert result["consistency"] == {"ok": True, "failed": []}
+
+
+def test_incident_mismatch_is_a_failed_check(monkeypatch, capsys):
+    """Forget the sampled challenges: the list no longer agrees with the engine."""
+    real = score.run_evening
+
+    def forgetful(*args, **kwargs):
+        engine, samples = real(*args, **kwargs)
+        samples.challenges.clear()
+        return engine, samples
+
+    monkeypatch.setattr(score, "run_evening", forgetful)
+    code = cli.main(
+        ["score", "--scenario", "seara-provocari", "--dispatcher", "on", "--until", "20:00"]
+    )
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert code == 1
+    assert result["incidents"]["resolved"] == 1 and result["incidents"]["list"] == []
+    assert result["consistency"] == {
+        "ok": False,
+        "failed": [{"t": 10800.0, "id": "incidents", "detail": "resolved: 0 în listă, 1 în motor"}],
+    }
+    assert "incidents" in captured.err
+
+
+def test_exactly_at_capacity_is_not_over():
+    wave = {"cmd": "wave", "count": 50, "zone": "beraria", "dest": "beraria", "stay_min": 600}
+    for capacity, expected_over in ((50, False), (49, True)):
+        script = [(600.0, wave), (900.0, {"cmd": "zone", "id": "beraria", "capacity": capacity})]
+        engine, samples = score.run_evening("teren-gol", None, until_t=3600.0, script=script)
+        zone = engine.series(["zone:beraria"])["data"]["zone:beraria"]
+        at_fifty = sum(1 for v in zone if v == 50)
+        assert at_fifty >= 5  # the whole wave stays a few minutes
+        over = score.score(engine, samples)["zones"]["over_capacity_minutes"]
+        assert over == (at_fifty if expected_over else 0)
+
+
+def test_write_baseline_refuses_a_failed_run(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(score, "BASELINE_DIR", tmp_path)
+    monkeypatch.setattr(Engine, "check_consistency", broken)
+    args = ["score", "--scenario", "teren-gol", "--dispatcher", "off", "--write-baseline"]
+    assert cli.main(args) == 1
+    assert list(tmp_path.iterdir()) == []
+    assert "nu s-a scris" in capsys.readouterr().err
+
+
+def test_write_baseline_refuses_refused_commands(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(score, "BASELINE_DIR", tmp_path)
+    real = score.run_evening
+
+    def with_refusal(*args, **kwargs):
+        script = [(60.0, {"cmd": "gate", "id": "nu-exista", "open": False})]
+        return real(*args, **kwargs, script=script)
+
+    monkeypatch.setattr(score, "run_evening", with_refusal)
+    args = ["score", "--scenario", "teren-gol", "--dispatcher", "off", "--write-baseline"]
+    assert cli.main(args) == 1
+    assert list(tmp_path.iterdir()) == []
+    err = capsys.readouterr().err
+    assert "comandă refuzată la t=60" in err and "nu s-a scris" in err
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--scenario", "seara-provocari"],
+        ["--dispatcher", "on"],
+        ["--set", "seed=3"],
+        ["--until", "21:00"],
+        ["--out", "x.json"],
+        ["--write-baseline"],
+    ],
+)
+def test_check_baselines_takes_no_other_option(extra, capsys):
+    assert cli.main(["score", "--check-baselines", *extra]) == 2
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("make", [False, True], ids=["missing", "empty"])
+def test_check_baselines_with_nothing_to_check(make, tmp_path, monkeypatch, capsys):
+    directory = tmp_path / "baselines"
+    if make:
+        directory.mkdir()
+    monkeypatch.setattr(score, "BASELINE_DIR", directory)
+    assert cli.main(["score", "--check-baselines"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "niciun reper" in captured.err
+
+
+@pytest.mark.parametrize("args", [["--dispatcher", "on"], ["--scenario", "teren-gol"]])
+def test_scenario_and_dispatcher_are_required(args, capsys):
+    assert cli.main(["score", *args]) == 2
+    assert capsys.readouterr().out == ""

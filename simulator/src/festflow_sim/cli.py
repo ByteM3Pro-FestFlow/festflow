@@ -137,24 +137,59 @@ def _overrides(args) -> dict:
     return overrides
 
 
+def _out_problem(path: Path) -> str | None:
+    """Why the score could not be written to `path`, checked before the evening runs."""
+    parent = path.parent
+    if path.is_dir():
+        return f"--out {path}: este un director"
+    if not parent.is_dir():
+        return f"--out {path}: directorul {parent} nu există"
+    if path.exists() and not os.access(path, os.W_OK):
+        return f"--out {path}: fișierul nu se poate scrie"
+    if not path.exists() and not os.access(parent, os.W_OK):
+        return f"--out {path}: în directorul {parent} nu se poate scrie"
+    return None
+
+
+def _check_baselines(args) -> int:
+    from . import score
+
+    given = [
+        name
+        for name, value in (
+            ("--scenario", args.scenario),
+            ("--dispatcher", args.dispatcher),
+            ("--set", args.set),
+            ("--until", args.until),
+            ("--out", args.out),
+            ("--write-baseline", args.write_baseline),
+        )
+        if value
+    ]
+    if given:
+        print(f"eroare: --check-baselines nu se combină cu {', '.join(given)}", file=sys.stderr)
+        return 2
+    checked = sorted(p.name for p in score.BASELINE_DIR.glob("*.json"))
+    if not checked:
+        print(f"eroare: niciun reper de verificat în {score.BASELINE_DIR}", file=sys.stderr)
+        return 1
+    started = time.perf_counter()
+    differing = score.check_baselines()
+    for name, keys in differing.items():
+        print(f"diferă: {name}: {', '.join(keys)}", file=sys.stderr)
+    if not differing:
+        print(f"repere ok: {', '.join(checked)}")
+    print(f"{len(checked)} repere în {time.perf_counter() - started:.1f} s", file=sys.stderr)
+    return 1 if differing else 0
+
+
 def _score(args) -> int:
     from . import score
 
     if args.check_baselines:
-        if args.dispatcher or args.set or args.until or args.out or args.write_baseline:
-            print("eroare: --check-baselines nu se combină cu alte opțiuni", file=sys.stderr)
-            return 2
-        started = time.perf_counter()
-        differing = score.check_baselines()
-        for name, keys in differing.items():
-            print(f"diferă: {name}: {', '.join(keys)}", file=sys.stderr)
-        checked = sorted(p.name for p in score.BASELINE_DIR.glob("*.json"))
-        if not differing:
-            print(f"repere ok: {', '.join(checked) or 'niciun reper'}")
-        print(f"{len(checked)} repere în {time.perf_counter() - started:.1f} s", file=sys.stderr)
-        return 1 if differing else 0
-    if args.dispatcher is None:
-        print("eroare: lipsește --dispatcher on|off", file=sys.stderr)
+        return _check_baselines(args)
+    if args.scenario is None or args.dispatcher is None:
+        print("eroare: sunt necesare --scenario și --dispatcher on|off", file=sys.stderr)
         return 2
     if args.write_baseline and (args.set or args.until):
         print("eroare: un reper este scenariul așa cum e scris, toată seara", file=sys.stderr)
@@ -168,6 +203,10 @@ def _score(args) -> int:
     except ValueError as error:
         print(f"eroare: {error}", file=sys.stderr)
         return 2
+    problem = _out_problem(args.out) if args.out else None
+    if problem:
+        print(f"eroare: {problem}", file=sys.stderr)
+        return 2
     started = time.perf_counter()
     engine, samples = score.run_evening(args.scenario, overrides, until_t=until)
     result = score.score(engine, samples)
@@ -176,11 +215,6 @@ def _score(args) -> int:
         args.out.write_text(text, encoding="utf-8")
     else:
         sys.stdout.write(text)
-    if args.write_baseline:
-        path = score.baseline_path(args.scenario, overrides["dispatcher"])
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        print(f"am scris {path}", file=sys.stderr)
     print(
         f"scor {args.scenario}, dispecer {args.dispatcher}, până la {engine.local()}: "
         f"{time.perf_counter() - started:.1f} s (date simulate)",
@@ -191,6 +225,20 @@ def _score(args) -> int:
             f"verificare picată la t={failure['t']:g}: {failure['id']}: {failure['detail']}",
             file=sys.stderr,
         )
+    for refused in result["refused"]:
+        print(f"comandă refuzată la t={refused['t']:g}: {refused['message']}", file=sys.stderr)
+    if args.write_baseline:
+        path = score.baseline_path(args.scenario, overrides["dispatcher"])
+        if not result["consistency"]["ok"] or result["refused"]:
+            print(
+                f"eroare: reperul {path.name} nu s-a scris: rularea are verificări picate "
+                "sau comenzi refuzate",
+                file=sys.stderr,
+            )
+            return 1
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        print(f"am scris {path}", file=sys.stderr)
     return 0 if result["consistency"]["ok"] else 1
 
 
@@ -255,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     score_parser = commands.add_parser(
         "score", help="run one evening headless, without the server, and write its score as JSON"
     )
-    score_parser.add_argument("--scenario", default="seara-provocari")
+    score_parser.add_argument("--scenario", help="required, except with --check-baselines")
     score_parser.add_argument("--dispatcher", choices=("on", "off"))
     score_parser.add_argument(
         "--set",

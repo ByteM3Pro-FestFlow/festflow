@@ -182,7 +182,9 @@ def run_evening(
     nothing). A callable must only read the engine, never change it: everything it does
     to the evening goes through the commands it returns. A command the engine refuses is
     recorded in `Samples.refused` (`t`, the refused dict, the message) and the run goes
-    on; one after `until_t` is never applied and is recorded there as well.
+    on; one after `until_t` is never applied and is recorded there as well. An exception
+    raised by a callable is not caught: it stops the run, since a callable is test code
+    and a bug in it must not be hidden.
     """
     items = list(script or [])
     for (a, _), (b, _) in zip(items, items[1:], strict=False):
