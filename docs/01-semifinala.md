@@ -46,7 +46,7 @@ Starea în noaptea de 13 decembrie:
 - **C1 este în `main`** (PR #252); `docs/13-mcp.md` îi folosește numele. C2 nu este încă scris.
 - **Pagina de supraveghere este în `main`, pe date de probă**, în spatele flagului `AGENT_UI` (R1–R4, PR #296). Legarea la backend (R6) și legătura cu harta (R5) sunt în lucru.
 - **Retrimiterea după golirea serii** de pe telefon este în `main` (#76, PR #289); nu a fost încercată pe un telefon real.
-- Din backendul agentului și din legătura simulatorului nimic nu este încă în `main`; taskurile A și S sunt în lucru pe ramurile lor.
+- **Scorul unei seri din simulator** este în `main` (PR #290). Backendul agentului și trimiterea tabloului operațional din simulator nu sunt încă în `main`; taskurile A și S sunt în lucru pe ramurile lor.
 
 ## Valurile
 
