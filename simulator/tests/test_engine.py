@@ -7,6 +7,7 @@ import dataclasses
 import hashlib
 import json
 import math
+import random
 import struct
 from datetime import datetime
 from pathlib import Path
@@ -18,7 +19,7 @@ import pytest
 from festflow_sim.cli_paths import MAP_DIR, SOURCE_NAME
 from festflow_sim.demo_map import load_source
 from festflow_sim.demo_map.projection import to_wgs84
-from festflow_sim.engine import CommandError, Engine, World, load_lineup, load_scenario
+from festflow_sim.engine import CommandError, Engine, Scenario, World, load_lineup, load_scenario
 from festflow_sim.engine.core import GONE, PUPPET, QUEUE, STAFF, VISITOR, travel_seconds
 from festflow_sim.engine.scenario import _puppet, local_to_t
 
@@ -528,6 +529,139 @@ def test_wave_at_a_gate_enters_through_the_queue_at_the_gate_rate():
     assert failures(e) == []
 
 
+def sent_t(e: Engine, ev: dict) -> float:
+    moment = datetime.strptime(ev["occurred_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=e.start_dt.tzinfo
+    )
+    return (moment - e.start_dt).total_seconds()
+
+
+def test_a_wave_announced_ahead_arrives_after_its_lead_and_reports_its_approach():
+    e = empty(staff_gate=0, emit=True)
+    e.advance(600)
+    t0, lead, spread = e.t, 1200.0, 300.0
+    before = e.status()["totals"]["approaching"]
+    wave_id = e.command(
+        {
+            "cmd": "wave",
+            "count": 300,
+            "gate": "poarta-vest",
+            "spread_s": spread,
+            "lead_s": lead,
+            "ticket_share": 1.0,
+            "app_share": 1.0,
+        }
+    )["wave_id"]
+    groups = [e.groups[gid] for gid in e.waves[wave_id]["groups"]]
+    members = [a for g in groups for a in g.members]
+    assert e.status()["totals"]["approaching"] == before + 300
+    assert all(t0 + lead <= g.arrive_t <= t0 + lead + spread for g in groups)
+    gate = e.gates[WORLD.gate_index["poarta-vest"]]
+    for moment in (t0 + 300, t0 + 900, t0 + lead - 1):
+        e.run_until(moment)
+        assert not any(e.ONMAP[a.id] for a in members) and not gate.queue
+        assert e.approaching == 300 and e.queued == 0
+        assert failures(e) == []
+    # Every phone with a ticket reports each ring it still has ahead, before arriving.
+    device = {a.device_id: a for a in members}
+    approach = [ev for ev in e.outbox if ev["type"] == "approach"]
+    assert approach and all(ev["device_id"] in device for ev in approach)
+    for a in members:
+        rings = [d for d in Engine.APPROACH_THRESHOLDS_M if d < a.group.origin_m]
+        assert sorted(ev["distance_m"] for ev in approach if ev["device_id"] == a.device_id) == (
+            sorted(rings)
+        )
+    errors = []
+    for ev in approach:
+        g = device[ev["device_id"]].group
+        left = g.arrive_t - sent_t(e, ev)
+        assert sent_t(e, ev) < t0 + lead and left == pytest.approx(
+            travel_seconds(ev["distance_m"]), abs=1
+        )
+        errors.append(abs(ev["eta_seconds"] - left) / left)
+    assert max(errors) < 0.4 and sum(errors) / len(errors) < 0.1  # the usual 8 % noise
+    assert e.ev_counts["approach"] == len(approach)
+    for moment in (t0 + lead + 60, t0 + lead + spread, t0 + lead + spread + 900):
+        e.run_until(moment)
+        assert failures(e) == []
+    assert e.inside == 300 and e.approaching == 0
+    assert all(t0 + lead <= a.arrived_t for a in members)
+
+
+# A lead-0 wave of 300 ticket holders with the app, spread over an hour, on `teren-gol`,
+# played to t + 4000 s, measured on the code before `lead_s` existed (feat/simulator at
+# 10e1266) with the run in `test_a_wave_without_lead_reports_no_approach`.
+LEAD0_WAVE_DIGEST = "10036a12e6056e52e7cbca445b825a655f990130010b8aba4930c676dc9d4167"
+LEAD0_WAVE_EV_COUNTS = {
+    "zone_enter": 866,
+    "zone_exit": 343,
+    "location": 6808,
+    "approach": 0,
+    "sensor_readings": 78,
+}
+
+
+def test_a_wave_without_lead_reports_no_approach():
+    """Without a lead, nobody in a wave reports an approach, however long its spread."""
+
+    def run() -> Engine:
+        e = empty(emit=True)
+        wave = {"cmd": "wave", "count": 300, "gate": "poarta-vest", "spread_s": 3600}
+        wave_id = e.command(wave | {"ticket_share": 1.0, "app_share": 1.0})["wave_id"]
+        devices = {a.device_id for gid in e.waves[wave_id]["groups"] for a in e.groups[gid].members}
+        e.advance(4000)
+        assert e.approaching == 0 and e.inside == 300
+        assert not [
+            ev for ev in e.outbox if ev["type"] == "approach" and ev["device_id"] in devices
+        ]
+        return e
+
+    a, b = run(), run()
+    assert a.rng.getstate() == b.rng.getstate()
+    assert digest(a) == LEAD0_WAVE_DIGEST and a.ev_counts == LEAD0_WAVE_EV_COUNTS
+    assert failures(a) == []
+
+
+def test_a_wave_announced_ahead_still_comes_in_manual_mode():
+    e = empty(staff_gate=0)
+    e.command({"cmd": "mode", "mode": "manual"})
+    e.command({"cmd": "wave", "count": 40, "gate": "poarta-est", "spread_s": 0, "lead_s": 600})
+    e.advance(599)
+    assert e.approaching == 40 and e.inside == 0
+    e.advance(301)
+    assert e.inside == 40
+    assert failures(e) == []
+
+
+def test_lead_is_only_for_a_wave_at_a_site_gate():
+    e = empty()
+    before = digest(e)
+    point = WORLD.zone_polys[WORLD.zone_index["beraria"]].representative_point()
+    for bad in (
+        {"cmd": "wave", "count": 10, "at": [0.5, 432], "lead_s": 600},
+        {"cmd": "wave", "count": 10, "at": [point.x, point.y], "lead_s": 600},
+        {"cmd": "wave", "count": 10, "zone": "beraria", "lead_s": 60},
+        {"cmd": "wave", "count": 10, "gate": "poarta-vest", "lead_s": -1},
+        {"cmd": "wave", "count": 10, "gate": "poarta-vest", "lead_s": 7201},
+        {"cmd": "wave", "count": 10, "gate": "poarta-vest", "lead_s": "600"},
+        {"cmd": "wave", "count": 10, "gate": "poarta-vest", "lead_s": True},
+    ):
+        with pytest.raises(CommandError):
+            e.command(bad)
+    with pytest.raises(CommandError, match="lead_s se folosește doar cu o poartă"):
+        e.command({"cmd": "wave", "count": 10, "at": [0.5, 432], "lead_s": 600})
+    assert digest(e) == before and e.command_log == [] and e.waves == {}
+    # Zero, or no lead at all, is the wave of before: the same draws, the same evening.
+    a, b = empty(), empty()
+    a.command({"cmd": "wave", "count": 200, "gate": "poarta-vest", "spread_s": 300})
+    b.command({"cmd": "wave", "count": 200, "gate": "poarta-vest", "spread_s": 300, "lead_s": 0})
+    a.command({"cmd": "wave", "count": 20, "at": [0.5, 432]})
+    b.command({"cmd": "wave", "count": 20, "at": [0.5, 432], "lead_s": 0})
+    a.advance(1800)
+    b.advance(1800)
+    assert digest(a) == digest(b)
+
+
 def test_staff_at_a_gate_add_lanes():
     e = empty(staff_gate=0)
     gate = e.gates[WORLD.gate_index["poarta-est"]]
@@ -706,7 +840,150 @@ def test_scripted_incidents_fire_in_auto_mode():
     e.run_until(at("23:41"))
     assert rocky.start_t == planned + 900
     later = e.perfs[rocky.index + 1]
-    assert later.start_t >= rocky.end_t + 300
+    assert later.start_t == rocky.end_t  # back to back, as in the lineup: no gap added
+
+
+def scripted(*items: dict, **settings) -> Engine:
+    """An evening whose scenario holds only the given lines (`at` is the hour)."""
+    incidents = [
+        {k: v for k, v in item.items() if k != "at"} | {"t": at(item["at"])} for item in items
+    ]
+    scenario = Scenario(
+        id="test-comenzi",
+        name="Comenzi programate",
+        description="",
+        settings={"people": 300, **settings},
+        incidents=incidents,
+    )
+    return Engine(WORLD, LINEUP, scenario)
+
+
+def zone_pull(e: Engine, zone_id: str) -> float:
+    return next(z["pull"] for z in e.status()["zones"] if z["id"] == zone_id)
+
+
+MUSEUM_DIMMED = (
+    {"at": "19:00", "kind": "command", "cmd": "zone", "id": "muzeul-planetelor", "pull": 0.2},
+    {"at": "19:30", "kind": "command", "cmd": "zone", "id": "muzeul-planetelor", "pull": 1.0},
+)
+
+
+def test_a_scenario_runs_operator_commands_at_their_hours():
+    e = scripted(*MUSEUM_DIMMED)
+    seen = []
+    for hhmm in ("18:59", "19:00", "19:29", "19:30"):
+        e.run_until(at(hhmm))
+        seen.append(zone_pull(e, "muzeul-planetelor"))
+        assert failures(e) == []
+    assert seen == [1.0, 0.2, 0.2, 1.0]
+    assert e.command_log == []  # the scenario's own: a replay must not apply them twice
+    # The same handler as the operator's: the same log line.
+    by_hand = scripted()
+    by_hand.run_until(at("19:00"))
+    by_hand.command({"cmd": "zone", "id": "muzeul-planetelor", "pull": 0.2})
+    texts = [x["text"] for x in e.log_entries if x["kind"] == "zone"]
+    assert texts[0] == next(x["text"] for x in by_hand.log_entries if x["kind"] == "zone")
+    assert len(texts) == 2
+
+
+def test_every_allowed_command_can_be_scripted():
+    stand = f"senzor-{empty().stands[0].id}"
+    point = WORLD.zone_polys[WORLD.zone_index["beraria"]].representative_point()
+    e = scripted(
+        {"at": "18:00", "kind": "command", "cmd": "gate", "id": "poarta-vest", "lanes": 5},
+        {
+            "at": "18:00",
+            "kind": "command",
+            "cmd": "path",
+            "id": "j-arena--poarta-arena",
+            "closed": True,
+        },
+        {"at": "18:00", "kind": "command", "cmd": "stand", "id": stand, "open": False},
+        {"at": "18:00", "kind": "command", "cmd": "set", "key": "walk_speed", "value": 1.2},
+        {
+            "at": "18:00",
+            "kind": "command",
+            "cmd": "staff",
+            "action": "add",
+            "role": "medical",
+            "zone": "beraria",
+        },
+        {"at": "18:00", "kind": "command", "cmd": "wave", "count": 30, "point": [point.x, point.y]},
+        {
+            "at": "18:00",
+            "kind": "command",
+            "cmd": "wave",
+            "count": 40,
+            "gate": "poarta-est",
+            "lead_s": 600,
+        },
+        {"at": "18:00", "kind": "command", "cmd": "zone", "id": "beraria", "capacity": 900},
+    )
+    staff_before = len(e.staff_list)
+    e.run_until(at("18:01"))
+    assert e.gates[WORLD.gate_index["poarta-vest"]].lanes == 5
+    assert e.edge_closed[WORLD.edge_index["j-arena--poarta-arena"]]
+    assert not e.q_open[e.stand_index[stand[len("senzor-") :]]]
+    assert e.s["walk_speed"] == 1.2
+    assert len(e.staff_list) == staff_before + 1
+    assert [w["count"] for w in e.waves.values()] == [30, 40]
+    assert e.zone_capacity[WORLD.zone_index["beraria"]] == 900
+    assert e.command_log == []
+    assert not [x for x in e.log_entries if "respins" in x["text"]]
+    e.run_until(at("18:30"))
+    assert failures(e) == []
+
+
+def test_scripted_commands_wait_in_manual_mode():
+    e = scripted(*MUSEUM_DIMMED)
+    e.command({"cmd": "mode", "mode": "manual"})
+    e.run_until(at("20:00"))
+    assert zone_pull(e, "muzeul-planetelor") == 1.0
+    assert not [x for x in e.log_entries if x["kind"] == "zone"]
+    assert [c["cmd"] for c in e.command_log] == ["mode"]
+
+
+@pytest.mark.parametrize(
+    "cmd", ["mode", "incident", "challenge", "direct", "puppet", "restart", None]
+)
+def test_a_command_a_scenario_may_not_run_is_refused_and_the_evening_goes_on(cmd):
+    line = {
+        "at": "19:00",
+        "kind": "command",
+        "id": "muzeul-planetelor",
+        "pull": 0.2,
+        "mode": "manual",
+    }
+    if cmd is not None:
+        line["cmd"] = cmd
+    e = scripted(line, MUSEUM_DIMMED[0] | {"at": "19:10"})
+    e.run_until(at("19:05"))
+    assert e.mode == "auto" and zone_pull(e, "muzeul-planetelor") == 1.0
+    refused = [x for x in e.log_entries if x["text"].startswith("Incident din scenariu respins")]
+    assert len(refused) == 1 and refused[0]["level"] == "error"
+    e.run_until(at("19:10"))
+    assert zone_pull(e, "muzeul-planetelor") == 0.2  # the next line still runs
+
+
+def test_the_page_cannot_send_a_scripted_command():
+    e = empty()
+    before = digest(e)
+    with pytest.raises(CommandError):
+        e.command({"cmd": "incident", "kind": "command", "id": "muzeul-planetelor", "pull": 0.2})
+    assert digest(e) == before and e.command_log == []
+    assert zone_pull(e, "muzeul-planetelor") == 1.0
+
+
+def test_a_scenario_with_a_command_it_may_not_run_does_not_load(tmp_path, monkeypatch):
+    from festflow_sim.engine import scenario as scenario_mod
+
+    monkeypatch.setattr(scenario_mod, "SCENARIO_DIR", tmp_path)
+    good = '[[incidents]]\nat = "21:30"\nkind = "command"\ncmd = "zone"\nid = "arena"\npull = 0.2\n'
+    (tmp_path / "bun.toml").write_text(good, encoding="utf-8")
+    assert scenario_mod.load_scenario("bun").incidents[0]["cmd"] == "zone"
+    (tmp_path / "rau.toml").write_text(good.replace('"zone"', '"mode"', 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="rau"):
+        scenario_mod.load_scenario("rau")
 
 
 def test_artist_delay_keeps_fans_in_place_and_shifts_the_programme():
@@ -726,6 +1003,146 @@ def test_artist_delay_keeps_fans_in_place_and_shifts_the_programme():
         e.command(
             {"cmd": "incident", "kind": "artist_delay", "performance_id": "badd-g", "delay_s": 600}
         )
+
+
+def programme(e: Engine) -> list[tuple[float, float]]:
+    return [(p.start_t, p.end_t) for p in e.perfs]
+
+
+def hours(e: Engine, perf) -> tuple[str, str]:
+    return e.local(perf.start_t), e.local(perf.end_t)
+
+
+def assert_programme_holds(e: Engine) -> None:
+    """The invariants of the programme after any accepted delay."""
+    original = {p.performance_id: p.end_t - p.start_t for p in LINEUP.performances}
+    ids = [p.performance_id for p in e.perfs]
+    assert ids == [p.performance_id for p in LINEUP.performances]  # order unchanged
+    for a, b in zip(e.perfs, e.perfs[1:], strict=False):
+        assert a.end_t <= b.start_t
+    for p in e.perfs:
+        assert p.start_t < p.end_t <= e.closing_t
+        if p.start_t + original[p.performance_id] <= e.closing_t:  # still fits: full length
+            assert p.end_t - p.start_t == original[p.performance_id]
+
+
+def delay(e: Engine, performance_id: str, seconds: float) -> dict:
+    return e.command(
+        {
+            "cmd": "incident",
+            "kind": "artist_delay",
+            "performance_id": performance_id,
+            "delay_s": seconds,
+        }
+    )
+
+
+def test_a_delayed_headliner_does_not_push_the_evening_past_closing():
+    """#135: in `seara-demo`, A$AP Rocky is 15 minutes late. The concerts after him follow
+    back to back, without an extra gap, and the last one is cut at closing time."""
+    e = make("seara-demo")
+    rocky = next(p for p in e.perfs if p.artist_id == "asap-rocky")
+    checks = (at("23:00"), at("23:45"), at("03:00"), at("05:50"))
+    for moment in checks:
+        e.run_until(moment)
+        assert failures(e) == []
+    e.run_until(e.end_t)
+    assert_programme_holds(e)
+    by_id = {p.performance_id: p for p in e.perfs}
+    assert hours(e, by_id["lil-baby"]) == ("01:45", "03:00")
+    assert hours(e, by_id["ian"]) == ("05:15", "06:00")
+    assert e.perfs[-1].end_t == e.closing_t
+    for p, planned in zip(e.perfs, LINEUP.performances, strict=True):
+        if p.index < rocky.index:  # before the delayed one: never changed
+            assert (p.start_t, p.end_t) == (planned.start_t, planned.end_t)
+        elif p is not e.perfs[-1]:  # back to back in the lineup: everything moves 15 min
+            assert (p.start_t, p.end_t) == (planned.start_t + 900, planned.end_t + 900)
+    assert failures(e) == []
+
+
+def test_a_gap_in_the_programme_absorbs_a_delay():
+    """Killa Fonic ends at 19:45 and Oscar starts at 20:10: 25 minutes of slack."""
+    e = empty()
+    planned = programme(e)
+    killa = next(p for p in e.perfs if p.artist_id == "killa-fonic")
+    delay(e, "killa-fonic", 600)
+    assert hours(e, killa) == ("19:15", "19:55")
+    assert programme(e)[killa.index + 1 :] == planned[killa.index + 1 :]
+    assert_programme_holds(e)
+
+    e = empty()
+    killa = e.perfs[killa.index]
+    oscar = e.perfs[killa.index + 1]
+    delay(e, "killa-fonic", 1800)
+    assert hours(e, killa) == ("19:35", "20:15")
+    assert hours(e, oscar) == ("20:15", "20:50")  # moved 5 minutes, not 30, no added gap
+    assert programme(e)[oscar.index + 1 :] == planned[oscar.index + 1 :]  # NAV at 21:10
+    assert_programme_holds(e)
+
+
+def test_the_minimum_left_before_closing_is_ten_minutes_or_the_whole_set():
+    e = empty()
+    ian = e.perfs[-1]  # 05:00–06:00
+    delay(e, "ian", 3000)
+    assert hours(e, ian) == ("05:50", "06:00") and ian.end_t - ian.start_t == 600
+    e = empty()
+    ian = e.perfs[-1]
+    before, logged = programme(e), len(e.log_entries)
+    with pytest.raises(CommandError, match="IAN"):
+        delay(e, "ian", 3001)  # 599 s left
+    assert programme(e) == before and len(e.log_entries) == logged
+    delay(e, "ian", 1800)  # cut at closing, shorter than its hour but over ten minutes
+    assert hours(e, ian) == ("05:30", "06:00")
+    assert_programme_holds(e)
+    # A set shorter than ten minutes keeps its own length as the minimum: it may move.
+    short = dataclasses.replace(
+        LINEUP.performances[-1], start_t=at("05:00"), end_t=at("05:00") + 300
+    )
+    lineup = dataclasses.replace(LINEUP, performances=[*LINEUP.performances[:-1], short])
+    e = Engine(WORLD, lineup, load_scenario("teren-gol"))
+    delay(e, "ian", 60)
+    assert hours(e, e.perfs[-1]) == ("05:01", "05:06")
+    with pytest.raises(CommandError, match="IAN"):
+        delay(e, "ian", 3300)  # 05:56: only 240 s of its 300 left
+
+
+def test_delays_in_a_row_keep_the_programme_whole():
+    e = empty()
+    delay(e, "nav", 1800)
+    assert_programme_holds(e)
+    delay(e, "lil-pump", 1200)
+    assert_programme_holds(e)
+    # Many delays, accepted or refused, from a fixed sequence: the invariants always hold.
+    rng = random.Random(135)
+    accepted = 0
+    for _ in range(40):
+        p = rng.choice(e.perfs)
+        before = programme(e)
+        try:
+            delay(e, p.performance_id, rng.choice((60, 300, 600, 900, 1800)))
+            accepted += 1
+        except CommandError:
+            assert programme(e) == before
+        assert_programme_holds(e)
+    assert accepted > 5
+
+
+def test_a_delay_that_leaves_no_time_before_closing_is_refused_and_changes_nothing():
+    e = make(people=300)
+    e.run_until(at("20:00"))
+    before, state, logged = programme(e), digest(e), len(e.log_entries)
+    lil_pump = e.perfs[-2]
+    with pytest.raises(CommandError, match=lil_pump.name):
+        delay(e, lil_pump.performance_id, 7200)
+    assert programme(e) == before
+    assert digest(e) == state and len(e.log_entries) == logged and e.command_log == []
+    # IAN could keep its whole hour only past closing: cut, but kept at 10 minutes or more.
+    with pytest.raises(CommandError, match="IAN"):
+        delay(e, "lil-pump", 3600)  # Lil Pump 05:05–06:00, IAN would have nothing left
+    assert programme(e) == before
+    delay(e, "lil-pump", 900)
+    assert hours(e, e.perfs[-1]) == ("05:15", "06:00")
+    assert_programme_holds(e)
 
 
 def test_arrival_delay_moves_those_on_the_way():
