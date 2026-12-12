@@ -1,0 +1,181 @@
+# Verificările fiecărui domeniu, la orice PR și la orice push pe main.
+# Ce rulează și cum se rulează local: .github/README.md.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  contracts-map:
+    name: contracts-map
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # setup-uv nu mai publică etichete de versiune majoră; se fixează pe commit, cum cere editorul.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: |
+            contracts/scripts/build.py
+            simulator/uv.lock
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Contractele (scheme, exemple, Redocly, client TypeScript)
+        run: contracts/scripts/check.sh
+      - name: Copia hărții din backend
+        run: map/copiaza-in-backend.sh --check
+      - name: Harta demo (festflow-sim map check)
+        working-directory: simulator
+        run: uv run festflow-sim map check
+
+  backend:
+    name: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        # Aceeași imagine ca în backend/tests/conftest.py și infra/compose.yaml.
+        image: imresamu/postgis:17-3.6.1-alpine3.22
+        env:
+          # Parolă doar pentru baza de test, de unică folosință; nu este un secret.
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # Testele nu pornesc Docker când primesc o bază goală, doar de test.
+      TEST_POSTGRES_DSN: postgresql://postgres:test@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Teste (pytest, cu PostgreSQL și PostGIS)
+        working-directory: backend
+        run: uv run pytest
+
+  simulator:
+    name: simulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: simulator/uv.lock
+      - name: Lint (ruff check)
+        run: uv run ruff check .
+      - name: Format (ruff format --check)
+        run: uv run ruff format --check .
+      - name: Teste (pytest, inclusiv seara de aur)
+        run: uv run pytest
+
+  web:
+    name: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      # Aceeași versiune de Node ca web/Dockerfile.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Dependențe (npm ci)
+        run: npm ci
+      - name: Lint (eslint)
+        run: npm run lint
+      - name: Teste (node --test)
+        run: npm test
+      - name: Build (next build)
+        run: npm run build
+      # Informativ: pe main, la 13 decembrie 2026, clientul generat a rămas în urmă față de
+      # contracts/openapi.yaml. Devine obligatoriu (fără continue-on-error) după ce web/ îl regenerează.
+      - name: Clientul API generat este la zi (npm run api)
+        continue-on-error: true
+        run: |
+          npm run api
+          git diff --exit-code --stat -- src/lib/api/schema.d.ts
+
+  design:
+    name: design
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Fișierele generate din tokens.json sunt la zi
+        run: node design/build.mjs --check
+
+  sensors:
+    name: sensors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sensors
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: sensors/requirements.txt
+      # Testele cer doar pyserial și zeroconf; driverul laserului este doar pentru Pi.
+      - name: Mediu cu pyserial și zeroconf
+        run: |
+          uv venv
+          uv pip install 'pyserial>=3.5' zeroconf
+      - name: Teste (fiecare tests/test_*.py, ca script)
+        run: |
+          failed=()
+          for test in tests/test_*.py; do
+            echo "::group::$test"
+            if .venv/bin/python "$test"; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error::$test a picat"
+              failed+=("$test")
+            fi
+          done
+          if [ ${#failed[@]} -ne 0 ]; then
+            echo "Au picat: ${failed[*]}"
+            exit 1
+          fi

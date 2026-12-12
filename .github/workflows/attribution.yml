@@ -1,0 +1,55 @@
+# Regula „Agenții AI nu apar ca contribuitori” din CLAUDE.md: pică dacă un commit, titlul
+# sau descrierea PR-ului atribuie munca unui agent AI. Regulile: .github/scripts/check-attribution.sh.
+name: Atribuire
+
+on:
+  pull_request:
+    # `edited`: o descriere schimbată se verifică din nou.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  attribution:
+    name: attribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Autotestul verificării
+        run: bash .github/scripts/test-check-attribution.sh
+      # Textele vin din eveniment doar prin env, ca să nu fie niciodată executate ca shell.
+      - name: Commit-urile, titlul și descrierea PR-ului
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/check-attribution.sh "$BASE_SHA..$HEAD_SHA"
+      - name: Commit-urile împinse pe main
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          # Fără un `before` cunoscut (ramură nouă sau istorie rescrisă), se verifică doar vârful.
+          if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$AFTER"
+          else
+            range="$BEFORE..$AFTER"
+          fi
+          bash .github/scripts/check-attribution.sh "$range"
