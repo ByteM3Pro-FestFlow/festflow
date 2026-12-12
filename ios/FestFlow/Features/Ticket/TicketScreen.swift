@@ -8,16 +8,20 @@ struct TicketScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: Theme.Space.xl) {
                 ScreenHeader(title: "Bilet", isSampleData: model.isSampleData)
                 if let ticket = model.ticket {
                     RegisteredTicketView(ticket: ticket, showLineUp: showLineUp)
                 } else {
                     TicketEntryView()
+                    if FeatureFlags.ticketShop {
+                        // Aceeași distanță ca între scanare și cod, ca să se citească drept a treia cale, nu ca parte din cod.
+                        BuyTicketPrompt(showDiscover: showDiscover).padding(.top, Theme.Space.s)
+                    }
                 }
             }
             .padding(.horizontal, Theme.gutter)
-            .padding(.vertical, 12)
+            .padding(.vertical, Theme.Space.m)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
@@ -38,7 +42,7 @@ private struct TicketEntryView: View {
     @FocusState private var isCodeFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 30) {
+        VStack(alignment: .leading, spacing: Theme.Space.xxl) {
             scanArea
 
             VStack(alignment: .leading, spacing: 10) {
@@ -157,9 +161,29 @@ private struct TicketEntryView: View {
 extension View {
     fileprivate func scanTile() -> some View {
         foregroundStyle(Theme.onAccent)
-            .padding(22)
+            .padding(Theme.Space.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.ticketed, in: .rect(cornerRadius: 14))
+            .background(Theme.ticketed, in: .rect(cornerRadius: Theme.Radius.card))
+    }
+}
+
+/// Pentru cine ajunge aici fără bilet: îl trimite la festivaluri, de unde și-l poate cumpăra.
+private struct BuyTicketPrompt: View {
+    let showDiscover: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            Text("Nu ai încă bilet?")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text("Alege festivalul și ia-ți biletul din aplicație.")
+                .font(.callout)
+                .foregroundStyle(Theme.secondaryText)
+            Button("Cumpără un bilet", action: showDiscover)
+                .buttonStyle(SecondaryButtonStyle())
+                .padding(.top, Theme.Space.xs)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -172,7 +196,7 @@ private struct RegisteredTicketView: View {
     @State private var isConfirmingRemoval = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: Theme.Space.xl) {
             pass
             if let problem = model.ticketProblem {
                 Label(problem, systemImage: "exclamationmark.circle")
@@ -204,13 +228,17 @@ private struct RegisteredTicketView: View {
 
             TicketPerforation()
 
-            HStack(alignment: .bottom, spacing: 16) {
+            HStack(alignment: .bottom, spacing: Theme.Space.l) {
                 QRCodeView(text: ticket.code)
                     .frame(width: 132, height: 132)
-                    .padding(8)
-                    .background(Theme.codeBackground, in: .rect(cornerRadius: 6))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Cu bilet").poster(34)
+                    .padding(Theme.Space.s)
+                    .background(Theme.codeBackground, in: .rect(cornerRadius: Theme.Radius.inset))
+                VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                    // Tipul biletului, când a fost cumpărat din aplicație; un cod adăugat de mână nu-l spune.
+                    Text(ticket.offerName ?? "Cu bilet")
+                        .poster(34)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.7)
                     Text(ticket.code)
                         .font(.footnote.monospaced().weight(.semibold))
                         .textSelection(.enabled)
@@ -220,7 +248,7 @@ private struct RegisteredTicketView: View {
             .padding(20)
         }
         .foregroundStyle(Theme.onAccent)
-        .background(Theme.ticketed, in: .rect(cornerRadius: 14))
+        .background(Theme.ticketed, in: .rect(cornerRadius: Theme.Radius.card))
     }
 
     /// Primul favorit după oră, nu după preferință: spune când trebuie să fii acolo. Fără favoriți, îndemnul de a alege.
@@ -229,7 +257,7 @@ private struct RegisteredTicketView: View {
         if let night = model.event.value?.nights.first(where: { $0.performances.contains { model.isFavourite($0.artist) } }),
            let set = night.performances.first(where: { model.isFavourite($0.artist) }) {
             Button(action: showLineUp) {
-                HStack(spacing: 12) {
+                HStack(spacing: Theme.Space.m) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Primul tău favorit").font(.headline).foregroundStyle(Theme.secondaryText)
                         Text(set.artist.name).poster(54, relativeTo: .largeTitle).multilineTextAlignment(.leading)
