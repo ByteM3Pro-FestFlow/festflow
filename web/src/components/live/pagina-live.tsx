@@ -1,0 +1,239 @@
+"use client";
+
+import NumberFlow from "@number-flow/react";
+import { useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { FlaskConical, Smartphone } from "lucide-react";
+import { CENTRE } from "@/components/panou/harta";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CADRU, type Punct, ZONE, type ZonaId } from "@/lib/harta";
+import { type Estimare, type Marioneta, type Moment, numeZona, oraLocala, useLive, useMarionete, useOra } from "@/lib/live";
+import { cn } from "@/lib/utils";
+import { HartaLive } from "./harta-live";
+
+const AFARA: Punct = [CADRU[0] - 0.002, CADRU[1] - 0.002];
+const LEGATURA = { conectare: "Se conectează", live: "Live", pierduta: "Fără legătură, reîncerc" };
+
+function Cifra({ titlu, valoare, punct }: { titlu: string; valoare?: Estimare; punct?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        {punct && <i aria-hidden className={cn("size-2 rounded-full", punct)} />}
+        {titlu}
+      </dt>
+      <dd className="font-mono text-3xl font-medium tracking-tight tabular-nums xl:text-4xl">
+        {!valoare ? (
+          "–"
+        ) : valoare.hidden ? (
+          "sub 10"
+        ) : (
+          <NumberFlow value={valoare.people ?? 0} locales="ro-RO" transformTiming={{ duration: 450, easing: "ease-out" }} />
+        )}
+      </dd>
+    </div>
+  );
+}
+
+const durata = (secunde: number) => {
+  const s = Math.max(0, Math.floor(secunde));
+  const [ore, minute] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
+  return ore > 0 ? `${ore} h ${String(minute).padStart(2, "0")} min` : `${minute}:${String(s % 60).padStart(2, "0")}`;
+};
+
+/** Un telefon al echipei: unde este și cronometrul fiecărei zone. Al zonei în care se află merge. */
+function Telefon({ m, ora, onMuta }: { m: Marioneta; ora: number | null; onMuta: (pct: Punct) => void }) {
+  const s = m.statistici;
+  const nume = m.label ?? "Telefon demo";
+  const trecut = s && ora !== null ? Math.max(0, (ora - Date.parse(s.as_of)) / 1000) : 0;
+  return (
+    <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Smartphone aria-hidden className="size-5 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">{nume}</span>
+          <span className="block text-sm text-muted-foreground">
+            {!s?.in_venue ? "în afara incintei" : s.current_zone_id ? `în ${numeZona(s.current_zone_id)}` : "pe promenadă"}
+          </span>
+        </span>
+        <select
+          aria-label={`Mută ${nume} în`}
+          value=""
+          onChange={(e) => onMuta(e.target.value === "afara" ? AFARA : CENTRE.get(e.target.value)!)}
+          className="h-11 rounded-md border border-input bg-background px-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <option value="" disabled>
+            Mută în…
+          </option>
+          {ZONE.filter((z) => z.capacitate !== null).map((z) => (
+            <option key={z.id} value={z.id}>
+              {z.nume}
+            </option>
+          ))}
+          <option value="afara">În afara incintei</option>
+        </select>
+      </div>
+      {s && s.zones.length > 0 && (
+        <ul className="flex flex-col gap-1 pl-8 text-sm">
+          {s.zones.map((z) => {
+            const aici = z.zone_id === s.current_zone_id;
+            return (
+              <li key={z.zone_id} className={cn("flex justify-between gap-3", !aici && "text-muted-foreground")}>
+                <span className="truncate">{z.name}</span>
+                <span className="font-mono tabular-nums">{durata(z.seconds + (aici ? trecut : 0))}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function SeIntampla({ momente, onAlege }: { momente: Moment[]; onAlege: (z: ZonaId) => void }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Se întâmplă acum</CardTitle>
+        <CardDescription>Sosiri pe zone. Nu știm și nu arătăm cine este.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {momente.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Când cineva intră într-o zonă, apare aici.</p>
+        ) : (
+          <ul className="flex flex-col">
+            <AnimatePresence initial={false}>
+              {momente.map((m) => (
+                <motion.li
+                  key={m.id}
+                  layout
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, transition: { duration: 0.1 } }}
+                  transition={{ duration: 0.25 }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onAlege(m.zona)}
+                    className="flex min-h-11 w-full items-center gap-3 rounded-md px-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <time className="font-mono text-sm text-muted-foreground tabular-nums">{oraLocala(m.ora)}</time>
+                    <span className={cn("flex-1", m.numit && "font-semibold")}>{m.text}</span>
+                    {m.numit && <Smartphone aria-hidden className="size-4" />}
+                  </button>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+        )}
+        <p role="status" className="sr-only">
+          {momente.find((m) => m.numit)?.text}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function PaginaLive() {
+  const { legatura, ceas, puncte, ocupare, sosiri, momente } = useLive();
+  const { lista, muta } = useMarionete();
+  const ora = useOra(ceas);
+  const [ales, setAles] = useState<ZonaId | null>(null);
+  const [nemutat, setNemutat] = useState<string | null>(null);
+
+  const zonaAleasa = ocupare?.zones.find((z) => z.zone_id === ales);
+
+  const laMutare = async (m: Marioneta, pct: Punct) => {
+    const reusit = await muta(m.device_id, pct);
+    setNemutat(reusit ? null : (m.label ?? "Telefonul demo"));
+    return reusit;
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <main className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 lg:p-6">
+        <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <h1 className="text-xl font-semibold tracking-tight">
+            FestFlow <span className="font-normal text-muted-foreground">Live</span>
+          </h1>
+          <Badge variant="outline" className="h-7 gap-1.5 px-2.5 text-xs sm:px-3 sm:text-sm">
+            {ocupare?.simulated !== false && (
+              <>
+                <FlaskConical aria-hidden /> Date simulate
+              </>
+            )}
+            <span role="status" className="flex items-center gap-1.5 border-l pl-2 text-muted-foreground first:border-0 first:pl-0">
+              <i
+                aria-hidden
+                className={cn("size-2 rounded-full", legatura === "live" ? "bg-foreground motion-safe:animate-pulse" : "bg-aproape-plin")}
+              />
+              {legatura === "live" && ceas && !ceas.merge ? "Pauză" : LEGATURA[legatura]}
+            </span>
+          </Badge>
+          <time className="ml-auto font-mono text-3xl font-medium tracking-tight tabular-nums sm:text-4xl">
+            {ora === null ? "--:--" : oraLocala(ora)}
+          </time>
+          {ceas && ceas.viteza !== 1 && <span className="font-mono text-sm text-muted-foreground">{ceas.viteza}×</span>}
+        </header>
+
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+          <Cifra titlu="În incintă" valoare={ocupare?.inside.total} />
+          <Cifra titlu="Cu bilet" valoare={ocupare?.inside.ticket} punct="bg-bilet" />
+          <Cifra titlu="Promenadă" valoare={ocupare?.inside.promenade} punct="bg-promenada" />
+          <Cifra titlu="Au plecat în ultima oră" valoare={ocupare?.departed_last_hour} />
+        </dl>
+
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="flex min-w-0 flex-col gap-2">
+            <HartaLive
+            puncte={puncte}
+            ocupare={ocupare}
+            sosiri={sosiri}
+            marionete={lista}
+            ales={ales}
+            onAlege={setAles}
+            onMuta={laMutare}
+          />
+            <p className="min-h-10 text-sm text-muted-foreground">
+              {zonaAleasa ? (
+                <>
+                  <strong className="font-medium text-foreground">{zonaAleasa.name}</strong>,{" "}
+                  {zonaAleasa.requires_ticket ? "cu bilet" : "acces liber"}. Oameni acum:{" "}
+                  {zonaAleasa.people.total.hidden ? "sub 10" : zonaAleasa.people.total.people?.toLocaleString("ro-RO")}
+                  {zonaAleasa.load !== undefined && ` din ${zonaAleasa.capacity?.toLocaleString("ro-RO")}`}.
+                </>
+              ) : (
+                "Fiecare punct este un telefon, fără nume. Apasă pe o zonă pentru detalii. Hartă demo, nu planul oficial."
+              )}
+            </p>
+          </div>
+          <div className="flex min-w-0 flex-col gap-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Telefoanele noastre</CardTitle>
+                <CardDescription>Trage-le pe hartă. Doar ele au nume.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {nemutat && (
+                  <p role="alert" className="mb-3 text-sm text-destructive">
+                    {nemutat} nu a putut fi mutat. Încearcă din nou.
+                  </p>
+                )}
+                {lista.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Niciun telefon conectat. Pornește puntea de pe Mac.</p>
+                ) : (
+                  <ul className="flex flex-col divide-y">
+                    {lista.map((m) => (
+                      <Telefon key={m.device_id} m={m} ora={ora} onMuta={(pct) => laMutare(m, pct)} />
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+            <SeIntampla momente={momente} onAlege={setAles} />
+          </div>
+        </div>
+      </main>
+    </MotionConfig>
+  );
+}
