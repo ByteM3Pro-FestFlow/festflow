@@ -35,8 +35,18 @@ tags:
     description: Cifrele panoului. Fiecare are o unealtă MCP cu aceeași schemă de răspuns.
   - name: live
     description: Fluxul live al panoului și ceasul evenimentului.
+  - name: operatiuni
+    description: |
+      Tabloul operațional, necesarul de angajați pe porți și problemele găsite de
+      detector. Date operaționale și agregate; fiecare are o unealtă MCP cu aceeași schemă.
+  - name: agent
+    description: |
+      Agentul de operațiuni supravegheat de om: deciziile lui, acceptul, respingerea
+      și anularea lor, modul, regulile date de organizator și chatul.
   - name: simulare
-    description: Apeluri folosite doar de simulator și de marioneta din panou.
+    description: |
+      Apeluri folosite doar de simulator și de marioneta din panou: ceasul, telefoanele
+      virtuale, tabloul operațional și coada de comenzi.
 
 paths:
   /v1/devices/{device_id}:
@@ -831,6 +841,868 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /v1/events/{event_id}/operations:
+    get:
+      tags: [operatiuni]
+      operationId: getOperations
+      summary: Tabloul operațional de acum, așa cum l-a trimis ultima dată simulatorul.
+      description: |
+        Ultimul tablou primit prin `PUT /v1/simulation/operations`, neschimbat, plus
+        vârsta lui. Sunt date operaționale (angajați pe posturi, porți, incidente,
+        standuri), nu date despre vizitatori, deci nu trec prin pragul de 10.
+
+        Un tablou vechi nu se arată ca zero: după 60 de secunde reale fără un tablou nou
+        (timpul cât simularea stă nu se numără), `status` devine `no_data`, iar restul
+        câmpurilor rămân ultimele valori cunoscute. Înainte de primul tablou al serii,
+        `status` este `no_data`, listele sunt goale și `as_of` lipsește.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Tabloul operațional.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operations'
+              example:
+                event_id: beach-please-2025
+                run_id: seara-agent-7f3a
+                as_of: '2025-07-12T18:30:00Z'
+                received_at: '2026-12-13T09:14:05Z'
+                age_seconds: 2
+                status: ok
+                simulated: true
+                dispatcher:
+                  enabled: true
+                  gate_target_wait_seconds: 120
+                  gate_lane_rate_per_minute: 25
+                  gate_min_staff: 1
+                  gate_max_staff: 12
+                gates:
+                  - gate_id: poarta-arena
+                    name: Poarta Arenei
+                    open: true
+                    lanes: 6
+                    base_lanes: 3
+                    staff: 3
+                    queue: 0
+                    wait_seconds: 0
+                    entries_5m: 55
+                  - gate_id: poarta-est
+                    name: Acces rapid Est
+                    open: true
+                    lanes: 4
+                    base_lanes: 2
+                    staff: 2
+                    queue: 12
+                    wait_seconds: 7
+                    entries_5m: 40
+                  - gate_id: poarta-vest
+                    name: Acces rapid Vest
+                    open: true
+                    lanes: 3
+                    base_lanes: 2
+                    staff: 1
+                    queue: 180
+                    wait_seconds: 144
+                    entries_5m: 310
+                posts:
+                  - place:
+                      kind: incident
+                      id: incident-3
+                      name: Urgență medicală la Nibiru Arena
+                    label: Urgență medicală la Nibiru Arena
+                    required: 2
+                    present: 0
+                    en_route: 2
+                    pinned: 0
+                    shortfall: 0
+                    severity: 0.9
+                    since: '2025-07-12T18:26:00Z'
+                    staff:
+                      - role: medical
+                        present: 0
+                        en_route: 2
+                  - place:
+                      kind: gate
+                      id: poarta-vest
+                      name: Acces rapid Vest
+                    label: Coadă la Acces rapid Vest
+                    required: 3
+                    present: 1
+                    en_route: 0
+                    pinned: 0
+                    shortfall: 2
+                    severity: 0.7
+                    since: '2025-07-12T18:20:00Z'
+                    detail: coadă 180, așteptare 2,4 min, sosiri 62/min, așteptate 90/min
+                    staff:
+                      - role: gate
+                        present: 1
+                        en_route: 0
+                  - place:
+                      kind: zone
+                      id: arena
+                      name: Nibiru Arena
+                    required: 2
+                    present: 2
+                    en_route: 0
+                    pinned: 0
+                    shortfall: 0
+                    severity: 0.35
+                    since: '2025-07-12T17:40:00Z'
+                    staff:
+                      - role: security
+                        present: 2
+                        en_route: 0
+                  - place:
+                      kind: gate
+                      id: poarta-est
+                      name: Acces rapid Est
+                    required: 1
+                    present: 2
+                    en_route: 0
+                    pinned: 0
+                    shortfall: 0
+                    severity: 0.2
+                    since: '2025-07-12T17:00:00Z'
+                    staff:
+                      - role: gate
+                        present: 2
+                        en_route: 0
+                  - place:
+                      kind: gate
+                      id: poarta-arena
+                      name: Poarta Arenei
+                    required: 1
+                    present: 3
+                    en_route: 0
+                    pinned: 0
+                    shortfall: 0
+                    severity: 0.2
+                    since: '2025-07-12T17:00:00Z'
+                    staff:
+                      - role: gate
+                        present: 3
+                        en_route: 0
+                incidents:
+                  - id: incident-3
+                    kind: medical
+                    label: Urgență medicală la Nibiru Arena
+                    place:
+                      kind: zone
+                      id: arena
+                      name: Nibiru Arena
+                    state: responding
+                    opened_at: '2025-07-12T18:26:00Z'
+                    deadline_at: '2025-07-12T18:34:00Z'
+                    required: 2
+                    present: 0
+                    responding: 2
+                    text: 2 medici pe drum, primul ajunge în 70 s
+                staff_pool:
+                  - role: gate
+                    total: 8
+                    free: 5
+                    pinned: 0
+                  - role: security
+                    total: 6
+                    free: 4
+                    pinned: 0
+                  - role: medical
+                    total: 4
+                    free: 2
+                    pinned: 0
+                stands:
+                  - poi_id: cafenea-tanz
+                    open: true
+                    servers: 2
+                closed_zone_ids: []
+                closed_path_ids: []
+                score:
+                  now:
+                    coverage: 0.92
+                    needs_open: 1
+                    staff_shortfall: 2
+                    incidents_open: 1
+                  live:
+                    coverage_mean: 0.95
+                    uncovered_staff_minutes: 12.5
+                    max_gate_wait_seconds: 240
+                    gate_queue_person_minutes: 310.5
+                    incidents_resolved: 3
+                    incidents_failed: 0
+                    mean_response_seconds: 95
+                    stand_served: 2140
+                    stand_abandoned: 61
+                    entered: 3900
+                    moves: 14
+                  baselines:
+                    no_dispatcher:
+                      coverage_mean: 0.71
+                      uncovered_staff_minutes: 96
+                      max_gate_wait_seconds: 780
+                      gate_queue_person_minutes: 2210
+                      incidents_resolved: 1
+                      incidents_failed: 2
+                      stand_served: 2020
+                      stand_abandoned: 140
+                      entered: 3650
+                      moves: 0
+                    dispatcher_only:
+                      coverage_mean: 0.9
+                      uncovered_staff_minutes: 31
+                      max_gate_wait_seconds: 420
+                      gate_queue_person_minutes: 905
+                      incidents_resolved: 3
+                      incidents_failed: 0
+                      mean_response_seconds: 130
+                      stand_served: 2100
+                      stand_abandoned: 88
+                      entered: 3820
+                      moves: 22
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/gate-staffing:
+    get:
+      tags: [operatiuni]
+      operationId: getGateStaffing
+      summary: De câți angajați are nevoie fiecare intrare pentru public în următoarele 15 minute.
+      description: |
+        Câte un rând pentru fiecare poartă pentru public din hartă (`poarta-personal`
+        nu apare): câți oameni ajung la ea în următoarele 15 minute, câte culoare și
+        câți angajați îi trebuie, câți are și cât lipsește.
+
+        Regula este aceeași cu a dispecerului din simulator, cu aceleași setări, luate
+        din tabloul operațional (`dispatcher`), ca agentul și dispecerul să nu se
+        contrazică: culoarele necesare țin pasul cu sosirile așteptate și servesc coada
+        de acum în timpul-țintă.
+
+        De unde vin sosirile pe poartă spune `arrivals_source`. Cât nu există zone de
+        apropiere, sosirile așteptate ale incintei (`/arrivals`) se împart între porți
+        după partea fiecăreia din intrările ultimelor 5 minute (`entry_share`); cu zone
+        de apropiere, vin direct din ele (`approach_zones`).
+
+        Când tabloul operațional lipsește sau este vechi, `operations_status` este
+        `no_data`: rândurile nu mai au nicio cifră care depinde de el (lista este în
+        `GateStaffingRow`) și nimic nu se citește ca zero.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Necesarul de angajați pe porți.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GateStaffing'
+              example:
+                event_id: beach-please-2025
+                as_of: '2025-07-12T18:30:00Z'
+                simulated: true
+                horizon_seconds: 900
+                arrivals_source: entry_share
+                operations_status: ok
+                operations_as_of: '2025-07-12T18:30:00Z'
+                target_wait_seconds: 120
+                lane_rate_per_minute: 25
+                min_staff: 1
+                max_staff: 12
+                gates:
+                  - gate_id: poarta-arena
+                    name: Poarta Arenei
+                    zone_id: arena
+                    open: true
+                    entries_5m: 55
+                    queue: 0
+                    wait_seconds: 0
+                    lanes: 6
+                    base_lanes: 3
+                    lanes_needed: 1
+                    staff_needed: 1
+                    staff_present: 3
+                    staff_en_route: 0
+                    gap: -2
+                    inputs: [entries, queue, operations]
+                  - gate_id: poarta-est
+                    name: Acces rapid Est
+                    zone_id: perimetru
+                    open: true
+                    arriving_15m:
+                      hidden: false
+                      people: 208
+                      devices: 42
+                    arrival_share: 0.11
+                    entries_5m: 40
+                    queue: 12
+                    wait_seconds: 7
+                    lanes: 4
+                    base_lanes: 2
+                    lanes_needed: 1
+                    staff_needed: 1
+                    staff_present: 2
+                    staff_en_route: 0
+                    gap: -1
+                    inputs: [arrivals, entry_share, entries, queue, operations]
+                  - gate_id: poarta-vest
+                    name: Acces rapid Vest
+                    zone_id: perimetru
+                    open: true
+                    arriving_15m:
+                      hidden: false
+                      people: 1612
+                      devices: 322
+                    arrival_share: 0.89
+                    entries_5m: 310
+                    queue: 180
+                    wait_seconds: 144
+                    lanes: 3
+                    base_lanes: 2
+                    lanes_needed: 5
+                    staff_needed: 3
+                    staff_present: 1
+                    staff_en_route: 0
+                    gap: 2
+                    inputs: [arrivals, entry_share, entries, queue, operations]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/situation:
+    get:
+      tags: [operatiuni]
+      operationId: getSituation
+      summary: Problemele pe care le vede acum detectorul, în ordinea gravității.
+      description: |
+        Lista de probleme găsite de reguli fixe, din cod, peste aceleași servicii ca
+        restul API-ului: o zonă aproape plină sau peste capacitate, o coadă lungă la un
+        stand, o poartă cu prea puțini angajați, un incident fără destui oameni sau
+        aproape de termen, un vârf prognozat în următoarele 20 de minute, date vechi.
+        Gravitatea (`severity`, de la 0 la 1) iese dintr-o formulă documentată, nu
+        dintr-o apreciere. Nicio cifră nu vine de la un model.
+
+        Cifrele despre vizitatori sunt agregate și respectă pragul de 10: o problemă nu
+        se sprijină niciodată pe o cifră ascunsă, deci în `evidence` de aici nu apare
+        niciun `estimate` cu `hidden` adevărat.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Problemele de acum; listă goală când nu este niciuna.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Situation'
+              example:
+                event_id: beach-please-2025
+                as_of: '2025-07-12T18:30:00Z'
+                simulated: true
+                problems:
+                  - id: gate-understaffed:poarta-vest
+                    kind: gate_understaffed
+                    place:
+                      kind: gate
+                      id: poarta-vest
+                      name: Acces rapid Vest
+                    severity: 0.7
+                    first_seen_at: '2025-07-12T18:24:00Z'
+                    summary: La Acces rapid Vest lipsesc 2 angajați pentru sosirile din următoarele 15 minute.
+                    evidence:
+                      - metric: gate.arriving_15m
+                        label: Sosiri în 15 minute
+                        unit: people
+                        estimate:
+                          hidden: false
+                          people: 1612
+                          devices: 322
+                        source: gate_staffing
+                        as_of: '2025-07-12T18:30:00Z'
+                      - metric: gate.gap
+                        label: Angajați lipsă
+                        unit: staff
+                        value: 2
+                        source: gate_staffing
+                        as_of: '2025-07-12T18:30:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/agent/mode:
+    get:
+      tags: [agent]
+      operationId: getAgentState
+      summary: Modul agentului și starea lui de acum.
+      description: |
+        `mode` este ce a ales omul; `status` este ce se întâmplă de fapt. Agentul poate
+        fi pornit (`mode` diferit de `off`) și totuși oprit temporar (`status: paused`),
+        de exemplu când modelul nu răspunde; atunci dispecerul din simulator lucrează
+        mai departe singur, iar `paused_reason` spune de ce.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Starea agentului.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentState'
+              example:
+                event_id: beach-please-2025
+                mode: autonomous
+                status: running
+                available: true
+                model: claude-opus-5-5
+                last_decision_at: '2025-07-12T18:30:00Z'
+                updated_at: '2026-12-13T09:14:05Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [agent]
+      operationId: setAgentMode
+      summary: Schimbă modul agentului.
+      description: |
+        - `off`: agentul nu mai ia nicio decizie și nu mai trimite singur nicio
+          comandă. Propunerile deja făcute rămân în flux până expiră și pot fi încă
+          acceptate sau respinse de om.
+        - `supervised`: fiecare acțiune așteaptă acceptul omului.
+        - `autonomous`: acțiunile interne și reversibile se execută singure; cele care
+          ajung la vizitatori, închid ceva sau țin de un incident medical ori de
+          securitate așteaptă acceptul (vezi `ActionAutonomy`).
+
+        O propunere făcută într-un mod rămâne cum este când modul se schimbă: trecerea
+        la `autonomous` nu execută propunerile care așteptau deja.
+
+        Schimbarea este idempotentă. Modul se păstrează la golirea serii.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentModeUpdate'
+            example:
+              mode: supervised
+      responses:
+        '200':
+          description: Starea agentului după schimbare.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentState'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/events/{event_id}/agent/decisions:
+    get:
+      tags: [agent]
+      operationId: listDecisions
+      summary: Deciziile agentului, cele mai noi primele.
+      description: |
+        Fluxul pe care îl supraveghează omul. Fiecare decizie vine întreagă, cu
+        dovezile, acțiunile și rezultatul ei, deci panoul nu mai cere nimic pe decizie.
+
+        O decizie se schimbă după ce a fost creată (acceptată, aplicată, anulată,
+        măsurată). La fiecare schimbare primește un `revision` mai mare decât oricare
+        de până atunci; numărătoarea nu o ia de la capăt nici după golirea serii.
+
+        Două feluri de citire:
+        - fără `after_revision`: cele mai noi `limit` decizii, după `decided_at`. Așa
+          pornește panoul.
+        - cu `after_revision`: deciziile schimbate de atunci, în ordinea crescătoare a
+          `revision`, cel mult `limit`. Clientul repetă cererea cu `revision` din
+          răspuns până primește o listă goală; așa se pune la zi fără să piardă nimic,
+          oricâte decizii s-au schimbat deodată.
+
+        La conectarea la fluxul live nu vine nicio decizie: panoul citește întâi de aici.
+        Deciziile serilor golite cu `resetSimulation` nu mai apar; fluxul live anunță
+        golirea cu `operations_updated` și subiectul `decisions`.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: after_revision
+          in: query
+          description: Doar deciziile cu `revision` mai mare, în ordinea crescătoare a `revision`.
+          schema:
+            type: integer
+            minimum: 0
+        - name: status
+          in: query
+          description: Doar deciziile cu această stare.
+          schema:
+            $ref: '#/components/schemas/DecisionStatus'
+        - name: limit
+          in: query
+          description: Cel mult atâtea decizii. Implicit 50.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: Deciziile cerute.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionList'
+              example:
+                event_id: beach-please-2025
+                as_of: '2025-07-12T18:41:00Z'
+                simulated: true
+                revision: 42
+                decisions:
+                  - id: 6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90
+                    event_id: beach-please-2025
+                    run_id: seara-agent-7f3a
+                    revision: 42
+                    kind: action
+                    status: applied
+                    mode: autonomous
+                    trigger:
+                      kind: problem
+                      problem_id: gate-understaffed:poarta-vest
+                      problem_kind: gate_understaffed
+                      place:
+                        kind: gate
+                        id: poarta-vest
+                        name: Acces rapid Vest
+                    summary: Mut 2 angajați de la Poarta Arenei la Acces rapid Vest.
+                    reasoning: >-
+                      În 15 minute ajung aproximativ 1.600 de oameni la Acces rapid Vest, iar
+                      poarta are un angajat din trei și nimeni pe drum. Poarta Arenei are doi în
+                      plus și nicio coadă.
+                    evidence:
+                      - metric: gate.arriving_15m
+                        label: Sosiri în 15 minute
+                        unit: people
+                        place:
+                          kind: gate
+                          id: poarta-vest
+                          name: Acces rapid Vest
+                        estimate:
+                          hidden: false
+                          people: 1612
+                          devices: 322
+                        source: gate_staffing
+                        as_of: '2025-07-12T18:30:00Z'
+                      - metric: gate.gap
+                        label: Angajați lipsă
+                        unit: staff
+                        place:
+                          kind: gate
+                          id: poarta-vest
+                          name: Acces rapid Vest
+                        value: 2
+                        source: gate_staffing
+                        as_of: '2025-07-12T18:30:00Z'
+                    actions:
+                      - id: 0d9c3a11-5b7e-4f60-8a21-3c4d5e6f7a80
+                        action:
+                          kind: move_staff
+                          role: gate
+                          count: 2
+                          from:
+                            kind: gate
+                            id: poarta-arena
+                          to:
+                            kind: gate
+                            id: poarta-vest
+                        summary: 2 angajați de poartă, de la Poarta Arenei la Acces rapid Vest
+                        autonomy: automatic
+                        status: applied
+                        command_id: 4e2a7b90-1c3d-4e5f-a6b7-c8d9e0f1a2b3
+                        applied_at: '2025-07-12T18:30:40Z'
+                        undoable: true
+                        undo_until: '2025-07-12T19:00:40Z'
+                    outcome:
+                      measured_at: '2025-07-12T18:40:40Z'
+                      figures:
+                        - metric: gate.wait_seconds
+                          label: Așteptare la poartă
+                          unit: seconds
+                          place:
+                            kind: gate
+                            id: poarta-vest
+                            name: Acces rapid Vest
+                          source: operations
+                          before: 144
+                          after: 95
+                          better: lower
+                    model: claude-opus-5-5
+                    decided_at: '2025-07-12T18:30:30Z'
+                    created_at: '2026-12-13T09:14:07Z'
+                    updated_at: '2026-12-13T09:14:16Z'
+                    simulated: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/agent/decisions/{decision_id}:
+    get:
+      tags: [agent]
+      operationId: getDecision
+      summary: O decizie a agentului, cu dovezile, acțiunile și rezultatul ei.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/DecisionId'
+      responses:
+        '200':
+          description: Decizia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decision'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/agent/decisions/{decision_id}/accept:
+    post:
+      tags: [agent]
+      operationId: acceptDecision
+      summary: Omul acceptă acțiunile propuse ale unei decizii.
+      description: |
+        Toate acțiunile cu starea `proposed` trec din nou prin limitele din cod, față de
+        tabloul de acum, și pleacă spre simulator (`executing`). O acțiune pe care
+        limitele nu o mai permit devine `refused`, cu motivul ei.
+
+        Acceptul merge în orice mod al agentului, și în `off`: este hotărârea omului.
+
+        Apelul este idempotent: pentru o decizie deja acceptată întoarce decizia așa
+        cum este, fără o a doua comandă. Răspunde 409 dacă decizia nu mai are nicio
+        acțiune propusă și nici nu a fost acceptată (a fost respinsă sau a expirat).
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/DecisionId'
+      responses:
+        '200':
+          description: Decizia după accept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decision'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /v1/events/{event_id}/agent/decisions/{decision_id}/reject:
+    post:
+      tags: [agent]
+      operationId: rejectDecision
+      summary: Omul respinge acțiunile propuse ale unei decizii.
+      description: |
+        Toate acțiunile cu starea `proposed` devin `rejected`; nu pleacă nicio comandă.
+        Idempotent pentru o decizie deja respinsă. Răspunde 409 dacă decizia a fost
+        deja acceptată sau a expirat.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/DecisionId'
+      responses:
+        '200':
+          description: Decizia după respingere.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decision'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /v1/events/{event_id}/agent/decisions/{decision_id}/undo:
+    post:
+      tags: [agent]
+      operationId: undoDecision
+      summary: Omul anulează o decizie aplicată.
+      description: |
+        Pentru fiecare acțiune cu starea `applied` și `undoable` adevărat pleacă spre
+        simulator comanda inversă, emisă de om, în ordinea inversă a acțiunilor; acțiunea
+        devine `undoing`, apoi `undone` când simulatorul confirmă. Dacă simulatorul
+        refuză comanda inversă sau nu răspunde la timp, acțiunea revine la `applied`,
+        cu motivul în `undo_refusal`, iar omul poate cere din nou anularea cât `undoable`
+        rămâne adevărat.
+
+        Comanda inversă: `release_staff` pentru `move_staff`; aceeași comandă cu valoarea
+        `previous_*` din rezultat pentru celelalte. Anularea pune la loc o valoare, deci
+        o acțiune nu se mai poate anula după ce o alta, aplicată mai târziu, a schimbat
+        același loc.
+
+        Idempotent pentru o decizie deja anulată sau în curs de anulare: nu pleacă o a
+        doua comandă. Răspunde 409 dacă decizia nu are nicio acțiune care se mai poate
+        anula.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/DecisionId'
+      responses:
+        '200':
+          description: Decizia după cererea de anulare.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decision'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /v1/events/{event_id}/agent/policies:
+    get:
+      tags: [agent]
+      operationId: listPolicies
+      summary: Regulile date agentului de organizator, în cuvintele lui.
+      description: |
+        Texte scurte, de exemplu „Nu lăsa punctul medical sub doi oameni”. Agentul le
+        primește la fiecare decizie. Nu înlocuiesc limitele din cod: o regulă nu poate
+        permite ceva ce limitele refuză.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Regulile active, în ordinea în care au fost adăugate.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyList'
+              example:
+                event_id: beach-please-2025
+                policies:
+                  - id: 91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f
+                    text: Nu lăsa punctul medical sub doi oameni.
+                    source: human
+                    created_at: '2026-12-13T09:02:11Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [agent]
+      operationId: addPolicy
+      summary: Adaugă o regulă pentru agent.
+      description: |
+        O adaugă doar omul: din panou sau confirmând o regulă propusă în chat
+        (`policy_proposal`). Agentul nu își adaugă singur reguli. Cel mult 20 de reguli
+        active; peste, răspunsul este 409.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyCreate'
+            example:
+              text: Nu lăsa punctul medical sub doi oameni.
+              source: chat
+      responses:
+        '201':
+          description: Regula adăugată.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/events/{event_id}/agent/policies/{policy_id}:
+    delete:
+      tags: [agent]
+      operationId: deletePolicy
+      summary: Șterge o regulă a agentului.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: policy_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '204':
+          description: Regula a fost ștearsă.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/agent/chat:
+    post:
+      tags: [agent]
+      operationId: chatWithAgent
+      summary: Întreabă agentul; răspunsul vine pe măsură ce este scris (Server-Sent Events).
+      description: |
+        Omul întreabă de ce a făcut agentul ceva sau cum stau lucrurile. Agentul poate
+        doar citi: aceleași cifre ca panoul și deciziile păstrate, cu dovezile lor. Din
+        chat nu pleacă nicio comandă și nu se schimbă nicio regulă.
+
+        Serverul nu ține conversația: clientul trimite de fiecare dată toate mesajele
+        de până atunci, în ordine, ultimul fiind al omului.
+
+        Fiecare mesaj din flux are un nume (`event:`) și un obiect JSON pe o singură
+        linie (`data:`):
+
+        | `event` | Schema din `data` | Când |
+        | --- | --- | --- |
+        | `delta` | `ChatDelta` | O bucată de text din răspuns, în ordine |
+        | `policy_proposal` | `ChatPolicyProposal` | Mesajul omului era o regulă de durată; panoul o arată spre confirmare și, dacă omul confirmă, o salvează cu `addPolicy` |
+        | `done` | `ChatDone` | Răspunsul s-a încheiat; ultimul mesaj din flux |
+        | `error` | `ChatError` | Răspunsul s-a oprit dintr-o eroare; ultimul mesaj din flux |
+
+        Liniile care încep cu `:` sunt semnale de viață și se ignoră. Ca la fluxul live,
+        browserul citește cu `fetch`.
+
+        Răspunsul este 503 când agentul nu este disponibil (nu este configurat sau
+        modelul nu răspunde); atunci nu se deschide niciun flux.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+            example:
+              messages:
+                - role: user
+                  text: De ce ai mutat oameni de la Poarta Arenei?
+      responses:
+        '200':
+          description: Flux deschis; se închide după `done` sau `error`.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
   /v1/events/{event_id}/live:
     get:
       tags: [live]
@@ -847,9 +1719,13 @@ paths:
         | `zone_activity` | `ZoneActivity` | Când cineva a intrat într-o zonă sau a ieșit din ea, cel mult o dată pe secundă |
         | `sensors` | `SensorCounts` | La conectare și la fiecare citire nouă |
         | `aggregates_updated` | `AggregatesUpdated` | Când s-au recalculat agregatele; panoul le recitește prin REST |
+        | `operations_updated` | `OperationsUpdated` | Când a sosit un tablou operațional nou sau s-a schimbat ceva calculat din el, cel mult o dată pe secundă; panoul recitește prin REST |
+        | `decision` | `Decision` | La fiecare decizie nouă a agentului și la fiecare schimbare a uneia (acceptată, aplicată, refuzată, anulată, măsurată); vine întreagă |
+        | `agent` | `AgentState` | La conectare și când se schimbă modul sau starea agentului |
 
         La conectare serverul trimite starea completă, deci la reconectare nu se pierde
-        nimic. Liniile care încep cu `:` sunt semnale de viață și se ignoră.
+        nimic. Excepție fac deciziile: la conectare nu vine niciuna, panoul le citește
+        cu `listDecisions` și apoi urmărește mesajele `decision`. Liniile care încep cu `:` sunt semnale de viață și se ignoră.
 
         Browserul citește fluxul cu `fetch`, nu cu `EventSource`, care nu poate trimite
         antetul `Authorization`.
@@ -1070,11 +1946,162 @@ paths:
         plus telefoanele virtuale cu biletele și preferințele lor. Telefoanele reale își
         păstrează înregistrarea, biletul și preferințele. Ceasul revine în modul `real`.
         Este singura cale prin care `location_events` pierde rânduri.
+
+        Șterge și tabloul operațional, comenzile pentru simulator (cele fără rezultat nu
+        mai pot primi unul: 404), deciziile agentului și problemele găsite de detector.
+        Rămân modul agentului și regulile organizatorului. `sequence` al comenzilor și
+        `revision` al deciziilor nu o iau de la capăt.
       responses:
         '204':
           description: Datele au fost șterse.
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /v1/simulation/operations:
+    put:
+      tags: [simulare]
+      operationId: setSimulationOperations
+      summary: Înlocuiește tabloul operațional cu cel de acum.
+      description: |
+        Simulatorul trimite tot tabloul la fiecare 30 de secunde de pe ceasul
+        evenimentului, imediat după ce aplică o comandă și, oricum, cel puțin o dată la
+        20 de secunde reale, și cât ceasul stă, ca la senzori. Fiecare apel înlocuiește
+        tabloul dinainte; același tablou trimis de două ori lasă aceeași stare.
+
+        Tabloul conține doar ce ar ști un centru de operațiuni real: angajați pe
+        posturi, porți, incidente, standuri. Nu conține nimic din adevărul simulării
+        despre vizitatori, cu o singură excepție, numită ca atare: `score`.
+
+        `run_id` numește rularea. Când sosește un tablou cu alt `run_id` decât cel
+        păstrat, serverul îl ia drept rulare nouă: comenzile rulării vechi care nu au
+        rezultat expiră. Un tablou cu `as_of` strict mai vechi decât cel păstrat, din
+        aceeași rulare, este ignorat; unul cu același `as_of` îl înlocuiește (simulatorul
+        retrimite tabloul imediat după o comandă, și cât ceasul stă). Răspunsul este
+        204 în toate cazurile. După `resetSimulation` nu mai există niciun tablou
+        păstrat, deci primul tablou este primit orice `as_of` ar avea.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationsUpdate'
+      responses:
+        '204':
+          description: Tabloul a fost primit.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/simulation/commands:
+    get:
+      tags: [simulare]
+      operationId: listSimulationCommands
+      summary: Comenzile care așteaptă să fie aplicate de simulator.
+      description: |
+        Simulatorul nu primește conexiuni; el întreabă des (de câteva ori pe secundă),
+        ca la marionete. Răspunsul are comenzile cu starea `pending`, în ordinea
+        `sequence`. O comandă rămâne în listă până primește un rezultat sau expiră, deci
+        poate fi citită de mai multe ori: simulatorul o aplică o singură dată, după `id`.
+
+        `sequence` crește mereu și nu o ia niciodată de la capăt, nici după golirea
+        serii. Cu `after`, răspunsul are doar comenzile cu `sequence` mai mare.
+
+        O comandă fără rezultat după 30 de secunde reale devine `expired` și iese din
+        listă. Simulatorul citește și aplică și cât ceasul stă, deci pauza nu oprește
+        acest termen. La fel expiră toate comenzile fără rezultat la `resetSimulation`
+        și la un tablou operațional cu alt `run_id`.
+      parameters:
+        - name: after
+          in: query
+          description: Doar comenzile cu `sequence` mai mare. Implicit 0.
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: Comenzile care așteaptă, cel mult 100.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationCommandList'
+              example:
+                commands:
+                  - id: 4e2a7b90-1c3d-4e5f-a6b7-c8d9e0f1a2b3
+                    sequence: 17
+                    event_id: beach-please-2025
+                    run_id: seara-agent-7f3a
+                    issuer: agent
+                    decision_id: 6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90
+                    action:
+                      kind: move_staff
+                      role: gate
+                      count: 2
+                      from:
+                        kind: gate
+                        id: poarta-arena
+                      to:
+                        kind: gate
+                        id: poarta-vest
+                    status: pending
+                    created_at: '2026-12-13T09:14:07Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v1/simulation/commands/{command_id}/result:
+    post:
+      tags: [simulare]
+      operationId: reportCommandResult
+      summary: Simulatorul spune ce s-a întâmplat cu o comandă.
+      description: |
+        `applied`: comanda a fost aplicată; `effect` spune ce s-a schimbat de fapt și ce
+        era înainte, ca anularea să poată pune la loc. `refused`: simulatorul nu a
+        aplicat nimic din ea; `reason` spune de ce. O comandă care cere starea deja în
+        vigoare este `applied`, cu `previous_*` egal cu valoarea cerută.
+
+        Simulatorul aplică și cât ceasul stă, la ora simulată din acea clipă; efectul se
+        vede când ceasul pornește.
+
+        Același rezultat trimis a doua oară primește tot 200 și nu schimbă nimic;
+        „același” înseamnă același `status`, restul câmpurilor celui de-al doilea se
+        ignoră. Un rezultat cu alt `status` decât cel păstrat primește 409. Un rezultat pentru o comandă deja
+        expirată este păstrat (comanda devine `applied` sau `refused`), pentru că spune
+        ce s-a întâmplat de fapt în simulare. Un `command_id` necunoscut primește 404.
+      parameters:
+        - name: command_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommandResult'
+            example:
+              status: refused
+              applied_at: '2025-07-12T18:30:40Z'
+              reason:
+                code: no_staff_available
+                message: La Poarta Arenei nu este niciun angajat de poartă liber.
+      responses:
+        '200':
+          description: Comanda, cu rezultatul ei.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationCommand'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
 
 components:
   securitySchemes:
@@ -1129,6 +2156,12 @@ components:
         `perimetru`, întoarce punctele de pe promenadă.
       schema:
         $ref: '#/components/schemas/Slug'
+    DecisionId:
+      name: decision_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
     AudienceFilter:
       name: audience
       in: query
@@ -1157,6 +2190,12 @@ components:
             $ref: '#/components/schemas/Error'
     Invalid:
       description: Cererea nu respectă schema.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: Serviciul cerut nu este disponibil acum.
       content:
         application/json:
           schema:
@@ -2749,3 +3788,1704 @@ components:
           type: integer
           minimum: 0
           description: Crește cu unu la fiecare cerere de notificare de activare; zero înainte de prima.
+
+    # --- Operațiuni -----------------------------------------------------------
+    PathId:
+      type: string
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*$'
+      maxLength: 130
+      description: |
+        Id-ul unei alei din harta demo: cele două noduri pe care le leagă, despărțite de
+        două cratime, de exemplu `j-sud--j-arena`.
+    PlaceId:
+      type: string
+      pattern: '^[a-z0-9]+(-{1,2}[a-z0-9]+)*$'
+      maxLength: 130
+      description: |
+        Id-ul unui loc: un `Slug` (poartă, zonă, punct de interes, incident) sau un
+        `PathId` (alee).
+    PlaceKind:
+      type: string
+      enum: [gate, zone, path, poi, incident]
+      description: |
+        Ce fel de loc este: o poartă, o zonă, o alee, un punct de interes (un stand) sau
+        locul unui incident deschis.
+    PlaceRef:
+      type: object
+      description: |
+        Un loc numit într-o comandă: felul lui și id-ul din harta demo sau, pentru
+        `incident`, id-ul incidentului din tabloul operațional.
+      required: [kind, id]
+      additionalProperties: false
+      properties:
+        kind:
+          $ref: '#/components/schemas/PlaceKind'
+        id:
+          $ref: '#/components/schemas/PlaceId'
+    Place:
+      type: object
+      description: |
+        Un loc din tabloul operațional, dintr-o problemă sau dintr-o decizie: felul lui,
+        id-ul și numele de afișat. Este mereu un loc cu nume din harta demo sau un
+        incident; nu are coordonate, ca să nu poată purta poziția unui om.
+      required: [kind, id]
+      additionalProperties: false
+      properties:
+        kind:
+          $ref: '#/components/schemas/PlaceKind'
+        id:
+          $ref: '#/components/schemas/PlaceId'
+        name:
+          type: string
+          maxLength: 80
+          description: Numele de afișat, în română, de exemplu „Acces rapid Vest”.
+    StaffRole:
+      type: string
+      enum: [gate, security, medical]
+      description: |
+        Rolul unui angajat: personal de poartă, securitate (inclusiv stewarzi) sau
+        medical. La un incident medical răspunde doar `medical`.
+    OperationsUpdate:
+      type: object
+      description: |
+        Tabloul operațional trimis de simulator: tot ce ar ști un centru de operațiuni
+        real despre angajați, porți, incidente și standuri, la momentul `as_of`. Fiecare
+        tablou este complet și îl înlocuiește pe cel dinainte.
+
+        Angajații apar doar ca numere pe post și pe rol, niciodată unul câte unul.
+      required: [event_id, run_id, as_of, dispatcher, gates, posts, incidents, staff_pool, score]
+      additionalProperties: false
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        run_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: |
+            Numele rulării simulatorului. Este altul la fiecare rulare nouă, inclusiv
+            după repornirea simulatorului; comenzile unei rulări nu se aplică în alta.
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul tabloului, pe ceasul evenimentului.
+        dispatcher:
+          $ref: '#/components/schemas/DispatcherSettings'
+        gates:
+          type: array
+          description: |
+            Porțile pe care le rulează simulatorul, în ordinea `gate_id`. Intrarea
+            personalului nu are flux simulat și nu apare.
+          items:
+            $ref: '#/components/schemas/GateOperations'
+        posts:
+          type: array
+          description: |
+            Locurile cu nume (porți, zone, alei, incidente) unde este nevoie de angajați
+            sau unde sunt angajați acum, cele mai grave primele. Un loc apare o singură
+            dată. Cine patrulează sau stă într-un punct fără nume se vede doar ca număr,
+            în `staff_pool`: tabloul nu poartă poziția niciunui om.
+          items:
+            $ref: '#/components/schemas/PostStaffing'
+        incidents:
+          type: array
+          description: |
+            Incidentele deschise și cele încheiate în ultimele 10 minute de pe ceasul
+            evenimentului, în ordinea în care au apărut.
+          items:
+            $ref: '#/components/schemas/Incident'
+        staff_pool:
+          type: array
+          description: Câte un rând pe rol, pentru toți angajații din tură.
+          items:
+            $ref: '#/components/schemas/StaffPool'
+        stands:
+          type: array
+          description: |
+            Standurile cu senzor de coadă: dacă sunt deschise și câți oameni servesc
+            deodată. Coada lor vine prin `POST /v1/queue-readings`, nu de aici.
+          items:
+            $ref: '#/components/schemas/StandOperations'
+        closed_zone_ids:
+          type: array
+          description: Zonele închise acum (nu mai intră nimeni).
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Slug'
+        closed_path_ids:
+          type: array
+          description: Aleile închise acum.
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/PathId'
+        score:
+          $ref: '#/components/schemas/OperationsScore'
+    DispatcherSettings:
+      type: object
+      description: |
+        Dispecerul automat din simulator și setările lui pentru porți. Backend-ul
+        calculează necesarul pe porți (`/gate-staffing`) cu aceleași valori, ca agentul
+        și dispecerul să nu se contrazică.
+      required: [enabled, gate_target_wait_seconds, gate_lane_rate_per_minute, gate_min_staff, gate_max_staff]
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+          description: Adevărat cât dispecerul mută singur angajații.
+        gate_target_wait_seconds:
+          type: integer
+          minimum: 1
+          description: Așteptarea-țintă la o poartă, în secunde.
+        gate_lane_rate_per_minute:
+          type: number
+          exclusiveMinimum: 0
+          description: Câți oameni trec pe minut printr-un culoar.
+        gate_min_staff:
+          type: integer
+          minimum: 0
+          description: Câți angajați are cel puțin o poartă deschisă.
+        gate_max_staff:
+          type: integer
+          minimum: 0
+          description: Câți angajați primește cel mult o poartă.
+    GateOperations:
+      type: object
+      description: |
+        O poartă, așa cum o vede centrul de operațiuni. `queue` și `entries_5m` sunt
+        numărători într-un punct, ca la senzori: exacte, fără identitate, deci nu se
+        ascund.
+      required: [gate_id, open, lanes, base_lanes, staff, queue, wait_seconds, entries_5m]
+      additionalProperties: false
+      properties:
+        gate_id:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        open:
+          type: boolean
+        lanes:
+          type: integer
+          minimum: 0
+          description: Culoarele deschise acum; `base_lanes` plus `staff`.
+        base_lanes:
+          type: integer
+          minimum: 0
+          description: Culoarele care merg fără angajați în plus, de la 1 la 40; se schimbă cu `set_gate_lanes`.
+        staff:
+          type: integer
+          minimum: 0
+          description: |
+            Angajații ajunși la poartă care țin câte un culoar. Cine răspunde la un
+            incident de lângă poartă nu se numără aici.
+        queue:
+          type: integer
+          minimum: 0
+          description: Oameni la coadă acum.
+        wait_seconds:
+          type: integer
+          minimum: 0
+          description: Așteptarea estimată a cuiva care se așază acum la coadă.
+        entries_5m:
+          type: integer
+          minimum: 0
+          description: Intrări în ultimele 5 minute de pe ceasul evenimentului.
+    PostStaffing:
+      type: object
+      description: |
+        Un loc și oamenii lui: câți îi trebuie, câți are, câți sunt pe drum. `required`
+        este zero când locul are angajați, dar nu mai are nevoie de ei.
+      required: [place, required, present, en_route, pinned, shortfall, severity, staff]
+      additionalProperties: false
+      properties:
+        place:
+          $ref: '#/components/schemas/Place'
+        label:
+          type: string
+          maxLength: 120
+          description: De ce este nevoie de oameni aici, pe scurt, de exemplu „Coadă la Acces rapid Vest”.
+        required:
+          type: integer
+          minimum: 0
+        present:
+          type: integer
+          minimum: 0
+          description: Angajați ajunși la post.
+        en_route:
+          type: integer
+          minimum: 0
+          description: Angajați în drum spre post.
+        pinned:
+          type: integer
+          minimum: 0
+          description: |
+            Câți dintre cei de la post sau de pe drum au fost trimiși printr-o comandă
+            (a agentului sau a omului). Dispecerul nu îi mută până nu sunt eliberați.
+        shortfall:
+          type: integer
+          minimum: 0
+          description: '`required` minus `present` minus `en_route`, niciodată sub zero.'
+        severity:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Cât de gravă este nevoia, după regulile dispecerului. Zero când `required` este zero.
+        since:
+          $ref: '#/components/schemas/Timestamp'
+          description: De când este nevoie de oameni aici. Lipsește când `required` este zero.
+        detail:
+          type: string
+          maxLength: 200
+          description: |
+            Cifrele din spatele nevoii, ca text, de exemplu „coadă 180, așteptare 2,4 min”.
+            Doar ce măsoară centrul de operațiuni (cozi, așteptări, intrări, angajați):
+            niciun număr de vizitatori dintr-o zonă și nimic despre o persoană.
+        staff:
+          type: array
+          description: Oamenii locului pe roluri; doar rolurile care au pe cineva.
+          items:
+            $ref: '#/components/schemas/PostStaffByRole'
+    PostStaffByRole:
+      type: object
+      required: [role, present, en_route]
+      additionalProperties: false
+      properties:
+        role:
+          $ref: '#/components/schemas/StaffRole'
+        present:
+          type: integer
+          minimum: 0
+        en_route:
+          type: integer
+          minimum: 0
+    IncidentKind:
+      type: string
+      enum: [medical, security, gate_surge, crowd, staff_shortage, gate_failure]
+      description: |
+        `medical`: urgență medicală; `security`: incident de securitate; `gate_surge`:
+        val la o poartă; `crowd`: mulțime spre o zonă; `staff_shortage`: personal redus;
+        `gate_failure`: poartă blocată.
+    IncidentState:
+      type: string
+      enum: [open, responding, working, resolved, failed]
+      description: |
+        `open`: nu a fost trimis nimeni; `responding`: sunt oameni pe drum; `working`:
+        oamenii au ajuns și lucrează; `resolved`: rezolvat; `failed`: pierdut (nu a ajuns
+        nimeni la timp sau a rămas fără nimeni la fața locului).
+    Incident:
+      type: object
+      required: [id, kind, label, state, opened_at, required, present, responding]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Slug'
+          description: Unic în rulare, de exemplu `incident-3`.
+        kind:
+          $ref: '#/components/schemas/IncidentKind'
+        label:
+          type: string
+          maxLength: 120
+          description: |
+            Numele de afișat, de exemplu „Urgență medicală la Nibiru Arena”. Felul
+            incidentului și locul, niciodată ceva despre o persoană.
+        place:
+          $ref: '#/components/schemas/Place'
+          description: |
+            Poarta, zona sau aleea incidentului. Lipsește la incidentele fără loc
+            (`staff_shortage`).
+        state:
+          $ref: '#/components/schemas/IncidentState'
+        opened_at:
+          $ref: '#/components/schemas/Timestamp'
+        deadline_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Până când trebuie să ajungă cineva. Lipsește la incidentele fără termen.
+        resolved_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Când s-a încheiat, rezolvat sau pierdut.
+        required:
+          type: integer
+          minimum: 0
+          description: Câți oameni cere.
+        present:
+          type: integer
+          minimum: 0
+          description: Câți au ajuns la fața locului.
+        responding:
+          type: integer
+          minimum: 0
+          description: Câți au fost trimiși, pe drum sau ajunși.
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Cât din lucru s-a făcut, pentru starea `working`.
+        text:
+          type: string
+          maxLength: 200
+          description: Starea în cuvinte, de exemplu „2 medici pe drum, primul ajunge în 70 s”.
+    StaffPool:
+      type: object
+      description: |
+        Angajații unui rol aflați în tură. `free` și `pinned` sunt părți din `total` și
+        nu se suprapun; restul sunt la posturi care au nevoie de ei sau la incidente.
+      required: [role, total, free, pinned]
+      additionalProperties: false
+      properties:
+        role:
+          $ref: '#/components/schemas/StaffRole'
+        total:
+          type: integer
+          minimum: 0
+          description: Toți angajații cu acest rol aflați în tură.
+        free:
+          type: integer
+          minimum: 0
+          description: |
+            Cei pe care îi poate lua un `move_staff` fără `from`: patrulează sau stau la
+            un post peste necesarul lui, nu sunt fixați și nu răspund la un incident.
+            Un `move_staff` fără `from` cu `count` cel mult `free` nu este refuzat din
+            lipsă de oameni.
+        pinned:
+          type: integer
+          minimum: 0
+          description: Cei trimiși printr-o comandă și încă neeliberați.
+    StandOperations:
+      type: object
+      required: [poi_id, open, servers]
+      additionalProperties: false
+      properties:
+        poi_id:
+          $ref: '#/components/schemas/Slug'
+          description: Id-ul punctului de interes, ca în `/pois` și `/queues`.
+        open:
+          type: boolean
+        servers:
+          type: integer
+          minimum: 1
+          maximum: 40
+          description: Câți oameni servește deodată.
+    OperationsScore:
+      type: object
+      description: |
+        Scorul simulatorului. Este singurul lucru din tablou calculat din adevărul
+        simulării, pe care un sistem real nu l-ar avea: se arată ca scor al
+        simulatorului, cu „Date simulate”, și nu ajunge la agent.
+
+        `now` este starea din clipa tabloului. `live` adună de la începutul rulării.
+        `baselines` sunt aceleași totaluri pentru aceeași seară rulată fără agent, tăiate
+        de simulator la același `as_of`, ca rularea de acum să nu fie comparată cu o
+        seară încheiată.
+      required: [now, live]
+      additionalProperties: false
+      properties:
+        now:
+          $ref: '#/components/schemas/ScoreNow'
+        live:
+          $ref: '#/components/schemas/ScoreTotals'
+        baselines:
+          $ref: '#/components/schemas/ScoreBaselines'
+          description: |
+            Lipsește când scenariul nu are rulări de referință păstrate sau când
+            rularea de acum nu mai poate fi comparată cu ele (alt scenariu, altă
+            sămânță, altă populație).
+    ScoreNow:
+      type: object
+      description: Starea din clipa tabloului; nu se compară cu rulările de referință.
+      required: [coverage, needs_open, staff_shortfall, incidents_open]
+      additionalProperties: false
+      properties:
+        coverage:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Partea de nevoi acoperite acum; 1 când nu lipsește nimeni.
+        needs_open:
+          type: integer
+          minimum: 0
+          description: Câte locuri au acum mai puțini oameni decât le trebuie.
+        staff_shortfall:
+          type: integer
+          minimum: 0
+          description: Câți oameni lipsesc acum, fără cei aflați pe drum.
+        incidents_open:
+          type: integer
+          minimum: 0
+    ScoreTotals:
+      type: object
+      description: |
+        Totaluri de la începutul rulării până la `as_of`. Aceleași chei pentru rularea
+        de acum și pentru rulările de referință, ca să poată sta una lângă alta.
+      required:
+        - coverage_mean
+        - uncovered_staff_minutes
+        - max_gate_wait_seconds
+        - incidents_resolved
+        - incidents_failed
+        - moves
+      additionalProperties: false
+      properties:
+        coverage_mean:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Media părții de nevoi acoperite, de la deschiderea porților.
+        uncovered_staff_minutes:
+          type: number
+          minimum: 0
+          description: Minutele de pe ceasul evenimentului în care a lipsit câte un om, adunate.
+        max_gate_wait_seconds:
+          type: integer
+          minimum: 0
+          description: Cea mai lungă așteptare la o poartă.
+        gate_queue_person_minutes:
+          type: number
+          minimum: 0
+          description: Minutele petrecute la cozile porților, adunate pe toți oamenii.
+        incidents_resolved:
+          type: integer
+          minimum: 0
+        incidents_failed:
+          type: integer
+          minimum: 0
+        mean_response_seconds:
+          type: integer
+          minimum: 0
+          description: Timpul mediu până ajunge cineva la un incident. Lipsește până la primul răspuns.
+        stand_served:
+          type: integer
+          minimum: 0
+          description: Oameni serviți la standuri.
+        stand_abandoned:
+          type: integer
+          minimum: 0
+          description: Oameni care au renunțat la o coadă de la un stand.
+        entered:
+          type: integer
+          minimum: 0
+          description: Oameni intrați în incintă.
+        moves:
+          type: integer
+          minimum: 0
+          description: Câte mutări de angajați s-au făcut, ale dispecerului și prin comenzi.
+    ScoreBaselines:
+      type: object
+      description: Aceeași seară, cu aceeași sămânță, rulată fără agent.
+      required: [no_dispatcher, dispatcher_only]
+      additionalProperties: false
+      properties:
+        no_dispatcher:
+          $ref: '#/components/schemas/ScoreTotals'
+          description: Fără dispecer și fără agent.
+        dispatcher_only:
+          $ref: '#/components/schemas/ScoreTotals'
+          description: Doar cu dispecerul automat.
+    Operations:
+      type: object
+      description: |
+        Tabloul operațional păstrat de server, cu vârsta lui. Câmpurile tabloului sunt
+        cele din `OperationsUpdate`. Când `status` este `no_data`, ele sunt ultimele
+        valori cunoscute, nu cele de acum: clientul scrie „fără date” și nu arată zero.
+      required: [event_id, status, simulated, gates, posts, incidents, staff_pool]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        run_id:
+          type: string
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul tabloului, pe ceasul evenimentului. Lipsește înainte de primul tablou.
+        received_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Când a primit serverul tabloul, pe ceasul real.
+        age_seconds:
+          type: integer
+          minimum: 0
+          description: |
+            Secunde reale de când a sosit tabloul, fără timpul cât simularea a stat.
+        status:
+          $ref: '#/components/schemas/SensorStatus'
+          description: |
+            `ok`: a sosit un tablou în ultimele 60 de secunde reale. `no_data`: nu a
+            sosit; cifrele sunt vechi sau lipsesc.
+        simulated:
+          type: boolean
+        dispatcher:
+          $ref: '#/components/schemas/DispatcherSettings'
+        gates:
+          type: array
+          items:
+            $ref: '#/components/schemas/GateOperations'
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PostStaffing'
+        incidents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Incident'
+        staff_pool:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffPool'
+        stands:
+          type: array
+          items:
+            $ref: '#/components/schemas/StandOperations'
+        closed_zone_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Slug'
+        closed_path_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/PathId'
+        score:
+          $ref: '#/components/schemas/OperationsScore'
+    OperationsUpdated:
+      type: object
+      description: |
+        Mesajul `operations_updated` din fluxul live: s-a schimbat tabloul operațional
+        sau ceva calculat din el; panoul recitește prin REST ce îl interesează.
+      required: [as_of, topics]
+      properties:
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        topics:
+          type: array
+          items:
+            type: string
+            enum: [operations, gate_staffing, situation, decisions]
+            description: |
+              `decisions` apare doar când lista de decizii s-a schimbat altfel decât
+              printr-un mesaj `decision`, adică la golirea serii: panoul o recitește.
+
+    # --- Comenzi pentru simulator ---------------------------------------------
+    Action:
+      description: |
+        Ce i se cere lumii simulate. Câmpul `kind` alege forma. Fiecare fel are un
+        singur efect, ca să aibă un singur nivel de autonomie și o singură comandă
+        inversă. Aceeași formă apare într-o comandă pentru simulator și într-o acțiune
+        a unei decizii.
+      oneOf:
+        - $ref: '#/components/schemas/MoveStaffAction'
+        - $ref: '#/components/schemas/ReleaseStaffAction'
+        - $ref: '#/components/schemas/SetGateLanesAction'
+        - $ref: '#/components/schemas/SetGateOpenAction'
+        - $ref: '#/components/schemas/SetStandServersAction'
+        - $ref: '#/components/schemas/SetStandOpenAction'
+        - $ref: '#/components/schemas/SetZoneClosedAction'
+        - $ref: '#/components/schemas/SetPathClosedAction'
+        - $ref: '#/components/schemas/NotifyVisitorsAction'
+        - $ref: '#/components/schemas/SetDispatcherAction'
+      discriminator:
+        propertyName: kind
+        mapping:
+          move_staff: '#/components/schemas/MoveStaffAction'
+          release_staff: '#/components/schemas/ReleaseStaffAction'
+          set_gate_lanes: '#/components/schemas/SetGateLanesAction'
+          set_gate_open: '#/components/schemas/SetGateOpenAction'
+          set_stand_servers: '#/components/schemas/SetStandServersAction'
+          set_stand_open: '#/components/schemas/SetStandOpenAction'
+          set_zone_closed: '#/components/schemas/SetZoneClosedAction'
+          set_path_closed: '#/components/schemas/SetPathClosedAction'
+          notify_visitors: '#/components/schemas/NotifyVisitorsAction'
+          set_dispatcher: '#/components/schemas/SetDispatcherAction'
+    MoveStaffAction:
+      type: object
+      description: |
+        Trimite `count` angajați cu rolul `role` la un loc: o poartă, o zonă, o alee sau
+        un incident. Simulatorul alege oamenii care ajung cel mai repede. Cu `from`, îi
+        ia doar de la acel post, întâi pe cei nefixați; un om fixat de o comandă mai
+        veche trece la comanda nouă. Fără `from`, îi ia doar dintre cei liberi
+        (`StaffPool.free`). Cei trimiși rămân fixați la destinație: dispecerul nu îi mută.
+
+        Fixarea ține până la `release_staff` cu id-ul acestei comenzi, până se încheie
+        incidentul la care au fost trimiși sau până la sfârșitul rulării.
+
+        Se aplică întreagă sau deloc: dacă nu sunt `count` oameni care pot pleca,
+        comanda este refuzată. Cine răspunde deja la un incident nu este luat niciodată.
+        Un rol pe care incidentul nu îl primește (de exemplu `gate` la unul medical),
+        un `poi` ca destinație sau un `incident` ca plecare este refuzat cu
+        `unsupported_place`.
+      required: [kind, role, count, to]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [move_staff]
+        role:
+          $ref: '#/components/schemas/StaffRole'
+        count:
+          type: integer
+          minimum: 1
+          maximum: 20
+        from:
+          $ref: '#/components/schemas/PlaceRef'
+          description: Postul de la care pleacă (`gate`, `zone` sau `path`).
+        to:
+          $ref: '#/components/schemas/PlaceRef'
+          description: Unde merg (`gate`, `zone`, `path` sau `incident`).
+    ReleaseStaffAction:
+      type: object
+      description: |
+        Eliberează angajații încă fixați de o comandă `move_staff`: cu dispecerul pornit,
+        acesta îi poate muta din nou și îi reașază în cel mult 30 de secunde de pe ceasul
+        evenimentului; cu dispecerul oprit, se întorc pe loc la postul de bază. Este
+        comanda inversă a lui `move_staff`. Dacă nu a mai rămas nimeni fixat de acea
+        comandă, refuzul este `nothing_to_release`.
+      required: [kind, command_id]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [release_staff]
+        command_id:
+          $ref: '#/components/schemas/Uuid'
+          description: Comanda `move_staff` ai cărei oameni se eliberează.
+    SetGateLanesAction:
+      type: object
+      description: Schimbă numărul de culoare de bază ale unei porți.
+      required: [kind, gate_id, lanes]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [set_gate_lanes]
+        gate_id:
+          $ref: '#/components/schemas/Slug'
+        lanes:
+          type: integer
+          minimum: 1
+          maximum: 40
+    SetGateOpenAction:
+      type: object
+      description: |
+        Închide sau deschide o poartă. La o intrare închisă, coada pleacă spre cealaltă
+        intrare.
+      required: [kind, gate_id, open]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [set_gate_open]
+        gate_id:
+          $ref: '#/components/schemas/Slug'
+        open:
+          type: boolean
+    SetStandServersAction:
+      type: object
+      description: Schimbă câți oameni servește deodată un stand.
+      required: [kind, poi_id, servers]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [set_stand_servers]
+        poi_id:
+          $ref: '#/components/schemas/Slug'
+        servers:
+          type: integer
+          minimum: 1
+          maximum: 40
+    SetStandOpenAction:
+      type: object
+      description: Închide sau deschide un stand. Cei de la coada unui stand închis renunță.
+      required: [kind, poi_id, open]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [set_stand_open]
+        poi_id:
+          $ref: '#/components/schemas/Slug'
+        open:
+          type: boolean
+    SetZoneClosedAction:
+      type: object
+      description: Închide o zonă (nu mai intră nimeni) sau o redeschide.
+      required: [kind, zone_id, closed]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [set_zone_closed]
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+        closed:
+          type: boolean
+    SetPathClosedAction:
+      type: object
+      description: Închide sau redeschide o alee; rutele o ocolesc.
+      required: [kind, path_id, closed]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [set_path_closed]
+        path_id:
+          $ref: '#/components/schemas/PathId'
+        closed:
+          type: boolean
+    NotifyVisitorsAction:
+      type: object
+      description: |
+        Trimite o notificare celor care au aplicația și se află într-o zonă, la coada
+        unei porți sau lângă un stand, opțional cu o alternativă: altă poartă, altă zonă
+        sau alt stand. O parte dintre ei își schimbă planul. Ajunge la vizitatori, deci
+        cere mereu acceptul omului. Nu are comandă inversă.
+
+        La o poartă (doar intrările în complex) ajunge la cei de la coadă și la cei care
+        se îndreaptă spre ea în următoarele 30 de minute; la un stand, la cei din preajma
+        lui. Alternativa este o zonă, o poartă (doar pentru o țintă poartă) sau un stand
+        aflat într-o zonă; altfel refuzul este `unsupported_place`. Fără `suggest`,
+        telefoanele se numără în `effect.notified` și nimeni nu își schimbă planul.
+      required: [kind, target, message]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [notify_visitors]
+        target:
+          $ref: '#/components/schemas/PlaceRef'
+          description: Cui i se trimite (`zone`, `gate` sau `poi`).
+        suggest:
+          $ref: '#/components/schemas/PlaceRef'
+          description: Alternativa propusă (`zone`, `gate` sau `poi`).
+        message:
+          type: string
+          minLength: 1
+          maxLength: 180
+          description: Textul notificării, în română.
+    SetDispatcherAction:
+      type: object
+      description: Pornește sau oprește dispecerul automat din simulator.
+      required: [kind, enabled]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [set_dispatcher]
+        enabled:
+          type: boolean
+    CommandIssuer:
+      type: string
+      enum: [agent, human]
+      description: |
+        Cine a emis comanda. `agent`: o acțiune a agentului, executată singură sau după
+        acceptul omului. `human`: o anulare cerută de om. Mutările dispecerului nu trec
+        pe aici.
+    CommandStatus:
+      type: string
+      enum: [pending, applied, refused, expired]
+      description: |
+        `pending`: așteaptă simulatorul; `applied`: aplicată; `refused`: simulatorul nu
+        a aplicat nimic din ea; `expired`: nu a primit rezultat la timp sau seara a fost
+        golită ori repornită.
+    SimulationCommand:
+      type: object
+      required: [id, sequence, event_id, issuer, action, status, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+          description: După el aplică simulatorul comanda o singură dată.
+        sequence:
+          type: integer
+          minimum: 1
+          description: Crește cu fiecare comandă și nu o ia niciodată de la capăt.
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        run_id:
+          type: string
+          description: |
+            Rularea pentru care a fost emisă comanda, din tabloul operațional de atunci.
+            Simulatorul refuză o comandă a altei rulări, cu `stale_run`. Lipsește dacă
+            serverul nu primise încă niciun tablou; o comandă fără `run_id` se aplică.
+        issuer:
+          $ref: '#/components/schemas/CommandIssuer'
+        decision_id:
+          $ref: '#/components/schemas/Uuid'
+          description: Decizia din care face parte comanda.
+        action:
+          $ref: '#/components/schemas/Action'
+        status:
+          $ref: '#/components/schemas/CommandStatus'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Când a fost pusă în coadă, pe ceasul real.
+        result:
+          $ref: '#/components/schemas/CommandResult'
+          description: Ce a raportat simulatorul. Lipsește cât comanda este `pending` sau `expired`.
+    SimulationCommandList:
+      type: object
+      required: [commands]
+      properties:
+        commands:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/SimulationCommand'
+    CommandResult:
+      description: |
+        Rezultatul unei comenzi, raportat de simulator. Câmpul `status` alege forma.
+      oneOf:
+        - $ref: '#/components/schemas/AppliedResult'
+        - $ref: '#/components/schemas/RefusedResult'
+      discriminator:
+        propertyName: status
+        mapping:
+          applied: '#/components/schemas/AppliedResult'
+          refused: '#/components/schemas/RefusedResult'
+    AppliedResult:
+      type: object
+      description: |
+        Comanda a fost aplicată întreagă. `effect` spune ce s-a schimbat și ce era
+        înainte. O acțiune aplicată fără valoarea `previous_*` de care are nevoie comanda
+        ei inversă nu se poate anula (`undoable: false`).
+      required: [status, applied_at]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [applied]
+        applied_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul de pe ceasul evenimentului la care a fost aplicată.
+        effect:
+          $ref: '#/components/schemas/CommandEffect'
+    RefusedResult:
+      type: object
+      description: Simulatorul nu a aplicat nimic din comandă; `reason` spune de ce.
+      required: [status, applied_at, reason]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [refused]
+        applied_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul de pe ceasul evenimentului la care a fost refuzată.
+        reason:
+          $ref: '#/components/schemas/Refusal'
+    Refusal:
+      type: object
+      description: |
+        De ce a fost refuzat ceva sau de ce stă agentul. `code` este stabil, pentru
+        program; `message` este pentru om, în română, și nu numește nicio persoană.
+
+        Coduri ale simulatorului, la o comandă refuzată: `stale_run` (comanda este a
+        altei rulări), `unknown_place` (locul nu există sau incidentul s-a încheiat),
+        `unsupported_place` (felul locului sau rolul nu se potrivește comenzii),
+        `no_staff_available` (nu sunt destui oameni care pot pleca), `unreachable`
+        (locul nu poate fi atins, de exemplu aleea este închisă), `post_locked` (de la o
+        poartă cu așteptarea peste țintă nu pleacă nimeni), `nothing_to_release`
+        (comanda numită nu mai are oameni fixați), `out_of_range` (valoarea nu este
+        permisă), `finished` (seara s-a încheiat), `unsupported_action` (simulatorul nu
+        cunoaște acest `kind`), `conflict` (lumea nu permite asta acum: poarta este
+        blocată de o defecțiune, zona propusă este închisă sau plină), `invalid_command`
+        (orice altceva respinge motorul; `message` spune de ce).
+
+        Coduri ale limitelor din backend, la o acțiune refuzată: `max_staff_per_move`,
+        `min_staff_at_post`, `post_cooldown`, `notification_rate_limit`, `stale_picture`
+        (tabloul operațional s-a schimbat prea mult de când a fost luată decizia),
+        `superseded` (o acțiune mai nouă a schimbat același loc).
+
+        La o anulare nereușită: codurile simulatorului de mai sus sau `no_result`
+        (simulatorul nu a răspuns la timp).
+
+        Coduri de pauză a agentului (`AgentState.paused_reason`): `model_unavailable`
+        (modelul nu răspunde sau a dat o eroare), `no_operations_data` (tabloul
+        operațional lipsește sau este vechi).
+
+        Lista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          pattern: '^[a-z0-9]+(_[a-z0-9]+)*$'
+          maxLength: 64
+        message:
+          type: string
+          maxLength: 300
+    CommandEffect:
+      type: object
+      description: |
+        Ce s-a schimbat de fapt la aplicarea comenzii și ce era înainte. Din valorile
+        `previous_*` se construiește comanda inversă.
+      additionalProperties: false
+      properties:
+        staff_moved:
+          type: integer
+          minimum: 0
+          description: Câți angajați au plecat (`move_staff`) sau au fost eliberați (`release_staff`).
+        previous_lanes:
+          type: integer
+          minimum: 1
+          maximum: 40
+          description: Culoarele de bază dinainte (`set_gate_lanes`).
+        previous_servers:
+          type: integer
+          minimum: 1
+          maximum: 40
+          description: Câți serveau înainte (`set_stand_servers`).
+        previous_open:
+          type: boolean
+          description: Dacă era deschis înainte (`set_gate_open`, `set_stand_open`).
+        previous_closed:
+          type: boolean
+          description: Dacă era închis înainte (`set_zone_closed`, `set_path_closed`).
+        previous_enabled:
+          type: boolean
+          description: Dacă dispecerul era pornit înainte (`set_dispatcher`).
+        notified:
+          $ref: '#/components/schemas/NotifiedCount'
+    NotifiedCount:
+      type: object
+      description: |
+        Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre
+        vizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și
+        `value` lipsește.
+      required: [hidden]
+      additionalProperties: false
+      properties:
+        hidden:
+          type: boolean
+        value:
+          type: integer
+          minimum: 0
+
+    # --- Necesar pe porți și probleme -----------------------------------------
+    GateStaffing:
+      type: object
+      required:
+        - event_id
+        - as_of
+        - simulated
+        - horizon_seconds
+        - arrivals_source
+        - operations_status
+        - target_wait_seconds
+        - lane_rate_per_minute
+        - min_staff
+        - max_staff
+        - gates
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        horizon_seconds:
+          type: integer
+          description: Pe cât timp înainte se uită calculul. În v1 este 900.
+        arrivals_source:
+          type: string
+          enum: [approach_zones, entry_share]
+          description: |
+            De unde vin sosirile pe poartă. `approach_zones`: din zonele de apropiere,
+            fiecare legată de o poartă. `entry_share`: sosirile așteptate ale incintei,
+            împărțite după partea fiecărei porți din intrările ultimelor 5 minute; este
+            o aproximare și panoul o arată ca atare.
+        operations_status:
+          $ref: '#/components/schemas/SensorStatus'
+          description: |
+            Dacă tabloul operațional este la zi. La `no_data`, cifrele care depind de el
+            lipsesc din rânduri.
+        operations_as_of:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul tabloului operațional folosit. Lipsește dacă nu a sosit niciunul.
+        target_wait_seconds:
+          type: integer
+          description: Așteptarea-țintă folosită, din `DispatcherSettings` sau din setările serverului.
+        lane_rate_per_minute:
+          type: number
+          description: Câți oameni trec pe minut printr-un culoar, la fel.
+        min_staff:
+          type: integer
+          description: Câți angajați are cel puțin o poartă deschisă, la fel.
+        max_staff:
+          type: integer
+          description: Câți angajați primește cel mult o poartă, la fel.
+        gates:
+          type: array
+          description: Porțile pentru public, în ordinea `gate_id`.
+          items:
+            $ref: '#/components/schemas/GateStaffingRow'
+    GateStaffingRow:
+      type: object
+      description: |
+        Necesarul unei porți. Regula este a dispecerului din simulator, cu aceleași
+        setări, dar privește 15 minute înainte, nu 5:
+
+        ```
+        sosiri pe minut = max(entries_5m ÷ 5, arriving_15m ÷ 15)
+        debit necesar   = max(sosiri pe minut × 1,1, queue × 60 ÷ target_wait_seconds)
+        lanes_needed    = debit necesar ÷ lane_rate_per_minute, rotunjit în sus
+        staff_needed    = min(max_staff, max(min_staff, lanes_needed − base_lanes))
+        gap             = staff_needed − staff_present − staff_en_route
+        ```
+
+        `entries_5m` sunt intrările măsurate la poartă, cu tot publicul. `arriving_15m`
+        sunt cei cu bilet așteptați la poartă; publicul de promenadă nu are prognoză și
+        intră în calcul doar prin intrările măsurate. `arriving_15m` există doar la
+        intrările în complex (`zone_id` este perimetrul); o poartă din interior, ca
+        Poarta Arenei, se calculează doar din intrările măsurate și din coadă.
+
+        **Împărțirea pe porți** (`arrivals_source: entry_share`): sosirile incintei se
+        împart între intrările în complex deschise după `entries_5m` al fiecăreia din
+        tabloul operațional; dacă toate sunt zero sau tabloul nu este la zi, în părți
+        egale. O intrare închisă nu primește nimic.
+
+        **Cifre ascunse.** Dacă sosirile incintei sunt ascunse sau dacă, după împărțire,
+        vreo intrare ar avea între 1 și 9 telefoane, `arriving_15m` este ascuns la toate
+        intrările în complex și `arrival_share` lipsește la toate: altfel cifra ascunsă
+        s-ar afla prin scădere din `/arrivals`. Atunci sosirile pe minut sunt doar cele
+        măsurate, iar `inputs` nu conține `arrivals`.
+
+        **Fără un tablou operațional la zi** (`operations_status: no_data`) nu se știe
+        nimic despre poartă: lipsesc `open`, `queue`, `wait_seconds`, `lanes`,
+        `base_lanes`, `entries_5m`, `staff_needed`, `staff_present`, `staff_en_route` și
+        `gap`. `lanes_needed` rămâne doar unde `arriving_15m` se vede și spune câte
+        culoare cer sosirile așteptate, fără coadă. Nimic din toate acestea nu se
+        citește ca zero.
+
+        O poartă închisă are `lanes_needed` și `staff_needed` zero. `gap` negativ
+        înseamnă angajați în plus. `staff_needed` poate diferi de `required` al aceleiași
+        porți din tabloul operațional, care este necesarul dispecerului pe 5 minute;
+        agentul și panoul folosesc cifrele de aici.
+      required: [gate_id, zone_id, inputs]
+      properties:
+        gate_id:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: |
+            Perimetrul, pentru o intrare în complex, sau zona în care dă poarta, ca în
+            `/sensors`.
+        open:
+          type: boolean
+        arriving_15m:
+          $ref: '#/components/schemas/Estimate'
+          description: |
+            Oameni cu bilet care ajung la această poartă în următoarele 15 minute.
+            Lipsește la o poartă din interior.
+        arrival_share:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: |
+            Partea porții din sosirile incintei, cu `arrivals_source: entry_share`.
+            Lipsește cu `approach_zones`, la o poartă din interior și când
+            `arriving_15m` este ascuns.
+        entries_5m:
+          type: integer
+          minimum: 0
+          description: Intrări măsurate în ultimele 5 minute de pe ceasul evenimentului.
+        queue:
+          type: integer
+          minimum: 0
+        wait_seconds:
+          type: integer
+          minimum: 0
+        lanes:
+          type: integer
+          minimum: 0
+        base_lanes:
+          type: integer
+          minimum: 0
+        lanes_needed:
+          type: integer
+          minimum: 0
+        staff_needed:
+          type: integer
+          minimum: 0
+        staff_present:
+          type: integer
+          minimum: 0
+        staff_en_route:
+          type: integer
+          minimum: 0
+        gap:
+          type: integer
+          description: Câți angajați lipsesc; negativ când sunt în plus.
+        inputs:
+          type: array
+          description: Ce a intrat în calculul acestui rând.
+          uniqueItems: true
+          items:
+            type: string
+            enum: [arrivals, approach_zones, entry_share, queue, entries, operations]
+            description: |
+              `arrivals`: `arriving_15m` a intrat în calcul; `approach_zones` sau
+              `entry_share`: de unde a venit; `queue` și `entries`: coada și intrările
+              măsurate; `operations`: culoarele și angajații din tabloul operațional.
+    ProblemKind:
+      type: string
+      enum:
+        - zone_near_capacity
+        - zone_over_capacity
+        - stand_queue
+        - gate_understaffed
+        - incident_understaffed
+        - incident_deadline
+        - forecast_peak
+        - stale_data
+      description: |
+        `zone_near_capacity`: zonă între 80% și 100% din capacitate („Aproape plin”);
+        `zone_over_capacity`: zonă la 100% sau mai mult („Peste capacitate”);
+        `stand_queue`: așteptare lungă la un stand; `gate_understaffed`: poartă cu `gap`
+        pozitiv; `incident_understaffed`: incident cu mai puțini oameni trimiși decât
+        cere; `incident_deadline`: incident aproape de termen fără nimeni la fața
+        locului; `forecast_peak`: vârf prognozat în următoarele 20 de minute;
+        `stale_data`: o sursă de date tace.
+    Situation:
+      type: object
+      required: [event_id, as_of, simulated, problems]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        problems:
+          type: array
+          description: Cele mai grave primele; la gravitate egală, cele mai vechi primele.
+          items:
+            $ref: '#/components/schemas/Problem'
+    Problem:
+      type: object
+      required: [id, kind, severity, first_seen_at, summary, evidence]
+      properties:
+        id:
+          type: string
+          maxLength: 200
+          description: |
+            Stabil cât ține problema: felul ei cu cratime, două puncte și id-ul locului,
+            de exemplu `gate-understaffed:poarta-vest`; la problemele fără loc, felul și
+            sursa, de exemplu `stale-data:operations`. Aceeași problemă care dispare și
+            reapare are același id și un `first_seen_at` nou.
+        kind:
+          $ref: '#/components/schemas/ProblemKind'
+        place:
+          $ref: '#/components/schemas/Place'
+          description: Unde este. Lipsește la problemele fără loc, de exemplu `stale_data` pentru toată incinta.
+        severity:
+          type: number
+          minimum: 0
+          maximum: 1
+        first_seen_at:
+          $ref: '#/components/schemas/Timestamp'
+        summary:
+          type: string
+          description: Problema într-o propoziție, în română, scrisă de cod, nu de model.
+        evidence:
+          type: array
+          description: Cifrele din spatele problemei, cea mai importantă prima.
+          items:
+            $ref: '#/components/schemas/Evidence'
+    Evidence:
+      type: object
+      description: |
+        O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce
+        serviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate`; o
+        cifră operațională vine ca `value`. Exact una dintre ele este prezentă. O cifră
+        ascunsă nu ajunge dovadă: nici problemele, nici deciziile nu se sprijină pe ea.
+      required: [metric, label, source, as_of]
+      properties:
+        metric:
+          type: string
+          pattern: '^[a-z0-9_]+(\.[a-z0-9_]+)*$'
+          maxLength: 64
+          description: Cheie stabilă, de exemplu `gate.wait_seconds` sau `zone.occupancy`.
+        label:
+          type: string
+          description: Numele de afișat, în română.
+        unit:
+          type: string
+          enum: [people, staff, lanes, seconds, ratio, count]
+        place:
+          $ref: '#/components/schemas/Place'
+        value:
+          type: number
+        estimate:
+          $ref: '#/components/schemas/Estimate'
+        source:
+          $ref: '#/components/schemas/EvidenceSource'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul cifrei, pe ceasul evenimentului.
+    EvidenceSource:
+      type: string
+      enum: [occupancy, arrivals, approach, forecast, queues, sensors, operations, gate_staffing, lineup, data_quality]
+      description: |
+        Serviciul din backend care a produs cifra. Endpoint-urile lor: `/occupancy`,
+        `/arrivals`, `/approach-rings` (`approach`), `/forecast`, `/queues`, `/sensors`,
+        `/operations`, `/gate-staffing`, `/lineup`, `/data-quality`.
+
+    # --- Agent ----------------------------------------------------------------
+    AgentMode:
+      type: string
+      enum: ['off', supervised, autonomous]
+      description: |
+        `off`: agentul nu hotărăște nimic. `supervised`: fiecare acțiune așteaptă
+        acceptul omului. `autonomous`: acțiunile `automatic` se execută singure, cele
+        `needs_acceptance` așteaptă acceptul.
+    AgentModeUpdate:
+      type: object
+      required: [mode]
+      additionalProperties: false
+      properties:
+        mode:
+          $ref: '#/components/schemas/AgentMode'
+    AgentState:
+      type: object
+      required: [event_id, mode, status, available, updated_at]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        mode:
+          $ref: '#/components/schemas/AgentMode'
+        status:
+          type: string
+          enum: ['off', running, paused]
+          description: |
+            `off`: modul este `off` sau agentul nu este configurat pe server. `running`:
+            agentul urmărește seara și hotărăște. `paused`: ar trebui să meargă, dar s-a
+            oprit singur (modelul nu răspunde, tabloul operațional lipsește); reîncearcă
+            la următorul declanșator, iar între timp dispecerul lucrează singur.
+        available:
+          type: boolean
+          description: |
+            Fals când agentul nu este configurat pe server (este oprit din configurare
+            sau lipsește cheia modelului). Atunci `status` rămâne `off` orice mod s-ar alege.
+        paused_reason:
+          $ref: '#/components/schemas/Refusal'
+          description: 'De ce este în pauză. Prezent doar cu `status: paused`.'
+        model:
+          type: string
+          description: Id-ul modelului folosit, de exemplu `claude-opus-5-5`.
+        last_decision_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul ultimei decizii, pe ceasul evenimentului.
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Când s-a schimbat ultima dată modul sau starea, pe ceasul real.
+    ActionAutonomy:
+      type: string
+      enum: [automatic, needs_acceptance]
+      description: |
+        Nivelul de autonomie al unei acțiuni, hotărât de cod după felul ei, nu de model.
+
+        `automatic`, interne și reversibile: `move_staff` (în afară de trimiterea la un
+        incident `medical` sau `security`), `release_staff`, `set_gate_lanes`,
+        `set_stand_servers`. În modul `autonomous` se execută singure.
+
+        `needs_acceptance`: tot ce ajunge la vizitatori (`notify_visitors`), tot ce
+        închide sau deschide ceva (`set_gate_open`, `set_stand_open`, `set_zone_closed`,
+        `set_path_closed`), `set_dispatcher` și orice `move_staff` spre un incident
+        `medical` sau `security`. Așteaptă mereu acceptul omului.
+
+        În modul `supervised`, și acțiunile `automatic` așteaptă acceptul.
+    ActionStatus:
+      type: string
+      enum: [proposed, executing, applied, undoing, undone, refused, failed, rejected, expired]
+      description: |
+        `proposed`: așteaptă acceptul omului. `executing`: comanda a plecat spre
+        simulator. `applied`: simulatorul a aplicat-o. `undoing`: omul a cerut anularea
+        și comanda inversă a plecat. `undone`: comanda inversă a fost aplicată.
+        `refused`: limitele din cod sau simulatorul au refuzat-o; motivul este în
+        `refusal`. `failed`: comanda nu a primit niciun rezultat la timp (simulatorul nu
+        răspunde). `rejected`: omul a respins-o. `expired`: nimeni nu a acceptat-o până
+        la `expires_at`.
+
+        Trecerile posibile: `proposed` → `executing`, `refused`, `rejected` sau `expired`;
+        `executing` → `applied`, `refused` sau `failed`; `applied` → `undoing`;
+        `undoing` → `undone` sau înapoi la `applied` (cu `undo_refusal`); `failed` →
+        `applied` sau `refused`, dacă rezultatul simulatorului sosește totuși, târziu.
+    DecisionStatus:
+      type: string
+      enum: [proposed, executing, undoing, applied, undone, refused, failed, rejected, expired, noted]
+      description: |
+        Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o
+        are cel puțin o acțiune: `proposed`, `executing`, `undoing`, `applied`, `undone`,
+        `refused`, `failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,
+        `question`) are `noted`.
+    DecisionKind:
+      type: string
+      enum: [action, no_action, question]
+      description: |
+        `action`: agentul a ales cel puțin o acțiune. `no_action`: a hotărât că nu este
+        nimic de făcut; motivul este în `reasoning`. `question`: are nevoie de un
+        răspuns de la om; întrebarea este în `question`.
+    Decision:
+      type: object
+      description: |
+        O decizie a agentului: ce a văzut, ce a hotărât, de ce, ce s-a întâmplat cu
+        acțiunile ei și ce a ieșit. Textele sunt în română. Cifrele din `evidence` și
+        din `outcome` sunt produse de cod; modelul doar alege și explică.
+
+        Nu conține nimic despre o persoană. Cifrele despre vizitatori sunt agregate și
+        respectă pragul de 10.
+      required:
+        - id
+        - event_id
+        - revision
+        - kind
+        - status
+        - trigger
+        - summary
+        - reasoning
+        - evidence
+        - actions
+        - decided_at
+        - created_at
+        - updated_at
+        - simulated
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        run_id:
+          type: string
+          description: Rularea simulatorului în care a fost luată decizia.
+        revision:
+          type: integer
+          minimum: 1
+          description: |
+            Crește la fiecare schimbare a oricărei decizii; cea schimbată ultima are
+            cel mai mare `revision`. Vezi `listDecisions`.
+        kind:
+          $ref: '#/components/schemas/DecisionKind'
+        status:
+          $ref: '#/components/schemas/DecisionStatus'
+        mode:
+          $ref: '#/components/schemas/AgentMode'
+          description: Modul agentului în clipa deciziei.
+        trigger:
+          $ref: '#/components/schemas/DecisionTrigger'
+        summary:
+          type: string
+          maxLength: 200
+          description: Decizia într-un rând.
+        reasoning:
+          type: string
+          maxLength: 1000
+          description: De ce, în două-trei propoziții.
+        question:
+          type: string
+          maxLength: 300
+          description: |
+            Întrebarea pentru om. Prezent doar la `kind: question`. În v1 nu există un
+            apel de răspuns: omul răspunde în chat, iar un răspuns care este o regulă de
+            durată se întoarce de acolo ca `policy_proposal`.
+        evidence:
+          type: array
+          description: |
+            Cifrele pe care s-a sprijinit decizia, așa cum erau atunci, cea mai
+            importantă prima: panoul le arată pe primele trei pe card și pe toate în detalii.
+          items:
+            $ref: '#/components/schemas/Evidence'
+        actions:
+          type: array
+          description: Acțiunile deciziei, în ordinea aleasă de agent. Goală la `no_action` și `question`.
+          items:
+            $ref: '#/components/schemas/DecisionAction'
+        outcome:
+          $ref: '#/components/schemas/DecisionOutcome'
+        model:
+          type: string
+          description: Id-ul modelului care a hotărât, de exemplu `claude-opus-5-5`.
+        decided_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul deciziei, pe ceasul evenimentului.
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul deciziei, pe ceasul real.
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Ultima schimbare, pe ceasul real.
+        simulated:
+          type: boolean
+    DecisionTrigger:
+      type: object
+      description: Ce a pornit decizia.
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [problem, incident, heartbeat]
+          description: |
+            `problem`: o problemă nouă sau agravată din `/situation`. `incident`: un
+            incident nou din tabloul operațional. `heartbeat`: verificarea de la fiecare
+            10 minute de pe ceasul evenimentului.
+        problem_id:
+          type: string
+          maxLength: 200
+        problem_kind:
+          $ref: '#/components/schemas/ProblemKind'
+        incident_id:
+          $ref: '#/components/schemas/Slug'
+        place:
+          $ref: '#/components/schemas/Place'
+          description: Locul pe care panoul îl evidențiază pe hartă.
+    DecisionAction:
+      type: object
+      required: [id, action, summary, autonomy, status, undoable]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        action:
+          $ref: '#/components/schemas/Action'
+        summary:
+          type: string
+          maxLength: 200
+          description: Acțiunea într-un rând, în română, scrisă de cod din `action`.
+        autonomy:
+          $ref: '#/components/schemas/ActionAutonomy'
+        status:
+          $ref: '#/components/schemas/ActionStatus'
+        refusal:
+          $ref: '#/components/schemas/RefusalBy'
+          description: De ce a fost refuzată. Prezent doar cu `status` `refused`.
+        command_id:
+          $ref: '#/components/schemas/Uuid'
+          description: Comanda trimisă simulatorului. Lipsește cât acțiunea nu a plecat.
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: |
+            Până când poate fi acceptată, pe ceasul evenimentului. Prezent cât este
+            `proposed`. Termenul este de cel puțin 10 minute pe ceasul evenimentului și
+            de cel puțin 60 de secunde reale la viteza din clipa deciziei, ca omul să
+            aibă timp să apese și când seara rulează repede.
+        accepted_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Când a acceptat-o omul, pe ceasul evenimentului.
+        applied_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Când a aplicat-o simulatorul, pe ceasul evenimentului.
+        effect:
+          $ref: '#/components/schemas/CommandEffect'
+        undoable:
+          type: boolean
+          description: |
+            Adevărat cât acțiunea este `applied` și se mai poate anula. Este fals când:
+            felul ei nu are comandă inversă (`notify_visitors`, `release_staff`); a
+            trecut `undo_until`; rezultatul nu a adus valoarea `previous_*` necesară; o
+            acțiune aplicată mai târziu a schimbat același loc (anularea ar șterge-o pe
+            aceea); decizia este dintr-o altă rulare a simulatorului decât cea de acum.
+        undo_until:
+          $ref: '#/components/schemas/Timestamp'
+          description: |
+            Până când se mai poate anula, pe ceasul evenimentului: 30 de minute de la
+            aplicare. La acest moment backend-ul eliberează singur angajații unui
+            `move_staff` (`release_staff` emis de agent), deci nicio fixare nu rămâne
+            fără capăt; acțiunea rămâne `applied`.
+        undo_command_id:
+          $ref: '#/components/schemas/Uuid'
+          description: Ultima comandă inversă trimisă, după ce omul a cerut anularea.
+        undone_at:
+          $ref: '#/components/schemas/Timestamp'
+        undo_refusal:
+          $ref: '#/components/schemas/Refusal'
+          description: |
+            De ce nu a reușit ultima anulare: simulatorul a refuzat comanda inversă sau
+            nu a răspuns la timp (`no_result`). Acțiunea a revenit la `applied`; dacă
+            `undoable` este încă adevărat, omul poate cere din nou anularea.
+    RefusalBy:
+      type: object
+      required: [by, code, message]
+      properties:
+        by:
+          type: string
+          enum: [guardrail, simulator]
+          description: '`guardrail`: limitele din backend; `simulator`: lumea simulată.'
+        code:
+          type: string
+          pattern: '^[a-z0-9]+(_[a-z0-9]+)*$'
+          maxLength: 64
+          description: Unul dintre codurile din `Refusal`.
+        message:
+          type: string
+          maxLength: 300
+    DecisionOutcome:
+      type: object
+      description: |
+        Ce a ieșit: aceleași cifre, măsurate din nou la 10 minute de pe ceasul
+        evenimentului după aplicare. Lipsește până atunci și la deciziile fără nicio
+        acțiune aplicată.
+      required: [measured_at, figures]
+      properties:
+        measured_at:
+          $ref: '#/components/schemas/Timestamp'
+        figures:
+          type: array
+          description: Cea mai importantă prima.
+          items:
+            $ref: '#/components/schemas/OutcomeFigure'
+    OutcomeFigure:
+      type: object
+      description: |
+        O cifră înainte și după. Cifrele operaționale vin în `before` și `after`; cele
+        despre vizitatori în `before_estimate` și `after_estimate` și pot fi ascunse.
+      required: [metric, label, source]
+      properties:
+        metric:
+          type: string
+          pattern: '^[a-z0-9_]+(\.[a-z0-9_]+)*$'
+          maxLength: 64
+        label:
+          type: string
+        unit:
+          type: string
+          enum: [people, staff, lanes, seconds, ratio, count]
+        place:
+          $ref: '#/components/schemas/Place'
+        source:
+          $ref: '#/components/schemas/EvidenceSource'
+        before:
+          type: number
+        after:
+          type: number
+        before_estimate:
+          $ref: '#/components/schemas/Estimate'
+        after_estimate:
+          $ref: '#/components/schemas/Estimate'
+        better:
+          type: string
+          enum: [lower, higher]
+          description: |
+            În ce sens este mai bine, stabilit de cod pentru fiecare `metric`. Lipsește
+            când o judecată nu are sens; atunci panoul arată doar înainte și după.
+    DecisionList:
+      type: object
+      required: [event_id, as_of, simulated, revision, decisions]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        revision:
+          type: integer
+          minimum: 0
+          description: |
+            Ce trimite clientul înapoi ca `after_revision`. Fără `after_revision` în
+            cerere: cel mai mare `revision` existent (zero când nu există nicio decizie).
+            Cu `after_revision`: cel mai mare `revision` din acest răspuns sau, dacă
+            răspunsul este gol, valoarea primită.
+        decisions:
+          type: array
+          description: |
+            Fără `after_revision`: cele mai noi primele, după `decided_at`. Cu
+            `after_revision`: în ordinea crescătoare a `revision`.
+          items:
+            $ref: '#/components/schemas/Decision'
+    Policy:
+      type: object
+      required: [id, text, source, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        text:
+          type: string
+          minLength: 1
+          maxLength: 280
+        source:
+          type: string
+          enum: [human, chat]
+          description: '`human`: scrisă în panou; `chat`: propusă în chat și confirmată de om.'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Pe ceasul real.
+    PolicyCreate:
+      type: object
+      required: [text]
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 280
+        source:
+          type: string
+          enum: [human, chat]
+          description: Implicit `human`.
+    PolicyList:
+      type: object
+      required: [event_id, policies]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        policies:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Policy'
+    ChatRequest:
+      type: object
+      required: [messages]
+      additionalProperties: false
+      properties:
+        messages:
+          type: array
+          description: Conversația de până acum, în ordine; ultimul mesaj este al omului.
+          minItems: 1
+          maxItems: 40
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+    ChatMessage:
+      type: object
+      required: [role, text]
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    ChatDelta:
+      type: object
+      description: Mesajul `delta` din fluxul de chat.
+      required: [text]
+      properties:
+        text:
+          type: string
+    ChatPolicyProposal:
+      type: object
+      description: |
+        Mesajul `policy_proposal` din fluxul de chat: agentul a înțeles mesajul omului ca
+        pe o regulă de durată și o propune, reformulată scurt. Nu este salvată până nu
+        o confirmă omul.
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 280
+    ChatDone:
+      type: object
+      description: Mesajul `done` din fluxul de chat.
+      required: [decision_ids]
+      properties:
+        decision_ids:
+          type: array
+          description: Deciziile pe care s-a sprijinit răspunsul; panoul le poate evidenția.
+          items:
+            $ref: '#/components/schemas/Uuid'
+    ChatError:
+      type: object
+      description: Mesajul `error` din fluxul de chat.
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: De exemplu `agent_unavailable`.
+        message:
+          type: string

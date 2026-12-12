@@ -1,0 +1,638 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://festflow.andreinita.com/contracts/v1/operations-update.schema.json",
+  "title": "OperationsUpdate",
+  "type": "object",
+  "description": "Tabloul operațional trimis de simulator: tot ce ar ști un centru de operațiuni\nreal despre angajați, porți, incidente și standuri, la momentul `as_of`. Fiecare\ntablou este complet și îl înlocuiește pe cel dinainte.\n\nAngajații apar doar ca numere pe post și pe rol, niciodată unul câte unul.\n",
+  "required": [
+    "event_id",
+    "run_id",
+    "as_of",
+    "dispatcher",
+    "gates",
+    "posts",
+    "incidents",
+    "staff_pool",
+    "score"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "$ref": "#/$defs/Slug"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Numele rulării simulatorului. Este altul la fiecare rulare nouă, inclusiv\ndupă repornirea simulatorului; comenzile unei rulări nu se aplică în alta.\n"
+    },
+    "as_of": {
+      "$ref": "#/$defs/Timestamp",
+      "description": "Momentul tabloului, pe ceasul evenimentului."
+    },
+    "dispatcher": {
+      "$ref": "#/$defs/DispatcherSettings"
+    },
+    "gates": {
+      "type": "array",
+      "description": "Porțile pe care le rulează simulatorul, în ordinea `gate_id`. Intrarea\npersonalului nu are flux simulat și nu apare.\n",
+      "items": {
+        "$ref": "#/$defs/GateOperations"
+      }
+    },
+    "posts": {
+      "type": "array",
+      "description": "Locurile cu nume (porți, zone, alei, incidente) unde este nevoie de angajați\nsau unde sunt angajați acum, cele mai grave primele. Un loc apare o singură\ndată. Cine patrulează sau stă într-un punct fără nume se vede doar ca număr,\nîn `staff_pool`: tabloul nu poartă poziția niciunui om.\n",
+      "items": {
+        "$ref": "#/$defs/PostStaffing"
+      }
+    },
+    "incidents": {
+      "type": "array",
+      "description": "Incidentele deschise și cele încheiate în ultimele 10 minute de pe ceasul\nevenimentului, în ordinea în care au apărut.\n",
+      "items": {
+        "$ref": "#/$defs/Incident"
+      }
+    },
+    "staff_pool": {
+      "type": "array",
+      "description": "Câte un rând pe rol, pentru toți angajații din tură.",
+      "items": {
+        "$ref": "#/$defs/StaffPool"
+      }
+    },
+    "stands": {
+      "type": "array",
+      "description": "Standurile cu senzor de coadă: dacă sunt deschise și câți oameni servesc\ndeodată. Coada lor vine prin `POST /v1/queue-readings`, nu de aici.\n",
+      "items": {
+        "$ref": "#/$defs/StandOperations"
+      }
+    },
+    "closed_zone_ids": {
+      "type": "array",
+      "description": "Zonele închise acum (nu mai intră nimeni).",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/Slug"
+      }
+    },
+    "closed_path_ids": {
+      "type": "array",
+      "description": "Aleile închise acum.",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/PathId"
+      }
+    },
+    "score": {
+      "$ref": "#/$defs/OperationsScore"
+    }
+  },
+  "$defs": {
+    "DispatcherSettings": {
+      "type": "object",
+      "description": "Dispecerul automat din simulator și setările lui pentru porți. Backend-ul\ncalculează necesarul pe porți (`/gate-staffing`) cu aceleași valori, ca agentul\nși dispecerul să nu se contrazică.\n",
+      "required": [
+        "enabled",
+        "gate_target_wait_seconds",
+        "gate_lane_rate_per_minute",
+        "gate_min_staff",
+        "gate_max_staff"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Adevărat cât dispecerul mută singur angajații."
+        },
+        "gate_target_wait_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Așteptarea-țintă la o poartă, în secunde."
+        },
+        "gate_lane_rate_per_minute": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Câți oameni trec pe minut printr-un culoar."
+        },
+        "gate_min_staff": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câți angajați are cel puțin o poartă deschisă."
+        },
+        "gate_max_staff": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câți angajați primește cel mult o poartă."
+        }
+      }
+    },
+    "GateOperations": {
+      "type": "object",
+      "description": "O poartă, așa cum o vede centrul de operațiuni. `queue` și `entries_5m` sunt\nnumărători într-un punct, ca la senzori: exacte, fără identitate, deci nu se\nascund.\n",
+      "required": [
+        "gate_id",
+        "open",
+        "lanes",
+        "base_lanes",
+        "staff",
+        "queue",
+        "wait_seconds",
+        "entries_5m"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "gate_id": {
+          "$ref": "#/$defs/Slug"
+        },
+        "name": {
+          "type": "string"
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "lanes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Culoarele deschise acum; `base_lanes` plus `staff`."
+        },
+        "base_lanes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Culoarele care merg fără angajați în plus, de la 1 la 40; se schimbă cu `set_gate_lanes`."
+        },
+        "staff": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Angajații ajunși la poartă care țin câte un culoar. Cine răspunde la un\nincident de lângă poartă nu se numără aici.\n"
+        },
+        "queue": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Oameni la coadă acum."
+        },
+        "wait_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Așteptarea estimată a cuiva care se așază acum la coadă."
+        },
+        "entries_5m": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Intrări în ultimele 5 minute de pe ceasul evenimentului."
+        }
+      }
+    },
+    "Incident": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "state",
+        "opened_at",
+        "required",
+        "present",
+        "responding"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Slug",
+          "description": "Unic în rulare, de exemplu `incident-3`."
+        },
+        "kind": {
+          "$ref": "#/$defs/IncidentKind"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Numele de afișat, de exemplu „Urgență medicală la Nibiru Arena”. Felul\nincidentului și locul, niciodată ceva despre o persoană.\n"
+        },
+        "place": {
+          "$ref": "#/$defs/Place",
+          "description": "Poarta, zona sau aleea incidentului. Lipsește la incidentele fără loc\n(`staff_shortage`).\n"
+        },
+        "state": {
+          "$ref": "#/$defs/IncidentState"
+        },
+        "opened_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "deadline_at": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "Până când trebuie să ajungă cineva. Lipsește la incidentele fără termen."
+        },
+        "resolved_at": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "Când s-a încheiat, rezolvat sau pierdut."
+        },
+        "required": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câți oameni cere."
+        },
+        "present": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câți au ajuns la fața locului."
+        },
+        "responding": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câți au fost trimiși, pe drum sau ajunși."
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Cât din lucru s-a făcut, pentru starea `working`."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Starea în cuvinte, de exemplu „2 medici pe drum, primul ajunge în 70 s”."
+        }
+      }
+    },
+    "IncidentKind": {
+      "type": "string",
+      "enum": [
+        "medical",
+        "security",
+        "gate_surge",
+        "crowd",
+        "staff_shortage",
+        "gate_failure"
+      ],
+      "description": "`medical`: urgență medicală; `security`: incident de securitate; `gate_surge`:\nval la o poartă; `crowd`: mulțime spre o zonă; `staff_shortage`: personal redus;\n`gate_failure`: poartă blocată.\n"
+    },
+    "IncidentState": {
+      "type": "string",
+      "enum": [
+        "open",
+        "responding",
+        "working",
+        "resolved",
+        "failed"
+      ],
+      "description": "`open`: nu a fost trimis nimeni; `responding`: sunt oameni pe drum; `working`:\noamenii au ajuns și lucrează; `resolved`: rezolvat; `failed`: pierdut (nu a ajuns\nnimeni la timp sau a rămas fără nimeni la fața locului).\n"
+    },
+    "OperationsScore": {
+      "type": "object",
+      "description": "Scorul simulatorului. Este singurul lucru din tablou calculat din adevărul\nsimulării, pe care un sistem real nu l-ar avea: se arată ca scor al\nsimulatorului, cu „Date simulate”, și nu ajunge la agent.\n\n`now` este starea din clipa tabloului. `live` adună de la începutul rulării.\n`baselines` sunt aceleași totaluri pentru aceeași seară rulată fără agent, tăiate\nde simulator la același `as_of`, ca rularea de acum să nu fie comparată cu o\nseară încheiată.\n",
+      "required": [
+        "now",
+        "live"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "now": {
+          "$ref": "#/$defs/ScoreNow"
+        },
+        "live": {
+          "$ref": "#/$defs/ScoreTotals"
+        },
+        "baselines": {
+          "$ref": "#/$defs/ScoreBaselines",
+          "description": "Lipsește când scenariul nu are rulări de referință păstrate sau când\nrularea de acum nu mai poate fi comparată cu ele (alt scenariu, altă\nsămânță, altă populație).\n"
+        }
+      }
+    },
+    "PathId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 130,
+      "description": "Id-ul unei alei din harta demo: cele două noduri pe care le leagă, despărțite de\ndouă cratime, de exemplu `j-sud--j-arena`.\n"
+    },
+    "Place": {
+      "type": "object",
+      "description": "Un loc din tabloul operațional, dintr-o problemă sau dintr-o decizie: felul lui,\nid-ul și numele de afișat. Este mereu un loc cu nume din harta demo sau un\nincident; nu are coordonate, ca să nu poată purta poziția unui om.\n",
+      "required": [
+        "kind",
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/PlaceKind"
+        },
+        "id": {
+          "$ref": "#/$defs/PlaceId"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Numele de afișat, în română, de exemplu „Acces rapid Vest”."
+        }
+      }
+    },
+    "PlaceId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-{1,2}[a-z0-9]+)*$",
+      "maxLength": 130,
+      "description": "Id-ul unui loc: un `Slug` (poartă, zonă, punct de interes, incident) sau un\n`PathId` (alee).\n"
+    },
+    "PlaceKind": {
+      "type": "string",
+      "enum": [
+        "gate",
+        "zone",
+        "path",
+        "poi",
+        "incident"
+      ],
+      "description": "Ce fel de loc este: o poartă, o zonă, o alee, un punct de interes (un stand) sau\nlocul unui incident deschis.\n"
+    },
+    "PostStaffByRole": {
+      "type": "object",
+      "required": [
+        "role",
+        "present",
+        "en_route"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/StaffRole"
+        },
+        "present": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "en_route": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "PostStaffing": {
+      "type": "object",
+      "description": "Un loc și oamenii lui: câți îi trebuie, câți are, câți sunt pe drum. `required`\neste zero când locul are angajați, dar nu mai are nevoie de ei.\n",
+      "required": [
+        "place",
+        "required",
+        "present",
+        "en_route",
+        "pinned",
+        "shortfall",
+        "severity",
+        "staff"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "place": {
+          "$ref": "#/$defs/Place"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "De ce este nevoie de oameni aici, pe scurt, de exemplu „Coadă la Acces rapid Vest”."
+        },
+        "required": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "present": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Angajați ajunși la post."
+        },
+        "en_route": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Angajați în drum spre post."
+        },
+        "pinned": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câți dintre cei de la post sau de pe drum au fost trimiși printr-o comandă\n(a agentului sau a omului). Dispecerul nu îi mută până nu sunt eliberați.\n"
+        },
+        "shortfall": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`required` minus `present` minus `en_route`, niciodată sub zero."
+        },
+        "severity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Cât de gravă este nevoia, după regulile dispecerului. Zero când `required` este zero."
+        },
+        "since": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "De când este nevoie de oameni aici. Lipsește când `required` este zero."
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Cifrele din spatele nevoii, ca text, de exemplu „coadă 180, așteptare 2,4 min”.\nDoar ce măsoară centrul de operațiuni (cozi, așteptări, intrări, angajați):\nniciun număr de vizitatori dintr-o zonă și nimic despre o persoană.\n"
+        },
+        "staff": {
+          "type": "array",
+          "description": "Oamenii locului pe roluri; doar rolurile care au pe cineva.",
+          "items": {
+            "$ref": "#/$defs/PostStaffByRole"
+          }
+        }
+      }
+    },
+    "ScoreBaselines": {
+      "type": "object",
+      "description": "Aceeași seară, cu aceeași sămânță, rulată fără agent.",
+      "required": [
+        "no_dispatcher",
+        "dispatcher_only"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "no_dispatcher": {
+          "$ref": "#/$defs/ScoreTotals",
+          "description": "Fără dispecer și fără agent."
+        },
+        "dispatcher_only": {
+          "$ref": "#/$defs/ScoreTotals",
+          "description": "Doar cu dispecerul automat."
+        }
+      }
+    },
+    "ScoreNow": {
+      "type": "object",
+      "description": "Starea din clipa tabloului; nu se compară cu rulările de referință.",
+      "required": [
+        "coverage",
+        "needs_open",
+        "staff_shortfall",
+        "incidents_open"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Partea de nevoi acoperite acum; 1 când nu lipsește nimeni."
+        },
+        "needs_open": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câte locuri au acum mai puțini oameni decât le trebuie."
+        },
+        "staff_shortfall": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câți oameni lipsesc acum, fără cei aflați pe drum."
+        },
+        "incidents_open": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ScoreTotals": {
+      "type": "object",
+      "description": "Totaluri de la începutul rulării până la `as_of`. Aceleași chei pentru rularea\nde acum și pentru rulările de referință, ca să poată sta una lângă alta.\n",
+      "required": [
+        "coverage_mean",
+        "uncovered_staff_minutes",
+        "max_gate_wait_seconds",
+        "incidents_resolved",
+        "incidents_failed",
+        "moves"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "coverage_mean": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Media părții de nevoi acoperite, de la deschiderea porților."
+        },
+        "uncovered_staff_minutes": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutele de pe ceasul evenimentului în care a lipsit câte un om, adunate."
+        },
+        "max_gate_wait_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cea mai lungă așteptare la o poartă."
+        },
+        "gate_queue_person_minutes": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutele petrecute la cozile porților, adunate pe toți oamenii."
+        },
+        "incidents_resolved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "incidents_failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mean_response_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Timpul mediu până ajunge cineva la un incident. Lipsește până la primul răspuns."
+        },
+        "stand_served": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Oameni serviți la standuri."
+        },
+        "stand_abandoned": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Oameni care au renunțat la o coadă de la un stand."
+        },
+        "entered": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Oameni intrați în incintă."
+        },
+        "moves": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câte mutări de angajați s-au făcut, ale dispecerului și prin comenzi."
+        }
+      }
+    },
+    "Slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64,
+      "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+    },
+    "StaffPool": {
+      "type": "object",
+      "description": "Angajații unui rol aflați în tură. `free` și `pinned` sunt părți din `total` și\nnu se suprapun; restul sunt la posturi care au nevoie de ei sau la incidente.\n",
+      "required": [
+        "role",
+        "total",
+        "free",
+        "pinned"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/StaffRole"
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Toți angajații cu acest rol aflați în tură."
+        },
+        "free": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cei pe care îi poate lua un `move_staff` fără `from`: patrulează sau stau la\nun post peste necesarul lui, nu sunt fixați și nu răspund la un incident.\nUn `move_staff` fără `from` cu `count` cel mult `free` nu este refuzat din\nlipsă de oameni.\n"
+        },
+        "pinned": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cei trimiși printr-o comandă și încă neeliberați."
+        }
+      }
+    },
+    "StaffRole": {
+      "type": "string",
+      "enum": [
+        "gate",
+        "security",
+        "medical"
+      ],
+      "description": "Rolul unui angajat: personal de poartă, securitate (inclusiv stewarzi) sau\nmedical. La un incident medical răspunde doar `medical`.\n"
+    },
+    "StandOperations": {
+      "type": "object",
+      "required": [
+        "poi_id",
+        "open",
+        "servers"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "poi_id": {
+          "$ref": "#/$defs/Slug",
+          "description": "Id-ul punctului de interes, ca în `/pois` și `/queues`."
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "servers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40,
+          "description": "Câți oameni servește deodată."
+        }
+      }
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+      "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+    }
+  }
+}

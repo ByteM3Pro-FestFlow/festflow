@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://festflow.andreinita.com/contracts/v1/command-result.schema.json",
+  "title": "CommandResult",
+  "description": "Rezultatul unei comenzi, raportat de simulator. Câmpul `status` alege forma.\n",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/AppliedResult"
+    },
+    {
+      "$ref": "#/$defs/RefusedResult"
+    }
+  ],
+  "$defs": {
+    "AppliedResult": {
+      "type": "object",
+      "description": "Comanda a fost aplicată întreagă. `effect` spune ce s-a schimbat și ce era\nînainte. O acțiune aplicată fără valoarea `previous_*` de care are nevoie comanda\nei inversă nu se poate anula (`undoable: false`).\n",
+      "required": [
+        "status",
+        "applied_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "applied"
+          ]
+        },
+        "applied_at": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "Momentul de pe ceasul evenimentului la care a fost aplicată."
+        },
+        "effect": {
+          "$ref": "#/$defs/CommandEffect"
+        }
+      }
+    },
+    "CommandEffect": {
+      "type": "object",
+      "description": "Ce s-a schimbat de fapt la aplicarea comenzii și ce era înainte. Din valorile\n`previous_*` se construiește comanda inversă.\n",
+      "additionalProperties": false,
+      "properties": {
+        "staff_moved": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câți angajați au plecat (`move_staff`) sau au fost eliberați (`release_staff`)."
+        },
+        "previous_lanes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40,
+          "description": "Culoarele de bază dinainte (`set_gate_lanes`)."
+        },
+        "previous_servers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40,
+          "description": "Câți serveau înainte (`set_stand_servers`)."
+        },
+        "previous_open": {
+          "type": "boolean",
+          "description": "Dacă era deschis înainte (`set_gate_open`, `set_stand_open`)."
+        },
+        "previous_closed": {
+          "type": "boolean",
+          "description": "Dacă era închis înainte (`set_zone_closed`, `set_path_closed`)."
+        },
+        "previous_enabled": {
+          "type": "boolean",
+          "description": "Dacă dispecerul era pornit înainte (`set_dispatcher`)."
+        },
+        "notified": {
+          "$ref": "#/$defs/NotifiedCount"
+        }
+      }
+    },
+    "NotifiedCount": {
+      "type": "object",
+      "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește.\n",
+      "required": [
+        "hidden"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "hidden": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "Refusal": {
+      "type": "object",
+      "description": "De ce a fost refuzat ceva sau de ce stă agentul. `code` este stabil, pentru\nprogram; `message` este pentru om, în română, și nu numește nicio persoană.\n\nCoduri ale simulatorului, la o comandă refuzată: `stale_run` (comanda este a\naltei rulări), `unknown_place` (locul nu există sau incidentul s-a încheiat),\n`unsupported_place` (felul locului sau rolul nu se potrivește comenzii),\n`no_staff_available` (nu sunt destui oameni care pot pleca), `unreachable`\n(locul nu poate fi atins, de exemplu aleea este închisă), `post_locked` (de la o\npoartă cu așteptarea peste țintă nu pleacă nimeni), `nothing_to_release`\n(comanda numită nu mai are oameni fixați), `out_of_range` (valoarea nu este\npermisă), `finished` (seara s-a încheiat), `unsupported_action` (simulatorul nu\ncunoaște acest `kind`), `conflict` (lumea nu permite asta acum: poarta este\nblocată de o defecțiune, zona propusă este închisă sau plină), `invalid_command`\n(orice altceva respinge motorul; `message` spune de ce).\n\nCoduri ale limitelor din backend, la o acțiune refuzată: `max_staff_per_move`,\n`min_staff_at_post`, `post_cooldown`, `notification_rate_limit`, `stale_picture`\n(tabloul operațional s-a schimbat prea mult de când a fost luată decizia),\n`superseded` (o acțiune mai nouă a schimbat același loc).\n\nLa o anulare nereușită: codurile simulatorului de mai sus sau `no_result`\n(simulatorul nu a răspuns la timp).\n\nCoduri de pauză a agentului (`AgentState.paused_reason`): `model_unavailable`\n(modelul nu răspunde sau a dat o eroare), `no_operations_data` (tabloul\noperațional lipsește sau este vechi).\n\nLista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.\n",
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$",
+          "maxLength": 64
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    },
+    "RefusedResult": {
+      "type": "object",
+      "description": "Simulatorul nu a aplicat nimic din comandă; `reason` spune de ce.",
+      "required": [
+        "status",
+        "applied_at",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "refused"
+          ]
+        },
+        "applied_at": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "Momentul de pe ceasul evenimentului la care a fost refuzată."
+        },
+        "reason": {
+          "$ref": "#/$defs/Refusal"
+        }
+      }
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+      "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+    }
+  }
+}
