@@ -1,0 +1,177 @@
+"""Tabelele din PostgreSQL. Schema se schimbă doar prin migrări Alembic.
+
+Zonele, artiștii și concertele au id-uri text unice în tot sistemul, nu doar în cadrul unui
+eveniment: un eveniment de locație spune doar `zone_id`, fără festival.
+"""
+
+from datetime import date, datetime
+from typing import Any
+from uuid import UUID
+
+from geoalchemy2 import Geometry
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    MetaData,
+    Text,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(
+        naming_convention={
+            "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_N_name)s_%(referred_table_name)s",
+            "pk": "pk_%(table_name)s",
+        }
+    )
+    type_annotation_map = {str: Text, datetime: DateTime(timezone=True), date: Date, int: BigInteger}
+
+
+class Device(Base):
+    __tablename__ = "devices"
+    __table_args__ = (CheckConstraint("virtual OR NOT puppet", name="puppet_is_virtual"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    virtual: Mapped[bool]
+    puppet: Mapped[bool] = mapped_column(server_default=text("false"))
+    label: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Event(Base):
+    __tablename__ = "events"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    timezone: Mapped[str]
+    starts_at: Mapped[datetime]
+    ends_at: Mapped[datetime]
+    venue_name: Mapped[str]
+    # Punctul față de care se măsoară distanța și ETA.
+    venue_location: Mapped[Any] = mapped_column(Geometry("POINT", 4326, spatial_index=False))
+    approach_thresholds_m: Mapped[list[int]] = mapped_column(ARRAY(BigInteger))
+    simulated: Mapped[bool]
+
+
+class Evening(Base):
+    """O seară trece de miezul nopții și poartă data locală la care începe."""
+
+    __tablename__ = "evenings"
+    __table_args__ = (CheckConstraint("ends_at > starts_at", name="ends_after_start"),)
+
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), primary_key=True)
+    evening: Mapped[date] = mapped_column(primary_key=True)
+    starts_at: Mapped[datetime]
+    ends_at: Mapped[datetime]
+
+
+class Zone(Base):
+    """Perimetrul și zonele din harta demo. `map_order` păstrează ordinea din fișier."""
+
+    __tablename__ = "zones"
+    __table_args__ = (CheckConstraint("kind IN ('perimeter', 'zone')", name="kind"),)
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), index=True)
+    map_order: Mapped[int]
+    kind: Mapped[str]
+    name: Mapped[str]
+    zone_type: Mapped[str | None]
+    requires_ticket: Mapped[bool | None]
+    capacity: Mapped[int | None]
+    area_m2: Mapped[float | None]
+    stage_name: Mapped[str | None]
+    monitor_circle: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    geometry: Mapped[Any] = mapped_column(Geometry("POLYGON", 4326))
+
+
+class Artist(Base):
+    __tablename__ = "artists"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+
+
+class Performance(Base):
+    __tablename__ = "performances"
+    __table_args__ = (
+        ForeignKeyConstraint(["event_id", "evening"], ["evenings.event_id", "evenings.evening"]),
+        CheckConstraint("ends_at > starts_at", name="ends_after_start"),
+        Index(None, "event_id", "starts_at"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    event_id: Mapped[str]
+    evening: Mapped[date]
+    artist_id: Mapped[str] = mapped_column(ForeignKey("artists.id"))
+    stage_zone_id: Mapped[str] = mapped_column(ForeignKey("zones.id"))
+    stage_name: Mapped[str | None]
+    starts_at: Mapped[datetime]
+    ends_at: Mapped[datetime]
+
+
+class Ticket(Base):
+    __tablename__ = "tickets"
+    __table_args__ = (
+        CheckConstraint("status IN ('issued', 'registered', 'scanned')", name="status"),
+        CheckConstraint(
+            "status = 'issued' OR (device_id IS NOT NULL AND registered_at IS NOT NULL)",
+            name="registered_has_device",
+        ),
+        Index(None, "device_id", "event_id"),
+    )
+
+    code: Mapped[str] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"))
+    device_id: Mapped[UUID | None] = mapped_column(ForeignKey("devices.id"))
+    status: Mapped[str] = mapped_column(server_default="issued")
+    registered_at: Mapped[datetime | None]
+
+
+class Preference(Base):
+    """Favoriții unui telefon, în ordine. Lista se înlocuiește întreagă la fiecare salvare."""
+
+    __tablename__ = "preferences"
+
+    device_id: Mapped[UUID] = mapped_column(ForeignKey("devices.id"), primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), primary_key=True)
+    favorite_artist_ids: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    updated_at: Mapped[datetime]
+
+
+class LocationEvent(Base):
+    """Evenimentele brute de la telefoane, așa cum au sosit. Un trigger oprește modificarea lor.
+
+    `occurred_at` este pe ceasul din `time_basis`; `received_at` este ora reală a serverului.
+    """
+
+    __tablename__ = "location_events"
+    __table_args__ = (
+        CheckConstraint("type IN ('zone_enter', 'zone_exit', 'location', 'approach')", name="type"),
+        CheckConstraint("time_basis IN ('wall', 'event')", name="time_basis"),
+        Index(None, "device_id", "occurred_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    device_id: Mapped[UUID] = mapped_column(ForeignKey("devices.id"))
+    type: Mapped[str]
+    occurred_at: Mapped[datetime]
+    time_basis: Mapped[str]
+    zone_id: Mapped[str | None] = mapped_column(ForeignKey("zones.id"))
+    position: Mapped[Any | None] = mapped_column(Geometry("POINT", 4326, spatial_index=False))
+    accuracy_m: Mapped[float | None]
+    distance_m: Mapped[int | None]
+    eta_seconds: Mapped[int | None]
+    received_at: Mapped[datetime] = mapped_column(server_default=func.now())
