@@ -147,6 +147,11 @@ test("pauza rămâne când modul trece între supravegheat și autonom", () => {
   assert.deepEqual(t.stare, pauza);
 });
 
+test("modul unui agent indisponibil nu se schimbă", () => {
+  const indisponibil = tablou([], { mod: "oprit", stare: { fel: "indisponibil", text: "lipsește cheia API" } });
+  for (const mod of ["oprit", "supravegheat", "autonom"] as const) assert.equal(aplica(indisponibil, { fel: "mod", mod }), indisponibil);
+});
+
 test("ștergerea unei reguli o scoate din listă", () => {
   const t = aplica(baza(), { fel: "sterge_regula", id: "r1" });
   assert.deepEqual(

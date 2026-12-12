@@ -16,7 +16,8 @@ type SModAgent = "oprit" | "supravegheat" | "autonom";
 type SStareAgent =
   | { fel: "activ" }
   | { fel: "oprit" }
-  | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string };
+  | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string }
+  | { fel: "indisponibil"; text: string };
 type SStareActiune = "propusa" | "in_executie" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
 type STreapta = "automata" | "cu_accept";
 type SAutor = "regula" | "agent" | "om";

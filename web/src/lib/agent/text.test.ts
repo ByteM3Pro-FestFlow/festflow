@@ -47,3 +47,13 @@ test("duratele și procentele scorului", () => {
   assert.equal(textProcent(0.94), "94%");
   assert.equal(textProcent(0.705), "71%");
 });
+
+test("regulile permanente: titlul, rândul de sub el, întrebarea și lista goală", async () => {
+  const { REGULI } = await import("./text.ts");
+  assert.deepEqual(REGULI, {
+    titlu: "Reguli permanente",
+    descriere: "Agentul le respectă la fiecare decizie. Le adaugi din chat.",
+    intrebare: "Ștergi regula?",
+    gol: "Nicio regulă permanentă.",
+  });
+});

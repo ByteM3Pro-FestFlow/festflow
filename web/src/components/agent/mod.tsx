@@ -1,67 +1,143 @@
 "use client";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRef, useState } from "react";
+import { CirclePause } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { CONFIRMARE_AUTONOM, type EvComutator, comutator, explicatie, modAfisat, pas, textStare } from "@/lib/agent/mod";
 import { MODURI } from "@/lib/agent/text";
-import type { ModAgent as Mod, Raspuns, Regula, StareAgent } from "@/lib/agent/tipuri";
+import type { ModAgent as Mod, Raspuns, StareAgent } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 
 export type PropsMod = {
   mod: Mod;
   stare: StareAgent;
-  /** Regulile permanente date agentului, în ordinea în care au fost adăugate. */
-  reguli: Regula[];
   onMod: (mod: Mod) => Promise<Raspuns>;
-  onStergeRegula: (id: string) => Promise<Raspuns>;
 };
 
-const textStare = (s: StareAgent) =>
-  s.fel === "activ" ? "Agentul lucrează" : s.fel === "oprit" ? "Agentul este oprit" : `În pauză din ${s.din}: ${s.text}`;
+const FARA_RASPUNS = "Modul nu s-a schimbat: serverul nu a răspuns.";
 
-/** Bara de sus: modul agentului, starea lui și regulile permanente. */
-export function ModAgent({ mod, stare, reguli, onMod, onStergeRegula }: PropsMod) {
+/**
+ * Bara modului: comutatorul Oprit / Supravegheat / Autonom, starea agentului și ce înseamnă modul ales.
+ * Mai puțină autonomie merge dintr-un clic; trecerea pe Autonom se confirmă aici, în card.
+ */
+export function ModAgent({ mod, stare, onMod }: PropsMod) {
+  const [s, setS] = useState(() => comutator(mod));
+  // Modul din date (alt tab, serverul) ține comutatorul la zi.
+  const [vazut, setVazut] = useState(mod);
+  if (vazut !== mod) {
+    setVazut(mod);
+    setS(pas(s, { fel: "din_date", mod }));
+  }
+  const zbor = useRef(false);
+  const butoane = useRef<Partial<Record<Mod, HTMLButtonElement | null>>>({});
+
+  const indisponibil = stare.fel === "indisponibil";
+  const afisat = modAfisat(s);
+  const blocat = indisponibil || s.inZbor !== null;
+
+  function trimite(ev: EvComutator) {
+    // Al doilea clic cât serverul nu a răspuns nu face nimic.
+    if (zbor.current) return;
+    const nou = pas(s, ev, { indisponibil });
+    if (nou === s) return;
+    setS(nou);
+    const tinta = nou.inZbor;
+    if (tinta === null) return;
+    zbor.current = true;
+    onMod(tinta)
+      .then(
+        (r): EvComutator => (r.ok ? { fel: "reusit" } : { fel: "esuat", mesaj: r.mesaj }),
+        (): EvComutator => ({ fel: "esuat", mesaj: FARA_RASPUNS }),
+      )
+      .then((raspuns) => {
+        zbor.current = false;
+        setS((x) => pas(x, raspuns));
+      });
+  }
+
+  /** Închide întrebarea și duce focusul înapoi pe „Autonom”, de unde a pornit. */
+  function inchide(ev: EvComutator) {
+    trimite(ev);
+    butoane.current.autonom?.focus();
+  }
+
   return (
     <Card size="sm">
-      <CardHeader>
-        <CardTitle>Modul agentului</CardTitle>
-      </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div role="group" aria-label="Modul agentului" className="inline-flex rounded-md bg-foreground/8 p-0.5">
-            {MODURI.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                aria-pressed={m.id === mod}
-                onClick={() => onMod(m.id)}
-                className={cn(
-                  "flex h-7 items-center rounded-sm px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  m.id === mod ? "bg-foreground/15 font-medium" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {m.nume}
-              </button>
-            ))}
-          </div>
-          <p role="status" className="text-sm text-muted-foreground">
-            {textStare(stare)}
-          </p>
-        </div>
-        {reguli.length > 0 && (
-          <ul aria-label="Reguli permanente" className="flex flex-col gap-1">
-            {reguli.map((r) => (
-              <li key={r.id} className="flex items-baseline gap-3 text-sm">
-                <span className="font-mono text-xs text-muted-foreground">{r.adaugataLa}</span>
-                <span className="min-w-0 flex-1">{r.text}</span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div
+            role="group"
+            aria-label="Modul agentului"
+            aria-busy={s.inZbor !== null}
+            className="inline-flex shrink-0 items-center rounded-full border border-foreground/8 bg-background p-0.5"
+          >
+            {MODURI.map((m) => {
+              const ales = m.id === afisat;
+              return (
                 <button
+                  key={m.id}
+                  ref={(b) => {
+                    butoane.current[m.id] = b;
+                  }}
                   type="button"
-                  onClick={() => onStergeRegula(r.id)}
-                  className="shrink-0 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-pressed={ales}
+                  aria-disabled={blocat || undefined}
+                  onClick={() => trimite({ fel: "cere", mod: m.id })}
+                  className={cn(
+                    "min-h-10 rounded-full px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8",
+                    ales ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground",
+                    blocat ? "cursor-not-allowed" : !ales && "hover:text-foreground",
+                    indisponibil && "opacity-50",
+                  )}
                 >
-                  Șterge<span className="sr-only"> regula: {r.text}</span>
+                  {m.nume}
                 </button>
-              </li>
-            ))}
-          </ul>
+              );
+            })}
+          </div>
+          <div className="min-w-0 flex-1 basis-64">
+            {stare.fel !== "pauza" && (
+              <p role="status" className="text-sm font-medium">
+                {textStare(stare)}
+              </p>
+            )}
+            <p className="text-sm text-muted-foreground">{explicatie(afisat)}</p>
+          </div>
+        </div>
+
+        {stare.fel === "pauza" && (
+          <div role="status" className="flex items-start gap-2 rounded-md border border-aproape-plin/60 px-3 py-2 text-sm">
+            <CirclePause aria-hidden className="mt-0.5 size-4 shrink-0 text-aproape-plin" />
+            <p className="font-medium text-aproape-plin">{textStare(stare)}</p>
+          </div>
+        )}
+
+        {s.deConfirmat === "autonom" && (
+          <div
+            role="group"
+            aria-label="Confirmă modul Autonom"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") inchide({ fel: "renunta" });
+            }}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-foreground/8 pt-3"
+          >
+            <p className="min-w-0 flex-1 basis-64 text-sm">{CONFIRMARE_AUTONOM}</p>
+            <div className="flex gap-2">
+              <Button variant="secondary" className="motion-reduce:transition-none" onClick={() => inchide({ fel: "renunta" })}>
+                Renunță
+              </Button>
+              <Button className="motion-reduce:transition-none" onClick={() => inchide({ fel: "confirma" })}>
+                Treci pe Autonom
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {s.eroare && (
+          <p role="alert" className="text-sm text-destructive">
+            {s.eroare}
+          </p>
         )}
       </CardContent>
     </Card>
