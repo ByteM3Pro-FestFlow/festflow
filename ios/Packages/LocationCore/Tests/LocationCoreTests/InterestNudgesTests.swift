@@ -77,7 +77,9 @@ private func observe(
     ([0.45, 0.20, 0.44], true),  // ultima nu e peste prima din cele trei
     ([0.30, 0.25], false),  // prea puține citiri: necunoscut
     ([0.10, 0.60, 0.30, 0.20], true),  // contează doar ultimele trei: 0,60 → 0,20
-    ([0.10, 0.20, 0.30, 0.25], false),  // ultimele trei: 0,20 → 0,25, crește
+    ([0.10, 0.20, 0.30, 0.27], false),  // ultimele trei: 0,20 → 0,27, crește cu 7 puncte
+    ([0.20, 0.22, 0.24], true),  // urcă 4 puncte: sub prag, nu se umple
+    ([0.128, 0.1337, 0.138], true),  // citirile de pe un telefon real, cât se umple festivalul
 ])
 func zoneMustBeFreeAndNotRisingAcrossThreeSamples(loads: [Double], expected: Bool) {
     var nudges = nudges(loads: loads)
