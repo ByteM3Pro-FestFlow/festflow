@@ -97,6 +97,9 @@ export function ReguliPermanente({ reguli, onSterge }: PropsReguli) {
                       aria-label={`Confirmă ștergerea regulii: ${r.text}`}
                       onKeyDown={(e) => {
                         if (e.key === "Escape" && !inZbor) {
+                          // Escape închide doar întrebarea, nu și altceva care ascultă tastatura.
+                          e.preventDefault();
+                          e.stopPropagation();
                           schimba(r.id, { fel: "renunta" });
                           requestAnimationFrame(() => butoane.current[r.id]?.focus());
                         }

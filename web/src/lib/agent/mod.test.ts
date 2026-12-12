@@ -8,6 +8,7 @@ import {
   cereConfirmare,
   comutator,
   explicatie,
+  linieMod,
   modAfisat,
   pas,
   pasRegula,
@@ -60,6 +61,15 @@ test("doar trecerea pe Autonom dintr-alt mod cere confirmare", () => {
 });
 
 // --- Comutatorul modului ---
+
+test("cât schimbarea e în zbor, rândul spune spre ce mod se trece; altfel explică modul confirmat", () => {
+  assert.equal(linieMod(comutator("autonom")), explicatie("autonom"));
+  assert.equal(linieMod({ ...comutator("autonom"), inZbor: "oprit" }), "Se trece la Oprit…");
+  assert.equal(linieMod({ ...comutator("oprit"), inZbor: "supravegheat" }), "Se trece la Supravegheat…");
+  assert.equal(linieMod({ ...comutator("oprit"), inZbor: "autonom" }), "Se trece la Autonom…");
+  // Cât întreabă de Autonom, modul nu s-a schimbat: explicația rămâne a modului de acum.
+  assert.equal(linieMod({ ...comutator("oprit"), deConfirmat: "autonom" }), explicatie("oprit"));
+});
 
 const linistit = (ales: Comutator["ales"] = "supravegheat"): Comutator => comutator(ales);
 

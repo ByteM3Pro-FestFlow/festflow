@@ -41,6 +41,7 @@ export function PaginaAgent() {
   }, []);
 
   return (
+    // `--bara-sus` urmează înălțimea barei de instrumente din `staff/aplicatie.tsx` (min-h-13 și linia de jos).
     <div
       ref={pagina}
       className="flex flex-col gap-4 [--bara-sus:calc(3.25rem+1px)] lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-3"

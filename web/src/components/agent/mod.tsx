@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { CirclePause } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { CONFIRMARE_AUTONOM, type EvComutator, comutator, explicatie, modAfisat, pas, textStare } from "@/lib/agent/mod";
+import { CONFIRMARE_AUTONOM, type EvComutator, comutator, linieMod, modAfisat, pas, textStare } from "@/lib/agent/mod";
 import { MODURI } from "@/lib/agent/text";
 import type { ModAgent as Mod, Raspuns, StareAgent } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
@@ -65,7 +65,16 @@ export function ModAgent({ mod, stare, onMod }: PropsMod) {
   return (
     // Un singur rând subțire; nota de pauză, confirmarea și eroarea îl lungesc în jos doar cât apar.
     <Card size="sm" className="py-2.5">
-      <CardContent className="flex flex-col gap-2.5">
+      {/* Escape închide doar întrebarea despre Autonom și nu mai ajunge la inspector; fără întrebare, bara nu îl consumă. */}
+      <CardContent
+        className="flex flex-col gap-2.5"
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || s.deConfirmat === null) return;
+          e.preventDefault();
+          e.stopPropagation();
+          inchide({ fel: "renunta" });
+        }}
+      >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <div
             role="group"
@@ -103,13 +112,13 @@ export function ModAgent({ mod, stare, onMod }: PropsMod) {
             </p>
           )}
           {/* Pe un ecran lat stă pe același rând; când nu încape, trece dedesubt. */}
-          <p className="min-w-0 flex-1 basis-80 text-sm text-muted-foreground">{explicatie(afisat)}</p>
+          <p className="min-w-0 flex-1 basis-80 text-sm text-muted-foreground">{linieMod(s)}</p>
         </div>
 
         {stare.fel === "pauza" && (
-          <div role="status" className="flex items-start gap-2 rounded-md border border-aproape-plin/60 px-3 py-2 text-sm">
-            <CirclePause aria-hidden className="mt-0.5 size-4 shrink-0 text-aproape-plin" />
-            <p className="font-medium text-aproape-plin">{textStare(stare)}</p>
+          <div role="status" className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm">
+            <CirclePause aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <p className="font-medium">{textStare(stare)}</p>
           </div>
         )}
 
@@ -117,9 +126,6 @@ export function ModAgent({ mod, stare, onMod }: PropsMod) {
           <div
             role="group"
             aria-label="Confirmă modul Autonom"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") inchide({ fel: "renunta" });
-            }}
             className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-foreground/8 pt-2.5"
           >
             <p className="min-w-0 flex-1 basis-64 text-sm">{CONFIRMARE_AUTONOM}</p>

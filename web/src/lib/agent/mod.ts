@@ -1,6 +1,8 @@
 // Bara modului din secțiunea „Agent”: ce spune starea agentului, ce înseamnă fiecare mod și comutatorul dintre ele.
 // Comutatorul și ștergerea unei reguli sunt mașini de stări mici: un eveniment care nu se potrivește întoarce același
 // obiect, deci componenta vede din `nou === vechi` că un clic nu a avut efect și nu trimite nimic.
+// Cu extensie: testele rulează fișierul direct în Node, fără bundler.
+import { MODURI } from "./text.ts";
 import type { ModAgent, StareAgent } from "./tipuri";
 
 /** Un motiv venit din date devine o propoziție: primește punct doar dacă nu are deja. */
@@ -59,6 +61,16 @@ export const comutator = (ales: ModAgent): Comutator => ({ ales, inZbor: null, d
 
 /** Modul arătat ca ales: ținta cât cererea e în zbor, altfel cel confirmat. */
 export const modAfisat = (s: Comutator) => s.inZbor ?? s.ales;
+
+/**
+ * Rândul de sub comutator: explicația modului confirmat de server. Cât schimbarea e în zbor, comutatorul arată deja
+ * ținta, dar modul nu s-a schimbat încă, deci rândul spune doar spre ce mod se trece.
+ */
+export function linieMod(s: Comutator): string {
+  if (s.inZbor === null) return explicatie(s.ales);
+  const nume = MODURI.find((m) => m.id === s.inZbor)?.nume ?? s.inZbor;
+  return `Se trece la ${nume}…`;
+}
 
 export function pas(s: Comutator, ev: EvComutator, { indisponibil = false }: { indisponibil?: boolean } = {}): Comutator {
   switch (ev.fel) {
