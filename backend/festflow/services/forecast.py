@@ -101,6 +101,8 @@ INSIDE, ON_THE_WAY, NOT_DEPARTED, GONE = range(4)
 def _factors(snapshot: Snapshot, night: Row) -> estimates.Factors:
     """Singurul loc din care prognoza ia factorul de scalare: cel al serii cerute, ca la
     `visitor-split`. Fără citiri de la porți este 1, iar cifrele sunt un indice relativ."""
+    if night.evening == snapshot.night.evening:
+        return sensors.factors(snapshot.scaling)
     return sensors.factors(
         figures._scaling(
             snapshot.gates, snapshot.phones, snapshot.perimeter_id, night, snapshot.clock.now
