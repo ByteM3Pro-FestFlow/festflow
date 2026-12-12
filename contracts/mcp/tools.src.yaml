@@ -17,7 +17,7 @@
   input:
     zone_id:
       $ref: '#/components/schemas/Slug'
-      description: Doar această zonă, de exemplu `arena` (unde este Scena centrală). Fără el, toate zonele.
+      description: Doar această zonă, de exemplu `arena` (Nibiru Arena). Fără el, toate zonele.
 
 - name: get_dwell_stats
   title: Timp petrecut pe zone
@@ -32,7 +32,7 @@
       description: Seara, ca dată locală de început. Fără ea, seara în curs.
     zone_id:
       $ref: '#/components/schemas/Slug'
-      description: Doar această zonă, de exemplu `arena` (unde este Scena centrală).
+      description: Doar această zonă, de exemplu `arena` (Nibiru Arena).
     audience:
       $ref: '#/components/schemas/AudienceScope'
       description: Publicul pentru care se calculează. Implicit `all`.
@@ -86,3 +86,21 @@
   rest: GET /v1/events/{event_id}/data-quality
   output: DataQuality
   input: {}
+
+- name: get_pois
+  title: Puncte de interes
+  description: >-
+    Unde sunt standurile, toaletele, barurile, activările partenerilor (de exemplu Red
+    Bull) și serviciile din incintă: nume, categorie, marcă, poziție `[lon, lat]` și zona
+    în care se află fiecare. Nu are cifre. Un stand are câțiva metri, sub eroarea GPS,
+    deci câți oameni sunt la un stand nu se poate spune; cifrele sunt ale zonei din
+    `zone_id` și se cer cu `get_live_occupancy` sau `get_dwell_stats`.
+  rest: GET /v1/events/{event_id}/pois
+  output: PoiCollection
+  input:
+    category:
+      $ref: '#/components/schemas/PoiCategory'
+      description: Doar această categorie, de exemplu `toilet` sau `activation`.
+    zone_id:
+      $ref: '#/components/schemas/Slug'
+      description: Doar punctele din această zonă, de exemplu `food-corner`; `perimetru` pentru promenadă.

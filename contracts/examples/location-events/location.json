@@ -4,5 +4,5 @@
   "type": "location",
   "occurred_at": "2025-07-12T18:13:00Z",
   "time_basis": "event",
-  "position": { "lat": 43.9651, "lon": 28.6421, "accuracy_m": 11.5 }
+  "position": { "lat": 43.9631, "lon": 28.6435, "accuracy_m": 11.5 }
 }
