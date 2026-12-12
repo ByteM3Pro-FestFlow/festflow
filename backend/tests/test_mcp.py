@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import runpy
 import secrets
 import socket
 import threading
@@ -176,3 +177,42 @@ def test_local_server_may_run_without_token(monkeypatch):
     monkeypatch.setattr(config, "IS_LOCAL", True)
     with serve() as url:
         assert with_client(url, lambda client: client.list_tools(), token=None).tools
+
+
+def test_tokenless_local_server_refuses_the_public_host(monkeypatch):
+    monkeypatch.setattr(config, "MCP_TOKEN", "")
+    monkeypatch.setattr(config, "IS_LOCAL", True)
+    with serve() as url:
+        assert post(url, Host="api.andreinita.com").status_code == 421
+
+
+@pytest.mark.parametrize(
+    ("env", "is_local"),
+    [(None, False), ("", False), ("production", False), ("LOCAL", False), ("local", True)],
+)
+def test_only_an_explicit_setting_counts_as_local(monkeypatch, env, is_local):
+    if env is not None:
+        monkeypatch.setenv("FESTFLOW_ENV", env)
+    assert runpy.run_path(config.__file__)["IS_LOCAL"] is is_local
+
+
+@pytest.mark.parametrize(("env", "token"), [(None, ""), ("", ""), ("  ", ""), (f"{TOKEN}\n", TOKEN)])
+def test_blank_token_counts_as_missing(monkeypatch, env, token):
+    if env is not None:
+        monkeypatch.setenv("MCP_TOKEN", env)
+    assert runpy.run_path(config.__file__)["MCP_TOKEN"] == token
+
+
+def test_trailing_slash_does_not_redirect(base_url):
+    response = httpx2.post(f"{base_url}/mcp/", json=LIST_TOOLS, headers={"Authorization": f"Bearer {TOKEN}"})
+    assert response.status_code == 404
+    assert "location" not in response.headers
+
+
+def test_endless_subscription_streams_are_off(base_url):
+    async def listen(client):
+        async with client.listen(tools_list_changed=True):
+            pass
+
+    with pytest.RaisesGroup(pytest.RaisesExc(MCPError, match="Method not found"), flatten_subgroups=True):
+        with_client(base_url, listen)

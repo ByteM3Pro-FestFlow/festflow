@@ -31,7 +31,15 @@ INSTRUCTIONS = (
 
 
 def build_server(engine: AsyncEngine, redis: Redis) -> MCPServer:
-    server = MCPServer("festflow", title="FestFlow", instructions=INSTRUCTIONS)
+    server = MCPServer(
+        "festflow",
+        title="FestFlow",
+        instructions=INSTRUCTIONS,
+        # Fluxurile de abonare nu se închid singure și ar bloca oprirea serverului.
+        subscriptions=False,
+        # SDK-ul configurează logging-ul întregului proces; WARNING este nivelul implicit din Python.
+        log_level="WARNING",
+    )
 
     @server.tool(
         title="Calitatea datelor",
@@ -51,20 +59,15 @@ def build_server(engine: AsyncEngine, redis: Redis) -> MCPServer:
 
 
 def transport_security() -> TransportSecuritySettings:
-    host = config.API_PUBLIC_HOST
-    return TransportSecuritySettings(
+    hosts = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
+    # Doar browserele trimit Origin; apelurile fără el trec.
+    origins = ["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"]
+    if config.MCP_TOKEN:
+        # Fără token, serverul răspunde doar local, chiar dacă laptopul stă în spatele unui tunel.
         # „api” este numele serviciului în rețeaua Docker.
-        allowed_hosts=[host, f"{host}:*", "127.0.0.1:*", "localhost:*", "[::1]:*", "api:*"],
-        # Doar browserele trimit Origin; apelurile fără el trec.
-        allowed_origins=[
-            f"https://{host}",
-            "https://claude.ai",
-            "https://claude.com",
-            "http://127.0.0.1:*",
-            "http://localhost:*",
-            "http://[::1]:*",
-        ],
-    )
+        hosts += [config.API_PUBLIC_HOST, f"{config.API_PUBLIC_HOST}:*", "api:*"]
+        origins += [f"https://{config.API_PUBLIC_HOST}", "https://claude.ai", "https://claude.com"]
+    return TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=origins)
 
 
 class McpEndpoint:
@@ -105,7 +108,7 @@ def install(app: FastAPI) -> None:
     if not is_enabled():
         log.error("MCP este oprit: lipsește MCP_TOKEN. Restul API-ului pornește normal.")
         return
-    # Route, nu mount: /mcp răspunde exact la adresa asta, fără redirecționare spre /mcp/.
+    # Route, nu mount: /mcp răspunde exact la adresa asta, fără „/” la final.
     app.router.routes.append(Route(PATH, endpoint=McpEndpoint(config.MCP_TOKEN), include_in_schema=False))
 
 

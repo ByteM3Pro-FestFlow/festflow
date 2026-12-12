@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -42,10 +42,10 @@ async def check_redis(redis: Redis) -> None:
     await redis.ping()
 
 
-async def _status(name: str, check: Awaitable[None]) -> Status:
+async def _status(name: str, check: Callable[[], Awaitable[None]]) -> Status:
     try:
         async with asyncio.timeout(TIMEOUT_SECONDS):
-            await check
+            await check()
     except Exception:
         # Detaliile rămân în loguri; răspunsurile ies din server.
         log.exception("Verificarea %s a eșuat", name)
@@ -55,8 +55,8 @@ async def _status(name: str, check: Awaitable[None]) -> Status:
 
 async def get_system_status(engine: AsyncEngine, redis: Redis) -> SystemStatus:
     database, redis_status = await asyncio.gather(
-        _status("database", check_database(engine)),
-        _status("redis", check_redis(redis)),
+        _status("database", lambda: check_database(engine)),
+        _status("redis", lambda: check_redis(redis)),
     )
     healthy = database == redis_status == "ok"
     return SystemStatus(status="ok" if healthy else "error", database=database, redis=redis_status)

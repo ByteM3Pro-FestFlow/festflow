@@ -25,7 +25,13 @@ async def root() -> dict[str, str]:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="FestFlow API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="FestFlow API",
+        version="0.1.0",
+        lifespan=lifespan,
+        # În spatele tunelului, redirecționarea ar trimite clientul, cu tot cu token, pe http://.
+        redirect_slashes=False,
+    )
     app.include_router(health_router)
     app.add_api_route("/", root, include_in_schema=False)
     mcp_server.install(app)
