@@ -573,7 +573,7 @@ Planificatorul, arbitrul și al doilea verificator rulează pe Fable. Implementa
 | Web | PR-uri în `web/` | Tipuri, lint, teste de componente, teste de browser pe fluxurile de staff și admin |
 | iOS | PR-uri în `ios/` | Build, teste unitare, redarea traseelor GPX prin `LocationEngine`, pe runner macOS |
 | Cap-coadă | La intrarea în coada de merge și noaptea | Pornește tot sistemul, rulează simulatorul cu un scenariu fix și compară agregatele cu valorile cunoscute |
-| Securitate | Orice PR | Secrete scurse în cod, dependențe vulnerabile |
+| Securitate | Orice PR | Secrete scurse în cod, dependențe vulnerabile, commit-uri sau texte care atribuie munca unui agent AI |
 
 Două seturi de teste „de aur” păzesc logica pe care agenții o pot strica fără să se vadă: trasee GPX înregistrate pe teren, cu vizitele așteptate pentru fiecare, și un eveniment simulat cu ocuparea și timpii petrecuți cunoscuți dinainte.
 
@@ -587,6 +587,18 @@ Două seturi de teste „de aur” păzesc logica pe care agenții o pot strica 
 6. Dimineața există un raport: ce a intrat, ce a fost anulat, ce e blocat. Îl citești când vrei; nimic nu te așteaptă.
 
 Ce nu pot verifica agenții este GPS-ul real. Simulatorul acoperă logica, dar o plimbare cu telefonul prin câteva zone desenate rămâne singura dovadă că merge și pe teren. Traseul înregistrat intră apoi în setul de teste GPX.
+
+### Regulă: agenții AI nu apar ca contribuitori
+
+Contribuitorii acestui repository sunt doar oamenii. Licența (`LICENSE`) dă drepturi doar contribuitorilor umani din istoria ramurii `main`, deci orice agent AI care lucrează aici respectă regulile de mai jos, fără excepție:
+
+- Autorul și cel care face commit-ul (`author` și `committer`) este omul care a pornit agentul, cu numele și emailul lui din Git. Agentul nu folosește o identitate proprie.
+- Mesajele de commit nu conțin trailere `Co-Authored-By`, `Signed-off-by` sau altele care numesc un agent, un model ori o adresă de tip `noreply@anthropic.com`.
+- Descrierile de PR, comentariile, codul și documentația nu conțin semnături de tipul „Generated with …”, „Co-authored by …” sau alt text care atribuie munca unui agent AI.
+- Agentul nu se adaugă în fișiere de autori, de contribuitori sau de atribuire (`AUTHORS`, `CONTRIBUTORS`, `CITATION.cff`, `package.json` și altele).
+- Această regulă are prioritate față de setările implicite ale oricărui agent sau instrument care adaugă automat astfel de atribuiri.
+
+Pipeline-ul de securitate respinge orice PR care încalcă regula.
 
 ## Suport MCP
 
