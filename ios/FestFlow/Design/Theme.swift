@@ -326,40 +326,6 @@ struct StackedPoster: View {
     }
 }
 
-/// Titlul unui ecran, în locul titlului mare din iOS.
-struct ScreenHeader: View {
-    let title: String
-    let isSampleData: Bool
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title)
-                .poster(52, relativeTo: .largeTitle)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .foregroundStyle(Theme.text)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 12)
-            if isSampleData { SampleDataBadge() }
-        }
-    }
-}
-
-/// Acțiunea principală a unui ecran: negru pe deschis și invers. Violetul rămâne pentru „cu bilet”.
-struct PrimaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.headline)
-            .foregroundStyle(isEnabled ? Theme.background : Theme.secondaryText)
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, minHeight: Theme.buttonHeight)
-            .background(isEnabled ? Theme.text : Theme.line, in: .rect(cornerRadius: Theme.Radius.control))
-            .pressed(configuration.isPressed)
-    }
-}
-
 /// „Date simulate”: apare peste tot unde cifrele sau programul nu vin de la vizitatori reali.
 /// O singură piesă, cu același text peste tot; pe un fundal plin de culoare ia culoarea textului de acolo.
 struct SampleDataBadge: View {
@@ -381,25 +347,5 @@ struct SampleDataBadge: View {
             .fixedSize()
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .accessibilityLabel("Date simulate, nu reale")
-    }
-}
-
-/// Eroare de încărcare cu reîncercare, la fel pe toate ecranele.
-struct LoadFailureView: View {
-    let message: String
-    let retry: () async -> Void
-
-    var body: some View {
-        ContentUnavailableView {
-            Label("Nu s-a putut încărca", systemImage: "wifi.exclamationmark")
-        } description: {
-            Text(message)
-        } actions: {
-            Button { Task { await retry() } } label: {
-                // Înălțimea stă în etichetă, ca toată suprafața de 44 pt să răspundă la atingere.
-                Text("Încearcă din nou").frame(minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-        }
     }
 }

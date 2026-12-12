@@ -79,10 +79,10 @@ struct LocationPermissionView: View {
             switch permission.access {
             case .notAsked:
                 Button("Continuă") { permission.requestWhileUsing() }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(.primary)
             case .whileUsing(canAskForAlways: true):
                 Button("Permite „Întotdeauna”") { permission.requestAlways() }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(.primary)
                 if permission.isApproximate {
                     Button(action: openSettings) { textButtonLabel("Deschide Setări") }
                 } else {
@@ -123,7 +123,7 @@ struct LocationPermissionView: View {
 
     private var settingsButton: some View {
         Button("Deschide Setări", action: openSettings)
-            .buttonStyle(PrimaryButtonStyle())
+            .buttonStyle(.primary)
     }
 
     private func openSettings() {

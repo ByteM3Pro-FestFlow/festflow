@@ -159,7 +159,7 @@ struct PurchaseSheet: View {
                         .modifier(NumericChange(value: offer.priceLei))
                 }
             }
-            .buttonStyle(PrimaryButtonStyle())
+            .buttonStyle(.primary)
             .disabled(isBuying)
             // Doar butonul: eticheta trece în indicator fără să sară, iar restul barei nu se mișcă.
             .motion(value: isBuying)
@@ -364,7 +364,7 @@ private struct AlreadyHeldView: View {
         }
         .safeAreaInset(edge: .bottom) {
             ActionBar {
-                Button("Vezi biletul", action: showTicket).buttonStyle(PrimaryButtonStyle())
+                Button("Vezi biletul", action: showTicket).buttonStyle(.primary)
             }
         }
     }
@@ -415,7 +415,7 @@ private struct PurchaseDoneView: View {
         }
         .safeAreaInset(edge: .bottom) {
             ActionBar {
-                Button("Vezi biletul", action: showTicket).buttonStyle(PrimaryButtonStyle())
+                Button("Vezi biletul", action: showTicket).buttonStyle(.primary)
             }
         }
         .onAppear {

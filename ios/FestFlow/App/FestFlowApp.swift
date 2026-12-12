@@ -143,7 +143,8 @@ struct RootView: View {
                 .tabItem { Label("Harta", systemImage: Symbol.map) }
                 .tag(Tab.map)
             RecapScreen()
-                .tabItem { Label("Festivalul tău", systemImage: Symbol.recap) }
+                // Titlul ecranului e întreg, „Festivalul tău”; eticheta filei e scurtă, ca toate cinci să încapă pe 375 pt.
+                .tabItem { Label("Al tău", systemImage: Symbol.recap) }
                 .tag(Tab.recap)
         }
         .posterScaled()

@@ -65,7 +65,7 @@ struct FestivalDetailScreen: View {
 
     private var tickets: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            SectionTitle(text: "Bilete")
+            SectionTitle("Bilete")
             ForEach(festival.offers) { OfferCard(offer: $0) }
             ticketStatus.padding(.top, Theme.Space.s)
             Text("Prețurile sunt inventate pentru demo, iar plata este simulată.")
@@ -101,7 +101,7 @@ struct FestivalDetailScreen: View {
                         Button("Cumpără bilet", action: purchase)
                     }
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(.primary)
                 .motion(value: hasTicket)
             }
         }
@@ -117,7 +117,7 @@ struct FestivalDetailScreen: View {
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Space.m))
         return VStack(alignment: .leading, spacing: Theme.Space.m) {
             header {
-                SectionTitle(text: "Program")
+                SectionTitle("Program")
                 Spacer(minLength: 0)
                 if let event = lineUp.value {
                     Text(summary(of: event))
@@ -163,7 +163,7 @@ struct FestivalDetailScreen: View {
                 model.chooseFestival(festival)
                 showLineUp()
             }
-            .buttonStyle(SecondaryButtonStyle())
+            .buttonStyle(.secondary)
         } else if let eventName = model.ticket?.eventName {
             Text("Fila Program urmează festivalul de pe biletul tău, \(eventName).")
                 .font(.subheadline)
@@ -234,16 +234,6 @@ private extension FestivalNight {
             )
         }
     )
-}
-
-private struct SectionTitle: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .poster(34)
-            .accessibilityAddTraits(.isHeader)
-    }
 }
 
 /// Un tip de bilet: ce include și cât costă. La litere foarte mari, prețul trece sub nume.

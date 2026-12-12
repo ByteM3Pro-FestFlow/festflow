@@ -11,27 +11,11 @@ struct InterestsEntryRow: View {
 
     var body: some View {
         if let interests {
-            Button(action: action) {
-                HStack(spacing: 14) {
-                    Image(systemName: interests.choices.isEmpty ? "star" : "star.fill")
-                        .font(.title3)
-                        .foregroundStyle(interests.choices.isEmpty ? Theme.secondaryText : Theme.ticketed)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Activări care te interesează").font(.body.weight(.semibold))
-                        Text(detail(interests.choices.count))
-                            .font(.callout)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-            }
-            .buttonStyle(PressableStyle())
+            ListRow(
+                title: "Activări care te interesează", subtitle: detail(interests.choices.count), titleRole: .heading,
+                symbol: interests.choices.isEmpty ? Symbol.favourite : Symbol.favouriteOn,
+                symbolTint: interests.choices.isEmpty ? Theme.text : Theme.brand,
+                showsDisclosure: true, action: action)
             #if DEBUG
             .onAppear {
                 guard DebugLaunch.interestID != nil, !DebugLaunch.hasShownInterests else { return }
@@ -57,23 +41,10 @@ struct InterestNudgeRow: View {
     let close: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(nudge.activation.name)
-                    .poster(44)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                Text("E mai liber acum, la cam \(nudge.walkMinutes) min de mers. Ai ales-o la „Mă interesează”. Orientativ.")
-                    .font(.callout)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            Button(action: close) {
-                Image(systemName: "xmark").font(.body.weight(.bold)).frame(width: 44, height: 44).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Închide activarea")
+        MapCard(title: nudge.activation.name, closeLabel: "Închide activarea", close: close) {
+            Text("E mai liber acum, la cam \(nudge.walkMinutes) min de mers. Ai ales-o la „Mă interesează”. Orientativ.")
+                .textRole(.body)
+                .foregroundStyle(Theme.secondaryText)
         }
     }
 }
@@ -90,19 +61,16 @@ struct ActivationInterestsView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Activări")
-                    .poster(44, relativeTo: .largeTitle)
+                    .textRole(.screen)
                     .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 12)
-                Button("Gata") { dismiss() }
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.ticketed)
-                    .frame(minWidth: 44, minHeight: 44)
+                Spacer(minLength: Theme.Space.m)
+                Button("Gata") { dismiss() }.buttonStyle(.link)
             }
             Text(
                 "Alege ce te interesează și, dacă vrei, când ai merge. Te anunțăm când e mai liber și ești destul de aproape."
                     + " Alegerile rămân pe telefon. Orientativ\(model.isSampleData ? ", date simulate" : "")."
             )
-            .font(.callout)
+            .textRole(.body)
             .foregroundStyle(Theme.secondaryText)
             .padding(.bottom, Theme.Space.m)
             if let interests, let notifier, let evening = engine?.tonight {
@@ -113,7 +81,7 @@ struct ActivationInterestsView: View {
                             ActivationInterestRow(
                                 place: place, zoneName: zoneName(of: place), crowd: crowdText(for: place),
                                 steps: steps, interests: interests)
-                            Rectangle().fill(Theme.line).frame(height: 1)
+                            Separator()
                         }
                     }
                 }
@@ -121,7 +89,7 @@ struct ActivationInterestsView: View {
                 .task { open(interests, evening: evening, steps: steps) }
             } else {
                 Text("Activările se pot alege în serile evenimentului, cu aplicația legată la server.")
-                    .font(.body)
+                    .textRole(.lead)
                 Spacer()
             }
         }
@@ -180,24 +148,24 @@ private struct ActivationInterestRow: View {
             )) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(place.activation.name)
-                        .poster(26)
+                        .textRole(.heading)
                         .lineLimit(2)
-                        .foregroundStyle(choice == nil ? Theme.text : Theme.ticketed)
+                        .foregroundStyle(choice == nil ? Theme.text : Theme.brand)
                     Text(detail)
-                        .font(.callout)
+                        .textRole(.body)
                         .foregroundStyle(Theme.secondaryText)
-                    Text("Mă interesează").font(.footnote.weight(.semibold))
+                    Text("Mă interesează").font(Theme.TextRole.label.font.weight(.semibold))
                 }
             }
-            .tint(Theme.ticketed)
+            .tint(Theme.brand)
             .accessibilityLabel("\(place.activation.name), \(detail). Mă interesează")
             if let choice, steps.count > 1 {
                 Toggle("Doar într-un interval", isOn: Binding(
                     get: { choice.window != nil },
                     set: { interests.setWindow($0 ? defaultWindow : nil, for: place.id) }
                 ))
-                .font(.callout)
-                .tint(Theme.ticketed)
+                .textRole(.body)
+                .tint(Theme.brand)
                 if let window = choice.window {
                     HStack(spacing: Theme.Space.s) {
                         timePicker("De la", selection: window.lowerBound, among: Array(steps.dropLast())) { start in
@@ -210,9 +178,9 @@ private struct ActivationInterestRow: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .font(.callout)
+                    .textRole(.body)
                 } else {
-                    Text("Oricând în seara asta").font(.callout).foregroundStyle(Theme.secondaryText)
+                    Text("Oricând în seara asta").textRole(.body).foregroundStyle(Theme.secondaryText)
                 }
             }
         }
@@ -242,7 +210,7 @@ private struct ActivationInterestRow: View {
             ForEach(options, id: \.self) { Text($0.clockText).tag($0) }
         }
         .pickerStyle(.menu)
-        .tint(Theme.ticketed)
+        .tint(Theme.brand)
         .accessibilityLabel(title)
     }
 }
