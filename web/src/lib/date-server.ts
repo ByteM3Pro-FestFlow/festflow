@@ -4,6 +4,7 @@ import { PORTI, PROMENADA, ZONE } from "./harta";
 import { type CardArtist, type PunctCurba, type StarePoarta, type StareZona, VIZITATORI_PER_ANGAJAT, stareConcert } from "./simulare";
 import { ARTISTI, SEARA_MIN } from "./program";
 import { esantion } from "./engagement-server";
+import { randuriSenzori, trecerileZonei } from "./senzori";
 
 type Scheme = components["schemas"];
 export type Instantaneu = {
@@ -44,7 +45,6 @@ function zone({ occupancy, dwell, sensors }: Seara): StareZona[] {
     const cati = oameni(z.id === PROMENADA ? promenada(occupancy) : o?.people.total);
     const capacitate = o?.capacity ?? z.capacitate;
     const secunde = dwell?.zones.find((x) => x.zone_id === z.id)?.avg_seconds;
-    const treceri = sensors?.sensors.filter((s) => s.zone_id === z.id && s.status === "ok" && s.total !== undefined) ?? [];
     return {
       ...z,
       capacitate,
@@ -54,7 +54,7 @@ function zone({ occupancy, dwell, sensors }: Seara): StareZona[] {
       incarcareOra: null,
       timpMediu: secunde === undefined ? null : Math.round(secunde / 60),
       tendinta: o?.trend ?? null,
-      treceri: treceri.length > 0 ? treceri.reduce((s, x) => s + (x.total ?? 0), 0) : null,
+      treceri: trecerileZonei(sensors, z.id),
       necesar: typeof cati === "number" ? Math.ceil(cati / VIZITATORI_PER_ANGAJAT) : null,
     };
   });
@@ -134,6 +134,7 @@ export function dinServer(i: Seara) {
     },
     zone: zone(i),
     porti: porti(i.sensors),
+    senzori: randuriSenzori(i.sensors),
     puncte: i.forecast ? curbe(i.forecast.curve, timp) : [],
     artisti: i.forecast ? artisti(i.forecast) : artistiFaraCifre(timp),
   };

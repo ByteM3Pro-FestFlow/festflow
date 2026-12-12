@@ -147,7 +147,7 @@ function Telefon({ m, rand, punct, ora, onMuta }: { m: Marioneta; rand: number; 
   );
 }
 
-function SeIntampla({ momente, onAlege }: { momente: Moment[]; onAlege: (z: ZonaId) => void }) {
+export function SeIntampla({ momente, onAlege }: { momente: Moment[]; onAlege: (z: ZonaId) => void }) {
   return (
     <Card>
       <CardHeader>

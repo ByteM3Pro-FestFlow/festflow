@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react";
 import { FlaskConical, Pause, Play, RotateCcw, Server, X } from "lucide-react";
 import { ContinuousTabs } from "@/components/continuous-tabs";
 import { HartaLive } from "@/components/live/harta-live";
+import { SeIntampla } from "@/components/live/pagina-live";
 import { Marca, Vederi } from "@/components/vederi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ import { GraficSeara } from "./grafic-seara";
 import { CENTRE } from "./harta";
 import { Nevoi } from "./nevoi";
 import { Silueta } from "./mici";
+import { Senzori } from "./senzori";
 import { ZoneDePromovat } from "./promovare";
 import { Sondaj } from "./sondaj";
 import { TabelZone } from "./tabel-zone";
@@ -249,6 +251,8 @@ export function Panou({ rol }: { rol: Rol }) {
 
         <Cifre {...situatieAcum} istoric={istoric} zone={zone} filtrat={artist !== null} />
 
+        <Senzori lista={server?.senzori ?? null} />
+
         {/* Pe telefon coloanele dispar, iar acțiunile trec înaintea hărții. */}
         <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.52fr)_minmax(0,0.98fr)] lg:items-start">
           <div className="contents min-w-0 flex-col gap-4 lg:flex">
@@ -285,6 +289,8 @@ export function Panou({ rol }: { rol: Rol }) {
             />
           </div>
           <div className="contents min-w-0 flex-col gap-4 lg:flex">
+            {/* Lângă hartă, ca sosirile să se vadă pe aceeași pagină cu graficul. */}
+            {legat && <SeIntampla momente={flux.momente} onAlege={setZonaAleasa} />}
             {admin && (
               <div className="order-first flex min-w-0 flex-col gap-4 lg:order-none">
                 <Nevoi
