@@ -57,7 +57,7 @@ Ce se întâmplă, cu timpul real numărat de la pornire, la viteza implicită:
 | 20:00–20:30 | 2:30–5:30 | 10× | Tragi „Marioneta cu bilet” din Berărie în Arena: vizita din Berărie se închide, iar cea din Arena se confirmă în 12 secunde reale. Apoi iPhone-urile |
 | 20:30–21:25 | 5:30–6:15 | 72× | |
 | 21:25–21:55 | 6:15–7:30 | 24× | **Rețeaua cade la 21:30, pentru 20 de minute simulate, adică 50 de secunde reale.** Telefoanele virtuale tac, senzorii numără mai departe. La 21:50 cozile offline pleacă și panoul se completează retroactiv |
-| 21:55–01:30 | 7:30–10:30 | 72× | 23:15: trafic, cei aflați atunci pe drum (vreo 530 de oameni) întârzie 30 de minute, deci mulți fani A$AP Rocky ajung după 00:00 și prognoza concertului se mută. 23:40: A$AP Rocky întârzie 15 minute. Vârful serii |
+| 21:55–01:30 | 7:30–10:30 | 72× | 23:15: trafic, cei aflați atunci pe drum (vreo 530 de oameni) întârzie 30 de minute, deci mulți fani A$AP Rocky ajung după 00:00 și prognoza concertului se mută. 23:40: A$AP Rocky întârzie 15 minute; concertele de după el se mută tot cu 15 minute, iar IAN se scurtează la 05:15–06:00. Vârful serii |
 | 01:30–06:30 | 10:30–12:35 | 144× | Golirea complexului |
 
 **De ce 20 de minute de cădere.** La 72×, căderea de dinainte (15 minute) ținea 12,5 secunde reale, prea puțin ca să se vadă în panou. Nu poate fi nici mai lungă de 30 de minute simulate: după 30 de minute de tăcere, API-ul închide vizitele fără ieșire (`VISIT_SILENCE_MINUTES`), deci zonele s-ar goli în panou până la revenirea rețelei. Așa că scenariul trece la 24× între 21:25 și 21:55, iar cele 20 de minute țin 50 de secunde reale.
@@ -70,7 +70,7 @@ Cu `--speed N`, seara merge cu N× până la prima schimbare din scenariu (20:00
 - **Schimbi setările din mers.** Viteza de mers, durata șederilor, atracția fiecărui fel de zonă, debitul porților, eroarea GPS și regulile telefonului se aplică imediat.
 - **Conduci timpul.** Pauză, viteze de la 1× la 720×, pași de un minut sau de zece.
 - **Treci în mod manual.** Scenariul nu mai aduce oameni și incidente; cei de pe hartă își continuă seara, iar tu adaugi ce vrei.
-- **Adaugi valuri de oameni** la o poartă sau direct într-un punct, cu pondere de bilete și de aplicație, destinație și durată de ședere.
+- **Adaugi valuri de oameni** la o poartă sau direct într-un punct, cu pondere de bilete și de aplicație, destinație și durată de ședere. Un val la o poartă poate fi anunțat dinainte (`lead_s`): sosește peste timpul dat. Până atunci, doar cei cu bilet și aplicație trimit `approach`, și doar pentru inelele de distanță pe care le mai au în față (cel mai apropiat este la vreo opt minute de poartă), deci un val anunțat cu mai puțin de opt minute poate să nu trimită niciunul.
 - **Intervii pe hartă.** Închizi și deschizi porți, zone și alei, schimbi capacități și culoare, trimiți oameni dintr-o regiune într-o zonă, îi scoți din incintă sau îi lași din nou să decidă singuri.
 - **Tragi o marionetă** cu mouse-ul și vezi vizitele ei închizându-se și deschizându-se.
 - **Lași un iPhone real să meargă singur.** Selectezi marcajul telefonului și pornești comutatorul „Merge singur” din fila „Detalii”: marcajul pleacă pe alei și se oprește în zone, după favoriții aleși în aplicație. Cât merge singur are un inel verde care se rotește, iar inspectorul arată unde merge și până când stă. Dacă îl tragi cu mouse-ul, rămâne unde l-ai lăsat, comutatorul trece pe oprit și inspectorul spune de ce. Comutatorul apare doar la telefoanele reale; timpul real minim al unei opriri este setarea „Oprirea minimă a unui telefon real care merge singur”.
@@ -219,6 +219,19 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 ## Scenarii și program
 
 - `scenarios/*.toml`: numele, descrierea, setările schimbate față de cele implicite și incidentele programate (`at`, ora locală). Un fișier nou apare singur în lista din pagină.
+- Un scenariu poate da și comenzi obișnuite de operator la ore fixe, cu `kind = "command"` și `cmd`: `gate`, `zone`, `path`, `stand`, `wave`, `staff` sau `set`, cu câmpurile din `PROTOCOL.md` (un punct se scrie `point = [x, y]`, pentru că `at` este ora). De exemplu, atracția unei zone scade la 21:30 și revine la 22:15:
+
+  ```toml
+  [[incidents]]
+  at = "21:30"
+  kind = "command"
+  cmd = "zone"
+  id = "muzeul-planetelor"
+  pull = 0.2
+  ```
+
+  Comanda face exact ce ar face din pagină, dar ține de scenariu: nu intră în istoricul comenzilor operatorului, nu rulează în modul manual, iar una refuzată apare în jurnal fără să oprească seara. Un `cmd` care nu e în listă oprește încărcarea scenariului.
+- **Un artist întârziat** (`artist_delay`) își mută concertul și își păstrează durata. Concertele de după el se mută doar cât să nu se suprapună, fără pauză adăugată, deci o pauză din program înghite întârzierea. Niciun concert nu trece de închidere (06:00): ultimul se scurtează. O întârziere care ar lăsa un concert cu mai puțin de 10 minute (sau mai puțin decât dura, dacă era mai scurt) este refuzată și nu schimbă nimic.
 - Un scenariu poate schimba viteza pe ceasul simulat, cu `[[clock]]`: `at` (ora locală) și `speed` (0,1–3600). Rularea se oprește exact la ora respectivă, trece la noua viteză, o trimite la API și o notează în jurnal. Schimbările se aplică și în modul manual și înlocuiesc viteza aleasă de mână până atunci.
 - Un scenariu poate pune marionete pe hartă de la început, cu `[[puppets]]`: `label` (numele din panou), `ticket` (`true` sau `false`, implicit `true`) și `at`, id-ul unei zone (marioneta stă în mijlocul ei) sau un punct `[x, y]` în metri. Marionetele nu iau nimic din generatorul care conduce mulțimea, deci seara celorlalți este aceeași cu sau fără ele. „Seara demo” are două: „Marioneta cu bilet”, în Berărie, și „Marioneta fără bilet”, în Food Corner.
 - `data/lineup.toml`: programul de pe Main Stage din ziua 3 a Beach, Please! 2025, ținut în demo în Nibiru Arena. Orele de început și de sfârșit sunt aceleași ca în programul backend-ului (`backend/festflow/seed_data/beach-please-2025.json`), ca seara simulată și cardurile pe artist să folosească aceleași ferestre: se anunță doar începuturile, un concert ține până când începe intervalul următor (un interval fără artist, „Special Performance”, încheie concertul dinainte, deci între unele concerte rămâne un gol), iar ultimul ține până la 06:00, când se închide complexul. Doar popularitatea este presupunere pentru simulare și stă în acest fișier, legată de `artist_id`. `tests/test_lineup.py` compară orele cu fișierul backend-ului și se omite singur când acesta lipsește, de exemplu în imaginea Docker a simulatorului. Dacă se schimbă programul din backend, copiază aici orele noi și regenerează seara de aur.
@@ -249,6 +262,63 @@ Pe hartă, conturul unei zone spune accesul (linie plină unde se cere bilet, î
 - **Cuvintele** sunt cele din lista `words` din `design/tokens.json`: „Date simulate”, „În incintă”, „Cu bilet”.
 - **Lipsește din tokeni** un set de culori pentru cele zece destinații din modul „Destinație”. Până apare, ele sunt culorile temei și amestecuri ale lor, făcute în `map.js`, nu valori scrise local.
 
+## Scorul unei seri, fără camera de control
+
+Ca să se poată spune cinstit dacă cineva care mută personalul ajută, aceeași seară se notează în mai multe moduri: fără dispecer (nimeni nu mută personalul), cu dispecerul automat și, mai târziu, cu comenzile unui agent rejucate. `festflow-sim score` rulează o seară întreagă fără server, cât de repede poate (circa 8–12 secunde pentru „Seară cu provocări”), și scrie scorul ca JSON. Codul este în `src/festflow_sim/score.py`.
+
+```bash
+uv run festflow-sim score --scenario seara-provocari --dispatcher on          # JSON pe ieșirea standard
+uv run festflow-sim score --scenario seara-provocari --dispatcher off --out off.json
+uv run festflow-sim score --scenario seara-provocari --dispatcher on --set queue_demand=1.5 --until 23:00
+uv run festflow-sim score --scenario seara-provocari --dispatcher on --write-baseline
+uv run festflow-sim score --check-baselines
+```
+
+- `--scenario` și `--dispatcher on|off` sunt obligatorii (în afară de `--check-baselines`, care nu se combină cu nicio altă opțiune); `--dispatcher` pune setarea `dispatcher` peste cea din scenariu. `--set cheie=valoare` schimbă alte setări, cu aceleași limite ca în pagină; o cheie necunoscută sau o valoare greșită oprește comanda cu codul 2. `--until HH:MM` oprește rularea la acea oră locală (implicit 06:30, sfârșitul rulării).
+- Fără `--out`, pe ieșirea standard apare doar JSON-ul; mersul și durata apar pe ieșirea de erori. Un fișier `--out` care nu se poate crea oprește comanda cu codul 2 înainte de rulare.
+- Ceasul merge pe o grilă de 60 de secunde simulate, deci scorul nu depinde de calculator: aceeași seară dă același text, octet cu octet. Citirile făcute pe grilă nu schimbă seara (`tests/test_score.py` compară seara cu și fără ele).
+- Din cod, `run_evening(scenariu, setări, until_t=…, script=[(t, comandă), …])` aplică și comenzi la ora lor simulată, în ordinea listei (`t` nu are voie să scadă). O comandă este un dict, ca în `PROTOCOL.md`, sau o funcție care primește motorul la ora `t` și întoarce comanda, o listă de comenzi sau nimic; funcția doar citește motorul, de exemplu ca să aleagă id-ul unui om din personal. O comandă refuzată de motor apare în `refused`, iar rularea continuă; la fel o comandă programată după ora de oprire, care nu se mai aplică.
+
+Ce înseamnă fiecare cifră (timpii sunt în secunde; părțile din întreg au trei zecimale, minutele și secundele una):
+
+| Cheie | Ce este |
+| --- | --- |
+| `simulated`, `scenario`, `seed`, `dispatcher`, `overrides`, `until_t` | Date simulate; scenariul, sămânța, dacă dispecerul a fost pornit, setările schimbate la rulare, ora la care s-a oprit rularea |
+| `people.total`, `entered`, `no_show`, `peak_inside` | Toți oamenii serii, cu valurile din provocări (de aceea 8.100 în „Seară cu provocări”, nu 6.000); intrările în complex, cumulate, pe la porți și apăruți direct; cei care nu au venit; maximul seriei `inside` |
+| `staff.total`, `at_end` | Personalul de la începutul rulării și de la sfârșit („personal redus” trimite oameni acasă) |
+| `staff.coverage_mean` | Media seriei pe minut `coverage`, de la 18:00 inclusiv până la 06:00 exclusiv (720 de puncte într-o seară întreagă), nu valoarea de la sfârșit; 1,0 înainte de 18:00 |
+| `staff.uncovered_staff_minutes`, `moves` | Valorile cumulate ale motorului: minutele în care a lipsit câte un om, câte mutări a hotărât dispecerul |
+| `gates.by_gate.<poartă>` | `entered`: trecerile spre interior ale porții; `queue_person_minutes`: suma, pe minutele simulate, a oamenilor de la coadă (seria `queue:<poartă>`), adică oameni × minute de așteptare; `peak_queue`: maximul aceleiași serii. Porțile complexului și poarta Arenei la fel |
+| `gates.queue_person_minutes`, `max_wait_s` | Suma pe porți; cea mai lungă așteptare la o poartă, valoarea cumulată a motorului |
+| `incidents.resolved`, `failed`, `cleared`, `avg_response_s` | Contoarele motorului; `avg_response_s` este `null` până răspunde cineva la o provocare |
+| `incidents.list` | Fiecare provocare, cu starea ei finală, ordonate după `started_t` și `id`. Motorul uită o provocare la zece minute după ce s-a încheiat, deci rularea le citește la fiecare minut. Una închisă de mână apare ca `cleared`. Numărul celor din listă pe fiecare stare trebuie să fie egal cu contorul motorului; altfel diferența apare în `consistency.failed`, cu id-ul `incidents` |
+| `stands` | Doar standurile la care se servește un rând (băuturi, mâncare, toalete, magazine; nu activările și atracțiile). `served`, `abandoned`, cumulate; `abandoned_share` = renunțați ÷ (serviți + renunțați); `by_kind` pe categorie, cu cea mai lungă așteptare; `by_zone` adună rândurile standurilor după zona lor (`perimetru` pe promenadă) și categorie |
+| `zones.over_capacity_minutes`, `peak` | Minutele în care măcar o zonă a avut mai mulți oameni decât capacitatea ei de la sfârșitul rulării; maximul fiecărei zone |
+| `consistency` | Fiecare verificare de tip `error` picată la o citire din 30 în 30 de minute simulate sau la sfârșit, `{"t", "id", "detail"}`. Orice intrare face comanda să iasă cu codul 1, după ce a scris scorul |
+| `refused` | Comenzile din `script` care nu s-au aplicat: `{"t", "command", "message"}` |
+| `timeline` | Scorul cumulat în timpul serii, ca un reper să poată fi pus lângă o rulare la aceeași oră simulată (mai jos) |
+
+Nu există o cifră unică, combinată: orice pondere ar fi arbitrară. Comparația este tabelul.
+
+**Linia de timp.** `timeline` are un punct la fiecare 600 de secunde simulate, de la t = 600 până la ultimul multiplu de 600 de dinaintea lui `until_t`, plus un punct la `until_t` când acesta nu este multiplu; `last_t` este ora ultimului punct. Cheile: `uncovered_staff_minutes`, `max_gate_wait_s`, `moves`, `gate_queue_person_minutes`, `incidents_resolved`, `incidents_failed`, `avg_response_s`, `stand_served`, `stand_abandoned`, `entered`, `coverage_mean`. Fiecare se calculează exact ca cifra de la sfârșit cu același nume, dar până în acel moment, deci ultimul punct este chiar scorul final. Toate sunt cumulate de la începutul rulării, în afară de `coverage_mean` (media de la 18:00 până atunci, cel mult până la închidere; 1,0 înainte de 18:00) și `avg_response_s` (media motorului în acel moment). Un punct depinde doar de seara de până la el: o rulare cu `--until` are aceleași puncte ca seara întreagă. `score_at(scor, t)` întoarce punctul de la `t` sau de dinainte, cu ora lui în `t`, ori `None` înainte de primul punct.
+
+**Repere.** Un reper este scorul unui scenariu așa cum e scris, toată seara, păstrat în `baselines/<scenariu>.<on|off>.json`: `--write-baseline` îl scrie (nu se combină cu `--set` și nici cu `--until`; o rulare cu o verificare picată sau cu o comandă refuzată nu devine reper: nu se scrie nimic, iar comanda iese cu codul 1), iar `--check-baselines` rejoacă fiecare fișier din `baselines/` și iese cu codul 1, numind fișierele și cheile care diferă. Un director `baselines/` gol sau lipsă dă tot codul 1: nimic de verificat nu înseamnă „în regulă”. `tests/test_score.py` face același lucru pentru orice fișier din director, deci un reper nou este acoperit fără alt test. Directorul se găsește ca `scenarios/`, după `FESTFLOW_SIM_DIR`; imaginea Docker îl copiază odată cu restul simulatorului.
+
+Acum sunt păstrate „Seară cu provocări” cu dispecerul pornit și oprit:
+
+| Cifra | Oprit | Pornit |
+| --- | ---: | ---: |
+| Acoperirea medie a nevoilor de personal | 0,532 | 0,979 |
+| Minute în care a lipsit câte un om | 2.411,5 | 126,0 |
+| Mutări ale dispecerului | 0 | 92 |
+| Oameni × minute la cozile porților | 2.764 | 1.468 |
+| Cea mai lungă așteptare la o poartă | 285 s | 115 s |
+| Provocări rezolvate / pierdute | 2 / 5 | 7 / 0 |
+| Timpul mediu de răspuns | — | 145 s |
+| Renunțați la standuri | 13.105 (27,0 %) | 12.656 (26,4 %) |
+
+> **De știut:** când comportamentul motorului se schimbă cu intenție, reperele nu mai corespund și testele pică. Atunci se regenerează cu `--write-baseline` (câte o dată pentru `on` și `off`), iar diferența cifrelor se explică în PR. Un reper nu se regenerează ca să treacă un test fără să știi de ce s-a schimbat.
+
 ## Comenzi de dezvoltare
 
 ```bash
@@ -258,6 +328,7 @@ node tools/ui_smoke.mjs                 # verifică protocolul pe un server porn
 node tools/unit_scene_check.mjs         # verifică ce vede unitatea de la un stand; nu cere server
 uv run festflow-sim map build           # regenerează GeoJSON-ul, desenul și listele de puncte de interes
 uv run festflow-sim map check
+uv run festflow-sim score --check-baselines   # rejoacă serile de reper din baselines/
 ```
 
 Seara de aur (`tests/golden/seara-mica.json`) ține cifrele scenariului „Seară mică”. Dacă schimbi cu intenție comportamentul motorului sau orele din `data/lineup.toml`, regenerează-le cu `FESTFLOW_UPDATE_GOLDEN=1 uv run pytest tests/test_server.py` și verifică diferența înainte de commit.
