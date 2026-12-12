@@ -3,6 +3,8 @@
 # Urmează harta oficială NIBIRU 2026 (nibiru.net/harta): aceleași locații, aceleași
 # două intrări și aceleași alei principale, simplificate în zone destul de mari
 # pentru GPS. Este o reconstituire pentru demo, nu planul oficial.
+# Tot ce este prea mic pentru o zonă (standuri, toalete, activări ale partenerilor)
+# este un punct de interes, în tabelele `[[pois]]` de la sfârșit.
 #
 # Sistemul local: originea în colțul sud-vest, x spre dreapta hărții oficiale și
 # y în sus. Harta oficială este rotită cu circa 20° față de nord; ancora de mai jos
@@ -17,7 +19,7 @@
 [map]
 id = "harta-demo"
 name = "Harta demo FestFlow"
-version = 2
+version = 3
 width_m = 574
 height_m = 462
 
@@ -35,6 +37,9 @@ local_m = [0, 432]
 min_zone_width_m = 40.0        # pragul de 30–40 m cerut de GPS
 min_zone_gap_m = 8.0           # locațiile reale sunt apropiate; sub atât devin o singură zonă
 min_perimeter_margin_m = 10.0
+min_poi_spacing_m = 2.0        # două puncte de interes mai apropiate de atât sunt același loc
+max_poi_walk_m = 40.0          # o toaletă sau un stand stă la cel mult atât de o alee sau de o zonă
+min_poi_edge_clearance_m = 1.0 # un punct de interes nu stă pe marginea unei zone
 
 # Geofence-ul: conturul complexului. În afara lui, un vizitator fără bilet nu este
 # urmărit deloc. Tot ce este înăuntru și nu ține de o zonă este promenadă.
@@ -254,3 +259,1434 @@ paths = [
   { from = "j-sala-comedie", to = "in-sala-comedie", type = "alley", width_m = 6.0 },
   { from = "j-loc-joaca", to = "in-loc-joaca", type = "alley", width_m = 6.0 },
 ]
+
+# --- Puncte de interes --------------------------------------------------------
+# Tot ce apare pe harta oficială și este prea mic pentru un geofence: standuri,
+# toalete, baruri, activări ale partenerilor, atracții mici, servicii. GPS-ul nu
+# poate spune dacă un telefon este la un stand de 5 m, deci un punct de interes
+# nu produce vizite; se arată pe hartă și se leagă de zona în care se află.
+#
+# category: toilet | food | drink | shop | activation | attraction | service | medical
+# legend și legend_section: semnul și secțiunea din legenda hărții oficiale.
+# brand: marca partenerului, unde există. footprint_m: lățime × adâncime, aproximativ.
+# position: centrul semnului de pe harta oficială, în metri (0,296 m pe pixel).
+# `zone_id` nu se scrie aici: se calculează din poziție la generare.
+
+# Toalete (facilități, fără literă pe harta oficială).
+
+[[pois]]
+id = "toaleta-vest"
+name = "Toaletă"
+category = "toilet"
+legend_section = "Facilități"
+position = [21, 365.9]
+footprint_m = [17, 30]
+
+[[pois]]
+id = "toaleta-nord"
+name = "Toaletă"
+category = "toilet"
+legend_section = "Facilități"
+position = [405.5, 398.4]
+footprint_m = [29, 16]
+
+[[pois]]
+id = "toaleta-arena"
+name = "Toaletă"
+category = "toilet"
+legend_section = "Facilități"
+position = [362.9, 139.1]
+
+# Food Corner: numerele mov 1–48 din legendă. Unele standuri apar în mai multe locuri.
+
+[[pois]]
+id = "mancare-american-ice-cream"
+name = "American Ice Cream"
+category = "food"
+legend = "1"
+legend_section = "Food Corner"
+position = [168.1, 356.7]
+
+[[pois]]
+id = "mancare-american-ice-cream-2"
+name = "American Ice Cream"
+category = "food"
+legend = "1"
+legend_section = "Food Corner"
+position = [432.5, 305.2]
+
+[[pois]]
+id = "mancare-eat-here-donuts"
+name = "Eat Here Donuts"
+category = "food"
+legend = "2"
+legend_section = "Food Corner"
+position = [176.1, 356.4]
+
+[[pois]]
+id = "mancare-eat-here-donuts-2"
+name = "Eat Here Donuts"
+category = "food"
+legend = "2"
+legend_section = "Food Corner"
+position = [452.9, 270]
+
+[[pois]]
+id = "mancare-famous-waffles"
+name = "Famous Waffles"
+category = "food"
+legend = "3"
+legend_section = "Food Corner"
+position = [184.4, 359.6]
+
+[[pois]]
+id = "mancare-famous-waffles-2"
+name = "Famous Waffles"
+category = "food"
+legend = "3"
+legend_section = "Food Corner"
+position = [380.7, 341]
+
+[[pois]]
+id = "mancare-pizza-vibe"
+name = "Pizza Vibe"
+category = "food"
+legend = "4"
+legend_section = "Food Corner"
+position = [234.4, 399.6]
+
+[[pois]]
+id = "mancare-nikos-greek-taverna"
+name = "Nikos Greek Taverna"
+category = "food"
+legend = "5"
+legend_section = "Food Corner"
+position = [246.9, 399.6]
+
+[[pois]]
+id = "mancare-burgr-factory"
+name = "Burgr Factory"
+category = "food"
+legend = "6"
+legend_section = "Food Corner"
+position = [262.3, 399.6]
+
+[[pois]]
+id = "mancare-august-rumenit"
+name = "August Rumenit"
+category = "food"
+legend = "7"
+legend_section = "Food Corner"
+position = [291.9, 399.6]
+
+[[pois]]
+id = "mancare-splendid-chicken"
+name = "Splendid Chicken"
+category = "food"
+legend = "8"
+legend_section = "Food Corner"
+position = [305.5, 399.6]
+
+[[pois]]
+id = "mancare-cartofisserie"
+name = "Cartofisserie"
+category = "food"
+legend = "9"
+legend_section = "Food Corner"
+position = [41.4, 391.3]
+
+[[pois]]
+id = "mancare-cartofisserie-2"
+name = "Cartofisserie"
+category = "food"
+legend = "9"
+legend_section = "Food Corner"
+position = [320.6, 399.6]
+
+[[pois]]
+id = "mancare-la-mici"
+name = "La Mici"
+category = "food"
+legend = "10"
+legend_section = "Food Corner"
+position = [334.8, 399.6]
+
+[[pois]]
+id = "mancare-treevi-bao-house"
+name = "Treevi & Bao House"
+category = "food"
+legend = "11"
+legend_section = "Food Corner"
+position = [353.4, 399.6]
+
+[[pois]]
+id = "mancare-the-food-story"
+name = "The Food Story"
+category = "food"
+legend = "12"
+legend_section = "Food Corner"
+position = [369.1, 399.6]
+
+[[pois]]
+id = "mancare-sea-you-noodles"
+name = "Sea You Noodles"
+category = "food"
+legend = "13"
+legend_section = "Food Corner"
+position = [383.9, 399.6]
+
+[[pois]]
+id = "mancare-dominos"
+name = "Dominos"
+category = "food"
+legend = "14"
+legend_section = "Food Corner"
+position = [244.2, 357.3]
+
+[[pois]]
+id = "mancare-trenta-pizza"
+name = "Trenta Pizza"
+category = "food"
+legend = "15"
+legend_section = "Food Corner"
+position = [286.2, 362.9]
+
+[[pois]]
+id = "mancare-shaormeria-baneasa"
+name = "Shaormeria Băneasa"
+category = "food"
+legend = "16"
+legend_section = "Food Corner"
+position = [305.2, 358.8]
+
+[[pois]]
+id = "mancare-pizza-mafia"
+name = "Pizza Mafia"
+category = "food"
+legend = "17"
+legend_section = "Food Corner"
+position = [41.4, 375.9]
+
+[[pois]]
+id = "mancare-pizza-mafia-2"
+name = "Pizza Mafia"
+category = "food"
+legend = "17"
+legend_section = "Food Corner"
+position = [251.3, 316.1]
+
+[[pois]]
+id = "mancare-burgerini"
+name = "Burgerini"
+category = "food"
+legend = "18"
+legend_section = "Food Corner"
+position = [327.7, 329.2]
+
+[[pois]]
+id = "mancare-dabo"
+name = "Dabo"
+category = "food"
+legend = "19"
+legend_section = "Food Corner"
+position = [337.7, 332.1]
+
+[[pois]]
+id = "mancare-kfc"
+name = "KFC"
+category = "food"
+legend = "20"
+legend_section = "Food Corner"
+position = [348.7, 324.4]
+
+[[pois]]
+id = "mancare-taco-bell"
+name = "Taco Bell"
+category = "food"
+legend = "21"
+legend_section = "Food Corner"
+position = [367, 326.5]
+
+[[pois]]
+id = "mancare-cannoleria"
+name = "Cannoleria"
+category = "food"
+legend = "22"
+legend_section = "Food Corner"
+position = [393.1, 337.7]
+
+[[pois]]
+id = "mancare-macaroni"
+name = "Macaroni"
+category = "food"
+legend = "23"
+legend_section = "Food Corner"
+position = [400.5, 332.1]
+
+[[pois]]
+id = "mancare-reina"
+name = "Reina"
+category = "food"
+legend = "24"
+legend_section = "Food Corner"
+position = [412.6, 329.7]
+
+[[pois]]
+id = "mancare-bulevard-doner"
+name = "Bulevard Doner"
+category = "food"
+legend = "25"
+legend_section = "Food Corner"
+position = [415, 318.2]
+
+[[pois]]
+id = "mancare-texas-bbq"
+name = "Texas BBQ"
+category = "food"
+legend = "26"
+legend_section = "Food Corner"
+position = [425.1, 316.4]
+
+[[pois]]
+id = "mancare-meat-inc"
+name = "Meat Inc"
+category = "food"
+legend = "27"
+legend_section = "Food Corner"
+position = [436.3, 294.5]
+
+[[pois]]
+id = "mancare-panadrino"
+name = "Panadrino"
+category = "food"
+legend = "28"
+legend_section = "Food Corner"
+position = [443.1, 288.3]
+
+[[pois]]
+id = "mancare-vafe-obraznice"
+name = "Vafe Obraznice"
+category = "food"
+legend = "29"
+legend_section = "Food Corner"
+position = [425.4, 281.2]
+
+[[pois]]
+id = "mancare-pure-vibe"
+name = "Pure Vibe"
+category = "food"
+legend = "30"
+legend_section = "Food Corner"
+position = [433.9, 281.5]
+
+[[pois]]
+id = "mancare-pokka-churros"
+name = "Pokka Churros"
+category = "food"
+legend = "31"
+legend_section = "Food Corner"
+position = [450.2, 281.2]
+
+[[pois]]
+id = "mancare-buzz-over"
+name = "Buzz Over"
+category = "food"
+legend = "32"
+legend_section = "Food Corner"
+position = [437.2, 256.6]
+
+[[pois]]
+id = "mancare-ruby"
+name = "Ruby"
+category = "food"
+legend = "33"
+legend_section = "Food Corner"
+position = [437.2, 249.2]
+
+[[pois]]
+id = "mancare-kranz"
+name = "Kranz"
+category = "food"
+legend = "34"
+legend_section = "Food Corner"
+position = [443.7, 261.7]
+
+[[pois]]
+id = "mancare-lotto"
+name = "Lotto"
+category = "food"
+legend = "35"
+legend_section = "Food Corner"
+position = [452.9, 251]
+
+[[pois]]
+id = "mancare-dooz"
+name = "Dooz"
+category = "food"
+legend = "36"
+legend_section = "Food Corner"
+position = [446.4, 233]
+
+[[pois]]
+id = "mancare-vitium-burgers"
+name = "Vitium Burgers"
+category = "food"
+legend = "37"
+legend_section = "Food Corner"
+position = [427.7, 230.6]
+
+[[pois]]
+id = "mancare-boutique-sweet"
+name = "Boutique Sweet"
+category = "food"
+legend = "38"
+legend_section = "Food Corner"
+position = [417.7, 225.3]
+
+[[pois]]
+id = "mancare-la-balci"
+name = "La Balci"
+category = "food"
+legend = "39"
+legend_section = "Food Corner"
+position = [420.3, 217.3]
+
+[[pois]]
+id = "mancare-galactic-popcorn"
+name = "Galactic Popcorn"
+category = "food"
+legend = "40"
+legend_section = "Food Corner"
+position = [146.8, 394.9]
+
+[[pois]]
+id = "mancare-japanos"
+name = "Japanos"
+category = "food"
+legend = "41"
+legend_section = "Food Corner"
+position = [290.7, 287.7]
+
+[[pois]]
+id = "mancare-gold-baklava"
+name = "Gold Baklava"
+category = "food"
+legend = "42"
+legend_section = "Food Corner"
+position = [294.5, 281.8]
+
+[[pois]]
+id = "mancare-sombrero"
+name = "Sombrero"
+category = "food"
+legend = "43"
+legend_section = "Food Corner"
+position = [302.8, 285.3]
+
+[[pois]]
+id = "mancare-ikaria"
+name = "Ikaria"
+category = "food"
+legend = "44"
+legend_section = "Food Corner"
+position = [343.1, 284.5]
+
+[[pois]]
+id = "mancare-le-jambon"
+name = "Le Jambon"
+category = "food"
+legend = "45"
+legend_section = "Food Corner"
+position = [351.9, 284.5]
+
+[[pois]]
+id = "mancare-transalpina"
+name = "Transalpina"
+category = "food"
+legend = "46"
+legend_section = "Food Corner"
+position = [359, 284.5]
+
+[[pois]]
+id = "mancare-krust"
+name = "Krust"
+category = "food"
+legend = "47"
+legend_section = "Food Corner"
+position = [366.7, 281.2]
+
+[[pois]]
+id = "mancare-plescavita"
+name = "Plescavita"
+category = "food"
+legend = "48"
+legend_section = "Food Corner"
+position = [53.6, 395.8]
+
+# Cafenea / Bar: numerele mov 49–56 din legendă.
+
+[[pois]]
+id = "cafenea-5-to-go"
+name = "5 To Go"
+category = "drink"
+legend = "49"
+legend_section = "Cafenea / Bar"
+position = [280.3, 286.2]
+
+[[pois]]
+id = "cafenea-5-to-go-2"
+name = "5 To Go"
+category = "drink"
+legend = "49"
+legend_section = "Cafenea / Bar"
+position = [314.4, 327.7]
+
+[[pois]]
+id = "cafenea-5-to-go-3"
+name = "5 To Go"
+category = "drink"
+legend = "49"
+legend_section = "Cafenea / Bar"
+position = [386, 335.4]
+
+[[pois]]
+id = "cafenea-pick-up-coffee"
+name = "Pick Up Coffee"
+category = "drink"
+legend = "50"
+legend_section = "Cafenea / Bar"
+position = [425.4, 271.1]
+
+[[pois]]
+id = "cafenea-tanz"
+name = "Tanz"
+category = "drink"
+legend = "51"
+legend_section = "Cafenea / Bar"
+position = [368.5, 315.2]
+
+[[pois]]
+id = "cafenea-kaf"
+name = "KAF"
+category = "drink"
+legend = "52"
+legend_section = "Cafenea / Bar"
+position = [212.2, 356.1]
+
+[[pois]]
+id = "cafenea-daiana-dines"
+name = "Daiana Dines"
+category = "drink"
+legend = "53"
+legend_section = "Cafenea / Bar"
+position = [378.6, 332.7]
+
+[[pois]]
+id = "cafenea-book-zone-cafenea"
+name = "Book Zone + Cafenea"
+category = "drink"
+legend = "54"
+legend_section = "Cafenea / Bar"
+position = [284.5, 348.1]
+
+[[pois]]
+id = "cafenea-domeniile-ostrov"
+name = "Domeniile Ostrov"
+category = "drink"
+legend = "55"
+legend_section = "Cafenea / Bar"
+position = [304, 294.8]
+
+[[pois]]
+id = "cafenea-altos-bar"
+name = "Altos Bar"
+category = "drink"
+legend = "56"
+legend_section = "Cafenea / Bar"
+position = [314.9, 317.9]
+
+# Baruri (facilități): pictograma de bar, fără nume pe harta oficială.
+
+[[pois]]
+id = "bar-01"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [40.6, 362.6]
+
+[[pois]]
+id = "bar-02"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [86.7, 362.6]
+
+[[pois]]
+id = "bar-03"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [170.8, 416.8]
+
+[[pois]]
+id = "bar-04"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [192.7, 404.6]
+
+[[pois]]
+id = "bar-05"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [205.4, 287.4]
+
+[[pois]]
+id = "bar-06"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [215.2, 397.5]
+
+[[pois]]
+id = "bar-07"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [222.6, 351.6]
+
+[[pois]]
+id = "bar-08"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [236.5, 196]
+
+[[pois]]
+id = "bar-09"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [246.3, 263.7]
+
+[[pois]]
+id = "bar-10"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [255.2, 105.7]
+
+[[pois]]
+id = "bar-11"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [256.9, 157.8]
+
+[[pois]]
+id = "bar-12"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [352.2, 109.5]
+
+[[pois]]
+id = "bar-13"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [355.2, 297.5]
+
+[[pois]]
+id = "bar-14"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [380.1, 209.6]
+
+[[pois]]
+id = "bar-15"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [414.1, 298.1]
+
+[[pois]]
+id = "bar-16"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [429.8, 373.6]
+
+[[pois]]
+id = "bar-17"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [437.8, 214]
+
+[[pois]]
+id = "bar-18"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [453.8, 240.6]
+
+[[pois]]
+id = "bar-19"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [484.3, 319.1]
+
+[[pois]]
+id = "bar-20"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [492.5, 198.6]
+
+[[pois]]
+id = "bar-21"
+name = "Bar"
+category = "drink"
+legend_section = "Facilități"
+position = [507.9, 254.6]
+
+# Fashion Street: numerele roz 1–27 din legendă.
+
+[[pois]]
+id = "fashion-porc"
+name = "Porc"
+category = "shop"
+legend = "1"
+legend_section = "Fashion Street"
+position = [258.1, 354.9]
+
+[[pois]]
+id = "fashion-bogas"
+name = "Bogas"
+category = "shop"
+legend = "2"
+legend_section = "Fashion Street"
+position = [231.5, 314.6]
+
+[[pois]]
+id = "fashion-neovista"
+name = "Neovista"
+category = "shop"
+legend = "3"
+legend_section = "Fashion Street"
+position = [389.5, 324.7]
+
+[[pois]]
+id = "fashion-made-by-society"
+name = "Made by Society"
+category = "shop"
+legend = "4"
+legend_section = "Fashion Street"
+position = [455.8, 230]
+
+[[pois]]
+id = "fashion-noriel"
+name = "Noriel"
+category = "shop"
+legend = "5"
+legend_section = "Fashion Street"
+position = [506.8, 221.4]
+
+[[pois]]
+id = "fashion-young-rich-white"
+name = "Young Rich White"
+category = "shop"
+legend = "6"
+legend_section = "Fashion Street"
+position = [287.1, 296.3]
+
+[[pois]]
+id = "fashion-ice-concept"
+name = "Ice Concept"
+category = "shop"
+legend = "7"
+legend_section = "Fashion Street"
+position = [295.7, 296.3]
+
+[[pois]]
+id = "fashion-eau-dubai"
+name = "Eau Dubai"
+category = "shop"
+legend = "8"
+legend_section = "Fashion Street"
+position = [310.8, 296.3]
+
+[[pois]]
+id = "fashion-flash-art"
+name = "Flash Art"
+category = "shop"
+legend = "9"
+legend_section = "Fashion Street"
+position = [316.1, 296.3]
+
+[[pois]]
+id = "fashion-secret-fashion-society"
+name = "Secret Fashion Society"
+category = "shop"
+legend = "10"
+legend_section = "Fashion Street"
+position = [322, 296.3]
+
+[[pois]]
+id = "fashion-signature-by-g"
+name = "Signature by G"
+category = "shop"
+legend = "11"
+legend_section = "Fashion Street"
+position = [327.7, 296.3]
+
+[[pois]]
+id = "fashion-modish"
+name = "Modish"
+category = "shop"
+legend = "12"
+legend_section = "Fashion Street"
+position = [334.5, 292.7]
+
+[[pois]]
+id = "fashion-lainer"
+name = "Lainer"
+category = "shop"
+legend = "13"
+legend_section = "Fashion Street"
+position = [338.9, 299.3]
+
+[[pois]]
+id = "fashion-fda"
+name = "FDA"
+category = "shop"
+legend = "14"
+legend_section = "Fashion Street"
+position = [341.9, 292.4]
+
+[[pois]]
+id = "fashion-party-shop"
+name = "Party Shop"
+category = "shop"
+legend = "15"
+legend_section = "Fashion Street"
+position = [346.6, 299.3]
+
+[[pois]]
+id = "fashion-urban-brands"
+name = "Urban Brands"
+category = "shop"
+legend = "16"
+legend_section = "Fashion Street"
+position = [351.4, 299.6]
+
+[[pois]]
+id = "fashion-maws-shop"
+name = "Maws Shop"
+category = "shop"
+legend = "17"
+legend_section = "Fashion Street"
+position = [355.5, 292.4]
+
+[[pois]]
+id = "fashion-waves"
+name = "Waves"
+category = "shop"
+legend = "18"
+legend_section = "Fashion Street"
+position = [371.2, 293.6]
+
+[[pois]]
+id = "fashion-girl-code"
+name = "Girl Code"
+category = "shop"
+legend = "19"
+legend_section = "Fashion Street"
+position = [378.3, 293.6]
+
+[[pois]]
+id = "fashion-hamza"
+name = "Hamza"
+category = "shop"
+legend = "20"
+legend_section = "Fashion Street"
+position = [377.4, 315.2]
+
+[[pois]]
+id = "fashion-miniso"
+name = "Miniso"
+category = "shop"
+legend = "21"
+legend_section = "Fashion Street"
+position = [355.2, 313.8]
+
+[[pois]]
+id = "fashion-dahlia"
+name = "Dahlia"
+category = "shop"
+legend = "22"
+legend_section = "Fashion Street"
+position = [348.1, 313.8]
+
+[[pois]]
+id = "fashion-art-area"
+name = "Art Area"
+category = "shop"
+legend = "23"
+legend_section = "Fashion Street"
+position = [341.3, 313.8]
+
+[[pois]]
+id = "fashion-southside"
+name = "Southside"
+category = "shop"
+legend = "24"
+legend_section = "Fashion Street"
+position = [334.8, 316.7]
+
+[[pois]]
+id = "fashion-barner"
+name = "Barner"
+category = "shop"
+legend = "25"
+legend_section = "Fashion Street"
+position = [328, 313.8]
+
+[[pois]]
+id = "fashion-grim"
+name = "Grim"
+category = "shop"
+legend = "26"
+legend_section = "Fashion Street"
+position = [325.3, 307.5]
+
+[[pois]]
+id = "fashion-miniso-2"
+name = "Miniso"
+category = "shop"
+legend = "27"
+legend_section = "Fashion Street"
+position = [361.7, 313.8]
+
+# Parteneri: literele roz din legendă. Red Bull (U) apare în trei locuri.
+
+[[pois]]
+id = "partener-ursus-cooler"
+name = "Ursus Cooler"
+category = "activation"
+brand = "Ursus"
+legend = "A"
+legend_section = "Parteneri"
+position = [198.6, 354.6]
+
+[[pois]]
+id = "partener-ursus-sports-bar"
+name = "Ursus Sports Bar"
+category = "activation"
+brand = "Ursus"
+legend = "B"
+legend_section = "Parteneri"
+position = [232.7, 354]
+
+[[pois]]
+id = "partener-ursus-remix"
+name = "Ursus Remix"
+category = "activation"
+brand = "Ursus"
+legend = "C"
+legend_section = "Parteneri"
+position = [506.5, 270.8]
+
+[[pois]]
+id = "partener-lidl"
+name = "Lidl"
+category = "activation"
+brand = "Lidl"
+legend = "D"
+legend_section = "Parteneri"
+position = [181.2, 292.4]
+
+[[pois]]
+id = "partener-magazin-lidl"
+name = "Magazin Lidl"
+category = "shop"
+brand = "Lidl"
+legend = "E"
+legend_section = "Parteneri"
+position = [548.2, 332.1]
+footprint_m = [43, 31]
+
+[[pois]]
+id = "partener-coca-cola"
+name = "Coca Cola"
+category = "activation"
+brand = "Coca-Cola"
+legend = "F"
+legend_section = "Parteneri"
+position = [84.4, 290.7]
+
+[[pois]]
+id = "partener-glo-hilo-join-the-circle"
+name = "Glo Hilo Join the Circle"
+category = "activation"
+brand = "glo"
+legend = "G"
+legend_section = "Parteneri"
+position = [249.2, 134.1]
+
+[[pois]]
+id = "partener-bt"
+name = "BT"
+category = "activation"
+brand = "BT"
+legend = "H"
+legend_section = "Parteneri"
+position = [128.5, 283.3]
+
+[[pois]]
+id = "partener-emag"
+name = "eMAG"
+category = "activation"
+brand = "eMAG"
+legend = "J"
+legend_section = "Parteneri"
+position = [132, 344.8]
+
+[[pois]]
+id = "partener-essence"
+name = "Essence"
+category = "activation"
+brand = "Essence"
+legend = "K"
+legend_section = "Parteneri"
+position = [126.1, 332.4]
+
+[[pois]]
+id = "partener-sprite"
+name = "Sprite"
+category = "activation"
+brand = "Sprite"
+legend = "L"
+legend_section = "Parteneri"
+position = [142.1, 335.1]
+
+[[pois]]
+id = "partener-bump-app"
+name = "Bump App"
+category = "activation"
+brand = "Bump"
+legend = "M"
+legend_section = "Parteneri"
+position = [162.8, 326.2]
+
+[[pois]]
+id = "partener-takis"
+name = "Takis"
+category = "activation"
+brand = "Takis"
+legend = "N"
+legend_section = "Parteneri"
+position = [154.2, 316.1]
+
+[[pois]]
+id = "partener-bumbu"
+name = "Bumbu"
+category = "activation"
+brand = "Bumbu"
+legend = "O"
+legend_section = "Parteneri"
+position = [175.8, 313.2]
+
+[[pois]]
+id = "partener-oppo"
+name = "Oppo"
+category = "activation"
+brand = "Oppo"
+legend = "P"
+legend_section = "Parteneri"
+position = [191.2, 311.7]
+
+[[pois]]
+id = "partener-velo"
+name = "Velo"
+category = "activation"
+brand = "Velo"
+legend = "Q"
+legend_section = "Parteneri"
+position = [180.3, 345.4]
+
+[[pois]]
+id = "partener-head-shoulders-old-spice"
+name = "Head & Shoulders + Old Spice"
+category = "activation"
+brand = "Head & Shoulders, Old Spice"
+legend = "R"
+legend_section = "Parteneri"
+position = [194.8, 337.7]
+
+[[pois]]
+id = "partener-jagermeister"
+name = "Jagermeister"
+category = "activation"
+brand = "Jägermeister"
+legend = "S"
+legend_section = "Parteneri"
+position = [252.2, 244.2]
+
+[[pois]]
+id = "partener-stay-fit"
+name = "Stay Fit"
+category = "activation"
+brand = "Stay Fit"
+legend = "T"
+legend_section = "Parteneri"
+position = [256.3, 230.3]
+
+[[pois]]
+id = "partener-red-bull"
+name = "Red Bull"
+category = "activation"
+brand = "Red Bull"
+legend = "U"
+legend_section = "Parteneri"
+position = [150.7, 350.8]
+
+[[pois]]
+id = "partener-red-bull-2"
+name = "Red Bull"
+category = "activation"
+brand = "Red Bull"
+legend = "U"
+legend_section = "Parteneri"
+position = [254.3, 201.3]
+
+[[pois]]
+id = "partener-red-bull-3"
+name = "Red Bull"
+category = "activation"
+brand = "Red Bull"
+legend = "U"
+legend_section = "Parteneri"
+position = [506.5, 242.4]
+
+[[pois]]
+id = "partener-kent"
+name = "Kent"
+category = "activation"
+brand = "Kent"
+legend = "V"
+legend_section = "Parteneri"
+position = [381, 227.9]
+
+[[pois]]
+id = "partener-promotors"
+name = "Promotors"
+category = "activation"
+brand = "Promotors"
+legend = "Y"
+legend_section = "Parteneri"
+position = [403.7, 318.8]
+
+# Experiențe, Sport și Music Spot: literele mov care nu sunt deja zone.
+
+[[pois]]
+id = "roata-panoramica"
+name = "Roata panoramică"
+category = "attraction"
+legend = "H"
+legend_section = "Experiențe"
+position = [133.5, 316.7]
+
+[[pois]]
+id = "tiroliana-lidl"
+name = "Tiroliana Lidl"
+category = "attraction"
+brand = "Lidl"
+legend = "J"
+legend_section = "Experiențe"
+position = [239.2, 234.4]
+
+[[pois]]
+id = "internet-cafe"
+name = "Internet Cafe: Aryo Gaming / No Name Lounge"
+category = "attraction"
+legend = "K"
+legend_section = "Experiențe"
+position = [436.6, 270.5]
+
+[[pois]]
+id = "expo-reptile"
+name = "Expo Reptile"
+category = "attraction"
+legend = "L"
+legend_section = "Experiențe"
+position = [123.4, 254.3]
+
+[[pois]]
+id = "soundwaves-tattoo"
+name = "Soundwaves Tattoo"
+category = "attraction"
+legend = "M"
+legend_section = "Experiențe"
+position = [456.4, 259.3]
+
+[[pois]]
+id = "codite-afro"
+name = "Codițe afro by Nazra"
+category = "attraction"
+brand = "Nazra"
+legend = "N"
+legend_section = "Experiențe"
+position = [363.5, 291.6]
+
+[[pois]]
+id = "teren-basket"
+name = "Teren de basket by BT"
+category = "attraction"
+brand = "BT"
+legend = "O"
+legend_section = "Sport"
+position = [222.3, 336]
+footprint_m = [29, 22]
+
+[[pois]]
+id = "terenuri-padel"
+name = "Terenuri de padel by Lidl"
+category = "attraction"
+brand = "Lidl"
+legend = "P"
+legend_section = "Sport"
+position = [253.1, 334.8]
+footprint_m = [25, 23]
+
+[[pois]]
+id = "roller-rink"
+name = "Roller Rink by Energy Games"
+category = "attraction"
+brand = "Energy Games"
+legend = "Q"
+legend_section = "Sport"
+position = [55.1, 279.7]
+footprint_m = [24, 24]
+
+[[pois]]
+id = "eclipse-music-spot"
+name = "Eclipse Music Spot"
+category = "attraction"
+legend = "R"
+legend_section = "Music Spot"
+position = [320.6, 312.3]
+
+[[pois]]
+id = "domeniile-mitroi"
+name = "Domeniile Mitroi"
+category = "attraction"
+legend = "S"
+legend_section = "Music Spot"
+position = [204.2, 396.9]
+
+[[pois]]
+id = "the-bus"
+name = "The Bus"
+category = "attraction"
+legend = "T"
+legend_section = "Music Spot"
+position = [159.8, 280.9]
+
+[[pois]]
+id = "piateta-nibiru"
+name = "Piațeta Nibiru"
+category = "attraction"
+legend = "V"
+legend_section = "Music Spot"
+position = [367.6, 246]
+
+# Facilități: top-up, ATM, MAI, locker, bilete, help desk, garanție, VIP, magazin, medical.
+
+[[pois]]
+id = "topup-vest"
+name = "Top-up"
+category = "service"
+legend_section = "Facilități"
+position = [82.3, 437.2]
+
+[[pois]]
+id = "topup-nord"
+name = "Top-up"
+category = "service"
+legend_section = "Facilități"
+position = [403.7, 379.8]
+
+[[pois]]
+id = "topup-gradini"
+name = "Top-up"
+category = "service"
+legend_section = "Facilități"
+position = [259.3, 192.7]
+
+[[pois]]
+id = "topup-est-1"
+name = "Top-up"
+category = "service"
+legend_section = "Facilități"
+position = [505.3, 296.9]
+
+[[pois]]
+id = "topup-est-2"
+name = "Top-up"
+category = "service"
+legend_section = "Facilități"
+position = [484.6, 174.3]
+
+[[pois]]
+id = "topup-est-3"
+name = "Top-up"
+category = "service"
+legend_section = "Facilități"
+position = [485.7, 163.7]
+
+[[pois]]
+id = "topup-est-4"
+name = "Top-up"
+category = "service"
+legend_section = "Facilități"
+position = [487.2, 148.6]
+
+[[pois]]
+id = "topup-est-5"
+name = "Top-up"
+category = "service"
+legend_section = "Facilități"
+position = [488.4, 140]
+
+[[pois]]
+id = "atm-vest"
+name = "ATM"
+category = "service"
+legend_section = "Facilități"
+position = [123.4, 394.6]
+
+[[pois]]
+id = "atm-est"
+name = "ATM"
+category = "service"
+legend_section = "Facilități"
+position = [491.4, 128.5]
+
+[[pois]]
+id = "mai-vest"
+name = "MAI"
+category = "service"
+legend_section = "Facilități"
+position = [73.1, 399.3]
+
+[[pois]]
+id = "mai-est"
+name = "MAI"
+category = "service"
+legend_section = "Facilități"
+position = [505.9, 96.2]
+
+[[pois]]
+id = "locker-vest"
+name = "Locker - Fanbox"
+category = "service"
+legend_section = "Facilități"
+position = [37.9, 408.5]
+
+[[pois]]
+id = "locker-est"
+name = "Locker - Fanbox"
+category = "service"
+legend_section = "Facilități"
+position = [482.5, 34.9]
+
+[[pois]]
+id = "bilete-est"
+name = "Bilete"
+category = "service"
+legend_section = "Facilități"
+position = [506.8, 26.6]
+
+[[pois]]
+id = "help-desk"
+name = "Help Desk"
+category = "service"
+legend_section = "Facilități"
+position = [502.3, 288]
+
+[[pois]]
+id = "garantie-1"
+name = "Sistem de garanție"
+category = "service"
+legend_section = "Facilități"
+position = [515.6, 313.8]
+
+[[pois]]
+id = "garantie-2"
+name = "Sistem de garanție"
+category = "service"
+legend_section = "Facilități"
+position = [557.1, 309.9]
+
+[[pois]]
+id = "zona-vip"
+name = "Zonă VIP"
+category = "service"
+legend_section = "Facilități"
+position = [357, 118.4]
+
+[[pois]]
+id = "zona-uvip"
+name = "Zonă UVIP"
+category = "service"
+legend_section = "Facilități"
+position = [250.1, 114]
+
+[[pois]]
+id = "sex-shop"
+name = "Sex Shop by Love Beach"
+category = "shop"
+brand = "Love Beach"
+legend_section = "Facilități"
+position = [424.8, 217.6]
+
+[[pois]]
+id = "spital"
+name = "Spital"
+category = "medical"
+legend_section = "Facilități"
+position = [18.9, 297.2]
+footprint_m = [39, 49]
+
+[[pois]]
+id = "spital-scena-centrala"
+name = "Spital"
+category = "medical"
+legend_section = "Facilități"
+position = [452.6, 402]
+
+[[pois]]
+id = "spital-gradini"
+name = "Spital"
+category = "medical"
+legend_section = "Facilități"
+position = [253.7, 183.8]
+
+[[pois]]
+id = "spital-est"
+name = "Spital"
+category = "medical"
+legend_section = "Facilități"
+position = [496.4, 115.1]
+
+[[pois]]
+id = "caravana-medici"
+name = "Caravana cu medici"
+category = "medical"
+legend_section = "Facilități"
+position = [497.3, 164.9]

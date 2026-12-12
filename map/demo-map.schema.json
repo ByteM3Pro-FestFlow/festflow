@@ -1,0 +1,338 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harta demo FestFlow",
+  "description": "Fișierul map/demo-map.geojson: un FeatureCollection în WGS84, cu poziții [lon, lat]. Fiecare element are properties.kind și properties.id. Schema este închisă: o proprietate nouă în hartă cere o schimbare aici, iar testul din simulator/tests/test_demo_map.py verifică exportul cu această schemă.",
+  "type": "object",
+  "required": ["type", "name", "festflow", "bbox", "features"],
+  "additionalProperties": false,
+  "properties": {
+    "type": { "const": "FeatureCollection" },
+    "name": { "$ref": "#/$defs/Slug" },
+    "festflow": { "$ref": "#/$defs/Meta" },
+    "bbox": {
+      "description": "[lon minim, lat minim, lon maxim, lat maxim] al perimetrului.",
+      "type": "array",
+      "prefixItems": [
+        { "$ref": "#/$defs/Longitude" },
+        { "$ref": "#/$defs/Latitude" },
+        { "$ref": "#/$defs/Longitude" },
+        { "$ref": "#/$defs/Latitude" }
+      ],
+      "items": false,
+      "minItems": 4
+    },
+    "features": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/PerimeterFeature" },
+          { "$ref": "#/$defs/ZoneFeature" },
+          { "$ref": "#/$defs/GateFeature" },
+          { "$ref": "#/$defs/SensorFeature" },
+          { "$ref": "#/$defs/PathNodeFeature" },
+          { "$ref": "#/$defs/PathFeature" },
+          { "$ref": "#/$defs/PoiFeature" }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "Slug": {
+      "description": "Id stabil: litere mici fără diacritice, cifre, cratime.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64
+    },
+    "PathId": {
+      "description": "Id-ul unei alei: id-urile celor două noduri, legate prin două cratime.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Longitude": { "type": "number", "minimum": -180, "maximum": 180 },
+    "Latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+    "Position": {
+      "description": "[lon, lat], în grade zecimale, WGS84.",
+      "type": "array",
+      "prefixItems": [{ "$ref": "#/$defs/Longitude" }, { "$ref": "#/$defs/Latitude" }],
+      "items": false,
+      "minItems": 2
+    },
+    "PositiveNumber": { "type": "number", "exclusiveMinimum": 0 },
+    "Meta": {
+      "description": "Datele hărții. Cu ancora, orice client poate trece înapoi în metri.",
+      "type": "object",
+      "required": ["map_id", "map_name", "version", "simulated", "size_m", "anchor"],
+      "additionalProperties": false,
+      "properties": {
+        "map_id": { "$ref": "#/$defs/Slug" },
+        "map_name": { "type": "string", "minLength": 1 },
+        "version": { "type": "integer", "minimum": 1 },
+        "simulated": { "const": true },
+        "size_m": {
+          "description": "[lățime, înălțime] a hărții, în metri.",
+          "type": "array",
+          "prefixItems": [{ "$ref": "#/$defs/PositiveNumber" }, { "$ref": "#/$defs/PositiveNumber" }],
+          "items": false,
+          "minItems": 2
+        },
+        "anchor": {
+          "description": "Punctul local local_m (în metri) se află la lat, lon; bearing_deg este direcția axei y locale față de nord.",
+          "type": "object",
+          "required": ["lat", "lon", "bearing_deg", "local_m"],
+          "additionalProperties": false,
+          "properties": {
+            "lat": { "$ref": "#/$defs/Latitude" },
+            "lon": { "$ref": "#/$defs/Longitude" },
+            "bearing_deg": { "type": "number" },
+            "local_m": {
+              "type": "array",
+              "prefixItems": [{ "type": "number" }, { "type": "number" }],
+              "items": false,
+              "minItems": 2
+            }
+          }
+        }
+      }
+    },
+    "PointGeometry": {
+      "type": "object",
+      "required": ["type", "coordinates"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "Point" },
+        "coordinates": { "$ref": "#/$defs/Position" }
+      }
+    },
+    "PolygonGeometry": {
+      "description": "Un singur inel exterior, închis: primul punct se repetă la sfârșit.",
+      "type": "object",
+      "required": ["type", "coordinates"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "Polygon" },
+        "coordinates": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": { "type": "array", "minItems": 4, "items": { "$ref": "#/$defs/Position" } }
+        }
+      }
+    },
+    "LineStringGeometry": {
+      "description": "Un segment drept, de la nodul from la nodul to.",
+      "type": "object",
+      "required": ["type", "coordinates"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "LineString" },
+        "coordinates": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/Position" } }
+      }
+    },
+    "ZoneType": {
+      "description": "Tipul unei zone. Nu există o zonă „promenadă”: promenada este perimetrul minus zonele.",
+      "enum": ["stage", "bar", "stand", "attraction"]
+    },
+    "PoiCategory": {
+      "description": "Categoria unui punct de interes. Listă închisă: un client poate alege pictograma fără o ramură „altceva”.",
+      "enum": ["toilet", "food", "drink", "shop", "activation", "attraction", "service", "medical"]
+    },
+    "PerimeterFeature": {
+      "description": "Conturul complexului, geofence-ul de intrare și ieșire. Un singur element.",
+      "type": "object",
+      "required": ["type", "properties", "geometry"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "Feature" },
+        "geometry": { "$ref": "#/$defs/PolygonGeometry" },
+        "properties": {
+          "type": "object",
+          "required": ["kind", "id", "name", "area_m2", "monitor_circle"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "perimeter" },
+            "id": { "$ref": "#/$defs/Slug" },
+            "name": { "type": "string", "minLength": 1 },
+            "area_m2": { "type": "integer", "minimum": 1 },
+            "monitor_circle": {
+              "description": "Cercul care cuprinde perimetrul, pentru geofence-urile circulare din iOS.",
+              "type": "object",
+              "required": ["center", "radius_m"],
+              "additionalProperties": false,
+              "properties": {
+                "center": { "$ref": "#/$defs/Position" },
+                "radius_m": { "type": "integer", "minimum": 1 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ZoneFeature": {
+      "description": "O zonă măsurată prin geofence: vizite, ocupare, timp petrecut.",
+      "type": "object",
+      "required": ["type", "properties", "geometry"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "Feature" },
+        "geometry": { "$ref": "#/$defs/PolygonGeometry" },
+        "properties": {
+          "type": "object",
+          "required": ["kind", "id", "name", "zone_type", "requires_ticket", "capacity", "area_m2"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "zone" },
+            "id": { "$ref": "#/$defs/Slug" },
+            "name": { "type": "string", "minLength": 1 },
+            "zone_type": { "$ref": "#/$defs/ZoneType" },
+            "requires_ticket": { "type": "boolean" },
+            "capacity": { "type": "integer", "minimum": 1 },
+            "area_m2": { "type": "integer", "minimum": 1 },
+            "stage_name": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "GateFeature": {
+      "description": "O poartă: un punct cu rază. zone_id este ce se intră prin ea: o zonă sau perimetrul.",
+      "type": "object",
+      "required": ["type", "properties", "geometry"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "Feature" },
+        "geometry": { "$ref": "#/$defs/PointGeometry" },
+        "properties": {
+          "type": "object",
+          "required": ["kind", "id", "name", "radius_m", "zone_id"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "gate" },
+            "id": { "$ref": "#/$defs/Slug" },
+            "name": { "type": "string", "minLength": 1 },
+            "radius_m": { "$ref": "#/$defs/PositiveNumber" },
+            "zone_id": { "$ref": "#/$defs/Slug" }
+          }
+        }
+      }
+    },
+    "SensorFeature": {
+      "description": "Senzorul de prezență al unei porți.",
+      "type": "object",
+      "required": ["type", "properties", "geometry"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "Feature" },
+        "geometry": { "$ref": "#/$defs/PointGeometry" },
+        "properties": {
+          "type": "object",
+          "required": ["kind", "id", "name", "gate_id", "virtual"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "sensor" },
+            "id": { "$ref": "#/$defs/Slug" },
+            "name": { "type": "string", "minLength": 1 },
+            "gate_id": { "$ref": "#/$defs/Slug" },
+            "virtual": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "PathNodeFeature": {
+      "description": "Un nod al grafului de alei. O poartă este și nod, cu același id.",
+      "type": "object",
+      "required": ["type", "properties", "geometry"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "Feature" },
+        "geometry": { "$ref": "#/$defs/PointGeometry" },
+        "properties": {
+          "type": "object",
+          "required": ["kind", "id", "node_kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "path_node" },
+            "id": { "$ref": "#/$defs/Slug" },
+            "node_kind": { "enum": ["gate", "junction", "entry"] },
+            "zone_id": {
+              "description": "Zona în care duce un nod de intrare (entry) sau o poartă.",
+              "$ref": "#/$defs/Slug"
+            }
+          }
+        }
+      }
+    },
+    "PathFeature": {
+      "description": "O alee: muchie a grafului între două noduri.",
+      "type": "object",
+      "required": ["type", "properties", "geometry"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "Feature" },
+        "geometry": { "$ref": "#/$defs/LineStringGeometry" },
+        "properties": {
+          "type": "object",
+          "required": ["kind", "id", "path_type", "width_m", "length_m", "from", "to"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "path" },
+            "id": { "$ref": "#/$defs/PathId" },
+            "path_type": {
+              "description": "promenade = alee principală, alley = alee scurtă spre o zonă.",
+              "enum": ["promenade", "alley"]
+            },
+            "width_m": { "$ref": "#/$defs/PositiveNumber" },
+            "length_m": { "$ref": "#/$defs/PositiveNumber" },
+            "from": { "$ref": "#/$defs/Slug" },
+            "to": { "$ref": "#/$defs/Slug" }
+          }
+        }
+      }
+    },
+    "PoiFeature": {
+      "description": "Un punct de interes: stand, toaletă, bar, activare. Nu este geofence și nu produce vizite.",
+      "type": "object",
+      "required": ["type", "properties", "geometry"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "Feature" },
+        "geometry": { "$ref": "#/$defs/PointGeometry" },
+        "properties": {
+          "type": "object",
+          "required": ["kind", "id", "name", "category", "zone_id"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "poi" },
+            "id": {
+              "description": "Unic în toată harta, nu doar între puncte.",
+              "$ref": "#/$defs/Slug"
+            },
+            "name": { "type": "string", "minLength": 1 },
+            "category": { "$ref": "#/$defs/PoiCategory" },
+            "zone_id": {
+              "description": "Zona care conține punctul sau perimetrul, pentru un punct de pe promenadă.",
+              "$ref": "#/$defs/Slug"
+            },
+            "brand": { "description": "Marca partenerului.", "type": "string", "minLength": 1 },
+            "legend": {
+              "description": "Semnul de pe harta oficială: un număr sau o literă.",
+              "type": "string",
+              "minLength": 1
+            },
+            "legend_section": {
+              "description": "Secțiunea din legenda hărții oficiale, de exemplu „Parteneri”.",
+              "type": "string",
+              "minLength": 1
+            },
+            "footprint_m": {
+              "description": "[lățime, adâncime] aproximativă, în metri.",
+              "type": "array",
+              "prefixItems": [{ "$ref": "#/$defs/PositiveNumber" }, { "$ref": "#/$defs/PositiveNumber" }],
+              "items": false,
+              "minItems": 2
+            }
+          }
+        }
+      }
+    }
+  }
+}

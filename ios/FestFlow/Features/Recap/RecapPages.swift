@@ -513,7 +513,7 @@ private struct NightPage: View {
                     .minimumScaleFactor(0.5)
                     .foregroundStyle(RecapPage.night.palette.accent)
                     .entering(isShown, order: 1)
-                Text("după seara de \(latest.date.weekdayName)")
+                Text("după seara de \(latest.night.date.weekdayName)")
                     .font(.title3.weight(.medium))
                     .entering(isShown, order: 2)
             }
@@ -529,15 +529,16 @@ private struct NightPage: View {
 
     private var nights: some View {
         VStack(spacing: 14) {
-            ForEach(Array(recap.nights.enumerated()), id: \.element.id) { index, night in
+            ForEach(Array(staysByNight.enumerated()), id: \.element.night.id) { index, entry in
+                let (night, stay) = entry
                 HStack(spacing: 12) {
                     Text("\(night.date.weekdayCode) \(night.date.dayNumber)")
                         .poster(22, relativeTo: .headline)
                         .fixedSize()
                         .frame(width: 70 * scale, alignment: .leading)
                     GeometryReader { proxy in
-                        let start = position(night.arrival, on: night.date) * proxy.size.width
-                        let end = position(night.departure, on: night.date) * proxy.size.width
+                        let start = position(stay.arrival, on: night.date) * proxy.size.width
+                        let end = position(stay.departure, on: night.date) * proxy.size.width
                         Rectangle().opacity(0.18)
                         Rectangle()
                             .fill(RecapPage.night.palette.accent)
@@ -551,7 +552,7 @@ private struct NightPage: View {
                     .frame(height: scale > 1 ? 40 : 28)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(night.date.longDayText), de la \(night.arrival.clockText) la \(night.departure.clockText)")
+                .accessibilityLabel("\(night.date.longDayText), de la \(stay.arrival.clockText) la \(stay.departure.clockText)")
             }
             HStack {
                 Text("18:00")
@@ -566,6 +567,10 @@ private struct NightPage: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .entering(isShown, order: 3)
+    }
+
+    private var staysByNight: [(night: VisitorStatistics.Day, stay: VisitorStatistics.Stay)] {
+        recap.nights.compactMap { night in night.stay.map { (night, $0) } }
     }
 
     private func position(_ time: Date, on date: Date) -> Double {

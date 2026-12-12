@@ -13,6 +13,21 @@
 | Promenadă vs. bilet | Contul are sau nu un bilet înregistrat pentru evenimentul zilei | Două publicuri urmărite separat în toate graficele |
 | Prognoză pe artist | Preferințele declarate la înregistrarea biletului, corectate cu prezența reală de la evenimentele trecute | Estimarea audienței la ora la care urcă artistul pe scenă |
 
+### Engagement-ul unei zone
+
+Engagement-ul arată cât de mult ține o zonă publicul, față de celelalte. Este partea zonei din toate minutele petrecute în locurile cu acces liber, deci crește și când vin mai mulți oameni, și când stau mai mult.
+
+Panoul compară ultimele 30 de minute cu ora dinainte. Zona este „de promovat” când se îndeplinesc toate condițiile:
+
+- engagement-ul a scăzut cu cel puțin 35%;
+- zona este cu acces liber, pentru că în zonele cu bilet nu poate fi invitat oricine;
+- zona este sub 50% din capacitate, acum și peste o oră;
+- în ora dinainte au fost în zonă, în medie, cel puțin 15 telefoane; sub atât, diferența poate fi întâmplătoare.
+
+Raportarea la restul publicului este esențială: când începe un concert mare sau pleacă lumea, scad toate zonele, dar niciuna nu are o problemă a ei. Pragurile sunt provizorii, alese pe seara simulată, și se schimbă din admin.
+
+Când o zonă ajunge „de promovat”, adminul poate trimite angajați să o promoveze. Dacă este o activare, participanții primesc și o notificare, automat. Ambele sunt descrise în `docs/07-panouri-web-design.md`.
+
 ### De la eșantion la cifre reale
 
 Biletele scanate dau numărul real de intrări, iar aplicația vede doar o parte din oameni. Raportul dintre cele două este factorul de scalare: dacă au intrat 1.000 de bilete și aplicația vede 200 de telefoane înăuntru, fiecare telefon reprezintă 5 oameni.

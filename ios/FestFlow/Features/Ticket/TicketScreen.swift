@@ -62,7 +62,7 @@ private struct TicketEntryView: View {
                     Label(message, systemImage: "exclamationmark.circle")
                         .font(.callout)
                         .foregroundStyle(Theme.error)
-                } else if model.isSampleData {
+                } else if model.isOffline {
                     Text("Pentru demo, folosește \(SampleFestivalService.ticketCode).")
                         .font(.callout)
                         .foregroundStyle(Theme.secondaryText)
@@ -172,6 +172,11 @@ private struct RegisteredTicketView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             pass
+            if let problem = model.ticketProblem {
+                Label(problem, systemImage: "exclamationmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(Theme.error)
+            }
             nextFavourite
             removal
         }
@@ -239,8 +244,13 @@ private struct RegisteredTicketView: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityHint("Deschide programul")
-        } else {
+        } else if model.favouriteIDs.isEmpty || model.event.value != nil {
             Button("Alege artiștii favoriți", action: showLineUp).buttonStyle(PrimaryButtonStyle())
+        } else if case .failed(let message) = model.event {
+            // Are favoriți, dar programul nu a venit: îndemnul de a alege ar părea că s-au pierdut.
+            LoadFailureView(message: message) { await model.loadEvent() }
+        } else {
+            ProgressView("Se încarcă programul").frame(maxWidth: .infinity)
         }
     }
 

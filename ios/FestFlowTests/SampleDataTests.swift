@@ -56,14 +56,15 @@ struct SampleDataTests {
         let nightIDs = try await service.currentEvent().nights.map(\.id)
         #expect(statistics.days.map(\.id) == nightIDs)
         for day in statistics.days {
-            var previous = day.arrival
+            let stay = try #require(day.stay)
+            var previous = stay.arrival
             for visit in day.visits {
                 #expect(zoneIDs.contains(visit.zoneID))
                 #expect(visit.start >= previous)
                 #expect(visit.end > visit.start)
                 previous = visit.end
             }
-            #expect(previous <= day.departure)
+            #expect(previous <= stay.departure)
             #expect(statistics.timePerZone(dayID: day.id).reduce(0) { $0 + $1.duration } <= day.timeInVenue)
         }
         #expect(statistics.timeInVenue() == 1831 * 60)

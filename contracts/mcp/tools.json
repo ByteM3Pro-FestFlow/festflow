@@ -14,7 +14,7 @@
           },
           "zone_id": {
             "$ref": "#/$defs/Slug",
-            "description": "Doar această zonă, de exemplu `arena` (unde este Scena centrală). Fără el, toate zonele."
+            "description": "Doar această zonă, de exemplu `arena` (Nibiru Arena). Fără el, toate zonele."
           }
         },
         "additionalProperties": false,
@@ -139,7 +139,7 @@
               },
               "stage_name": {
                 "type": "string",
-                "description": "Numele scenei din zonă, de exemplu „Scena centrală” pentru `arena`."
+                "description": "Numele scenei din zonă, dacă harta îi dă unul."
               },
               "capacity": {
                 "type": "integer",
@@ -203,7 +203,7 @@
           },
           "zone_id": {
             "$ref": "#/$defs/Slug",
-            "description": "Doar această zonă, de exemplu `arena` (unde este Scena centrală)."
+            "description": "Doar această zonă, de exemplu `arena` (Nibiru Arena)."
           },
           "audience": {
             "$ref": "#/$defs/AudienceScope",
@@ -1171,6 +1171,210 @@
       "_meta": {
         "festflow/rest": "GET /v1/events/{event_id}/data-quality",
         "festflow/output": "DataQuality"
+      }
+    },
+    {
+      "name": "get_pois",
+      "title": "Puncte de interes",
+      "description": "Unde sunt standurile, toaletele, barurile, activările partenerilor (de exemplu Red Bull) și serviciile din incintă: nume, categorie, marcă, poziție `[lon, lat]` și zona în care se află fiecare. Nu are cifre. Un stand are câțiva metri, sub eroarea GPS, deci câți oameni sunt la un stand nu se poate spune; cifrele sunt ale zonei din `zone_id` și se cer cu `get_live_occupancy` sau `get_dwell_stats`.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Evenimentul. Fără el, evenimentul demo."
+          },
+          "category": {
+            "$ref": "#/$defs/PoiCategory",
+            "description": "Doar această categorie, de exemplu `toilet` sau `activation`."
+          },
+          "zone_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Doar punctele din această zonă, de exemplu `food-corner`; `perimetru` pentru promenadă."
+          }
+        },
+        "additionalProperties": false,
+        "$defs": {
+          "PoiCategory": {
+            "type": "string",
+            "enum": [
+              "toilet",
+              "food",
+              "drink",
+              "shop",
+              "activation",
+              "attraction",
+              "service",
+              "medical"
+            ],
+            "description": "Ce este un punct de interes pentru vizitator. Listă închisă: un client alege\npictograma după ea fără o ramură „altceva”. `toilet`: toalete; `food`: standuri de\nmâncare; `drink`: baruri și cafenele; `shop`: magazine și standuri de comercianți;\n`activation`: activări ale partenerilor; `attraction`: experiențe, terenuri de\nsport și locuri cu muzică mai mici decât o zonă; `service`: top-up, ATM, lockere,\nbilete, help desk, garanție, VIP; `medical`: spital și puncte medicale.\n"
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "GeoJSON `FeatureCollection` cu punctele de interes.",
+        "required": [
+          "type",
+          "features"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "FeatureCollection"
+            ]
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/PoiFeature"
+            }
+          }
+        },
+        "$defs": {
+          "LonLat": {
+            "type": "array",
+            "description": "Poziție GeoJSON, `[lon, lat]`.",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          },
+          "PoiCategory": {
+            "type": "string",
+            "enum": [
+              "toilet",
+              "food",
+              "drink",
+              "shop",
+              "activation",
+              "attraction",
+              "service",
+              "medical"
+            ],
+            "description": "Ce este un punct de interes pentru vizitator. Listă închisă: un client alege\npictograma după ea fără o ramură „altceva”. `toilet`: toalete; `food`: standuri de\nmâncare; `drink`: baruri și cafenele; `shop`: magazine și standuri de comercianți;\n`activation`: activări ale partenerilor; `attraction`: experiențe, terenuri de\nsport și locuri cu muzică mai mici decât o zonă; `service`: top-up, ATM, lockere,\nbilete, help desk, garanție, VIP; `medical`: spital și puncte medicale.\n"
+          },
+          "PoiFeature": {
+            "type": "object",
+            "description": "Un punct de interes din hartă. Id-ul lui este `properties.id`.",
+            "required": [
+              "type",
+              "geometry",
+              "properties"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Feature"
+                ]
+              },
+              "geometry": {
+                "$ref": "#/$defs/PointGeometry"
+              },
+              "properties": {
+                "$ref": "#/$defs/PoiProperties"
+              }
+            }
+          },
+          "PoiProperties": {
+            "type": "object",
+            "description": "Proprietățile unui element `poi` din harta demo (`map/demo-map.geojson`). Un stand\nare 3–6 m, sub eroarea GPS, deci punctul dă locul și contextul, nu cifre proprii:\ncifrele sunt ale zonei din `zone_id`.\n",
+            "required": [
+              "kind",
+              "id",
+              "name",
+              "category",
+              "zone_id"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "poi"
+                ]
+              },
+              "id": {
+                "$ref": "#/$defs/Slug",
+                "description": "Unic în toată harta, nu doar între puncte."
+              },
+              "name": {
+                "type": "string",
+                "description": "Numele din legenda hărții oficiale. Același nume poate apărea în mai multe locuri."
+              },
+              "category": {
+                "$ref": "#/$defs/PoiCategory"
+              },
+              "zone_id": {
+                "$ref": "#/$defs/Slug",
+                "description": "Zona care conține punctul, sau perimetrul pentru un punct de pe promenadă.\nEste id-ul unui element din `GET /v1/events/{event_id}/zones`.\n"
+              },
+              "brand": {
+                "type": "string",
+                "description": "Marca partenerului, la activări și la locurile „by” un partener."
+              },
+              "legend": {
+                "type": "string",
+                "description": "Semnul de pe harta oficială, un număr sau o literă."
+              },
+              "legend_section": {
+                "type": "string",
+                "description": "Secțiunea din legenda hărții oficiale, de exemplu „Parteneri”."
+              },
+              "footprint_m": {
+                "type": "array",
+                "description": "Lățimea și adâncimea aproximative, în metri.",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
+            }
+          },
+          "PointGeometry": {
+            "type": "object",
+            "required": [
+              "type",
+              "coordinates"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Point"
+                ]
+              },
+              "coordinates": {
+                "$ref": "#/$defs/LonLat"
+              }
+            }
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "festflow/rest": "GET /v1/events/{event_id}/pois",
+        "festflow/output": "PoiCollection"
       }
     }
   ]

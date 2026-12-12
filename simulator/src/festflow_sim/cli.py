@@ -1,4 +1,7 @@
-"""Command line: `festflow-sim map build` and `festflow-sim map check`."""
+"""Command line: `festflow-sim map build` and `festflow-sim map check`.
+
+`build` writes, next to the source: demo-map.geojson, demo-map.svg, pois.json, pois.csv.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +10,16 @@ import os
 import sys
 from pathlib import Path
 
-from .demo_map import MapError, dumps, load_source, to_geojson, to_svg, validate
+from .demo_map import (
+    MapError,
+    dumps,
+    load_source,
+    to_geojson,
+    to_pois_csv,
+    to_pois_json,
+    to_svg,
+    validate,
+)
 
 # The shared map lives in `map/` at the root of the repo, outside the simulator, so
 # that every component can read it. FESTFLOW_MAP_DIR points elsewhere, e.g. in Docker.
@@ -26,6 +38,9 @@ def _outputs(source: Path) -> dict[Path, str]:
     return {
         source.with_suffix(".geojson"): dumps(to_geojson(demo_map)),
         source.with_suffix(".svg"): to_svg(demo_map),
+        # Flat lists of the points of interest, derived from the same map.
+        source.with_name("pois.json"): to_pois_json(demo_map),
+        source.with_name("pois.csv"): to_pois_csv(demo_map),
     }
 
 
@@ -55,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     map_parser = commands.add_parser("map", help="the demo map")
     map_commands = map_parser.add_subparsers(dest="map_command", required=True)
     for name, help_text in (
-        ("build", "validate the source and regenerate the GeoJSON and the SVG"),
+        ("build", "validate the source and regenerate the GeoJSON, the SVG and the POI lists"),
         ("check", "validate the source and verify the generated files are up to date"),
     ):
         sub = map_commands.add_parser(name, help=help_text)

@@ -5,5 +5,5 @@
   "occurred_at": "2025-07-12T18:12:00Z",
   "time_basis": "event",
   "zone_id": "arena",
-  "position": { "lat": 43.96471, "lon": 28.64219, "accuracy_m": 8 }
+  "position": { "lat": 43.96323, "lon": 28.64331, "accuracy_m": 8 }
 }
