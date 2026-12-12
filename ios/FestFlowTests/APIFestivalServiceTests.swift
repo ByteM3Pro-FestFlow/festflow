@@ -1,0 +1,265 @@
+import APIClient
+import Foundation
+import HTTPTypes
+import LocationCore
+import OpenAPIRuntime
+import Testing
+@testable import FestFlow
+
+@MainActor
+struct APIFestivalServiceTests {
+    private let server = FakeServer()
+    private let defaults: UserDefaults
+
+    init() throws {
+        defaults = try #require(UserDefaults(suiteName: "APIFestivalServiceTests-\(UUID().uuidString)"))
+    }
+
+    private var service: APIFestivalService {
+        let client = Client(
+            serverURL: URL(string: "https://api.test")!,
+            transport: server,
+            middlewares: [BearerTokenMiddleware(token: "secret")]
+        )
+        return APIFestivalService(client: client, defaults: defaults)
+    }
+
+    // MARK: Biletul
+
+    @Test func ticketRegistersThePhoneFirstAndCarriesTheToken() async throws {
+        let service = service
+        let ticket = try await service.registerTicket(code: "FF-DEMO-2026")
+        #expect(ticket == Ticket(code: "FF-DEMO-2026", eventID: "beach-please-2025", eventName: "Beach, Please! 2025"))
+        try await service.saveFavourites(["nav", "asap-rocky"], eventID: ticket.eventID)
+
+        let device = try #require(defaults.string(forKey: "deviceID"))
+        let requests = await server.requests
+        #expect(requests.map(\.line) == [
+            "PUT /v1/devices/\(device)",
+            "POST /v1/devices/\(device)/tickets",
+            "GET /v1/events/beach-please-2025",
+            "PUT /v1/devices/\(device)/events/beach-please-2025/preferences",
+        ])
+        #expect(requests.allSatisfy { $0.authorization == "Bearer secret" })
+        // Ordinea preferinței ajunge neschimbată.
+        #expect(requests.last?.body.filter { !$0.isWhitespace } == #"{"favorite_artist_ids":["nav","asap-rocky"]}"#)
+    }
+
+    @Test(arguments: [
+        (404, FestivalServiceError.unknownTicket), (409, .ticketInUse), (422, .unknownTicket),
+        (401, .notAuthorized), (500, .serverProblem),
+    ])
+    func ticketErrorsAreExplained(status: Int, expected: FestivalServiceError) async {
+        await server.fail("/tickets", status: status)
+        await #expect(throws: expected) { try await service.registerTicket(code: "X") }
+    }
+
+    @Test func phoneRegistrationIsRetriedAfterAFailure() async throws {
+        let service = service
+        await server.disconnect(true)
+        await #expect(throws: FestivalServiceError.offline) { try await service.registerTicket(code: "FF-DEMO-2026") }
+        await server.disconnect(false)
+        _ = try await service.registerTicket(code: "FF-DEMO-2026")
+    }
+
+    @Test func cancellationIsNotReportedAsOffline() async {
+        await server.disconnect(true, error: URLError(.cancelled))
+        await #expect(throws: CancellationError.self) { try await service.currentEvent() }
+    }
+
+    /// Biletul și favoriții salvați înainte ca telefonul să fie legat la server ajung la el la prima pornire.
+    @Test func savedTicketAndFavouritesReachTheServerAfterARestart() async throws {
+        try saveTicketOnThePhone(favourites: ["nav"])
+        let model = AppModel(service: service, defaults: defaults)
+        await model.loadEvent()
+        await model.waitForPendingSave()
+
+        let device = try #require(defaults.string(forKey: "deviceID"))
+        #expect(await server.requests.map(\.line).filter { !$0.hasPrefix("GET") } == [
+            "PUT /v1/devices/\(device)",
+            "POST /v1/devices/\(device)/tickets",
+            "PUT /v1/devices/\(device)/events/beach-please-2025/preferences",
+        ])
+        #expect(await server.requests.last?.body.contains("nav") == true)
+        #expect(model.ticketProblem == nil)
+
+        // O dată confirmat, biletul nu se mai trimite la fiecare ecran deschis.
+        let sent = await server.requests.filter { !$0.line.hasPrefix("GET") }.count
+        await model.loadEvent()
+        await model.waitForPendingSave()
+        #expect(await server.requests.filter { !$0.line.hasPrefix("GET") }.count == sent)
+    }
+
+    @Test func savedTicketTakenByAnotherPhoneIsExplainedAndFavouritesStillGo() async throws {
+        try saveTicketOnThePhone(favourites: ["nav"])
+        await server.fail("/tickets", status: 409)
+        let model = AppModel(service: service, defaults: defaults)
+        await model.loadEvent()
+        await model.waitForPendingSave()
+        #expect(model.ticketProblem == FestivalServiceError.ticketInUse.localizedDescription)
+        #expect(!model.favouritesSaveFailed)
+        #expect(await server.requests.last?.line.hasSuffix("/preferences") == true)
+    }
+
+    /// Baza refăcută între repetiții uită telefonul: reîncercarea trimite din nou telefonul, biletul și favoriții.
+    @Test func retryAfterTheServerForgotThePhoneSendsEverything() async throws {
+        let model = AppModel(service: service, defaults: defaults)
+        try await model.registerTicket(code: "FF-DEMO-2026")
+        await model.waitForPendingSave()
+        await server.fail("/preferences", status: 404)
+        model.toggleFavourite(try #require(model.event.value?.artists.first))
+        await model.waitForPendingSave()
+        #expect(model.favouritesSaveFailed)
+
+        await server.recover("/preferences")
+        let before = await server.requests.count
+        model.retrySavingFavourites()
+        await model.waitForPendingSave()
+        #expect(!model.favouritesSaveFailed)
+        let resent = await server.requests.dropFirst(before).map(\.line).filter { !$0.hasPrefix("GET") }
+        #expect(resent.count == 3)
+        #expect(resent.dropFirst().first?.hasSuffix("/tickets") == true)
+    }
+
+    private func saveTicketOnThePhone(favourites: [String]) throws {
+        let ticket = Ticket(code: "FF-DEMO-2026", eventID: "beach-please-2025", eventName: "Beach, Please! 2025")
+        defaults.set(try JSONEncoder().encode(ticket), forKey: "ticket")
+        defaults.set(favourites, forKey: "favouriteArtistIDs")
+    }
+
+    // MARK: Conținutul
+
+    @Test func lineUpIsGroupedByEveningInLocalTime() async throws {
+        let event = try await service.currentEvent()
+        #expect(event.isSimulated)
+        #expect(event.nights.map(\.id) == ["2025-07-12", "2025-07-13"])
+        let saturday = try #require(event.nights.first)
+        #expect(saturday.date.longDayText == "Sâmbătă, 12 iulie")
+        // 21:00Z este ora 00:00 la Costinești, deci ține tot de seara de sâmbătă.
+        #expect(saturday.performances.map { "\($0.start.clockText) \($0.artist.name)" } == ["21:10 NAV", "00:00 A$AP Rocky"])
+        #expect(saturday.performances.map(\.stageZoneID) == ["arena", "arena"])
+        #expect(event.nights[1].performances.isEmpty)
+    }
+
+    @Test func zonesKeepLatitudeAndLongitudeApart() async throws {
+        let layout = try await service.venueLayout()
+        #expect(layout.perimeter != nil)
+        #expect(layout.zones.map(\.id) == ["arena"])
+        let arena = try #require(layout.zones.first)
+        #expect(arena.requiresTicket)
+        #expect(arena.kind == .stage)
+        #expect(arena.zone.polygon.contains(GeoPoint(latitude: 43.9635, longitude: 28.6435)))
+    }
+
+    // MARK: Statisticile
+
+    @Test func statisticsSkipEveningsWithoutAVisit() async throws {
+        let statistics = try await service.statistics()
+        #expect(statistics.days.map(\.id) == ["2025-07-12"])
+        #expect(statistics.timeInVenue() == 7200)
+        #expect(statistics.timePerZone() == [.init(zoneID: "arena", duration: 5400)])
+        #expect(statistics.asOf.clockText == "01:00")
+
+        let queries = await server.requests.map(\.line).filter { $0.contains("/stats") }
+        #expect(queries.map { $0.suffix(18) } == ["evening=2025-07-12", "evening=2025-07-13"])
+    }
+
+    @Test func wholeAppStateLoadsFromTheServer() async throws {
+        let model = AppModel(service: service, defaults: defaults)
+        try await model.registerTicket(code: "FF-DEMO-2026")
+        await model.loadVenue()
+        let nav = try #require(model.event.value?.artists.first)
+        model.toggleFavourite(nav)
+        await model.waitForPendingSave()
+        #expect(!model.favouritesSaveFailed)
+        #expect(model.isSampleData)
+        #expect(!model.isOffline)
+        let recap = try #require(model.recap)
+        #expect(RecapPage.pages(for: recap) == [.opening, .time, .favourites, .zones, .profile, .summary])
+        #expect(recap.stagePercent == 75)
+    }
+}
+
+/// Server fals: răspunde după cale, cu exemple care respectă contractul.
+private actor FakeServer: ClientTransport {
+    struct Request {
+        let line: String
+        let authorization: String?
+        let body: String
+    }
+
+    private(set) var requests: [Request] = []
+    private var failures: [String: Int] = [:]
+    private var connectionError: URLError?
+
+    func fail(_ pathSuffix: String, status: Int) { failures[pathSuffix] = status }
+    func recover(_ pathSuffix: String) { failures[pathSuffix] = nil }
+    func disconnect(_ isDown: Bool, error: URLError = URLError(.notConnectedToInternet)) { connectionError = isDown ? error : nil }
+
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        if let connectionError { throw connectionError }
+        let path = request.path ?? ""
+        let sent = if let body { try await String(collecting: body, upTo: 100_000) } else { "" }
+        requests.append(Request(
+            line: "\(request.method.rawValue) \(path)", authorization: request.headerFields[.authorization], body: sent
+        ))
+        if let failure = failures.first(where: { path.hasSuffix($0.key) }) {
+            return reply(#"{"code":"error","message":"Eroare de test"}"#, status: failure.value)
+        }
+        return reply(Self.answer(to: operationID, path: path, sent: sent))
+    }
+
+    private func reply(_ json: String, status: Int = 200) -> (HTTPResponse, HTTPBody?) {
+        (HTTPResponse(status: .init(code: status), headerFields: [.contentType: "application/json"]), HTTPBody(json))
+    }
+
+    private static let event = """
+        {"event_id":"beach-please-2025","name":"Beach, Please! 2025","timezone":"Europe/Bucharest",
+         "starts_at":"2025-07-12T15:00:00Z","ends_at":"2025-07-14T03:00:00Z","simulated":true,
+         "venue":{"name":"Costinești","location":{"lat":43.9643,"lon":28.6436}},"approach_thresholds_m":[50000,15000,3000],
+         "evenings":[
+          {"evening":"2025-07-12","starts_at":"2025-07-12T15:00:00Z","ends_at":"2025-07-13T03:00:00Z"},
+          {"evening":"2025-07-13","starts_at":"2025-07-13T15:00:00Z","ends_at":"2025-07-14T03:00:00Z"}]}
+        """
+
+    private static func answer(to operation: String, path: String, sent: String) -> String {
+        let device = "3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10"
+        return switch operation {
+        case "registerDevice":
+            #"{"device_id":"\#(device)","virtual":false,"puppet":false,"created_at":"2026-12-12T10:00:00Z"}"#
+        case "registerTicket":
+            #"{"code":"FF-DEMO-2026","event_id":"beach-please-2025","device_id":"\#(device)","status":"registered","registered_at":"2026-12-12T10:00:00Z"}"#
+        case "setPreferences":
+            #"{"device_id":"\#(device)","event_id":"beach-please-2025","favorite_artist_ids":[]}"#
+        case "listEvents": #"{"events":[\#(event)]}"#
+        case "getEvent": event
+        case "getLineup": """
+            {"event_id":"beach-please-2025","performances":[
+             {"performance_id":"2025-07-12-asap-rocky","artist":{"artist_id":"asap-rocky","name":"A$AP Rocky"},
+              "stage_zone_id":"arena","stage_name":"Main Stage","evening":"2025-07-12",
+              "starts_at":"2025-07-12T21:00:00Z","ends_at":"2025-07-12T22:30:00Z"},
+             {"performance_id":"2025-07-12-nav","artist":{"artist_id":"nav","name":"NAV"},
+              "stage_zone_id":"arena","evening":"2025-07-12",
+              "starts_at":"2025-07-12T18:10:00Z","ends_at":"2025-07-12T19:25:00Z"}]}
+            """
+        case "getZones": """
+            {"type":"FeatureCollection","features":[
+             {"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[28.63,43.96],[28.65,43.96],[28.65,43.97],[28.63,43.97],[28.63,43.96]]]},
+              "properties":{"kind":"perimeter","id":"perimetru","name":"Promenada","monitor_circle":{"center":[28.64,43.965],"radius_m":369}}},
+             {"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[28.643,43.963],[28.644,43.963],[28.644,43.964],[28.643,43.964],[28.643,43.963]]]},
+              "properties":{"kind":"zone","id":"arena","name":"Nibiru Arena","zone_type":"stage","requires_ticket":true,"capacity":30000}}]}
+            """
+        case "getVisitorStats":
+            path.hasSuffix("2025-07-12")
+                ? stats(evening: "2025-07-12", total: 7200, zones: #"[{"zone_id":"arena","name":"Nibiru Arena","zone_type":"stage","seconds":5400,"visits":2}]"#)
+                : stats(evening: "2025-07-13", total: 0, zones: "[]")
+        default: "{}"
+        }
+
+        func stats(evening: String, total: Int, zones: String) -> String {
+            #"{"device_id":"\#(device)","event_id":"beach-please-2025","evening":"\#(evening)","as_of":"2025-07-12T22:00:00Z","simulated":true,"in_venue":true,"total_seconds":\#(total),"zones":\#(zones),"by_type":[]}"#
+        }
+    }
+}

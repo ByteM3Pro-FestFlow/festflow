@@ -56,8 +56,12 @@ private struct StoryCover: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: -12) {
                     Text(counted(recap.nights.count, one: "seară", many: "seri"))
-                    Text(counted(recap.artists.count, one: "artist", many: "artiști")).foregroundStyle(palette.accent)
-                    Text(counted(hours, one: "oră", many: "ore"))
+                    if !recap.artists.isEmpty {
+                        Text(counted(recap.artists.count, one: "artist", many: "artiști")).foregroundStyle(palette.accent)
+                    }
+                    Text(hours > 0
+                        ? counted(hours, one: "oră", many: "ore")
+                        : counted(Int(recap.timeInVenue / 60), one: "minut", many: "minute"))
                 }
                 .poster(92, relativeTo: .largeTitle)
                 .lineLimit(1)

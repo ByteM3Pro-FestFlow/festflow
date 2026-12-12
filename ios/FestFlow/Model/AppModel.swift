@@ -21,6 +21,8 @@ final class AppModel {
     private(set) var favouriteIDs: [Artist.ID] = []
     /// Adevărat când ultima ordine nu a ajuns la server; rămâne salvată pe telefon.
     private(set) var favouritesSaveFailed = false
+    /// De ce nu recunoaște serverul biletul salvat pe telefon; nil cât totul e în regulă.
+    private(set) var ticketProblem: String?
 
     struct VenueData {
         let layout: VenueLayout
@@ -32,11 +34,20 @@ final class AppModel {
         func zone(_ id: VenueZone.ID) -> VenueZone? { zones.first { $0.id == id } }
     }
 
-    var isSampleData: Bool { service.isSampleData }
+    /// Adevărat pentru datele din aplicație și pentru evenimentul pe care serverul îl marchează ca simulat.
+    var isSampleData: Bool {
+        service.isSampleData || event.value?.isSimulated == true || venue.value?.event.isSimulated == true
+    }
+
+    /// Adevărat cât aplicația merge fără server: favoriții rămân pe telefon, iar codul demo e afișat.
+    var isOffline: Bool { service.isSampleData }
 
     @ObservationIgnored private let service: any FestivalService
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    /// Fals până când serverul răspunde despre biletul salvat. Telefonul îl poate avea dinainte de a fi legat
+    /// la server, sau serverul îl poate pierde când baza de date e refăcută.
+    @ObservationIgnored private var isTicketConfirmed: Bool
 
     private enum Key {
         static let ticket = "ticket"
@@ -46,6 +57,7 @@ final class AppModel {
     init(service: any FestivalService, defaults: UserDefaults = .standard) {
         self.service = service
         self.defaults = defaults
+        isTicketConfirmed = service.isSampleData
         ticket = defaults.data(forKey: Key.ticket).flatMap { try? JSONDecoder().decode(Ticket.self, from: $0) }
         favouriteIDs = defaults.stringArray(forKey: Key.favourites) ?? []
     }
@@ -64,6 +76,10 @@ final class AppModel {
         if newTicket.eventID != ticket?.eventID { storeFavourites([]) }
         ticket = newTicket
         defaults.set(try? JSONEncoder().encode(newTicket), forKey: Key.ticket)
+        ticketProblem = nil
+        isTicketConfirmed = true
+        // Serverul poate avea încă favoriții de dinainte ca biletul să fie eliminat de pe telefon.
+        scheduleSave()
     }
 
     func removeTicket() {
@@ -71,6 +87,8 @@ final class AppModel {
         ticket = nil
         event = .loading
         favouritesSaveFailed = false
+        ticketProblem = nil
+        isTicketConfirmed = service.isSampleData
         defaults.removeObject(forKey: Key.ticket)
         storeFavourites([])
     }
@@ -84,6 +102,7 @@ final class AppModel {
             let loaded = try await service.event(id: eventID)
             guard ticket?.eventID == eventID else { return }
             event = .loaded(loaded)
+            if !isTicketConfirmed { scheduleSave() }
         } catch FestivalServiceError.unknownEvent {
             // Biletul salvat arată spre un eveniment care nu mai există: îl cerem din nou după cod, o singură dată.
             await renewTicket(replacing: eventID)
@@ -168,20 +187,38 @@ final class AppModel {
         defaults.set(ids, forKey: Key.favourites)
     }
 
+    /// Trimite favoriții și, înaintea lor, biletul pe care serverul nu l-a confirmat încă.
     /// Așteaptă puțin, ca o reordonare din mai multe mișcări să plece o singură dată.
     private func scheduleSave() {
         saveTask?.cancel()
-        guard let eventID = ticket?.eventID else { return }
+        guard let ticket else { return }
         let ids = favouriteIDs
         saveTask = Task { [service] in
             do {
                 try await Task.sleep(for: .milliseconds(400))
-                try await service.saveFavourites(ids, eventID: eventID)
+                if !isTicketConfirmed { try await confirm(ticket) }
+                try await service.saveFavourites(ids, eventID: ticket.eventID)
                 if !Task.isCancelled { favouritesSaveFailed = false }
             } catch {
-                if !Task.isCancelled { favouritesSaveFailed = true }
+                guard !Task.isCancelled else { return }
+                favouritesSaveFailed = true
+                // Poate serverul nu mai știe telefonul: următoarea încercare ia totul de la capăt.
+                isTicketConfirmed = service.isSampleData
             }
         }
+    }
+
+    /// Un refuz e un răspuns: se arată, iar favoriții pleacă oricum. Doar lipsa răspunsului se reîncearcă.
+    private func confirm(_ ticket: Ticket) async throws {
+        var problem: String?
+        do {
+            _ = try await service.registerTicket(code: ticket.code)
+        } catch let error as FestivalServiceError where error == .ticketInUse || error == .unknownTicket {
+            problem = error.localizedDescription
+        }
+        try Task.checkCancellation()
+        ticketProblem = problem
+        isTicketConfirmed = true
     }
 
     /// Pentru teste: așteaptă salvarea pornită de ultima modificare.

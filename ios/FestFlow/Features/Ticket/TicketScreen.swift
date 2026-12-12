@@ -62,7 +62,7 @@ private struct TicketEntryView: View {
                     Label(message, systemImage: "exclamationmark.circle")
                         .font(.callout)
                         .foregroundStyle(Theme.error)
-                } else if model.isSampleData {
+                } else if model.isOffline {
                     Text("Pentru demo, folosește \(SampleFestivalService.ticketCode).")
                         .font(.callout)
                         .foregroundStyle(Theme.secondaryText)
@@ -172,6 +172,11 @@ private struct RegisteredTicketView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             pass
+            if let problem = model.ticketProblem {
+                Label(problem, systemImage: "exclamationmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(Theme.error)
+            }
             nextFavourite
             removal
         }

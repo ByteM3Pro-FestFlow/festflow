@@ -36,12 +36,12 @@ struct FestivalRecap: Identifiable, Hashable, Sendable {
     let profile: Profile
 
     /// Nil când nu există nicio seară de povestit.
-    init?(event: FestivalEvent, zones venueZones: [VenueZone], statistics: VisitorStatistics, favourites: [Artist], now: Date = .now) {
+    init?(event: FestivalEvent, zones venueZones: [VenueZone], statistics: VisitorStatistics, favourites: [Artist]) {
         guard !statistics.days.isEmpty else { return nil }
         eventName = event.name
         nights = statistics.days.sorted { $0.date < $1.date }
         timeInVenue = statistics.timeInVenue()
-        let played = Set(event.nights.flatMap(\.performances).filter { $0.end <= now }.map(\.artist.id))
+        let played = Set(event.nights.flatMap(\.performances).filter { $0.end <= statistics.asOf }.map(\.artist.id))
         self.favourites = favourites.filter { played.contains($0.id) }
 
         var perArtist: [Artist: TimeInterval] = [:]
@@ -62,9 +62,10 @@ struct FestivalRecap: Identifiable, Hashable, Sendable {
         }
 
         timeAfterMidnight = statistics.days.reduce(0) { total, day in
+            guard let stay = day.stay else { return total }
             let calendar = Calendar.festival
-            let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day.date)) ?? day.departure
-            return total + max(0, day.departure.timeIntervalSince(max(midnight, day.arrival)))
+            let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day.date)) ?? stay.departure
+            return total + max(0, stay.departure.timeIntervalSince(max(midnight, stay.arrival)))
         }
 
         promenadeTime = max(0, timeInVenue - zones.reduce(0) { $0 + $1.duration })
@@ -88,8 +89,10 @@ struct FestivalRecap: Identifiable, Hashable, Sendable {
     var longestNight: VisitorStatistics.Day? { nights.max { $0.timeInVenue < $1.timeInVenue } }
 
     /// Seara cu plecarea cea mai târzie pe ceas, nu cea mai recentă.
-    var latestDeparture: VisitorStatistics.Day? {
-        nights.max { $0.departure.timeIntervalSince($0.date) < $1.departure.timeIntervalSince($1.date) }
+    var latestDeparture: (night: VisitorStatistics.Day, departure: Date)? {
+        nights
+            .compactMap { night in night.stay.map { (night: night, departure: $0.departure) } }
+            .max { $0.departure.timeIntervalSince($0.night.date) < $1.departure.timeIntervalSince($1.night.date) }
     }
 
     /// Cât din timpul petrecut în Nibiru a fost la o scenă, în procente întregi.

@@ -1,0 +1,247 @@
+import APIClient
+import Foundation
+import LocationCore
+import OpenAPIRuntime
+
+/// Datele de la server, prin clientul generat din contract. Traduce răspunsurile în modelele ecranelor
+/// și erorile în mesaje pe care le înțelege vizitatorul.
+final class APIFestivalService: FestivalService {
+    let isSampleData = false
+
+    private let client: any APIProtocol
+    private let deviceID: String
+    private var registration: Task<Void, any Error>?
+
+    init(client: any APIProtocol, defaults: UserDefaults = .standard) {
+        self.client = client
+        deviceID = Self.deviceID(in: defaults)
+    }
+
+    // MARK: Telefonul și biletul
+
+    func registerTicket(code: String) async throws -> Ticket {
+        // Fără telefon înregistrat, serverul răspunde tot cu 404, ca la un cod greșit. Îl înregistrăm din nou de
+        // fiecare dată, ca o bază de date refăcută între timp să nu pară un bilet inexistent.
+        registration = nil
+        try await registerDevice()
+        let response = try await call {
+            try await self.client.registerTicket(path: .init(deviceId: self.deviceID), body: .json(.init(code: code)))
+        }
+        let ticket: Components.Schemas.Ticket
+        switch response {
+        case .ok(let ok): ticket = try ok.body.json
+        case .notFound, .unprocessableContent: throw FestivalServiceError.unknownTicket
+        case .conflict: throw FestivalServiceError.ticketInUse
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .undocumented: throw FestivalServiceError.serverProblem
+        }
+        let event = try await fetchEvent(ticket.eventId)
+        return Ticket(code: ticket.code, eventID: event.eventId, eventName: event.name)
+    }
+
+    func saveFavourites(_ artistIDs: [Artist.ID], eventID: FestivalEvent.ID) async throws {
+        try await registerDevice()
+        let response = try await call {
+            try await self.client.setPreferences(
+                path: .init(deviceId: self.deviceID, eventId: eventID),
+                body: .json(.init(favoriteArtistIds: artistIDs))
+            )
+        }
+        switch response {
+        case .ok: return
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .notFound, .unprocessableContent, .undocumented: throw FestivalServiceError.serverProblem
+        }
+    }
+
+    /// Serverul primește date doar de la telefoane înregistrate. Cererea e idempotentă și pleacă o dată pe pornire;
+    /// dacă nu reușește, următoarea acțiune o încearcă din nou.
+    private func registerDevice() async throws {
+        let task = registration ?? Task { [client, deviceID] in
+            let response = try await self.call {
+                try await client.registerDevice(path: .init(deviceId: deviceID), body: .json(.init(virtual: false)))
+            }
+            switch response {
+            case .ok: return
+            case .unauthorized: throw FestivalServiceError.notAuthorized
+            case .unprocessableContent, .undocumented: throw FestivalServiceError.serverProblem
+            }
+        }
+        registration = task
+        do {
+            try await task.value
+        } catch {
+            registration = nil
+            throw error
+        }
+    }
+
+    /// Identificator aleatoriu, fără legătură cu numele sau cu telefonul; dispare odată cu aplicația.
+    private static func deviceID(in defaults: UserDefaults) -> String {
+        let key = "deviceID"
+        if let saved = defaults.string(forKey: key) { return saved }
+        let id = UUID().uuidString.lowercased()
+        defaults.set(id, forKey: key)
+        return id
+    }
+
+    // MARK: Evenimentul
+
+    func event(id: FestivalEvent.ID) async throws -> FestivalEvent {
+        let event = try await fetchEvent(id)
+        return try await festivalEvent(event)
+    }
+
+    func currentEvent() async throws -> FestivalEvent {
+        try await festivalEvent(try await fetchCurrentEvent())
+    }
+
+    private func fetchEvent(_ id: String) async throws -> Components.Schemas.Event {
+        let response = try await call { try await self.client.getEvent(path: .init(eventId: id)) }
+        switch response {
+        case .ok(let ok): return try ok.body.json
+        case .notFound: throw FestivalServiceError.unknownEvent
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .undocumented: throw FestivalServiceError.serverProblem
+        }
+    }
+
+    /// În demo este un singur eveniment, deci primul din listă.
+    private func fetchCurrentEvent() async throws -> Components.Schemas.Event {
+        let response = try await call { try await self.client.listEvents() }
+        switch response {
+        case .ok(let ok):
+            guard let event = try ok.body.json.events.first else { throw FestivalServiceError.unknownEvent }
+            return event
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .undocumented: throw FestivalServiceError.serverProblem
+        }
+    }
+
+    private func festivalEvent(_ event: Components.Schemas.Event) async throws -> FestivalEvent {
+        let response = try await call { try await self.client.getLineup(path: .init(eventId: event.eventId)) }
+        let performances: [Components.Schemas.Performance]
+        switch response {
+        case .ok(let ok): performances = try ok.body.json.performances
+        case .notFound: throw FestivalServiceError.unknownEvent
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .undocumented: throw FestivalServiceError.serverProblem
+        }
+        let byEvening = Dictionary(grouping: performances, by: \.evening)
+        return FestivalEvent(
+            id: event.eventId,
+            name: event.name,
+            venue: event.venue.name,
+            nights: event.evenings.compactMap { evening in
+                guard let date = Calendar.festival.date(fromDay: evening.evening) else { return nil }
+                return FestivalNight(
+                    id: evening.evening,
+                    date: date,
+                    performances: (byEvening[evening.evening] ?? [])
+                        .sorted { $0.startsAt < $1.startsAt }
+                        .map(Self.performance)
+                )
+            },
+            isSimulated: event.simulated
+        )
+    }
+
+    private static func performance(_ performance: Components.Schemas.Performance) -> Performance {
+        Performance(
+            id: performance.performanceId,
+            artist: Artist(id: performance.artist.artistId, name: performance.artist.name),
+            stage: performance.stageName ?? "scenă",
+            stageZoneID: performance.stageZoneId,
+            start: performance.startsAt,
+            end: performance.endsAt
+        )
+    }
+
+    // MARK: Harta
+
+    func venueLayout() async throws -> VenueLayout {
+        let eventID = try await fetchCurrentEvent().eventId
+        let response = try await call { try await self.client.getZones(path: .init(eventId: eventID)) }
+        let features: [Components.Schemas.ZoneFeature]
+        switch response {
+        case .ok(let ok): features = try ok.body.json.features
+        case .notFound: throw FestivalServiceError.unknownEvent
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .undocumented: throw FestivalServiceError.serverProblem
+        }
+        return VenueLayout(
+            perimeter: features.first { $0.properties.kind == .perimeter }.map(Self.polygon),
+            zones: features.filter { $0.properties.kind == .zone }.compactMap { feature in
+                let properties = feature.properties
+                guard let kind = (properties.zoneType?.rawValue).flatMap(VenueZone.Kind.init(rawValue:)) else { return nil }
+                return VenueZone(
+                    zone: Zone(id: properties.id, name: properties.name, polygon: Self.polygon(feature)),
+                    kind: kind,
+                    requiresTicket: properties.requiresTicket ?? false
+                )
+            }
+        )
+    }
+
+    private static func polygon(_ feature: Components.Schemas.ZoneFeature) -> GeoPolygon {
+        // GeoJSON scrie [lon, lat]; primul inel este conturul.
+        GeoPolygon(vertices: (feature.geometry.coordinates.first ?? []).compactMap {
+            $0.count >= 2 ? GeoPoint(latitude: $0[1], longitude: $0[0]) : nil
+        })
+    }
+
+    // MARK: Statistici
+
+    /// Serverul răspunde pe câte o seară. Serile în care vizitatorul nu a fost lipsesc din poveste.
+    func statistics() async throws -> VisitorStatistics {
+        try await registerDevice()
+        let event = try await fetchCurrentEvent()
+        var days: [VisitorStatistics.Day] = []
+        var asOf: Date?
+        for evening in event.evenings {
+            guard let date = Calendar.festival.date(fromDay: evening.evening),
+                  let stats = try await fetchStatistics(eventID: event.eventId, evening: evening.evening) else { continue }
+            asOf = max(asOf ?? stats.asOf, stats.asOf)
+            guard stats.totalSeconds > 0 else { continue }
+            days.append(.init(
+                id: evening.evening,
+                date: date,
+                timeInVenue: TimeInterval(stats.totalSeconds),
+                zones: stats.zones.filter { $0.seconds > 0 }.map {
+                    .init(zoneID: $0.zoneId, duration: TimeInterval($0.seconds))
+                }
+            ))
+        }
+        return VisitorStatistics(days: days, asOf: asOf ?? event.startsAt)
+    }
+
+    private func fetchStatistics(eventID: String, evening: String) async throws -> Components.Schemas.VisitorStats? {
+        let response = try await call {
+            try await self.client.getVisitorStats(
+                path: .init(deviceId: self.deviceID, eventId: eventID), query: .init(evening: evening)
+            )
+        }
+        switch response {
+        case .ok(let ok): return try ok.body.json
+        case .notFound: return nil
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .undocumented: throw FestivalServiceError.serverProblem
+        }
+    }
+
+    // MARK: Erori
+
+    /// Clientul generat împachetează eroarea reală; ecranele au nevoie de cauză, nu de detaliile cererii.
+    private func call<Output>(_ operation: () async throws -> Output) async throws -> Output {
+        do {
+            return try await operation()
+        } catch let error as ClientError {
+            switch error.underlyingError {
+            case is CancellationError: throw CancellationError()
+            case let error as URLError where error.code == .cancelled: throw CancellationError()
+            case is URLError: throw FestivalServiceError.offline
+            default: throw FestivalServiceError.serverProblem
+            }
+        }
+    }
+}
