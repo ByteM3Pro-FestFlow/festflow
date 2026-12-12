@@ -3,14 +3,14 @@
   "seed": 12,
   "stream_file": "seara-mica-stream.jsonl.xz",
   "stream": {
-    "sha256": "e187dc73b13bb0bc9ab1dfd4f63b8ad5c4732b588aed4e087395f2693e910a48",
+    "sha256": "c3c3abfd1f15d70ee5a73509aa03361e1605d1dd8749db1766eb04363ee20411",
     "devices": 287,
     "ticket_devices": 173,
     "events": {
       "approach": 648,
-      "location": 52821,
-      "zone_enter": 3223,
-      "zone_exit": 3223
+      "location": 53499,
+      "zone_enter": 3260,
+      "zone_exit": 3260
     },
     "readings": 972
   },
@@ -29,48 +29,48 @@
           "promenade": 12
         },
         "arena": {
-          "total": 28,
-          "ticket": 28,
+          "total": 32,
+          "ticket": 32,
           "promenade": 0
         },
         "scena-centrala": {
-          "total": 2,
-          "ticket": 2,
+          "total": 1,
+          "ticket": 1,
           "promenade": 0
         },
         "beraria": {
-          "total": 1,
-          "ticket": 1,
+          "total": 0,
+          "ticket": 0,
           "promenade": 0
         },
         "sala-comedie": {
-          "total": 1,
-          "ticket": 1,
+          "total": 0,
+          "ticket": 0,
           "promenade": 0
         },
         "loc-joaca": {
-          "total": 6,
-          "ticket": 3,
-          "promenade": 3
+          "total": 4,
+          "ticket": 0,
+          "promenade": 4
         },
         "parc-distractii": {
+          "total": 1,
+          "ticket": 0,
+          "promenade": 1
+        },
+        "muzeul-planetelor": {
+          "total": 6,
+          "ticket": 2,
+          "promenade": 4
+        },
+        "space-theatre": {
           "total": 4,
           "ticket": 2,
           "promenade": 2
         },
-        "muzeul-planetelor": {
-          "total": 0,
-          "ticket": 0,
-          "promenade": 0
-        },
-        "space-theatre": {
-          "total": 0,
-          "ticket": 0,
-          "promenade": 0
-        },
         "food-corner": {
-          "total": 0,
-          "ticket": 0,
+          "total": 3,
+          "ticket": 3,
           "promenade": 0
         }
       }
@@ -79,99 +79,44 @@
       "at": "2025-07-12T18:00:00Z",
       "zones": {
         "perimetru": {
-          "total": 137,
-          "ticket": 101,
+          "total": 134,
+          "ticket": 98,
           "promenade": 36
         },
         "arena": {
-          "total": 72,
-          "ticket": 72,
+          "total": 34,
+          "ticket": 34,
           "promenade": 0
         },
         "scena-centrala": {
-          "total": 6,
-          "ticket": 0,
-          "promenade": 6
-        },
-        "beraria": {
-          "total": 11,
-          "ticket": 3,
-          "promenade": 8
-        },
-        "sala-comedie": {
-          "total": 0,
-          "ticket": 0,
-          "promenade": 0
-        },
-        "loc-joaca": {
-          "total": 5,
-          "ticket": 0,
-          "promenade": 5
-        },
-        "parc-distractii": {
-          "total": 8,
-          "ticket": 5,
-          "promenade": 3
-        },
-        "muzeul-planetelor": {
-          "total": 4,
-          "ticket": 1,
-          "promenade": 3
-        },
-        "space-theatre": {
-          "total": 6,
-          "ticket": 3,
-          "promenade": 3
-        },
-        "food-corner": {
-          "total": 2,
-          "ticket": 0,
-          "promenade": 2
-        }
-      }
-    },
-    "23:00": {
-      "at": "2025-07-12T20:00:00Z",
-      "zones": {
-        "perimetru": {
-          "total": 151,
-          "ticket": 105,
-          "promenade": 46
-        },
-        "arena": {
-          "total": 63,
-          "ticket": 63,
-          "promenade": 0
-        },
-        "scena-centrala": {
-          "total": 10,
-          "ticket": 5,
-          "promenade": 5
-        },
-        "beraria": {
-          "total": 10,
-          "ticket": 5,
-          "promenade": 5
-        },
-        "sala-comedie": {
-          "total": 2,
-          "ticket": 2,
-          "promenade": 0
-        },
-        "loc-joaca": {
-          "total": 11,
+          "total": 9,
           "ticket": 6,
-          "promenade": 5
+          "promenade": 3
+        },
+        "beraria": {
+          "total": 1,
+          "ticket": 0,
+          "promenade": 1
+        },
+        "sala-comedie": {
+          "total": 7,
+          "ticket": 7,
+          "promenade": 0
+        },
+        "loc-joaca": {
+          "total": 11,
+          "ticket": 10,
+          "promenade": 1
         },
         "parc-distractii": {
-          "total": 6,
-          "ticket": 2,
+          "total": 14,
+          "ticket": 10,
           "promenade": 4
         },
         "muzeul-planetelor": {
-          "total": 13,
-          "ticket": 6,
-          "promenade": 7
+          "total": 7,
+          "ticket": 4,
+          "promenade": 3
         },
         "space-theatre": {
           "total": 7,
@@ -179,9 +124,64 @@
           "promenade": 4
         },
         "food-corner": {
-          "total": 11,
+          "total": 9,
+          "ticket": 4,
+          "promenade": 5
+        }
+      }
+    },
+    "23:00": {
+      "at": "2025-07-12T20:00:00Z",
+      "zones": {
+        "perimetru": {
+          "total": 152,
+          "ticket": 105,
+          "promenade": 47
+        },
+        "arena": {
+          "total": 53,
+          "ticket": 53,
+          "promenade": 0
+        },
+        "scena-centrala": {
+          "total": 7,
           "ticket": 5,
+          "promenade": 2
+        },
+        "beraria": {
+          "total": 9,
+          "ticket": 3,
           "promenade": 6
+        },
+        "sala-comedie": {
+          "total": 2,
+          "ticket": 2,
+          "promenade": 0
+        },
+        "loc-joaca": {
+          "total": 13,
+          "ticket": 7,
+          "promenade": 6
+        },
+        "parc-distractii": {
+          "total": 10,
+          "ticket": 3,
+          "promenade": 7
+        },
+        "muzeul-planetelor": {
+          "total": 7,
+          "ticket": 2,
+          "promenade": 5
+        },
+        "space-theatre": {
+          "total": 6,
+          "ticket": 5,
+          "promenade": 1
+        },
+        "food-corner": {
+          "total": 18,
+          "ticket": 8,
+          "promenade": 10
         }
       }
     },
@@ -194,49 +194,49 @@
           "promenade": 33
         },
         "arena": {
-          "total": 73,
-          "ticket": 73,
+          "total": 72,
+          "ticket": 72,
           "promenade": 0
         },
         "scena-centrala": {
-          "total": 7,
+          "total": 12,
           "ticket": 6,
-          "promenade": 1
-        },
-        "beraria": {
-          "total": 7,
-          "ticket": 1,
           "promenade": 6
         },
+        "beraria": {
+          "total": 4,
+          "ticket": 3,
+          "promenade": 1
+        },
         "sala-comedie": {
-          "total": 5,
-          "ticket": 5,
+          "total": 13,
+          "ticket": 13,
           "promenade": 0
         },
         "loc-joaca": {
           "total": 8,
-          "ticket": 6,
-          "promenade": 2
+          "ticket": 3,
+          "promenade": 5
         },
         "parc-distractii": {
-          "total": 10,
-          "ticket": 7,
+          "total": 5,
+          "ticket": 2,
           "promenade": 3
         },
         "muzeul-planetelor": {
           "total": 8,
-          "ticket": 7,
-          "promenade": 1
+          "ticket": 4,
+          "promenade": 4
         },
         "space-theatre": {
-          "total": 7,
-          "ticket": 1,
-          "promenade": 6
+          "total": 8,
+          "ticket": 6,
+          "promenade": 2
         },
         "food-corner": {
-          "total": 7,
-          "ticket": 6,
-          "promenade": 1
+          "total": 5,
+          "ticket": 3,
+          "promenade": 2
         }
       }
     },
@@ -244,9 +244,9 @@
       "at": "2025-07-12T23:00:00Z",
       "zones": {
         "perimetru": {
-          "total": 137,
+          "total": 138,
           "ticket": 119,
-          "promenade": 18
+          "promenade": 19
         },
         "arena": {
           "total": 67,
@@ -254,13 +254,13 @@
           "promenade": 0
         },
         "scena-centrala": {
-          "total": 10,
-          "ticket": 5,
-          "promenade": 5
+          "total": 8,
+          "ticket": 4,
+          "promenade": 4
         },
         "beraria": {
-          "total": 7,
-          "ticket": 6,
+          "total": 9,
+          "ticket": 8,
           "promenade": 1
         },
         "sala-comedie": {
@@ -269,29 +269,29 @@
           "promenade": 0
         },
         "loc-joaca": {
-          "total": 5,
-          "ticket": 3,
-          "promenade": 2
+          "total": 1,
+          "ticket": 1,
+          "promenade": 0
         },
         "parc-distractii": {
-          "total": 8,
-          "ticket": 4,
-          "promenade": 4
+          "total": 2,
+          "ticket": 2,
+          "promenade": 0
         },
         "muzeul-planetelor": {
-          "total": 12,
-          "ticket": 10,
+          "total": 10,
+          "ticket": 8,
           "promenade": 2
         },
         "space-theatre": {
-          "total": 7,
-          "ticket": 4,
-          "promenade": 3
+          "total": 4,
+          "ticket": 3,
+          "promenade": 1
         },
         "food-corner": {
-          "total": 0,
-          "ticket": 0,
-          "promenade": 0
+          "total": 7,
+          "ticket": 6,
+          "promenade": 1
         }
       }
     },
@@ -304,18 +304,18 @@
           "promenade": 5
         },
         "arena": {
-          "total": 48,
-          "ticket": 48,
+          "total": 63,
+          "ticket": 63,
           "promenade": 0
         },
         "scena-centrala": {
-          "total": 9,
-          "ticket": 7,
-          "promenade": 2
-        },
-        "beraria": {
           "total": 0,
           "ticket": 0,
+          "promenade": 0
+        },
+        "beraria": {
+          "total": 2,
+          "ticket": 2,
           "promenade": 0
         },
         "sala-comedie": {
@@ -324,28 +324,28 @@
           "promenade": 0
         },
         "loc-joaca": {
-          "total": 5,
-          "ticket": 5,
-          "promenade": 0
+          "total": 4,
+          "ticket": 2,
+          "promenade": 2
         },
         "parc-distractii": {
-          "total": 3,
-          "ticket": 3,
-          "promenade": 0
+          "total": 2,
+          "ticket": 1,
+          "promenade": 1
         },
         "muzeul-planetelor": {
-          "total": 0,
-          "ticket": 0,
+          "total": 2,
+          "ticket": 2,
           "promenade": 0
         },
         "space-theatre": {
-          "total": 0,
-          "ticket": 0,
+          "total": 2,
+          "ticket": 2,
           "promenade": 0
         },
         "food-corner": {
-          "total": 3,
-          "ticket": 3,
+          "total": 1,
+          "ticket": 1,
           "promenade": 0
         }
       }
@@ -409,200 +409,202 @@
   "dwell": {
     "perimetru": {
       "all": {
-        "visits": 285,
+        "visits": 287,
         "devices": 280,
-        "avg_seconds": 16676,
-        "median_seconds": 12813
+        "avg_seconds": 16762,
+        "median_seconds": 12841
       },
       "ticket": {
-        "visits": 170,
+        "visits": 173,
         "devices": 167,
-        "avg_seconds": 22227,
-        "median_seconds": 22466
+        "avg_seconds": 22129,
+        "median_seconds": 22665
       },
       "promenade": {
-        "visits": 115,
+        "visits": 114,
         "devices": 113,
-        "avg_seconds": 8469,
-        "median_seconds": 7755
+        "avg_seconds": 8618,
+        "median_seconds": 7880
       }
     },
     "arena": {
       "all": {
-        "visits": 894,
+        "visits": 964,
+        "devices": 168,
+        "avg_seconds": 2120,
+        "median_seconds": 1245
+      },
+      "ticket": {
+        "visits": 963,
         "devices": 167,
-        "avg_seconds": 2170,
-        "median_seconds": 1493
-      },
-      "ticket": {
-        "visits": 894,
-        "devices": 167,
-        "avg_seconds": 2170,
-        "median_seconds": 1493
-      },
-      "promenade": {
-        "visits": 0,
-        "devices": 0
-      }
-    },
-    "scena-centrala": {
-      "all": {
-        "visits": 299,
-        "devices": 127,
-        "avg_seconds": 1138,
-        "median_seconds": 840
-      },
-      "ticket": {
-        "visits": 172,
-        "devices": 76,
-        "avg_seconds": 1143,
-        "median_seconds": 818
-      },
-      "promenade": {
-        "visits": 127,
-        "devices": 51,
-        "avg_seconds": 1132,
-        "median_seconds": 885
-      }
-    },
-    "beraria": {
-      "all": {
-        "visits": 309,
-        "devices": 128,
-        "avg_seconds": 763,
-        "median_seconds": 645
-      },
-      "ticket": {
-        "visits": 154,
-        "devices": 67,
-        "avg_seconds": 753,
-        "median_seconds": 645
-      },
-      "promenade": {
-        "visits": 155,
-        "devices": 61,
-        "avg_seconds": 773,
-        "median_seconds": 630
-      }
-    },
-    "sala-comedie": {
-      "all": {
-        "visits": 181,
-        "devices": 78,
-        "avg_seconds": 852,
-        "median_seconds": 600
-      },
-      "ticket": {
-        "visits": 180,
-        "devices": 77,
-        "avg_seconds": 856,
-        "median_seconds": 600
+        "avg_seconds": 2122,
+        "median_seconds": 1245
       },
       "promenade": {
         "visits": 1,
         "devices": 1,
-        "avg_seconds": 165,
-        "median_seconds": 165
+        "avg_seconds": 150,
+        "median_seconds": 150
+      }
+    },
+    "scena-centrala": {
+      "all": {
+        "visits": 250,
+        "devices": 105,
+        "avg_seconds": 1002,
+        "median_seconds": 735
+      },
+      "ticket": {
+        "visits": 145,
+        "devices": 59,
+        "avg_seconds": 982,
+        "median_seconds": 690
+      },
+      "promenade": {
+        "visits": 105,
+        "devices": 46,
+        "avg_seconds": 1029,
+        "median_seconds": 855
+      }
+    },
+    "beraria": {
+      "all": {
+        "visits": 256,
+        "devices": 115,
+        "avg_seconds": 774,
+        "median_seconds": 600
+      },
+      "ticket": {
+        "visits": 149,
+        "devices": 68,
+        "avg_seconds": 788,
+        "median_seconds": 570
+      },
+      "promenade": {
+        "visits": 107,
+        "devices": 47,
+        "avg_seconds": 755,
+        "median_seconds": 615
+      }
+    },
+    "sala-comedie": {
+      "all": {
+        "visits": 245,
+        "devices": 94,
+        "avg_seconds": 952,
+        "median_seconds": 660
+      },
+      "ticket": {
+        "visits": 244,
+        "devices": 93,
+        "avg_seconds": 955,
+        "median_seconds": 668
+      },
+      "promenade": {
+        "visits": 1,
+        "devices": 1,
+        "avg_seconds": 195,
+        "median_seconds": 195
       }
     },
     "loc-joaca": {
       "all": {
-        "visits": 294,
-        "devices": 139,
-        "avg_seconds": 1035,
-        "median_seconds": 810
+        "visits": 246,
+        "devices": 119,
+        "avg_seconds": 1023,
+        "median_seconds": 870
       },
       "ticket": {
-        "visits": 202,
-        "devices": 92,
-        "avg_seconds": 992,
-        "median_seconds": 713
+        "visits": 145,
+        "devices": 67,
+        "avg_seconds": 976,
+        "median_seconds": 825
       },
       "promenade": {
-        "visits": 92,
-        "devices": 47,
-        "avg_seconds": 1129,
-        "median_seconds": 930
+        "visits": 101,
+        "devices": 52,
+        "avg_seconds": 1090,
+        "median_seconds": 945
       }
     },
     "parc-distractii": {
       "all": {
-        "visits": 243,
-        "devices": 121,
-        "avg_seconds": 1003,
-        "median_seconds": 780
+        "visits": 239,
+        "devices": 106,
+        "avg_seconds": 898,
+        "median_seconds": 675
       },
       "ticket": {
-        "visits": 140,
-        "devices": 67,
-        "avg_seconds": 1061,
-        "median_seconds": 773
+        "visits": 124,
+        "devices": 57,
+        "avg_seconds": 882,
+        "median_seconds": 630
       },
       "promenade": {
-        "visits": 103,
-        "devices": 54,
-        "avg_seconds": 924,
-        "median_seconds": 780
+        "visits": 115,
+        "devices": 49,
+        "avg_seconds": 916,
+        "median_seconds": 690
       }
     },
     "muzeul-planetelor": {
       "all": {
-        "visits": 221,
-        "devices": 131,
-        "avg_seconds": 1290,
-        "median_seconds": 1065
+        "visits": 228,
+        "devices": 144,
+        "avg_seconds": 1439,
+        "median_seconds": 1230
       },
       "ticket": {
-        "visits": 156,
-        "devices": 82,
-        "avg_seconds": 1200,
-        "median_seconds": 945
+        "visits": 140,
+        "devices": 85,
+        "avg_seconds": 1236,
+        "median_seconds": 1020
       },
       "promenade": {
-        "visits": 65,
-        "devices": 49,
-        "avg_seconds": 1506,
-        "median_seconds": 1215
+        "visits": 88,
+        "devices": 59,
+        "avg_seconds": 1763,
+        "median_seconds": 1500
       }
     },
     "space-theatre": {
       "all": {
-        "visits": 282,
-        "devices": 110,
-        "avg_seconds": 710,
-        "median_seconds": 510
+        "visits": 319,
+        "devices": 122,
+        "avg_seconds": 760,
+        "median_seconds": 555
       },
       "ticket": {
-        "visits": 163,
-        "devices": 65,
-        "avg_seconds": 675,
-        "median_seconds": 510
+        "visits": 206,
+        "devices": 76,
+        "avg_seconds": 730,
+        "median_seconds": 540
       },
       "promenade": {
-        "visits": 119,
-        "devices": 45,
-        "avg_seconds": 759,
-        "median_seconds": 540
+        "visits": 113,
+        "devices": 46,
+        "avg_seconds": 816,
+        "median_seconds": 570
       }
     },
     "food-corner": {
       "all": {
-        "visits": 211,
-        "devices": 122,
-        "avg_seconds": 956,
-        "median_seconds": 795
+        "visits": 222,
+        "devices": 124,
+        "avg_seconds": 860,
+        "median_seconds": 743
       },
       "ticket": {
-        "visits": 150,
-        "devices": 73,
-        "avg_seconds": 842,
-        "median_seconds": 645
+        "visits": 147,
+        "devices": 72,
+        "avg_seconds": 766,
+        "median_seconds": 615
       },
       "promenade": {
-        "visits": 61,
-        "devices": 49,
-        "avg_seconds": 1235,
-        "median_seconds": 1020
+        "visits": 75,
+        "devices": 52,
+        "avg_seconds": 1044,
+        "median_seconds": 990
       }
     }
   },
@@ -652,14 +654,14 @@
       },
       {
         "starts_at": "2025-07-12T16:30:00Z",
-        "total": 17,
-        "ticket": 17,
+        "total": 16,
+        "ticket": 16,
         "promenade": 0
       },
       {
         "starts_at": "2025-07-12T16:45:00Z",
-        "total": 15,
-        "ticket": 9,
+        "total": 16,
+        "ticket": 10,
         "promenade": 6
       },
       {
@@ -682,8 +684,8 @@
       },
       {
         "starts_at": "2025-07-12T17:45:00Z",
-        "total": 13,
-        "ticket": 7,
+        "total": 14,
+        "ticket": 8,
         "promenade": 6
       },
       {
@@ -700,14 +702,14 @@
       },
       {
         "starts_at": "2025-07-12T18:30:00Z",
-        "total": 15,
-        "ticket": 6,
+        "total": 14,
+        "ticket": 5,
         "promenade": 9
       },
       {
         "starts_at": "2025-07-12T18:45:00Z",
-        "total": 9,
-        "ticket": 4,
+        "total": 10,
+        "ticket": 5,
         "promenade": 5
       },
       {
@@ -724,15 +726,15 @@
       },
       {
         "starts_at": "2025-07-12T19:30:00Z",
-        "total": 5,
-        "ticket": 0,
-        "promenade": 5
+        "total": 8,
+        "ticket": 2,
+        "promenade": 6
       },
       {
         "starts_at": "2025-07-12T19:45:00Z",
-        "total": 10,
+        "total": 9,
         "ticket": 0,
-        "promenade": 10
+        "promenade": 9
       },
       {
         "starts_at": "2025-07-12T20:00:00Z",
@@ -772,26 +774,26 @@
       },
       {
         "starts_at": "2025-07-12T21:30:00Z",
-        "total": 2,
-        "ticket": 2,
-        "promenade": 0
+        "total": 4,
+        "ticket": 3,
+        "promenade": 1
       },
       {
         "starts_at": "2025-07-12T21:45:00Z",
-        "total": 4,
+        "total": 3,
         "ticket": 1,
-        "promenade": 3
+        "promenade": 2
       },
       {
         "starts_at": "2025-07-12T22:00:00Z",
         "total": 7,
-        "ticket": 3,
-        "promenade": 4
+        "ticket": 4,
+        "promenade": 3
       },
       {
         "starts_at": "2025-07-12T22:15:00Z",
-        "total": 2,
-        "ticket": 2,
+        "total": 0,
+        "ticket": 0,
         "promenade": 0
       },
       {
@@ -832,8 +834,8 @@
       },
       {
         "starts_at": "2025-07-13T00:00:00Z",
-        "total": 1,
-        "ticket": 1,
+        "total": 2,
+        "ticket": 2,
         "promenade": 0
       },
       {
@@ -844,8 +846,8 @@
       },
       {
         "starts_at": "2025-07-13T00:30:00Z",
-        "total": 1,
-        "ticket": 1,
+        "total": 0,
+        "ticket": 0,
         "promenade": 0
       },
       {
@@ -943,8 +945,8 @@
     },
     {
       "ends_at": "2025-07-12T16:45:00Z",
-      "total": 75,
-      "ticket": 60,
+      "total": 74,
+      "ticket": 59,
       "promenade": 15
     },
     {
@@ -955,15 +957,15 @@
     },
     {
       "ends_at": "2025-07-12T17:15:00Z",
-      "total": 93,
-      "ticket": 69,
+      "total": 91,
+      "ticket": 67,
       "promenade": 24
     },
     {
       "ends_at": "2025-07-12T17:30:00Z",
-      "total": 107,
-      "ticket": 77,
-      "promenade": 30
+      "total": 106,
+      "ticket": 74,
+      "promenade": 32
     },
     {
       "ends_at": "2025-07-12T17:45:00Z",
@@ -973,27 +975,27 @@
     },
     {
       "ends_at": "2025-07-12T18:00:00Z",
-      "total": 137,
-      "ticket": 101,
+      "total": 134,
+      "ticket": 98,
       "promenade": 36
     },
     {
       "ends_at": "2025-07-12T18:15:00Z",
-      "total": 143,
-      "ticket": 104,
+      "total": 138,
+      "ticket": 99,
       "promenade": 39
     },
     {
       "ends_at": "2025-07-12T18:30:00Z",
-      "total": 142,
+      "total": 143,
       "ticket": 99,
-      "promenade": 43
+      "promenade": 44
     },
     {
       "ends_at": "2025-07-12T18:45:00Z",
-      "total": 151,
+      "total": 150,
       "ticket": 105,
-      "promenade": 46
+      "promenade": 45
     },
     {
       "ends_at": "2025-07-12T19:00:00Z",
@@ -1003,27 +1005,27 @@
     },
     {
       "ends_at": "2025-07-12T19:15:00Z",
-      "total": 169,
+      "total": 170,
       "ticket": 117,
-      "promenade": 52
+      "promenade": 53
     },
     {
       "ends_at": "2025-07-12T19:30:00Z",
-      "total": 165,
-      "ticket": 115,
+      "total": 167,
+      "ticket": 117,
       "promenade": 50
     },
     {
       "ends_at": "2025-07-12T19:45:00Z",
-      "total": 150,
+      "total": 152,
       "ticket": 106,
-      "promenade": 44
+      "promenade": 46
     },
     {
       "ends_at": "2025-07-12T20:00:00Z",
-      "total": 151,
+      "total": 152,
       "ticket": 105,
-      "promenade": 46
+      "promenade": 47
     },
     {
       "ends_at": "2025-07-12T20:15:00Z",
@@ -1033,27 +1035,27 @@
     },
     {
       "ends_at": "2025-07-12T20:30:00Z",
-      "total": 158,
+      "total": 159,
       "ticket": 115,
-      "promenade": 43
+      "promenade": 44
     },
     {
       "ends_at": "2025-07-12T20:45:00Z",
-      "total": 167,
-      "ticket": 124,
+      "total": 172,
+      "ticket": 129,
       "promenade": 43
     },
     {
       "ends_at": "2025-07-12T21:00:00Z",
-      "total": 166,
-      "ticket": 125,
-      "promenade": 41
+      "total": 172,
+      "ticket": 130,
+      "promenade": 42
     },
     {
       "ends_at": "2025-07-12T21:15:00Z",
-      "total": 160,
-      "ticket": 125,
-      "promenade": 35
+      "total": 165,
+      "ticket": 128,
+      "promenade": 37
     },
     {
       "ends_at": "2025-07-12T21:30:00Z",
@@ -1063,39 +1065,39 @@
     },
     {
       "ends_at": "2025-07-12T21:45:00Z",
-      "total": 158,
+      "total": 155,
       "ticket": 127,
-      "promenade": 31
+      "promenade": 28
     },
     {
       "ends_at": "2025-07-12T22:00:00Z",
-      "total": 152,
+      "total": 153,
       "ticket": 128,
-      "promenade": 24
+      "promenade": 25
     },
     {
       "ends_at": "2025-07-12T22:15:00Z",
-      "total": 158,
+      "total": 159,
       "ticket": 132,
-      "promenade": 26
+      "promenade": 27
     },
     {
       "ends_at": "2025-07-12T22:30:00Z",
-      "total": 153,
-      "ticket": 130,
-      "promenade": 23
+      "total": 154,
+      "ticket": 132,
+      "promenade": 22
     },
     {
       "ends_at": "2025-07-12T22:45:00Z",
-      "total": 142,
-      "ticket": 120,
+      "total": 144,
+      "ticket": 122,
       "promenade": 22
     },
     {
       "ends_at": "2025-07-12T23:00:00Z",
-      "total": 137,
+      "total": 138,
       "ticket": 119,
-      "promenade": 18
+      "promenade": 19
     },
     {
       "ends_at": "2025-07-12T23:15:00Z",
@@ -1111,15 +1113,15 @@
     },
     {
       "ends_at": "2025-07-12T23:45:00Z",
-      "total": 122,
-      "ticket": 110,
+      "total": 131,
+      "ticket": 119,
       "promenade": 12
     },
     {
       "ends_at": "2025-07-13T00:00:00Z",
-      "total": 105,
-      "ticket": 96,
-      "promenade": 9
+      "total": 113,
+      "ticket": 105,
+      "promenade": 8
     },
     {
       "ends_at": "2025-07-13T00:15:00Z",
@@ -1129,15 +1131,15 @@
     },
     {
       "ends_at": "2025-07-13T00:30:00Z",
-      "total": 101,
-      "ticket": 93,
+      "total": 104,
+      "ticket": 96,
       "promenade": 8
     },
     {
       "ends_at": "2025-07-13T00:45:00Z",
-      "total": 88,
-      "ticket": 81,
-      "promenade": 7
+      "total": 90,
+      "ticket": 82,
+      "promenade": 8
     },
     {
       "ends_at": "2025-07-13T01:00:00Z",
@@ -1147,14 +1149,14 @@
     },
     {
       "ends_at": "2025-07-13T01:15:00Z",
-      "total": 78,
-      "ticket": 75,
+      "total": 87,
+      "ticket": 84,
       "promenade": 3
     },
     {
       "ends_at": "2025-07-13T01:30:00Z",
-      "total": 70,
-      "ticket": 67,
+      "total": 74,
+      "ticket": 71,
       "promenade": 3
     },
     {
@@ -1171,8 +1173,8 @@
     },
     {
       "ends_at": "2025-07-13T02:15:00Z",
-      "total": 51,
-      "ticket": 48,
+      "total": 59,
+      "ticket": 56,
       "promenade": 3
     },
     {
@@ -1183,29 +1185,29 @@
     },
     {
       "ends_at": "2025-07-13T02:45:00Z",
-      "total": 34,
-      "ticket": 31,
+      "total": 40,
+      "ticket": 37,
       "promenade": 3
     },
     {
       "ends_at": "2025-07-13T03:00:00Z",
-      "total": 17,
-      "ticket": 14,
+      "total": 31,
+      "ticket": 28,
       "promenade": 3
     }
   ],
   "sensors": {
     "senzor-poarta-arena": {
-      "in": 1058,
-      "out": 1058
+      "in": 1055,
+      "out": 1055
     },
     "senzor-poarta-est": {
       "in": 277,
-      "out": 336
+      "out": 323
     },
     "senzor-poarta-vest": {
       "in": 500,
-      "out": 441
+      "out": 454
     }
   }
 }
