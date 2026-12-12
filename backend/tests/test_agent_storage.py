@@ -17,7 +17,8 @@ from tests.conftest import run_command
 
 EVENT = "beach-please-2025"
 MOMENT = "2025-07-12T19:00:00Z"  # 22:00, ora locală
-BEFORE = "8d2f6b1a4c57"  # migrarea dinaintea tabelelor agentului
+MINE = "e94ea4d51ce6"  # migrarea tabelelor agentului
+BEFORE = "8d2f6b1a4c57"  # migrarea dinaintea ei
 
 TABLES = {
     "operations_snapshots", "simulation_commands", "agent_decisions", "agent_decision_actions",
@@ -67,7 +68,7 @@ def decision(**changes):
 
 
 def step(decision_id, position=0, **changes):
-    """O acțiune a unei hotărâri."""
+    """O acțiune a unei decizii."""
     return {
         "id": uuid4(), "decision_id": decision_id, "position": position, "action": LANES,
         "summary": "Poarta Vest: 4 culoare.", "autonomy": "automatic", "status": "proposed", **changes,
@@ -91,7 +92,7 @@ def revision(database, decision_id) -> int:
 
 
 def next_revision(database, decision_id) -> int:
-    """Ce face un serviciu la fiecare schimbare a unei hotărâri."""
+    """Ce face un serviciu la fiecare schimbare a unei decizii."""
     row = database.execute(
         "UPDATE agent_decisions SET revision = nextval('agent_decision_revision_seq') "
         "WHERE id = %s RETURNING revision",
@@ -136,28 +137,44 @@ def constraints(database) -> set[tuple]:
     return {row for row in rows if row[0] not in TABLES}
 
 
+def schema(database) -> tuple:
+    return tables(database), sequences(database), columns(database), constraints(database)
+
+
+def version(database) -> list[tuple]:
+    return database.execute("SELECT version_num FROM alembic_version").fetchall()
+
+
 def test_the_migration_goes_down_and_up_again(database, seeded_database):
-    with_agent = tables(database), sequences(database)
-    earlier = columns(database), constraints(database)
+    at_head = schema(database)
     zones = count(database, "zones")
-    assert TABLES <= with_agent[0] and SEQUENCES <= with_agent[1]
-    # Tabelele se șterg și cu rânduri în ele, iar o hotărâre a luat deja o valoare din secvență.
+    assert TABLES <= at_head[0] and SEQUENCES <= at_head[1]
+    # Tabelele se șterg și cu rânduri în ele, iar o decizie a luat deja o valoare din secvență.
     chosen = decision()
     add(database, "agent_decisions", **chosen)
     add(database, "agent_decision_actions", **step(chosen["id"]))
     add(database, "agent_policies", **policy())
 
-    run_command(seeded_database, "alembic", "downgrade", BEFORE)
-    assert database.execute("SELECT version_num FROM alembic_version").fetchall() == [(BEFORE,)]
-    # Dispar exact cele șapte tabele și secvențele lor; restul schemei și datele demo rămân.
-    assert tables(database) == with_agent[0] - TABLES
-    assert sequences(database) == with_agent[1] - SEQUENCES
-    assert (columns(database), constraints(database)) == earlier
-    assert count(database, "zones") == zones
+    # Orice s-ar întâmpla la mijloc, baza rămâne la `head` pentru testele de după.
+    try:
+        # Întâi până la migrarea aceasta, ca o migrare de mai târziu să nu încurce comparația.
+        run_command(seeded_database, "alembic", "downgrade", MINE)
+        assert version(database) == [(MINE,)]
+        with_agent = schema(database)
+        assert TABLES <= with_agent[0] and SEQUENCES <= with_agent[1]
 
-    run_command(seeded_database, "alembic", "upgrade", "head")
-    assert (tables(database), sequences(database)) == with_agent
-    assert (columns(database), constraints(database)) == earlier
+        run_command(seeded_database, "alembic", "downgrade", BEFORE)
+        assert version(database) == [(BEFORE,)]
+        # Dispar exact cele șapte tabele și secvențele lor; restul schemei și datele demo rămân.
+        without = schema(database)
+        assert without[0] == with_agent[0] - TABLES
+        assert without[1] == with_agent[1] - SEQUENCES
+        assert without[2:] == with_agent[2:]
+        assert count(database, "zones") == zones
+    finally:
+        run_command(seeded_database, "alembic", "upgrade", "head")
+
+    assert schema(database) == at_head
     assert all(count(database, table) == 0 for table in TABLES)
     assert "No new upgrade operations" in run_command(seeded_database, "alembic", "check")
 
@@ -251,10 +268,21 @@ def test_decision_actions_accept_only_the_listed_values(database):
     for position, status in enumerate(statuses, start=len(autonomies)):
         add(database, "agent_decision_actions", **step(owner, position, status=status))
     assert count(database, "agent_decision_actions") == 11
-    # O hotărâre nu are două acțiuni pe același loc.
+    # O decizie nu are două acțiuni pe același loc.
     with pytest.raises(psycopg.errors.UniqueViolation) as stopped:
         add(database, "agent_decision_actions", **step(owner, 0))
     assert stopped.value.diag.constraint_name == "uq_agent_decision_actions_decision_id_position"
+
+
+def test_decision_actions_start_at_position_zero(database):
+    chosen = decision()
+    add(database, "agent_decisions", **chosen)
+    assert refused(database, "agent_decision_actions", **step(chosen["id"], -1)) == (
+        "ck_agent_decision_actions_position"
+    )
+    assert count(database, "agent_decision_actions") == 0
+    add(database, "agent_decision_actions", **step(chosen["id"], 0))
+    assert count(database, "agent_decision_actions") == 1
 
 
 def test_policies_accept_only_short_texts_from_the_listed_sources(database):
@@ -295,6 +323,45 @@ def test_agent_state_accepts_only_the_listed_modes(database):
         database.execute("UPDATE agent_state SET mode = 'manual'")
     with pytest.raises(psycopg.errors.UniqueViolation):
         add(database, "agent_state", event_id=EVENT)
+
+
+def test_agent_state_pauses_with_both_a_code_and_a_message(database):
+    assert refused(database, "agent_state", event_id=EVENT, paused_code="model_unavailable") == (
+        "ck_agent_state_paused"
+    )
+    message = "Modelul nu răspunde."
+    assert refused(database, "agent_state", event_id=EVENT, paused_message=message) == (
+        "ck_agent_state_paused"
+    )
+    assert count(database, "agent_state") == 0
+
+    add(
+        database, "agent_state", event_id=EVENT, paused_code="model_unavailable",
+        paused_message=message,
+    )  # fmt: skip
+    # Nicio schimbare nu lasă doar una dintre ele.
+    with pytest.raises(psycopg.errors.CheckViolation) as stopped:
+        database.execute("UPDATE agent_state SET paused_message = NULL")
+    assert stopped.value.diag.constraint_name == "ck_agent_state_paused"
+    database.execute("UPDATE agent_state SET paused_code = NULL, paused_message = NULL")
+    row = database.execute("SELECT paused_code, paused_message FROM agent_state")
+    assert row.fetchall() == [(None, None)]
+
+
+def test_problems_accept_only_an_agent_severity_between_zero_and_one(database):
+    for severity in (-0.01, 1.01):
+        assert refused(database, "situation_problems", **problem(agent_severity=severity)) == (
+            "ck_situation_problems_agent_severity"
+        )
+    assert count(database, "situation_problems") == 0
+
+    for severity in (None, 0, 1):
+        name = f"gate-understaffed:poarta-{severity}"
+        add(database, "situation_problems", **problem(problem_id=name, agent_severity=severity))
+    rows = database.execute("SELECT agent_severity FROM situation_problems")
+    assert sorted(rows.fetchall(), key=lambda row: (row[0] is not None, row[0])) == [
+        (None,), (0.0,), (1.0,),
+    ]  # fmt: skip
 
 
 def test_problems_accept_only_a_severity_between_zero_and_one(database):
@@ -357,13 +424,13 @@ def test_decision_revisions_only_grow(database):
     assert fresh > again
     assert next_revision(database, third["id"]) > fresh
 
-    # Două hotărâri nu poartă același număr.
+    # Două decizii nu poartă același număr.
     with pytest.raises(psycopg.errors.UniqueViolation) as stopped:
         add(database, "agent_decisions", **decision(revision=revision(database, third["id"])))
     assert stopped.value.diag.constraint_name == "uq_agent_decisions_revision"
 
 
-# --- Hotărârile și acțiunile lor ---
+# --- Deciziile și acțiunile lor ---
 
 
 def test_deleting_a_decision_deletes_its_actions(database):
@@ -378,7 +445,7 @@ def test_deleting_a_decision_deletes_its_actions(database):
     left = database.execute("SELECT DISTINCT decision_id FROM agent_decision_actions").fetchall()
     assert left == [(kept["id"],)]
     assert count(database, "agent_decision_actions") == 2
-    # O acțiune nu există fără hotărârea ei.
+    # O acțiune nu există fără decizia ei.
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         add(database, "agent_decision_actions", **step(gone["id"]))
 
@@ -386,24 +453,64 @@ def test_deleting_a_decision_deletes_its_actions(database):
 # --- Golirea serii ---
 
 
-def test_reset_empties_the_evening_and_keeps_what_the_organiser_chose(api, database):
-    add(database, "operations_snapshots", **snapshot())
-    sent = command()
+OTHER = "alt-festival-2025"
+EARLIER = "2025-07-01T12:00:00Z"  # o oră reală veche pentru `updated_at`, ca mutarea să se vadă
+
+
+@pytest.fixture
+def other_event(database):
+    """Al doilea eveniment, o copie a celui demo, șters cu tot ce ține de el la sfârșit."""
+    database.execute(
+        "INSERT INTO events SELECT %s, name, timezone, starts_at, ends_at, venue_name, "
+        "venue_location, approach_thresholds_m, simulated FROM events WHERE id = %s",
+        (OTHER, EVENT),
+    )
+    yield OTHER
+    database.execute("DELETE FROM agent_decisions WHERE event_id = %s", (OTHER,))
+    for table in TABLES - {"agent_decisions", "agent_decision_actions"}:
+        database.execute(f"DELETE FROM {table} WHERE event_id = %s", (OTHER,))
+    database.execute("DELETE FROM events WHERE id = %s", (OTHER,))
+
+
+def evening(database, event_id) -> tuple:
+    """Câte un rând în fiecare tabel al serii pentru un eveniment; întoarce comanda și decizia."""
+    add(database, "operations_snapshots", **snapshot(event_id=event_id))
+    sent = command(event_id=event_id)
     add(database, "simulation_commands", **sent)
-    chosen = decision()
+    chosen = decision(event_id=event_id)
     add(database, "agent_decisions", **chosen)
     add(database, "agent_decision_actions", **step(chosen["id"], command_id=sent["id"]))
-    add(database, "situation_problems", **problem(agent_decision_id=chosen["id"], agent_severity=0.5))
+    add(
+        database, "situation_problems",
+        **problem(event_id=event_id, agent_decision_id=chosen["id"], agent_severity=0.5),
+    )  # fmt: skip
+    return sent, chosen
+
+
+def updated(database) -> dict[str, datetime]:
+    return dict(database.execute("SELECT event_id, updated_at FROM agent_state").fetchall())
+
+
+def test_reset_empties_the_evening_and_keeps_what_the_organiser_chose(api, database, other_event):
+    # Golirea este a întregii baze, nu a unui eveniment: amândouă își pierd seara.
+    sent, chosen = evening(database, EVENT)
+    evening(database, other_event)
     rules = [policy(), policy(text="Anunță-mă înainte să închizi o zonă.", source="chat")]
+    rules.append(policy(event_id=other_event))
     for rule in rules:
         add(database, "agent_policies", **rule)
+    # Primul eveniment are o pauză și ultimele momente; al doilea nu are nimic de golit.
     add(
         database, "agent_state", event_id=EVENT, mode="supervised", paused_code="model_unavailable",
         paused_message="Modelul nu răspunde.", last_decision_at=MOMENT, last_heartbeat_at=MOMENT,
+        updated_at=EARLIER,
     )  # fmt: skip
-    (sequence,) = database.execute("SELECT sequence FROM simulation_commands").fetchone()
+    add(database, "agent_state", event_id=other_event, mode="autonomous", updated_at=EARLIER)
+    earlier = updated(database)
+    (sequence,) = database.execute("SELECT max(sequence) FROM simulation_commands").fetchone()
     last = next_revision(database, chosen["id"])
 
+    (before,) = database.execute("SELECT now()").fetchone()
     response = api.post("/v1/simulation/reset")
     assert (response.status_code, response.content) == (204, b"")
     emptied = (
@@ -413,14 +520,22 @@ def test_reset_empties_the_evening_and_keeps_what_the_organiser_chose(api, datab
     for table in emptied:
         assert count(database, table) == 0, table
     # Regulile organizatorului și modul ales de el rămân; pauza și ultimele momente erau ale serii.
-    kept = database.execute("SELECT id, text, source FROM agent_policies").fetchall()
-    assert len(kept) == 2
-    assert set(kept) == {(rule["id"], rule["text"], rule.get("source", "human")) for rule in rules}
+    kept = database.execute("SELECT id, event_id, text, source FROM agent_policies").fetchall()
+    assert set(kept) == {
+        (rule["id"], rule["event_id"], rule["text"], rule.get("source", "human")) for rule in rules
+    }
     state = database.execute(
         "SELECT event_id, mode, paused_code, paused_message, last_decision_at, last_heartbeat_at "
-        "FROM agent_state"
+        "FROM agent_state ORDER BY event_id"
     )
-    assert state.fetchall() == [(EVENT, "supervised", None, None, None, None)]
+    assert state.fetchall() == [
+        (other_event, "autonomous", None, None, None, None),
+        (EVENT, "supervised", None, None, None, None),
+    ]
+    # Doar rândul care s-a schimbat primește ora reală a golirii.
+    after = updated(database)
+    assert after[EVENT] >= before > earlier[EVENT]
+    assert after[other_event] == earlier[other_event]
 
     # Seara următoare continuă numărătoarea, nu o reia.
     add(database, "simulation_commands", **command())
@@ -428,10 +543,12 @@ def test_reset_empties_the_evening_and_keeps_what_the_organiser_chose(api, datab
     following = decision()
     add(database, "agent_decisions", **following)
     assert revision(database, following["id"]) > last
-    # O a doua golire, fără nimic de golit în tabelele agentului, lasă totul la fel.
+    # O a doua golire, fără nimic de golit în `agent_state`, nu atinge stările și regulile.
     assert api.post("/v1/simulation/reset").status_code == 204
-    assert count(database, "agent_policies") == 2
-    assert database.execute("SELECT mode FROM agent_state").fetchall() == [("supervised",)]
+    assert count(database, "agent_policies") == 3
+    assert updated(database) == after
+    modes = database.execute("SELECT event_id, mode FROM agent_state").fetchall()
+    assert set(modes) == {(EVENT, "supervised"), (other_event, "autonomous")}
 
 
 def test_reset_without_an_agent_state_adds_none(api, database):
@@ -475,12 +592,17 @@ def test_the_models_write_what_the_tables_expect(database, seeded_database):
                 )  # fmt: skip
             )
             evidence = connection.scalar(select(models.AgentDecision.evidence))
+            # `None` din Python ajunge NULL în bază, nu valoarea JSON `null`.
+            missing = (
+                connection.scalar(select(models.AgentDecision.outcome.is_(None))),
+                connection.scalar(select(models.AgentDecisionAction.refusal.is_(None))),
+            )
             connection.execute(delete(models.AgentDecision))
     finally:
         engine.dispose()
     assert (sent.sequence >= 1, sent.status) == (True, "pending")
     assert changed > first >= 1
     assert evidence == []
-    # `None` din Python ajunge NULL în bază, nu valoarea JSON `null`.
+    assert missing == (True, True)
     assert database.execute("SELECT result IS NULL FROM simulation_commands").fetchall() == [(True,)]
     assert count(database, "agent_decision_actions") == 0
