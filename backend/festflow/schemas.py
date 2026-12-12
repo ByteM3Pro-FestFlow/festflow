@@ -17,6 +17,7 @@ from pydantic import (
 )
 
 MAX_BATCH = 1000
+MAX_QUEUE_BATCH = 500
 MAX_INTEGER = 2**31 - 1
 
 UUID_FORM = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
@@ -83,6 +84,9 @@ TimeBasis = Literal["wall", "event"]
 ZoneType = Literal["promenade", "stage", "bar", "stand", "attraction"]
 Audience = Literal["ticket", "promenade"]
 AudienceScope = Literal["all", "ticket", "promenade"]
+PoiCategory = Literal[
+    "toilet", "food", "drink", "shop", "activation", "attraction", "service", "medical"
+]
 Counted = Annotated[int, Field(ge=0)]
 
 
@@ -355,9 +359,25 @@ class SensorReadingBatch(Input):
     ]
 
 
+class QueueReading(Input):
+    reading_id: Uuid
+    poi_id: Slug
+    measured_at: Timestamp
+    time_basis: TimeBasis
+    waiting: Natural
+    wait_seconds: Natural = None
+    virtual: Annotated[bool, Field(strict=True)]
+
+
+class QueueReadingBatch(Input):
+    readings: Annotated[
+        list[SkipValidation[QueueReading]], Field(min_length=1, max_length=MAX_QUEUE_BATCH)
+    ]
+
+
 class IngestRejection(Output):
     id: Uuid
-    reason: Literal["unknown_device", "unknown_zone", "unknown_sensor", "invalid"]
+    reason: Literal["unknown_device", "unknown_zone", "unknown_sensor", "unknown_poi", "invalid"]
 
 
 class IngestResult(Output):
@@ -456,6 +476,27 @@ class ScalingFactor(Output):
 
 
 SensorStatus = Literal["ok", "no_data"]
+
+
+class PoiQueue(Output):
+    poi_id: Slug
+    name: str
+    category: PoiCategory
+    zone_id: Slug = None
+    brand: str = None
+    waiting: Counted
+    wait_seconds: Counted = None
+    level: Literal["free", "moderate", "busy"]
+    trend: Literal["falling", "steady", "rising"]
+    measured_at: Timestamp
+    status: SensorStatus
+
+
+class Queues(Output):
+    event_id: Slug
+    as_of: Timestamp
+    simulated: bool
+    queues: list[PoiQueue]
 
 
 class SensorCount(Output):
@@ -564,6 +605,7 @@ class Puppet(Output):
     label: str = None
     target: Coordinates = None
     sequence: Counted
+    notify_sequence: Counted
 
 
 class PuppetList(Output):

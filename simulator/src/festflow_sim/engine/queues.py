@@ -4,8 +4,8 @@ The real unit (`sensors/`) has two modes. In gate mode it counts crossings with 
 direction; the engine already does that at every gate (`core.py`, `EV_SENSOR`). In bar
 mode it looks along a queue and reports how many people wait, how many were served and
 the estimated wait. This module is that second mode, at scale: one virtual sensor at
-every point of interest where people queue or stop (bars, food stands, toilets, partner
-activations, attractions), well over a hundred on the demo map.
+every point of interest where people queue or stop (bars, food stands, toilets, shops,
+partner activations, attractions), a hundred and fifty on the demo map.
 
 How it works, in short:
 
@@ -86,6 +86,22 @@ KINDS: dict[str, dict] = {
         "reach_m": 120.0,
         "patience_s": 480.0,
         "hours": _by_hour(0.6, 0.8, 1.0, 1.1, 1.2, 1.3, 1.4, 1.4, 1.3, 1.1, 0.9, 0.7, 0.5),
+    },
+    # A festival shop (merchandise, tobacco, small goods). People buy there far less often
+    # than they drink: one visit in four hours, about half of the meals. Two sellers; a
+    # sale takes a minute (choosing, paying), longer than a drink and shorter than a meal,
+    # and the patience sits between the two as well. The shops are busiest before the
+    # headliner (22:00-23:00, the Arena's headliner starts at midnight), lose half of it
+    # while he plays and fade through the night.
+    "shop": {
+        "label": "Magazine",
+        "mode": "queue",
+        "servers": 2,
+        "service_s": 60.0,
+        "per_hour": 0.25,
+        "reach_m": 40.0,
+        "patience_s": 660.0,
+        "hours": _by_hour(0.7, 0.9, 1.1, 1.3, 1.4, 1.5, 1.5, 0.7, 0.6, 0.5, 0.3, 0.2, 0.1),
     },
     "activation": {
         "label": "Activări parteneri",

@@ -27,6 +27,9 @@ nonisolated enum Theme {
     static let loadFilling = Color(light: 0x8A6A00, dark: 0xFACC15)
     static let loadNearlyFull = Color(light: 0xC2410C, dark: 0xFB923C)
     static let loadFull = Color(light: 0xB91C1C, dark: 0xF87171)
+    /// Capetele scării de pe harta aplicației: aproape nimeni (cel mai deschis verde) și peste capacitate.
+    static let loadNearlyEmpty = Color(light: 0x3E9B63, dark: 0xA7F3D0)
+    static let loadOverFull = Color(light: 0x7F1D1D, dark: 0xDC2626)
 
     /// Codul QR rămâne închis pe deschis în ambele teme, altfel cititoarele îl pot refuza.
     static let codeBackground = Color(light: 0xFCFCFD, dark: 0xFCFCFD)

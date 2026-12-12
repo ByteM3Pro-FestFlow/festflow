@@ -162,6 +162,7 @@ export class Inspector {
           box.append(h("label.switch", { title: "Telefonul își alege singur țintele, ca un vizitator: după favoriții din aplicație și după oră. Dacă îl tragi cu mouse-ul, se oprește." },
             h("input", { type: "checkbox", id: "insp-autowalk", checked: on, disabled: app.viewOnly, on: { change: (ev) => app.command({ cmd: "puppet", action: "auto", id: sel.id, on: ev.target.checked }) } }),
             h("span", {}, "Merge singur")));
+          if (!app.viewOnly) box.append(btn("Notificare de activare", () => app.notifyPhone(sel.id), ".btn-accent", "Telefonul primește o notificare de la activarea cea mai apropiată de locul în care se află"));
         } else if (data?.role === "puppet") box.append(btn("Șterge marioneta", () => app.command({ cmd: "puppet", action: "remove", id: sel.id }).then((r) => r && app.select(null)), ".btn-danger"));
         break;
       }

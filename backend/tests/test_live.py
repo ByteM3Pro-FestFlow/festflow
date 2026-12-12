@@ -180,7 +180,7 @@ def test_moving_a_puppet(api):
     puppet, phone = virtual(puppet=True, label="iPhone 1"), virtual()
     provision(api, puppet, phone)
     device = puppet["device_id"]
-    waiting = {"device_id": device, "label": "iPhone 1", "sequence": 0}
+    waiting = {"device_id": device, "label": "iPhone 1", "sequence": 0, "notify_sequence": 0}
     assert api.get("/v1/simulation/puppets").json() == {"puppets": [waiting]}
     moved = api.post(f"/v1/simulation/puppets/{device}/move", json=ARENA)
     assert moved.json() == {**waiting, "target": ARENA, "sequence": 1}
@@ -192,6 +192,73 @@ def test_moving_a_puppet(api):
         assert api.post(f"/v1/simulation/puppets/{other}/move", json=ARENA).status_code == 404
     bad = api.post(f"/v1/simulation/puppets/{device}/move", json={"lat": 91, "lon": 28})
     assert bad.status_code == 422
+
+
+def test_notifying_a_puppet(api):
+    puppet, phone = virtual(puppet=True, label="iPhone 1"), virtual()
+    provision(api, puppet, phone)
+    device = puppet["device_id"]
+    waiting = {"device_id": device, "label": "iPhone 1", "sequence": 0, "notify_sequence": 0}
+    assert api.get("/v1/simulation/puppets").json() == {"puppets": [waiting]}
+    # O marionetă care nu a fost mutată încă se poate notifica și rămâne fără țintă.
+    asked = api.post(f"/v1/simulation/puppets/{device}/notify")
+    assert (asked.status_code, asked.json()) == (200, {**waiting, "notify_sequence": 1})
+    # O mutare nu atinge contorul de notificări.
+    moved = api.post(f"/v1/simulation/puppets/{device}/move", json=ARENA)
+    assert moved.json() == {**waiting, "target": ARENA, "sequence": 1, "notify_sequence": 1}
+    # O notificare nu atinge nici ținta, nici contorul de mutări.
+    asked = api.post(f"/v1/simulation/puppets/{device.upper()}/notify")
+    assert asked.json() == {**moved.json(), "notify_sequence": 2}
+    assert api.get("/v1/simulation/puppets").json() == {"puppets": [asked.json()]}
+    # Înregistrarea repetată a aceleiași marionete nu pierde contorul.
+    provision(api, puppet)
+    assert api.get("/v1/simulation/puppets").json() == {"puppets": [asked.json()]}
+
+
+def test_only_puppets_are_notified(api, database):
+    phone = virtual()
+    provision(api, phone)
+    for other in (phone["device_id"], str(uuid4())):
+        assert api.post(f"/v1/simulation/puppets/{other}/notify").status_code == 404
+    assert api.post("/v1/simulation/puppets/marioneta/notify").status_code == 422
+    assert database.execute("SELECT notify_sequence FROM devices").fetchall() == [(0,)]
+
+
+def test_reset_forgets_the_notifications(api):
+    puppet = virtual(puppet=True, label="iPhone 1")
+    provision(api, puppet)
+    device = puppet["device_id"]
+    api.post(f"/v1/simulation/puppets/{device}/move", json=ARENA)
+    for _ in range(3):
+        api.post(f"/v1/simulation/puppets/{device}/notify")
+    assert api.post("/v1/simulation/reset").status_code == 204
+    # Golirea șterge marionetele; puntea le înregistrează din nou și pornește de la zero.
+    assert api.get("/v1/simulation/puppets").json() == {"puppets": []}
+    assert api.post(f"/v1/simulation/puppets/{device}/notify").status_code == 404
+    provision(api, puppet)
+    waiting = {"device_id": device, "label": "iPhone 1", "sequence": 0, "notify_sequence": 0}
+    assert api.get("/v1/simulation/puppets").json() == {"puppets": [waiting]}
+
+
+def test_notifications_at_the_same_time_are_all_counted(api):
+    puppet, other = virtual(puppet=True), virtual(puppet=True)
+    provision(api, puppet, other)
+    device = puppet["device_id"]
+
+    def press(index):
+        if index % 5 == 0:
+            return api.post(f"/v1/simulation/puppets/{device}/move", json=ARENA)
+        return api.post(f"/v1/simulation/puppets/{device}/notify")
+
+    with ThreadPoolExecutor(8) as pool:
+        answers = list(pool.map(press, range(50)))
+    assert all(answer.status_code == 200 for answer in answers)
+    # Fiecare răspuns la o notificare poartă alt număr: niciuna nu s-a pierdut.
+    asked = [answer.json()["notify_sequence"] for index, answer in enumerate(answers) if index % 5]
+    assert sorted(asked) == list(range(1, 41))
+    counted = {item["device_id"]: item for item in api.get("/v1/simulation/puppets").json()["puppets"]}
+    assert (counted[device]["notify_sequence"], counted[device]["sequence"]) == (40, 10)
+    assert counted[other["device_id"]]["notify_sequence"] == 0
 
 
 def test_reset_keeps_only_the_real_phones(api, database):

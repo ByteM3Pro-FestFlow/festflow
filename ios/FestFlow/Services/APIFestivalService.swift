@@ -274,7 +274,8 @@ final class APIFestivalService: FestivalService {
                 occupancy.zones.map { zone in
                     let total = zone.people.total
                     return (zone.zoneId, Crowding.ZoneState(
-                        load: total.hidden ? nil : zone.load, people: total.hidden ? nil : total.people
+                        load: total.hidden ? nil : zone.load, people: total.hidden ? nil : total.people,
+                        isHidden: total.hidden
                     ))
                 },
                 uniquingKeysWith: { first, _ in first }

@@ -92,6 +92,8 @@ class Publisher:
         self._real: dict[str, dict] | None = None
         self._real_out: dict[str, tuple[float, float]] = {}  # targets to post, newest only
         self._real_posted: dict[str, deque] = {}  # targets we posted: not moves when read
+        self._notify_out: list[str] = []  # real phones asked to show an activation notification
+        self._notify_done: list[tuple[str, str]] = []  # (device_id, error or ""), not yet taken
         self._real_favs: dict[str, list[str]] = {}  # the artists each real phone chose
         self._real_favs_at: dict[str, float] = {}  # when each was last asked for
         self._lock = threading.Lock()
@@ -295,6 +297,46 @@ class Publisher:
                 self.errors += 1
                 self.last_error = f"mutarea telefonului real: {str(error)[:150]}"
 
+    def notify_real_phone(self, device_id: str) -> None:
+        """Ask the API for an activation notification on a real phone: the bridge sees its
+        `notify_sequence` grow and makes the phone show the activation nearest to where it
+        is. Posted by the puppets' thread; how it went comes back in take_notifications()."""
+        with self._lock:
+            if device_id not in self._notify_out:  # one press waiting is enough
+                self._notify_out.append(device_id)
+
+    def take_notifications(self) -> list[tuple[str, str]]:
+        """How the notifications asked for since the last call went, oldest first:
+        `(device_id, error)`, with an empty error when the API took it."""
+        with self._lock:
+            done, self._notify_done = self._notify_done, []
+        return done
+
+    def _post_notifications(self) -> None:
+        with self._lock:
+            out, self._notify_out = self._notify_out, []
+        for device_id in out:
+            error = ""
+            try:
+                self._call(
+                    "POST",
+                    f"/v1/simulation/puppets/{urllib.parse.quote(device_id, safe='')}/notify",
+                    None,
+                    timeout=PUPPET_TIMEOUT_S,
+                )
+            except urllib.error.HTTPError as failed:
+                if failed.code == 404:
+                    error = "API-ul nu o are încă sau telefonul nu mai este marionetă (404)"
+                else:
+                    error = f"API-ul a răspuns {failed.code}"
+            except Exception as failed:
+                error = f"API-ul nu răspunde ({str(failed)[:120]})"
+            if error:
+                self.errors += 1
+                self.last_error = f"notificarea de activare: {error}"
+            with self._lock:
+                self._notify_done.append((device_id, error))
+
     def _poll_puppets(self) -> None:
         while not self._stop:
             time.sleep(PUPPET_POLL_S)
@@ -303,6 +345,7 @@ class Publisher:
             if self.waiting:
                 continue
             self._post_real_moves()
+            self._post_notifications()
             try:
                 listed = self._call("GET", "/v1/simulation/puppets", None, timeout=PUPPET_TIMEOUT_S)
             except Exception:  # the delivery thread reports the API's state

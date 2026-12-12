@@ -55,8 +55,24 @@ final class ActivationNotifier: NSObject {
         await refresh()
     }
 
+    /// Notificarea de demo (`FeatureFlags.demoNotification`): cea mai apropiată activare de `position`, oricât
+    /// de departe ar fi. Fără poziție, cea mai apropiată de mijlocul activărilor. Nu trece prin
+    /// `NearbyActivations`, deci nu consumă și nu schimbă limitele ei (o dată pe seară, una la 10 minute).
+    func announceNearest(to position: GeoPoint?) {
+        guard !activations.isEmpty else { return }
+        let from = position ?? GeoPoint(
+            latitude: activations.map(\.location.latitude).reduce(0, +) / Double(activations.count),
+            longitude: activations.map(\.location.longitude).reduce(0, +) / Double(activations.count))
+        guard let nearest = activations.min(by: { $0.location.distance(to: from) < $1.location.distance(to: from) })
+        else { return }
+        log.info("Notificare de demo: \(nearest.id, privacy: .public)")
+        // Activarea de demo se vede pe hartă, nu cea de interes anunțată mai devreme.
+        nudge = nil
+        announce(.init(activation: nearest, distance: nearest.location.distance(to: from)), identifier: "demo-\(nearest.id)")
+    }
+
     /// Activarea rămâne marcată pe hartă oricum; notificarea apare doar cu permisiune.
-    func announce(_ found: NearbyActivations.Announcement) {
+    func announce(_ found: NearbyActivations.Announcement, identifier: String? = nil) {
         announcement = found
         guard authorization == .allowed else { return }
         let content = UNMutableNotificationContent()
@@ -64,7 +80,7 @@ final class ActivationNotifier: NSObject {
         content.body = "Activare a unui partener, în incintă. Apasă ca s-o vezi pe hartă."
         content.sound = .default
         content.userInfo = [Self.idKey: found.activation.id, Self.distanceKey: found.distance]
-        let request = UNNotificationRequest(identifier: found.activation.id, content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: identifier ?? found.activation.id, content: content, trigger: nil)
         Task {
             do { try await center.add(request) } catch {
                 log.error("Notificarea nu a putut fi arătată: \(error.localizedDescription, privacy: .public)")
@@ -100,13 +116,16 @@ final class ActivationNotifier: NSObject {
         "\(found.activation.name) e mai liber acum · \(found.walkMinutes) min de mers"
     }
 
-    /// „Red Bull e la 40 m de tine”, cu distanța rotunjită la 10 m.
+    /// „Red Bull e la 40 m de tine”, cu distanța rotunjită la 10 m; peste un kilometru, „la 1,2 km de tine”.
     static func title(for found: NearbyActivations.Announcement) -> String {
         "\(found.activation.name) e la \(distanceText(found.distance)) de tine"
     }
 
     static func distanceText(_ distance: Double) -> String {
-        "\(max(10, Int((distance / 10).rounded()) * 10)) m"
+        let meters = max(10, Int((distance / 10).rounded()) * 10)
+        guard meters > 1000 else { return "\(meters) m" }
+        let kilometers = (Double(meters) / 1000).formatted(.number.precision(.fractionLength(0...1)).locale(.romanian))
+        return "\(kilometers) km"
     }
 
     private func opened(_ id: Activation.ID, distance: Double?, walk: Double?) {
