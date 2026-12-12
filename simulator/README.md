@@ -80,6 +80,7 @@ Cu `--speed N`, seara merge cu N× până la prima schimbare din scenariu (20:00
 - **Vezi harta detaliată:** cele 177 de puncte de interes din `map/` (standuri, toalete, activări ale partenerilor) ajung în pagină odată cu harta. Oamenii din simulare nu merg la ele; cozile de la standuri se calculează din mulțimea din jurul lor.
 - **Urmărești senzorii din toată incinta,** în fila „Senzori”: cozile de la baruri, standurile de mâncare și toalete, interesul pentru activările partenerilor și pentru atracții, intrările și ieșirile numărate la porți. Un stand se poate închide, iar numărul celor serviți deodată se poate schimba; un clic pe rând îl arată pe hartă.
 - **Vezi cozile pe hartă.** Fiecare stand cu oameni la rând are o etichetă cu numărul lor: neutră sub 5 minute de așteptare, galbenă între 5 și 10, roșie peste 10. Cu harta apropiată, coada se vede om cu om, sub stand, iar un grup de standuri arată suma cozilor lui. Cu toată harta în ecran apar doar cozile de cel puțin 5 oameni. Un clic pe stand deschide deasupra lui o fereastră cu numărul de persoane de la coadă, așteptarea estimată, punctele de servire și coada desenată om cu om, fiecare colorat după cât mai are el de așteptat. Fereastra merge și în vederea doar cu harta (`?doar-harta=1`), fără butoane. Stratul se oprește din „Straturi”, „Cozi la porți și la standuri”.
+- **Vezi ce vede senzorul de la stand.** Fereastra cozii are a doua filă, „Ce vede senzorul”: radarul unității văzut de sus, cu cel mult trei oameni, conul laserului cu distanța măsurată și zona numărată, ca în fila „Senzori” din aplicația senzorului (`sensors/ios/`). Capul cozii se construiește în pagină (`ui/unitview.js`) din coada standului, după scena `BarQueue` din `sensors/simulate.py`: omul de la tejghea pleacă în ritmul standului, ceilalți fac un pas, iar radarul îi pierde pe unii dintre cei care stau pe loc. Scena merge în timp simulat, deci se oprește odată cu ceasul. Fila aleasă se păstrează de la un stand la altul.
 - **Inspectezi orice:** un om (starea, planul, favoriții, drumul, ce crede telefonul lui, istoricul), un grup, un val, o zonă, o poartă, o alee sau o regiune desenată cu Shift și tragere.
 
 Protocolul dintre pagină și motor este în [`PROTOCOL.md`](PROTOCOL.md).
@@ -228,6 +229,7 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 uv run pytest                           # testele, inclusiv seara de aur
 uv run ruff check . && uv run ruff format --check .
 node tools/ui_smoke.mjs                 # verifică protocolul pe un server pornit
+node tools/unit_scene_check.mjs         # verifică ce vede unitatea de la un stand; nu cere server
 uv run festflow-sim map build           # regenerează GeoJSON-ul, desenul și listele de puncte de interes
 uv run festflow-sim map check
 ```
