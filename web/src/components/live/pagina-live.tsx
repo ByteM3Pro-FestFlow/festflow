@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CircleCheck, CircleDashed, FastForward, FlaskConical, Pause, Play, Radio, Smartphone } from "lucide-react";
 import { ContinuousTabs } from "@/components/continuous-tabs";
+import { Marca, Vederi } from "@/components/vederi";
 import { CENTRE } from "@/components/panou/harta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -320,9 +321,8 @@ function Live() {
     <MotionConfig reducedMotion="user">
       <main className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 lg:p-6">
         <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <h1 className="text-xl font-semibold tracking-tight">
-            FestFlow <span className="font-normal text-muted-foreground">Live</span>
-          </h1>
+          <Marca />
+          <Vederi aici="/live" />
           <Badge variant="outline" className="h-7 gap-1.5 px-2.5 text-xs sm:px-3 sm:text-sm">
             {ocupare?.simulated !== false && (
               <>

@@ -22,14 +22,10 @@ const minut = (moment: string) => (Date.parse(moment) - INCEPUT) / 60_000;
 /** `null` când cifra e ascunsă (1–9 telefoane), `undefined` când serverul nu o dă. */
 const oameni = (e?: Scheme["Estimate"]) => (!e ? undefined : e.hidden ? null : (e.people ?? null));
 
-type Seara = Instantaneu & { clock: Scheme["Clock"]; occupancy: Scheme["Occupancy"] };
+export type Seara = Instantaneu & { occupancy: Scheme["Occupancy"] };
 
-/** Serverul are o seară pornită: abia atunci cifrele lui înlocuiesc simularea din browser. */
-export function areSeara(i: Instantaneu): i is Seara {
-  if (!i.clock || !i.occupancy) return false;
-  const m = minut(i.clock.now);
-  return m >= 0 && m <= SEARA_MIN;
-}
+/** Serverul răspunde: de aici înainte panoul arată doar cifrele lui, niciodată simularea din browser. */
+export const raspunde = (i: Instantaneu): i is Seara => i.occupancy !== null;
 
 /** Promenada e ce rămâne din incintă în afara zonelor, dacă niciun termen nu e ascuns. */
 function promenada(o: Scheme["Occupancy"]): Scheme["Estimate"] {
@@ -98,10 +94,11 @@ const porti = (s: Scheme["SensorCounts"] | null): StarePoarta[] =>
 export type DateServer = ReturnType<typeof dinServer>;
 
 export function dinServer(i: Seara) {
-  const timp = Math.floor(minut(i.clock.now));
+  // Înainte sau după seară, graficele rămân la capătul ei.
+  const timp = Math.min(SEARA_MIN, Math.max(0, Math.floor(minut(i.clock?.now ?? i.occupancy.as_of))));
   return {
     timp,
-    merge: i.clock.running,
+    merge: i.clock?.running ?? false,
     simulate: i.occupancy.simulated,
     cifre: {
       total: oameni(i.occupancy.inside.total),

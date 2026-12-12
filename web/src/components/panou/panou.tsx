@@ -4,22 +4,26 @@ import { useCallback, useMemo, useState } from "react";
 import { MotionConfig } from "motion/react";
 import { FlaskConical, Pause, Play, RotateCcw, Server, X } from "lucide-react";
 import { ContinuousTabs } from "@/components/continuous-tabs";
+import { HartaLive } from "@/components/live/harta-live";
+import { Marca, Vederi } from "@/components/vederi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { type Cerere, cerePromovare, confirma, creeazaCerere, mobiliLiberi, rezervati, termina } from "@/lib/cereri";
 import { dePromovat, engagement } from "@/lib/engagement";
+import { dinServer } from "@/lib/date-server";
 import type { ZonaId } from "@/lib/harta";
+import { type Estimare, type Ocupare, type PunctLive, useLive, useMarionete } from "@/lib/live";
 import { nevoi } from "@/lib/personal";
 import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
-import { TELEFOANE, cifre, curbe, puncteHarta, stareArtist, starePorti, stareZone, telefoaneleFanilor } from "@/lib/simulare";
+import { type Cifra, type StareZona, TELEFOANE, cifre, curbe, puncteHarta, stareArtist, stareZone, telefoaneleFanilor } from "@/lib/simulare";
 import { reiaDemo, schimba, schimbaCeasul, useDemo } from "@/lib/stare-demo";
-import { usePuncteLive, useServer } from "@/lib/use-server";
+import { useServer } from "@/lib/use-server";
 import { cn } from "@/lib/utils";
 import { Artisti } from "./artisti";
 import { Cifre } from "./cifre";
 import { GraficSeara } from "./grafic-seara";
-import { Harta } from "./harta";
+import { CENTRE } from "./harta";
 import { Nevoi } from "./nevoi";
 import { Silueta } from "./mici";
 import { ZoneDePromovat } from "./promovare";
@@ -37,11 +41,56 @@ const VITEZE = [
 
 const inlocuieste = (cereri: Cerere[], noua: Cerere) => cereri.map((c) => (c.id === noua.id ? noua : c));
 
+const estimare = (n: Cifra): Estimare => (typeof n === "number" ? { hidden: false, people: n } : { hidden: true });
+const parti = (total: Cifra, bilet: Cifra = null, promenada: Cifra = null) => ({
+  total: estimare(total),
+  ticket: estimare(bilet),
+  promenade: estimare(promenada),
+});
+
+/** Simularea locală, în forma ocupării de pe server, ca să fie desenată de aceeași hartă. */
+const ocupareLocala = (zone: StareZona[], c: ReturnType<typeof cifre>): Ocupare => ({
+  event_id: "local",
+  as_of: new Date(0).toISOString(),
+  simulated: true,
+  inside: parti(c.total, c.bilet, c.promenada),
+  departed_last_hour: estimare(c.plecatiOra),
+  zones: zone
+    .filter((z) => CENTRE.has(z.id))
+    .map((z) => ({
+      zone_id: z.id,
+      name: z.nume,
+      zone_type: "stand",
+      requires_ticket: z.bilet,
+      capacity: z.capacitate ?? undefined,
+      people: parti(z.oameni),
+      load: z.incarcare ?? undefined,
+    })),
+});
+
 export function Panou({ rol }: { rol: Rol }) {
   const demo = useDemo();
   const { acum, ceas, personal, cereri } = demo;
-  const { date: server, cazut } = useServer();
-  const puncteLive = usePuncteLive(server !== null);
+  const { brut, sursa, cazut } = useServer();
+  const legat = sursa === "server";
+  const local = sursa === "local";
+  // Același flux și aceleași telefoane ca în Urmărire: harta este una singură.
+  const flux = useLive(legat);
+  const { lista: marionete } = useMarionete(legat);
+  const inFlux = flux.legatura === "live";
+  // Cifrele de lângă hartă se calculează din aceeași ocupare pe care o desenează harta.
+  const ocupareServer = brut && (inFlux && flux.ocupare ? flux.ocupare : brut.occupancy);
+  const senzori = useMemo(
+    () => (inFlux && flux.senzori.length > 0 ? flux.senzori : (brut?.sensors?.sensors ?? [])),
+    [inFlux, flux.senzori, brut],
+  );
+  const server = useMemo(
+    () =>
+      brut && ocupareServer
+        ? dinServer({ ...brut, occupancy: ocupareServer, sensors: brut.sensors && { ...brut.sensors, sensors: senzori } })
+        : null,
+    [brut, ocupareServer, senzori],
+  );
   const timp = server ? server.timp : demo.timp;
   const live = server ? server.merge && !cazut : demo.live;
   const [artistAles, setArtist] = useState<number | null>(null);
@@ -51,7 +100,7 @@ export function Panou({ rol }: { rol: Rol }) {
   const [zonaAleasa, setZonaAleasa] = useState<ZonaId | null>(null);
   const admin = rol === "admin";
   // Pe server, seara o conduce simulatorul, deci panoul nu are ce porni sau derula.
-  const comenzi = admin && !server;
+  const comenzi = admin && local;
 
   const fani = useMemo(() => telefoaneleFanilor(artist), [artist]);
   const situatieAcum = useMemo(() => server?.cifre ?? cifre(fani, timp), [server, fani, timp]);
@@ -61,12 +110,19 @@ export function Panou({ rol }: { rol: Rol }) {
   );
   const puncte = useMemo(() => server?.puncte ?? curbe(fani, timp), [server, fani, timp]);
   const zone = useMemo(() => server?.zone ?? stareZone(fani, timp), [server, fani, timp]);
-  const porti = useMemo(() => server?.porti ?? starePorti(fani, timp), [server, fani, timp]);
   const artisti = useMemo(() => server?.artisti ?? ARTISTI.map((_, i) => stareArtist(i, timp)), [server, timp]);
-  const legat = server !== null;
-  const pePozitii = useCallback(
-    (minut: number) => (legat ? (puncteLive?.() ?? []) : puncteHarta(fani, minut)),
-    [legat, puncteLive, fani],
+  const ocupare = useMemo(
+    () => ocupareServer ?? (local ? ocupareLocala(zone, cifre(fani, timp)) : null),
+    [ocupareServer, local, zone, fani, timp],
+  );
+  const puncteLocale = useMemo(
+    () =>
+      local
+        ? puncteHarta(fani, timp).map(
+            (p): PunctLive => ({ dot_id: String(p.id), lon: p.pct[0], lat: p.pct[1], audience: p.bilet ? "ticket" : "promenade", virtual: true }),
+          )
+        : [],
+    [local, fani, timp],
   );
   // Personalul se calculează mereu din tot publicul, nu doar din fanii artistului ales.
   const toateZonele = useMemo(() => (artist === null ? zone : stareZone(TELEFOANE, timp)), [artist, zone, timp]);
@@ -89,18 +145,23 @@ export function Panou({ rol }: { rol: Rol }) {
     <MotionConfig reducedMotion="user">
         <header className="relative z-20 border-b border-foreground/8 bg-background/78 backdrop-blur-[22px] backdrop-saturate-150 lg:sticky lg:top-0">
           <div className="mx-auto flex max-w-[1460px] flex-wrap items-center gap-x-2 gap-y-2.5 px-4 pt-3 pb-2.5 sm:gap-x-3 lg:px-5.5">
-            <h1 className="mr-auto flex items-center gap-2.5 font-heading text-lg">
-              <i aria-hidden className="grid size-7 shrink-0 place-items-center rounded-[10px] bg-linear-135 from-primary via-(--ff-glow) via-55% to-promenada text-sm font-bold text-primary-foreground not-italic shadow-[0_4px_18px_rgb(255_160_209/0.3)]">F</i>
-              FestFlow <span className="font-normal text-muted-foreground">{admin ? "Admin" : "Angajat"}</span>
-            </h1>
-            <Badge variant="outline" className="h-8 gap-1.5 px-3">
-              {!server || server.simulate ? <><FlaskConical aria-hidden /> Date simulate</> : "Date reale"}
+            <Marca />
+            <Vederi aici={admin ? "/admin" : "/user"} />
+            <Badge variant="outline" className="mr-auto h-8 gap-1.5 px-3">
+              {local ? (
+                <><FlaskConical aria-hidden /> Simulare locală, fără server</>
+              ) : !server || server.simulate ? (
+                <><FlaskConical aria-hidden /> Date simulate</>
+              ) : (
+                "Date reale"
+              )}
               <span
+                role="status"
                 className="flex items-center gap-1.5 border-l pl-2 text-muted-foreground"
-                title={server ? "Cifrele vin de pe server" : "Serverul nu are o seară pornită: cifrele se calculează în browser"}
+                title={server ? "Cifrele vin de pe server" : "Niciun server nu răspunde: cifrele se calculează în acest browser"}
               >
                 <i className={cn("size-1.5 rounded-full", live ? "bg-lejer motion-safe:animate-pulse" : "bg-aproape-plin")} />
-                {cazut ? "Fără legătură" : live ? "Live" : "Pauză"}
+                {sursa === "cauta" ? "Se caută serverul" : cazut ? "Fără legătură" : live ? "Live" : "Pauză"}
               </span>
               {server && (
                 <span className="flex items-center gap-1.5 border-l pl-2 text-muted-foreground">
@@ -158,6 +219,10 @@ export function Panou({ rol }: { rol: Rol }) {
           </div>
         </header>
       <main className="mx-auto flex max-w-[1460px] flex-col gap-4 p-4 pb-9 lg:px-5.5 lg:pt-4.5">
+        {sursa === "cauta" ? (
+          <p className="py-16 text-center text-sm text-muted-foreground">Se caută serverul…</p>
+        ) : (
+          <>
         {!admin && <Sondaj cereri={cereri} />}
 
         {artist !== null && (
@@ -176,15 +241,27 @@ export function Panou({ rol }: { rol: Rol }) {
         {/* Pe telefon coloanele dispar, iar acțiunile trec înaintea hărții. */}
         <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.52fr)_minmax(0,0.98fr)] lg:items-start">
           <div className="contents min-w-0 flex-col gap-4 lg:flex">
-            <Harta
-              zone={zone}
-              porti={porti}
-              puncte={pePozitii}
-              server={legat}
-              filtrat={artist !== null}
-              ales={zonaAleasa}
-              onAlege={(z) => setZonaAleasa((a) => (a === z ? null : z))}
-            />
+            <div className="flex min-w-0 flex-col gap-2">
+              <HartaLive
+                puncte={legat ? flux.puncte : puncteLocale}
+                ocupare={ocupare}
+                sosiri={flux.sosiri}
+                plecari={flux.plecari}
+                marionete={marionete}
+                ales={zonaAleasa}
+                senzori={senzori}
+                sim={null}
+                selectie={zonaAleasa ? { fel: "zona", id: zonaAleasa } : null}
+                onSelectie={(s) => setZonaAleasa(s?.fel === "zona" ? s.id : null)}
+                alegere={null}
+              />
+              <p className="text-sm text-muted-foreground">
+                {local
+                  ? "Simulare locală, fără server: oamenii de pe hartă există doar în acest browser."
+                  : "Aceeași hartă ca în Urmărire. Fiecare punct este un telefon, fără nume; doar iPhone-urile echipei au nume."}{" "}
+                Hartă demo, nu planul oficial.
+              </p>
+            </div>
             <GraficSeara puncte={puncte} acum={timp} artist={artist === null ? null : ARTISTI[artist]} />
             <TabelZone
               zone={zone}
@@ -239,6 +316,8 @@ export function Panou({ rol }: { rol: Rol }) {
             <Artisti artisti={artisti} timp={timp} ales={artist} onAlege={legat ? undefined : alege} />
           </div>
         </div>
+          </>
+        )}
       </main>
     </MotionConfig>
   );

@@ -149,14 +149,14 @@ export const TELEFOANE = creeazaTelefoane();
 
 const etapaLa = (p: Telefon, t: number) => (inauntru(p, t) ? p.etape.find((e) => t < e.pana) : undefined);
 
-export type PunctHarta = { pct: Punct; bilet: boolean };
+export type PunctHarta = { id: number; pct: Punct; bilet: boolean };
 
 /** Pozițiile de pe hartă, cu aceleași date ca `LiveDot` din contracte. */
 export function puncteHarta(lista: Telefon[], t: number): PunctHarta[] {
   const puncte: PunctHarta[] = [];
   for (const p of lista) {
     const e = etapaLa(p, t);
-    if (e) puncte.push({ pct: pozitie(e, t, ((p.id % 21) - 10) / 10), bilet: p.bilet });
+    if (e) puncte.push({ id: p.id, pct: pozitie(e, t, ((p.id % 21) - 10) / 10), bilet: p.bilet });
   }
   return puncte;
 }
