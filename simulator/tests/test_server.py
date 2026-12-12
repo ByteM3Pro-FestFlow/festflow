@@ -14,9 +14,9 @@ from pathlib import Path
 import pytest
 
 from festflow_sim import cli
-from festflow_sim.demo_map.projection import to_wgs84
+from festflow_sim.demo_map.projection import to_local, to_wgs84
 from festflow_sim.engine import CommandError
-from festflow_sim.engine.core import PUPPET
+from festflow_sim.engine.core import GONE, PUPPET
 from festflow_sim.publisher import Publisher
 from festflow_sim.server import Client, ControlRoom
 from test_engine import WORLD, at, failures, make
@@ -226,6 +226,8 @@ class FakeApi:
                 )
                 if self.path == "/v1/simulation/reset":
                     outer.puppets.clear()
+                if self.path.startswith("/v1/simulation/puppets/") and self.path.endswith("/move"):
+                    outer.move(self.path.split("/")[4], body["lon"], body["lat"])
                 for device in body.get("devices") or []:
                     if device.get("puppet"):
                         outer.puppets.setdefault(
@@ -526,6 +528,107 @@ def test_only_this_runs_puppets_move_and_a_lower_sequence_is_not_a_move():
     time.sleep(0.6)
     publisher.close()
     assert publisher.take_puppet_moves() == []
+
+
+def test_a_real_iphone_is_shown_and_moved_like_a_puppet_but_never_simulated():
+    api = FakeApi()
+    # Registered by the Mac bridge, not by the simulator.
+    api.puppets["iphone-1"] = {"device_id": "iphone-1", "label": "iPhone 1", "sequence": 0}
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)
+    settings = {"people": 200, "gps_noise": 0}
+    room = ControlRoom("seara-demo", publisher, settings)
+    client = Client(None)
+    e = room.engine
+    people = room.status()["totals"]["people"]
+    devices_before = int(e.APP.sum())
+
+    def adopted() -> bool:
+        room.sync_real_phones()
+        return "iphone-1" in room.real_phones
+
+    def markers() -> list:
+        return [a for a in room.engine.agents if a.external and a.state != GONE]
+
+    # adoption: the API lists it, so it is on the map, as a puppet without a simulated phone
+    assert wait_for(adopted)
+    room.sync_real_phones()
+    marker = e.agents[room.real_phones["iphone-1"]]
+    assert markers() == [marker]
+    assert (marker.kind, marker.app, marker.label, marker.device_id) == (
+        PUPPET,
+        False,
+        "iPhone 1",
+        "iphone-1",
+    )
+    assert not e.APP[marker.id] and e.ONMAP[marker.id]
+    assert e.inspect({"agent": marker.id})["role"] == "puppet"
+
+    # dragged in the web panel: the API's target moves it here
+    arena = WORLD.zone_polys[WORLD.zone_index["arena"]].centroid
+    lon, lat = to_wgs84(WORLD.map.anchor, (arena.x, arena.y))
+    api.move("iphone-1", lon, lat)
+    assert wait_for(lambda: room.pull_puppets() == 1, seconds=2.0)
+    x, y = e.pos(marker)
+    assert math.hypot(x - arena.x, y - arena.y) < 0.01
+
+    # moved in the control room: the API gets the target, for the bridge to follow
+    room.handle(client, {"cmd": "puppet", "action": "move", "id": marker.id, "at": [300.0, 200.0]})
+    path = "/v1/simulation/puppets/iphone-1/move"
+    assert wait_for(lambda: path in api.paths())
+    body = next(b for _, p, b, _ in api.calls if p == path)
+    x, y = to_local(WORLD.map.anchor, body["lon"], body["lat"])
+    assert math.hypot(x - 300.0, y - 200.0) < 0.01
+    assert seen_twice(api)
+    assert room.pull_puppets() == 0  # its own target, read back, is not a move
+    assert e.pos(marker) == (300.0, 200.0)
+
+    # only with control, and only the bridge takes it off the map
+    with pytest.raises(CommandError):
+        room.handle(
+            Client(None, view_only=True),
+            {"cmd": "puppet", "action": "move", "id": marker.id, "at": [10.0, 10.0]},
+        )
+    with pytest.raises(CommandError):
+        room.handle(client, {"cmd": "puppet", "action": "remove", "id": marker.id})
+    assert api.paths().count(path) == 1
+
+    # the evening goes on: the simulator never registers it and sends nothing for it
+    room.handle(client, {"cmd": "step", "seconds": 900})
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    registered = [
+        d["device_id"]
+        for _, p, b, _ in api.calls
+        if p == "/v1/simulation/devices"
+        for d in b["devices"]
+    ]
+    sent = [
+        ev
+        for _, p, b, _ in api.calls
+        if p == "/v1/location-events"
+        for ev in b["events"]
+        if ev["device_id"] == "iphone-1"
+    ]
+    assert registered and "iphone-1" not in registered
+    assert sent == []
+    assert room.status()["totals"]["people"] == people
+    assert int(e.APP.sum()) >= devices_before and not e.APP[marker.id]
+    assert failures(e) == []
+
+    # a new run shows it once
+    room.handle(client, {"cmd": "restart", "settings": settings})
+    assert wait_for(adopted)
+    assert len(markers()) == 1
+
+    # the API no longer lists it (the bridge stopped, or the evening was emptied): it goes;
+    # registered again, it is back, once
+    del api.puppets["iphone-1"]
+    assert wait_for(lambda: not adopted())
+    assert markers() == []
+    api.puppets["iphone-1"] = {"device_id": "iphone-1", "label": "iPhone 1", "sequence": 0}
+    assert wait_for(adopted)
+    room.sync_real_phones()
+    assert len(markers()) == 1
+    publisher.close()
 
 
 # ---------------------------------------------------------------------- the demo, without clicks

@@ -25,9 +25,9 @@ from websockets.http11 import Response
 
 from .cli_paths import MAP_DIR, SOURCE_NAME
 from .demo_map import load_source
-from .demo_map.projection import to_local
+from .demo_map.projection import to_local, to_wgs84
 from .engine import CommandError, Engine, World, list_scenarios, load_lineup, load_scenario
-from .engine.core import PUPPET
+from .engine.core import GONE, PUPPET
 from .publisher import Publisher
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -85,6 +85,7 @@ class ControlRoom:
         self.scenario_id = scenario_id
         self.run_id += 1
         self.running = False
+        self.real_phones: dict[str, int] = {}  # device_id -> its marker in this engine
         self.publisher.reset()
         self._speed_plan = list(scenario.speeds)
         self._follow_speed_plan()
@@ -260,12 +261,39 @@ class ControlRoom:
                 }
             ]
         result = e.command(c)
+        if name == "puppet" and c.get("action") == "move":
+            moved = e.agents[result["id"]]
+            if moved.external:  # a real phone: the API gets the target, the bridge follows
+                lon, lat = to_wgs84(self.world.map.anchor, e.pos(moved))
+                self.publisher.move_real_phone(moved.device_id, lat, lon)
         out = [{"type": "ok", "req": req, "result": result}]
         if name == "set":
             out.append({"_broadcast": {"type": "settings", "values": dict(e.s)}})
         return out
 
     # ------------------------------------------------------------------ loop
+
+    def sync_real_phones(self) -> None:
+        """The team's real iPhones, which the Mac bridge registers in the API as puppets:
+        each one the API lists has a marker here, drawn and dragged like a puppet. The
+        simulator never registers it and sends no events for it. It appears when the API
+        lists it and goes when the API no longer does; one marker per device id, so an
+        emptied API or a new run never doubles it."""
+        listed = self.publisher.real_phones()
+        if listed is None:
+            return
+        e = self.engine
+        for device_id in [d for d in self.real_phones if d not in listed]:
+            e.drop_puppet(self.real_phones.pop(device_id))
+        for device_id, phone in listed.items():
+            if device_id in self.real_phones:
+                continue
+            if phone["lat"] is None:  # not moved yet: inside the site, side by side
+                start = self.world.perimeter_poly.representative_point()
+                x, y = start.x + 8.0 * len(self.real_phones), start.y
+            else:
+                x, y = to_local(self.world.map.anchor, phone["lon"], phone["lat"])
+            self.real_phones[device_id] = e.adopt_puppet(device_id, phone["label"], x, y)
 
     def pull_puppets(self) -> int:
         """Puppets dragged in the FestFlow panel: the publisher reads their targets from
@@ -274,7 +302,7 @@ class ControlRoom:
         if not moves:
             return 0
         e = self.engine
-        ours = {a.device_id: a.id for a in e.agents if a.kind == PUPPET}
+        ours = {a.device_id: a.id for a in e.agents if a.kind == PUPPET and a.state != GONE}
         moved = 0
         for move in moves:
             agent_id = ours.get(move["device_id"])
@@ -357,6 +385,7 @@ class ControlRoom:
             now = time.perf_counter()
             wall_dt, last = min(now - last, 0.25), now
             try:
+                self.sync_real_phones()
                 self.pull_puppets()
                 self.advance(wall_dt)
             except Exception:  # an engine bug must be visible, not fatal
