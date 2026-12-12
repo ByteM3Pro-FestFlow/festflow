@@ -78,8 +78,9 @@ Cu `--speed N`, seara merge cu N× până la prima schimbare din scenariu (20:00
 - **Pornești dispecerul automat și îi dai provocări:** o urgență medicală, un val la o poartă, personal mai puțin. El mută personalul și spune de ce; tu vezi ce a rămas descoperit.
 - **Injectezi incidente:** rețea căzută, artist întârziat, evacuarea unei zone, trafic care îi întârzie pe cei aflați pe drum.
 - **Vezi harta detaliată:** cele 177 de puncte de interes din `map/` (standuri, toalete, activări ale partenerilor) ajung în pagină odată cu harta. Oamenii din simulare nu merg la ele; cozile de la standuri se calculează din mulțimea din jurul lor.
-- **Urmărești senzorii din toată incinta,** în fila „Senzori”: cozile de la baruri, standurile de mâncare și toalete, interesul pentru activările partenerilor și pentru atracții, intrările și ieșirile numărate la porți. Un stand se poate închide, iar numărul celor serviți deodată se poate schimba; un clic pe rând îl arată pe hartă.
+- **Urmărești senzorii din toată incinta,** în fila „Senzori”: cozile de la baruri, standurile de mâncare, toalete și magazine, interesul pentru activările partenerilor și pentru atracții, intrările și ieșirile numărate la porți. Un stand se poate închide, iar numărul celor serviți deodată se poate schimba; un clic pe rând îl arată pe hartă.
 - **Vezi cozile pe hartă.** Fiecare stand cu oameni la rând are o etichetă cu numărul lor: neutră sub 5 minute de așteptare, galbenă între 5 și 10, roșie peste 10. Cu harta apropiată, coada se vede om cu om, sub stand, iar un grup de standuri arată suma cozilor lui. Cu toată harta în ecran apar doar cozile de cel puțin 5 oameni. Un clic pe stand deschide deasupra lui o fereastră cu numărul de persoane de la coadă, așteptarea estimată, punctele de servire și coada desenată om cu om, fiecare colorat după cât mai are el de așteptat. Fereastra merge și în vederea doar cu harta (`?doar-harta=1`), fără butoane. Stratul se oprește din „Straturi”, „Cozi la porți și la standuri”.
+- **Vezi ce vede senzorul de la stand.** Fereastra cozii are a doua filă, „Ce vede senzorul”: radarul unității văzut de sus, cu cel mult trei oameni, conul laserului cu distanța măsurată și zona numărată, ca în fila „Senzori” din aplicația senzorului (`sensors/ios/`). Capul cozii se construiește în pagină (`ui/unitview.js`) din coada standului, după scena `BarQueue` din `sensors/simulate.py`: omul de la tejghea pleacă în ritmul standului, ceilalți fac un pas, iar radarul îi pierde pe unii dintre cei care stau pe loc. Scena merge în timp simulat, deci se oprește odată cu ceasul. Fila aleasă se păstrează de la un stand la altul.
 - **Inspectezi orice:** un om (starea, planul, favoriții, drumul, ce crede telefonul lui, istoricul), un grup, un val, o zonă, o poartă, o alee sau o regiune desenată cu Shift și tragere.
 
 Protocolul dintre pagină și motor este în [`PROTOCOL.md`](PROTOCOL.md).
@@ -145,16 +146,16 @@ Unitatea reală din `sensors/` are două moduri, iar simulatorul le are pe amân
 | Mod | Unde | Ce numără | Ajunge la API |
 | --- | --- | --- | --- |
 | Poartă | La fiecare poartă din hartă (3 pe harta demo) | Trecerile, cu sensul lor: intrări și ieșiri | Da, ca citiri (`POST /v1/sensor-readings`) |
-| Coadă | La fiecare bar, stand de mâncare, grup de toalete, activare și atracție (123 pe harta demo) | Oamenii de la rând, cei serviți, cei care au renunțat și așteptarea estimată | Nu încă: contractul nu are o citire de coadă |
+| Coadă | La fiecare bar, stand de mâncare, grup de toalete, magazin, activare și atracție (152 pe harta demo) | Oamenii de la rând, cei serviți, cei care au renunțat și așteptarea estimată | Nu încă: contractul nu are o citire de coadă |
 
-Un senzor nou nu se declară nicăieri: orice punct de interes din `map/` cu una dintre cele cinci categorii primește unul, cu id-ul `senzor-<id-ul punctului>`. O hartă cu sute de standuri are sute de senzori.
+Un senzor nou nu se declară nicăieri: orice punct de interes din `map/` cu una dintre cele șase categorii (`KINDS` din `engine/queues.py`) primește unul, cu id-ul `senzor-<id-ul punctului>`. O hartă cu sute de standuri are sute de senzori.
 
 Cum se formează o coadă (codul este în `engine/queues.py`):
 
-1. La fiecare 30 de secunde simulate, fiecare vizitator din incintă este numărat la cel mai apropiat stand din fiecare categorie, dacă are unul în rază (45 m la baruri și mâncare, 120 m la toalete, 40 m la activări, 50 m la atracții).
-2. Sosirile standului se trag din acești oameni: câți sunt, cât de des merge un om la un asemenea stand (0,9 băuturi pe oră, 0,45 mese, 0,35 drumuri la toaletă, 0,5 opriri la o activare, 0,3 la o atracție), profilul orei (mâncarea are vârf la 19–21, băuturile după 23, activările la începutul serii), atracția proprie a standului și setarea „Cerere la standuri”.
-3. Standul servește câțiva oameni deodată, fiecare într-un timp fix (un bar: 3 oameni, 40 de secunde fiecare). Așteptarea afișată este coada × timpul de servire ÷ câți sunt serviți deodată, ca la unitatea reală.
-4. Cine găsește o așteptare mai lungă decât răbdarea lui (10 minute la un bar) de cele mai multe ori renunță: la o așteptare dublă, mai rămâne unul din patru.
+1. La fiecare 30 de secunde simulate, fiecare vizitator din incintă este numărat la cel mai apropiat stand din fiecare categorie, dacă are unul în rază (45 m la baruri și mâncare, 120 m la toalete, 40 m la magazine și la activări, 50 m la atracții).
+2. Sosirile standului se trag din acești oameni: câți sunt, cât de des merge un om la un asemenea stand (0,9 băuturi pe oră, 0,45 mese, 0,35 drumuri la toaletă, 0,25 cumpărături la un magazin, 0,5 opriri la o activare, 0,3 la o atracție), profilul orei (mâncarea are vârf la 19–21, băuturile după 23, magazinele la 22–23, înainte de headliner, activările la începutul serii), atracția proprie a standului și setarea „Cerere la standuri”.
+3. Standul servește câțiva oameni deodată, fiecare într-un timp fix (un bar: 3 oameni, 40 de secunde fiecare; un magazin: 2 oameni, câte un minut). Așteptarea afișată este coada × timpul de servire ÷ câți sunt serviți deodată, ca la unitatea reală.
+4. Cine găsește o așteptare mai lungă decât răbdarea lui (10 minute la un bar, 11 la un magazin, 12 la mâncare) de cele mai multe ori renunță: la o așteptare dublă, mai rămâne unul din patru.
 5. După ora închiderii nu mai vine nimeni, iar cozile se golesc. Un stand închis de operator sau aflat într-o zonă închisă își pierde coada.
 
 Pentru activări și atracții, cifra de urmărit este interesul: câți oameni s-au oprit în ultimele 30 de minute, lângă câți se află în apropiere.
@@ -222,12 +223,39 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 - Un scenariu poate pune marionete pe hartă de la început, cu `[[puppets]]`: `label` (numele din panou), `ticket` (`true` sau `false`, implicit `true`) și `at`, id-ul unei zone (marioneta stă în mijlocul ei) sau un punct `[x, y]` în metri. Marionetele nu iau nimic din generatorul care conduce mulțimea, deci seara celorlalți este aceeași cu sau fără ele. „Seara demo” are două: „Marioneta cu bilet”, în Berărie, și „Marioneta fără bilet”, în Food Corner.
 - `data/lineup.toml`: programul de pe Main Stage din ziua 3 a Beach, Please! 2025, ținut în demo în Nibiru Arena. Orele de început și de sfârșit sunt aceleași ca în programul backend-ului (`backend/festflow/seed_data/beach-please-2025.json`), ca seara simulată și cardurile pe artist să folosească aceleași ferestre: se anunță doar începuturile, un concert ține până când începe intervalul următor (un interval fără artist, „Special Performance”, încheie concertul dinainte, deci între unele concerte rămâne un gol), iar ultimul ține până la 06:00, când se închide complexul. Doar popularitatea este presupunere pentru simulare și stă în acest fișier, legată de `artist_id`. `tests/test_lineup.py` compară orele cu fișierul backend-ului și se omite singur când acesta lipsește, de exemplu în imaginea Docker a simulatorului. Dacă se schimbă programul din backend, copiază aici orele noi și regenerează seara de aur.
 
+## Tema paginii
+
+Camera de control folosește tema comună FestFlow, aceeași ca panoul web și aplicația de iPhone (`design/README.md`). În `src/festflow_sim/ui/` nu se scrie nicio culoare: toate vin din variabilele `--ff-*`.
+
+| Ce înseamnă | Culoarea |
+| --- | --- |
+| „Cu bilet”, elementul ales, acțiunea principală, telefoanele echipei | Roz (`--ff-ticket`, `--ff-brand`) |
+| Promenadă | Albastru deschis (`--ff-promenade`) |
+| Personal; forma spune rolul: pătrat la poartă, romb la securitate, cruce la medical | Violet (`--ff-staff`) |
+| Încărcarea unei zone: sub 80 %, între 80 și 100 %, peste 100 %; tot așa „în regulă”, avertisment și greșit | Verde, auriu, roșu (`--ff-load-low`, `--ff-load-high`, `--ff-load-full`) |
+| Punctele de interes | Gri neutru; pictograma spune felul locului |
+
+Pe hartă, conturul unei zone spune accesul (linie plină unde se cere bilet, întreruptă pe promenadă), iar umplerea spune încărcarea. Pragurile de 80 % și 100 % sunt ale panoului și sunt doar de afișare: nu schimbă nicio cifră.
+
+- **Tokenii.** Simulatorul își servește singur pagina, deci ține o copie a tokenilor în `ui/tokens.css`. Când `design/generated/tokens.css` se schimbă, copia se reface cu comanda de mai jos; `tests/test_theme.py` pică dacă a rămas în urmă.
+
+  ```bash
+  cp ../design/generated/tokens.css src/festflow_sim/ui/tokens.css
+  ```
+
+- **`style.css`** dă variabilelor lui vechi (`--bg`, `--accent`, `--ok` și celelalte) valorile din tokeni, la început, în `:root`. Transparențele se scriu cu `color-mix(in srgb, var(--…) N%, transparent)`.
+- **`theme.js`** citește aceleași variabile o dată, la pornire, pentru tot ce se desenează din JavaScript (harta, graficele, pictogramele). Tot acolo sunt pragurile de încărcare.
+- **Literele** sunt cele ale panoului, în `ui/fonts/`, cu licența lor (`OFL.txt`): Plus Jakarta Sans la logo și la cifrele mari, Inter la text, JetBrains Mono la ceas, la viteze și la cifre.
+- **Cuvintele** sunt cele din lista `words` din `design/tokens.json`: „Date simulate”, „În incintă”, „Cu bilet”.
+- **Lipsește din tokeni** un set de culori pentru cele zece destinații din modul „Destinație”. Până apare, ele sunt culorile temei și amestecuri ale lor, făcute în `map.js`, nu valori scrise local.
+
 ## Comenzi de dezvoltare
 
 ```bash
 uv run pytest                           # testele, inclusiv seara de aur
 uv run ruff check . && uv run ruff format --check .
 node tools/ui_smoke.mjs                 # verifică protocolul pe un server pornit
+node tools/unit_scene_check.mjs         # verifică ce vede unitatea de la un stand; nu cere server
 uv run festflow-sim map build           # regenerează GeoJSON-ul, desenul și listele de puncte de interes
 uv run festflow-sim map check
 ```

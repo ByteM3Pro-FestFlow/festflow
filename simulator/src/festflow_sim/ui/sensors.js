@@ -1,6 +1,6 @@
 // The "Senzori" tab: every virtual sensor of the site. Gate sensors count crossings in
-// and out; queue sensors (one at every bar, food stand, toilet block, partner activation
-// and attraction) report the line, the wait and how many people stopped there.
+// and out; queue sensors (one at every bar, food stand, toilet block, shop, partner
+// activation and attraction) report the line, the wait and how many people stopped there.
 // PROTOCOL.md, "Senzorii de coadă".
 
 import { $, esc, fmt } from "./dom.js";
@@ -113,7 +113,7 @@ export class SensorsPanel {
 
     if (this.kind === "gates") html += this.gatesTable();
     else html += this.kindsTable(st) + this.selectedBox(st, sensors) + this.sensorsTable(st, sensors, waitCls);
-    html += `<div class="note">DATE SIMULATE. Senzorii de coadă numără ca unitatea reală în modul „coadă la bar”: oameni la rând, serviți și așteptarea estimată. Click pe un stand: harta îl arată, cu coada lui. Cozile sunt un strat peste seară: oamenii de pe hartă nu merg la stand, iar cifrele nu se trimit încă la API.</div>`;
+    html += `<div class="note">Date simulate. Senzorii de coadă numără ca unitatea reală în modul „coadă la bar”: oameni la rând, serviți și așteptarea estimată. Click pe un stand: harta îl arată, cu coada lui. Cozile sunt un strat peste seară: oamenii de pe hartă nu merg la stand, iar cifrele nu se trimit încă la API.</div>`;
     this.el.innerHTML = html;
   }
 

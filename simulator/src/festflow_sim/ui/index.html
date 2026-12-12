@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FestFlow · Camera de control a simulatorului</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -12,7 +13,7 @@
   <header id="topbar">
     <div class="brand">
       <span class="logo">FestFlow</span>
-      <span class="sim-tag" title="Tot ce vezi aici este generat de simulator">DATE SIMULATE</span>
+      <span class="sim-tag" title="Tot ce vezi aici este generat de simulator">Date simulate</span>
     </div>
 
     <div class="clock" title="Ora locală a serii simulate">
@@ -150,7 +151,7 @@
         <div class="tab" data-tab="gates"><table class="tbl" id="gates-table"></table></div>
         <div class="tab" data-tab="sensors"><div id="sensors-panel"></div></div>
         <div class="tab" data-tab="charts">
-          <div class="chart-block"><div class="chart-title">Oameni înăuntru, bilet și promenadă</div><canvas class="chart" id="chart-inside"></canvas></div>
+          <div class="chart-block"><div class="chart-title">Oameni în incintă, cu bilet și promenadă</div><canvas class="chart" id="chart-inside"></canvas></div>
           <div class="chart-block"><div class="chart-title">Sosiri și plecări</div><canvas class="chart" id="chart-flow"></canvas></div>
           <div class="chart-block"><div class="chart-title">Zona <select id="chart-zone"></select>: real vs telefoane</div><canvas class="chart" id="chart-zone-canvas"></canvas></div>
           <div class="note" id="chart-note">Un punct pe minut simulat. Liniile violet: începutul fiecărui concert.</div>

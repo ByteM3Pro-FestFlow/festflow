@@ -3,25 +3,27 @@
 // no pois and nothing here shows.
 
 import { esc, fmt } from "./dom.js";
+import { FONT, T, alpha } from "./theme.js";
 
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
 /**
- * A dark round badge with a coloured ring and glyph; partners are a filled pink
- * badge. Staff are bright filled shapes with a white outline, so they still win.
+ * A dark round badge with a ring and a glyph; partners are a filled badge. All of them
+ * are the same neutral grey: on the map, colour belongs to the people ("cu bilet",
+ * promenade, staff) and to how full a zone is, and the glyph tells the kind of place.
  * `dense`: clustered when zoomed out. `prio`: label priority (lower first).
  */
+const MARK = T.dim;
 export const POI_STYLE = {
-  activation: { color: "#ff4fa3", glyph: "", filled: true, prio: 0, label: "Parteneri" },
-  toilet: { color: "#22d3ee", glyph: "WC", prio: 1, label: "Toalete" },
-  medical: { color: "#ff6b6b", glyph: "+", prio: 2, label: "Medical" },
-  attraction: { color: "#b69cff", glyph: "★", prio: 3, label: "Atracții" },
-  service: { color: "#a3b1c2", glyph: "i", dense: true, prio: 4, label: "Servicii" },
-  drink: { color: "#facc15", glyph: "B", dense: true, prio: 5, label: "Băuturi" },
-  food: { color: "#fb923c", glyph: "M", dense: true, prio: 6, label: "Mâncare" },
-  shop: { color: "#34d399", glyph: "€", dense: true, prio: 7, label: "Magazine" },
+  activation: { color: MARK, glyph: "", filled: true, prio: 0, label: "Parteneri" },
+  toilet: { color: MARK, glyph: "WC", prio: 1, label: "Toalete" },
+  medical: { color: MARK, glyph: "+", prio: 2, label: "Medical" },
+  attraction: { color: MARK, glyph: "★", prio: 3, label: "Atracții" },
+  service: { color: MARK, glyph: "i", dense: true, prio: 4, label: "Servicii" },
+  drink: { color: MARK, glyph: "B", dense: true, prio: 5, label: "Băuturi" },
+  food: { color: MARK, glyph: "M", dense: true, prio: 6, label: "Mâncare" },
+  shop: { color: MARK, glyph: "€", dense: true, prio: 7, label: "Magazine" },
 };
-const OTHER = { color: "#cbd5e1", glyph: "•", prio: 8, label: "Altele" };
+const OTHER = { color: MARK, glyph: "•", prio: 8, label: "Altele" };
 export const POI_ORDER = ["activation", "toilet", "medical", "attraction", "food", "drink", "shop", "service"];
 
 export function poiStyle(cat) {
@@ -45,10 +47,10 @@ export function poiIcon(cat, size = 16, glyph = null) {
   const st = poiStyle(cat);
   const g = glyph ?? (cat === "activation" ? "U" : st.glyph);
   const r = size / 2 - 1.2;
-  const fill = st.filled ? st.color : "#0b1118";
-  const txt = st.filled ? "#12060c" : st.color;
+  const fill = st.filled ? st.color : T.bg;
+  const txt = st.filled ? T.onFill : st.color;
   const fs = g.length > 1 ? size * 0.42 : size * 0.6;
-  return `<svg class="ricon" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="${fill}" stroke="${st.filled ? "#05070a" : st.color}" stroke-width="1.6"/><text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" font-size="${fs}" font-weight="800" font-family="system-ui, sans-serif" fill="${txt}">${esc(g)}</text></svg>`;
+  return `<svg class="ricon" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="${fill}" stroke="${st.filled ? T.bg : st.color}" stroke-width="1.6"/><text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" font-size="${fs}" font-weight="600" font-family="${esc(FONT)}" fill="${txt}">${esc(g)}</text></svg>`;
 }
 
 /** Category list: hello.map.poi_categories when sent, else derived from the points. */
@@ -120,19 +122,19 @@ export function drawPois(view, now) {
     ctx.font = `700 10.5px ${FONT}`;
     const w = Math.max(17, ctx.measureText(text).width + 9), h = 15;
     pill(ctx, x - w / 2, y - h / 2, w, h, 7.5);
-    ctx.fillStyle = "rgba(11,17,24,0.9)";
+    ctx.fillStyle = T.halo;
     ctx.fill();
     ctx.lineWidth = 1.6;
     ctx.strokeStyle = poiStyle(top).color;
     ctx.stroke();
-    ctx.fillStyle = "#c9d4e2";
+    ctx.fillStyle = T.text;
     ctx.fillText(text, x, y + 0.5);
     out.push({ kind: "poicluster", key: `${Math.round(x)}:${Math.round(y)}`, ids: b.list.map((p) => p.id), counts, x, y, r: w / 2 + 3 });
   }
   for (const m of minis) {
     ctx.beginPath();
     ctx.arc(m.x, m.y, 4.2, 0, Math.PI * 2);
-    ctx.fillStyle = "#0b1118";
+    ctx.fillStyle = T.bg;
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = m.st.color;
@@ -146,11 +148,11 @@ export function drawPois(view, now) {
     const r = st.filled ? R + 1 : R;
     ctx.beginPath();
     ctx.arc(x, y, r + 1.8, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(4,6,10,0.85)";
+    ctx.fillStyle = alpha(T.bg, 0.85);
     ctx.fill();
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = st.filled ? st.color : "#0b1118";
+    ctx.fillStyle = st.filled ? st.color : T.bg;
     ctx.fill();
     if (!st.filled) {
       ctx.lineWidth = 1.8;
@@ -159,7 +161,7 @@ export function drawPois(view, now) {
     }
     const g = poiGlyph(p);
     ctx.font = `800 ${g.length > 1 ? 7 : 9}px ${FONT}`;
-    ctx.fillStyle = st.filled ? "#12060c" : st.color;
+    ctx.fillStyle = st.filled ? T.onFill : st.color;
     ctx.fillText(g, x, y + 0.5);
     out.push({ kind: "poi", id: p.id, x, y, r: r + 5 });
   }
@@ -181,9 +183,9 @@ export function drawPois(view, now) {
         if (placed.some((q) => rect[0] < q[2] && rect[2] > q[0] && rect[1] < q[3] && rect[3] > q[1])) continue;
         placed.push(rect);
         ctx.lineWidth = 3.5;
-        ctx.strokeStyle = "rgba(4,6,10,0.9)";
+        ctx.strokeStyle = T.halo;
         ctx.strokeText(text, lx, ly);
-        ctx.fillStyle = m.st.filled ? "#ffc2e0" : "#d6dee8";
+        ctx.fillStyle = T.text;
         ctx.fillText(text, lx, ly);
         break;
       }
