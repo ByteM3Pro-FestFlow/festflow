@@ -10,7 +10,7 @@ Pagina răspunde la o singură întrebare: ce a hotărât agentul și sunt de ac
 
 | Piesă | Unde | Ce arată |
 | --- | --- | --- |
-| Modul agentului | Bara de instrumente, mereu vizibil | Comutatorul „Oprit”, „Supravegheat”, „Autonom” și starea: activ, sau în pauză cu motivul (de exemplu, API-ul Claude nu răspunde) |
+| Modul agentului | Bara de instrumente, mereu vizibil | Comutatorul „Oprit”, „Supravegheat”, „Autonom” și starea: activ, sau în pauză cu motivul (de exemplu, API-ul Claude nu răspunde). Omul oprește agentul trecându-l pe „Oprit”; „în pauză” este doar starea în care agentul s-a oprit singur |
 | Banda de scor | Sub bara de instrumente | Scorul simulatorului pentru rularea de acum, lângă cele două valori de referință păstrate: fără dispecer și doar cu dispecer. Poartă eticheta „Date simulate” |
 | Cardurile porților | Un rând, câte unul pe poartă publică | Câți sosesc în următoarele 15 minute, câți angajați trebuie, câți sunt și diferența. Un marcaj spune când estimarea este o împărțire după intrările recente, nu vine din zonele de apropiere |
 | Fluxul de decizii | Coloana principală, cele mai noi întâi | Pe fiecare card: ce a văzut agentul (două sau trei cifre, cu ora lor), ce a hotărât, de ce într-o propoziție, starea, iar după zece minute ale serii rezultatul, cu înainte și după |
@@ -24,7 +24,8 @@ Butoanele unui card depind de starea acțiunii:
 | Propusă | „Așteaptă acceptul” și cât mai are până expiră | „Acceptă” (acțiunea principală), „Respinge” |
 | În execuție | „Se aplică” | Niciunul |
 | Aplicată | „Aplicată”, cu ora serii | „Anulează”, cât anularea mai este posibilă |
-| Refuzată | „Refuzată de o limită”, cu limita care a oprit-o | Niciunul |
+| Refuzată | „Refuzată”, cu motivul: limita care a oprit-o sau refuzul simulatorului | Niciunul |
+| Eșuată | „Eșuată: simulatorul nu a răspuns” | Niciunul |
 | Respinsă | „Respinsă” | Niciunul |
 | Anulată | „Anulată” | Niciunul |
 | Expirată | „Expirată: nu a fost acceptată la timp” | Niciunul |
@@ -38,11 +39,15 @@ Reguli care țin pagina corectă:
 - Fiecare cifră de pe pagină are o unealtă MCP (`docs/13-mcp.md`).
 - Cu flagul oprit, `/admin`, `/user`, `/live` și `/business` arată exact ca înainte.
 
+O decizie fără acțiuni se vede tot în flux, fără butoane: „Nicio acțiune”, cu motivul, sau întrebarea agentului pentru om.
+
 După ce pagina este legată la backend, „Unde e nevoie de oameni” citește necesarul din backend. Calculul din browser (`web/src/lib/personal.ts`) rămâne doar ca rezervă fără server, marcat ca atare.
+
+Încă deschis: cum stau mutările agentului lângă sondajul echipei de mai jos („Redistribuirea personalului”). Agentul mută angajații simulatorului, numărați în tabloul operațional; sondajul întreabă angajații din aplicația de staff, iar numărul lor pe zone îl scrie adminul. Până la R8, cele două nu se ating: o mutare a agentului nu pornește un sondaj și nu apare la `/user`. Care număr de angajați rămâne după R8 se hotărăște acolo.
 
 ## Panoul de staff
 
-Panoul de staff răspunde la o singură întrebare: unde am nevoie de oameni în următoarea oră. Este o pagină web gândită întâi pentru telefon și tabletă și arată doar cifre agregate, niciodată persoane.
+Panoul de staff răspunde la o singură întrebare: unde am nevoie de oameni în următoarea oră. Este o pagină web gândită pentru un ecran de PC, cu o variantă îngustă pentru telefon, și arată doar cifre agregate, niciodată persoane.
 
 - **Ocupare acum:** total în incintă și pe fiecare zonă, pe hartă, colorat după gradul de încărcare față de capacitate. Separat pentru public cu bilet și promenadă.
 - **Sosiri estimate:** câți oameni ajung în următoarele 15, 30 și 60 de minute.
@@ -83,7 +88,7 @@ Aplicația este aceeași pentru ambele roluri; diferă ce poate face fiecare. Us
 
 Cele două roluri folosesc aceeași aplicație web, gândită pentru un ecran de PC și construită după ghidurile Apple (mai jos, „Aplicația de staff după ghidurile Apple”):
 
-- **Bara laterală:** comutatorul de rol (Admin sau Angajat), secțiunile „Acum”, „Seara” și „Zone”, legăturile spre Urmărire și Simulare, butonul „Demo” și starea datelor. Lângă „Acum” stă numărul de cereri care așteaptă: la admin cele deschise, la angajat cele fără răspuns.
+- **Bara laterală:** comutatorul de rol (Admin sau Angajat), secțiunile „Acum”, „Seara” și „Zone” (la admin, cu flagul paginii de supraveghere pornit, și „Agent”, prima), legăturile spre Urmărire și Simulare, butonul „Demo” și starea datelor. Lângă „Acum” stă numărul de cereri care așteaptă: la admin cele deschise, la angajat cele fără răspuns.
 - **Bara de instrumente:** numele secțiunii și ora serii. Adminul are aici și derularea serii, cât aplicația rulează pe simularea din browser.
 - **„Acum”:** cele patru cifre mari și harta live, iar în dreapta, inspectorul cu ce este de făcut. La admin: „Unde e nevoie de oameni” și „Zone de promovat”. La angajat: cererea adminului, zona lui și zonele trecute de 80%.
 - **„Seara”:** graficul cu cele trei curbe și artiștii care urmează.
@@ -119,7 +124,7 @@ Angajații trimiși invită oamenii și le spun ce găsesc în zonă; nu oferă 
 
 ### Notificări automate pentru participanți când scade o activare
 
-Când scade engagement-ul unei activări, participanții din apropiere primesc automat o notificare care îi invită acolo. Nimeni nu trebuie să o confirme. O activare este o atracție sau un stand cu zonă proprie pe hartă; fără zonă proprie, engagement-ul ei nu se poate măsura. Scăderea se stabilește cu aceeași regulă ca la trimiterea angajaților, iar cele două se pot folosi împreună.
+Când scade engagement-ul unei activări, participanții din apropiere primesc automat o notificare care îi invită acolo. Nimeni nu trebuie să o confirme (regulă dinaintea pivotului; cum stă lângă notificările hotărâte de agent, care cer mereu un accept, este o întrebare deschisă, în `docs/00-rezumat-decizii.md`). O activare este o atracție sau un stand cu zonă proprie pe hartă; fără zonă proprie, engagement-ul ei nu se poate măsura. Scăderea se stabilește cu aceeași regulă ca la trimiterea angajaților, iar cele două se pot folosi împreună.
 
 1. Înainte de eveniment, adminul scrie textul notificării pentru fiecare activare și alege dacă trimiterea automată este pornită. O activare fără text nu trimite nimic.
 2. Când scăderea ține cel puțin 10 minute, serverul trimite notificarea. Pragul de timp este provizoriu și evită trimiterea la o variație de moment.

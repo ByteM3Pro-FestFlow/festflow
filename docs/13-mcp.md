@@ -4,7 +4,7 @@ Acest fișier descrie două lucruri legate: agentul de operațiuni, care ruleaz�
 
 ## Agentul de operațiuni
 
-Agentul se construiește acum, după pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`). Până când contractul C1 și taskurile din `docs/01-semifinala.md` intră în `main`, tot ce urmează este proiectul hotărât, nu cod existent; numele de endpoint-uri sunt cele din ciorna contractului și se aduc la zi după ea.
+Agentul se construiește acum, după pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`). Până când contractul C1 și taskurile din `docs/01-semifinala.md` intră în `main`, tot ce urmează este proiectul hotărât, nu cod existent; endpoint-urile de la sfârșitul secțiunii sunt cele din ciorna contractului și se aduc la zi după ea.
 
 ### Ce face și ce nu face
 
@@ -15,7 +15,7 @@ Agentul se construiește acum, după pivotul din 12 decembrie 2026 (`docs/00-rez
 
 ### Ce primește agentul la fiecare apel
 
-Un context compact, de câțiva kilobytes, construit de cod din aceleași servicii pe care le folosesc panourile și MCP: ora serii, ce cântă și ce urmează, personalul pe fiecare poartă, încărcarea zonelor, incidentele deschise, cele mai lungi cozi la standuri, prognoza pe ora următoare, angajații pe posturi și roluri, regulile permanente active și ultimele decizii cu rezultatele lor. Fiecare cifră își poartă momentul la care a fost calculată. În context nu intră niciodată evenimente brute, nimic pe dispozitiv și niciun grup de vizitatori sub 10.
+Un context compact, de câțiva kiloocteți, construit de cod din aceleași servicii pe care le folosesc panourile și MCP: ora serii, ce cântă și ce urmează, personalul pe fiecare poartă, încărcarea zonelor, incidentele deschise, cele mai lungi cozi la standuri, prognoza pe ora următoare, angajații pe posturi și roluri, regulile permanente active și ultimele decizii cu rezultatele lor. Fiecare cifră își poartă momentul la care a fost calculată. În context nu intră niciodată evenimente brute, nimic pe dispozitiv și niciun grup de vizitatori sub 10.
 
 Agentul este trezit de trei lucruri: o problemă nouă sau agravată din detectorul de situații, un incident nou și un semnal la fiecare zece minute ale serii. O situație produce o singură decizie, iar apelurile la model nu se suprapun.
 
@@ -25,25 +25,29 @@ Detectorul de situații (`situation`) este cod, nu model. Urmărește: o zonă l
 
 Modelul răspunde doar prin apeluri de unelte: câte una pentru fiecare fel de acțiune, plus „nicio acțiune”, cu motiv, și „întreabă omul”, cu o întrebare.
 
-| Acțiune | Treaptă |
-| --- | --- |
-| Mută angajați de la un post la altul; eliberează angajați | Automată, se poate anula |
-| Schimbă numărul de culoare deschise la o poartă | Automată, se poate anula |
-| Schimbă numărul de casieri la un stand | Automată, se poate anula |
-| Semnalează o zonă | Automată, se poate anula |
-| Trimite o notificare vizitatorilor dintr-un loc, cu o alternativă | Cere acceptul omului |
-| Închide sau deschide o poartă, o zonă sau o alee | Cere acceptul omului |
-| Orice ține de un incident medical sau de securitate | Cere acceptul omului |
+| Acțiune | Treaptă | Cum se anulează |
+| --- | --- | --- |
+| Mută un număr de angajați cu un rol la o poartă, o zonă, o alee sau un incident | Automată; spre un incident medical sau de securitate, cere acceptul omului | Eliberând angajații acelei mutări |
+| Eliberează angajații unei mutări | Automată | Nu are |
+| Schimbă culoarele de bază ale unei porți | Automată | Punând la loc numărul dinainte |
+| Schimbă câți oameni servesc deodată la un stand | Automată | Punând la loc numărul dinainte |
+| Închide sau deschide o poartă, un stand, o zonă sau o alee | Cere acceptul omului | Aceeași comandă, cu starea dinainte |
+| Trimite o notificare celor cu aplicația dintr-un loc, cu o alternativă | Cere acceptul omului | Nu se poate anula |
+| Pornește sau oprește dispecerul din simulator | Cere acceptul omului | Aceeași comandă, cu starea dinainte |
+
+Tabelul este cel din ciorna contractului C1. Pivotul cere acceptul doar pentru închidere; ciorna îl cere și pentru redeschidere, ceea ce este mai strict. Treapta o hotărăște codul, după felul acțiunii, nu modelul. Semnalarea unei zone, prezentă în planul inițial al pivotului, a fost scoasă.
 
 Modul agentului schimbă treapta pentru toate:
 
 | Mod | Ce înseamnă |
 | --- | --- |
-| Oprit | Niciun apel la model, nicio decizie. Dispecerul lucrează singur. |
+| Oprit | Niciun apel la model, nicio decizie. Dispecerul lucrează singur. Așa oprește omul agentul. |
 | Supravegheat | Fiecare acțiune așteaptă o apăsare. |
 | Autonom | Cele două trepte de mai sus. |
 
-O propunere pe care nu o acceptă nimeni expiră după un timp fix, măsurat pe ceasul serii. Lista de acțiuni este cea de pornire; cea definitivă este cea din contractul C1, pentru că fiecare acțiune trebuie să aibă o comandă pe care simulatorul o poate executa.
+Separat de mod, agentul are o stare: oprit, activ sau în pauză. „În pauză” înseamnă că ar trebui să meargă, dar s-a oprit singur (modelul nu răspunde, tabloul operațional lipsește); reîncearcă la următorul declanșator.
+
+O propunere pe care nu o acceptă nimeni expiră la o oră a serii scrisă pe ea. Fiecare acțiune are o comandă pe care simulatorul o poate executa (`docs/09-simulator-harta-demo.md`).
 
 ### Limitele din cod
 
@@ -68,12 +72,12 @@ Fiecare decizie se păstrează întreagă, ca omul să o poată înțelege și v
 | Declanșatorul | Ce a trezit agentul |
 | Rezumatul și motivul | O propoziție cu ce s-a hotărât și un text scurt cu de ce, în română |
 | Dovezile | Cifrele pe care s-a sprijinit: indicatorul, valoarea, serviciul care a produs-o și momentul ei |
-| Acțiunile | Felul, parametrii, treapta de autonomie și starea: propusă, în execuție, aplicată, refuzată, respinsă, anulată sau expirată |
+| Acțiunile | Felul, parametrii, treapta de autonomie și starea: propusă, în execuție, aplicată, refuzată, eșuată, respinsă, anulată sau expirată |
 | Rezultatul | Aceleași cifre măsurate din nou după zece minute ale serii: înainte și după |
 | Modelul | Identificatorul modelului care a răspuns |
 | `simulated` | Dacă cifrele vin din simulator |
 
-Omul acceptă, respinge sau anulează din pagina de supraveghere (`docs/07-panouri-web-design.md`). Anularea trimite comanda inversă și nu mai este posibilă după ce situația s-a schimbat; regulile exacte, pe fiecare fel de acțiune, se scriu aici odată cu A6.
+Omul acceptă, respinge sau anulează o decizie întreagă din pagina de supraveghere (`docs/07-panouri-web-design.md`); un buton apăsat de două ori nu trimite două comenzi. Anularea trimite comanda inversă. Dacă și până când se mai poate anula o acțiune spune backendul, pe fiecare acțiune; regulile exacte se scriu aici odată cu A6. După o repornire a serii, deciziile rulării dinainte rămân ale ei: comenzile unei rulări nu se aplică în alta.
 
 ### Chatul
 
@@ -85,7 +89,26 @@ Chatul este pentru două lucruri: omul întreabă agentul de ce a făcut ceva ș
 
 ### Configurare
 
-Cheia API-ului Claude vine din mediul backendului (`ANTHROPIC_API_KEY`), niciodată din repo. Agentul stă în spatele unui flag oprit implicit; cu el oprit nu se face niciun apel la model și toate endpoint-urile existente se poartă ca înainte. Testele folosesc un model înregistrat și nu ating rețeaua.
+Backendul ține el însuși bucla, peste API-ul Claude, pentru că acțiunile trebuie să poată aștepta acceptul omului. Modelul plănuit este `claude-opus-5-5`; identificatorul lui se păstrează pe fiecare decizie. Cheia API-ului vine din mediul backendului (`ANTHROPIC_API_KEY`), niciodată din repo. Agentul stă în spatele unui flag oprit implicit; cu el oprit nu se face niciun apel la model și toate endpoint-urile existente se poartă ca înainte. Testele folosesc un model înregistrat și nu ating rețeaua.
+
+### Endpoint-urile din ciorna C1
+
+Ciornă, nu contract: se aduc la zi când C1 intră în `main`, iar sursa rămâne `contracts/openapi.yaml`.
+
+| Endpoint | La ce folosește |
+| --- | --- |
+| `PUT /v1/simulation/operations` | Simulatorul trimite tabloul operațional întreg |
+| `GET /v1/simulation/commands`, `POST /v1/simulation/commands/{command_id}/result` | Simulatorul își ia comenzile și raportează ce a aplicat sau a refuzat |
+| `GET /v1/events/{event_id}/operations` | Tabloul operațional, cu vechimea lui |
+| `GET /v1/events/{event_id}/gate-staffing` | Personalul necesar pe fiecare poartă publică |
+| `GET /v1/events/{event_id}/situation` | Problemele găsite de detector |
+| `GET /v1/events/{event_id}/agent/decisions`, `.../decisions/{decision_id}` | Deciziile, întregi |
+| `POST .../decisions/{decision_id}/accept`, `/reject`, `/undo` | Omul acceptă, respinge sau anulează |
+| `GET` și `PUT /v1/events/{event_id}/agent/mode` | Modul și starea agentului |
+| `GET`, `POST`, `DELETE /v1/events/{event_id}/agent/policies` | Regulile permanente |
+| `POST /v1/events/{event_id}/agent/chat` | Chatul, cu răspunsul în flux |
+
+Fluxul live existent (`/v1/events/{event_id}/live`) primește mesaje noi când se schimbă tabloul operațional, o decizie sau starea agentului.
 
 ## Serverul MCP
 
@@ -97,7 +120,7 @@ Serverul MCP este pentru client: echipa Nibiru își conectează propriul Claude
 | MCP pentru agenții de dezvoltare | Agenții din bucla de implementare pornesc simulatorul și citesc agregatele prin aceleași unelte MCP | Mare: face verificarea automată mai solidă |
 | Surse externe (vreme, trafic, vânzări) | Nu avem acces la datele lor, deci rămân în afara demo-ului | Fără |
 
-## Unelte de citire
+### Unelte de citire
 
 | Unealtă | La ce răspunde |
 | --- | --- |
@@ -128,7 +151,9 @@ Lista de mai sus este cea a produsului complet. În `main` sunt implementate șa
 | `list_decisions` | Deciziile agentului, cele mai noi întâi |
 | `get_decision` | O decizie întreagă: dovezi, acțiuni, stare, rezultat |
 
-## Unelte de acțiune
+Din lista produsului complet, `get_staffing_recommendation` și `list_alerts` sunt acoperite după pivot, pentru porți și pentru probleme, de `get_gate_staffing` și `get_situation`.
+
+### Unelte de acțiune
 
 Toate cer confirmarea unui om înainte de execuție. Niciuna nu este implementată. Acțiunile agentului de operațiuni nu trec prin MCP: le execută backendul, după treptele și limitele de mai sus. Acceptarea, respingerea și anularea unei decizii se fac deocamdată doar din pagina de supraveghere, nu din Claude.
 
@@ -136,19 +161,19 @@ Toate cer confirmarea unui om înainte de execuție. Niciuna nu este implementat
 | --- | --- |
 | `send_staff_alert` | Trimite un mesaj echipei unei zone |
 | `update_threshold` | Schimbă un prag de alertă sau raportul vizitatori per angajat |
-| `run_simulation` | Pornește un scenariu în simulator, de exemplu „ce se întâmplă dacă mutăm artistul la 23:00” |
+| `run_simulation` | Pornește un scenariu în simulator, de exemplu „ce se întâmplă dacă mutăm artistul la 23:00”; legat de „ce-ar fi dacă” (S7 din `docs/01-semifinala.md`) |
 | `export_report` | Generează raportul unui eveniment |
 | `draft_content` | Pregătește o atracție sau o modificare de program ca ciornă, publicată doar de admin |
 | `notify_visitors` | Notificare către vizitatorii dintr-o zonă, de exemplu „barul de lângă scenă e liber”; respectă acordul și limitele din `docs/07-panouri-web-design.md`; cea mai sensibilă, deci ultima implementată |
 
 Notificările pentru activările cărora le scade engagement-ul nu trec prin MCP: le trimite automat serverul, după regulile din `docs/07-panouri-web-design.md`, cu textul aprobat dinainte de admin. Confirmarea se cere când notificarea pornește dintr-o conversație cu Claude sau când o hotărăște agentul de operațiuni.
 
-## Resurse și prompturi
+### Resurse și prompturi
 
 - **Resurse:** programul evenimentului, harta zonelor, glosarul indicatorilor. Glosarul contează: fără el, un model poate confunda „utilizatori văzuți” cu „oameni estimați”.
 - **Prompturi predefinite:** briefing de început de tură, rezumatul nopții, raport post-eveniment, analiza unui interval orar.
 
-## Reguli de siguranță
+### Reguli de siguranță
 
 - Serverul MCP nu are nicio unealtă care să returneze date despre o persoană. Expune doar agregate, cu același prag minim de 10 persoane ca panourile. Aceeași regulă ține pentru tot ce citește și spune agentul despre vizitatori; angajații pe posturi și incidentele sunt date operaționale și nu se ascund.
 - Autentificare: la semifinală, un token fix, trimis de Claude în antetul `Authorization: Bearer`; pentru produs, OAuth. Cine folosește MCP vede ce vede rolul `admin` din panou; angajații nu au acces la MCP.
@@ -156,7 +181,7 @@ Notificările pentru activările cărora le scade engagement-ul nu trec prin MCP
 - Textele introduse de oameni (descrieri, mesaje) ajung la model marcate ca date, ca să nu poată fi folosite pentru injecție de instrucțiuni.
 - Paritatea se verifică automat: un test din CI parcurge cardurile și graficele din panouri și pică dacă vreunul nu are o unealtă MCP corespondentă.
 
-## Implementare
+### Implementare
 
 Serverul MCP stă în același backend FastAPI, la `/mcp`, scris cu SDK-ul oficial Python, peste transportul Streamable HTTP. Uneltele sunt învelișuri subțiri peste același strat de servicii ca endpoint-urile REST, deci nu există logică dublată.
 
@@ -166,7 +191,7 @@ Revizia curentă a specificației, 2026-07-28, are un nucleu fără stare ([anun
 
 Ca echipa Nibiru să-l poată adăuga în Claude, serverul trebuie să fie public pe HTTPS. În demo trece prin același tunel ca restul API-ului, la `https://api.andreinita.com/mcp`.
 
-## Cum adaugi serverul în Claude
+### Cum adaugi serverul în Claude
 
 Dialogul de conectori din Claude acceptă un token fix, pe orice plan ([documentația](https://claude.com/docs/connectors/custom/add-unlisted)).
 

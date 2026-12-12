@@ -7,7 +7,7 @@ Construim un agent AI de operațiuni pentru un festival, supravegheat de un om. 
 **Ce s-a hotărât.** Până în seara de 12 decembrie, FestFlow era un panou cu fluxul mulțimii. Prea multe echipe de la hackathon au aceeași idee, așa că produsul se schimbă:
 
 1. **Produsul este un agent de operațiuni.** Vede toate datele sistemului, hotărăște ce e de făcut (unde lipsesc angajați, ce poartă va fi depășită, ce bar are coadă, unde e nevoie de oameni la un incident), execută singur o parte din decizii și le propune pe celelalte.
-2. **Omul supraveghează.** Organizatorul urmărește fluxul de decizii, le acceptă pe cele sensibile dintr-o apăsare, poate anula orice decizie și poate pune agentul în pauză. Prin chat îl întreabă de ce a făcut ceva și îi dă reguli permanente, în cuvintele lui.
+2. **Omul supraveghează.** Organizatorul urmărește fluxul de decizii, le acceptă pe cele sensibile dintr-o apăsare, poate anula o acțiune aplicată, cât anularea mai este posibilă, și poate opri agentul. Prin chat îl întreabă de ce a făcut ceva și îi dă reguli permanente, în cuvintele lui.
 3. **Hărțile, panourile și simulatorul rămân.** Sunt lumea în care acționează agentul și dovada că deciziile lui merg: mulțimea de pe hartă reacționează.
 4. **Zonele de apropiere rămân.** Știind spre ce intrare se îndreaptă oamenii aflați pe drum, sistemul află pentru fiecare poartă câți sosesc în următoarele 15 minute, deci câți angajați îi trebuie. Cifra este un card pentru organizator și principalul declanșator al agentului.
 5. **Simulatorul devine mai bun**, pentru că trebuie să arate deciziile agentului și să le dea un scor.
@@ -19,10 +19,10 @@ Construim un agent AI de operațiuni pentru un festival, supravegheat de un om. 
 | Strat | Există? | Rol |
 | --- | --- | --- |
 | Dispecerul din simulator (`simulator/src/festflow_sim/engine/dispatch.py`) | Da | Reflexe după reguli, la 30 de secunde ale serii: calculează necesarul de angajați, îi mută, notează fiecare decizie cu motivul ei și ține un scor |
-| Agentul (Claude, în backend) | Se construiește acum | Anticipează cu 15–30 de minute, hotărăște peste mai multe domenii, are mai multe pârghii decât personalul, urmează regulile scrise de organizator și se explică |
+| Agentul (Claude, în backend) | Se construiește acum | Anticipează cu 15–30 de minute, hotărăște peste mai multe domenii, are și alte pârghii decât mutarea personalului, urmează regulile scrise de organizator și se explică |
 | Omul | — | Supraveghează, acceptă, anulează, pune în pauză |
 
-Agentul supraveghează dispecerul, nu îl înlocuiește. Dispecerul rulează mai departe dedesubt, deci agentul nu poate face o seară mai proastă decât ar ieși doar cu regulile. Angajații trimiși de agent rămân la post exact ca aceia trimiși de mână, până sunt eliberați (regula 5 a dispecerului, în `simulator/README.md`).
+Agentul supraveghează dispecerul, nu îl înlocuiește. Dispecerul rulează mai departe dedesubt, deci seara nu depinde doar de agent. Angajații trimiși de agent rămân la post exact ca aceia trimiși de mână, până sunt eliberați (regula 5 a dispecerului, în `simulator/README.md`).
 
 **Ce implică, pentru toate componentele.**
 
@@ -32,7 +32,7 @@ Agentul supraveghează dispecerul, nu îl înlocuiește. Dispecerul rulează mai
 | Agentul vede doar ce ar avea sistemul unui organizator real | Agregatele din aplicație, senzorii, prognoza, datele de apropiere și datele operaționale: angajați pe posturi, incidente, culoare la porți, cozi la standuri. Nu citește niciodată adevărul din simulator; acela se folosește doar la scor. |
 | Doar agregate, grupuri de cel puțin 10 | Regula existentă se aplică la tot ce citește și spune agentul despre vizitatori. Angajații pe posturi și incidentele sunt date operaționale și nu se ascund. |
 | Limitele stau în cod, nu în prompt | Maximul de angajați la o mutare, minimul pe post, pauza între două mutări pe același post, limita de notificări către vizitatori. O comandă refuzată se întoarce la model ca eroare. |
-| Două trepte de autonomie | Mutările interne care se pot anula (angajați între posturi, culoare la porți, casieri la standuri, semnalarea unei zone) se execută automat. Tot ce ajunge la vizitatori, închiderea unei porți, zone sau alei și orice ține de un incident medical sau de securitate cere o apăsare a omului. |
+| Două trepte de autonomie | Mutările interne care se pot anula (angajați între posturi, culoare la porți, oameni la standuri) se execută automat. Tot ce ajunge la vizitatori, închiderea unei porți, a unui stand, a unei zone sau alei și orice ține de un incident medical sau de securitate cere o apăsare a omului. Tabelul pe fiecare acțiune este în `docs/13-mcp.md`. |
 | Ceasul | Simulatorul rulează implicit la 72×: un apel de zece secunde la model costă atunci douăsprezece minute ale serii. Momentele agentului rulează la 10–24×. |
 | Fără API-ul Claude | Agentul intră vizibil în pauză, iar dispecerul merge mai departe. |
 

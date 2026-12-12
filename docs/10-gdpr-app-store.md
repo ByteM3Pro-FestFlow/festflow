@@ -18,24 +18,32 @@ Urmărirea locației este partea care poate bloca proiectul, atât legal, cât �
 
 Verificat pe 13 decembrie 2026, față de pivotul din `docs/00-rezumat-decizii.md`. Regulile de mai sus rămân toate; se adaugă cele de mai jos.
 
-- **Agentul lucrează doar cu agregate.** Tot ce citește și spune agentul despre vizitatori respectă pragul de 10 persoane. La model nu ajung niciodată evenimente brute, identificatori de dispozitiv sau poziții. Regula este verificată în cod și în teste, nu lăsată pe seama promptului (`docs/13-mcp.md`).
+- **Agentul lucrează doar cu agregate.** Tot ce citește și spune agentul despre vizitatori respectă pragul de 10 persoane. La model nu ajung niciodată evenimente brute, identificatori de dispozitiv sau poziții. Regula va fi verificată în cod și în teste (taskurile A6 și A8), nu lăsată pe seama promptului (`docs/13-mcp.md`).
 - **Nicio decizie despre un vizitator anume.** Agentul hotărăște despre posturi, porți, standuri și zone. O notificare hotărâtă de el pleacă spre toți cei aflați într-un loc care au acceptat notificări, niciodată spre o persoană aleasă, și doar după ce un om o acceptă.
-- **Angajații.** Agentul vede câți angajați sunt la fiecare post și pe ce rol, nu numele lor și nu locația telefonului lor. Mutările lui sunt date operaționale.
+- **Angajații.** Agentul vede câți angajați sunt la fiecare post și pe ce rol. În ciorna contractului C1, niciun mesaj nu numește un angajat, nici măcar printr-un identificator: o mutare se anulează numind comanda care a făcut-o. Numele și locația telefonului unui angajat nu ajung la model. Mutările sunt date operaționale.
 - **Zona de apropiere este o dată nouă.** Până acum, de pe drum plecau doar distanța și timpul până la sosire, deci serverul nu știa din ce direcție vine cineva. Identificatorul zonei de apropiere spune prin ce loc trece omul (de exemplu gara sau o parcare). Rămâne pseudonimizat, pleacă doar de la cei cu bilet activ, în ziua evenimentului, se potrivește pe telefon și nu este însoțit de coordonate (`docs/05-localizare-geofencing.md`). În panouri și la agent ajunge doar ca total pe zonă, cu pragul de 10.
 
 Ce trebuie schimbat în aplicație, în același PR cu zona de apropiere de pe telefon (R11, #104), nu înainte:
 
-- Textul permisiunii „Întotdeauna” (`NSLocationAlwaysAndWhenInUseUsageDescription`, în `ios/project.yml`) spune azi: „Cu bilet activ, aplicația trimite și cât de aproape ești și ora estimată a sosirii.” Devine: „Cu bilet activ, aplicația trimite și cât de aproape ești, prin ce zonă de acces treci (de exemplu gara sau parcarea) și ora estimată a sosirii.” Restul textului rămâne.
-- Ecranul de acord pentru localizare din aplicație primește aceeași propoziție.
+- Textul permisiunii „Întotdeauna” (`NSLocationAlwaysAndWhenInUseUsageDescription`, în `ios/project.yml`) spune azi: „Cu bilet activ, aplicația trimite și cât de aproape ești și ora estimată a sosirii.” Devine: „Cu bilet activ, aplicația trimite și cât de aproape ești, prin ce loc de pe drum treci (de exemplu gara sau o parcare) și ora estimată a sosirii.” Restul textului rămâne.
+- Ecranul de acord din aplicație (`ios/FestFlow/Location/LocationPermissionView.swift`, punctul „Ce se trimite în plus”) spune azi: „Cu bilet activ, în ziua evenimentului: cât de aproape ești și ora estimată a sosirii. Tot fără numele tău.” Devine: „Cu bilet activ, în ziua evenimentului: cât de aproape ești, prin ce loc de pe drum treci și ora estimată a sosirii. Tot fără numele tău.”
+
+În textele pentru vizitator scrie „loc de pe drum”, nu „zonă de apropiere”, care este termenul nostru intern.
 
 Textul permisiunii „Când folosești aplicația” și cel al camerei nu se schimbă. Până când R11 intră, aplicația nu trimite nicio zonă și textele de azi sunt corecte.
 
 De hotărât de un om, nu de un agent:
 
-1. **Formularea de mai sus** a textului de permisiune.
+1. **Formularea de mai sus** a celor două texte.
 2. **Acordul pentru notificările hotărâte de agent.** Acordul de azi este pentru „notificări despre activări”. O notificare operațională („barul de lângă scenă e liber”) are alt scop. Pentru demo pleacă doar la cei care au acceptat notificările; dacă îi trebuie un acord propriu este o decizie a echipei și, la un pilot real, a unui jurist.
 3. **Angajații mutați de un sistem automat.** La un pilot real, repartizarea oamenilor de către un agent trebuie discutată cu angajatorul și trecută în evaluarea de impact. În demo, personalul este simulat.
 4. **Evaluarea de impact** trebuie să acopere și agentul: ce date primește modelul, cine este furnizorul lui și ce se păstrează în jurnalul deciziilor.
+5. **Poziții mai precise pe drum.** Potrivirea zonei cere, pe ultima parte a drumului, poziții mai dese și mai precise decât serviciul de schimbări semnificative folosit azi. Rămân pe telefon, dar schimbă ce face aplicația în afara incintei: regula de minimizare de mai sus, bateria și justificarea accesului „Întotdeauna”.
+6. **Cine a acceptat deja.** Dacă telefoanele care au dat acordul pe textul vechi trebuie întrebate din nou înainte să trimită zona.
+7. **Păstrarea zonei pe evenimentul brut.** Zona, ora și identificatorul pseudonim dau împreună un traseu aproximativ în afara incintei. De hotărât dacă zona se păstrează pe eveniment până la termenul de retenție sau doar ca total.
+8. **Incidentele medicale.** Chiar fără nume, un incident medical cu loc și oră poate fi o dată despre sănătatea unei persoane. La un pilot real, ce ajunge din el la model și în MCP se hotărăște cu un jurist.
+
+De rezolvat în cod, odată cu sosirile pe poartă (#103): dacă totalul unei porți se vede, iar una dintre zonele ei de apropiere este ascunsă sub 10, zona ascunsă se poate afla prin scădere. Regula din panouri pentru promenadă (un termen ascuns ascunde și restul) trebuie aplicată și aici.
 
 ## App Store
 

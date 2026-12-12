@@ -13,13 +13,13 @@ Hackathonul a început pe 12 decembrie 2026. Nu mai suntem în pregătire: fieca
 
 ## Ce construim
 
-Un agent AI de operațiuni pentru un festival, supravegheat de un om. Agentul vede toate datele sistemului, hotărăște ce e de făcut (unde lipsesc angajați, ce poartă va fi depășită, ce bar are coadă, unde e nevoie de oameni la un incident), execută singur mutările interne care se pot anula și le propune pe celelalte. Organizatorul urmărește fluxul de decizii, le acceptă pe cele sensibile dintr-o apăsare, poate anula orice decizie și poate pune agentul în pauză.
+Un agent AI de operațiuni pentru un festival, supravegheat de un om. Agentul vede toate datele sistemului, hotărăște ce e de făcut (unde lipsesc angajați, ce poartă va fi depășită, ce bar are coadă, unde e nevoie de oameni la un incident), execută singur mutările interne care se pot anula și le propune pe celelalte. Organizatorul urmărește fluxul de decizii, le acceptă pe cele sensibile dintr-o apăsare, poate anula o acțiune aplicată, cât anularea mai este posibilă, și poate opri agentul.
 
-Ce exista deja rămâne și are acum un rol în jurul agentului:
+Agentul, pagina de supraveghere, legătura simulatorului cu backendul și zonele de apropiere se construiesc acum și nu sunt încă în `main`; starea este în `docs/01-semifinala.md`. Ce exista deja rămâne și primește un rol în jurul agentului:
 
-| Piesă | La ce folosește acum |
+| Piesă | Rolul ei după pivot |
 | --- | --- |
-| Aplicația iOS | Sursa datelor: locația telefoanelor devine sosiri, ocupare și timp petrecut. Zona de apropiere spune spre ce poartă vine fiecare om aflat pe drum. |
+| Aplicația iOS | Sursa datelor: locația telefoanelor devine sosiri, ocupare și timp petrecut. Zonele de apropiere vor spune câți dintre cei aflați pe drum vin spre fiecare poartă. |
 | Backend | Calculează toate cifrele și detectează problemele, ține agentul, limitele lui și jurnalul deciziilor. |
 | Panouri web | Pagina de supraveghere: fluxul de decizii, modul agentului, cardurile porților, scorul și chatul. Hărțile și cifrele rămân. |
 | Simulator | Lumea în care acționează agentul și dovada că deciziile lui merg: mulțimea de pe hartă reacționează, iar seara primește un scor. |
@@ -39,15 +39,15 @@ Acest fișier se încarcă la fiecare sesiune, deci rămâne scurt. Detaliile st
 | Doar GPS și geofencing în aplicație | Zone de cel puțin 30–40 m lățime; două baruri lipite devin o singură zonă. |
 | Senzori de prezență la intrări, unul real la demo | Integrare separată, direct în backend și în panoul de staff. Aplicația nu depinde de ei. |
 | SwiftUI nativ | Doar iPhone, iOS 17+. Fără Android. |
-| Două roluri în panou: admin și user | Adminul vede unde lipsește personal și întreabă echipa; userul (angajatul) răspunde dacă poate sau nu poate merge. MCP vede ce vede adminul. În demo, rolul se alege la intrare, fără parolă. |
+| Două roluri în panou: admin și user | Adminul supraveghează agentul, vede unde lipsește personal și întreabă echipa; userul (angajatul) răspunde dacă poate sau nu poate merge. MCP vede ce vede adminul. În demo, rolul se alege la intrare, fără parolă. |
 | MCP pentru client | Echipa Nibiru întreabă din propriul Claude tot ce se vede în panouri. |
 | Backend pe Mac mini M4 cu Omarchy Linux (ARM) | Imagini Docker arm64, tunel HTTPS public. |
 | Agenți complet autonomi | Fără aprobare umană pe PR-uri; siguranța vine din verificare independentă, teste de aur și revenire automată. |
-| Agentul hotărăște, omul supraveghează | Două trepte de autonomie. Mutările interne care se pot anula (angajați între posturi, culoare la porți, casieri la standuri, semnalarea unei zone) se execută singure. Tot ce ajunge la vizitatori, închiderea unei porți, zone sau alei și orice ține de un incident medical sau de securitate așteaptă o apăsare a omului. |
-| Modelul nu calculează nicio cifră | Fiecare cifră și fiecare problemă detectată vine din cod determinist din backend. Modelul doar ordonează, alege dintre acțiunile permise și explică. Agentul vede ce ar avea sistemul unui organizator real, niciodată adevărul din simulator. |
-| Limitele agentului stau în cod, nu în prompt | Maximul de angajați la o mutare, minimul pe post, pauza între două mutări pe același post și limita de notificări. O comandă refuzată se întoarce la model ca eroare. Dacă API-ul Claude nu răspunde, agentul intră vizibil în pauză. |
-| Dispecerul din simulator rămâne pornit sub agent | Regulile lui merg mai departe, deci agentul nu poate strica seara față de reguli. Scorul compară trei rulări: fără dispecer, doar dispecer, dispecer și agent. |
-| Zonele de apropiere dau personalul pe poartă | Telefonul află singur în ce zonă de apropiere este și trimite doar numele ei. Din asta rezultă, pe fiecare poartă, câți sosesc în următoarele 15 minute și câți angajați îi trebuie. |
+| Agentul hotărăște, omul supraveghează | Două trepte de autonomie. Mutările interne care se pot anula (angajați între posturi, culoare la porți, oameni la standuri) se execută singure. Tot ce ajunge la vizitatori, închiderea unei porți, a unui stand, a unei zone sau alei și orice ține de un incident medical sau de securitate așteaptă o apăsare a omului. |
+| Modelul nu calculează nicio cifră | Cifrele și problemele detectate vin din cod determinist din backend; modelul alege dintre acțiunile permise și explică. Agentul vede ce ar avea un organizator real, niciodată adevărul din simulator. |
+| Limitele agentului stau în cod, nu în prompt | Maximul la o mutare, minimul pe post, pauza între mutări, limita de notificări. Fără API-ul Claude, agentul intră vizibil în pauză. |
+| Dispecerul din simulator rămâne pornit sub agent | Regulile lui merg mai departe, deci seara nu depinde doar de agent. Scorul compară trei rulări: fără dispecer, doar dispecer, dispecer și agent. |
+| Zonele de apropiere dau personalul pe poartă | Telefonul află singur în ce zonă de apropiere este și adaugă la evenimentul `approach` doar identificatorul ei, fără coordonate. Rezultă, pe fiecare poartă, câți sosesc în 15 minute și câți angajați îi trebuie. |
 | Vizitatorul nu primește recompense | Beneficiul lui rămâne în aplicație: statistici personale și aglomerație. |
 | Stack | FastAPI, PostgreSQL cu PostGIS, Redis, Next.js, SwiftUI. |
 
