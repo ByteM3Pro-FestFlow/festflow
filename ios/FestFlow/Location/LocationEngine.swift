@@ -70,6 +70,10 @@ final class LocationEngine: NSObject {
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var writing: Task<Void, Never>?
     @ObservationIgnored private var regionEvents: Task<Void, Never>?
+    @ObservationIgnored private var circleChange: Task<Void, Never>?
+    /// Sistemul admite un singur `CLMonitor` deschis cu același nume; al doilea oprește aplicația.
+    /// De aceea se creează o singură dată și trăiește cât motorul.
+    @ObservationIgnored private lazy var circleMonitor = Task { await CLMonitor("FestFlow") }
     @ObservationIgnored private var monitoredCircle: Venue.Circle?
     @ObservationIgnored private var isMonitoringDistance = false
     /// `CLServiceSession`, de la iOS 18. Fără ea, accesul „Întotdeauna” nu ține supravegherea în fundal.
@@ -181,19 +185,28 @@ final class LocationEngine: NSObject {
         guard circle != monitoredCircle else { return }
         monitoredCircle = circle
         if circle == nil { isInMonitoredCircle = false }
-        regionEvents?.cancel()
-        regionEvents = Task { [weak self] in
-            await Self.watch(circle) { isNear in
-                self?.isInMonitoredCircle = isNear
-                self?.apply()
-            }
+        let monitor = circleMonitor
+        let onChange: @MainActor (Bool) -> Void = { [weak self] isNear in
+            // Un semnal sosit după ce cercul a fost scos nu mai spune nimic.
+            guard let self, self.monitoredCircle != nil else { return }
+            self.isInMonitoredCircle = isNear
+            self.apply()
+        }
+        // Schimbările se aplică una după alta, în ordinea în care au fost cerute.
+        circleChange = Task { [previous = circleChange] in
+            await previous?.value
+            await Self.setCircle(circle, in: await monitor.value, onKnown: onChange)
+        }
+        if regionEvents == nil {
+            regionEvents = Task { await Self.listen(to: await monitor.value, onChange: onChange) }
         }
     }
 
-    /// Anunță când telefonul intră în cerc sau iese din el, inclusiv după ce sistemul a repornit aplicația.
-    private nonisolated static func watch(_ circle: Venue.Circle?, onChange: @escaping @MainActor (Bool) -> Void) async {
+    /// Pune, schimbă sau scoate cercul supravegheat. Păstrează ce știe sistemul, inclusiv după ce a repornit aplicația.
+    private nonisolated static func setCircle(
+        _ circle: Venue.Circle?, in monitor: CLMonitor, onKnown: @escaping @MainActor (Bool) -> Void
+    ) async {
         let identifier = "perimetru"
-        let monitor = await CLMonitor("FestFlow")
         guard let circle else {
             await monitor.remove(identifier)
             return
@@ -210,8 +223,11 @@ final class LocationEngine: NSObject {
                 identifier: identifier
             )
         } else if let known {
-            await onChange(known.lastEvent.state == .satisfied)
+            await onKnown(known.lastEvent.state == .satisfied)
         }
+    }
+
+    private nonisolated static func listen(to monitor: CLMonitor, onChange: @escaping @MainActor (Bool) -> Void) async {
         do {
             for try await event in await monitor.events {
                 await onChange(event.state == .satisfied)
