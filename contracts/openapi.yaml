@@ -691,6 +691,7 @@ paths:
         | `clock` | `Clock` | La conectare și la orice schimbare a ceasului |
         | `positions` | `LivePositions` | Cam o dată pe secundă reală |
         | `occupancy` | `Occupancy` | La conectare și când se schimbă, cel mult o dată pe secundă |
+        | `zone_activity` | `ZoneActivity` | Când cineva a intrat într-o zonă sau a ieșit din ea, cel mult o dată pe secundă |
         | `sensors` | `SensorCounts` | La conectare și la fiecare citire nouă |
         | `aggregates_updated` | `AggregatesUpdated` | Când s-au recalculat agregatele; panoul le recitește prin REST |
 
@@ -699,6 +700,10 @@ paths:
 
         Browserul citește fluxul cu `fetch`, nu cu `EventSource`, care nu poate trimite
         antetul `Authorization`.
+
+        `zone_activity` face vizibile sosirile, fără să spună cine a venit: doar câte
+        telefoane, cu aceeași regulă ca orice cifră. La conectare nu se trimite, fiindcă
+        nu există încă un moment de dinainte cu care să se compare.
 
         `positions` este singurul loc în care apar poziții individuale, ca puncte
         fără identitate, doar pentru harta live. Nu are unealtă MCP.
@@ -2220,6 +2225,54 @@ components:
         puppet_device_id:
           $ref: '#/components/schemas/Uuid'
           description: Prezent doar la marionete, ca panoul să le poată muta.
+    ZoneActivity:
+      type: object
+      description: |
+        Ce s-a schimbat pe zone de la mesajul precedent din același flux. Ocuparea arată
+        doar diferența: 12 intrări și 12 ieșiri dau zero. Aici se văd amândouă. Două
+        mesaje nu se pot lega între ele: nu există niciun identificator de vizitator.
+      required: [as_of, zones, puppets]
+      properties:
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        zones:
+          type: array
+          description: Doar zonele în care s-a schimbat ceva, fără perimetru.
+          items:
+            $ref: '#/components/schemas/ZoneChange'
+        puppets:
+          type: array
+          description: |
+            Marionetele care și-au schimbat zona. Sunt telefoanele echipei, deci pot fi
+            numite. Intră și în cifrele din `zones`.
+          items:
+            $ref: '#/components/schemas/PuppetMove'
+    ZoneChange:
+      type: object
+      required: [zone_id, entered, left]
+      properties:
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+        entered:
+          $ref: '#/components/schemas/Count'
+          description: Telefoane aflate acum în zonă, care nu erau acolo la mesajul precedent.
+        left:
+          $ref: '#/components/schemas/Count'
+          description: Telefoane care erau în zonă la mesajul precedent și nu mai sunt.
+    PuppetMove:
+      type: object
+      required: [device_id]
+      properties:
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        label:
+          type: string
+        from_zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: Zona din care a plecat. Lipsește dacă nu era în nicio zonă.
+        to_zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: Zona în care a ajuns. Lipsește dacă nu mai este în nicio zonă.
     AggregatesUpdated:
       type: object
       required: [as_of, topics]
