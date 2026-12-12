@@ -36,7 +36,8 @@ Numărul de telefoane cu vizită confirmată într-o zonă iese mai mic decât a
 
 ### De hotărât sau de făcut de către echipă
 
-- **Backend:** când există ingestia, de rulat simulatorul cu `--publish` pe ea. Rămâne de făcut citirea țintelor marionetelor din `GET /v1/simulation/puppets`, ca marioneta să poată fi trasă și din panoul de staff.
+- **Backend, blochează legarea:** la 12 decembrie, ora 13:30, backend-ul din `main` are `POST /v1/location-events`, dar îi lipsesc `PUT /v1/simulation/clock`, `POST /v1/simulation/devices` și `POST /v1/sensor-readings`. Simulatorul pune întâi ceasul și înregistrează telefoanele, deci cu `--publish` rămâne să reîncerce până apar aceste trei apeluri; evenimentele unor telefoane neînregistrate ar fi oricum respinse.
+- **Backend:** când există cele trei apeluri, de rulat simulatorul cu `--publish` pe backend. Rămâne de făcut citirea țintelor marionetelor din `GET /v1/simulation/puppets`, ca marioneta să poată fi trasă și din panoul de staff.
 - **Backend:** `POST /v1/simulation/reset` este apelat la repornirea rulării doar cu `--publish --reset-api`, ca să nu șteargă din greșeală datele altcuiva de pe serverul comun. Fără el, vizitele rămase deschise din rularea veche rămân în backend.
 - **Backend:** cât simularea stă în pauză, senzorii virtuali nu trimit nimic, deci după 60 de secunde reale apar cu `no_data`. Ceasul evenimentului stă pe loc și o fereastră de zero secunde nu este o citire validă.
 - **Contracte** (PR separat): în `contracts/`, „Scena centrală” este dată ca nume de scenă pentru `arena`, iar pe hartă este zona separată `scena-centrala`. Întrebarea din demo despre „Scena centrală” va primi cifra altei zone decât cea din panou.
