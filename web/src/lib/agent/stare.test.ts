@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { TABLOU_PROBA } from "./date-proba.ts";
+import { aplica, asteaptaAccept } from "./stare.ts";
+import type { Actiune, Decizie, TablouAgent } from "./tipuri.ts";
+
+const actiune = (id: string, stare: Actiune["stare"], extra: Partial<Actiune> = {}): Actiune => ({
+  id,
+  fel: "muta_angajati",
+  text: `Acțiunea ${id}`,
+  treapta: "cu_accept",
+  stare,
+  loc: null,
+  sePoateAnula: false,
+  ...extra,
+});
+
+const decizie = (id: string, actiuni: Actiune[], laOra = "21:30"): Decizie => ({
+  id,
+  laOra,
+  declansator: "Sosiri în creștere",
+  rezumat: `Decizia ${id}`,
+  motiv: "Lipsesc angajați.",
+  dovezi: [],
+  actiuni,
+  rezultat: null,
+  simulat: true,
+});
+
+const tablou = (decizii: Decizie[], extra: Partial<TablouAgent> = {}): TablouAgent => ({
+  mod: "autonom",
+  stare: { fel: "activ" },
+  decizii,
+  porti: [],
+  scor: null,
+  reguli: [
+    { id: "r1", text: "Berăria Nibiru rămâne cu cel puțin 3 angajați.", adaugataLa: "19:15" },
+    { id: "r2", text: "Notificările pleacă doar după accept.", adaugataLa: "20:02" },
+  ],
+  oraSerii: "21:40",
+  simulat: true,
+  ...extra,
+});
+
+const baza = () =>
+  tablou([
+    decizie("d1", [actiune("a1", "propusa", { expiraInMin: 6 }), actiune("a2", "aplicata", { aplicataLa: "21:20", sePoateAnula: true })]),
+    decizie("d2", [actiune("a3", "in_executie")]),
+    decizie("d3", [actiune("a4", "aplicata", { aplicataLa: "21:10", sePoateAnula: true }), actiune("a5", "aplicata", { aplicataLa: "21:10" })]),
+    decizie("d4", [actiune("a6", "refuzata", { motivRefuz: "Limita de 4 angajați." })]),
+  ]);
+
+const stari = (t: TablouAgent, id: string) => t.decizii.find((d) => d.id === id)!.actiuni.map((a) => a.stare);
+
+test("acceptul trece fiecare acțiune propusă a deciziei în execuție, iar restul rămân", () => {
+  const t = aplica(baza(), { fel: "accepta", decizieId: "d1" });
+  assert.deepEqual(stari(t, "d1"), ["in_executie", "aplicata"]);
+  const a1 = t.decizii[0].actiuni[0];
+  assert.equal(a1.expiraInMin, undefined, "termenul de expirare ține doar de propunere");
+});
+
+test("acceptul nu atinge celelalte decizii", () => {
+  const inainte = baza();
+  const t = aplica(inainte, { fel: "accepta", decizieId: "d1" });
+  assert.equal(t.decizii[1], inainte.decizii[1]);
+  assert.equal(t.decizii[2], inainte.decizii[2]);
+});
+
+test("executarea trece acțiunile în execuție în aplicate, la ora serii, și le face anulabile", () => {
+  const t = aplica(baza(), { fel: "executata", decizieId: "d2" });
+  assert.deepEqual(t.decizii[1].actiuni[0], actiune("a3", "aplicata", { aplicataLa: "21:40", sePoateAnula: true }));
+});
+
+test("respingerea trece acțiunile propuse în respinse", () => {
+  const t = aplica(baza(), { fel: "respinge", decizieId: "d1" });
+  assert.deepEqual(stari(t, "d1"), ["respinsa", "aplicata"]);
+  assert.equal(t.decizii[0].actiuni[0].expiraInMin, undefined);
+});
+
+test("anularea trece în anulate doar acțiunile aplicate care se pot anula", () => {
+  const t = aplica(baza(), { fel: "anuleaza", decizieId: "d3" });
+  assert.deepEqual(stari(t, "d3"), ["anulata", "aplicata"]);
+  const [a4] = t.decizii[2].actiuni;
+  assert.equal(a4.sePoateAnula, false, "o acțiune anulată nu se mai anulează");
+  assert.equal(a4.aplicataLa, "21:10", "ora la care fusese aplicată rămâne");
+});
+
+test("un eveniment care nu se potrivește întoarce același obiect", () => {
+  const t = baza();
+  const nimic = [
+    aplica(t, { fel: "accepta", decizieId: "d2" }),
+    aplica(t, { fel: "accepta", decizieId: "necunoscuta" }),
+    aplica(t, { fel: "respinge", decizieId: "d4" }),
+    aplica(t, { fel: "anuleaza", decizieId: "d2" }),
+    aplica(t, { fel: "anuleaza", decizieId: "d4" }),
+    aplica(t, { fel: "anuleaza", decizieId: "necunoscuta" }),
+    aplica(t, { fel: "executata", decizieId: "d1" }),
+    aplica(t, { fel: "executata", decizieId: "necunoscuta" }),
+    aplica(t, { fel: "sterge_regula", id: "necunoscuta" }),
+    aplica(t, { fel: "mod", mod: "autonom" }),
+  ];
+  for (const [i, x] of nimic.entries()) assert.equal(x, t, `evenimentul ${i}`);
+});
+
+test("același eveniment de două ori se aplică o singură dată", () => {
+  for (const ev of [
+    { fel: "accepta", decizieId: "d1" },
+    { fel: "respinge", decizieId: "d1" },
+    { fel: "anuleaza", decizieId: "d3" },
+    { fel: "executata", decizieId: "d2" },
+    { fel: "mod", mod: "oprit" },
+    { fel: "sterge_regula", id: "r1" },
+  ] as const) {
+    const o = aplica(baza(), ev);
+    assert.equal(aplica(o, ev), o, ev.fel);
+  }
+});
+
+test("un al doilea accept cât primul e în execuție nu aplică de două ori", () => {
+  const acceptat = aplica(baza(), { fel: "accepta", decizieId: "d1" });
+  assert.equal(aplica(acceptat, { fel: "accepta", decizieId: "d1" }), acceptat);
+  const executat = aplica(acceptat, { fel: "executata", decizieId: "d1" });
+  assert.equal(aplica(executat, { fel: "accepta", decizieId: "d1" }), executat);
+  assert.equal(aplica(executat, { fel: "executata", decizieId: "d1" }), executat);
+  assert.deepEqual(stari(executat, "d1"), ["aplicata", "aplicata"]);
+});
+
+test("modul oprit oprește agentul", () => {
+  const t = aplica(baza(), { fel: "mod", mod: "oprit" });
+  assert.equal(t.mod, "oprit");
+  assert.deepEqual(t.stare, { fel: "oprit" });
+});
+
+test("modurile supravegheat și autonom îl pornesc", () => {
+  const oprit = tablou([], { mod: "oprit", stare: { fel: "oprit" } });
+  for (const mod of ["supravegheat", "autonom"] as const) {
+    const t = aplica(oprit, { fel: "mod", mod });
+    assert.equal(t.mod, mod);
+    assert.deepEqual(t.stare, { fel: "activ" });
+  }
+});
+
+test("pauza rămâne când modul trece între supravegheat și autonom", () => {
+  const pauza = { fel: "pauza", motiv: "api", text: "API-ul nu răspunde.", din: "21:35" } as const;
+  const t = aplica(tablou([], { stare: pauza }), { fel: "mod", mod: "supravegheat" });
+  assert.equal(t.mod, "supravegheat");
+  assert.deepEqual(t.stare, pauza);
+});
+
+test("ștergerea unei reguli o scoate din listă", () => {
+  const t = aplica(baza(), { fel: "sterge_regula", id: "r1" });
+  assert.deepEqual(
+    t.reguli.map((r) => r.id),
+    ["r2"],
+  );
+});
+
+test("o decizie nouă intră prima", () => {
+  const noua = decizie("d9", [actiune("a9", "propusa")], "21:41");
+  const t = aplica(baza(), { fel: "decizie_noua", decizie: noua });
+  assert.deepEqual(
+    t.decizii.map((d) => d.id),
+    ["d9", "d1", "d2", "d3", "d4"],
+  );
+});
+
+test("o decizie cu un id deja prezent o înlocuiește pe cea veche, pe loc", () => {
+  const noua = decizie("d3", [actiune("a4", "anulata", { aplicataLa: "21:10" })]);
+  const t = aplica(baza(), { fel: "decizie_noua", decizie: noua });
+  assert.deepEqual(
+    t.decizii.map((d) => d.id),
+    ["d1", "d2", "d3", "d4"],
+  );
+  assert.equal(t.decizii[2], noua);
+  assert.equal(aplica(t, { fel: "decizie_noua", decizie: noua }), t, "aceeași decizie, livrată din nou, nu schimbă nimic");
+});
+
+test("tabloul primit nu se modifică", () => {
+  const t = baza();
+  const copie = structuredClone(t);
+  aplica(t, { fel: "accepta", decizieId: "d1" });
+  aplica(t, { fel: "anuleaza", decizieId: "d3" });
+  aplica(t, { fel: "mod", mod: "oprit" });
+  assert.deepEqual(t, copie);
+});
+
+test("așteaptă acceptul: deciziile cu cel puțin o acțiune propusă", () => {
+  const t = tablou([
+    decizie("d1", [actiune("a1", "propusa"), actiune("a2", "propusa")]),
+    decizie("d2", [actiune("a3", "aplicata"), actiune("a4", "propusa")]),
+    decizie("d3", [actiune("a5", "in_executie")]),
+  ]);
+  assert.equal(asteaptaAccept(t), 2);
+  assert.equal(asteaptaAccept(aplica(t, { fel: "accepta", decizieId: "d1" })), 1);
+  assert.equal(asteaptaAccept(tablou([])), 0);
+});
+
+test("așteaptă acceptul în datele de probă: o decizie, apoi niciuna după accept", () => {
+  const propuse = TABLOU_PROBA.decizii.filter((d) => d.actiuni.some((a) => a.stare === "propusa"));
+  assert.equal(propuse.length, 1);
+  assert.equal(asteaptaAccept(TABLOU_PROBA), 1);
+  const acceptat = aplica(TABLOU_PROBA, { fel: "accepta", decizieId: propuse[0].id });
+  assert.equal(asteaptaAccept(acceptat), 0);
+  const executat = aplica(acceptat, { fel: "executata", decizieId: propuse[0].id });
+  assert.ok(executat.decizii.find((d) => d.id === propuse[0].id)!.actiuni.every((a) => a.stare === "aplicata"));
+});
