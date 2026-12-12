@@ -14,10 +14,10 @@ const egal = <E extends true>(): E => true as E;
 type SCifra = { fel: "valoare"; n: number } | { fel: "ascuns" } | { fel: "lipsa" };
 type SModAgent = "oprit" | "supravegheat" | "autonom";
 type SStareAgent =
+  | { fel: "indisponibil"; text: string }
   | { fel: "activ" }
   | { fel: "oprit" }
-  | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string }
-  | { fel: "indisponibil"; text: string };
+  | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string };
 type SStareActiune = "propusa" | "in_executie" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
 type STreapta = "automata" | "cu_accept";
 type SAutor = "regula" | "agent" | "om";
