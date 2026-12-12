@@ -410,7 +410,8 @@ export function HartaLive({
                 <Icon aria-hidden className={cn("size-3.5 shrink-0", inchisa && "text-plin", g.personal && viu && "text-lejer motion-safe:animate-pulse")} />
                 <span className="sr-only @lg:not-sr-only">{g.nume}</span>
                 <span className="font-mono font-medium tabular-nums text-foreground">
-                  {cifra === undefined ? "–" : <NumberFlow value={cifra} locales="ro-RO" />}
+                  {/* Un senzor care tace nu a numărat zero treceri, iar ultima cifră ar fi veche. */}
+                  {senzor?.status === "no_data" ? "fără semnal" : cifra === undefined ? "–" : <NumberFlow value={cifra} locales="ro-RO" />}
                 </span>
                 {poarta && poarta.queue > 0 && <span>coadă {poarta.queue}</span>}
                 {inchisa && <span className="text-plin">închisă</span>}
