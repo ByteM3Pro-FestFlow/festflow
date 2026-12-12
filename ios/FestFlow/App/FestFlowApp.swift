@@ -12,6 +12,10 @@ struct FestFlowApp: App {
     @State private var engine: LocationEngine?
 
     init() {
+        guard !FeatureFlags.isDemoApp else {
+            _model = State(initialValue: Self.makeModel())
+            return
+        }
         let service = Self.service()
         let model = AppModel(service: service)
         _model = State(initialValue: model)
@@ -27,6 +31,10 @@ struct FestFlowApp: App {
         // Pornește aici, nu la apariția ecranului: sistemul poate trezi aplicația în fundal, fără ecran.
         engine.start()
         _engine = State(initialValue: engine)
+    }
+
+    static func makeModel(defaults: UserDefaults = .standard) -> AppModel {
+        FeatureFlags.isDemoApp ? .demo(defaults: defaults) : AppModel(service: service(), defaults: defaults)
     }
 
     /// Cu token în configurare, datele vin de la server; fără el, din aplicație.

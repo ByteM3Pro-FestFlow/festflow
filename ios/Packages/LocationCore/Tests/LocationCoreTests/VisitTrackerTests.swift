@@ -155,6 +155,17 @@ private struct Phone {
     #expect(phone.at(421, bar) == ["+perimetru 301", "+bar 301", "punct 421"])
 }
 
+@Test func restartedEveningAnnouncesThePlaceAgain() {
+    var phone = Phone()
+    _ = phone.at(0, bar)
+    _ = phone.at(120, bar)
+    phone.tracker.restart()
+    #expect(!phone.tracker.isInside(venue))
+    // Telefonul stă pe loc, deci trece doar timpul.
+    #expect(phone.tick(130).isEmpty)
+    #expect(phone.tick(250) == ["+perimetru 130", "+bar 130", "punct 250"])
+}
+
 @Test func savedStateContinuesTheVisit() throws {
     var phone = Phone()
     _ = phone.at(0, bar)

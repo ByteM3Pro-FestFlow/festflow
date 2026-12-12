@@ -6,7 +6,11 @@ Motorul funcționează în trei trepte, ca să consume baterie doar când datele
 | --- | --- | --- | --- |
 | Departe | Doar cu bilet activ, în ziua evenimentului, la zeci de km de locație | Serviciul de schimbări semnificative de locație (consum foarte mic) | Trecerea prin praguri de distanță, de exemplu 50, 15 și 3 km |
 | Aproape | Sub 3 km de locație | Geofence pe perimetru și pe porți (`CLMonitor`) | Intrarea și ieșirea din perimetru |
-| În incintă | Înăuntrul perimetrului | Actualizări continue (`CLLocationUpdate.liveUpdates` cu `CLBackgroundActivitySession`), rărite când telefonul stă pe loc | Intrări și ieșiri din zone, plus un punct de locație la 1–2 minute |
+| În incintă | Înăuntrul perimetrului | Actualizări continue (`CLLocationManager`, cu acces în fundal și fără pauze automate) | Intrări și ieșiri din zone, plus un punct de locație la 1–2 minute |
+
+În incintă nu se folosește `CLLocationUpdate.liveUpdates`: când telefonul stă pe loc, sistemul suspendă aplicația, deci ar tăcea tocmai omul care stă la masă, iar după 30 de minute serverul l-ar socoti plecat. Costul este consumul de baterie cât omul e în incintă, încă nemăsurat pe un telefon real.
+
+De la iOS 18, accesul „Întotdeauna” ține supravegherea în fundal doar cu o `CLServiceSession` deschisă de aplicație.
 
 ## Zonele
 

@@ -42,6 +42,13 @@ public struct VisitTracker: Hashable, Sendable, Codable {
 
     public init() {}
 
+    /// Uită vizitele, dar nu și locul: un telefon care nu se mișcă nu mai primește altă poziție.
+    public mutating func restart() {
+        let last = last
+        self = VisitTracker()
+        self.last = last
+    }
+
     /// Telefonul este în perimetru, confirmat.
     public func isInside(_ venue: Venue) -> Bool { confirmed.contains(venue.perimeter.id) }
 

@@ -125,7 +125,7 @@ final class LocationEngine: NSObject {
         let jump = clock.eventTime(at: now).timeIntervalSince(saved.clock.eventTime(at: now))
         saved.clock = clock
         guard abs(jump) > Self.restartJump else { return }
-        saved.visits = VisitTracker()
+        saved.visits.restart()
         saved.approach = ApproachTracker()
         showPlace()
     }
@@ -319,20 +319,13 @@ final class LocationEngine: NSObject {
 
     private func flush() {
         // Sistemul lasă aplicației câteva secunde ca să termine de trimis, și după ieșirea din incintă.
-        let application = UIApplication.shared
-        var task = UIBackgroundTaskIdentifier.invalid
-        let end = {
-            application.endBackgroundTask(task)
-            task = .invalid
-        }
-        // Ce nu apucă să plece rămâne pe disc pentru data viitoare.
-        task = application.beginBackgroundTask(withName: "Trimiterea cozii", expirationHandler: end)
+        let time = BackgroundTime(name: "Trimiterea cozii")
         Task { [writing] in
             await writing?.value
             let hadEvents = (try? await store.pending(limit: 1).isEmpty) == false
             let isEmpty = (try? await sender.flush()) ?? false
             if hadEvents, isEmpty, isForeground { await onDelivery() }
-            end()
+            time.end()
         }
     }
 
@@ -353,6 +346,21 @@ extension LocationEngine: CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
         log.error("Localizarea a eșuat: \(error.localizedDescription, privacy: .public)")
+    }
+}
+
+/// Câteva secunde în plus când aplicația trece în fundal. Dacă se termină, ce nu a plecat rămâne pe disc.
+private final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [self] in end() }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 
