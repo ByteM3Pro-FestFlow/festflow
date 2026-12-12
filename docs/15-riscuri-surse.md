@@ -34,3 +34,4 @@ Cele mai mari riscuri sunt adopția și precizia, nu codul.
 - [Watermelon UI](https://ui.watermelon.sh/), biblioteca de componente React folosită ca inspirație
 
 <!-- probă CI, doar documentație -->
+<!-- a doua probă, tot doar documentație -->
