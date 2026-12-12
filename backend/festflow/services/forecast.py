@@ -75,6 +75,15 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
   `now` plus 15 minute, deci exact 15 minute nu intră. După sfârșitul serii nu mai este nimeni
   pe drum spre ea. O marionetă aflată pe drum apare cu nume și cu timpul rămas până la sosire
   (zero când ora a trecut); în cifre se numără ca orice telefon.
+- **Cifre ascunse pe inele.** Inelele adunate dau totaluri care se văd și în altă parte:
+  `next_15m` din sosiri și punctul curent al curbei corectate. Un singur inel ascuns s-ar afla
+  deci prin scădere. De aceea, când exact un inel are 1–9 telefoane, se ascunde și inelul
+  vizibil, diferit de zero, cu cele mai puține telefoane (la egalitate, cel mai depărtat): din
+  total rămâne doar suma celor două. Cu două sau mai multe inele ascunse, suma lor nu spune
+  nimic despre unul anume. `arriving_15m` se ascunde când are 1–9 telefoane, când restul
+  inelului (`on_the_way` minus `arriving_15m`) are 1–9, fiindcă s-ar afla prin scădere, și când
+  `on_the_way` este ascuns și sosesc telefoane, fiindcă l-ar da de gol. Apoi aceeași regulă
+  între inele: dacă a rămas un singur `arriving_15m` ascuns, se ascunde și cel mai mic vizibil.
 - **Scalarea** trece doar prin `_factors`: factorul publicului cu bilet din seara cerută, așa cum
   este acum, aplicat tuturor intervalelor, și celor trecute, ca în `visitor-split`. Cât porțile
   nu au numărat destul, factorul este 1; când apare, toate cele trei curbe cresc împreună.
@@ -264,6 +273,8 @@ class Ring:
     distance_m: int
     on_the_way: Tally
     arriving: Tally
+    hidden: bool = False
+    arriving_hidden: bool = False
 
 
 @dataclass(frozen=True)
@@ -479,6 +490,20 @@ def _card(performance: Row, index: int, guests: list[Guest], now: datetime) -> C
     return Card(performance, status, chosen, inside, on_time, late, not_departed, expected, started)
 
 
+def _with_complement(counts: Sequence[int], hidden: list[bool]) -> list[bool]:
+    """Ascunde și a doua cifră când una singură este ascunsă, ca să nu iasă din total.
+
+    Totalul cifrelor se vede în sosiri și în prognoză, deci o singură cifră ascunsă ar fi
+    totalul minus cele vizibile. Se ascunde cea mai mică cifră vizibilă diferită de zero; la
+    egalitate, prima. Fără niciuna, totalul este chiar cifra ascunsă și se ascunde și acolo.
+    """
+    if sum(hidden) == 1:
+        visible = [index for index, number in enumerate(counts) if number and not hidden[index]]
+        if visible:
+            hidden[min(visible, key=lambda index: counts[index])] = True
+    return hidden
+
+
 def _rings(
     guests: dict[UUID, Guest], thresholds: Sequence[int], now: datetime, evening_over: bool
 ) -> tuple[list[Ring], list[schemas.PuppetApproach]]:
@@ -513,7 +538,25 @@ def _rings(
                 )
             )
     puppets.sort(key=lambda puppet: (puppet.label, str(puppet.device_id)))
-    rings = [Ring(ring, on_the_way[ring], arriving[ring]) for ring in reversed(nearest_first)]
+    order = list(reversed(nearest_first))
+    inside = [on_the_way[ring].devices for ring in order]
+    soon = [arriving[ring].devices for ring in order]
+    hidden = _with_complement(inside, [estimates.is_hidden(number) for number in inside])
+    soon_hidden = _with_complement(
+        soon,
+        [
+            estimates.is_hidden(number)
+            # Restul inelului s-ar afla scăzând din `on_the_way`.
+            or estimates.is_hidden(total - number)
+            # Un `on_the_way` ascuns s-ar vedea din cei care sosesc.
+            or (covered and number > 0)
+            for number, total, covered in zip(soon, inside, hidden, strict=True)
+        ],
+    )
+    rings = [
+        Ring(ring, on_the_way[ring], arriving[ring], hidden[index], soon_hidden[index])
+        for index, ring in enumerate(order)
+    ]
     return rings, puppets
 
 
@@ -812,8 +855,8 @@ async def get_approach_rings(
         rings=[
             schemas.ApproachRing(
                 distance_m=ring.distance_m,
-                on_the_way=_estimate(ring.on_the_way, outlook.factors),
-                arriving_15m=_estimate(ring.arriving, outlook.factors),
+                on_the_way=_estimate(ring.on_the_way, outlook.factors, ring.hidden),
+                arriving_15m=_estimate(ring.arriving, outlook.factors, ring.arriving_hidden),
             )
             for ring in outlook.rings
         ],

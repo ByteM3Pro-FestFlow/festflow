@@ -580,15 +580,87 @@ def test_phones_are_counted_in_the_ring_of_their_last_approach(night):
     assert {name: result[name] for name in ("event_id", "evening", "as_of", "simulated", "puppets")} == {
         "event_id": EVENT, "evening": "2025-07-12", "as_of": stamp("20:50"), "simulated": True, "puppets": [],
     }  # fmt: skip
+    # Un singur inel are sub 10 telefoane (1 km), deci se ascunde și cel mai mic inel vizibil:
+    # 4 km și 2 km au câte 10, rămâne ascuns cel mai depărtat dintre ele.
     assert rings(night) == {
         5000: (shown(12), shown(12)),
-        4000: (shown(10), shown(10)),
+        4000: (HIDDEN, HIDDEN),
         3000: (shown(11), ZERO),
         2000: (shown(10), shown(10)),
         1000: (HIDDEN, HIDDEN),
     }
     # Aceleași telefoane ca în sosiri: 12 + 3 + 10 + 10 de pe inele și cele 10 de la 5,2 km.
     assert night.arrivals()["next_15m"] == shown(45)
+
+
+def test_a_hidden_ring_cannot_be_found_from_the_totals(night):
+    # Toți ajung la 20:55. Sosirile arată 15 telefoane; cu inelul de 5 km vizibil (12), cel de
+    # 1 km ar fi 15 − 12 = 3. Se ascund amândouă.
+    night.each(night.crowd(12), approach("20:45", 600, distance=5000))
+    night.each(night.crowd(3), approach("20:45", 600, distance=1000))
+    nobody = dict.fromkeys((4000, 3000, 2000), (ZERO, ZERO))
+    assert rings(night) == {5000: (HIDDEN, HIDDEN), **nobody, 1000: (HIDDEN, HIDDEN)}
+    assert night.arrivals()["next_15m"] == shown(15)
+    # Cu 20 la 3 km, se ascunde tot cel mai mic inel vizibil (5 km); din 35 − 20 = 15 nu iese
+    # niciunul dintre cele două.
+    night.each(night.crowd(20), approach("20:45", 600, distance=3000))
+    assert rings(night) == {
+        5000: (HIDDEN, HIDDEN),
+        4000: (ZERO, ZERO),
+        3000: (shown(20), shown(20)),
+        2000: (ZERO, ZERO),
+        1000: (HIDDEN, HIDDEN),
+    }
+    assert night.arrivals()["next_15m"] == shown(35)
+    # Cu două inele sub 10 (3 și 4 telefoane), suma lor nu spune nimic despre unul: 5 km se vede.
+    night.each(night.crowd(4), approach("20:45", 600, distance=2000))
+    assert rings(night) == {
+        5000: (shown(12), shown(12)),
+        4000: (ZERO, ZERO),
+        3000: (shown(20), shown(20)),
+        2000: (HIDDEN, HIDDEN),
+        1000: (HIDDEN, HIDDEN),
+    }
+
+
+def test_a_hidden_ring_cannot_be_found_from_the_totals_with_a_scaling_factor(night):
+    night.each(night.crowd(20, "nav"), enter(PERIMETER, "20:30"), enter("arena", "20:35"))
+    night.each(night.crowd(13), approach("20:45", 600, distance=5000))
+    night.each(night.crowd(4), approach("20:45", 600, distance=1000))
+    # Poarta Arenei a numărat 50 de intrări, față de 20 de telefoane cu bilet: factorul 2,5.
+    send(night.api, counted("senzor-poarta-arena", 50, "20:40"))
+    assert night.arrivals()["next_15m"] == some(43, 17)  # 17 × 2,5 = 42,5
+    nobody = dict.fromkeys((4000, 3000, 2000), (ZERO, ZERO))
+    assert rings(night) == {5000: (HIDDEN, HIDDEN), **nobody, 1000: (HIDDEN, HIDDEN)}
+
+
+def test_the_rest_of_a_ring_cannot_be_found_from_those_arriving(night):
+    # 10 ajung la 20:55 și 2 la 21:45: cu 12 și 10 vizibile, cei 2 ar ieși prin scădere.
+    night.each(night.crowd(10), approach("20:45", 600, distance=3000))
+    night.each(night.crowd(2), approach("20:45", 3600, distance=3000))
+    assert rings(night)[3000] == (shown(12), HIDDEN)
+    # Cu încă 8 la 21:45, restul inelului are 10 telefoane: se văd și 20, și 10.
+    night.each(night.crowd(8), approach("20:45", 3600, distance=3000))
+    assert rings(night)[3000] == (shown(20), shown(10))
+
+
+def test_a_hidden_arriving_figure_cannot_be_found_from_the_arrivals(night):
+    # 4 km: 11 ajung la 20:55 și 11 la 21:45. 3 km: 3 la 20:55 și 12 la 21:45. 2 km: 14 la 20:55.
+    night.each(night.crowd(11), approach("20:45", 600, distance=4000))
+    night.each(night.crowd(11), approach("20:45", 3600, distance=4000))
+    night.each(night.crowd(3), approach("20:45", 600, distance=3000))
+    night.each(night.crowd(12), approach("20:45", 3600, distance=3000))
+    night.each(night.crowd(14), approach("20:45", 600, distance=2000))
+    # Sosirile arată 11 + 3 + 14 = 28. Doar cei 3 de la 3 km sunt sub 10, deci s-ar afla din
+    # 28 − 11 − 14; se ascunde și cea mai mică cifră vizibilă, 11 de la 4 km.
+    assert night.arrivals()["next_15m"] == shown(28)
+    assert rings(night) == {
+        5000: (ZERO, ZERO),
+        4000: (shown(22), HIDDEN),
+        3000: (shown(15), HIDDEN),
+        2000: (shown(14), shown(14)),
+        1000: (ZERO, ZERO),
+    }
 
 
 def test_arriving_in_exactly_15_minutes_is_not_within_15_minutes(night):
