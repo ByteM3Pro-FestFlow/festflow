@@ -49,27 +49,55 @@ REGENERATE = (
 )
 
 EVENING = "2025-07-12"
+# Seara pe care o dă contractul de acum fără `evening`, la sfârșitul fluxului (06:30): între
+# seri, următoarea. #69 propune seara abia încheiată.
+NEXT_EVENING = "2025-07-13"
+# Rutele care primesc `evening`.
+EVENING_FIGURES = ("dwell", "visitor-split", "arrivals", "sensors")
 # Pragul din contract (schema `Estimate`): 1–9 telefoane se ascund, zero se arată ca zero.
 SMALL = range(1, 10)
 PASSES = ("contract", "exact")
 SCOPES = ("all", "ticket", "promenade")
 PARTNER = {"ticket": "promenade", "promenade": "ticket"}
 DIRECTIONS = ("in", "out")
+# Issue #67: tot modulul, cu ingestia, în mai puțin de un minut.
+BUDGET_SECONDS = 60
 
-# Diferențele găsite, pe celulă: (trecerea, celula) → motivul. Se raportează, nu se repară aici.
+
+@dataclass(frozen=True)
+class Known:
+    answered: object
+    """Ce răspunde backend-ul acum, întocmai."""
+    reason: str
+
+
+# Diferențele deschise, pe (trecere, celulă). Fiecare are două teste: unul obișnuit, care cere
+# ca backend-ul să răspundă exact `answered`, deci o a treia valoare pică, și unul
+# `xfail(strict=True)`, care cere cifra așteptată de simulator. Când una dintre părți se
+# schimbă și cifrele ajung să se potrivească, primul pică și al doilea trece (XPASS, deci tot
+# roșu): atunci se șterge intrarea de aici, cu ambele teste ei.
+SENSOR_EVENING = (
+    "dezacord #293: backend-ul taie seara senzorilor la 06:00, cum spune contractul, iar "
+    "referința simulatorului adună tot fluxul; nu s-a hotărât care parte se schimbă"
+)
 KNOWN = {
-    ("exact", "arrivals 2025-07-12T15:00:00Z ticket"): (
-        "sosirile de dinainte de 18:00 (outside_evening: 8 cu bilet) intră în primul interval: "
-        "9 telefoane, așteptat 1"
+    ("exact", "arrivals 2025-07-12T15:00:00Z ticket"): Known(
+        {"hidden": False, "people": 25, "devices": 9},
+        "dezacord #292: backend-ul numără în primul interval și intrările de dinainte de 18:00 "
+        "(8 cu bilet), referința simulatorului le ține în `outside_evening`; textul `CurvePoint` "
+        "din contract („starts_at este inclus, ends_at nu”) este de partea simulatorului",
     ),
     **{
-        (threshold, f"sensors senzor-poarta-{gate} out"): (
-            f"citirile de după 06:00 țin de seara următoare: {got} ieșiri, așteptat {want}"
-        )
+        (threshold, f"sensors senzor-poarta-{gate} out"): Known(answered, SENSOR_EVENING)
         for threshold in PASSES
-        for gate, got, want in (("arena", 1027, 1055), ("est", 298, 323), ("vest", 399, 454))
+        for gate, answered in (("arena", 1027), ("est", 298), ("vest", 399))
     },
 }
+
+
+class Unreachable(Exception):
+    """Un răspuns care nu este 200. Nu este `AssertionError`, ca un `xfail` care așteaptă o
+    cifră greșită să nu înghită o eroare a serverului."""
 
 
 # --- Fluxul de aur ---
@@ -216,7 +244,8 @@ class Api:
         response = self.client.put(
             "/v1/simulation/clock", json={"now": moment, "speed": 1, "running": False}
         )
-        assert response.status_code == 200, response.text
+        if response.status_code != 200:
+            raise Unreachable(f"PUT /v1/simulation/clock: {response.status_code} {response.text}")
         assert (response.json()["now"], response.json()["running"]) == (moment, False)
         self.clock = moment
 
@@ -231,7 +260,8 @@ class Api:
             forecast._shared.kept.clear()
             with threshold_of(threshold):
                 response = self.client.get(f"{PATH}/{figure}", params=dict(params))
-            assert response.status_code == 200, response.text
+            if response.status_code != 200:
+                raise Unreachable(f"{figure} {params}: {response.status_code} {response.text}")
             if fresh:
                 return response.json()
             self.kept[key] = response.json()
@@ -244,6 +274,8 @@ class Replay:
     deliveries: list[Delivery] = field(default_factory=list)
     live: dict[tuple[str, str], dict] = field(default_factory=dict)
     """Ocuparea citită în timpul rejucării, pe (moment, trecere)."""
+    seconds: float = 0.0
+    """Cât au durat ingestia și citirile din timpul ei."""
 
 
 def _empty(dsn: str) -> None:
@@ -266,8 +298,14 @@ def _empty(dsn: str) -> None:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def stopwatch() -> float:
-    return time.monotonic()
+def stopwatch(request) -> Iterator[None]:
+    """R10 pentru tot modulul: se măsoară de la primul test până după ultimul, oricare ar fi
+    ordinea lor, iar depășirea pică la închiderea modulului."""
+    started = time.monotonic()
+    yield
+    elapsed = time.monotonic() - started
+    note(request, f"R10: modulul seratei de aur a durat {elapsed:.1f} s")
+    assert elapsed < BUDGET_SECONDS, f"R10: {elapsed:.1f} s, peste {BUDGET_SECONDS} s"
 
 
 @pytest.fixture(scope="module")
@@ -283,6 +321,7 @@ def replay(golden, postgres_dsn, seeded_database) -> Iterator[Replay]:
         patch.setattr(config, "DATABASE_URL", seeded_database)
         patch.setattr(config, "API_TOKEN", TOKEN)
         with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
+            started = time.monotonic()
             replay = Replay(Api(client))
             sent = 0
             for label, moment in golden.moments.items():
@@ -295,6 +334,7 @@ def replay(golden, postgres_dsn, seeded_database) -> Iterator[Replay]:
                         "occupancy", moment["at"], threshold, fresh=True
                     )
             assert sent == len(golden.lines), "ultimul moment trebuie să fie sfârșitul fluxului"
+            replay.seconds = time.monotonic() - started
             yield replay
     _empty(postgres_dsn)
 
@@ -302,29 +342,35 @@ def replay(golden, postgres_dsn, seeded_database) -> Iterator[Replay]:
 # --- Celulele comparate ---
 
 
-def _same(got, want) -> list[str]:
-    return [] if got == want else [f"așteptat {want!r}, primit {got!r}"]
+@dataclass(frozen=True)
+class Cell:
+    """O cifră a backend-ului, exact cum a răspuns, și ce nu se potrivește cu cifra așteptată."""
+
+    shown: object
+    problems: list[str]
 
 
-def _estimate(
-    shown: dict | None, want: int, threshold: str, partner: int | None = None
-) -> list[str]:
+def _same(got, want) -> Cell:
+    return Cell(got, [] if got == want else [f"așteptat {want!r}, primit {got!r}"])
+
+
+def _estimate(shown: dict | None, want: int, threshold: str, partner: int | None = None) -> Cell:
     """Un `Estimate` față de `want` telefoane. Cu pragul din contract, 1–9 se ascund, iar o
     parte `ticket`/`promenade` se ascunde și când cealaltă are 1–9 (`partner`)."""
     if shown is None:
-        return [f"lipsește (așteptat {want})"]
+        return Cell(None, [f"lipsește (așteptat {want})"])
     if threshold == "contract" and (want in SMALL or partner in SMALL):
         return _same(shown, {"hidden": True})
     problems = _same(
         {key: shown.get(key) for key in ("hidden", "devices")}, {"hidden": False, "devices": want}
-    )
+    ).problems
     people = shown.get("people")
     if type(people) is not int or people < 0:
         problems.append(f"`people` trebuie să fie un întreg >= 0 lângă `devices`: {shown!r}")
-    return problems
+    return Cell(shown, problems)
 
 
-def _breakdown(name: str, shown: dict | None, want: dict, threshold: str) -> dict[str, list[str]]:
+def _breakdown(name: str, shown: dict | None, want: dict, threshold: str) -> dict[str, Cell]:
     shown = shown or {}
     return {
         f"{name} total": _estimate(shown.get("total"), want["total"], threshold),
@@ -358,6 +404,8 @@ def occupancy_cells(replay: Replay, golden: Golden, threshold: str, past: bool) 
 
 
 def live_cells(replay: Replay, golden: Golden, threshold: str) -> dict:
+    """Doar zonele: `seara-mica.json` are telefoanele confirmate pe zonă (`phone_devices`), dar
+    pentru perimetru are doar oamenii (`inside`, cu cei fără aplicație), nu telefoanele."""
     cells = {}
     for label, moment in golden.moments.items():
         response = replay.live[label, threshold]
@@ -370,9 +418,9 @@ def live_cells(replay: Replay, golden: Golden, threshold: str) -> dict:
     return cells
 
 
-def _dwell(shown: dict | None, want: dict, threshold: str, partner: int | None) -> list[str]:
+def _dwell(shown: dict | None, want: dict, threshold: str, partner: int | None) -> Cell:
     if shown is None:
-        return [f"lipsește (așteptat {want})"]
+        return Cell(None, [f"lipsește (așteptat {want})"])
     keys = ("hidden", "visits", "devices", "avg_seconds", "median_seconds")
     got = {key: shown[key] for key in keys if key in shown}
     if threshold == "contract" and (want["devices"] in SMALL or partner in SMALL):
@@ -434,20 +482,39 @@ def arrivals_cells(replay: Replay, golden: Golden, threshold: str) -> dict:
     return cells
 
 
+# Câmpurile cu treceri numărate ale unui senzor; un senzor fără citiri în seară nu le are.
+COUNTED = ("total", "total_in", "total_out", "last_5m")
+
+
 def sensor_cells(replay: Replay, golden: Golden, threshold: str) -> dict:
-    """Numărători la poartă, fără prag: aceleași în ambele treceri."""
+    """Numărători la poartă, fără prag: aceleași în ambele treceri.
+
+    Răspunsul are toți senzorii evenimentului. Cei pe care fluxul nu îi hrănește trebuie să
+    fie fără treceri: în harta demo, `senzor-poarta-personal`, senzorul real de la intrarea
+    personalului, pe care simulatorul nu îl joacă. Unul cu treceri ar fi o cifră fără sursă.
+    """
+    expected = golden.expected["sensors"]
     response = replay.api.read("sensors", golden.as_of, threshold, (("evening", EVENING),))
     shown = {sensor["sensor_id"]: sensor for sensor in response["sensors"]}
-    return {
-        f"sensors {sensor} {direction}": _same(
-            shown.get(sensor, {}).get(f"total_{direction}"), want[direction]
-        )
-        for sensor, want in golden.expected["sensors"].items()
-        for direction in DIRECTIONS
+    counted = sorted(
+        sensor_id for sensor_id, sensor in shown.items() if any(key in sensor for key in COUNTED)
+    )
+    cells = {
+        "sensors listed": _same(sorted(set(expected) - set(shown)), []),
+        "sensors with counts": _same(counted, sorted(expected)),
     }
+    for sensor_id in sorted(set(shown) - set(expected)):
+        unfed = {key: shown[sensor_id][key] for key in COUNTED if key in shown[sensor_id]}
+        cells[f"sensors {sensor_id} unfed"] = _same(unfed, {})
+    for sensor_id, want in expected.items():
+        for direction in DIRECTIONS:
+            cells[f"sensors {sensor_id} {direction}"] = _same(
+                shown.get(sensor_id, {}).get(f"total_{direction}"), want[direction]
+            )
+    return cells
 
 
-CELLS: dict[str, Callable[[Replay, Golden, str], dict]] = {
+CELLS: dict[str, Callable[[Replay, Golden, str], dict[str, Cell]]] = {
     "live": live_cells,
     "occupancy": lambda replay, golden, threshold: {
         **occupancy_cells(replay, golden, threshold, past=False),
@@ -460,16 +527,22 @@ CELLS: dict[str, Callable[[Replay, Golden, str], dict]] = {
 }
 
 
-def agree(cells: dict[str, list[str]], threshold: str) -> None:
-    """Toate celulele se potrivesc, în afară de diferențele cunoscute, care au testul lor."""
-    known = {name for (pass_, name) in KNOWN if pass_ == threshold}
+def agree(cells: dict[str, Cell], threshold: str) -> None:
+    """Toate celulele se potrivesc, în afară de diferențele cunoscute, care au testele lor."""
     problems = [
         f"{name}: {problem}"
-        for name, found in cells.items()
-        if name not in known
-        for problem in found
+        for name, cell in cells.items()
+        if (threshold, name) not in KNOWN
+        for problem in cell.problems
     ]
     assert not problems, f"{len(problems)} celule diferă:\n" + "\n".join(problems)
+
+
+def known_cell(replay: Replay, golden: Golden, threshold: str, name: str) -> Cell:
+    cells = CELLS[name.split()[0]](replay, golden, threshold)
+    if name not in cells:
+        raise LookupError(f"celula {name!r} nu există")
+    return cells[name]
 
 
 def compared(golden: Golden) -> list[tuple[str, str, Params]]:
@@ -478,7 +551,7 @@ def compared(golden: Golden) -> list[tuple[str, str, Params]]:
     return [
         *(("occupancy", moment["at"], ()) for moment in golden.moments.values()),
         *(("dwell", golden.as_of, (("audience", scope), *evening)) for scope in SCOPES),
-        *((figure, golden.as_of, evening) for figure in ("visitor-split", "arrivals", "sensors")),
+        *((figure, golden.as_of, evening) for figure in EVENING_FIGURES),
     ]
 
 
@@ -555,9 +628,7 @@ def test_r2_a_repeated_delivery_is_all_duplicates_and_changes_no_figure(replay, 
     assert after == before
 
 
-def test_r3_figures_are_read_at_the_end_of_the_stream_for_the_evening_asked(
-    replay, golden, request
-):
+def test_r3_figures_are_read_at_the_end_of_the_stream_for_the_evening_asked(replay, golden):
     api = replay.api
     for figure, at, params in compared(golden):
         for threshold in PASSES:
@@ -569,25 +640,53 @@ def test_r3_figures_are_read_at_the_end_of_the_stream_for_the_evening_asked(
     api.stop_clock(golden.as_of)
     clock = api.client.get("/v1/clock").json()
     assert (clock["mode"], clock["running"], clock["now"]) == ("simulated", False, golden.as_of)
-    # Ce seară alege backend-ul fără `evening`, la ora aceasta (#69).
-    picked = {
-        figure: api.read(figure, golden.as_of, "contract")["evening"]
-        for figure in ("dwell", "visitor-split", "arrivals", "sensors")
-    }
-    note(request, f"R3: fără `evening`, la {golden.as_of}, backend-ul citește seara {picked}")
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#69")
-@pytest.mark.parametrize("threshold", PASSES)
-def test_r3_without_evening_the_figures_are_those_of_the_evening_just_ended(
-    replay, golden, threshold
+def _without_evening(params: Params) -> Params:
+    return tuple(param for param in params if param[0] != "evening")
+
+
+def _evening_reads(golden: Golden, figure: str) -> list[tuple[str, Params]]:
+    """Citirile unei figuri care primesc `evening`: `dwell` pe fiecare public."""
+    return [(at, params) for name, at, params in compared(golden) if name == figure]
+
+
+@pytest.mark.parametrize("figure", EVENING_FIGURES)
+def test_r3_without_evening_the_backend_reads_the_next_evening_as_the_contract_says(
+    replay, golden, figure
 ):
-    api = replay.api
-    for figure, at, params in compared(golden):
-        if params:
-            asked = api.read(figure, at, threshold, params)
-            default = api.read(figure, at, threshold, tuple(p for p in params if p[0] != "evening"))
-            assert default == asked, figure
+    """Contractul de acum (parametrul `evening`): între seri, implicit este următoarea."""
+    for at, params in _evening_reads(golden, figure):
+        for threshold in PASSES:
+            assert replay.api.read(figure, at, threshold, _without_evening(params))["evening"] == (
+                NEXT_EVENING
+            )
+
+
+@pytest.mark.parametrize(
+    "figure",
+    [
+        pytest.param(
+            figure,
+            marks=pytest.mark.xfail(
+                strict=True,
+                raises=AssertionError,
+                reason=(
+                    "#69: backend-ul urmează contractul de acum (între seri, seara următoare); "
+                    "testul așteaptă schimbarea de contract din #69 (implicit seara abia "
+                    "încheiată, până la 12:00 local), nu un defect al backend-ului"
+                ),
+            ),
+        )
+        for figure in EVENING_FIGURES
+    ],
+)
+def test_r3_without_evening_the_figures_are_those_of_the_evening_just_ended(replay, golden, figure):
+    for at, params in _evening_reads(golden, figure):
+        for threshold in PASSES:
+            asked = replay.api.read(figure, at, threshold, params)
+            default = replay.api.read(figure, at, threshold, _without_evening(params))
+            assert default == asked, (figure, params, threshold)
 
 
 def test_r4_the_threshold_edges_are_among_the_compared_cells(replay, golden):
@@ -668,22 +767,27 @@ def test_r8_sensor_totals_per_gate_and_direction(replay, golden, threshold):
 
 
 @pytest.mark.parametrize(
+    "threshold, name", list(KNOWN), ids=[f"{pass_}-{name}" for pass_, name in KNOWN]
+)
+def test_r8_known_disagreement_keeps_the_backend_answer(replay, golden, threshold, name):
+    """Cât diferența este deschisă, backend-ul dă exact cifra observată, nu alta."""
+    assert known_cell(replay, golden, threshold, name).shown == KNOWN[threshold, name].answered
+
+
+@pytest.mark.parametrize(
     "threshold, name",
     [
         pytest.param(
-            threshold,
+            pass_,
             name,
-            id=f"{threshold}-{name}",
-            marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason),
+            id=f"{pass_}-{name}",
+            marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=known.reason),
         )
-        for (threshold, name), reason in KNOWN.items()
+        for (pass_, name), known in KNOWN.items()
     ],
 )
-def test_r8_known_disagreement(replay, golden, threshold, name):
-    cells = CELLS[name.split()[0]](replay, golden, threshold)
-    if name not in cells:
-        raise LookupError(f"celula {name!r} nu există")
-    assert cells[name] == []
+def test_r8_known_disagreement_against_the_expected_figure(replay, golden, threshold, name):
+    assert known_cell(replay, golden, threshold, name).problems == []
 
 
 def test_r9_every_compared_figure_is_marked_simulated(replay, golden):
@@ -696,8 +800,7 @@ def test_r9_every_compared_figure_is_marked_simulated(replay, golden):
     assert [response["simulated"] for response in responses] == [True] * len(responses)
 
 
-def test_r10_the_module_runs_in_under_a_minute(stopwatch, request):
-    """Ultimul test din modul: cât a durat tot, cu rejucarea."""
-    elapsed = time.monotonic() - stopwatch
-    note(request, f"R10: modulul seratei de aur a durat {elapsed:.1f} s")
-    assert elapsed < 60
+def test_r10_the_replay_fits_in_the_budget(replay):
+    """Ingestia și citirile din timpul ei; modulul întreg se verifică la sfârșit, în
+    `stopwatch`, oricare ar fi ordinea testelor."""
+    assert replay.seconds < BUDGET_SECONDS
