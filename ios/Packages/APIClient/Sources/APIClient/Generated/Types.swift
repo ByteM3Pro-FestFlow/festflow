@@ -109,6 +109,26 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/location-events`.
     /// - Remark: Generated from `#/paths//v1/location-events/post(ingestLocationEvents)`.
     func ingestLocationEvents(_ input: Operations.IngestLocationEvents.Input) async throws -> Operations.IngestLocationEvents.Output
+    /// Ocuparea de acum, în incintă și pe zone, pe tip de public.
+    ///
+    /// - Remark: HTTP `GET /v1/events/{event_id}/occupancy`.
+    /// - Remark: Generated from `#/paths//v1/events/{event_id}/occupancy/get(getOccupancy)`.
+    func getOccupancy(_ input: Operations.GetOccupancy.Input) async throws -> Operations.GetOccupancy.Output
+    /// Coada de acum la fiecare punct de interes care are senzor de coadă.
+    ///
+    /// Câte un element pentru fiecare punct de interes care a trimis cel puțin o citire
+    /// în seara în curs, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
+    /// listă; asta nu înseamnă că este liber.
+    ///
+    /// Sunt numărători într-un punct, ca la senzorii de la porți: exacte, fără
+    /// identitate. Nu vin din date personale, deci nu se ascund niciodată, nici sub 10
+    /// oameni. O coadă care tace are `status: no_data`; asta nu înseamnă coadă goală.
+    /// Nu are unealtă MCP în v1.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/events/{event_id}/queues`.
+    /// - Remark: Generated from `#/paths//v1/events/{event_id}/queues/get(getQueues)`.
+    func getQueues(_ input: Operations.GetQueues.Input) async throws -> Operations.GetQueues.Output
     /// Ceasul evenimentului.
     ///
     /// Spune ce oră este în seara simulată și cum se trece din timp real în timpul
@@ -315,6 +335,44 @@ extension APIProtocol {
         try await ingestLocationEvents(Operations.IngestLocationEvents.Input(
             headers: headers,
             body: body
+        ))
+    }
+    /// Ocuparea de acum, în incintă și pe zone, pe tip de public.
+    ///
+    /// - Remark: HTTP `GET /v1/events/{event_id}/occupancy`.
+    /// - Remark: Generated from `#/paths//v1/events/{event_id}/occupancy/get(getOccupancy)`.
+    public func getOccupancy(
+        path: Operations.GetOccupancy.Input.Path,
+        query: Operations.GetOccupancy.Input.Query = .init(),
+        headers: Operations.GetOccupancy.Input.Headers = .init()
+    ) async throws -> Operations.GetOccupancy.Output {
+        try await getOccupancy(Operations.GetOccupancy.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Coada de acum la fiecare punct de interes care are senzor de coadă.
+    ///
+    /// Câte un element pentru fiecare punct de interes care a trimis cel puțin o citire
+    /// în seara în curs, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
+    /// listă; asta nu înseamnă că este liber.
+    ///
+    /// Sunt numărători într-un punct, ca la senzorii de la porți: exacte, fără
+    /// identitate. Nu vin din date personale, deci nu se ascund niciodată, nici sub 10
+    /// oameni. O coadă care tace are `status: no_data`; asta nu înseamnă coadă goală.
+    /// Nu are unealtă MCP în v1.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/events/{event_id}/queues`.
+    /// - Remark: Generated from `#/paths//v1/events/{event_id}/queues/get(getQueues)`.
+    public func getQueues(
+        path: Operations.GetQueues.Input.Path,
+        headers: Operations.GetQueues.Input.Headers = .init()
+    ) async throws -> Operations.GetQueues.Output {
+        try await getQueues(Operations.GetQueues.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// Ceasul evenimentului.

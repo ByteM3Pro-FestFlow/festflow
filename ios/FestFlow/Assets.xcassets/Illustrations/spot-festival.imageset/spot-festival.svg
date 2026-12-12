@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320">
+  <!-- spot-festival: a stage with light beams, two tents with pennants, on a strip of ground -->
+  <defs>
+    <!-- beams fade out away from the stage lamps -->
+    <linearGradient id="beamTeal" gradientUnits="userSpaceOnUse" x1="240" y1="132" x2="240" y2="24">
+      <stop offset="0" stop-color="#2DD4BF" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#2DD4BF" stop-opacity="0.4"/>
+    </linearGradient>
+    <linearGradient id="beamPinkL" gradientUnits="userSpaceOnUse" x1="204" y1="138" x2="92" y2="56">
+      <stop offset="0" stop-color="#FF7AB6" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#FF7AB6" stop-opacity="0.4"/>
+    </linearGradient>
+    <linearGradient id="beamPinkR" gradientUnits="userSpaceOnUse" x1="276" y1="138" x2="388" y2="56">
+      <stop offset="0" stop-color="#FF7AB6" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#FF7AB6" stop-opacity="0.4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- sky dots and sparkles -->
+  <g>
+    <circle cx="48" cy="48" r="8" fill="#2DD4BF"/>
+    <circle cx="92" cy="28" r="5" fill="#FF7AB6"/>
+    <circle cx="438" cy="44" r="7" fill="#FF7AB6"/>
+    <circle cx="400" cy="26" r="4" fill="#2DD4BF"/>
+    <path d="M444 104 L449 116 L461 121 L449 126 L444 138 L439 126 L427 121 L439 116 Z" fill="#8B7CF6" transform="translate(-6 0)"/>
+    <path d="M44 112 L48 122 L58 126 L48 130 L44 140 L40 130 L30 126 L40 122 Z" fill="#8B7CF6"/>
+  </g>
+
+  <!-- light beams, behind the stage -->
+  <polygon points="240,130 190,24 290,24" fill="url(#beamTeal)"/>
+  <polygon points="204,140 66,96 104,30" fill="url(#beamPinkL)"/>
+  <polygon points="276,140 414,96 376,30" fill="url(#beamPinkR)"/>
+
+  <!-- ground strip -->
+  <rect x="36" y="262" width="408" height="30" rx="15" fill="#2DD4BF"/>
+
+  <!-- left tent (pink) with pennant -->
+  <line x1="80" y1="198" x2="80" y2="162" stroke="#8B7CF6" stroke-width="6" stroke-linecap="round"/>
+  <polygon points="84,164 110,173 84,182" fill="#8B7CF6" stroke="#8B7CF6" stroke-width="4" stroke-linejoin="round"/>
+  <polygon points="46,264 80,206 114,264" fill="#FF7AB6" stroke="#FF7AB6" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="68,266 80,240 92,266" fill="#4527C9"/>
+
+  <!-- right tent (violet) with pennant -->
+  <line x1="400" y1="198" x2="400" y2="162" stroke="#FF7AB6" stroke-width="6" stroke-linecap="round"/>
+  <polygon points="396,164 370,173 396,182" fill="#FF7AB6" stroke="#FF7AB6" stroke-width="4" stroke-linejoin="round"/>
+  <polygon points="366,264 400,206 434,264" fill="#8B7CF6" stroke="#8B7CF6" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="388,266 400,240 412,266" fill="#4527C9"/>
+
+  <!-- stage: violet shell, deep violet opening -->
+  <path d="M142 262 V198 A98 86 0 0 1 338 198 V262 Z" fill="#8B7CF6"/>
+  <path d="M174 262 V200 A66 58 0 0 1 306 200 V262 Z" fill="#4527C9"/>
+
+  <!-- stage lamps on the shell -->
+  <circle cx="200" cy="142" r="9" fill="#F3EEE6"/>
+  <circle cx="240" cy="132" r="9" fill="#F3EEE6"/>
+  <circle cx="280" cy="142" r="9" fill="#F3EEE6"/>
+
+  <!-- screen bars inside the opening -->
+  <rect x="196" y="212" width="12" height="30" rx="6" fill="#2DD4BF"/>
+  <rect x="216" y="194" width="12" height="48" rx="6" fill="#FF7AB6"/>
+  <rect x="236" y="180" width="12" height="62" rx="6" fill="#2DD4BF"/>
+  <rect x="256" y="198" width="12" height="44" rx="6" fill="#FF7AB6"/>
+  <rect x="276" y="218" width="12" height="24" rx="6" fill="#2DD4BF"/>
+
+  <!-- stage deck with front lip, in front of the shell -->
+  <rect x="128" y="244" width="224" height="26" rx="9" fill="#FF7AB6"/>
+  <rect x="128" y="244" width="224" height="8" rx="4" fill="#F3EEE6"/>
+</svg>

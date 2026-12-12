@@ -6,8 +6,16 @@ Network I/O runs in a worker thread, so a slow or dead API never stalls the simu
 A simulated network outage is the phones' own: the engine keeps their events in an
 offline queue and hands them over when the network is back, so nothing here waits.
 
+The queue sensors' readings (`POST /v1/queue-readings`) go the same way, with two
+differences. They leave at most once a real second, and when more wait than one request
+takes, only the newest of each sensor is kept: what matters is the queue now. And an
+API that does not have the endpoint yet (404) is left alone for a while, without
+stopping anything else.
+
 A second thread reads the puppets' targets (`GET /v1/simulation/puppets`) a few times a
-second, so that a puppet dragged in the FestFlow panel moves in the engine too.
+second, so that a puppet dragged in the FestFlow panel moves in the engine too. The same
+thread reads, once a minute, the favourite artists each real phone chose in the app: a
+phone that walks on its own (`engine/autowalk.py`) goes to see them.
 """
 
 from __future__ import annotations
@@ -16,15 +24,23 @@ import json
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import deque
 from pathlib import Path
 
 BATCH = 1000
 DEVICE_BATCH = 5000
+QUEUE_BATCH = 500  # the contract's limit for one request of queue readings
+QUEUE_PERIOD_S = 1.0  # at most one request of queue readings in a real second
+QUEUE_MISSING_RETRY_S = 30.0  # an API without the endpoint is asked again this often
+QUEUE_PATH = "/v1/queue-readings"
 DROP_STATUSES = {422}  # the contract: only an unreadable batch is thrown away
 PUPPET_POLL_S = 0.2  # a drag in the panel reaches the engine well within a second
 PUPPET_TIMEOUT_S = 2.0
+# The team's real iPhones are puppets too, registered by the Mac bridge under these labels.
+REAL_PHONE_LABEL = "iPhone"
+FAVORITES_EVERY_S = 60.0  # a favourite chosen in the app shows in the walk within a minute
 
 
 class _NewRun(Exception):
@@ -50,6 +66,10 @@ class Publisher:
         self.events: deque[dict] = deque()
         self.readings: deque[dict] = deque()
         self.devices: deque[dict] = deque()
+        self.queue_readings: deque[dict] = deque()
+        self._queue_next = 0.0  # no request of queue readings before this moment
+        self._queue_missing = False  # the API answered 404: said once, retried rarely
+        self.sent_queue_readings = 0
         self.clock: dict | None = None
         self.reset_remote = reset_remote
         self._reset_due = False
@@ -66,6 +86,14 @@ class Publisher:
         self._puppets: set[str] = set()  # device ids of this run's puppets
         self._puppet_seq: dict[str, int] = {}  # the last `sequence` seen of each
         self._moves: list[dict] = []  # new targets, not yet taken by the engine
+        self._ever: set[str] = set()  # every puppet this process registered, in any run
+        # The real phones the API lists now, device_id -> {"label", "lat", "lon"}; None
+        # until the first answer.
+        self._real: dict[str, dict] | None = None
+        self._real_out: dict[str, tuple[float, float]] = {}  # targets to post, newest only
+        self._real_posted: dict[str, deque] = {}  # targets we posted: not moves when read
+        self._real_favs: dict[str, list[str]] = {}  # the artists each real phone chose
+        self._real_favs_at: dict[str, float] = {}  # when each was last asked for
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._stop = False
@@ -82,7 +110,15 @@ class Publisher:
 
     # ------------------------------------------------------------------ feeding
 
-    def offer(self, devices: list[dict], events: list[dict], readings: list[dict]) -> None:
+    def offer(
+        self,
+        devices: list[dict],
+        events: list[dict],
+        readings: list[dict],
+        queue_readings: list[dict] | tuple = (),
+    ) -> None:
+        """`queue_readings` are not written to the events file: the golden stream is
+        what the phones and the gate sensors produce."""
         if self._out is not None:
             # In the order a delivery pass sends them: phones, readings, events.
             for item in devices:
@@ -99,9 +135,24 @@ class Publisher:
             self.devices.extend(devices)
             self.events.extend(events)
             self.readings.extend(readings)
+            self.queue_readings.extend(queue_readings)
+            self._thin_queue_readings()
             self._puppets.update(d["device_id"] for d in devices if d.get("puppet"))
-        if devices or events or readings:
+            self._ever.update(self._puppets)
+        if devices or events or readings or queue_readings:
             self._wake.set()
+
+    def _thin_queue_readings(self) -> None:
+        """Called with the lock held. Past the first request's worth, which may be on
+        the wire, keep only the newest reading of each sensor: at a high speed, or with
+        the API away, the queue stays small and what leaves next is the present."""
+        if len(self.queue_readings) <= QUEUE_BATCH:
+            return
+        tail = [self.queue_readings.pop() for _ in range(len(self.queue_readings) - QUEUE_BATCH)]
+        newest: dict[str, dict] = {}
+        for reading in tail:  # newest first
+            newest.setdefault(reading["poi_id"], reading)
+        self.queue_readings.extend(reversed(newest.values()))
 
     def set_clock(self, now_iso: str, speed: float, running: bool) -> None:
         if not self.enabled:
@@ -123,6 +174,7 @@ class Publisher:
             self.devices.clear()
             self.events.clear()
             self.readings.clear()
+            self.queue_readings.clear()
             self.clock = None
             self._reset_due = self.reset_remote
             self._puppets.clear()
@@ -146,10 +198,14 @@ class Publisher:
         return {
             "enabled": self.enabled,
             "online": self.online,
-            "queued": len(self.events) + len(self.readings) + len(self.devices),
+            "queued": len(self.events)
+            + len(self.readings)
+            + len(self.devices)
+            + len(self.queue_readings),
             "queued_events": len(self.events),
             "sent_events": self.sent_events,
             "sent_readings": self.sent_readings,
+            "sent_queue_readings": self.sent_queue_readings,
             "sent_devices": self.sent_devices,
             "rejected": self.rejected,
             "errors": self.errors,
@@ -167,20 +223,93 @@ class Publisher:
             moves, self._moves = self._moves, []
         return moves
 
+    def real_phones(self) -> dict[str, dict] | None:
+        """The real phones the API lists now: `{device_id: {"label", "lat", "lon"}}`, with
+        `lat` and `lon` None until one was moved. None before the API's first answer."""
+        with self._lock:
+            return None if self._real is None else {k: dict(v) for k, v in self._real.items()}
+
+    def real_favorites(self) -> dict[str, list[str]]:
+        """The favourite artists read from the API so far, `{device_id: [artist_id]}`.
+        A phone is missing until its first answer; an empty list means it chose none."""
+        with self._lock:
+            return {k: list(v) for k, v in self._real_favs.items()}
+
+    def _read_favorites(self) -> None:
+        """Ask the API for the favourites of one real phone, the one asked longest ago,
+        if a minute has passed. A 404 means the phone chose nothing; with any other
+        failure what was known stays, and the simulation never waits for the answer."""
+        now = time.monotonic()
+        with self._lock:
+            listed = list(self._real or ())
+            for gone in [d for d in self._real_favs_at if d not in listed]:
+                self._real_favs_at.pop(gone)
+                self._real_favs.pop(gone, None)
+            due = [d for d in listed if now - self._real_favs_at.get(d, -1e18) >= FAVORITES_EVERY_S]
+            device_id = min(due, key=lambda d: self._real_favs_at.get(d, -1e18)) if due else None
+        if device_id is None:
+            return
+        favorites = None
+        try:
+            answer = self._call(
+                "GET",
+                f"/v1/devices/{urllib.parse.quote(device_id, safe='')}"
+                f"/events/{urllib.parse.quote(self.event_id, safe='')}/preferences",
+                None,
+                timeout=PUPPET_TIMEOUT_S,
+            )
+            chosen = answer.get("favorite_artist_ids") if isinstance(answer, dict) else None
+            favorites = [str(a) for a in chosen] if isinstance(chosen, list) else []
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                favorites = []
+        except Exception:  # noqa: S110  the network: asked again in a minute
+            pass
+        with self._lock:
+            self._real_favs_at[device_id] = now
+            if favorites is not None:
+                self._real_favs[device_id] = favorites
+
+    def move_real_phone(self, device_id: str, lat: float, lon: float) -> None:
+        """A real phone moved in the control room, by the operator's hand or walking on
+        its own: tell the API, which the bridge follows. Only the newest target of each
+        phone is sent, so nothing piles up while the API does not answer."""
+        if not self.enabled or self.waiting:
+            return
+        with self._lock:
+            self._real_out[device_id] = (lat, lon)
+            self._real_posted.setdefault(device_id, deque(maxlen=64)).append((lat, lon))
+
+    def _post_real_moves(self) -> None:
+        with self._lock:
+            out, self._real_out = self._real_out, {}
+        for device_id, (lat, lon) in out.items():
+            try:
+                self._call(
+                    "POST",
+                    f"/v1/simulation/puppets/{device_id}/move",
+                    {"lat": lat, "lon": lon},
+                    timeout=PUPPET_TIMEOUT_S,
+                )
+            except Exception as error:  # the next drag sends a newer target anyway
+                self.errors += 1
+                self.last_error = f"mutarea telefonului real: {str(error)[:150]}"
+
     def _poll_puppets(self) -> None:
         while not self._stop:
             time.sleep(PUPPET_POLL_S)
             with self._lock:
                 generation = self._generation
-                watching = bool(self._puppets)
-            if self.waiting or not watching:
+            if self.waiting:
                 continue
+            self._post_real_moves()
             try:
                 listed = self._call("GET", "/v1/simulation/puppets", None, timeout=PUPPET_TIMEOUT_S)
             except Exception:  # the delivery thread reports the API's state
                 time.sleep(1.0)
                 continue
             self._see_puppets(listed.get("puppets") or [], generation)
+            self._read_favorites()
 
     def _see_puppets(self, puppets: list, generation: int) -> None:
         """A puppet moves when its `sequence` grows. Puppets of other runs and the
@@ -190,16 +319,35 @@ class Publisher:
         with self._lock:
             if generation != self._generation:
                 return
+            real: dict[str, dict] = {}
             for puppet in puppets:
                 device_id = puppet.get("device_id") if isinstance(puppet, dict) else None
                 sequence = puppet.get("sequence") if device_id else None
-                if device_id not in self._puppets or not isinstance(sequence, int):
+                if not isinstance(device_id, str) or not isinstance(sequence, int):
                     continue
+                target = puppet.get("target") or {}
+                has_target = "lat" in target and "lon" in target
+                ours = device_id in self._puppets
+                if not ours:
+                    # A real phone: never one this process registered, in any of its runs.
+                    label = str(puppet.get("label") or "")
+                    if device_id in self._ever or not label.startswith(REAL_PHONE_LABEL):
+                        continue
+                    real[device_id] = {
+                        "label": label,
+                        "lat": float(target["lat"]) if has_target else None,
+                        "lon": float(target["lon"]) if has_target else None,
+                    }
                 last = self._puppet_seq.get(device_id)
                 self._puppet_seq[device_id] = sequence
-                target = puppet.get("target") or {}
-                if last is None or sequence <= last or "lat" not in target or "lon" not in target:
+                if last is None or sequence <= last or not has_target:
                     continue
+                if not ours and any(
+                    abs(float(target["lat"]) - lat) < 1e-6
+                    and abs(float(target["lon"]) - lon) < 1e-6
+                    for lat, lon in self._real_posted.get(device_id, ())
+                ):
+                    continue  # the target the control room itself sent, read back
                 self._moves.append(
                     {
                         "device_id": device_id,
@@ -209,6 +357,7 @@ class Publisher:
                     }
                 )
                 self.puppet_moves += 1
+            self._real = real
 
     # ------------------------------------------------------------------ sending
 
@@ -276,8 +425,8 @@ class Publisher:
 
     def _pass(self) -> None:
         """One delivery pass, always in the order: remote reset, clock, devices,
-        sensor readings, phone events. A clock set later in the pass goes out before
-        the next batch."""
+        sensor readings, phone events, queue readings. A clock set later in the pass
+        goes out before the next batch."""
         if self.waiting:
             return
         with self._lock:
@@ -311,8 +460,43 @@ class Publisher:
             )
             self.sent_events += done
             sent += done
+            self._send_queue_readings(generation)
             if not sent:
                 break
+
+    def _send_queue_readings(self, generation: int) -> None:
+        """One request of queue readings, if a real second passed since the last one.
+        An API without the endpoint (404) is not an API that is down: it is said once,
+        the readings wait, thinned to the newest, and the endpoint is tried again
+        rarely. Any other failure is the publisher's usual one: keep and retry."""
+        if not self.queue_readings or time.monotonic() < self._queue_next:
+            return
+        self._queue_next = time.monotonic() + QUEUE_PERIOD_S
+        try:
+            done = self._send(
+                self.queue_readings,
+                QUEUE_BATCH,
+                QUEUE_PATH,
+                lambda b: {"readings": b},
+                generation,
+            )
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+            self._queue_next = time.monotonic() + QUEUE_MISSING_RETRY_S
+            if not self._queue_missing:
+                self._queue_missing = True
+                self.errors += 1
+                self.last_error = (
+                    f"{QUEUE_PATH}: HTTP 404, API-ul nu primește încă citirile de coadă; "
+                    f"reîncerc la {QUEUE_MISSING_RETRY_S:g} s, restul pleacă normal"
+                )
+                print(self.last_error, flush=True)
+            return
+        if self._queue_missing:
+            self._queue_missing = False
+            print(f"{QUEUE_PATH}: API-ul primește acum citirile de coadă", flush=True)
+        self.sent_queue_readings += done
 
     def _run(self) -> None:
         backoff = 0.5

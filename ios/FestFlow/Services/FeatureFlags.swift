@@ -11,6 +11,10 @@ enum FeatureFlags {
     /// din pozițiile pe care le vede motorul de localizare, deci merge doar cu `zoneTracking`.
     static let nearbyActivations = true
 
+    /// „Mă interesează” pe activări și anunțul când una e mai liberă. Hotărârea se ia pe telefon, din aglomerația
+    /// agregată a serverului și din poziția văzută de motorul de localizare, deci merge doar cu `nearbyActivations`.
+    static let interestNudges = true
+
     /// Adevărat doar în aplicația „FestFlow Demo” (ținta `FestFlowDemo`): pornește plină, cu datele din ea,
     /// și nu caută niciun server.
     static let isDemoApp: Bool = {
@@ -20,4 +24,8 @@ enum FeatureFlags {
         false
         #endif
     }()
+
+    /// Catalogul de festivaluri și cumpărarea biletului din aplicație. Plata este simulată. Cât e oprit,
+    /// fila „Festivaluri” dispare și biletul se adaugă doar cu codul.
+    static let ticketShop = true
 }

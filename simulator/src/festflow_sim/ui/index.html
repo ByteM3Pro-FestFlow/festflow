@@ -46,6 +46,10 @@
       <button id="btn-restart" class="btn" title="Alege configurația și pornește o rulare nouă">Repornește…</button>
     </div>
 
+    <div id="view-only" class="view-badge hidden" title="Vezi simularea, fără să o poți schimba">
+      <span>Doar vizualizare</span><a class="btn btn-sm" href="pin">Control cu PIN</a>
+    </div>
+    <button id="btn-leave-control" class="btn btn-sm hidden" title="Renunță la control pe acest dispozitiv; harta rămâne vizibilă">Ieși din control</button>
     <button id="consistency-badge" class="badge badge-wait" title="Verificările de consistență">VERIFICĂRI —</button>
     <div id="conn" class="conn conn-wait" title="Conexiunea cu simulatorul"><span class="dot"></span><span id="conn-text">Se conectează…</span></div>
   </header>
@@ -116,6 +120,7 @@
       <div id="manual-banner" class="manual-banner hidden">MOD MANUAL · scenariul nu mai aduce oameni și incidente; doar ce adaugi tu</div>
       <div id="tool-hint" class="tool-hint"></div>
       <div id="legend" class="legend"></div>
+      <div id="map-clock" class="map-clock" title="Ora locală a serii simulate"></div>
       <div id="frame-info" class="frame-info"></div>
       <div class="resizer resizer-left" id="resize-left" title="Trage ca să schimbi lățimea panoului"></div>
       <div class="resizer resizer-right" id="resize-right" title="Trage ca să schimbi lățimea panoului"></div>
@@ -132,6 +137,7 @@
         <button data-tab="dispatch" id="tab-dispatch" class="hidden">Dispecer</button>
         <button data-tab="zones">Zone</button>
         <button data-tab="gates">Porți</button>
+        <button data-tab="sensors">Senzori <span id="sensors-count" class="tab-n"></span></button>
         <button data-tab="charts">Grafice</button>
         <button data-tab="log">Jurnal</button>
         <button data-tab="system" id="tab-system">Sistem</button>
@@ -142,6 +148,7 @@
         <div class="tab" data-tab="dispatch"><div id="dispatch-body"></div></div>
         <div class="tab" data-tab="zones"><table class="tbl" id="zones-table"></table><div class="note">Real = adevărul din simulare. Tel = telefoane cu vizită confirmată. Est. = estimarea, Tel ÷ ponderea aplicației; dedesubt, eroarea (Est − Real) ÷ Real. 5 min = intrări / ieșiri, dedesubt șederea medie. Fals = telefoane confirmate în zonă fără să fie acolo.</div></div>
         <div class="tab" data-tab="gates"><table class="tbl" id="gates-table"></table></div>
+        <div class="tab" data-tab="sensors"><div id="sensors-panel"></div></div>
         <div class="tab" data-tab="charts">
           <div class="chart-block"><div class="chart-title">Oameni înăuntru, bilet și promenadă</div><canvas class="chart" id="chart-inside"></canvas></div>
           <div class="chart-block"><div class="chart-title">Sosiri și plecări</div><canvas class="chart" id="chart-flow"></canvas></div>

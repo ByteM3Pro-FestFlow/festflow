@@ -29,9 +29,11 @@ from datetime import UTC, datetime, timedelta
 import numpy as np
 
 from . import settings as settings_mod
+from .autowalk import AutoWalkMixin
 from .dispatch import DispatchMixin
 from .observe import ObserveMixin
 from .phones import PhoneMixin
+from .queues import QueueMixin
 from .scenario import CLOSING_LOCAL_HOUR, END_T, START_LOCAL_HOUR, Lineup, Scenario
 from .world import INF, World
 
@@ -39,6 +41,7 @@ from .world import INF, World
 APPROACH, QUEUE, WALK, DWELL, LINGER, LEAVE, GONE = 0, 1, 2, 3, 4, 5, 6
 VISITOR, STAFF, PUPPET = 0, 1, 2
 F_TICKET, F_APP, F_STAFF, F_PUPPET, F_MISMATCH, F_MANUAL = 1, 2, 4, 8, 16, 32
+F_AUTO = 64  # a real phone's marker walking on its own (autowalk.py)
 NO_ZONE, DEST_EXIT, DEST_POINT, DEST_NONE = 255, 254, 253, 255
 
 (
@@ -58,7 +61,9 @@ NO_ZONE, DEST_EXIT, DEST_POINT, DEST_NONE = 255, 254, 253, 255
     EV_END,
     EV_DISPATCH,
     EV_CHALLENGE,
-) = range(16)
+    EV_QUEUES,
+    EV_AUTOWALK,
+) = range(18)
 
 CLOSING_T = float(((CLOSING_LOCAL_HOUR + 24) - START_LOCAL_HOUR) * 3600)
 GROUP_SIZES = (1, 2, 3, 4, 5, 6)
@@ -121,6 +126,7 @@ class Agent:
         "post",
         "label",
         "device_id",
+        "external",
         "at_post",
         "pinned",
         "home",
@@ -162,6 +168,7 @@ class Agent:
         self.post = None
         self.label = None
         self.device_id = None
+        self.external = False  # a real phone from the API, shown as a puppet
         self.at_post = False
         # Staff only: fixed by the operator, where they belong, what they cover now.
         self.pinned = False
@@ -258,7 +265,9 @@ def travel_seconds(distance_m: float) -> float:
     return 300.0 + near / 5.5 + mid / 12.5 + far / 19.5
 
 
-class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
+class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin):
+    _ev_autowalk = EV_AUTOWALK
+
     # The last five kilometres, one ring per kilometre (docs/05-localizare-geofencing.md).
     APPROACH_THRESHOLDS_M = (5000, 4000, 3000, 2000, 1000)
 
@@ -351,6 +360,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
         self._init_phones()
         self._init_observe()
         self._init_dispatch()
+        self._init_queues()
+        self._init_autowalk()
 
         self._refresh_routes()
         self._push(30.0, EV_REFRESH, None, 0)
@@ -2209,13 +2220,50 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
             raise CommandError("nu este o marionetă")
         if action == "move":
             x, y = _point(c.get("at"))
+            self.autowalk_dragged(a)  # a hand on the marker ends its walk
             self._place_puppet(a, x, y)
             return {"id": a.id}
+        if action == "auto":
+            on = c.get("on")
+            if not isinstance(on, bool):
+                raise CommandError("on: trebuie true sau false")
+            return {"id": a.id, "autowalk": self.autowalk(a.id, on)}
         if action == "remove":
+            if a.external:
+                raise CommandError("un telefon real dispare când puntea lui îl scoate din API")
             self._remove(a)
             self.log("info", "manual", f"{a.label} scoasă")
             return {"id": a.id}
         raise CommandError("acțiune necunoscută")
+
+    def adopt_puppet(self, device_id: str, label: str, x: float, y: float) -> int:
+        """A real phone the API lists as a puppet: on the map and movable like a puppet,
+        but only a marker. It has no simulated phone (no device to register, no fixes, no
+        events: the real phone reports for itself) and it is not a person. Like a scenario
+        puppet, it draws nothing from the generator that drives the crowd."""
+        state = self.rng.getstate()
+        a = self._new_agent(PUPPET)
+        a.external = True
+        a.app = False
+        a.device_id = device_id
+        a.label = (label or "Telefon real")[:64]
+        a.arrived_t = self.t
+        self.FLAGS[a.id] = F_PUPPET
+        self._place_puppet(a, x, y)
+        self.ONMAP[a.id] = True
+        self._set_state(a, LINGER)
+        self._note(a, "Telefon real, listat de API")
+        self.rng.setstate(state)
+        self.log("info", "manual", f"{a.label}: telefon real, pe hartă")
+        return a.id
+
+    def drop_puppet(self, agent_id: int) -> None:
+        """The API no longer lists the real phone."""
+        a = self.agents[agent_id]
+        if a.external and a.state != GONE:
+            self.autowalk_forget(a)
+            self._remove(a)
+            self.log("info", "manual", f"{a.label}: telefonul real nu mai este în API")
 
     def _scenario_puppet(self, item: dict) -> None:
         """A puppet the scenario puts on the map from the start, in the middle of a zone
@@ -2301,6 +2349,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
         EV_END: _on_end,
         EV_DISPATCH: DispatchMixin._on_dispatch,
         EV_CHALLENGE: DispatchMixin._on_challenge,
+        EV_QUEUES: QueueMixin._on_queues,
+        EV_AUTOWALK: AutoWalkMixin._on_autowalk,
     }
 
 

@@ -12,8 +12,13 @@ struct FestFlowApp: App {
     @State private var engine: LocationEngine?
     /// Nil când nu se urmărește nimic: fără poziții nu există activări din apropiere de anunțat.
     @State private var notifier: ActivationNotifier?
+    /// Activările marcate cu „Mă interesează”; nil odată cu `notifier`.
+    @State private var interests: ActivationInterests?
 
     init() {
+        #if DEBUG
+        DebugLaunch.resetIfAsked()
+        #endif
         guard !FeatureFlags.isDemoApp else {
             _model = State(initialValue: Self.makeModel())
             return
@@ -21,9 +26,14 @@ struct FestFlowApp: App {
         let service = Self.service()
         let model = AppModel(service: service)
         _model = State(initialValue: model)
+        #if DEBUG
+        DebugLaunch.prepare(model)
+        #endif
         guard FeatureFlags.zoneTracking, let tracking = service as? any TrackingService else { return }
         let notifier = FeatureFlags.nearbyActivations ? ActivationNotifier() : nil
         _notifier = State(initialValue: notifier)
+        let interests = notifier != nil && FeatureFlags.interestNudges ? ActivationInterests() : nil
+        _interests = State(initialValue: interests)
         let folder = URL.applicationSupportDirectory.appending(path: "Localizare")
         let engine = LocationEngine(
             service: tracking,
@@ -32,7 +42,22 @@ struct FestFlowApp: App {
             hasTicket: { model.ticket != nil },
             onDelivery: { await model.reloadStatistics() },
             activations: notifier?.activations ?? [],
-            onNearby: { notifier?.announce($0) }
+            onNearby: { notifier?.announce($0) },
+            interests: interests.flatMap { interests in
+                guard let notifier, let api = service as? APIFestivalService else { return nil }
+                return LocationEngine.InterestSource(
+                    deviceID: api.deviceID,
+                    interests: { interests.interests(evening: $0, among: notifier.places) },
+                    crowd: {
+                        await model.refreshCrowding()
+                        guard let crowding = model.crowding else { return nil }
+                        return .init(
+                            loads: crowding.zones.compactMapValues(\.load), asOf: crowding.asOf,
+                            queues: Array(model.queues.values))
+                    },
+                    onNudge: { notifier.announce($0) }
+                )
+            }
         )
         // Pornește aici, nu la apariția ecranului: sistemul poate trezi aplicația în fundal, fără ecran.
         engine.start()
@@ -62,11 +87,13 @@ struct FestFlowApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            // Cine are deja bilet pornește de la el; ceilalți, de la festivaluri.
+            RootView(initialTab: initialTab)
                 .environment(model)
                 .environment(permission)
                 .environment(engine)
                 .environment(notifier)
+                .environment(interests)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     engine?.setForeground(phase == .active)
                     if phase == .active { Task { await notifier?.refresh() } }
@@ -76,20 +103,36 @@ struct FestFlowApp: App {
                 .tint(Theme.ticketed)
         }
     }
+
+    private var initialTab: RootView.Tab {
+        #if DEBUG
+        if let tab = DebugLaunch.tab { return tab }
+        #endif
+        return model.ticket == nil && FeatureFlags.ticketShop ? .discover : .ticket
+    }
 }
 
 struct RootView: View {
-    enum Tab { case ticket, lineUp, map, recap }
+    enum Tab: String { case discover, ticket, lineUp, map, recap }
 
-    @State private var tab = Tab.ticket
+    @State private var tab: Tab
+
+    init(initialTab: Tab = .ticket) {
+        _tab = State(initialValue: initialTab)
+    }
     @Environment(ActivationNotifier.self) private var notifier: ActivationNotifier?
 
     var body: some View {
         TabView(selection: $tab) {
-            TicketScreen(showLineUp: { tab = .lineUp })
+            if FeatureFlags.ticketShop {
+                DiscoverScreen(showLineUp: { tab = .lineUp }, showTicket: { tab = .ticket })
+                    .tabItem { Label("Festivaluri", systemImage: "sparkles") }
+                    .tag(Tab.discover)
+            }
+            TicketScreen(showLineUp: { tab = .lineUp }, showDiscover: { tab = .discover })
                 .tabItem { Label("Bilet", systemImage: "ticket") }
                 .tag(Tab.ticket)
-            LineUpScreen(showTicket: { tab = .ticket })
+            LineUpScreen(showTicket: { tab = .ticket }, showDiscover: { tab = .discover })
                 .tabItem { Label("Program", systemImage: "music.note.list") }
                 .tag(Tab.lineUp)
             VenueMapScreen()

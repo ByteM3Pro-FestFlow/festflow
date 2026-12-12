@@ -36,7 +36,11 @@ Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziți
 }
 ```
 
+`hello` mai are două câmpuri despre conexiunea care îl primește, nu despre rulare: `"view_only": true` când conexiunea doar vede simularea și `"pin_control": true` când controlul vine din PIN-ul operatorului. Vezi „Doar vizualizare”, mai jos.
+
 `map.pois` sunt punctele de interes din hartă (standuri, toalete, activări ale partenerilor; vezi `map/README.md`): `x`, `y` în metri, `zone_id` este zona care le conține sau id-ul perimetrului pentru promenadă, iar `brand`, `legend` și `legend_section` lipsesc când nu au valoare. `map.poi_categories` dă cele opt categorii în ordinea de afișat (`toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`), cu eticheta și numărul de puncte al fiecăreia. Punctele sunt doar pentru afișare: oamenii din simulare nu merg încă la ele. Cine este în jurul unui punct se află cu `inspect` pe o regiune.
+
+`map.queue_sensors` sunt senzorii virtuali de coadă, câte unul la fiecare punct de interes unde lumea stă la rând sau se oprește (`drink`, `food`, `toilet`, `activation`, `attraction`): `{"id": "senzor-bar-12", "poi_id": "bar-12", "name": "Bar", "category": "drink", "mode": "queue", "x": 310.0, "y": 96.5, "zone_id": "arena", "service_s": 40.0, "appeal": 1.21, "brand"?: "…"}`. `mode` este `queue` (o coadă care e servită) sau `interest` (un loc la care lumea se oprește: activări și atracții). Ordinea lor este ordinea rândurilor din `status.sensors.rows`.
 
 `settings[].type` este `number`, `bool` sau `select` (atunci are `options: [{value, label}]`). `live: true` se poate schimba în timpul rulării (`set`); `live: false` se aplică doar la `restart`. `zone.type` este `stage`, `bar`, `stand` sau `attraction`. `node.kind` este `junction`, `gate` sau `entry`.
 
@@ -56,7 +60,7 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 | 16 + 8n | `u8[4n]` | `flags, state, zone, dest` pentru fiecare |
 | 16 + 12n | `i16[2n]` | doar cu bitul 0: `x, y` raportate de telefon, în decimetri; `x = -32768` dacă nu există |
 
-- `flags`: bit 0 are bilet; bit 1 are aplicația; bit 2 personal; bit 3 marionetă; bit 4 telefonul crede altă zonă decât cea reală; bit 5 dirijat manual.
+- `flags`: bit 0 are bilet; bit 1 are aplicația; bit 2 personal; bit 3 marionetă; bit 4 telefonul crede altă zonă decât cea reală; bit 5 dirijat manual; bit 6 telefon real care merge singur (vezi „Telefonul real care merge singur”).
 - `state`: `1` la coadă la o poartă, `2` merge, `3` stă într-o zonă, `4` zăbovește pe promenadă, `5` pleacă spre ieșire.
 - `zone`: indexul zonei reale (`hello.map.zones[].index`), `255` dacă e pe promenadă sau afară.
 - `dest`: indexul zonei spre care merge, `254` ieșire, `253` un punct de pe promenadă, `255` fără țintă.
@@ -80,15 +84,21 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
   "now_playing": {"performance_id": "nav", "name": "NAV", "start_t": 15000, "end_t": 18900},
   "next_up": {"performance_id": "lil-tecca", "name": "Lil Tecca", "start_t": 19500, "end_t": 24000},
   "incidents": [{"id": 4, "kind": "network_outage", "label": "Rețea căzută", "until_t": 14000}],
-  "publisher": {"enabled": false, "online": true, "phones_offline": false, "queued": 0, "queued_events": 0, "sent_events": 0, "sent_readings": 0, "sent_devices": 0, "rejected": 0, "errors": 0, "last_error": "", "target": "", "puppet_moves": 0},
+  "publisher": {"enabled": false, "online": true, "phones_offline": false, "queued": 0, "queued_events": 0, "sent_events": 0, "sent_readings": 0, "sent_queue_readings": 0, "sent_devices": 0, "rejected": 0, "errors": 0, "last_error": "", "target": "", "puppet_moves": 0},
   "events": {"zone_enter": 5100, "zone_exit": 4300, "location": 61000, "approach": 3900, "sensor_readings": 480},
   "phones": {"devices": 2100, "fixes": 410000, "fixes_ignored": 0, "offline_queued": 0},
+  "sensors": {"sensors": 127, "queue_sensors": 123, "gate_sensors": 4, "queue": 314, "served": 21500, "abandoned": 1900,
+              "longest": {"id": "senzor-bar-12", "wait_s": 1160},
+              "kinds": [{"id": "drink", "label": "Băuturi", "mode": "queue", "sensors": 31, "queue": 190, "served": 10900,
+                         "served_30m": 1450, "abandoned": 1100, "wait_s": 1160, "max_wait_s": 1293}],
+              "rows": [[12, 160, 840, 95, 30, 210, 3, 1]]},
   "consistency": {"ok": true, "checked_t": 13500.0, "checks": [{"id": "conservation", "label": "Oameni: toți sunt undeva", "ok": true, "severity": "error", "detail": "6000 = 2100 pe drum + 40 la coadă + 2900 înăuntru + 800 plecați + 160 nu au venit"}]},
   "watch": null
 }
 ```
 
 - `zones[].people` este adevărul din simulare; `devices` sunt telefoanele cu aplicație aflate cu adevărat în zonă; `phone_devices` sunt telefoanele care au o vizită confirmată în zonă după regulile aplicației (2 minute, două puncte în afară); `estimate` este `phone_devices` împărțit la ponderea aplicației; `phone_false` sunt telefoanele confirmate în zonă fără să fie acolo.
+- `sensors` sunt senzorii virtuali din toată incinta (vezi „Senzorii de coadă”, mai jos). Trecerile de la porți rămân în `gates`.
 - `mode` este `auto` (scenariul aduce singur oameni și incidente) sau `manual` (sosirile și incidentele din scenariu sunt oprite; cei aflați deja pe hartă își continuă seara).
 - `watch` este câmpul `data` al unui `inspect` pentru ținta urmărită (vezi `watch`), reîmprospătat la fiecare `status`.
 - Rularea pornește oprită (`clock.running: false`), cu viteza 72; cu `festflow-sim run --start` pornește singură, iar `--speed` dă viteza de pornire. `effective_speed` este viteza obținută de fapt; scade sub `speed` când motorul nu ține pasul.
@@ -98,18 +108,20 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 - `paths[].density` este în oameni pe metru pătrat, iar `speed_factor` este viteza de mers față de aleea liberă (între 0,1 și 1).
 - `consistency.checks[].severity` este `error` sau `warn`. Doar un `error` picat face `consistency.ok` fals; orice `error` picat este un defect al motorului. Verificările sunt descrise în `README.md`.
 - `incidents[]` au `id`, `kind`, `label` și, după caz, `until_t` și `zone` (indexul zonei evacuate).
-- `publisher.phones_offline` este adevărat cât ține o cădere de rețea simulată: evenimentele telefoanelor așteaptă în coada offline (`phones.offline_queued`, cuprinsă și în `publisher.queued_events`) și pleacă, în ordine, când rețeaua revine. Citirile senzorilor pleacă tot timpul.
+- `publisher.phones_offline` este adevărat cât ține o cădere de rețea simulată: evenimentele telefoanelor așteaptă în coada offline (`phones.offline_queued`, cuprinsă și în `publisher.queued_events`) și pleacă, în ordine, când rețeaua revine. Citirile senzorilor pleacă tot timpul, atât ale celor de la porți, cât și ale celor de coadă.
+- `publisher.sent_readings` numără citirile senzorilor de la porți, iar `publisher.sent_queue_readings` pe ale senzorilor de coadă (`POST /v1/queue-readings`); cele de coadă care așteaptă intră în `publisher.queued`. Un senzor de coadă trimite cam la 30 de secunde simulate, imediat ce coada lui s-a schimbat cu cel puțin 3 oameni față de ultima citire trimisă și doar la 2 minute simulate cât coada rămâne goală. Pleacă cel mult o cerere pe secundă reală, cu cel mult 500 de citiri; când așteaptă mai multe, rămâne doar cea mai nouă a fiecărui senzor. Dacă API-ul nu are încă adresa (404), `last_error` o spune o singură dată, restul publicării merge mai departe și adresa se reîncearcă la 30 de secunde reale.
 - `in_5m`, `out_5m`, `arrivals_5m` și `departures_5m` acoperă ultimele cinci minute simulate întregi plus minutul în curs.
 - Marionetele sunt telefoane, nu oameni: intră la `zones[].devices`, `phone_devices` și `phone_false`, dar nu la `people`.
 - Marionetele declarate în scenariu (`[[puppets]]`, vezi `README.md`) sunt pe hartă de la începutul rulării, cu eticheta lor, ca și cum ar fi fost adăugate cu `puppet` `add` la 17:00.
 - Cu `--publish`, marionetele rulării curente se mută și din panoul FestFlow: simulatorul citește `GET /v1/simulation/puppets` de cinci ori pe secundă și, când `sequence` a unei marionete crește, o mută la țintă, ca un `puppet` `move`. Pagina vede mutarea în cadre și în `inspect`, fără un mesaj nou. `publisher.puppet_moves` numără mutările venite așa.
+- Tot cu `--publish`, telefoanele reale ale echipei, pe care puntea de pe Mac le înregistrează în API ca marionete cu eticheta „iPhone …”, apar aici ca marionete: aceleași cadre, același `inspect` (`role: "puppet"`, `device_id` al telefonului, `app: false`). Sunt doar un semn pe hartă: simulatorul nu le înregistrează, nu trimite evenimente pentru ele și nu le numără la oameni sau la telefoane; telefonul real raportează singur. Un `puppet` `move` pe una trimite ținta la `POST /v1/simulation/puppets/{device_id}/move`, iar o țintă schimbată în API o mută aici. Apar când API-ul le listează și dispar când nu le mai listează; `puppet` `remove` pe una este refuzat.
 - Senzorul de la poarta Arenei numără și personalul care trece; cei de la intrările în complex numără doar vizitatori, pentru că personalul nu iese din incintă.
 
 ### `inspect` (răspuns la comanda `inspect`)
 
 `{"type": "inspect", "req": 7, "target": {…}, "data": {…}}`; `data` depinde de țintă:
 
-- **agent**: `{"kind": "agent", "id": 812, "role": "visitor"|"staff"|"puppet", "staff_role": "securitate", "label": "…", "ticket": true, "app": true, "device_id": "uuid", "group_id": 301, "group_size": 3, "wave_id": null, "state": 3, "state_label": "stă în zonă", "zone_id": "arena", "dest": "arena"|"exit"|"promenade"|null, "pos": [x, y], "reported": [x, y]|null, "gps_error_m": 7.2, "accuracy_m": 9, "speed_mps": 1.1, "profile": "punctual"|"late"|"night_owl"|"early_leaver", "favorites": [{"artist_id": "nav", "name": "NAV", "start_t": 15000}], "arrived_t": 9000, "leave_t": 31000, "next_decision_t": 14200, "activity": "La Nibiru Arena pentru NAV, până la 22:25", "route": [[x, y], …], "phone": {"zone_id": "arena", "candidate_zone_id": null, "candidate_since_t": null, "in_perimeter": true, "events_sent": 41}, "visits": [{"zone_id": "beraria", "enter_t": 9500, "exit_t": 11000}], "history": [{"t": 9000, "text": "A intrat pe la Acces rapid Vest"}], "manual": false}`
+- **agent**: `{"kind": "agent", "id": 812, "role": "visitor"|"staff"|"puppet", "staff_role": "securitate", "label": "…", "ticket": true, "app": true, "device_id": "uuid", "group_id": 301, "group_size": 3, "wave_id": null, "state": 3, "state_label": "stă în zonă", "zone_id": "arena", "dest": "arena"|"exit"|"promenade"|null, "pos": [x, y], "reported": [x, y]|null, "gps_error_m": 7.2, "accuracy_m": 9, "speed_mps": 1.1, "profile": "punctual"|"late"|"night_owl"|"early_leaver", "favorites": [{"artist_id": "nav", "name": "NAV", "start_t": 15000}], "arrived_t": 9000, "leave_t": 31000, "next_decision_t": 14200, "activity": "La Nibiru Arena pentru NAV, până la 22:25", "route": [[x, y], …], "phone": {"zone_id": "arena", "candidate_zone_id": null, "candidate_since_t": null, "in_perimeter": true, "events_sent": 41}, "visits": [{"zone_id": "beraria", "enter_t": 9500, "exit_t": 11000}], "history": [{"t": 9000, "text": "A intrat pe la Acces rapid Vest"}], "manual": false, "external": false, "autowalk": null}`. `external` este `true` pentru marcajul unui telefon real, iar `autowalk` este completat doar pentru el (vezi „Telefonul real care merge singur”)
 - **group**: `{"kind": "group", "id": 301, "size": 3, "ticket": true, "members": [id, …], "activity": "…", "favorites": […], "centroid": [x, y], "spread_m": 12.0, "wave_id": null}`
 - **wave**: `{"kind": "wave", "id": 2, "label": "Val manual 2", "created_t": 12000, "count": 300, "inside": 260, "departed": 0, "members_sample": [id, …], "by_zone": {"arena": 120, "promenade": 140}}`
 - **zone**: rândul din `status.zones` plus `{"kind": "zone", "name": "…", "type": "…", "requires_ticket": true, "ticket_people": 900, "promenade_people": 50, "staff": 2, "by_state": {"walking": 30, "dwelling": 920}, "top_next": [{"dest": "beraria", "n": 12}], "sample": [id, …], "visits_total": 2400, "series": {"step_s": 60, "t0": 0, "people": […], "phone_devices": […]}}`
@@ -158,12 +170,49 @@ Fiecare comandă este JSON cu `cmd` și, opțional, `req` (un număr întors în
 | `path` | `id`, `closed: bool` | Închide sau deschide o alee; rutele o ocolesc |
 | `incident` | `kind`: `network_outage` (`duration_s`), `artist_delay` (`performance_id`, `delay_s`), `evacuate` (`zone_id`), `arrival_delay` (`delay_s`, întârzie pe cei aflați pe drum), `clear` (`id`) | Injectează sau încheie un incident |
 | `direct` (doar vizitatori) | `target`: `{"agents": [id]}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"region": {"x", "y", "r"}}` sau `{"all": true}`; `action`: `goto` (`zone: id` sau `at: [x, y]`), `leave`, `release` | Dirijează oameni: îi trimite într-o zonă sau într-un punct de pe promenadă, îi scoate din incintă (pe la o poartă deschisă; dacă toate sunt închise, așteaptă la poarta lor) sau îi lasă din nou să decidă singuri. `result: {"affected": 42}` |
-| `puppet` | `action`: `add` (`at: [x, y]`, `ticket?: bool`, `label?`), `move` (`id`, `at: [x, y]`), `remove` (`id`) | Marioneta: un telefon mutat cu mouse-ul. `move` se poate trimite des, în timpul tragerii; primește `ok`, dar nu și un `status` nou. `result: {"id": 9001}` |
+| `puppet` | `action`: `add` (`at: [x, y]`, `ticket?: bool`, `label?`), `move` (`id`, `at: [x, y]`), `remove` (`id`), `auto` (`id`, `on: bool`) | Marioneta: un telefon mutat cu mouse-ul. `move` se poate trimite des, în timpul tragerii; primește `ok`, dar nu și un `status` nou. `result: {"id": 9001}`. `auto` pornește sau oprește mersul automat al unui telefon real și este refuzat pentru o marionetă obișnuită; `result: {"id": 9001, "autowalk": {…}}` |
 | `staff` | `action`: `add` (`role`, `count?`, `gate?: id` sau `zone?: id` sau `at?: [x, y]`), `dispatch` (`ids: [id]`, `gate?` sau `zone?` sau `at?`), `remove` (`ids`) | Personal: adaugă, trimite la un post, scoate. Personalul de la o poartă îi dă culoare în plus |
+| `stand` | `id` (un senzor de coadă, de exemplu `senzor-bar-12`), `open?: bool`, `servers?: int` (1–40) | Închide sau deschide un stand, ori schimbă câți oameni servește deodată. Cei aflați la coada unui stand închis renunță. `result: {"id", "open", "servers"}` |
 | `inspect` | `target`: `{"agent": id}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"gate": id}`, `{"path": id}` sau `{"region": {"x", "y", "r"}}` | Întoarce un `inspect` |
 | `watch` | `target` ca la `inspect`, sau `null` | Ținta apare în `status.watch` la fiecare `status` |
 | `series` | `keys?: [string]` | Întoarce un `series` (fără `keys`: toate) |
 | `subscribe` | `fps?: number` (1–30), `reported?: bool` | Ritmul cadrelor și dacă includ pozițiile raportate de telefon |
+
+## Senzorii de coadă
+
+Unitatea reală din `sensors/` are două moduri. În modul poartă numără trecerile, cu sensul lor: asta fac deja senzorii de la porți (`status.gates[].in_total`, `out_total`, `in_5m`, `out_5m`, trimise la API ca citiri). În modul coadă la bar numără oamenii de la rând, pe cei serviți și estimează așteptarea. `status.sensors` este acest al doilea mod, pus la fiecare stand din incintă.
+
+- `sensors` este numărul tuturor senzorilor virtuali: `queue_sensors` de coadă plus `gate_sensors` de la porți.
+- `queue`, `served`, `abandoned`: oameni aflați acum la cozi, serviți de la începutul serii și cei care au renunțat (au găsit coada prea lungă sau standul s-a închis). `longest` este coada cu cea mai lungă așteptare de acum, sau `null` când nu așteaptă nimeni.
+- `kinds[]`: aceleași cifre pe fiecare fel de stand. `served_30m` sunt cei serviți în ultimele 30 de minute simulate, `wait_s` cea mai lungă așteptare de acum, `max_wait_s` cea mai lungă din toată seara.
+- `rows[i]` este senzorul `hello.map.queue_sensors[i]`: `[queue, wait_s, served, served_30m, abandoned, nearby, servers, open]`. `nearby` sunt vizitatorii din incintă pentru care acest stand este cel mai apropiat de felul lui; `open` este `1` sau `0` (standul e închis de operator sau zona lui e închisă).
+- Pentru activări și atracții (`mode: "interest"`), interesul este `served_30m`: câți oameni s-au oprit în ultimele 30 de minute, de citit lângă `nearby`.
+- `wait_s` este `queue × service_s ÷ servers`, ca la unitatea reală.
+
+Cozile sunt un strat peste seară, nu o parte din ea: oamenii de pe hartă nu merg la stand. La fiecare 30 de secunde simulate, sosirile unui stand se trag din oamenii din jurul lui, cu un generator propriu, deci aceeași sămânță dă aceeași seară cu sau fără cozi. Contractul nu are încă o citire de coadă, deci aceste cifre nu se trimit la API.
+
+## Telefonul real care merge singur
+
+Un iPhone real, listat de API, este pe hartă un marcaj de marionetă (`flags` bit 3, `inspect.external: true`). Mersul automat îl trage în locul mouse-ului: marcajul își alege țintele ca un vizitator, iar evenimentele pleacă tot de la telefon. Regulile sunt în `README.md`, „Telefonul real care merge singur”.
+
+- **Comanda:** `{"cmd": "puppet", "action": "auto", "id": 9001, "on": true}`. Implicit este oprit, pe fiecare telefon în parte. Pentru o marionetă obișnuită sau pentru alt om comanda este refuzată cu `error`.
+- **`flags` bit 6** (valoarea 64) este pus cât timp telefonul merge singur.
+- **`inspect.autowalk`**, doar la un telefon real; `null` în rest:
+
+```json
+{"on": true, "stopped": null, "activity": "La Nibiru Arena pentru NAV, până la 22:25",
+ "zone_id": "arena", "until_t": 19512.4, "ticket": true, "stops": 5,
+ "favorites": [{"artist_id": "nav", "name": "NAV", "start_t": 15000, "end_t": 19500}]}
+```
+
+- `on`: merge singur acum. `stopped`: de ce s-a oprit ultima dată (`"tras cu mouse-ul"`, `"oprit din camera de control"`, `"seara s-a încheiat: a ajuns la ieșire"`), `null` cât merge sau dacă nu a mers niciodată.
+- `activity` și `zone_id`: ținta de acum (`zone_id` lipsește la o plimbare pe promenadă). `until_t`: când se încheie oprirea de acum; `null` cât este pe drum.
+- `ticket`: tratat ca telefon cu bilet, adică are cel puțin un favorit. `favorites`: artiștii aleși în aplicație care cântă în seara aceasta. `stops`: câte opriri în zone a făcut.
+- La un telefon real care merge singur, câmpurile obișnuite `activity`, `dest` și `favorites` din `inspect` arată aceleași lucruri.
+- O mutare cu `puppet move`, din camera de control sau din panoul web, oprește mersul: `on` devine `false`, iar `stopped` spune de ce. Pornește din nou doar cu `auto`.
+- Setarea `autowalk_stop_wall_s` este timpul real minim al unei opriri.
+
+Toate câmpurile sunt opționale pentru pagină: un motor mai vechi nu le trimite, iar o pagină mai veche le ignoră.
 
 ## Dispecerul automat și provocările
 
@@ -267,3 +316,14 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 ### `inspect` pentru personal
 
 Pe lângă câmpurile de mai sus, un om din personal are `pinned`, `need_id`, `challenge_id` (dacă răspunde la o provocare) și `shift` (`{"posts": [{"t": 0, "text": "…"}]}`, pe unde a fost mutat). Mai are `staff_state` (ca `staff[].state`), `home` (postul de bază, în forma lui `post` din `staffing`) și `eta_s`.
+
+## Doar vizualizare
+
+Pe domeniul public, camera de control este servită prin proxy-ul panoului, care pune `/public/` în fața fiecărei cereri (pagina la `/public/index.html`, socketul la `/public/ws`). O cerere publică primește mereu pagina și un socket, dar controlează simularea doar cu PIN-ul operatorului (`CONTROL_PIN` pe server, cookie-ul `festflow_pin` în browser):
+
+- Fără PIN valid, conexiunea este **doar vizualizare**: `hello.view_only` este `true`. Primește tot ce primește orice pagină (`hello`, cadre, `status`, `log`, `settings`) și poate trimite doar `inspect`, `watch`, `series` și `subscribe`. Orice altă comandă, inclusiv una adăugată mai târziu, primește răspunsul obișnuit `error`, cu mesajul „Doar vizualizare. Introdu PIN-ul operatorului pentru control.”, și nu schimbă nimic.
+- Cu PIN valid, conexiunea are control deplin, iar `hello.pin_control` este `true`: pagina arată „Ieși din control”, care șterge cookie-ul.
+- `/public/pin` este formularul de PIN; după un PIN corect se întoarce la pagină. Fără `CONTROL_PIN` pe server, conexiunile publice rămân doar vizualizare.
+- Conexiunile locale (fără `/public/`) au control deplin, fără PIN.
+
+Pagina în doar vizualizare arată insigna „Doar vizualizare” cu butonul „Control cu PIN” și ascunde comenzile care ar fi refuzate. `index.html?doar-harta=1` arată doar harta cu oamenii, legenda și ora, pentru un `<iframe>` în paginile site-ului.

@@ -2,6 +2,64 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: comutatorul „Merge singur” în camera de control (#157)
+
+**Stare:** gata, cu teste de protocol și verificat în pagină pe un simulator local cu un telefon real pus de mână în motor. Nu a fost încercat cu un iPhone adevărat: asta este #158.
+
+- **Protocol** (`PROTOCOL.md`, „Telefonul real care merge singur”): acțiunea `auto` la comanda `puppet`, `inspect.external` și `inspect.autowalk`, bitul 6 din `flags`. Toate câmpurile sunt opționale.
+- **Pagină:** comutatorul apare în inspector doar la un telefon real, în locul butonului „Șterge marioneta”. Marcajul are un inel verde care se rotește cât merge singur. Inspectorul arată starea, ținta, până când stă și de ce s-a oprit.
+- **Verificat în Chrome fără interfață:** pornit (ținta „Ascultă Oscar în Arena”, „Stă până la 20:42”), apoi tras cu `puppet move`: comutatorul trece pe oprit, cu „tras cu mouse-ul”. Fără erori în consolă.
+- **Teste:** trei teste noi în `tests/test_server.py`: comanda și starea din `inspect`, refuzul pentru o marionetă obișnuită, un vizitator și o conexiune doar de vizualizare, setarea schimbată din pagină.
+
+## 12 decembrie 2026: mersul automat ajunge la punte, cu favoriții din API (#155)
+
+**Stare:** gata, cu teste pe API-ul fals. Nu a fost rulat cu puntea și cu un iPhone adevărat: asta este #158. Comutatorul din camera de control vine cu #157.
+
+- **Ținte:** `ControlRoom.push_autowalk` trimite locul fiecărui telefon care merge singur prin `publisher.move_real_phone`, cel mult o dată la 2 secunde reale pe telefon și doar dacă s-a mișcat. În zece minute reale la 72× (o seară întreagă) pleacă 94 de ținte, sub limita de 300.
+- **Fără ecou:** ținta proprie citită înapoi din API nu mută marcajul și nu oprește mersul; mecanismul exista deja pentru mutările cu mouse-ul. O mutare din panoul web oprește mersul, iar ținta ei nu se retrimite.
+- **Favoriți:** `Publisher` îi citește în firul care citește și marionetele, la apariția telefonului și apoi o dată pe minut real; `ControlRoom.sync_favorites` îi dă motorului. 404 înseamnă niciun favorit; la altă eroare rămâne ce se știa.
+- **Viteza:** serverul îi dă motorului viteza de redare la fiecare schimbare, pentru oprirea minimă în timp real.
+- **Teste:** 7 teste noi în `tests/test_server.py`, între care cele trei din criteriile de acceptare.
+
+## 12 decembrie 2026: telefonul real merge singur prin festival (#154)
+
+**Stare:** gata în motor, cu teste. Încă nu se vede nicăieri: comutatorul din camera de control vine cu #157, iar drumul spre punte și favoriții din API cu #155.
+
+Marcajul unui iPhone real se mișca doar tras cu mouse-ul, deci recapitularea din aplicație rămânea aproape goală. Acum motorul îl poate trage el, ca pe un vizitator obișnuit. Regulile sunt în `README.md`, „Telefonul real care merge singur”; codul în `engine/autowalk.py`.
+
+- **Cum alege:** folosește codul de decizie al vizitatorilor (`_choose`, `_plan`), pe un grup privat pe care nu îl ține nicio listă și cu un generator propriu, pornit din `device_id`, pus în locul celui al mulțimii doar pe durata apelului.
+- **De ce nu schimbă seara:** marcajul rămâne marionetă. Poziția lui pe graful de alei stă într-un obiect separat, deci niciun contor de zonă, de alee, de coadă sau de senzor nu îl vede.
+- **Cifre, pe „Seara demo”, cu doi favoriți și mers de la 17:30:** 16 opriri în 6 zone diferite, la Arena pe toată durata ambelor concerte favorite, plecare spre ieșire la 05:57.
+- **Alegere:** o oprire ține cel puțin 20 de secunde reale (reglabil), adică 24 de minute simulate la 72×. Dacă până la favorit nu mai încape o oprire întreagă, telefonul se plimbă pe promenadă.
+- **Teste:** `tests/test_autowalk.py`, 11 teste, între care cele două din criteriile de acceptare: aceeași seară pentru mulțime cu mersul pornit și oprit; patru zone și prezența la scena favoritului.
+
+## 12 decembrie 2026: cozile pe hartă și fereastra cozii
+
+**Stare:** gata în camera de control. Motorul și protocolul nu s-au schimbat: pagina desenează ce primea deja în `status.sensors`.
+
+- **Pe hartă:** fiecare stand cu oameni la rând are o etichetă cu numărul lor, colorată după așteptare (sub 5 minute, 5–10, peste 10). Cu harta apropiată, coada se vede om cu om sub stand, primii 48; eticheta are mereu numărul întreg. Un grup de standuri arată suma cozilor și culoarea celei mai lungi așteptări. Cu toată harta în ecran apar doar cozile de cel puțin 5 oameni sau cu peste 5 minute de așteptare. Un stand închis are un semn roșu.
+- **Fereastra cozii:** un clic pe un stand cu senzor (pe hartă, în lista de puncte sau în fila „Senzori”) deschide deasupra lui o fereastră cu numărul de persoane de la coadă, așteptarea estimată, punctele de servire și coada desenată om cu om, primii 60, fiecare colorat după cât mai are el de așteptat. Tot acolo: serviți, renunțări, oameni în apropiere și butoanele de închidere și de servire. Fereastra urmărește standul când harta se mișcă și se închide cu ×, cu Esc sau când alegi altceva.
+- **Reparat pe drum:** un clic pe un rând din fila „Senzori” trecea pe fila „Detalii”, deci caseta standului ales nu se vedea niciodată. Acum fila rămâne deschisă.
+- **Verificat:** în Chrome fără interfață, pe „Seara demo” la 22:30 și la 00:30: harta întreagă, harta apropiată, bar, toaletă, activare, stand închis și redeschis, clic din fila „Senzori”, Esc, vederea doar cu harta. Fără erori în consolă.
+- **Neverificat:** pe un telefon și în panoul web (`/live`), unde harta simulatorului apare încadrată.
+
+## 12 decembrie 2026: senzori de coadă la fiecare stand
+
+**Stare:** gata în simulator și în camera de control, cu teste. Cifrele nu se trimit la API: contractul nu are o citire de coadă.
+
+Simulatorul avea doar senzorii de la porți (modul „poartă” al unității din `sensors/`). Acum are și modul „coadă la bar”, la fiecare punct de interes unde se stă la rând sau lumea se oprește: 31 de baruri, 53 de standuri de mâncare, 3 grupuri de toalete, 23 de activări ale partenerilor și 13 atracții, adică 123 de senzori de coadă pe lângă cei 3 de la porți. Regulile sunt în `README.md`, „Senzorii din incintă”, iar mesajele în `PROTOCOL.md`, „Senzorii de coadă”.
+
+- **Ce se vede:** fila „Senzori” din camera de control, cu totalul pe incintă, cifrele pe fiecare fel de stand, lista standurilor după așteptare (la activări, după interesul din ultimele 30 de minute) și intrările și ieșirile de la porți. Comanda `stand` închide un stand sau schimbă câți oameni servește deodată.
+- **Alegerea făcută:** cozile sunt un strat peste seară, nu comportament al oamenilor de pe hartă. Varianta în care oamenii merg la stand și stau la rând ar schimba deciziile fiecărui grup, deci seara de aur și toate cifrele comparate cu backend-ul. Stratul are generatorul lui de numere: un test arată că seara este identică, la bit, cu cozi și fără.
+- **Cifre, pe „Seara demo” (6.000 de oameni, sămânța scenariului):** cea mai lungă așteptare din seară este de aproape 22 de minute, la un bar din Nibiru Arena, după miezul nopții. În toată seara sunt servite cam 18.000 de băuturi și 3.300 de mese, iar activările strâng cam 2.000 de opriri; la baruri renunță cam 5.100 de oameni, la toalete cam 2.800. Sunt presupuneri de simulare, nu măsurători.
+- **Verificare:** `stand_queues` compară, la fiecare stand, cei veniți cu cei serviți, cei care au renunțat și cei de la coadă. `tests/test_queues.py` are 8 teste.
+
+**Ce urmează, în alte domenii:**
+
+1. Contract: o citire de coadă (senzor, moment, oameni la rând, serviți, așteptare estimată), PR separat direct în `main`; este primul pas din issue #29.
+2. Simulatorul trimite citirile de coadă la API, pe aceeași cale ca pe cele de la porți; unitatea reală la fel, din modul bar.
+3. Backend și panou: coada la fiecare stand și interesul pe activare.
+
 ## 12 decembrie 2026: ceasul nu mai așteaptă după coadă; testul pe un API adevărat
 
 **Stare:** reparația ceasului este gata, cu test pe API-ul fals. Testul de integrare există, dar nu a fost rulat pe un backend adevărat la această schimbare: Docker nu rula și nu a fost pornit. Rularea cap-coadă consemnată rămâne cea din PR #57. Această intrare înlocuiește ce scria mai jos, la intrarea despre motor, despre apelurile care lipseau din backend.

@@ -11,6 +11,8 @@ import { Dispatch, CHALLENGE_STATE } from "./dispatch.js";
 import { ContextMenu, Tooltip } from "./menu.js";
 import { pref, setPref } from "./prefs.js";
 import { PoiList, poiCategories, poiIcon, poiStyle, categoryLabel } from "./poi.js";
+import { ROW as STAND, SensorsPanel, standAt } from "./sensors.js";
+import { QueuePopup } from "./standqueue.js";
 import { $, $$, h, esc, fmt, toast, debounce, typing } from "./dom.js";
 
 const SPEEDS = [1, 10, 30, 72, 180, 720];
@@ -22,13 +24,13 @@ const LAYER_LABEL = {
   heat: "Ocuparea zonelor",
   pois: "Puncte de interes",
   labels: "Etichete",
-  queues: "Cozi la porți",
+  queues: "Cozi la porți și la standuri",
   route: "Traseul persoanei selectate",
   manual: "Marchează pe cei dirijați manual",
 };
 
 const DEFAULT_LAYERS = { dots: true, reported: false, density: true, heat: true, pois: true, labels: true, queues: true, route: true, manual: true };
-const TABS = ["inspect", "staff", "dispatch", "zones", "gates", "charts", "log", "system"];
+const TABS = ["inspect", "staff", "dispatch", "zones", "gates", "sensors", "charts", "log", "system"];
 
 const app = {
   state: createState(),
@@ -101,6 +103,11 @@ const app = {
 
   /** Send a command; resolves to the reply or null (errors are toasted). */
   async command(obj, { quiet = false } = {}) {
+    if (this.viewOnly) {
+      // the controls are hidden; this catches whatever was missed, before the server refuses it
+      toast(VIEW_ONLY_TEXT, "error");
+      return null;
+    }
     try {
       const r = await this.conn.request(obj);
       if (!quiet) this.reportOk(obj, r);
@@ -196,6 +203,7 @@ const app = {
       updateFrameDerived();
     }
     this.inspector.render();
+    this.queuePopup?.sync();
     renderInspectorBack();
     if (this.tool === "direct" || this.tool === "staff") renderToolPanel();
     this.panels.renderZones();
@@ -203,10 +211,14 @@ const app = {
     if (this.tab === "staff") this.staffPanel.render(true);
   },
 
-  selectPoi(id, { center = false } = {}) {
+  selectPoi(id, { center = false, tab = true } = {}) {
     const p = this.state.map?.poiById.get(id);
     if (!p) return;
-    this.select({ kind: "poi", id: p.id, x: p.x, y: p.y, r: 15 }, { center });
+    // a stand with a queue sensor: its line opens over the map, and the Senzori tab stays
+    const stand = standAt(this, id);
+    if (stand && this.sensorsPanel) this.sensorsPanel.selected = stand.sensor.id;
+    this.select({ kind: "poi", id: p.id, x: p.x, y: p.y, r: 15 }, { center, tab: tab && !(stand && this.tab === "sensors") });
+    if (stand && this.tab === "sensors") this.sensorsPanel.render();
     this.poiList?.renderList();
   },
 
@@ -367,7 +379,7 @@ const app = {
   },
 
   useTool(name, opts = {}) {
-    if (!TOOL_LABEL[name]) name = "select";
+    if (!TOOL_LABEL[name] || this.viewOnly || MAP_ONLY) name = "select";
     if (name === "direct" && opts.target) this.forms.direct.target = opts.target;
     if (name === "staff" && opts.staffMode) this.forms.staff.mode = opts.staffMode;
     this.tool = name;
@@ -484,6 +496,7 @@ const app = {
   },
 
   onRightClick(hit, ev, x, y) {
+    if (this.viewOnly || MAP_ONLY) return; // the menu holds only actions
     if (this.pick) return this.cancelPick();
     openContextMenu(hit, x, y);
   },
@@ -499,6 +512,7 @@ const app = {
   lastPuppetSend: 0,
   puppetTimer: null,
   onPuppetMove(id, at, final) {
+    if (this.viewOnly) return;
     const send = () => {
       this.lastPuppetSend = performance.now();
       this.conn.send({ cmd: "puppet", action: "move", id, at: [round1(at[0]), round1(at[1])] });
@@ -538,6 +552,12 @@ function clampInt(v, a, b) {
 }
 
 // ==================================================================== connection
+
+// ?doar-harta=1: only the map, its people and the legend, for an <iframe> in the site's pages.
+const MAP_ONLY = ["1", "", "da", "true"].includes(new URLSearchParams(location.search).get("doar-harta") ?? "0");
+// In a narrow embed the open legend would cover the map: it starts closed, one tap opens it.
+const LEGEND_OPEN = !(MAP_ONLY && window.innerWidth < 600);
+const VIEW_ONLY_TEXT = "Doar vizualizare. Introdu PIN-ul operatorului pentru control.";
 
 // Relativ la pagină, ca să meargă și când camera de control este servită sub o cale, ca /simulare/.
 const wsBase = location.pathname.replace(/[^/]*$/, "");
@@ -622,8 +642,24 @@ function updateFrameDerived() {
 
 // ==================================================================== hello / status
 
+/** Without the operator's PIN the server refuses every change: hide what would be refused. */
+function applyAccess() {
+  const hello = app.state.hello;
+  app.viewOnly = !!hello?.view_only;
+  document.body.classList.toggle("view-only", app.viewOnly);
+  $("#view-only").classList.toggle("hidden", !app.viewOnly);
+  $("#btn-leave-control").classList.toggle("hidden", !hello?.pin_control);
+  if (app.viewOnly && app.tool !== "select") app.useTool("select");
+}
+
+function leaveControl() {
+  document.cookie = `festflow_pin=; Path=${wsBase}; SameSite=Strict; Max-Age=0`;
+  location.reload();
+}
+
 function onHello() {
   const st = app.state;
+  applyAccess();
   app.sel = null;
   app.selData = null;
   app.highlightIds = null;
@@ -664,6 +700,9 @@ function onStatus() {
   app.panels.renderIncidents();
   if (app.tab === "zones") app.panels.renderZones();
   if (app.tab === "gates") app.panels.renderGates();
+  if (app.tab === "sensors") app.sensorsPanel.render();
+  else if ($("#sensors-count") && st.sensors) $("#sensors-count").textContent = fmt(st.sensors.sensors);
+  app.queuePopup?.sync();
   if (app.tab === "system") app.panels.renderSystem();
   const wd = watchData(st.watch);
   if (wd && app.sel) app.setSelData(wd);
@@ -700,9 +739,11 @@ function renderTopbar() {
     $("#clock-date").textContent = localDate(hello.clock, t);
     const end = hello.clock.end_t;
     $("#clock-progress").style.width = end ? `${Math.max(0, Math.min(100, (t / end) * 100))}%` : "0";
+    $("#map-clock").textContent = full.slice(0, 5);
   } else if (st?.clock?.local) {
     $("#clock-hm").textContent = st.clock.local;
     $("#clock-s").textContent = "";
+    $("#map-clock").textContent = st.clock.local;
   }
   const c = st?.clock ?? {};
   const running = !!c.running;
@@ -1172,6 +1213,7 @@ function setTab(name) {
   $$(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name));
   if (name === "zones") app.panels.renderZones();
   if (name === "gates") app.panels.renderGates();
+  if (name === "sensors") app.sensorsPanel.render();
   if (name === "system") app.panels.renderSystem();
   if (name === "log") app.panels.renderLog(true);
   if (name === "staff") {
@@ -1294,7 +1336,7 @@ function renderLegend(now) {
   legendDirty = false;
   legendAt = now;
   const el = $("#legend");
-  const open = pref("legendOpen", true);
+  const open = pref("legendOpen", LEGEND_OPEN);
   const n = C?.frame.n ?? app.state.frame?.n ?? 0;
   const rows = [`<button class="lg-title" data-act="toggle" title="Arată / ascunde legenda">${open ? "▾" : "▸"} Culoare: <b>${esc(COLOR_MODES[app.colorMode]?.label ?? "")}</b> · ${fmt(n)} pe hartă</button>`];
   if (open) {
@@ -1322,6 +1364,7 @@ function renderLegend(now) {
     const bits = [];
     if (app.layers.heat) bits.push(`<span><i class="sq" style="background:rgba(245,176,49,.45)"></i>zonă &lt;50%</span><span><i class="sq" style="background:rgba(255,140,60,.6)"></i>50–85%</span><span><i class="sq" style="background:rgba(255,84,104,.7)"></i>&gt;85%</span>`);
     bits.push(`<span><i class="gate"></i>poartă: nr. = coadă</span>`);
+    if (app.layers.queues && app.layers.pois && app.state.status?.sensors) bits.push(`<span><i class="qb"></i>stand: oameni la coadă</span><span><i class="qb warn"></i>peste 5 min</span><span><i class="qb bad"></i>peste 10 min</span>`);
     if (app.layers.density) bits.push(`<span><i class="ln"></i>alee aglomerată</span>`);
     rows.push(`<div class="lg-inline small">${bits.join("")}</div>`);
   }
@@ -1378,6 +1421,7 @@ function describeHit(hit) {
         accent: roleStyle(role).color,
       };
     }
+    if (flags & FLAG.PUPPET && flags & FLAG.AUTO) return { title: `Telefon real #${hit.id} · merge singur`, lines: [`${STATE_LABELS[f.attrs[4 * i + 1]] ?? ""}, ${zn}`, "Click: unde merge și comutatorul · tras cu mouse-ul, se oprește"], accent: "#4fd18b" };
     if (flags & FLAG.PUPPET) return { title: `Marionetă #${hit.id}`, lines: [`telefon mutat cu mouse-ul, ${zn}`, "Unealta Marionetă: trage ca s-o muți"], accent: "#ff5fa2" };
     return {
       title: `Vizitator #${hit.id} · ${flags & FLAG.TICKET ? "cu bilet" : "promenadă"}${flags & FLAG.APP ? " · aplicație" : ""}`,
@@ -1422,13 +1466,24 @@ function describeHit(hit) {
     if (!p) return null;
     return {
       title: `${p.name}${p.legend ? ` (${p.legend})` : ""}`,
-      lines: [[categoryLabel(app, p.category), p.brand && p.brand !== p.name ? p.brand : "", app.poiZoneName(p)].filter(Boolean).join(" · "), app.tool === "select" ? "Click: detalii și cine e în jur · Click dreapta: acțiuni" : ""],
+      lines: [
+        [categoryLabel(app, p.category), p.brand && p.brand !== p.name ? p.brand : "", app.poiZoneName(p)].filter(Boolean).join(" · "),
+        standLine(standAt(app, p.id)),
+        app.tool === "select" ? (standAt(app, p.id) ? "Click: coada și cine e în jur · Click dreapta: acțiuni" : "Click: detalii și cine e în jur · Click dreapta: acțiuni") : "",
+      ],
       accent: poiStyle(p.category).color,
     };
   }
   if (hit.kind === "poicluster") {
     const parts = [...hit.counts.entries()].map(([c, n]) => `${n} ${categoryLabel(app, c).toLowerCase()}`);
-    return { title: `${hit.ids.length} puncte de interes`, lines: [parts.join(", "), "Click: apropie harta"] };
+    let queue = 0, wait = 0;
+    for (const id of hit.ids) {
+      const at = standAt(app, id);
+      if (!at) continue;
+      queue += at.row[STAND.queue];
+      wait = Math.max(wait, at.row[STAND.wait]);
+    }
+    return { title: `${hit.ids.length} puncte de interes`, lines: [parts.join(", "), queue ? `${fmt(queue)} la coadă în total · cea mai lungă așteptare ${fmtWait(wait)}` : "", "Click: apropie harta"] };
   }
   if (hit.kind === "challenge") {
     const c = (st?.challenges ?? []).find((x) => x.id === hit.id);
@@ -1441,6 +1496,14 @@ function describeHit(hit) {
 function fmtWait(s) {
   if (s == null) return "—";
   return s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`;
+}
+
+/** The tooltip line of a stand with a queue sensor. */
+function standLine(at) {
+  if (!at) return "";
+  if (!at.row[STAND.open]) return "stand ÎNCHIS";
+  const q = at.row[STAND.queue];
+  return q ? `${fmt(q)} la coadă · așteptare ${fmtWait(at.row[STAND.wait])}` : "nimeni la coadă";
 }
 
 // ==================================================================== context menu
@@ -1601,12 +1664,15 @@ function onKey(ev) {
     return;
   }
   if (typing(ev)) return;
+  const control = !app.viewOnly && !MAP_ONLY;
   if (ev.key === " ") {
     ev.preventDefault();
-    togglePlay();
-  } else if (ev.key === "+" || ev.key === "=") changeSpeed(1);
-  else if (ev.key === "-" || ev.key === "_") changeSpeed(-1);
-  else if (ev.key === "f" || ev.key === "F") app.view.fit();
+    if (control) togglePlay();
+  } else if (ev.key === "+" || ev.key === "=") {
+    if (control) changeSpeed(1);
+  } else if (ev.key === "-" || ev.key === "_") {
+    if (control) changeSpeed(-1);
+  } else if (ev.key === "f" || ev.key === "F") app.view.fit();
   else if (ev.key === "p" || ev.key === "P") setEmph(!app.emphStaff);
 }
 
@@ -1668,7 +1734,7 @@ function bindPanels() {
       return;
     }
     if (!ev.target.closest("[data-act=toggle]")) return;
-    setPref("legendOpen", !pref("legendOpen", true));
+    setPref("legendOpen", !pref("legendOpen", LEGEND_OPEN));
     legendDirty = true;
     legendAt = 0;
   });
@@ -1682,6 +1748,7 @@ let infoAt = 0;
 function loop(now) {
   try {
     app.view.render(now);
+    app.queuePopup.place();
     renderLegend(now);
     renderHover(now);
     renderTimes.push(now);
@@ -1700,6 +1767,8 @@ function loop(now) {
 }
 
 function init() {
+  document.body.classList.toggle("map-only", MAP_ONLY);
+  $("#btn-leave-control").addEventListener("click", leaveControl);
   app.view = new MapView($("#map"), app);
   app.afterInspectorBuild = renderInspectorBack;
   app.inspector = new Inspector($("#inspector"), app);
@@ -1708,6 +1777,9 @@ function init() {
   app.staffPanel = new StaffPanel(app, $("#staff-panel"));
   app.dispatch = new Dispatch(app);
   app.poiList = new PoiList(app, $("#poi-panel"));
+  app.sensorsPanel = new SensorsPanel(app, $("#sensors-panel"));
+  app.mapOnly = MAP_ONLY;
+  app.queuePopup = new QueuePopup(app, $("#center"));
   app.menu = new ContextMenu($("#center"));
   app.tip = new Tooltip($("#center"));
   buildTopbar();

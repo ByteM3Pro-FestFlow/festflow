@@ -33,6 +33,7 @@ def _b(key, label, group, default, live=True, help=""):
 
 P, M, A, G, T = "Populație", "Mișcare", "Atracție", "Porți", "Telefoane"
 D = "Dispecer"
+S = "Senzori și cozi"
 
 SPECS = [
     _n(
@@ -279,6 +280,31 @@ SPECS = [
         30,
         "s",
         help="Dacă așteptarea la o intrare trece de ea, provocarea de la poartă este pierdută.",
+    ),
+    _n(
+        "queue_demand",
+        "Cerere la standuri",
+        S,
+        1.0,
+        0,
+        3,
+        0.1,
+        "×",
+        help="Cât de des merg oamenii la baruri, mâncare, toalete, activări și atracții. "
+        "La 0 nu se mai formează cozi.",
+    ),
+    _n(
+        "autowalk_stop_wall_s",
+        "Oprirea minimă a unui telefon real care merge singur",
+        T,
+        20,
+        5,
+        120,
+        5,
+        "s reale",
+        help="Cât stă cel puțin într-o zonă, în secunde reale, un telefon real care merge "
+        "singur: cât îi trebuie iPhone-ului să confirme vizita. Pe ceasul serii, oprirea "
+        "are oricum cel puțin 2 minute.",
     ),
 ]
 

@@ -95,3 +95,8 @@ func counted(_ count: Int, one: String, many: String) -> String {
     let needsDe = count != 0 && (lastTwo == 0 || lastTwo >= 20)
     return "\(count) \(needsDe ? "de " : "")\(many)"
 }
+
+/// „649 lei”, „1.249 lei”.
+func priceText(lei: Int) -> String {
+    "\(lei.formatted(.number.locale(.romanian))) lei"
+}

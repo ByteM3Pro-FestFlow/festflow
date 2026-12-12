@@ -122,6 +122,8 @@ class ObserveMixin:
         row["coverage"] = round(score["coverage"], 3)
         row["needs_open"] = score["needs_open"]
         row["staff_shortfall"] = score["shortfall"]
+        row["stand_queue"] = int(self.q_len.sum())
+        row["stand_wait_max"] = int(self._stand_wait_s().max()) if len(self.stands) else 0
         for key, value in row.items():
             data.setdefault(key, []).append(value)
         self._last_minute = (self.arrivals, self.departed)
@@ -291,6 +293,7 @@ class ObserveMixin:
             },
             "staffing": self.staffing_status(),
             "challenges": self.challenges_status(),
+            "sensors": self.queues_status(),
             "consistency": self.check_consistency(),
         }
 
@@ -474,6 +477,14 @@ class ObserveMixin:
             severity="warn",
         )
 
+        queues_ok, queues_detail = self.queues_consistent()
+        add(
+            "stand_queues",
+            "Cozi la standuri: veniți = serviți + au renunțat + la coadă",
+            queues_ok,
+            queues_detail,
+        )
+
         failed = {c["id"] for c in checks if not c["ok"] and c["severity"] == "error"}
         for check in checks:
             if check["id"] in failed - self._failed_checks:
@@ -628,7 +639,16 @@ class ObserveMixin:
             ],
             "history": [{"t": round(t, 1), "text": text} for t, text in a.history[-40:]],
             "manual": a.manual is not None,
+            "external": bool(a.external),
+            "autowalk": None,
         }
+        walk = self.autowalk_info(a)
+        if walk is not None:  # a real phone: what its own walk is doing
+            data["autowalk"] = walk
+            data["favorites"] = walk["favorites"]
+            if walk["on"]:
+                data["activity"] = walk["activity"] or data["activity"]
+                data["dest"] = self._dest_name(self.autowalks[a.id].goal)
         if a.kind == STAFF:
             data["staff_role"] = a.role
             data["at_post"] = a.at_post
@@ -922,6 +942,7 @@ class ObserveMixin:
                     for i, e in enumerate(w.edges)
                 ],
                 "pois": [self._poi_view(poi) for poi in m.pois],
+                "queue_sensors": self.stands_hello(),
                 "poi_categories": [
                     {"id": key, "label": label, "count": counts[key]}
                     for key, label in POI_LABELS

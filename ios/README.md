@@ -1,6 +1,6 @@
 # Aplicația iOS FestFlow
 
-SwiftUI, doar iPhone, iOS 17+. Patru ecrane: biletul, programul cu artiștii favoriți, harta și „Festivalul tău”, statisticile vizitatorului spuse ca o poveste pe tot ecranul.
+SwiftUI, doar iPhone, iOS 17+. Cinci file: festivalurile, de unde se alege un festival și se cumpără biletul, biletul, programul cu artiștii favoriți, harta și „Festivalul tău”, statisticile vizitatorului spuse ca o poveste pe tot ecranul.
 
 Toate comenzile de mai jos se rulează din directorul `ios/`.
 
@@ -14,7 +14,32 @@ xcodegen generate && open FestFlow.xcodeproj
 
 `FestFlow.xcodeproj` și fișierele `Info.plist` se generează din `project.yml` și nu intră în Git. Rulează din nou `xcodegen generate` după ce adaugi, muți sau ștergi fișiere.
 
-În Simulator camera nu poate scana, deci codul biletului se scrie de mână. Fără server merge doar `FF-DEMO-2026`. Cu server, un bilet rămâne al primului telefon care îl înregistrează, deci fiecare telefon are codul lui: `FF-DEMO-2026` sau unul dintre `FF-DEMO-0001` … `FF-DEMO-0100`.
+În Simulator camera nu poate scana, deci codul biletului se scrie de mână. Fără server merg codurile din catalog: `FF-DEMO-2026` pentru evenimentul demo, `FF-NEON-2027` și `FF-FOC-2027` pentru festivalurile inventate. Cu server, un bilet rămâne al primului telefon care îl înregistrează, deci fiecare telefon are codul lui: `FF-DEMO-2026` sau unul dintre `FF-DEMO-0001` … `FF-DEMO-0100`.
+
+## Festivaluri și cumpărarea biletului
+
+Fila „Festivaluri” arată catalogul. Vizitatorul deschide un festival, îi vede programul și biletele, îl alege ca să-și pună favoriții din fila „Program” și poate cumpăra un bilet. Toată partea aceasta stă în spatele lui `FeatureFlags.ticketShop`; cu el oprit, aplicația rămâne cu patru file și biletul se adaugă doar cu codul.
+
+- **Plata este simulată.** Nu se cer date de card și nu se plătește nimic. Fără server, vizitatorul primește biletul demo al festivalului. Cu server, aplicația ia un bilet liber dintre `FF-DEMO-0001` … `FF-DEMO-0100` și îl leagă de telefon, exact ca la scanare; serverul nu vinde bilete.
+- **Un bilet pe telefon.** Biletul cumpărat îl înlocuiește pe cel de dinainte.
+- **Festivalul ales.** Programul și favoriții țin de festivalul de pe bilet sau, fără bilet, de cel ales din catalog. Favoriții se păstrează pe fiecare festival; cei aleși înainte de bilet rămân pe telefon și pleacă la server odată cu el.
+- **Catalogul** este `Resources/festivals.json`: textul, ilustrația, biletele cu prețuri și codul demo ale fiecărui festival. Prețurile sunt inventate. Cu server, lista vine de la `GET /v1/events` (în demo, un singur eveniment), iar prezentarea și biletele tot din acest fișier, pentru că în contract nu există.
+- **Un festival nou în datele demo:** un fișier de program în `Resources/`, în formatul lui `beach-please-2025.json`, o intrare în `festivals.json` și o copertă în `Assets.xcassets/Illustrations`. „Nopți de Neon” și „Foc de Tabără” sunt inventate cu totul, cu artiști care nu există.
+
+## Schimbarea direcției vizuale
+
+Ecranele nu își scriu propriile culori, colțuri, litere sau desene. O direcție nouă se pune în trei locuri, fără să atingi `Features/`:
+
+| Unde | Ce ține |
+| --- | --- |
+| `FestFlow/Design/Theme.swift` | Culorile pe temă deschisă și închisă, colțurile (`Theme.Radius`), distanțele (`Theme.Space`), litera de afiș (`Theme.Poster`) și paletele poveștii |
+| `FestFlow/Design/Motion.swift` | Mișcarea și vibrațiile: durate și arcuri (`Theme.Motion`), vibrațiile după sensul lor (`Theme.Haptic`), intrarea elementelor, starea apăsată, conținutul care se încarcă, tranzițiile |
+| `FestFlow/Design/Components.swift` | Piesele comune: card, butoane, etichete, preț, stare goală, coperta de festival |
+| `FestFlow/Assets.xcassets/Illustrations` | Desenele, ca SVG: copertele festivalurilor (`cover-…`, 800 × 500) și desenele stărilor goale (`spot-…`, 480 × 320, fundal transparent) |
+
+Mișcarea urmează ghidurile Apple (Human Interface Guidelines): are un rost, e scurtă, nu ține omul în loc și nu e singurul fel în care se transmite ceva. Cu „Reducere mișcare” pornit, piesele din `Motion.swift` trec singure pe o estompare scurtă, deci ecranele nu verifică setarea. Un ecran nu scrie durate, arcuri sau vibrații proprii.
+
+Un desen se înlocuiește punând alt SVG cu același nume. Numele desenelor de stare sunt în `Illustration` (`Components.swift`); ale copertelor, în `festivals.json`. Dacă un desen lipsește, în locul lui apare o suprafață colorată, deci aplicația merge și cu desenele pe jumătate schimbate. Desenele folosesc aceleași culori ca `StoryPalette`; verdele, galbenul și roșul rămân doar pentru încărcarea zonelor. Catalogul de imagini acceptă doar SVG simplu: forme, trasee și degradeuri, fără text, filtre, măști sau CSS.
 
 ## Adresa API-ului
 
@@ -112,10 +137,11 @@ Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coa
 | `Packages/LocationCore` | Puncte, poligoane, în ce zonă cade o citire. Swift pur, fără iOS. |
 | `Packages/SyncQueue` | Evenimentul care așteaptă trimiterea și protocolul cozii, cu o variantă în memorie. |
 | `Packages/APIClient` | Adresa API-ului și, după ce `contracts/` ajunge în `main`, clientul generat. |
-| `FestFlow/Services` | `FestivalService`, protocolul din spatele ecranelor, și `SampleFestivalService`, cu datele demo. |
-| `FestFlow/Features` | Cele patru ecrane. |
+| `FestFlow/Services` | `FestivalService`, protocolul din spatele ecranelor, `SampleFestivalService`, cu datele demo, `APIFestivalService`, peste clientul generat, și `FestivalCatalog`, catalogul din aplicație. |
+| `FestFlow/Features` | Ecranele: `Discover` (catalogul și pagina unui festival), `Purchase`, `Ticket`, `LineUp`, `VenueMap`, `Recap`. |
+| `FestFlow/App/DebugLaunch.swift` | Argumente de pornire pentru capturi în Simulator, doar în varianta de dezvoltare: deschid o filă, pun un bilet, aleg un festival. Lista lor e în fișier. |
 | `FestFlow/Location` | Permisiunea de localizare, în doi pași, motorul de localizare și notificarea despre activările din apropiere. |
-| `FestFlow/Design/Theme.swift` | Toate culorile, litera de afiș și paletele poveștii. Nicio culoare nu se scrie în altă parte. |
+| `FestFlow/Design` | Direcția vizuală: `Theme.swift`, `Motion.swift` și `Components.swift`. Nicio culoare nu se scrie în altă parte. Vezi „Schimbarea direcției vizuale”. |
 
 ### Localizarea
 
@@ -137,6 +163,33 @@ Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coa
 - Sub o locație simulată (Simulator, iPhone-ul mutat pe hartă) un telefon care stă pe loc poate primi poziția o singură dată. După 20 de secunde de liniște motorul o cere din nou, iar cât o ieșire își așteaptă a doua poziție, după 2,5 secunde.
 - La prima pornire a fiecărui proces, în afara serilor de eveniment, se opresc și supravegherile rămase de la o pornire anterioară.
 - Din Simulator: `xcrun simctl location <udid> set 43.966086,28.641551` pune telefonul în Berărie.
+
+### Aglomerația pe hartă
+
+Deasupra hărții, comutatorul „Zone / Aglomerație” schimbă ce spun culorile: accesul (cu bilet sau liber) ori cât de plină este fiecare zonă.
+
+- **Datele** vin de la `GET /v1/events/{event_id}/occupancy` (`getOccupancy`), prin `FestivalService.crowding()`: pe zonă, oamenii estimați și încărcarea (oameni împărțiți la capacitate). Sunt doar totaluri de grup; telefonul nu trimite nimic în plus.
+- **Treptele** sunt în `LocationCore` (`CrowdLevel`): „Liber” sub 50 %, „Se umple” până la 80 %, „Aproape plin” până la 100 %, „Plin” peste. Pragurile de 80 % și 100 % sunt cele din panoul web (`web/src/lib/incarcare.ts`); cel de 50 % există doar în aplicație.
+- **Niciodată doar culoare:** fiecare zonă are pe hartă simbolul și cuvântul treptei, legenda le repetă, iar rândul zonei alese spune și oamenii estimați, când serverul îi arată.
+- **Sub 10 telefoane** serverul ascunde cifra: zona rămâne gri, cu „Prea puțini ca să arătăm”. La fel o zonă fără capacitate.
+- **Reîmprospătare:** la 15 secunde cât fila Harta este pe ecran și aplicația în față, și imediat la întoarcere. La o eroare rămâne ultimul răspuns.
+- Legenda spune „orientativ” și, pentru o seară simulată, „date simulate”.
+- Fără server (datele din aplicație, „FestFlow Demo”) comutatorul lipsește.
+- Pentru capturi în Simulator: `-FFTab map -FFColoring crowding`.
+
+### Activările care te interesează
+
+Sub hartă, rândul „Activări care te interesează” deschide lista celor 23 de activări ale partenerilor, cu numele, brandul și zona. Vizitatorul marchează „Mă interesează” și, dacă vrea, un interval din seara aceasta, din sfert în sfert de oră. Când una e mai liberă și destul de aproape, primește o notificare locală: „Essence e mai liber acum · 3 min de mers”.
+
+- **Alegerile** (`ActivationInterests`) stau doar pe telefon, în `UserDefaults`, pentru o singură seară. Nu pleacă la server și nu promit nimic în schimb.
+- **Regula** este `InterestNudges`, în `LocationCore`. Anunță doar dacă: vizitatorul e în incintă, cu poziție precisă de cel mult două minute; ora serii e în intervalul ales (sau oricând, fără interval); activarea e liberă și nu se umple; mersul (linia dreaptă × 1,3, la 1,2 m/s) ține sub 6 minute.
+- **Aglomerația** ajunge la regulă printr-un `CrowdSignal`, din două surse. Coada de la stand (`QueueReading`: `poi_id`, `waiting`, `wait_seconds`, `level`, `trend`, `status`), când e proaspătă, are întâietate: se anunță la `level == free` și `trend != rising`. Altfel contează încărcarea zonei: „Liber” și, din ultimele trei citiri, ultima nu peste prima. Fără niciuna, necunoscut, deci niciun anunț.
+- **Cozile** vin de la `GET /v1/events/{event_id}/queues` (`getQueues`), prin `APIFestivalService.activationQueues()`, odată cu ocuparea. Lista le arată („4 la coadă · cam 3 min”). Un 404 sau orice altă eroare înseamnă „fără date despre cozi”: nu se arată nicio eroare, iar regula se întoarce la încărcarea zonei. Fără coadă, cele 19 activări de pe promenadă nu au aglomerație cunoscută și nu se anunță; se pot alege, iar lista le arată fără cifră.
+- **Când se verifică:** la fiecare poziție și la fiecare citire a aglomerației, pe care motorul de localizare o cere la 10 secunde cu aplicația în față (30 în fundal), doar cât există alegeri.
+- **Notificarea** trece prin `ActivationNotifier`, cu același acord separat. La apăsare se deschide Harta, cu activarea marcată; rândul ei apare sub hartă și fără permisiunea de notificări.
+- Merge doar cu server și cu urmărirea pornită (`FeatureFlags.interestNudges`). Pentru capturi: `-FFTab map -FFInterests partener-essence`.
+- Fiecare telefon așteaptă o întârziere proprie de 0–4 minute ale serii, scoasă din identificatorul lui și al activării, apoi verifică din nou. E doar o împrăștiere: coordonarea adevărată cere serverul și nu e construită.
+- Cel mult un anunț pe activare pe seară și unul la 10 minute ale serii, liniște comună, în ambele sensuri, cu activările din apropiere.
 
 ### Activările din apropiere
 

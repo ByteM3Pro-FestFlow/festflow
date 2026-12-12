@@ -1,7 +1,7 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CircleCheck, CircleDashed, FastForward, FlaskConical, Pause, Play, Radio, Smartphone } from "lucide-react";
 import { ContinuousTabs } from "@/components/continuous-tabs";
@@ -304,18 +304,24 @@ function Live() {
     return () => window.removeEventListener("keydown", renunta);
   }, [alegere]);
   /** În control, ce alegi pe hartă se deschide direct în fila lui. */
-  const laSelectie = (s: Selectie | null) => {
-    setSelectie(s);
-    if (s && vedere === "control") setFila("locuri");
-  };
+  const laSelectie = useCallback(
+    (s: Selectie | null) => {
+      setSelectie(s);
+      if (s && vedere === "control") setFila("locuri");
+    },
+    [vedere],
+  );
 
   const zonaAleasa = ocupare?.zones.find((z) => z.zone_id === ales);
 
-  const laMutare = async (m: Marioneta, pct: Punct) => {
-    const reusit = await muta(m.device_id, pct);
-    setNemutat(reusit ? null : (m.label ?? "Telefonul demo"));
-    return reusit;
-  };
+  const laMutare = useCallback(
+    async (m: Marioneta, pct: Punct) => {
+      const reusit = await muta(m.device_id, pct);
+      setNemutat(reusit ? null : (m.label ?? "Telefonul demo"));
+      return reusit;
+    },
+    [muta],
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -379,7 +385,7 @@ function Live() {
                   {zonaAleasa.load !== undefined && ` din ${zonaAleasa.capacity?.toLocaleString("ro-RO")}`}.
                 </>
               ) : (
-                `Fiecare punct este un telefon, fără nume.${simulator.activa ? " Pătratele sunt personalul." : ""} Apasă pe o zonă pentru detalii. Hartă demo, nu planul oficial.`
+                `${simulator.activa ? "Pătratele sunt personalul. " : ""}Apasă pe o zonă pentru detalii. Hartă demo, nu planul oficial.`
               )}
             </p>
           </div>

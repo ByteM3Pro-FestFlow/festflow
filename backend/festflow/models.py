@@ -48,6 +48,9 @@ class Device(Base):
     puppet: Mapped[bool] = mapped_column(server_default=text("false"))
     label: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Doar pentru marionete: câte notificări de activare s-au cerut. Stă aici, nu lângă țintă,
+    # fiindcă o marionetă care nu a fost mutată încă nu are rând în `puppet_targets`.
+    notify_sequence: Mapped[int] = mapped_column(server_default=text("0"))
 
 
 class Event(Base):
@@ -215,6 +218,31 @@ class SensorReading(Base):
     window_seconds: Mapped[int]
     count: Mapped[int]
     direction: Mapped[str]
+    virtual: Mapped[bool]
+    received_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class QueueReading(Base):
+    """Citirile senzorilor de coadă de la standuri, așa cum au sosit.
+
+    `measured_at` este pe ceasul din `time_basis`. Punctele de interes nu au tabel: `poi_id`
+    se verifică la primire, cu harta din `seed_data`.
+    """
+
+    __tablename__ = "queue_readings"
+    __table_args__ = (
+        CheckConstraint("time_basis IN ('wall', 'event')", name="time_basis"),
+        CheckConstraint("waiting >= 0", name="waiting"),
+        CheckConstraint("wait_seconds >= 0", name="wait_seconds"),
+        Index(None, "poi_id", "measured_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    poi_id: Mapped[str]
+    measured_at: Mapped[datetime]
+    time_basis: Mapped[str]
+    waiting: Mapped[int]
+    wait_seconds: Mapped[int | None]
     virtual: Mapped[bool]
     received_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
