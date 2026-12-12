@@ -5,7 +5,6 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from festflow.services import system
 from tests.conftest import REPO
 
 EXAMPLES = REPO / "contracts/examples"
@@ -221,9 +220,11 @@ def test_database_errors_hide_the_sent_values(api):
 
 
 def test_data_quality_notices_the_first_event(api, send):
-    def has_events():
-        return api.portal.call(system.has_location_events, api.app.state.engine)
+    def quality():
+        response = api.get("/v1/events/beach-please-2025/data-quality")
+        assert response.status_code == 200, response.text
+        return response.json()
 
-    assert has_events() is False
+    assert "last_event_at" not in quality()
     send(event())
-    assert has_events() is True
+    assert quality()["last_event_at"] == "2025-07-12T18:12:00Z"
