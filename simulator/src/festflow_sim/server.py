@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import http
 import json
 import mimetypes
+import os
 import sys
 import time
 import traceback
@@ -365,12 +367,104 @@ class ControlRoom:
             self.clients.discard(client)
 
 
-def _static(connection: ServerConnection, request):
-    """Serve the page; anything under /ws continues as a WebSocket."""
-    path = request.path.split("?", 1)[0]
+PUBLIC_PREFIX = "/public/"
+PIN_COOKIE = "festflow_pin"
+PIN_PAGE = """<!doctype html>
+<html lang="ro"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera de control | FestFlow</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+         background: #0b0b10; color: #f4f4f6; font: 16px/1.5 system-ui, sans-serif; }
+  form { display: grid; gap: 12px; width: min(320px, 90vw); }
+  h1 { font-size: 20px; margin: 0; }
+  p { margin: 0; color: #a0a0ad; }
+  input, button { font: inherit; padding: 12px 14px; border-radius: 10px;
+                  border: 1px solid #33333f; }
+  input { background: #15151c; color: inherit; }
+  button { background: #f4f4f6; color: #0b0b10; font-weight: 600; cursor: pointer; }
+</style>
+<form id="f">
+  <h1>Camera de control</h1>
+  <p>__MESSAGE__</p>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off"
+         aria-label="PIN-ul operatorului" autofocus required>
+  <button>Intră</button>
+</form>
+<script>
+  document.getElementById("f").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const base = location.pathname.replace(/[^/]*$/, "");
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = "festflow_pin=" + encodeURIComponent(document.getElementById("pin").value) +
+      "; Path=" + base + "; SameSite=Strict; Max-Age=43200" + secure;
+    location.reload();
+  });
+</script>
+</html>
+"""
+
+
+def _pin_from(cookies: str | None) -> str | None:
+    for part in (cookies or "").split(";"):
+        name, _, value = part.strip().partition("=")
+        if name == PIN_COOKIE:
+            return value
+    return None
+
+
+def route(path: str, cookies: str | None, pin: str) -> tuple[str, str]:
+    """Where a request goes: ("ws", ""), ("file", relative), ("pin", message) or ("refuse", "").
+
+    Requests under /public/ come from the internet, through the panel's proxy, and need the
+    operator's PIN in a cookie. Everything else is local: the panel's own connection, or a
+    laptop on an SSH tunnel. Without a configured PIN nothing public is served at all.
+    """
+    path = path.split("?", 1)[0]
+    public = path.startswith(PUBLIC_PREFIX)
+    if public:
+        path = path[len(PUBLIC_PREFIX) - 1 :]
+        given = _pin_from(cookies)
+        allowed = (
+            bool(pin) and given is not None and hmac.compare_digest(given.encode(), pin.encode())
+        )
+        if not allowed:
+            if path == "/ws":
+                return ("refuse", "")
+            if not pin:
+                return ("pin", "Controlul din afară este oprit: serverul nu are CONTROL_PIN.")
+            wrong = "PIN greșit. Încearcă din nou." if given is not None else ""
+            return ("pin", wrong or "Introdu PIN-ul operatorului.")
     if path == "/ws":
+        return ("ws", "")
+    return ("file", "index.html" if path in ("", "/") else path.lstrip("/"))
+
+
+def _static(connection: ServerConnection, request):
+    """Serve the page; anything under /ws continues as a WebSocket.
+
+    The socket closes after each page, and every answer says so (`Connection: close`):
+    a proxy that keeps connections alive would otherwise reuse a dead one and answer 500.
+    """
+    kind, value = route(
+        request.path, request.headers.get("Cookie"), os.environ.get("CONTROL_PIN", "")
+    )
+    if kind == "ws":
         return None
-    relative = "index.html" if path in ("", "/") else path.lstrip("/")
+    if kind == "refuse":
+        return connection.respond(http.HTTPStatus.UNAUTHORIZED, "PIN-ul lipsește\n")
+    if kind == "pin":
+        body = PIN_PAGE.replace("__MESSAGE__", value).encode()
+        headers = Headers(
+            {
+                "Content-Type": "text/html; charset=utf-8",
+                "Content-Length": str(len(body)),
+                "Cache-Control": "no-store",
+                "Connection": "close",
+            }
+        )
+        return Response(401, "Unauthorized", headers, body)
+    relative = value
     target = (UI_DIR / relative).resolve()
     if UI_DIR not in target.parents or not target.is_file():
         return connection.respond(http.HTTPStatus.NOT_FOUND, "nu există\n")
@@ -383,6 +477,7 @@ def _static(connection: ServerConnection, request):
             "Content-Type": content_type,
             "Content-Length": str(len(body)),
             "Cache-Control": "no-store",
+            "Connection": "close",
         }
     )
     return Response(200, "OK", headers, body)
