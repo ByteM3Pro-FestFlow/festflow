@@ -6,9 +6,10 @@ import { $, h, esc, fmt, pct } from "./dom.js";
 import { fmtDuration } from "./protocol.js";
 import { Chart } from "./charts.js";
 import { roleIcon } from "./staff.js";
+import { poiIcon, poiGlyph, categoryLabel } from "./poi.js";
 
 const KIND_LABEL = {
-  agent: "Persoană", group: "Grup", wave: "Val", zone: "Zonă", gate: "Poartă", path: "Alee", region: "Regiune",
+  agent: "Persoană", group: "Grup", wave: "Val", zone: "Zonă", gate: "Poartă", path: "Alee", region: "Regiune", poi: "Punct de interes",
 };
 const ROLE_LABEL = { visitor: "Vizitator", staff: "Personal", puppet: "Marionetă" };
 const PROFILE_LABEL = { punctual: "punctual", late: "întârziat", night_owl: "nocturn", early_leaver: "pleacă devreme" };
@@ -117,6 +118,7 @@ export class Inspector {
       case "gate": return map?.gateById.get(sel.id)?.name ?? sel.id;
       case "path": return sel.id;
       case "region": return `r ${Math.round(sel.r)} m`;
+      case "poi": return map?.poiById.get(sel.id)?.name ?? sel.id;
       default: return "";
     }
   }
@@ -211,6 +213,18 @@ export class Inspector {
         lanesInput.addEventListener("change", () => setLanes(+lanesInput.value));
         break;
       }
+      case "poi": {
+        const at = { at: [sel.x, sel.y] };
+        const staffIds = app.selectedStaffIds();
+        if (staffIds.length) box.append(btn(`Trimite aici personalul selectat (${staffIds.length})`, () => app.staffDispatch(staffIds, at), ".btn-accent"));
+        for (const r of app.state.hello?.staff_roles ?? []) box.append(btn(`+ ${r.name ?? r.id} aici`, () => app.command({ cmd: "staff", action: "add", role: r.id, count: 1, ...at }), "", "Adaugă un om din personal lângă punct"));
+        box.append(btn("Val aici", () => app.waveAt(at), "", "Un val cu setările din unealta Val"));
+        for (const k of app.dispatch.kinds().filter((c) => (c.fields ?? []).some((f) => f.type === "place"))) {
+          box.append(btn(`Provocare: ${k.label ?? k.kind}`, () => app.dispatch.quickStart(k.kind, at), ".btn-danger"));
+        }
+        box.append(btn("Centrează", () => app.centerOnSelection()));
+        break;
+      }
       case "path": {
         const closed = !!data?.closed;
         box.append(btn(closed ? "Deschide aleea" : "Închide aleea", () => app.command({ cmd: "path", id: sel.id, closed: !closed }), closed ? "" : ".btn-danger"));
@@ -245,6 +259,7 @@ export class Inspector {
   // -------------------------------------------------------------- data part
 
   renderData(sel, d) {
+    if (sel.kind === "poi") return this.poi(sel, d);
     switch (d.kind ?? sel.kind) {
       case "agent": return this.agent(d);
       case "group": return this.group(d);
@@ -467,6 +482,32 @@ export class Inspector {
       ["Densitate", `<span class="${d.density >= 3 ? "bad" : d.density >= 1.5 ? "warn" : ""}">${fmt(d.density, 2)} pers./m²</span>`],
       d.speed_factor != null && ["Factor de viteză", fmt(d.speed_factor, 2)],
     ]) + `<div class="insp-sec">Eșantion</div>${this.ids("agent", d.sample)}`;
+  }
+
+  /** A point of interest: what it is, then the region of 15 m around it. */
+  poi(sel, d) {
+    const app = this.app;
+    const p = app.state.map?.poiById.get(sel.id);
+    if (!p) return `<div class="empty">Punctul nu mai este pe hartă.</div>`;
+    const zone = p.zone_id && p.zone_id !== app.state.map.perimeterId ? this.zoneLink(p.zone_id) : `<span class="dim">promenadă</span>`;
+    let out = `<div class="poi-head">${poiIcon(p.category, 26, poiGlyph(p))}<div><b>${esc(categoryLabel(app, p.category))}</b>${p.brand ? `<div class="dim">${esc(p.brand)}</div>` : ""}</div></div>`;
+    out += this.kv([
+      ["Zona", zone, "txt"],
+      p.legend != null && ["Semn pe hartă", `<b>${esc(p.legend)}</b>${p.legend_section ? ` <span class="dim">· ${esc(p.legend_section)}</span>` : ""}`, "txt"],
+      p.legend == null && p.legend_section && ["Secțiune", esc(p.legend_section), "txt"],
+      ["Coordonate", `${fmt(p.x, 1)}, ${fmt(p.y, 1)} m`],
+    ]);
+    out += `<div class="insp-sec">Cine e în jur · ${fmt(sel.r ?? 15)} m</div>`;
+    out += this.kv([
+      ["Oameni", `<b>${fmt(d.people)}</b>`],
+      ["Bilet / promenadă", `<span style="color:var(--ticket)">${fmt(d.ticket)}</span> / <span style="color:var(--promenade)">${fmt(d.promenade)}</span>`],
+      ["Telefoane", fmt(d.devices)],
+      ["Personal", `<b>${fmt(d.staff)}</b>`],
+      d.r ? ["Densitate", `${fmt(d.people / (Math.PI * d.r * d.r), 2)} pers./m²`] : null,
+    ]);
+    if (d.by_state) out += `<div class="insp-sec">După stare</div>${this.counts(d.by_state, STATE_KEY_LABEL)}`;
+    out += `<div class="insp-sec">Eșantion</div>${this.ids("agent", d.sample)}`;
+    return out;
   }
 
   region(d) {

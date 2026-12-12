@@ -47,6 +47,9 @@ export function buildMap(m) {
     nodeById: new Map(),
     paths: [],
     pathById: new Map(),
+    pois: [],
+    poiById: new Map(),
+    poiCategories: Array.isArray(m?.poi_categories) ? m.poi_categories.filter((c) => c && c.id) : [],
   };
   (m?.zones ?? []).forEach((z, i) => {
     const poly = z.polygon ?? [];
@@ -79,6 +82,16 @@ export function buildMap(m) {
     const path = { ...p, id: p.id ?? `${p.from}--${p.to}`, ax: a.x, ay: a.y, bx: b.x, by: b.y };
     map.paths.push(path);
     map.pathById.set(path.id, path);
+  }
+  for (const p of Array.isArray(m?.pois) ? m.pois : []) {
+    const x = Number(p?.x), y = Number(p?.y);
+    if (!p || p.id == null || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const poi = { ...p, id: String(p.id), name: String(p.name ?? p.id), category: String(p.category ?? ""), x, y };
+    // what the search box matches: name, brand, legend mark, category, without diacritics
+    poi.search = [poi.name, p.brand, p.legend, p.legend_section, poi.category]
+      .filter(Boolean).join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    map.pois.push(poi);
+    map.poiById.set(poi.id, poi);
   }
   const pts = map.perimeter.length ? map.perimeter : [[0, 0], [map.width, map.height]];
   map.bbox = polyBBox(pts);
@@ -236,6 +249,7 @@ export function targetOf(sel) {
     case "gate": return { gate: sel.id };
     case "path": return { path: sel.id };
     case "region": return { region: { x: sel.x, y: sel.y, r: sel.r } };
+    case "poi": return { region: { x: sel.x, y: sel.y, r: sel.r ?? 15 } };
     default: return null;
   }
 }
@@ -243,6 +257,7 @@ export function targetOf(sel) {
 /** Does an inspect data object belong to the selection? */
 export function dataMatches(sel, data) {
   if (!sel || !data) return false;
+  if (sel.kind === "poi") return data.kind === "region";
   if (data.kind && data.kind !== sel.kind) return false;
   if (sel.kind === "region") return true;
   if (data.id == null) return true;

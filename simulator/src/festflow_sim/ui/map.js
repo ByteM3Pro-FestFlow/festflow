@@ -3,6 +3,7 @@
 import { FLAG, STATE, STATE_LABELS, DEST_EXIT, DEST_PROMENADE, NO_REPORT } from "./protocol.js";
 import { pointInPoly, segDist } from "./store.js";
 import { roleStyle, shapePath } from "./staff.js";
+import { drawPois } from "./poi.js";
 
 export const COLORS = {
   bg: "#0a0e13",
@@ -396,6 +397,11 @@ export class MapView {
       ctx.stroke(path);
       if (row?.closed) this.hatch(path, "rgba(255,84,104,0.4)");
     }
+
+    // points of interest: above zones and alleys, under people and staff
+    this.screenTransform();
+    this.poiDrawn = drawPois(this, now);
+    this.worldTransform();
 
     // selection shapes under the dots
     this.drawSelectionUnder(map, s);
@@ -824,6 +830,15 @@ export class MapView {
         const [x, y] = this.toScreen(g.x, g.y);
         ring(ctx, x, y, 19, COLORS.accent, 3);
       }
+    } else if (sel.kind === "poi") {
+      const [x, y] = this.toScreen(sel.x, sel.y);
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, (sel.r ?? 15) * this.cam.s, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ring(ctx, x, y, 12, COLORS.accent, 3);
     } else if (sel.kind === "region") {
       const [x, y] = this.toScreen(sel.x, sel.y);
       ctx.setLineDash([6, 4]);
@@ -924,6 +939,9 @@ export class MapView {
         const [x, y] = this.pos(i);
         ring(ctx, x, y, special ? 15 : 9, "rgba(255,255,255,0.95)", 2);
       }
+    } else if (hit.kind === "poi" || hit.kind === "poicluster") {
+      const d = (this.poiDrawn ?? []).find((q) => q.kind === hit.kind && (hit.kind === "poi" ? q.id === hit.id : q.key === hit.key));
+      if (d) ring(ctx, d.x, d.y, d.r + 2, "rgba(255,255,255,0.9)", 2);
     } else if (hit.kind === "gate") {
       const g = map.gateById.get(hit.id);
       if (g) {
@@ -1275,6 +1293,18 @@ export class MapView {
     for (const g of map.gates) {
       const [gx, gy] = this.toScreen(g.x, g.y);
       if ((gx - px) ** 2 + (gy - py) ** 2 <= 17 * 17) return { ...res, kind: "gate", id: g.id };
+    }
+    if (agents) {
+      let best = null, bd = Infinity;
+      for (const d of this.poiDrawn ?? []) {
+        const d2 = (d.x - px) ** 2 + (d.y - py) ** 2;
+        if (d2 <= d.r * d.r && d2 < bd) {
+          bd = d2;
+          best = d;
+        }
+      }
+      if (best?.kind === "poi") return { ...res, kind: "poi", id: best.id };
+      if (best) return { ...res, kind: "poicluster", key: `${Math.round(best.x)}:${Math.round(best.y)}`, ids: best.ids, counts: best.counts, sx: best.x, sy: best.y };
     }
     if (agents && fresh && this.app.layers.dots) {
       const lim = Math.max(6, this.dotRadius() + 4);

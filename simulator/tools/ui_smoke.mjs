@@ -5,8 +5,8 @@
 // Checks: hello, a status, a binary frame that decodes consistently, one inspect
 // round trip (agent if any dots, else the first zone), staff (flag bit 2 and the
 // inspect fields the Personal tab uses), the optional dispatcher / challenges
-// messages when the server sends them, series, and that the page files are
-// served. Exits non-zero on failure.
+// messages when the server sends them, the points of interest in hello.map when
+// present, series, and that the page files are served. Exits non-zero on failure.
 
 import { decodeFrame, FLAG } from "../src/festflow_sim/ui/protocol.js";
 import { createState, reduce, applyFrame, watchData } from "../src/festflow_sim/ui/store.js";
@@ -190,6 +190,7 @@ async function run() {
 
   await staffChecks();
   await dispatcherChecks();
+  poiChecks();
 
   check(seen.unknown.length === 0, `no unknown message types (${seen.unknown.join(", ")})`);
   ok(`log entries received: ${seen.log}`);
@@ -213,6 +214,46 @@ async function staffChecks() {
   check(roles.has(d?.staff_role), `staff_role "${d?.staff_role}" is one of hello.staff_roles`);
   check("post" in (d ?? {}) && "at_post" in (d ?? {}), `staff inspect has post=${JSON.stringify(d?.post)} at_post=${d?.at_post}`);
   check(typeof d?.label === "string" && d.label.length > 0, `staff label "${d?.label}"`);
+}
+
+const POI_CATEGORIES = new Set(["toilet", "food", "drink", "shop", "activation", "attraction", "service", "medical"]);
+
+/** hello.map.pois and hello.map.poi_categories: optional, checked when present. */
+function poiChecks() {
+  const m = state.hello.map;
+  if (!Array.isArray(m.pois)) {
+    ok("no hello.map.pois (layer hidden)");
+    return;
+  }
+  const ids = new Set();
+  const places = new Set([state.map.perimeterId, ...state.map.zones.map((z) => z.id)]);
+  const [x0, y0, x1, y1] = state.map.bbox;
+  let bad = 0;
+  for (const p of m.pois) {
+    const problems = [];
+    if (!p.id || ids.has(p.id)) problems.push("id missing or repeated");
+    ids.add(p.id);
+    if (!p.name) problems.push("no name");
+    if (!POI_CATEGORIES.has(p.category)) problems.push(`category ${p.category}`);
+    if (typeof p.x !== "number" || typeof p.y !== "number" || p.x < x0 - 1 || p.x > x1 + 1 || p.y < y0 - 1 || p.y > y1 + 1) problems.push(`position ${p.x}, ${p.y} outside the map`);
+    if (p.zone_id != null && !places.has(p.zone_id)) problems.push(`zone_id ${p.zone_id} unknown`);
+    if (problems.length) {
+      bad++;
+      if (bad <= 5) fail(`poi ${p.id}: ${problems.join(", ")}`);
+    }
+  }
+  check(bad === 0, `hello.map.pois: ${m.pois.length} points, ids unique, categories known, positions on the map (${bad} bad)`);
+  check(state.map.pois.length === m.pois.length, `every point of interest reaches the page (${state.map.pois.length})`);
+  if (Array.isArray(m.poi_categories)) {
+    const counts = new Map();
+    for (const p of m.pois) counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+    const wrong = m.poi_categories.filter((c) => !POI_CATEGORIES.has(c.id) || !c.label || c.count !== (counts.get(c.id) ?? 0));
+    check(wrong.length === 0, `hello.map.poi_categories: ${m.poi_categories.map((c) => `${c.id} ${c.count}`).join(", ")} (counts match the points)`);
+  } else ok("no hello.map.poi_categories (labels from the page)");
+  for (const q of ["red bull", "toaleta", "kfc"]) {
+    const n = state.map.pois.filter((p) => q.split(" ").every((w) => p.search.includes(w))).length;
+    check(n > 0, `search "${q}" finds ${n} point(s)`);
+  }
 }
 
 const FIELD_TYPES = new Set(["number", "bool", "select", "zone", "gate", "place"]);
