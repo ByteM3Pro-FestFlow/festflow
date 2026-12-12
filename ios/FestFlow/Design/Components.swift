@@ -72,7 +72,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: Theme.buttonHeight)
             .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(isEnabled ? Theme.text : Theme.line) }
             .contentShape(.rect(cornerRadius: Theme.Radius.control))
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .pressed(configuration.isPressed)
     }
 }
 
@@ -121,11 +121,13 @@ struct EmptyStateView<Actions: View>: View {
             Artwork(name: illustration, contentMode: .fit)
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.illustrationHeight)
-            Text(title).poster(56, relativeTo: .largeTitle)
+                .appears()
+            Text(title).poster(56, relativeTo: .largeTitle).appears(order: 1)
             Text(message)
                 .font(.title3)
                 .foregroundStyle(Theme.secondaryText)
-            actions.padding(.top, Theme.Space.s)
+                .appears(order: 2)
+            actions.padding(.top, Theme.Space.s).appears(order: 3)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

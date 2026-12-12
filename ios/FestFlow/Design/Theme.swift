@@ -205,7 +205,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, minHeight: Theme.buttonHeight)
             .background(isEnabled ? Theme.text : Theme.line, in: .rect(cornerRadius: Theme.Radius.control))
-            .opacity(configuration.isPressed ? 0.8 : 1)
+            .pressed(configuration.isPressed)
     }
 }
 
