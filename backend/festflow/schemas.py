@@ -804,10 +804,10 @@ class DispatcherSettings(Input):
 
 class GateOperations(Input):
     gate_id: Slug
-    name: PlainText = None
+    name: Annotated[PlainText, Field(max_length=80)] = None
     open: Flag
-    lanes: Quantity
-    base_lanes: Quantity
+    lanes: Annotated[int, Field(strict=True, ge=0, le=100)]
+    base_lanes: Annotated[int, Field(strict=True, ge=1, le=40)]
     staff: Quantity
     queue: Quantity
     wait_seconds: Quantity
@@ -835,7 +835,7 @@ class PostStaffing(Input):
 
 
 class Incident(Input):
-    id: Slug
+    id: Annotated[str, Field(pattern=r"^incident-[0-9]{1,9}$")]
     kind: IncidentKind
     label: Annotated[PlainText, Field(max_length=120)]
     place: Place = None
@@ -1063,11 +1063,11 @@ class RefusedResult(Input):
 CommandResult = Annotated[AppliedResult | RefusedResult, Field(discriminator="status")]
 
 
-class SimulationCommand(Output):
+class SimulationCommand(Input):
     id: Uuid
     sequence: Annotated[int, Field(ge=1)]
     event_id: Slug
-    run_id: str = None
+    run_id: Annotated[str, Field(min_length=1, max_length=64)] = None
     issuer: CommandIssuer
     decision_id: Uuid = None
     action: Action
