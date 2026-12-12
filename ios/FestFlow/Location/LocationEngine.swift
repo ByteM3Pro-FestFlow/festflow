@@ -45,10 +45,25 @@ final class LocationEngine: NSObject {
     private static let circleMargin = 100.0
     /// O oră a serii trece, la viteza cea mai mare din demo, în 50 de secunde, deci mai rar decât se citește ceasul.
     private static let restartJump: TimeInterval = 3600
+    private static let backwardJump: TimeInterval = 120
+    /// Un telefon care stă pe loc sub o locație simulată (Simulator, iPhone-ul mutat pe hartă) primește poziția
+    /// o singură dată. După atâta liniște, motorul o cere din nou, ca ultima poziție bună să nu se învechească.
+    /// Cât o ieșire își așteaptă a doua poziție, o cere repede: zona se schimbă în câteva secunde și în Simulator.
+    /// Pe un telefon cu GPS adevărat pozițiile vin cam o dată pe secundă, deci nu se ajunge aici.
+    private static let quietBeforeAsking: TimeInterval = 20
+    private static let quietBeforeAskingWhenLeaving: TimeInterval = 2.5
+    /// După ce telefonul și-a anunțat din nou locul fiindcă serverul nu îl arăta, următoarea încercare așteaptă
+    /// de fiecare dată dublu, ca o neînțelegere care nu trece să nu umple serverul de intrări.
+    private static let announceDelay: TimeInterval = 60
+    private static let longestAnnounceDelay: TimeInterval = 600
 
     @ObservationIgnored private let service: any TrackingService
     @ObservationIgnored private let store: any EventStore
     @ObservationIgnored private let sender: EventSender
+    /// Ține evenimentele până ajung pe disc: o scriere eșuată se reîncearcă, nu se pierde.
+    @ObservationIgnored private let writer: EventWriter
+    /// Serverul a răspuns că nu mai cunoaște telefonul.
+    @ObservationIgnored private let forgotten: AsyncStream<Void>
     @ObservationIgnored private let stateURL: URL
     @ObservationIgnored private let hasTicket: () -> Bool
     /// Serverul a primit evenimente noi, deci statisticile de pe ecran se pot reciti.
@@ -65,6 +80,8 @@ final class LocationEngine: NSObject {
     @ObservationIgnored private var isInMonitoredCircle = false
     @ObservationIgnored private var lastPoint: GeoPoint?
     @ObservationIgnored private var lastAdvance: Date?
+    /// Când a dat sistemul ultima poziție, bună sau nu.
+    @ObservationIgnored private var lastReceived: Date?
     @ObservationIgnored private var deliveredAt: Date?
     @ObservationIgnored private var maintenance: Task<Void, Never>?
     @ObservationIgnored private var updates: Task<Void, Never>?
@@ -75,7 +92,15 @@ final class LocationEngine: NSObject {
     /// De aceea se creează o singură dată și trăiește cât motorul.
     @ObservationIgnored private lazy var circleMonitor = Task { await CLMonitor("FestFlow") }
     @ObservationIgnored private var monitoredCircle: Venue.Circle?
-    @ObservationIgnored private var isMonitoringDistance = false
+    /// Ce a lăsat pornit un proces anterior nu se știe: prima hotărâre se aplică oricum, ca supravegherea
+    /// rămasă din altă zi să fie oprită.
+    @ObservationIgnored private var isCircleDecided = false
+    @ObservationIgnored private var isMonitoringDistance: Bool?
+    @ObservationIgnored private var lastSave: Date?
+    /// Ce a confirmat telefonul și serverul nu arăta la ultima verificare, și de câte ori la rând.
+    @ObservationIgnored private var doubt: (places: Set<Zone.ID>, count: Int)?
+    @ObservationIgnored private var announceNotBefore = Date.distantPast
+    @ObservationIgnored private var announceDelay = LocationEngine.announceDelay
     /// `CLServiceSession`, de la iOS 18. Fără ea, accesul „Întotdeauna” nu ține supravegherea în fundal.
     @ObservationIgnored private var alwaysSession: (any Sendable)?
 
@@ -88,7 +113,14 @@ final class LocationEngine: NSObject {
         self.stateURL = stateURL
         self.hasTicket = hasTicket
         self.onDelivery = onDelivery
-        sender = EventSender(store: store) { await service.deliver($0) }
+        let (forgotten, signal) = AsyncStream.makeStream(of: Void.self)
+        self.forgotten = forgotten
+        sender = EventSender(store: store) {
+            let outcome = await service.deliver($0)
+            if outcome == .unknownDevice { signal.yield() }
+            return outcome
+        }
+        writer = EventWriter(store: store)
         saved = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
         super.init()
         manager.delegate = self
@@ -105,12 +137,16 @@ final class LocationEngine: NSObject {
         network.start(queue: .global(qos: .utility))
         // Trezită în fundal, aplicația are câteva secunde: pornește cu ce știe, nu așteaptă rețeaua.
         apply()
+        Task { [weak self, forgotten] in
+            for await _ in forgotten { self?.announceAgain(because: "serverul nu mai cunoaște telefonul") }
+        }
         maintenance = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.refresh()
                 self.apply()
                 self.flush()
+                await self.compareWithServer()
                 try? await Task.sleep(for: .seconds(self.isForeground ? 10 : 30))
             }
         }
@@ -139,14 +175,60 @@ final class LocationEngine: NSObject {
 
     /// O pauză sau altă viteză mută ora serii cu puțin. Un salt mare înseamnă altă rulare a demo-ului, iar serverul
     /// nu mai știe ce a fost înainte: telefonul își anunță din nou locul.
+    ///
+    /// Și un pas înapoi mai mic spune același lucru, dacă seara curgea și curge la fel: o pauză sau altă viteză
+    /// nu dau ora înapoi fără să schimbe mersul ceasului. Restul cazurilor le prinde `compareWithServer`.
     private func follow(_ clock: EventClock) {
         let now = Date.now
         let jump = clock.eventTime(at: now).timeIntervalSince(saved.clock.eventTime(at: now))
+        let flowsAsBefore = clock.isRunning && saved.clock.isRunning && clock.speed == saved.clock.speed
         saved.clock = clock
-        guard abs(jump) > Self.restartJump else { return }
+        guard abs(jump) > Self.restartJump || flowsAsBefore && jump < -Self.backwardJump else { return }
+        announceAgain(because: "ora serii a sărit")
+    }
+
+    /// Serverul nu mai știe unde este telefonul: vizitele se anunță din nou, de la locul de acum.
+    private func announceAgain(because reason: String) {
+        log.notice("Locul se anunță din nou: \(reason, privacy: .public)")
         saved.visits.restart()
-        saved.approach = ApproachTracker()
+        saved.approach.restart()
+        doubt = nil
         showPlace()
+        save()
+    }
+
+    /// Plasa de siguranță pentru orice pierdere pe care telefonul nu o vede: seara golită și repornită aproape
+    /// de aceeași oră, o bază de date refăcută, un eveniment refuzat. Când coada e goală și serverul nu arată,
+    /// la două verificări la rând, ce a confirmat telefonul, locul se anunță din nou.
+    private func compareWithServer() async {
+        guard let plan = saved.plan, let evening, saved.clock.isRunning, saved.visits.isInside(plan.venue) else {
+            doubt = nil
+            return
+        }
+        let mine = saved.visits.confirmed
+        await writing?.value
+        // Cât mai e ceva de trimis, serverul are voie să fie în urmă. Fără răspuns nu se trage nicio concluzie.
+        guard await writer.count == 0, (try? await sender.flush()) == true,
+            let theirs = try? await service.presence(eventID: plan.eventID, evening: evening.id)
+        else { return }
+        // Între timp telefonul a confirmat altceva: răspunsul nu mai e despre același lucru.
+        guard saved.visits.confirmed == mine else {
+            doubt = nil
+            return
+        }
+        // Între două zone telefonul nu are zonă confirmată, iar serverul o poate arăta încă pe cea veche.
+        let zone = saved.visits.currentZone(in: plan.venue)?.id
+        if theirs.isInVenue, zone == nil || zone == theirs.zoneID {
+            doubt = nil
+            announceDelay = Self.announceDelay
+            return
+        }
+        let count = (doubt?.places == mine ? doubt?.count ?? 0 : 0) + 1
+        doubt = (mine, count)
+        guard count >= 2, Date.now >= announceNotBefore else { return }
+        announceNotBefore = .now.addingTimeInterval(announceDelay)
+        announceDelay = min(announceDelay * 2, Self.longestAnnounceDelay)
+        announceAgain(because: "serverul nu arată ce a confirmat telefonul")
     }
 
     private var evening: TrackingPlan.Evening? { saved.plan?.evening(at: saved.clock.eventTime(at: .now)) }
@@ -182,7 +264,8 @@ final class LocationEngine: NSObject {
     }
 
     private func monitor(_ circle: Venue.Circle?) {
-        guard circle != monitoredCircle else { return }
+        guard circle != monitoredCircle || !isCircleDecided else { return }
+        isCircleDecided = true
         monitoredCircle = circle
         if circle == nil { isInMonitoredCircle = false }
         let monitor = circleMonitor
@@ -251,7 +334,8 @@ final class LocationEngine: NSObject {
         // Un telefon care stă pe loc poate să nu mai primească poziții, dar timpul lui în zonă trece.
         updates = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds((self?.saved.clock.speed ?? 1) > 1 ? 2 : 10))
+                // Cu seara accelerată, bătaia e destul de deasă cât punctele să rămână la 1–2 minute ale serii.
+                try? await Task.sleep(for: .seconds((self?.saved.clock.speed ?? 1) > 1 ? 1 : 10))
                 if !Task.isCancelled { self?.tick() }
             }
         }
@@ -268,6 +352,7 @@ final class LocationEngine: NSObject {
         guard let plan = saved.plan, let evening else { return }
         // La pornire, sistemul dă întâi ultima poziție cunoscută, care poate fi de ieri.
         guard abs(location.timestamp.timeIntervalSinceNow) < 30 else { return }
+        lastReceived = .now
         // O poziție luată chiar înaintea ultimei bătăi de ceas ar părea veche și s-ar pierde.
         let at = max(location.timestamp, lastAdvance?.addingTimeInterval(0.001) ?? .distantPast)
         let point = GeoPoint(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
@@ -275,6 +360,7 @@ final class LocationEngine: NSObject {
         lastAdvance = at
         lastPoint = point
         record(saved.visits.observe(fix, in: plan.venue, clock: saved.clock))
+        saveSoon()
         showPlace()
         approach(location, at: point, plan: plan, evening: evening)
         // Intrarea în cerc sau plecarea din el schimbă ce trebuie să meargă mai departe.
@@ -286,14 +372,28 @@ final class LocationEngine: NSObject {
         let now = Date.now
         lastAdvance = now
         record(saved.visits.tick(at: now, in: plan.venue, clock: saved.clock))
+        let quiet = saved.visits.isLeaving ? Self.quietBeforeAskingWhenLeaving : Self.quietBeforeAsking
+        if updates != nil, lastReceived.map({ now.timeIntervalSince($0) >= quiet }) ?? true {
+            lastReceived = now
+            manager.stopUpdatingLocation()
+            manager.startUpdatingLocation()
+        }
+        saveSoon()
         apply()
     }
 
-    /// Doar cu bilet, și doar cât telefonul e în afara incintei.
+    /// Doar cu bilet, și doar pe drumul spre incintă: după ce telefonul a fost înăuntru, în seara aceea nu mai
+    /// pleacă niciun prag, nici la plecarea acasă.
     private func approach(
         _ location: CLLocation, at point: GeoPoint, plan: TrackingPlan, evening: TrackingPlan.Evening
     ) {
-        guard hasTicket(), !saved.visits.isInside(plan.venue), !plan.venue.perimeter.polygon.contains(point),
+        if saved.visits.isInside(plan.venue) || plan.venue.perimeter.polygon.contains(point) {
+            let before = saved.approach
+            saved.approach.arrive(evening: evening.id)
+            if saved.approach != before { save() }
+            return
+        }
+        guard hasTicket(),
             let distance = saved.approach.observe(
                 point, destination: plan.destination, thresholds: plan.approachThresholds, evening: evening.id)
         else { return }
@@ -332,14 +432,28 @@ final class LocationEngine: NSObject {
 
     private func save() { persist([]) }
 
+    /// Ultimul moment dinăuntru trebuie să ajungă pe disc: dacă aplicația e oprită, cu el se încheie vizita.
+    /// Cel mult o dată pe minut al serii și o dată pe secundă reală, doar cât telefonul are o vizită în curs.
+    private func saveSoon() {
+        let interval = max(1, 60 / max(saved.clock.speed, 1))
+        guard !saved.visits.confirmed.isEmpty, lastSave.map({ Date.now.timeIntervalSince($0) >= interval }) ?? true
+        else { return }
+        save()
+    }
+
     /// Evenimentul se scrie înaintea stării: dacă aplicația e oprită între ele, o intrare se repetă, ceea ce
     /// serverul înțelege; invers, s-ar pierde. Scrierile merg una după alta, ca starea veche să nu o acopere pe cea nouă.
+    /// Un eveniment care nu s-a putut scrie rămâne în `writer` și se reîncearcă la fiecare scriere următoare.
     private func persist(_ items: [QueuedEvent]) {
         let state = saved
+        lastSave = .now
         writing = Task { [previous = writing] in
             await previous?.value
+            guard await writer.write(items) else {
+                log.error("Coada nu se poate scrie; evenimentele așteaptă în memorie")
+                return
+            }
             do {
-                for item in items { try await store.append(item) }
                 try FileManager.default.createDirectory(
                     at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try JSONEncoder().encode(state)
@@ -379,7 +493,7 @@ final class LocationEngine: NSObject {
     }
 
     private func showQueue() async {
-        let waiting = (try? await store.pending(limit: 1000).count) ?? 0
+        let waiting = ((try? await store.pending(limit: 1000).count) ?? 0) + (await writer.count)
         guard checkpoint != nil else { return }
         checkpoint?.waiting = waiting
         checkpoint?.deliveredAt = deliveredAt

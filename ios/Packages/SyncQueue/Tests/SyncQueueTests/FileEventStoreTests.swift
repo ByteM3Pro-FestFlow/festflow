@@ -86,3 +86,79 @@ private actor Server {
     }
     #expect(await server.batches.flatMap { $0 } == events.map(\.id))
 }
+
+@Test func aTornLineDoesNotSwallowTheNextEvent() async throws {
+    let url = temporaryFile()
+    let first = event(at: 10), second = event(at: 20), third = event(at: 30)
+    let store = FileEventStore(url: url)
+    try await store.append(first)
+    // O scriere eșuată la jumătate, cu coada deja deschisă: discul plin a lăsat o bucată de linie.
+    let file = try FileHandle(forWritingTo: url)
+    try file.seekToEnd()
+    try file.write(contentsOf: Data("{\"id\":\"3F2".utf8))
+    try file.close()
+
+    try await store.append(second)
+    try await store.append(third)
+    #expect(try await store.pending(limit: 10) == [first, second, third])
+    #expect(try await FileEventStore(url: url).pending(limit: 10) == [first, second, third])
+}
+
+@Test func aFailedAppendLeavesNothingBehindAndCanBeRetried() async throws {
+    let url = temporaryFile()
+    let first = event(at: 10), second = event(at: 20)
+    let store = FileEventStore(url: url)
+    try await store.append(first)
+    // Fișierul nu se mai poate scrie, ca la un disc plin.
+    try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: url.path)
+    try FileManager.default.setAttributes(
+        [.posixPermissions: 0o500], ofItemAtPath: url.deletingLastPathComponent().path)
+    await #expect(throws: (any Error).self) { try await store.append(second) }
+    #expect(try await store.pending(limit: 10) == [first])
+    try FileManager.default.setAttributes(
+        [.posixPermissions: 0o700], ofItemAtPath: url.deletingLastPathComponent().path)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+
+    try await store.append(second)
+    #expect(try await FileEventStore(url: url).pending(limit: 10) == [first, second])
+}
+
+/// O coadă care refuză scrierile cât e „plină”.
+private actor FullDisk: EventStore {
+    private let store = InMemoryEventStore()
+    private var isFull = true
+
+    func free() { isFull = false }
+    func append(_ event: QueuedEvent) async throws {
+        if isFull { throw CocoaError(.fileWriteOutOfSpace) }
+        await store.append(event)
+    }
+    func pending(limit: Int) async throws -> [QueuedEvent] { await store.pending(limit: limit) }
+    func acknowledge(_ ids: Set<QueuedEvent.ID>) async throws { await store.acknowledge(ids) }
+}
+
+@Test func aFailedWriteIsRetriedInOrder() async throws {
+    let disk = FullDisk()
+    let writer = EventWriter(store: disk)
+    let first = event(at: 10), second = event(at: 20), third = event(at: 30)
+    #expect(await writer.write([first, second]) == false)
+    #expect(await writer.write([third]) == false)
+    #expect(await writer.count == 3)
+    #expect(try await disk.pending(limit: 10).isEmpty)
+
+    await disk.free()
+    #expect(await writer.write())
+    #expect(await writer.count == 0)
+    #expect(try await disk.pending(limit: 10) == [first, second, third])
+    // Nimic nu se scrie de două ori.
+    #expect(await writer.write([first]))
+    #expect(try await disk.pending(limit: 10).count == 3)
+}
+
+@Test func aBatchFromAForgottenPhoneStillLeavesTheQueue() async throws {
+    let store = InMemoryEventStore()
+    await store.append(event(at: 10))
+    let sender = EventSender(store: store) { _ in .unknownDevice }
+    #expect(try await sender.flush())
+    #expect(await store.pending(limit: 10).isEmpty)
+}

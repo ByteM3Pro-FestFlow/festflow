@@ -115,8 +115,14 @@ Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coa
 | În incintă sau cu aplicația deschisă | Orice permisiune, cu localizare precisă | Poziții continue, din care `VisitTracker` scoate intrările, ieșirile și câte un punct pe minut al serii |
 
 - Regulile sunt în `LocationCore` (`VisitTracker`, `ApproachTracker`), fără iOS, deci se testează pe Mac.
-- Coada este un fișier, `Application Support/Localizare/coada.jsonl`. Un eveniment iese din ea abia după răspunsul serverului, deci rezistă la lipsa rețelei și la oprirea aplicației. Vizita în curs se păstrează în `stare.json`.
+- O ieșire se confirmă doar la a doua poziție din afară, niciodată la o bătaie de ceas, și poartă ora și locul ultimului moment dinăuntru. Așa rămâne corectă și când aplicația a fost oprită și repornită în altă parte.
+- Punctele pleacă o dată pe minut al serii, cel mult unul pe secundă reală, și pe loc la un salt de peste 30 m făcut imposibil de repede (telefonul mutat în demo). După 2 minute reale fără o poziție bună nu mai pleacă niciunul.
+- Pragurile de distanță se anunță doar pe drumul spre incintă: niciunul după ce telefonul a fost înăuntru în seara aceea și niciunul cât distanța crește.
+- Coada este un fișier, `Application Support/Localizare/coada.jsonl`. Un eveniment iese din ea abia după răspunsul serverului, deci rezistă la lipsa rețelei și la oprirea aplicației. O scriere eșuată se reîncearcă (`EventWriter`). Vizita în curs se păstrează în `stare.json`, cu ultimul moment dinăuntru, scris cel puțin o dată pe minut al serii.
+- Dacă serverul nu mai arată ce a confirmat telefonul (seara golită și repornită, bază de date refăcută), telefonul își anunță din nou locul. Cele trei semne sunt în `docs/05-localizare-geofencing.md`, „Când serverul uită telefonul”.
 - În afara incintei nu se înregistrează poziții. Cine nu are bilet nu trimite nimic până nu intră.
+- Sub o locație simulată (Simulator, iPhone-ul mutat pe hartă) un telefon care stă pe loc poate primi poziția o singură dată. După 20 de secunde de liniște motorul o cere din nou, iar cât o ieșire își așteaptă a doua poziție, după 2,5 secunde.
+- La prima pornire a fiecărui proces, în afara serilor de eveniment, se opresc și supravegherile rămase de la o pornire anterioară.
 - Din Simulator: `xcrun simctl location <udid> set 43.966086,28.641551` pune telefonul în Berărie.
 
 ### Datele demo
