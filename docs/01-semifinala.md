@@ -57,7 +57,7 @@ După fiecare val, `main` ține un demo care merge. Ramurile de domeniu intră �
 | 0 | Contractul C1 | Testul de determinism și jurnalul de comenzi; #135; seara `seara-agent`; scorul; reacția vizitatorilor la o notificare; cine a dat comanda | Pivotul în `CLAUDE.md` și `docs/` |
 | 1 | O singură migrare pentru tot; tabloul operațional; coada de comenzi; personalul pe poartă; detectorul de situații; #62 și #65 | Trimite tabloul operațional; execută comenzile din coadă; fila „Agent” din camera de control; punctul de verificare K1 | Pagina de supraveghere pe date de probă, în spatele unui flag oprit |
 | 2 | Limitele și executorul; API-ul de decizii; bucla agentului; chatul; uneltele MCP | Punctele de verificare K2 și K3 | Pagina legată la backend; chatul; personalul citit din backend; turul „Demo”; testul de fum al paginii |
-| 3 | Contractul C2; sosirile pe poartă din zonele de apropiere (#103); evaluarea în trei moduri; latența măsurată | Zonele de apropiere pe hartă (#102) și în motor (#105); vederea „Pe drum” | Zonele de apropiere pe telefon (#104) și în panou (#106); #76 |
+| 3 | Contractul C2; sosirile pe poartă din zonele de apropiere (#103); evaluarea în trei moduri; latența măsurată | Zonele de apropiere pe hartă (#102) și în motor (#105); vederea „Pe drum” | Zonele de apropiere pe telefon (#104) și în panou (#106); #76, făcut mai devreme |
 | 4 | — | „Ce-ar fi dacă”, dacă rămâne timp | Scenariul de demo (#95), prezentarea, varianta locală (#96), lista pentru oameni |
 
 Firul de restanțe lucrează în afara valurilor: întâi B1–B4, apoi caută defecte în `main` după fiecare val.
@@ -116,7 +116,7 @@ Implementarea și verificarea se fac cu Opus 5.5 (`claude-opus-5-5`). La taskuri
 | R10 | Testul de fum al paginii de supraveghere | Opus 5.5 | 2 |
 | R11 | Zona de apropiere pe telefon (#104) | Proiectare Fable, Opus 5.5, +V2 | 3 |
 | R12 | Vederea „Pe drum” în panou (#106) | Opus 5.5 | 3 |
-| R13 | Aplicația retrimite biletul și favoriții după golirea serii (#76) | Opus 5.5 | 3 |
+| R13 | Aplicația retrimite biletul și favoriții după golirea serii (#76); în `main` | Opus 5.5 | 3 |
 | R14 | Scenariul de demo (#95) | Fable | 4 |
 | R15 | Prezentarea | Opus 5.5 | 4 |
 | R16 | Varianta locală de rezervă (#96) | Opus 5.5 | 4 |

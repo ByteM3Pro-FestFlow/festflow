@@ -4,7 +4,7 @@ Acest fișier descrie două lucruri legate: agentul de operațiuni, care ruleaz�
 
 ## Agentul de operațiuni
 
-Agentul se construiește acum, după pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`). Până când contractul C1 și taskurile din `docs/01-semifinala.md` intră în `main`, tot ce urmează este proiectul hotărât, nu cod existent; endpoint-urile de la sfârșitul secțiunii sunt cele din ciorna contractului și se aduc la zi după ea.
+Agentul se construiește acum, după pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`). Contractul C1 este în `main`; codul agentului din backend nu este încă. Până când taskurile A din `docs/01-semifinala.md` intră în `main`, tot ce urmează este proiectul hotărât și contractul lui, nu cod care rulează.
 
 ### Ce face și ce nu face
 
@@ -56,8 +56,8 @@ Limitele nu stau în prompt. Fiecare acțiune propusă trece printr-un modul fă
 | Limită | Valoarea implicită |
 | --- | --- |
 | Angajați la o singură mutare | Cel mult 4 |
-| Oameni rămași la postul din care se pleacă | Cel puțin 1 cu acel rol; la o poartă deschisă, cel puțin minimul dispecerului |
-| Pauză între două schimbări ale agentului în același loc | 300 de secunde ale serii |
+| Oameni rămași la postul din care se pleacă | Cel puțin 1 cu acel rol; pentru personalul de poartă, la o poartă deschisă, cel puțin minimul dispecerului |
+| Interval minim între două schimbări ale agentului în același loc | 300 de secunde ale serii |
 | Notificări către vizitatori | Una pe țintă la 15 minute ale serii și cel mult 6 pe oră a serii |
 | Culoarele de bază ale unei porți | Cel mult cu 2 peste valoarea de dinaintea primei schimbări a agentului (refuzul `max_gate_lanes`) |
 
@@ -86,7 +86,7 @@ Omul acceptă, respinge sau anulează o decizie întreagă din pagina de suprave
 - O acțiune nu se mai poate anula după ce alta, mai nouă, a schimbat aceeași valoare: culoarele aceleiași porți, starea aceluiași stand, a aceleiași zone sau alei, dispecerul. Dacă cea nouă este anulată, cea veche se poate anula din nou. O mutare de angajați nu este înlocuită niciodată de alta.
 - Cele trei apeluri răspund la fel dacă sunt repetate; când cererea nu mai este posibilă, răspunsul este 409.
 
-O decizie se schimbă după ce apare, iar numărul ei de revizie (`revision`) crește la fiecare schimbare. Panoul citește întâi lista, apoi primește pe fluxul live decizia întreagă la fiecare schimbare; după o întrerupere cere doar ce s-a schimbat de la ultima revizie văzută. Golirea serii (`POST /v1/simulation/reset`) șterge tabloul operațional, comenzile, deciziile și problemele; rămân modul agentului și regulile permanente. După o repornire a serii fără golire, deciziile rulării dinainte rămân ale ei: comenzile unei rulări nu se aplică în alta.
+O decizie se schimbă după ce apare, iar numărul ei de revizie (`revision`) crește la fiecare schimbare. Panoul citește întâi lista, apoi primește pe fluxul live decizia întreagă la fiecare schimbare; după o întrerupere cere doar ce s-a schimbat de la ultima revizie văzută. Golirea serii (`POST /v1/simulation/reset`) șterge, pe lângă evenimentele de locație, citirile senzorilor și telefoanele virtuale, și tabloul operațional, comenzile, deciziile și problemele; rămân modul agentului și regulile permanente. După o repornire a serii fără golire, deciziile rulării dinainte rămân ale ei: comenzile unei rulări nu se aplică în alta.
 
 ### Chatul
 
@@ -98,20 +98,20 @@ Chatul este pentru două lucruri: omul întreabă agentul de ce a făcut ceva ș
 
 ### Configurare
 
-Backendul ține el însuși bucla, peste API-ul Claude, pentru că acțiunile trebuie să poată aștepta acceptul omului. Modelul este `claude-opus-5-5`, fixat în cod; identificatorul lui se păstrează pe fiecare decizie. Testele folosesc un model înregistrat și nu ating rețeaua.
+Backendul ține el însuși bucla, peste API-ul Claude, pentru că acțiunile trebuie să poată aștepta acceptul omului. Modelul este `claude-opus-5-5`, fixat în codul agentului, nu într-o setare; identificatorul lui se păstrează pe fiecare decizie. Testele folosesc un model înregistrat și nu ating rețeaua.
 
 | Variabilă | Unde | Ce face |
 | --- | --- | --- |
 | `AGENT_ENABLED` | Backend | Comutatorul agentului. Oprit implicit; `1` îl pornește. Cu el oprit nu se face niciun apel la model și toate endpoint-urile existente se poartă ca înainte |
 | `ANTHROPIC_API_KEY` | Backend | Cheia API-ului Claude, citită din mediu. Nu se scrie nicăieri în repo |
-| `AGENT_EFFORT`, `AGENT_FALLBACKS`, `AGENT_TIMEOUT_SECONDS`, `AGENT_POLL_SECONDS` | Backend | Opționale, cu valori implicite: `low`, pornit, 60 și 2 |
+| `AGENT_EFFORT`, `AGENT_FALLBACKS`, `AGENT_TIMEOUT_SECONDS` | Backend | Opționale, cu valori implicite: `low`, pornit și 60 de secunde |
 | `AGENT_UI` | Serverul panoului web | `1` arată secțiunea „Agent” din `/admin`; altfel panoul arată ca înainte |
 
-Agentul are nevoie și de `AGENT_ENABLED=1`, și de cheie. Codul backendului care le citește nu este încă în `main`.
+Agentul are nevoie și de `AGENT_ENABLED=1`, și de cheie. Codul agentului, cu modelul fixat și cu citirea acestor variabile, este pe ramurile backendului și nu este încă în `main`; `AGENT_UI` este citit deja de panoul din `main`.
 
 ### Endpoint-urile din contractul C1
 
-Contractul C1 este în `main`; sursa rămâne `contracts/openapi.yaml`, iar regulile lui sunt în `contracts/README.md`, „Operațiuni și agent”. Backendul le implementează pe rând (taskurile A din `docs/01-semifinala.md`), deci nu toate răspund încă în `main`.
+Contractul C1 este în `main`; sursa rămâne `contracts/openapi.yaml`, iar regulile lui sunt în `contracts/README.md`, „Operațiuni și agent”. Backendul le implementează pe rând (taskurile A din `docs/01-semifinala.md`); în `main` nu răspunde încă niciunul dintre cele de mai jos.
 
 | Endpoint | La ce folosește |
 | --- | --- |
@@ -126,7 +126,7 @@ Contractul C1 este în `main`; sursa rămâne `contracts/openapi.yaml`, iar regu
 | `GET` și `POST /v1/events/{event_id}/agent/policies`, `DELETE .../policies/{policy_id}` | Regulile permanente |
 | `POST /v1/events/{event_id}/agent/chat` | Chatul, cu răspunsul în flux |
 
-Fluxul live existent (`/v1/events/{event_id}/live`) primește trei mesaje noi: `operations_updated` când se schimbă tabloul operațional sau când acesta se învechește, `decision` cu decizia întreagă la fiecare schimbare a ei și `agent` când se schimbă modul sau starea agentului. La conectare nu se trimite nicio decizie. Un tablou operațional este proaspăt 60 de secunde reale; după aceea `status` devine `no_data`, cu ultimele cifre, și nu se citește ca zero.
+Fluxul live existent (`/v1/events/{event_id}/live`) primește trei mesaje noi: `operations_updated` când a sosit un tablou operațional nou sau s-a schimbat ceva calculat din el, cel mult o dată pe secundă, iar panoul recitește prin REST; `decision` cu decizia întreagă la fiecare schimbare a ei; `agent` când se schimbă modul sau starea agentului. La conectare nu se trimite nicio decizie. După golirea serii, `operations_updated` vine cu subiectul `decisions`, iar panoul citește lista din nou. Backendul aflat în lucru îl trimite și când tabloul trece din proaspăt în vechi; contractul nu o cere. Un tablou operațional este proaspăt 60 de secunde reale; după aceea `status` devine `no_data`, cu ultimele cifre, și nu se citește ca zero.
 
 ## Serverul MCP
 
