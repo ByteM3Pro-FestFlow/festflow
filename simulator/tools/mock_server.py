@@ -11,6 +11,9 @@ It also plays the automatic dispatcher and the challenges from PROTOCOL.md
 before the engine has them: `hello.challenges`, `status.staffing`,
 `status.challenges`, and the `challenge`, `challenge_clear` and `staff release`
 commands.
+
+The points of interest (`hello.map.pois`, `poi_categories`) come from
+`mock_pois.json`, a snapshot of the 177 points of the detailed demo map.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from festflow_sim.cli import MAP_DIR, SOURCE_NAME
 from festflow_sim.demo_map.model import centroid, load_source
 
 UI_DIR = Path(__file__).resolve().parents[1] / "src" / "festflow_sim" / "ui"
+POIS = json.loads((Path(__file__).with_name("mock_pois.json")).read_text(encoding="utf-8"))
 DM = load_source(MAP_DIR / SOURCE_NAME)
 ZONE_INDEX = {z.id: i for i, z in enumerate(DM.zones)}
 
@@ -630,6 +634,8 @@ class Sim:
                     }
                     for p in DM.paths
                 ],
+                "pois": POIS["pois"],
+                "poi_categories": POIS["poi_categories"],
             },
             "lineup": LINEUP,
             "scenarios": [
