@@ -41,7 +41,12 @@ Două contracte leagă firele. Până când unul este înghețat, cine îl consu
 
 Pe lângă ele, firul Simulator definește harta cu zonele de apropiere (după C2) și ce face fiecare comandă, cu motivele ei de refuz (odată cu C1).
 
-Starea la scrierea acestui fișier (13 decembrie, după miezul nopții): niciunul dintre cele două contracte nu este încă în `main`. Numele de endpoint-uri și de unelte din `docs/13-mcp.md` sunt cele din ciorna C1 și se aduc la zi când contractul intră.
+Starea în noaptea de 13 decembrie:
+
+- **C1 este în `main`** (PR #252); `docs/13-mcp.md` îi folosește numele. C2 nu este încă scris.
+- **Pagina de supraveghere este în `main`, pe date de probă**, în spatele flagului `AGENT_UI` (R1–R4, PR #296). Legarea la backend (R6) și legătura cu harta (R5) sunt în lucru.
+- **Retrimiterea după golirea serii** de pe telefon este în `main` (#76, PR #289); nu a fost încercată pe un telefon real.
+- Din backendul agentului și din legătura simulatorului nimic nu este încă în `main`; taskurile A și S sunt în lucru pe ramurile lor.
 
 ## Valurile
 

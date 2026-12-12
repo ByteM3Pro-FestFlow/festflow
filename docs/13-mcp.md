@@ -35,7 +35,7 @@ Modelul răspunde doar prin apeluri de unelte: câte una pentru fiecare fel de a
 | Trimite o notificare celor cu aplicația dintr-un loc, cu o alternativă | Cere acceptul omului | Nu se poate anula |
 | Pornește sau oprește dispecerul din simulator | Cere acceptul omului | Aceeași comandă, cu starea dinainte |
 
-Tabelul este cel din ciorna contractului C1. Pivotul cere acceptul doar pentru închidere; ciorna îl cere și pentru redeschidere, ceea ce este mai strict. Treapta o hotărăște codul, după felul acțiunii, nu modelul. Semnalarea unei zone, luată în calcul la început, a fost scoasă.
+Tabelul este cel din contractul C1 (`contracts/README.md`, „Operațiuni și agent”). Pivotul cere acceptul doar pentru închidere; contractul îl cere și pentru redeschidere, ceea ce este mai strict. Treapta o hotărăște codul, după felul acțiunii, nu modelul. Semnalarea unei zone, luată în calcul la început, a fost scoasă.
 
 Modul agentului schimbă treapta pentru toate:
 
@@ -47,18 +47,21 @@ Modul agentului schimbă treapta pentru toate:
 
 Separat de mod, agentul are o stare: oprit, activ sau în pauză. „În pauză” înseamnă că ar trebui să meargă, dar s-a oprit singur (modelul nu răspunde, tabloul operațional lipsește); reîncearcă la următorul declanșator.
 
-O propunere pe care nu o acceptă nimeni expiră la o oră a serii scrisă pe ea. Fiecare acțiune are o comandă pe care simulatorul o poate executa (`docs/09-simulator-harta-demo.md`).
+O propunere pe care nu o acceptă nimeni expiră la o oră a serii scrisă pe ea (`expires_at`). Poate fi acceptată cel puțin 10 minute ale serii și cel puțin 60 de secunde reale, ca la viteze mari ale simulatorului omul să apuce să apese. Propunerile unei rulări vechi a simulatorului expiră la primul tablou operațional al unei rulări noi. Fiecare acțiune are o comandă pe care simulatorul o poate executa (`docs/09-simulator-harta-demo.md`).
 
 ### Limitele din cod
 
 Limitele nu stau în prompt. Fiecare acțiune propusă trece printr-un modul fără model, care răspunde: permisă, cere accept sau refuzată, cu motivul.
 
-- cel mult un număr fix de angajați la o singură mutare;
-- un minim de oameni care rămâne la fiecare post, pe rol;
-- o pauză între două mutări pe același post;
-- o limită de notificări către vizitatori într-un interval.
+| Limită | Valoarea implicită |
+| --- | --- |
+| Angajați la o singură mutare | Cel mult 4 |
+| Oameni rămași la postul din care se pleacă | Cel puțin 1 cu acel rol; la o poartă deschisă, cel puțin minimul dispecerului |
+| Pauză între două schimbări ale agentului în același loc | 300 de secunde ale serii |
+| Notificări către vizitatori | Una pe țintă la 15 minute ale serii și cel mult 6 pe oră a serii |
+| Culoarele de bază ale unei porți | Cel mult cu 2 peste valoarea de dinaintea primei schimbări a agentului (refuzul `max_gate_lanes`) |
 
-Fiecare limită este o setare cu nume și cu valoare implicită; valorile se scriu aici când intră taskul A6. O acțiune refuzată se întoarce la model ca eroare, ca să poată alege altceva, cu un număr maxim de încercări. Nicio cale nu execută o acțiune pe care modulul nu a aprobat-o.
+Valorile sunt cele specificate pentru taskul A6, care nu este încă în `main`; fiecare este o setare a backendului, iar sursa rămâne codul lui. Limitele refuză singure și o acțiune spre un loc necunoscut sau fără oameni liberi, când tabloul operațional o arată deja. Anularea cerută de om nu trece prin limite: ultimul cuvânt îl are simulatorul. O acțiune refuzată se întoarce la model ca eroare, ca să poată alege altceva, cu un număr maxim de încercări. Nicio cale nu execută o acțiune pe care modulul nu a aprobat-o.
 
 Dacă ceasul serii a înaintat prea mult cât a gândit modelul, decizia se verifică din nou pe cifrele proaspete înainte de execuție. Dacă API-ul Claude nu răspunde, agentul notează eroarea, apare ca fiind în pauză și încearcă din nou la următorul declanșator; dispecerul merge mai departe.
 
@@ -72,12 +75,18 @@ Fiecare decizie se păstrează întreagă, ca omul să o poată înțelege și v
 | Declanșatorul | Ce a trezit agentul |
 | Rezumatul și motivul | O propoziție cu ce s-a hotărât și un text scurt cu de ce, în română |
 | Dovezile | Cifrele pe care s-a sprijinit: indicatorul, valoarea, serviciul care a produs-o și momentul ei |
-| Acțiunile | Felul, parametrii, treapta de autonomie și starea: propusă, în execuție, aplicată, refuzată, eșuată, respinsă, anulată sau expirată |
+| Acțiunile | Felul, parametrii, treapta de autonomie și starea: propusă, în execuție, aplicată, în curs de anulare, anulată, refuzată, eșuată, respinsă sau expirată |
 | Rezultatul | Aceleași cifre măsurate din nou după zece minute ale serii: înainte și după |
 | Modelul | Identificatorul modelului care a răspuns |
 | `simulated` | Dacă cifrele vin din simulator |
 
-Omul acceptă, respinge sau anulează o decizie întreagă din pagina de supraveghere (`docs/07-panouri-web-design.md`); un buton apăsat de două ori nu trimite două comenzi. Anularea trimite comanda inversă. Backendul spune, pe fiecare acțiune, dacă și până când se mai poate anula; regulile exacte se scriu aici odată cu A6. După o repornire a serii, deciziile rulării dinainte rămân ale ei: comenzile unei rulări nu se aplică în alta.
+Omul acceptă, respinge sau anulează o decizie întreagă din pagina de supraveghere (`docs/07-panouri-web-design.md`); un buton apăsat de două ori nu trimite două comenzi. Anularea trimite comanda inversă. Backendul spune, pe fiecare acțiune, dacă și până când se mai poate anula (`undoable`, `undo_until`):
+
+- O acțiune aplicată se poate anula 30 de minute ale serii și cel puțin 120 de secunde reale. La acel moment backendul eliberează singur angajații mutați, în orice mod al agentului, deci nicio mutare nu rămâne fără capăt. Cei trimiși la un incident rămân până se încheie incidentul.
+- O acțiune nu se mai poate anula după ce alta, mai nouă, a schimbat aceeași valoare: culoarele aceleiași porți, starea aceluiași stand, a aceleiași zone sau alei, dispecerul. Dacă cea nouă este anulată, cea veche se poate anula din nou. O mutare de angajați nu este înlocuită niciodată de alta.
+- Cele trei apeluri răspund la fel dacă sunt repetate; când cererea nu mai este posibilă, răspunsul este 409.
+
+O decizie se schimbă după ce apare, iar numărul ei de revizie (`revision`) crește la fiecare schimbare. Panoul citește întâi lista, apoi primește pe fluxul live decizia întreagă la fiecare schimbare; după o întrerupere cere doar ce s-a schimbat de la ultima revizie văzută. Golirea serii (`POST /v1/simulation/reset`) șterge tabloul operațional, comenzile, deciziile și problemele; rămân modul agentului și regulile permanente. După o repornire a serii fără golire, deciziile rulării dinainte rămân ale ei: comenzile unei rulări nu se aplică în alta.
 
 ### Chatul
 
@@ -89,11 +98,20 @@ Chatul este pentru două lucruri: omul întreabă agentul de ce a făcut ceva ș
 
 ### Configurare
 
-Backendul ține el însuși bucla, peste API-ul Claude, pentru că acțiunile trebuie să poată aștepta acceptul omului. Modelul plănuit este `claude-opus-5-5`; identificatorul lui se păstrează pe fiecare decizie. Cheia API-ului vine din mediul backendului (`ANTHROPIC_API_KEY`), niciodată din repo. Agentul stă în spatele unui flag oprit implicit; cu el oprit nu se face niciun apel la model și toate endpoint-urile existente se poartă ca înainte. Testele folosesc un model înregistrat și nu ating rețeaua.
+Backendul ține el însuși bucla, peste API-ul Claude, pentru că acțiunile trebuie să poată aștepta acceptul omului. Modelul este `claude-opus-5-5`, fixat în cod; identificatorul lui se păstrează pe fiecare decizie. Testele folosesc un model înregistrat și nu ating rețeaua.
 
-### Endpoint-urile din ciorna C1
+| Variabilă | Unde | Ce face |
+| --- | --- | --- |
+| `AGENT_ENABLED` | Backend | Comutatorul agentului. Oprit implicit; `1` îl pornește. Cu el oprit nu se face niciun apel la model și toate endpoint-urile existente se poartă ca înainte |
+| `ANTHROPIC_API_KEY` | Backend | Cheia API-ului Claude, citită din mediu. Nu se scrie nicăieri în repo |
+| `AGENT_EFFORT`, `AGENT_FALLBACKS`, `AGENT_TIMEOUT_SECONDS`, `AGENT_POLL_SECONDS` | Backend | Opționale, cu valori implicite: `low`, pornit, 60 și 2 |
+| `AGENT_UI` | Serverul panoului web | `1` arată secțiunea „Agent” din `/admin`; altfel panoul arată ca înainte |
 
-Ciornă, nu contract: se aduc la zi când C1 intră în `main`, iar sursa rămâne `contracts/openapi.yaml`.
+Agentul are nevoie și de `AGENT_ENABLED=1`, și de cheie. Codul backendului care le citește nu este încă în `main`.
+
+### Endpoint-urile din contractul C1
+
+Contractul C1 este în `main`; sursa rămâne `contracts/openapi.yaml`, iar regulile lui sunt în `contracts/README.md`, „Operațiuni și agent”. Backendul le implementează pe rând (taskurile A din `docs/01-semifinala.md`), deci nu toate răspund încă în `main`.
 
 | Endpoint | La ce folosește |
 | --- | --- |
@@ -102,13 +120,13 @@ Ciornă, nu contract: se aduc la zi când C1 intră în `main`, iar sursa rămâ
 | `GET /v1/events/{event_id}/operations` | Tabloul operațional, cu vechimea lui |
 | `GET /v1/events/{event_id}/gate-staffing` | Personalul necesar pe fiecare poartă publică |
 | `GET /v1/events/{event_id}/situation` | Problemele găsite de detector |
-| `GET /v1/events/{event_id}/agent/decisions`, `.../decisions/{decision_id}` | Deciziile, întregi |
+| `GET /v1/events/{event_id}/agent/decisions`, `.../decisions/{decision_id}` | Deciziile, întregi; lista se poate cere și de la o revizie încoace (`after_revision`) |
 | `POST .../decisions/{decision_id}/accept`, `/reject`, `/undo` | Omul acceptă, respinge sau anulează |
 | `GET` și `PUT /v1/events/{event_id}/agent/mode` | Modul și starea agentului |
 | `GET` și `POST /v1/events/{event_id}/agent/policies`, `DELETE .../policies/{policy_id}` | Regulile permanente |
 | `POST /v1/events/{event_id}/agent/chat` | Chatul, cu răspunsul în flux |
 
-Fluxul live existent (`/v1/events/{event_id}/live`) primește mesaje noi când se schimbă tabloul operațional, o decizie sau starea agentului.
+Fluxul live existent (`/v1/events/{event_id}/live`) primește trei mesaje noi: `operations_updated` când se schimbă tabloul operațional sau când acesta se învechește, `decision` cu decizia întreagă la fiecare schimbare a ei și `agent` când se schimbă modul sau starea agentului. La conectare nu se trimite nicio decizie. Un tablou operațional este proaspăt 60 de secunde reale; după aceea `status` devine `no_data`, cu ultimele cifre, și nu se citește ca zero.
 
 ## Serverul MCP
 
@@ -141,7 +159,7 @@ Serverul MCP este pentru client: echipa Nibiru își conectează propriul Claude
 | `list_attractions`, `get_schedule` | Conținutul din admin: atracții, program, zone |
 | `query_metrics` | Interogare liberă, dar restrânsă la indicatori și dimensiuni predefinite, fără SQL brut |
 
-Lista de mai sus este cea a produsului complet. În `main` răspund șase: `get_live_occupancy`, `get_dwell_stats`, `get_arrival_forecast`, `get_artist_forecast`, `get_visitor_split` și `get_data_quality`; ultima răspunde încă în afara contractului (#62), iar `get_pois` este în contract, dar neînregistrată (#65). Pivotul adaugă, prin contractul C1, cinci unelte de citire:
+Lista de mai sus este cea a produsului complet. În `main` răspund șase: `get_live_occupancy`, `get_dwell_stats`, `get_arrival_forecast`, `get_artist_forecast`, `get_visitor_split` și `get_data_quality`; ultima răspunde încă în afara contractului (#62), iar `get_pois` este în contract, dar neînregistrată (#65). Pivotul adaugă, prin contractul C1, șapte unelte de citire; cu ele, contractul are paisprezece:
 
 | Unealtă | La ce răspunde |
 | --- | --- |
@@ -150,6 +168,8 @@ Lista de mai sus este cea a produsului complet. În `main` răspund șase: `get_
 | `get_operations` | Tabloul operațional: angajați pe posturi, porți, incidente, rezerva de personal, scorul simulatorului, cu vechimea datelor |
 | `list_decisions` | Deciziile agentului, cele mai noi întâi |
 | `get_decision` | O decizie întreagă: dovezi, acțiuni, stare, rezultat |
+| `get_agent_state` | Modul agentului și starea lui: activ, oprit sau în pauză, cu motivul |
+| `list_policies` | Regulile permanente date de organizator |
 
 Din lista produsului complet, `get_staffing_recommendation` și `list_alerts` sunt acoperite după pivot, pentru porți și pentru probleme, de `get_gate_staffing` și `get_situation`.
 

@@ -4,17 +4,17 @@ După pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`), pagina princ
 
 ## Pagina de supraveghere a agentului
 
-Se construiește acum (taskurile R1–R10 din `docs/01-semifinala.md`): întâi pe date de probă, în spatele unui flag oprit implicit, apoi legată la backend după ce intră contractul C1. Până atunci, secțiunea aceasta este proiectul hotărât, nu cod existent.
+Secțiunea este în `main`, în spatele flagului `AGENT_UI`, citit pe serverul panoului: `AGENT_UI=1` o pornește, orice altceva o lasă oprită. Deocamdată rulează pe date de probă, marcate ca atare. Legarea la backend prin contractul C1, legătura cu harta și chatul sunt în lucru (taskurile R5–R10 din `docs/01-semifinala.md`); unde tabelul de mai jos descrie una dintre ele, o spune.
 
 Pagina răspunde la o singură întrebare: ce a hotărât agentul și sunt de acord? Omul trebuie să înțeleagă o decizie în trei secunde. Este o secțiune nouă, „Agent”, în aplicația de staff, vizibilă doar adminului, prima în bara laterală; lângă nume stă numărul de propuneri care așteaptă acceptul. Respectă aceleași ghiduri ca restul aplicației (mai jos, „Aplicația de staff după ghidurile Apple”): gândită pentru un ecran de PC, o singură culoare de accent, carduri plate, nimic care pulsează.
 
 | Piesă | Unde | Ce arată |
 | --- | --- | --- |
-| Modul agentului | Bara de instrumente, mereu vizibil | Comutatorul „Oprit”, „Supravegheat”, „Autonom” și starea: activ, sau în pauză cu motivul (de exemplu, API-ul Claude nu răspunde). Omul oprește agentul trecându-l pe „Oprit”; „în pauză” este doar starea în care agentul s-a oprit singur |
-| Banda de scor | Sub bara de instrumente | Scorul simulatorului pentru rularea de acum, lângă cele două valori de referință păstrate: fără dispecer și doar cu dispecer. Poartă eticheta „Date simulate” |
-| Cardurile porților | Un rând, câte unul pe poartă publică | Câți sosesc în următoarele 15 minute, câți angajați trebuie, câți sunt și diferența. Un marcaj spune când estimarea este o împărțire după intrările recente, nu vine din zonele de apropiere |
+| Modul agentului | O bară subțire sus, care rămâne vizibilă la derulare | Comutatorul „Oprit”, „Supravegheat”, „Autonom” și starea: activ, sau în pauză cu motivul (de exemplu, API-ul Claude nu răspunde). Trecerea pe „Autonom” cere o confirmare, pe loc, fără fereastră. Cât schimbarea este pe drum, bara spune „Se trece la …”. Omul oprește agentul trecându-l pe „Oprit”; „în pauză” este doar starea în care agentul s-a oprit singur |
+| Banda de scor | Sub bara modului | Scorul simulatorului pentru rularea de acum, lângă cele două rulări de referință păstrate: fără dispecer și doar cu dispecer. Patru cifre la vedere; „Toate cifrele” deschide tabelul cu toate unsprezece. Fără colorare și fără „mai bine” sau „mai rău”: cifrele stau una lângă alta. Poartă eticheta „Date simulate” |
+| Cardurile porților | Un rând, câte unul pe poartă publică | Câți sosesc în următoarele 15 minute, câți angajați sunt față de câți trebuie, coada și așteptarea de acum, și starea: „Lipsesc 2”, „Acoperit”, „Acoperit cu cei pe drum” sau „1 în plus”. Sub ele, sursa cifrei și ora ei: zonele de apropiere; „Estimare:” când sosirile sunt împărțite după intrările recente; intrările și coada măsurate, la o poartă din interior, unde sosirile nu se estimează. Fără tablou operațional, cardul spune „fără date”; datele vechi își arată vârsta |
 | Fluxul de decizii | Coloana principală, cele mai noi întâi | Pe fiecare card: ce a văzut agentul (două sau trei cifre, cu ora lor), ce a hotărât, de ce într-o propoziție, starea, iar după zece minute ale serii rezultatul, cu înainte și după |
-| Inspectorul | Coloana din dreapta | Harta comună, cu poarta, zona sau standul deciziei alese scos în evidență, și decizia întreagă: dovezile, acțiunile, rezultatul. Fără o decizie aleasă: regulile permanente, care se pot șterge |
+| Inspectorul | Coloana din dreapta | Decizia aleasă, întreagă: dovezile, acțiunile, rezultatul. Fără o decizie aleasă: regulile permanente, care se pot șterge. Harta nu stă în inspector: „Arată pe hartă” duce la harta comună, cu poarta, zona sau standul deciziei scos în evidență (R5, în lucru) |
 | Chatul | Un sertar deschis din bara de instrumente | Întrebări către agent, cu răspunsul sosit în flux. Un răspuns care propune o regulă permanentă are confirmarea „Salvează ca regulă” |
 
 Butoanele unui card depind de starea deciziei, dedusă din acțiunile ei:
@@ -23,7 +23,8 @@ Butoanele unui card depind de starea deciziei, dedusă din acțiunile ei:
 | --- | --- | --- |
 | Propusă | „Așteaptă acceptul” și cât mai are până expiră | „Acceptă” (acțiunea principală), „Respinge” |
 | În execuție | „Se aplică” | Niciunul |
-| Aplicată | „Aplicată”, cu ora serii | „Anulează”, cât anularea mai este posibilă |
+| Aplicată | „Aplicată”, cu ora serii; dacă o anulare cerută a fost refuzată, și motivul | „Anulează”, cât anularea mai este posibilă |
+| În curs de anulare | „Se anulează” | Niciunul |
 | Refuzată | „Refuzată”, cu motivul: limita care a oprit-o sau refuzul simulatorului | Niciunul |
 | Eșuată | „Eșuată: simulatorul nu a răspuns” | Niciunul |
 | Respinsă | „Respinsă” | Niciunul |
@@ -34,12 +35,15 @@ Reguli care țin pagina corectă:
 
 - Cifrele vin din backend, niciodată calculate în browser; pagina le citește prin rutele serverului Next.js, ca tokenul să nu ajungă în browser.
 - Un buton apăsat rămâne dezactivat până vine răspunsul și nu trimite de două ori.
-- Un grup de vizitatori sub 10 se vede ca „prea puțini”, și pe carduri, și în dovezile unei decizii. Datele vechi se văd ca vechi, cu vârsta lor, nu ca zero.
+- Un grup de vizitatori sub 10 se vede ca „prea puțini”, și pe carduri, și în dovezile unei decizii. Regula se aplică și în browser, ca a doua pază, oricărei cifre marcate ca fiind despre vizitatori. Datele vechi se văd ca vechi, cu vârsta lor, nu ca zero.
+- În rezultatul unei decizii, „mai bine” sau „mai rău” apare doar când backendul spune în ce sens e o îmbunătățire și doar din cifre pe care cititorul le vede; lângă o cifră ascunsă nu apare niciun verdict.
 - Angajații mutați de agent se deosebesc pe hartă de cei mutați de dispecer sau de mână. Angajații sunt violet peste tot.
 - Fiecare cifră de pe pagină are o unealtă MCP (`docs/13-mcp.md`).
 - Cu flagul oprit, `/admin`, `/user`, `/live` și `/business` arată exact ca înainte.
 
-O decizie fără acțiuni se vede tot în flux, fără butoane: „Nicio acțiune”, cu motivul, sau întrebarea agentului pentru om.
+O decizie fără acțiuni se vede tot în flux, fără butoane: „Nicio acțiune”, cu motivul, sau întrebarea agentului pentru om, la care se răspunde în chat.
+
+Pe un ecran lat, toate rândurile sunt pe toată lățimea: bara modului, banda de scor, cardurile porților, apoi fluxul cu inspectorul în dreapta lui. Pe un ecran îngust ordinea este: modul, porțile, fluxul, inspectorul sau regulile, scorul.
 
 După ce pagina este legată la backend, „Unde e nevoie de oameni” citește necesarul din backend. Calculul din browser (`web/src/lib/personal.ts`) rămâne doar ca rezervă fără server, marcat ca atare.
 
