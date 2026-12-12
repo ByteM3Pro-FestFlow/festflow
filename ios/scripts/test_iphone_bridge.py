@@ -1,8 +1,11 @@
 """Regulile punții: python3 -m unittest discover -s ios/scripts"""
 
+import contextlib
 import importlib.util
+import io
 import json
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -92,6 +95,80 @@ class TrackerTest(unittest.TestCase):
         self.observe(BAR, 1120)
         self.assertEqual(self.observe(BAR, 0), [])
         self.assertEqual(len(self.observe(BAR, 120)), 3)
+
+
+class FakeApi:
+    """Ce ține serverul minte despre o marionetă."""
+
+    def __init__(self):
+        self.puppet = None
+        self.target = {}
+
+    def call(self, method, path, body=None):
+        if path.endswith("/zones"):
+            return {"features": [f for f in MAP["features"] if f["properties"]["kind"] in ("perimeter", "zone")]}
+        if path.endswith("/preferences"):
+            return {"favorite_artist_ids": ["nav"]}
+        if path == "/v1/simulation/devices":
+            self.puppet = body["devices"][0]
+            return {"devices": 1}
+        if path == "/v1/simulation/puppets":
+            return {"puppets": [{"device_id": self.puppet["device_id"], "sequence": 0, **self.target}] if self.puppet else []}
+        raise AssertionError(path)
+
+    def move(self, place, sequence):
+        self.target = {"target": {"lat": place[0], "lon": place[1]}, "sequence": sequence}
+
+
+class BridgeTest(unittest.TestCase):
+    def setUp(self):
+        self.api = FakeApi()
+        self.phone = unittest.mock.Mock()
+        self.bridge = bridge.Bridge(self.api, self.phone, "3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10", "iPhone 1", True)
+        self.bridge.tracker = bridge.Tracker(self.bridge.device_id, self.bridge.zones)
+
+    def follow(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.bridge.follow()
+
+    def test_registers_keeping_the_favorites_and_moves_once(self):
+        self.follow()
+        self.assertEqual(self.api.puppet["favorite_artist_ids"], ["nav"])
+        self.assertTrue(self.api.puppet["puppet"] and self.api.puppet["has_ticket"])
+        self.phone.move.assert_not_called()
+        self.api.move(BAR, 1)
+        self.follow()
+        self.follow()
+        self.phone.move.assert_called_once_with(*BAR)
+
+    def test_a_failed_move_is_tried_again(self):
+        self.api.move(BAR, 1)
+        self.phone.move.side_effect = [RuntimeError("cablul a căzut"), None]
+        with self.assertRaises(RuntimeError):
+            self.follow()
+        self.follow()
+        self.assertEqual((self.phone.move.call_count, self.bridge.target), (2, BAR))
+
+    def test_the_app_starting_again_does_not_lose_the_visit(self):
+        self.api.move(BAR, 3)
+        self.follow()
+        tracker = self.bridge.tracker
+        self.api.puppet = None
+        self.follow()
+        self.assertIs(self.bridge.tracker, tracker)
+        self.assertEqual(self.phone.move.call_count, 1)
+
+    def test_an_emptied_evening_starts_over(self):
+        self.api.move(BAR, 3)
+        self.follow()
+        tracker = self.bridge.tracker
+        self.api.puppet, self.api.target = None, {}
+        self.follow()
+        self.assertIsNot(self.bridge.tracker, tracker)
+        self.assertIsNone(self.bridge.target)
+        self.api.move(ARENA, 1)
+        self.follow()
+        self.phone.move.assert_called_with(*ARENA)
 
 
 if __name__ == "__main__":

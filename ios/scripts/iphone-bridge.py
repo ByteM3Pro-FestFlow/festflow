@@ -224,19 +224,26 @@ class Bridge:
         }  # fmt: skip
         self.api.call("POST", "/v1/simulation/devices", {"event_id": EVENT_ID, "devices": [device]})
 
+    def puppet(self) -> dict | None:
+        puppets = self.api.call("GET", "/v1/simulation/puppets")["puppets"]
+        return next((puppet for puppet in puppets if puppet["device_id"] == self.device_id), None)
+
     def follow(self) -> None:
         """O trecere: citește ținta și, dacă s-a schimbat, mută telefonul."""
-        puppets = self.api.call("GET", "/v1/simulation/puppets")["puppets"]
-        mine = next((puppet for puppet in puppets if puppet["device_id"] == self.device_id), None)
+        mine = self.puppet()
         if mine is None:
-            # Seara a fost golită sau aplicația s-a declarat din nou telefon real.
+            # La fiecare pornire aplicația se declară telefon real; golirea serii îl șterge de tot.
             self.register()
-            self.sequence = 0
+            print(f"{self.label} este înregistrat ca marionetă.")
+            mine = self.puppet()
+            if mine is None:
+                return
+        if mine["sequence"] < self.sequence:
+            # Ținta a dispărut, deci seara a fost golită: ce s-a întâmplat înainte nu mai contează.
+            self.sequence, self.target = 0, None
+            self.unsent.clear()
             if self.tracker:
                 self.tracker = Tracker(self.device_id, self.zones)
-                self.unsent.clear()
-            print(f"{self.label} este înregistrat ca marionetă.")
-            return
         if mine["sequence"] != self.sequence and "target" in mine:
             place = mine["target"]["lat"], mine["target"]["lon"]
             if self.phone:
