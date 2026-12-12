@@ -19,6 +19,10 @@ MCP_TOKEN = os.environ.get("MCP_TOKEN", "").strip()
 # Contractul are un singur token pentru tot demo-ul, deci /v1 îl folosește pe același.
 API_TOKEN = MCP_TOKEN
 
+# După câte secunde reale fără un tablou operațional nou, fără timpul de pauză, tabloul nu mai
+# este la zi (`status: no_data`).
+OPERATIONS_STALE_SECONDS = int(os.environ.get("OPERATIONS_STALE_SECONDS", "60"))
+
 # După câte secunde reale fără rezultat expiră o comandă din coada simulatorului. Pauza
 # simulării nu oprește acest termen.
 COMMAND_EXPIRY_SECONDS = int(os.environ.get("COMMAND_EXPIRY_SECONDS", "30"))
