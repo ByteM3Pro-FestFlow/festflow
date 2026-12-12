@@ -23,8 +23,11 @@ final class AppModel {
     private(set) var favouritesSaveFailed = false
 
     struct VenueData {
-        let zones: [VenueZone]
+        let layout: VenueLayout
         let statistics: VisitorStatistics
+        let event: FestivalEvent
+
+        var zones: [VenueZone] { layout.zones }
 
         func zone(_ id: VenueZone.ID) -> VenueZone? { zones.first { $0.id == id } }
     }
@@ -86,9 +89,12 @@ final class AppModel {
     func loadVenue() async {
         if venue.value == nil { venue = .loading }
         do {
-            async let zones = service.venueZones()
+            async let layout = service.venueLayout()
             async let statistics = service.statistics()
-            venue = .loaded(VenueData(zones: try await zones, statistics: try await statistics))
+            async let event = service.currentEvent()
+            venue = .loaded(VenueData(
+                layout: try await layout, statistics: try await statistics, event: try await event
+            ))
         } catch {
             guard venue.value == nil, !Self.isCancellation(error) else { return }
             venue = .failed(error.localizedDescription)
@@ -105,6 +111,14 @@ final class AppModel {
     var favouriteArtists: [Artist] {
         let byID = Dictionary(uniqueKeysWithValues: (event.value?.artists ?? []).map { ($0.id, $0) })
         return favouriteIDs.compactMap { byID[$0] }
+    }
+
+    /// Povestea festivalului; nil până se încarcă datele sau cât nu există nicio seară.
+    var recap: FestivalRecap? {
+        guard let venue = venue.value else { return nil }
+        return FestivalRecap(
+            event: venue.event, zones: venue.zones, statistics: venue.statistics, favourites: favouriteArtists
+        )
     }
 
     func isFavourite(_ artist: Artist) -> Bool { favouriteIDs.contains(artist.id) }

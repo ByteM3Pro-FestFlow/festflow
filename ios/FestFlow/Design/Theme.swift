@@ -22,12 +22,14 @@ nonisolated enum Theme {
     /// Codul QR rămâne închis pe deschis în ambele teme, altfel cititoarele îl pot refuza.
     static let codeBackground = Color(light: 0xFCFCFD, dark: 0xFCFCFD)
 
-    static let cornerRadius: CGFloat = 14
+    static let cornerRadius: CGFloat = 8
     /// Marginea laterală a ecranelor, aceeași cu a titlului mare din iOS.
     static let gutter: CGFloat = 16
 }
 
 extension Color {
+    fileprivate nonisolated init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
+
     /// `nonisolated`, ca și închiderea de mai jos: SwiftUI rezolvă culorile și pe firul lui de randare,
     /// iar o închidere legată de MainActor ar opri aplicația acolo.
     fileprivate nonisolated init(light: UInt32, dark: UInt32) {
@@ -46,17 +48,103 @@ extension UIColor {
     }
 }
 
-/// Acțiunea principală a unui ecran.
+/// Culorile poveștii „Festivalul tău”. Aceleași pe temă deschisă și închisă, ca o serie de afișe.
+/// Verdele, galbenul și roșul lipsesc intenționat: ele înseamnă doar încărcarea zonelor.
+struct StoryPalette: Hashable, Sendable {
+    let background: Color
+    let foreground: Color
+    let accent: Color
+
+    private nonisolated static let ink = Color(hex: 0x0B0D10)
+    private nonisolated static let paper = Color(hex: 0xF3EEE6)
+    private nonisolated static let violet = Color(hex: 0x8B7CF6)
+    private nonisolated static let deepViolet = Color(hex: 0x4527C9)
+    private nonisolated static let teal = Color(hex: 0x2DD4BF)
+    private nonisolated static let pink = Color(hex: 0xFF7AB6)
+
+    nonisolated static let night = StoryPalette(background: ink, foreground: paper, accent: violet)
+    nonisolated static let electric = StoryPalette(background: deepViolet, foreground: paper, accent: teal)
+    nonisolated static let sea = StoryPalette(background: teal, foreground: ink, accent: deepViolet)
+    nonisolated static let rose = StoryPalette(background: pink, foreground: ink, accent: deepViolet)
+    nonisolated static let sand = StoryPalette(background: paper, foreground: ink, accent: deepViolet)
+    nonisolated static let lilac = StoryPalette(background: violet, foreground: ink, accent: paper)
+}
+
+/// Litera de afiș: groasă, îngustă, cu majuscule. Pentru titluri, artiști și cifre mari; crește cu textul ales
+/// în sistem, dar se oprește înainte să rupă cuvintele.
+private struct PosterType: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    private let uppercase: Bool
+
+    init(size: CGFloat, relativeTo style: Font.TextStyle, uppercase: Bool) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+        self.uppercase = uppercase
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: size, weight: .black).width(.compressed))
+            .textCase(uppercase ? .uppercase : nil)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+extension View {
+    func poster(_ size: CGFloat, relativeTo style: Font.TextStyle = .title, uppercase: Bool = true) -> some View {
+        modifier(PosterType(size: size, relativeTo: style, uppercase: uppercase))
+    }
+}
+
+/// Cuvinte de afiș unul sub altul, mai strânse decât rândurile obișnuite de text.
+struct StackedPoster: View {
+    let lines: [String]
+    let size: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: -size * 0.2) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .poster(size, relativeTo: .largeTitle)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(lines.joined(separator: " "))
+    }
+}
+
+/// Titlul unui ecran, în locul titlului mare din iOS.
+struct ScreenHeader: View {
+    let title: String
+    let isSampleData: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .poster(52, relativeTo: .largeTitle)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .foregroundStyle(Theme.text)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 12)
+            if isSampleData { SampleDataBadge() }
+        }
+    }
+}
+
+/// Acțiunea principală a unui ecran: negru pe deschis și invers. Violetul rămâne pentru „cu bilet”.
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(Theme.onAccent)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Theme.ticketed, in: .rect(cornerRadius: Theme.cornerRadius))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+            .foregroundStyle(isEnabled ? Theme.background : Theme.secondaryText)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(isEnabled ? Theme.text : Theme.line, in: .rect(cornerRadius: Theme.cornerRadius))
+            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 
@@ -70,23 +158,6 @@ struct SampleDataBadge: View {
             .padding(.vertical, 5)
             .overlay(Capsule().strokeBorder(Theme.secondaryText.opacity(0.5)))
             .accessibilityLabel("Date demonstrative, nu reale")
-    }
-}
-
-extension View {
-    /// Eticheta „Date demo” în bara de sus, cât timp datele sunt inventate.
-    func sampleDataToolbar(_ isSampleData: Bool) -> some View {
-        toolbar {
-            if isSampleData {
-                if #available(iOS 26.0, *) {
-                    // Fără capsula de sticlă a barei: eticheta are deja conturul ei și nu e un buton.
-                    ToolbarItem(placement: .topBarTrailing) { SampleDataBadge() }
-                        .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .topBarTrailing) { SampleDataBadge() }
-                }
-            }
-        }
     }
 }
 

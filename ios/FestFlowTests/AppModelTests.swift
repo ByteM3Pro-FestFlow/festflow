@@ -18,7 +18,7 @@ struct AppModelTests {
 
     @Test func ticketLoadsTheLineUpAndSurvivesRestart() async throws {
         let model = try await modelWithTicket()
-        #expect(model.event.value?.nights.count == 3)
+        #expect(model.event.value?.nights.count == 4)
 
         let restarted = AppModel(service: SampleFestivalService(), defaults: defaults)
         #expect(restarted.ticket == model.ticket)
@@ -97,9 +97,10 @@ private struct StubService: FestivalService {
     func registerTicket(code: String) async throws -> Ticket { try await sample.registerTicket(code: code) }
     func event(id: FestivalEvent.ID) async throws -> FestivalEvent { try await sample.event(id: id) }
     func statistics() async throws -> VisitorStatistics { try await sample.statistics() }
-    func venueZones() async throws -> [VenueZone] {
+    func currentEvent() async throws -> FestivalEvent { try await sample.currentEvent() }
+    func venueLayout() async throws -> VenueLayout {
         if let venueError { throw venueError }
-        return try await sample.venueZones()
+        return try await sample.venueLayout()
     }
     func saveFavourites(_ artistIDs: [Artist.ID], eventID: FestivalEvent.ID) async throws {
         if let saveError { throw saveError }

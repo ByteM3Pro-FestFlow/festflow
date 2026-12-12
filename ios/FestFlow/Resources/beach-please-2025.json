@@ -1,0 +1,86 @@
+{
+  "source": "https://www.euronews.ro/articole/beach-please-2025-bilete-line-up-program-pe-zile-check-in-plata-reguli",
+  "note": "Programul anunțat pentru Main Stage. Un interval fără artist este un moment „Special Performance”: nu se afișează, dar încheie concertul dinainte.",
+  "event_id": "beach-please-2025",
+  "name": "Beach, Please! 2025",
+  "venue": "Costinești",
+  "stage": "Main Stage",
+  "evenings": [
+    {
+      "evening": "2025-07-10",
+      "slots": [
+        { "start": "18:00", "artist_id": "cojo", "artist": "Cojo" },
+        { "start": "18:35", "artist_id": "yny-sebi", "artist": "YNY Sebi" },
+        { "start": "19:05" },
+        { "start": "19:30", "artist_id": "idk", "artist": "IDK" },
+        { "start": "20:15" },
+        { "start": "21:15", "artist_id": "swae-lee", "artist": "Swae Lee" },
+        { "start": "22:00" },
+        { "start": "22:30", "artist_id": "yeat", "artist": "Yeat" },
+        { "start": "00:20", "artist_id": "young-thug", "artist": "Young Thug" },
+        { "start": "01:45", "artist_id": "lancey-foux", "artist": "Lancey Foux" },
+        { "start": "02:30" },
+        { "start": "02:55", "artist_id": "lazer-dim-700", "artist": "Lazer Dim 700" },
+        { "start": "03:35", "artist_id": "rava", "artist": "Rava" },
+        { "start": "04:25", "artist_id": "mgk666", "artist": "MGK666" }
+      ]
+    },
+    {
+      "evening": "2025-07-11",
+      "slots": [
+        { "start": "18:00", "artist_id": "ghettoasa", "artist": "Ghettoasa" },
+        { "start": "18:25", "artist_id": "erika-isac", "artist": "Erika Isac" },
+        { "start": "19:05", "artist_id": "mgl", "artist": "M.G.L." },
+        { "start": "19:35" },
+        { "start": "20:05", "artist_id": "noua-unspe", "artist": "Noua Unspe" },
+        { "start": "20:45" },
+        { "start": "21:20", "artist_id": "lil-tjay", "artist": "Lil Tjay" },
+        { "start": "22:05" },
+        { "start": "22:35", "artist_id": "rick-ross", "artist": "Rick Ross" },
+        { "start": "00:00", "artist_id": "21-savage", "artist": "21 Savage" },
+        { "start": "01:20", "artist_id": "cash-cobain", "artist": "Cash Cobain" },
+        { "start": "02:20", "artist_id": "destroy-lonely", "artist": "Destroy Lonely" },
+        { "start": "03:40", "artist_id": "puya", "artist": "Puya" },
+        { "start": "04:35", "artist_id": "petre-stefan", "artist": "Petre Ștefan" }
+      ]
+    },
+    {
+      "evening": "2025-07-12",
+      "slots": [
+        { "start": "18:00", "artist_id": "badd-g", "artist": "Badd G" },
+        { "start": "18:30", "artist_id": "candyboii", "artist": "Candyboii" },
+        { "start": "19:05", "artist_id": "killa-fonic", "artist": "Killa Fonic" },
+        { "start": "19:45" },
+        { "start": "20:10", "artist_id": "oscar", "artist": "Oscar" },
+        { "start": "20:45" },
+        { "start": "21:10", "artist_id": "nav", "artist": "NAV" },
+        { "start": "22:25", "artist_id": "lil-tecca", "artist": "Lil Tecca" },
+        { "start": "00:00", "artist_id": "asap-rocky", "artist": "A$AP Rocky" },
+        { "start": "01:30", "artist_id": "lil-baby", "artist": "Lil Baby" },
+        { "start": "02:45", "artist_id": "albert-nbn", "artist": "Albert NBN" },
+        { "start": "03:20", "artist_id": "nle-choppa", "artist": "NLE Choppa" },
+        { "start": "04:05", "artist_id": "lil-pump", "artist": "Lil Pump" },
+        { "start": "05:00", "artist_id": "ian", "artist": "IAN" }
+      ]
+    },
+    {
+      "evening": "2025-07-13",
+      "slots": [
+        { "start": "18:30", "artist_id": "el-nino", "artist": "El Niño" },
+        { "start": "19:25", "artist_id": "nettspend", "artist": "Nettspend" },
+        { "start": "20:40", "artist_id": "inna", "artist": "INNA" },
+        { "start": "21:20" },
+        { "start": "21:50", "artist_id": "alex-velea-x-smiley-x-connect-r", "artist": "Alex Velea x Smiley x Connect-R" },
+        { "start": "22:50", "artist_id": "ferg", "artist": "FERG" },
+        { "start": "23:30", "artist_id": "marko-glass-bvcovia", "artist": "Marko Glass & Bvcovia" },
+        { "start": "00:00", "artist_id": "ken-carson", "artist": "Ken Carson" },
+        { "start": "01:00" },
+        { "start": "01:30", "artist_id": "azteca", "artist": "Azteca" },
+        { "start": "02:20", "artist_id": "denzel-curry", "artist": "Denzel Curry" },
+        { "start": "03:00" },
+        { "start": "03:20", "artist_id": "key-glock", "artist": "Key Glock" },
+        { "start": "04:20", "artist_id": "bobby-shmurda", "artist": "Bobby Shmurda" }
+      ]
+    }
+  ]
+}
