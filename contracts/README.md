@@ -38,7 +38,7 @@ Clienții nu se scriu de mână și nu se salvează în `contracts/`. Fiecare do
 npx openapi-typescript@7 ../contracts/openapi.yaml -o src/lib/api/schema.d.ts
 ```
 
-Fluxul live (`GET /v1/events/{event_id}/live`) se citește cu `fetch`, nu cu `EventSource`, care nu poate trimite antetul `Authorization`. Tipurile mesajelor sunt `components["schemas"]["LivePositions"]`, `["Occupancy"]`, `["SensorCounts"]`, `["Clock"]` și `["AggregatesUpdated"]`.
+Fluxul live (`GET /v1/events/{event_id}/live`) se citește cu `fetch`, nu cu `EventSource`, care nu poate trimite antetul `Authorization`. Tipurile mesajelor sunt `components["schemas"]["LivePositions"]`, `["Occupancy"]`, `["ZoneActivity"]`, `["SensorCounts"]`, `["Clock"]` și `["AggregatesUpdated"]`.
 
 **Swift (`ios/`)**, cu `swift-openapi-generator`. Generatorul vrea documentul lângă sursele pachetului `APIClient`, deci acolo stă o legătură simbolică spre `contracts/openapi.yaml`, plus `openapi-generator-config.yaml`:
 

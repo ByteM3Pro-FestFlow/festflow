@@ -12,6 +12,9 @@ Citește: `docs/06-backend.md` (model de date, endpoint-uri, procesare). Pentru 
 - Datele demo (eveniment, zone, program, bilete): `uv run python -m festflow.seed`, de câte ori vrei; telefoanele și biletele înregistrate rămân. `festflow/seed_data/` ține copii din `map/` și `ios/`, fiindcă imaginea Docker vede doar `backend/`; când se schimbă originalul, copiază-l din nou.
 - Testele: `uv run pytest`, din `backend/`. Pornesc singure un PostgreSQL cu PostGIS în Docker; fără Docker, pune în `TEST_POSTGRES_DSN` o bază goală, doar de test (`postgresql://...`).
 - Specificația OpenAPI se exportă din cod și trebuie să corespundă cu `contracts/`; `tests/test_contract.py` compară fiecare operație.
+- Vizitele nu au tabel: `festflow/services/visits.py` le derivă la fiecare citire din `location_events`, iar `figures.py` face din ele ocuparea, timpul petrecut și statisticile. Regulile sunt la începutul fișierului `visits.py`. Pragul de tăcere: `VISIT_SILENCE_MINUTES`, implicit 30.
+- Ora de „acum” și mutarea momentelor `wall` pe ceasul evenimentului trec doar prin `festflow/services/clock.py`.
+- Fluxul live (`festflow/services/live.py`) citește baza cel mult o dată pe secundă pentru toate panourile; `sensors` nu se trimite încă (taskul 17). Marionetele, telefoanele virtuale și golirea serii sunt în `festflow/services/simulation.py`.
 - Ingestia este idempotentă după UUID-ul evenimentului. `location_events` este doar adăugat, niciodată modificat.
 - Uneltele MCP sunt învelișuri subțiri peste același strat de servicii ca REST; fără logică dublată.
 - Doar agregate în ieșiri, cu pragul minim de 10 persoane. Dispozitivele virtuale sunt marcate și se pot filtra.

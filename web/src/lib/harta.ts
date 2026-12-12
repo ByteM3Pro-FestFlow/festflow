@@ -3,6 +3,7 @@
 import date from "../../../map/demo-map.geojson";
 
 export type Punct = [number, number];
+export type CategoriePunct = "toilet" | "medical" | "food" | "drink" | "activation" | "attraction" | "shop" | "service";
 type Element =
   | { properties: { kind: "perimeter"; id: string; name: string }; geometry: { coordinates: Punct[][] } }
   | {
@@ -11,6 +12,10 @@ type Element =
     }
   | { properties: { kind: "gate"; id: string; name: string; zone_id: string }; geometry: { coordinates: Punct } }
   | { properties: { kind: "sensor"; id: string; gate_id: string }; geometry: { coordinates: Punct } }
+  | {
+      properties: { kind: "poi"; id: string; name: string; category: CategoriePunct; zone_id: string };
+      geometry: { coordinates: Punct };
+    }
   | { properties: { kind: "path_node"; id: string; zone_id?: string }; geometry: { coordinates: Punct } }
   | {
       properties: { kind: "path"; from: string; to: string; path_type: string; width_m: number };
@@ -63,6 +68,15 @@ export const ZONE: Zona[] = [
 export const PORTI = porti.map(({ properties: p, geometry }) => ({
   id: p.id,
   nume: p.name,
+  zona: p.zone_id,
+  pct: geometry.coordinates,
+}));
+
+/** Standuri, toalete, baruri, activări: prea mici ca GPS-ul să spună cine a fost acolo, deci nu au cifre. */
+export const PUNCTE_INTERES = elemente("poi").map(({ properties: p, geometry }) => ({
+  id: p.id,
+  nume: p.name,
+  categorie: p.category,
   zona: p.zone_id,
   pct: geometry.coordinates,
 }));
