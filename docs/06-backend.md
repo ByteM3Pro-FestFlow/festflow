@@ -18,6 +18,9 @@ Pentru demo ajunge un singur serviciu API cu o bază de date PostgreSQL și un p
 | `sensors` | Senzor, poarta la care stă, tip, real sau virtual |
 | `sensor_readings` | Treceri numărate pe interval, pe direcție dacă senzorul o distinge |
 | `visits` | Derivat: utilizator, zonă, intrare, ieșire, durată |
+| `staff` | Angajat: nume, rol (`admin` sau `user`), zona în care lucrează acum |
+| `staff_requests` | Cerere de redistribuire: zona care are nevoie, câți oameni, din ce zone și câți din fiecare, stare (deschisă, confirmată, anulată) |
+| `staff_responses` | Răspunsul unui angajat la o cerere: poate sau nu poate, ora; unul singur per angajat și cerere, se poate schimba cât timp cererea e deschisă |
 | `aggregates` | Derivat, pe intervale de 5 minute: ocupare pe zonă, sosiri estimate, plecări, numărători de senzor, pe tip de public |
 
 ## Grupuri de endpoint-uri
@@ -29,7 +32,10 @@ Pentru demo ajunge un singur serviciu API cu o bază de date PostgreSQL și un p
 - Ingestie: primire de loturi de evenimente, idempotentă
 - Statisticile vizitatorului
 - Flux live pentru panoul de staff (Server-Sent Events sau WebSocket)
+- Personal: numărul de angajați pe zonă, creare, confirmare și anulare de cerere (doar `admin`), răspuns la cerere (`user`); cererile noi și confirmările ajung în panou prin fluxul live
 - Administrare și rapoarte, cu export CSV
+
+Grupul „Personal” nu este încă în `contracts/openapi.yaml`: are nevoie de un PR de contract. Rolul se verifică în backend, nu doar în interfață. La confirmare, backend-ul alege angajații și schimbă zonele într-o singură tranzacție, ca două confirmări simultane să nu mute același om.
 
 ## Procesare
 

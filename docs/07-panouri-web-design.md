@@ -8,11 +8,35 @@ Panoul de staff răspunde la o singură întrebare: unde am nevoie de oameni în
 - **Sosiri estimate:** câți oameni ajung în următoarele 15, 30 și 60 de minute.
 - **Plecări:** câți au ieșit în ultima oră și câți au rămas, pe curba nopții.
 - **Program:** artiștii care urmează, cu audiența prognozată lângă fiecare.
-- **Personal recomandat:** număr de oameni per zonă, calculat dintr-un raport vizitatori per angajat stabilit de admin.
+- **Personal recomandat:** număr de oameni per zonă, calculat dintr-un raport vizitatori per angajat stabilit de admin, pentru cel mai mare dintre publicul de acum și cel așteptat peste o oră.
 - **Alerte:** zonă peste prag, val de sosiri mai mare decât cel planificat, date mai vechi de câteva minute.
 - **Scanare la poartă:** în demo, staff-ul scanează biletele cu camera din browser. Aceste scanări sunt numărătoarea reală față de care se calibrează totul.
 
-În demo nu există roluri: un singur cont vede toate zonele. Numărătorile de la senzorii de la intrări apar lângă estimările din aplicație, ca cele două surse să poată fi comparate direct.
+Numărătorile de la senzorii de la intrări apar lângă estimările din aplicație, ca cele două surse să poată fi comparate direct.
+
+## Roluri: admin și user
+
+Panoul este același pentru ambele roluri; diferă ce poate face fiecare. Userul este un angajat de la fața locului, nu un vizitator: vizitatorii folosesc doar aplicația de iPhone.
+
+| | Admin (`/admin`) | User, adică angajat (`/user`) |
+| --- | --- | --- |
+| Cifre, hartă, grafic, artiști, zone | Da | Da |
+| „Unde e nevoie de oameni”, cu redistribuirea | Da | Nu |
+| Numărul de angajați pe zonă | Îl modifică | Îl vede |
+| Sondajul „Poți merge la …?” | Vede răspunsurile | Răspunde „Pot merge” sau „Nu pot” |
+| Ceasul și viteza simulării | Le controlează | Vede ora |
+
+### Redistribuirea personalului
+
+1. Panoul arată adminului zonele care nu au destui angajați pentru ora următoare și din ce zone pot veni alții. O zonă oferă doar oamenii pe care îi are peste necesarul ei.
+2. Adminul apasă „Întreabă echipa”. Toți angajații din zonele care pot oferi oameni primesc sondajul.
+3. Fiecare angajat răspunde „Pot merge” sau „Nu pot” și se poate răzgândi până la confirmare. Nimeni nu pleacă doar pentru că a răspuns.
+4. Adminul vede câți pot, câți nu pot și câți nu au răspuns, apoi confirmă sau anulează. Pleacă primii care au răspuns că pot, cel mult câți poate oferi fiecare zonă.
+5. Cei aleși văd „Confirmat: mergi la …”, iar ceilalți care au spus că pot văd că nu mai e nevoie. Numărul de angajați pe zone se actualizează.
+
+Dacă nicio zonă nu are oameni în plus, panoul spune câți trebuie luați din rezervă. O zonă are cel mult o cerere deschisă, iar oamenii ceruți într-o cerere nu mai sunt oferiți în alta.
+
+**În demo:** rolul se alege la intrare, fără parolă, deci separarea nu este o măsură de securitate. Până există endpoint-urile din `docs/06-backend.md`, cererile și răspunsurile stau în browser: se văd între taburile aceluiași browser, nu între două telefoane. O parte din colegi răspund simulat; răspunsurile date de oameni reali au prioritate.
 
 ## Panoul de admin
 
@@ -51,7 +75,7 @@ Culorile sunt o propunere de pornire și se pot schimba dintr-un singur fișier 
 
 ### Pagina panoului
 
-1. **Bara de sus:** patru cifre mari (în incintă, sosesc în 30 de minute, pleacă pe oră, prospețimea datelor), ora simulată, viteza de derulare și eticheta „date simulate”.
+1. **Bara de sus:** patru cifre mari (în incintă, sosesc în 30 de minute, pleacă pe oră, starea datelor), ora simulată, viteza de derulare și eticheta „date simulate”.
 2. **Stânga, două treimi din ecran:** harta, cu zonele colorate după încărcare și telefoanele ca puncte, violet sau turcoaz.
 3. **Dreapta:** graficul cu cele trei curbe ale serii, apoi cardurile pe artist, cu artistul care urmează primul.
 4. **Jos:** tabelul zonelor: oameni acum, timp mediu petrecut, tendință, numărătoarea senzorului.

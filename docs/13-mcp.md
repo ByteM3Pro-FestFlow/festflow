@@ -22,6 +22,7 @@ Serverul MCP este pentru client: echipa Nibiru își conectează propriul Claude
 | `get_gate_counts` | Trecerile numărate de senzori la fiecare intrare, lângă estimarea din aplicație |
 | `get_artist_forecast` | Audiența estimată la un concert și orele de vârf ale serii, din preferințe și ETA |
 | `get_staffing_recommendation` | Câți oameni de personal sunt necesari pe zonă și oră |
+| `get_staffing_requests` | Ce cereri de redistribuire sunt deschise și câți au răspuns că pot, că nu pot sau nu au răspuns; doar totaluri, fără nume |
 | `compare_events` | Două evenimente sau două seri, pe același indicator |
 | `get_data_quality` | Cât de proaspete sunt datele, mărimea eșantionului, factorul de scalare, dacă datele sunt simulate |
 | `list_alerts` | Alertele active și istoricul lor |
@@ -49,7 +50,7 @@ Toate cer confirmarea unui om înainte de execuție.
 ## Reguli de siguranță
 
 - Serverul MCP nu are nicio unealtă care să returneze date despre o persoană. Expune doar agregate, cu același prag minim de 10 persoane ca panourile.
-- Autentificare: la semifinală, un token fix, trimis de Claude în antetul `Authorization: Bearer`; pentru produs, OAuth. În demo există un singur nivel de acces, care vede tot ce văd panourile.
+- Autentificare: la semifinală, un token fix, trimis de Claude în antetul `Authorization: Bearer`; pentru produs, OAuth. Cine folosește MCP vede ce vede rolul `admin` din panou; angajații nu au acces la MCP.
 - După semifinală, fiecare apel de unealtă intră într-un jurnal de audit, cu utilizatorul și parametrii. Încă nu este construit.
 - Textele introduse de oameni (descrieri, mesaje) ajung la model marcate ca date, ca să nu poată fi folosite pentru injecție de instrucțiuni.
 - Paritatea se verifică automat: un test din CI parcurge cardurile și graficele din panouri și pică dacă vreunul nu are o unealtă MCP corespondentă.
