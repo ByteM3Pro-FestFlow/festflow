@@ -12,3 +12,6 @@ API_PUBLIC_HOST = os.environ.get("API_PUBLIC_HOST", "api.andreinita.com")
 
 # Tokenul fix cu care Claude apelează /mcp. Nu se scrie în repo și nici în loguri.
 MCP_TOKEN = os.environ.get("MCP_TOKEN", "").strip()
+
+# Contractul are un singur token pentru tot demo-ul, deci /v1 îl folosește pe același.
+API_TOKEN = MCP_TOKEN

@@ -4,6 +4,8 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_NO_DEV=1
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked
 COPY festflow ./festflow
+COPY alembic.ini ./
+COPY migrations ./migrations
 RUN useradd --no-create-home festflow
 USER festflow
 ENV PATH="/app/.venv/bin:$PATH"
