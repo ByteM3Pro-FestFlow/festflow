@@ -261,7 +261,11 @@ const app = {
 
   staffDispatch(ids, place) {
     return this.command({ cmd: "staff", action: "dispatch", ids, ...place }, { quiet: true }).then((r) => {
-      if (r) toast(`${ids.length === 1 ? this.staffLabel(ids[0]) : `${ids.length} oameni`} → ${this.placeName(place)}`, "ok");
+      if (r) {
+        toast(`${ids.length === 1 ? this.staffLabel(ids[0]) : `${ids.length} oameni`} → ${this.placeName(place)}`, "ok");
+        // without status.staffing the list and the lines come from inspect: refresh them now
+        if (!this.staff.fromEngine) setTimeout(() => ids.forEach((id) => this.staff.ask(id)), 250);
+      }
       return r;
     });
   },
@@ -1486,7 +1490,7 @@ function openContextMenu(hit, x, y) {
     const under = app.view.hitTest(x, y, { agents: false });
     if (under.kind === "gate" || under.kind === "zone") {
       const name = under.kind === "gate" ? map.gateById.get(under.id)?.name ?? under.id : map.zoneById.get(under.id)?.name ?? under.id;
-      items.push({ sep: true }, { label: `${under.kind === "gate" ? "Poarta" : "Zona"} ${name}…`, note: "toate acțiunile", run: () => setTimeout(() => openContextMenu(under, x, y), 0) });
+      items.push({ sep: true }, { label: `${name}…`, note: `acțiunile ${under.kind === "gate" ? "porții" : "zonei"}`, run: () => setTimeout(() => openContextMenu(under, x, y), 0) });
     }
   }
   // drop a leading/trailing separator

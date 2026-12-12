@@ -204,7 +204,7 @@ body.manual .frame-info { bottom: 98px; }
   position: absolute; top: 56px; left: 8px; max-width: calc(100% - 70px);
   background: rgba(15, 21, 28, 0.94); border: 1px solid var(--line-2); border-left: 4px solid var(--line-2);
   border-radius: 6px; padding: 6px 12px; font-size: 13.5px; color: var(--dim); text-align: center; z-index: 3;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; text-align: left;
+  white-space: normal; pointer-events: none; text-align: left;
 }
 .tool-hint.tool { border-left-color: var(--accent); color: var(--text); }
 .tool-hint.pick { border-left-color: var(--warn); color: var(--text); background: rgba(40, 30, 8, 0.95); border-color: var(--warn); }
@@ -375,12 +375,12 @@ button.chip { font-family: var(--font); }
 .tab.on { display: block; }
 
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
-.tbl th:first-child { width: 34%; }
+.tbl th.sorted { box-shadow: inset 0 -2px 0 var(--accent); }
 .tbl th { color: var(--dim); font-weight: 600; text-align: right; padding: 5px 3px; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--line-2); white-space: nowrap; cursor: pointer; user-select: none; font-size: 12px; position: sticky; top: -10px; background: var(--panel); }
 .tbl th:first-child, .tbl td:first-child { text-align: left; }
 .tbl th.sorted { color: var(--text); }
 .tbl td { padding: 5px 3px; border-bottom: 1px solid var(--line); text-align: right; font-family: var(--mono); white-space: nowrap; vertical-align: top; }
-.tbl td:first-child { font-family: var(--font); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.tbl td:first-child { font-family: var(--font); font-weight: 600; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .tbl td .sub { font-size: 11.5px; font-weight: 500; }
 .tbl td b { font-size: 14.5px; }
 .tbl tr.row { cursor: pointer; }

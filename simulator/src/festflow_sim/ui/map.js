@@ -271,7 +271,22 @@ export class MapView {
       }
     }
     this.special = { frame: f, staff, puppets, idx };
+    if (this.staffPos) {
+      // carry the fan-out over to the new indices until the next draw
+      const prev = this.staffPosIds ?? new Map();
+      const next = new Map();
+      for (const i of staff) {
+        const p = prev.get(f.ids[i]);
+        if (p) next.set(i, p);
+      }
+      this.staffPos = next;
+    }
     return this.special;
+  }
+
+  /** Where agent i is drawn: staff sharing a spot are fanned out around it. */
+  pos(i) {
+    return this.staffPos?.get(i) ?? [this.sx[i], this.sy[i]];
   }
 
   /** Current frame index of an agent id (staff and puppets via the map, others by scan). */
@@ -581,6 +596,25 @@ export class MapView {
       const row = dir?.byId.get(id);
       vis.push({ i, id, x, y, row, st: roleStyle(row?.role ?? dir?.role(id)) });
     }
+    // two gate staff on the same gate would hide each other: fan them out around the spot
+    const spots = new Map();
+    for (const v of vis) {
+      const key = `${Math.round(v.x / 4)}:${Math.round(v.y / 4)}`;
+      if (!spots.has(key)) spots.set(key, []);
+      spots.get(key).push(v);
+    }
+    for (const list of spots.values()) {
+      if (list.length < 2) continue;
+      list.sort((a, b) => a.id - b.id);
+      const rad = R + 3 + list.length;
+      list.forEach((v, k) => {
+        const ang = -Math.PI / 2 + (2 * Math.PI * k) / list.length;
+        v.x += Math.cos(ang) * rad;
+        v.y += Math.sin(ang) * rad;
+      });
+    }
+    this.staffPos = new Map(vis.map((v) => [v.i, [v.x, v.y]]));
+    this.staffPosIds = new Map(vis.map((v) => [v.id, [v.x, v.y]]));
     // halo first, in one pass: dark outline that pops on any background
     if (vis.length) {
       ctx.beginPath();
@@ -698,7 +732,7 @@ export class MapView {
       const dest = app.staff.dest(id);
       if (!dest) continue;
       const [dx, dy] = this.toScreen(dest[0], dest[1]);
-      const x = this.sx[i], y = this.sy[i];
+      const [x, y] = this.pos(i);
       if (Math.hypot(dx - x, dy - y) < 6) continue;
       const color = roleStyle(app.staff.role(id)).color;
       ctx.beginPath();
@@ -872,7 +906,8 @@ export class MapView {
     const i = app.selAgentIdx;
     const f = app.state.frame;
     const special = f && f.attrs[4 * i] & (FLAG.STAFF | FLAG.PUPPET);
-    ring(this.ctx, this.sx[i], this.sy[i], special ? 16 : 11, COLORS.accent, 3);
+    const [x, y] = this.pos(i);
+    ring(this.ctx, x, y, special ? 16 : 11, COLORS.accent, 3);
   }
 
   /** Hover feedback: a ring / outline on whatever the next click would hit. */
@@ -886,7 +921,8 @@ export class MapView {
       const i = this.indexOf(hit.id, hit.index);
       if (i >= 0) {
         const special = hit.flags & (FLAG.STAFF | FLAG.PUPPET);
-        ring(ctx, this.sx[i], this.sy[i], special ? 15 : 9, "rgba(255,255,255,0.95)", 2);
+        const [x, y] = this.pos(i);
+        ring(ctx, x, y, special ? 15 : 9, "rgba(255,255,255,0.95)", 2);
       }
     } else if (hit.kind === "gate") {
       const g = map.gateById.get(hit.id);
@@ -980,7 +1016,7 @@ export class MapView {
         for (const id of c.responders) {
           const i = sp.idx.get(id);
           if (i === undefined) continue;
-          ctx.moveTo(this.sx[i], this.sy[i]);
+          ctx.moveTo(...this.pos(i));
           ctx.lineTo(x, y);
         }
         ctx.lineWidth = 4.5;
@@ -1222,7 +1258,8 @@ export class MapView {
       let best = -1, bd = 15 * 15;
       const scan = (list) => {
         for (const i of list) {
-          const dx = this.sx[i] - px, dy = this.sy[i] - py;
+          const [qx, qy] = this.pos(i);
+          const dx = qx - px, dy = qy - py;
           const d2 = dx * dx + dy * dy;
           if (d2 < bd) {
             bd = d2;

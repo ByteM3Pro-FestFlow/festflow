@@ -112,9 +112,9 @@ export class Panels {
       if (typeof va === "string") return dir * va.localeCompare(vb, "ro");
       return dir * ((va ?? -Infinity) - (vb ?? -Infinity));
     });
-    const th = (k, label, title = "") => `<th data-sort="${k}" title="${esc(title)}" class="${key === k ? "sorted" : ""}">${label}${key === k ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`;
+    const th = (k, label, title = "") => `<th data-sort="${k}" title="${esc(title)}" class="${key === k ? (dir < 0 ? "sorted desc" : "sorted asc") : ""}">${label}</th>`;
     const sel = app.sel?.kind === "zone" ? app.sel.id : null;
-    let html = `<thead><tr>${th("name", "Zonă")}${th("people", "Real", "Oameni în zonă (adevărul)")}${th("phone_devices", "Tel", "Telefoane cu vizită confirmată")}${th("estimate", "Estimare", "Estimarea din telefoane; dedesubt eroarea (Est − Real) ÷ Real")}${th("in_5m", "5 min", "Intrări / ieșiri în ultimele 5 minute; dedesubt: ședere medie")}${th("phone_false", "Fals", "Confirmări false")}</tr></thead><tbody>`;
+    let html = `<colgroup><col style="width:34%"><col style="width:14%"><col style="width:10%"><col style="width:18%"><col style="width:14%"><col style="width:10%"></colgroup><thead><tr>${th("name", "Zonă")}${th("people", "Real", "Oameni în zonă (adevărul)")}${th("phone_devices", "Tel", "Telefoane cu vizită confirmată")}${th("estimate", "Est.", "Estimarea din telefoane; dedesubt eroarea (Est − Real) ÷ Real")}${th("in_5m", "5 min", "Intrări / ieșiri în ultimele 5 minute; dedesubt: ședere medie")}${th("phone_false", "Fals", "Confirmări false")}</tr></thead><tbody>`;
     for (const r of rows) {
       const bc = r.ratio >= 0.9 ? "bad" : r.ratio >= 0.7 ? "warn" : "";
       html += `<tr class="row ${r.id === sel ? "sel" : ""}" data-id="${esc(r.id)}">
@@ -148,9 +148,9 @@ export class Panels {
       if (typeof va === "string") return dir * va.localeCompare(vb, "ro");
       return dir * ((va ?? -Infinity) - (vb ?? -Infinity));
     });
-    const th = (k, label, title = "") => `<th data-sort="${k}" title="${esc(title)}" class="${key === k ? "sorted" : ""}">${label}${key === k ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`;
+    const th = (k, label, title = "") => `<th data-sort="${k}" title="${esc(title)}" class="${key === k ? (dir < 0 ? "sorted desc" : "sorted asc") : ""}">${label}</th>`;
     const sel = app.sel?.kind === "gate" ? app.sel.id : null;
-    let html = `<thead><tr>${th("name", "Poartă")}${th("queue", "Coadă", "Oameni la coadă; dedesubt: așteptarea")}${th("lanes", "Culoare", "Culoare deschise (de bază + personal)")}${th("in_total", "Intrați", "Intrați în total; dedesubt: în ultimele 5 minute")}${th("out_total", "Ieșiți", "Ieșiți în total; dedesubt: în ultimele 5 minute")}</tr></thead><tbody>`;
+    let html = `<colgroup><col style="width:34%"><col style="width:16%"><col style="width:18%"><col style="width:16%"><col style="width:16%"></colgroup><thead><tr>${th("name", "Poartă")}${th("queue", "Coadă", "Oameni la coadă; dedesubt: așteptarea")}${th("lanes", "Culoare", "Culoare deschise (de bază + personal)")}${th("in_total", "Intrați", "Intrați în total; dedesubt: în ultimele 5 minute")}${th("out_total", "Ieșiți", "Ieșiți în total; dedesubt: în ultimele 5 minute")}</tr></thead><tbody>`;
     for (const g of rows) {
       html += `<tr class="row ${g.id === sel ? "sel" : ""}" data-id="${esc(g.id)}">
         <td title="${esc(g.name)}">${g.open === false ? `<span class="tag bad">închisă</span> ` : ""}${esc(g.name)}</td>

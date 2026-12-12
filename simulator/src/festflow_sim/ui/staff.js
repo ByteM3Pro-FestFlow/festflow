@@ -310,7 +310,7 @@ export class StaffPanel {
         <input type="checkbox" data-act="pick" ${sel.has(r.id) ? "checked" : ""} title="Adaugă la selecție">
         <div class="srow-main">
           <div class="srow-top">${roleIcon(r.role, 16)}<b>${esc(r.label)}</b>${r.pinned ? `<span class="pin" title="Fixat de mână: dispecerul nu îl mută">fixat</span>` : ""}${st ? `<span class="tag ${cls}">${esc(st)}</span>` : ""}${r.eta_s != null ? `<span class="eta">${fmtEta(r.eta_s)}</span>` : ""}</div>
-          <div class="srow-sub"><span class="post">${esc(dir.postText(r.post))}</span>${r.task ? ` · ${esc(r.task)}` : ""}</div>
+          <div class="srow-sub"><span class="post">${esc(dir.postText(r.post))}</span>${r.task && r.task !== st ? ` · ${esc(r.task)}` : ""}</div>
         </div>
       </div>`;
     }
