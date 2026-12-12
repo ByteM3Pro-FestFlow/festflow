@@ -14,9 +14,15 @@ final class ActivationNotifier: NSObject {
     /// Activările de pe harta din aplicație. Serverul nu servește încă `GET /v1/events/{event_id}/pois`,
     /// deci vin din același fișier comun, `map/demo-map.geojson`.
     @ObservationIgnored let activations: [Activation]
+    /// Aceleași activări, cu brandul și zona lor, pentru lista „Mă interesează”.
+    @ObservationIgnored let places: [ActivationPlace]
     private(set) var authorization = Authorization.unknown
     /// Ultima activare anunțată, de marcat pe hartă. Există și fără permisiunea de notificări.
     private(set) var announcement: NearbyActivations.Announcement?
+    /// Ultima activare de interes anunțată ca fiind mai liberă. Există și fără permisiunea de notificări.
+    private(set) var nudge: InterestNudges.Nudge?
+    /// Activarea de marcat pe hartă: cea de interes, altfel cea din apropiere.
+    var marked: Activation? { nudge?.activation ?? announcement?.activation }
     /// Crește la fiecare notificare apăsată: atunci se deschide harta.
     private(set) var openings = 0
 
@@ -24,9 +30,11 @@ final class ActivationNotifier: NSObject {
     @ObservationIgnored private let log = Logger(subsystem: "FestFlow", category: "activari")
     private nonisolated static let idKey = "activation"
     private nonisolated static let distanceKey = "distance"
+    private nonisolated static let walkKey = "walk"
 
     override init() {
-        activations = Self.bundledActivations()
+        places = Self.bundledActivations()
+        activations = places.map(\.activation)
         super.init()
         // Înainte ca aplicația să termine pornirea, altfel apăsarea care a deschis-o se pierde.
         center.delegate = self
@@ -64,7 +72,33 @@ final class ActivationNotifier: NSObject {
         }
     }
 
-    func dismiss() { announcement = nil }
+    /// O activare care îl interesează pe vizitator e mai liberă acum. Rândul de sub hartă apare oricum;
+    /// notificarea, doar cu permisiune.
+    func announce(_ found: InterestNudges.Nudge) {
+        nudge = found
+        guard authorization == .allowed else { return }
+        let content = UNMutableNotificationContent()
+        content.title = Self.title(for: found)
+        content.body = "Ai ales-o la „Mă interesează”. Apasă ca s-o vezi pe hartă."
+        content.sound = .default
+        content.userInfo = [Self.idKey: found.activation.id, Self.walkKey: found.walk]
+        let request = UNNotificationRequest(identifier: "interes-\(found.activation.id)", content: content, trigger: nil)
+        Task {
+            do { try await center.add(request) } catch {
+                log.error("Notificarea nu a putut fi arătată: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    func dismiss() {
+        announcement = nil
+        nudge = nil
+    }
+
+    /// „Essence e mai liber acum · 3 min de mers”
+    static func title(for found: InterestNudges.Nudge) -> String {
+        "\(found.activation.name) e mai liber acum · \(found.walkMinutes) min de mers"
+    }
 
     /// „Red Bull e la 40 m de tine”, cu distanța rotunjită la 10 m.
     static func title(for found: NearbyActivations.Announcement) -> String {
@@ -75,14 +109,18 @@ final class ActivationNotifier: NSObject {
         "\(max(10, Int((distance / 10).rounded()) * 10)) m"
     }
 
-    private func opened(_ id: Activation.ID, distance: Double?) {
-        if announcement?.activation.id != id, let activation = activations.first(where: { $0.id == id }) {
+    private func opened(_ id: Activation.ID, distance: Double?, walk: Double?) {
+        if let walk {
+            if nudge?.activation.id != id, let activation = activations.first(where: { $0.id == id }) {
+                nudge = .init(activation: activation, walk: walk)
+            }
+        } else if announcement?.activation.id != id, let activation = activations.first(where: { $0.id == id }) {
             announcement = .init(activation: activation, distance: distance ?? 0)
         }
         openings += 1
     }
 
-    private static func bundledActivations() -> [Activation] {
+    private static func bundledActivations() -> [ActivationPlace] {
         guard let url = Bundle.main.url(forResource: "demo-map", withExtension: "geojson"),
             let file = try? JSONDecoder().decode(MapFile.self, from: Data(contentsOf: url))
         else { return [] }
@@ -91,7 +129,9 @@ final class ActivationNotifier: NSObject {
             guard properties.kind == "poi", properties.category == "activation", let id = properties.id,
                 let name = properties.name, let coordinates = feature.geometry.point
             else { return nil }
-            return Activation(id: id, name: name, location: coordinates)
+            return ActivationPlace(
+                activation: Activation(id: id, name: name, location: coordinates), brand: properties.brand,
+                zoneID: properties.zoneId)
         }
     }
 }
@@ -110,7 +150,8 @@ extension ActivationNotifier: UNUserNotificationCenterDelegate {
         let userInfo = response.notification.request.content.userInfo
         guard let id = userInfo[Self.idKey] as? String else { return }
         let distance = userInfo[Self.distanceKey] as? Double
-        await MainActor.run { opened(id, distance: distance) }
+        let walk = userInfo[Self.walkKey] as? Double
+        await MainActor.run { opened(id, distance: distance, walk: walk) }
     }
 }
 
@@ -122,6 +163,13 @@ private struct MapFile: Decodable {
             let id: String?
             let name: String?
             let category: String?
+            let brand: String?
+            let zoneId: String?
+
+            private enum CodingKeys: String, CodingKey {
+                case kind, id, name, category, brand
+                case zoneId = "zone_id"
+            }
         }
 
         struct Geometry: Decodable {

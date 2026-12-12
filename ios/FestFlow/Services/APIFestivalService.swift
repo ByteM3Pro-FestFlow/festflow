@@ -254,6 +254,54 @@ final class APIFestivalService: FestivalService {
         })
     }
 
+    // MARK: Aglomerația
+
+    /// Ocuparea de acum, pe zone. Doar ce arată serverul: o cifră ascunsă rămâne ascunsă.
+    func crowding() async throws -> Crowding? {
+        let eventID = try await fetchCurrentEvent().eventId
+        let response = try await call { try await self.client.getOccupancy(path: .init(eventId: eventID)) }
+        let occupancy: Components.Schemas.Occupancy
+        switch response {
+        case .ok(let ok): occupancy = try ok.body.json
+        case .notFound: throw FestivalServiceError.unknownEvent
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .undocumented: throw FestivalServiceError.serverProblem
+        }
+        return Crowding(
+            asOf: occupancy.asOf,
+            isSimulated: occupancy.simulated,
+            zones: Dictionary(
+                occupancy.zones.map { zone in
+                    let total = zone.people.total
+                    return (zone.zoneId, Crowding.ZoneState(
+                        load: total.hidden ? nil : zone.load, people: total.hidden ? nil : total.people
+                    ))
+                },
+                uniquingKeysWith: { first, _ in first }
+            )
+        )
+    }
+
+    /// Cozile de la standuri (`getQueues`), pentru toate punctele de interes care au senzor de coadă.
+    /// Un server care nu are încă ruta răspunde 404: asta înseamnă „fără date despre cozi”, nu o eroare.
+    /// `status: no_data` devine o citire care nu e proaspătă, deci nu se folosește și nu se arată ca liberă.
+    func activationQueues() async throws -> [QueueReading] {
+        let eventID = try await fetchCurrentEvent().eventId
+        let response = try await call { try await self.client.getQueues(path: .init(eventId: eventID)) }
+        switch response {
+        case .ok(let ok):
+            return try ok.body.json.queues.compactMap { queue in
+                guard let level = QueueReading.Level(rawValue: queue.level.rawValue),
+                      let trend = QueueReading.Trend(rawValue: queue.trend.rawValue) else { return nil }
+                return QueueReading(
+                    poiID: queue.poiId, waiting: queue.waiting, waitSeconds: queue.waitSeconds, level: level,
+                    trend: trend, isFresh: queue.status == .ok)
+            }
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .notFound, .undocumented: return []
+        }
+    }
+
     // MARK: Statistici
 
     /// Serverul răspunde pe câte o seară. Serile în care vizitatorul nu a fost lipsesc din poveste.
