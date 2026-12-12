@@ -46,3 +46,28 @@ protocol TrackingService: Sendable {
     func payload(id: UUID, for event: TrackedEvent) throws -> Data
     func deliver(_ events: [QueuedEvent]) async -> DeliveryOutcome
 }
+
+/// Serviciul motorului de localizare, prin care află și restul aplicației când serverul nu mai cunoaște telefonul
+/// (`unknown_device`). Motorul primește același răspuns ca până acum; nu pleacă nimic în plus.
+struct ObservedTrackingService: TrackingService {
+    let base: any TrackingService
+    let onUnknownDevice: @MainActor @Sendable () -> Void
+
+    init(_ base: any TrackingService, onUnknownDevice: @escaping @MainActor @Sendable () -> Void) {
+        self.base = base
+        self.onUnknownDevice = onUnknownDevice
+    }
+
+    func trackingPlan() async throws -> TrackingPlan { try await base.trackingPlan() }
+    func eventClock() async throws -> EventClock { try await base.eventClock() }
+    func presence(eventID: String, evening: String) async throws -> ServerPresence {
+        try await base.presence(eventID: eventID, evening: evening)
+    }
+    func payload(id: UUID, for event: TrackedEvent) throws -> Data { try base.payload(id: id, for: event) }
+
+    func deliver(_ events: [QueuedEvent]) async -> DeliveryOutcome {
+        let outcome = await base.deliver(events)
+        if outcome == .unknownDevice { onUnknownDevice() }
+        return outcome
+    }
+}

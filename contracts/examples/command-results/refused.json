@@ -1,0 +1,8 @@
+{
+  "status": "refused",
+  "applied_at": "2025-07-12T18:30:40Z",
+  "reason": {
+    "code": "no_staff_available",
+    "message": "La Poarta Arenei nu este niciun angajat de poartă liber."
+  }
+}

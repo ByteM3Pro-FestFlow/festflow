@@ -1,0 +1,32 @@
+{
+  "event_id": "beach-please-2025",
+  "run_id": "seara-agent-7f3a",
+  "as_of": "2025-07-12T14:00:00Z",
+  "dispatcher": {
+    "enabled": false,
+    "gate_target_wait_seconds": 120,
+    "gate_lane_rate_per_minute": 25,
+    "gate_min_staff": 0,
+    "gate_max_staff": 12
+  },
+  "gates": [],
+  "posts": [],
+  "incidents": [],
+  "staff_pool": [],
+  "score": {
+    "now": {
+      "coverage": 1,
+      "needs_open": 0,
+      "staff_shortfall": 0,
+      "incidents_open": 0
+    },
+    "live": {
+      "coverage_mean": 1,
+      "uncovered_staff_minutes": 0,
+      "max_gate_wait_seconds": 0,
+      "incidents_resolved": 0,
+      "incidents_failed": 0,
+      "moves": 0
+    }
+  }
+}
