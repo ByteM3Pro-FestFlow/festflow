@@ -35,6 +35,7 @@ class Publisher:
         events_out: Path | None = None,
         timeout: float = 10.0,
         reset_remote: bool = False,
+        wait_for_start: bool = False,
     ):
         self.base_url = base_url.rstrip("/")
         self.token = token
@@ -47,6 +48,7 @@ class Publisher:
         self.clock: dict | None = None
         self.reset_remote = reset_remote
         self._reset_due = False
+        self.waiting = wait_for_start  # nothing is sent until release()
         self._generation = 0  # bumped by reset(): batches in flight belong to an old run
         self.sent_events = 0
         self.sent_readings = 0
@@ -109,6 +111,12 @@ class Publisher:
             self.readings.clear()
             self.clock = None
             self._reset_due = self.reset_remote
+        self._wake.set()
+
+    def release(self) -> None:
+        """The operator started a run: from here on everything is sent. Until then, with
+        `wait_for_start`, the API keeps whatever it had before this process began."""
+        self.waiting = False
         self._wake.set()
 
     def close(self) -> None:
@@ -177,6 +185,8 @@ class Publisher:
     def _pass(self) -> None:
         """One delivery pass, always in the order: remote reset, clock, devices,
         sensor readings, phone events."""
+        if self.waiting:
+            return
         with self._lock:
             generation = self._generation
             reset_due = self._reset_due
