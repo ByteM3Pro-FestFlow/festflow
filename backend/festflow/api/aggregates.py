@@ -2,7 +2,7 @@ from datetime import date
 
 from festflow import schemas
 from festflow.api import Engine, errors, v1_router
-from festflow.services import figures
+from festflow.services import figures, forecast
 
 router = v1_router("agregate")
 
@@ -57,3 +57,30 @@ async def get_sensor_counts(
     event_id: schemas.Slug, engine: Engine, evening: date = None
 ) -> schemas.SensorCounts:
     return await figures.get_sensor_counts(engine, event_id, evening)
+
+
+# --- Prognoză ---
+
+
+@router.get(
+    "/events/{event_id}/arrivals",
+    operation_id="getArrivals",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_arrivals(
+    event_id: schemas.Slug, engine: Engine, evening: date = None
+) -> schemas.Arrivals:
+    return await forecast.get_arrivals(engine, event_id, evening)
+
+
+@router.get(
+    "/events/{event_id}/forecast",
+    operation_id="getForecast",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_forecast(
+    event_id: schemas.Slug, engine: Engine, evening: date = None, artist_id: schemas.Slug = None
+) -> schemas.Forecast:
+    return await forecast.get_forecast(engine, event_id, evening, artist_id)
