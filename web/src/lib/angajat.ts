@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import type { Angajat } from "./cereri";
 
-const CHEIE = "festflow-angajat-v2";
+const CHEIE = "festflow-angajat-v3";
 const ascultatori = new Set<() => void>();
 let text: string | null = null;
 let angajat: Angajat | null = null;

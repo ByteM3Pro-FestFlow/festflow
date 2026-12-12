@@ -8,8 +8,8 @@ import OpenAPIRuntime
 final class APIFestivalService: FestivalService {
     let isSampleData = false
 
-    private let client: any APIProtocol
-    private let deviceID: String
+    let client: any APIProtocol
+    let deviceID: String
     private var registration: Task<Void, any Error>?
 
     init(client: any APIProtocol, defaults: UserDefaults = .standard) {
@@ -59,7 +59,7 @@ final class APIFestivalService: FestivalService {
 
     /// Serverul primește date doar de la telefoane înregistrate. Cererea e idempotentă și pleacă o dată pe pornire;
     /// dacă nu reușește, următoarea acțiune o încearcă din nou.
-    private func registerDevice() async throws {
+    func registerDevice() async throws {
         let task = registration ?? Task { [client, deviceID] in
             let response = try await self.call {
                 try await client.registerDevice(path: .init(deviceId: deviceID), body: .json(.init(virtual: false)))
@@ -78,6 +78,8 @@ final class APIFestivalService: FestivalService {
             throw error
         }
     }
+
+    func forgetRegistration() { registration = nil }
 
     /// Identificator aleatoriu, fără legătură cu numele sau cu telefonul; dispare odată cu aplicația.
     private static func deviceID(in defaults: UserDefaults) -> String {
@@ -110,7 +112,7 @@ final class APIFestivalService: FestivalService {
     }
 
     /// În demo este un singur eveniment, deci primul din listă.
-    private func fetchCurrentEvent() async throws -> Components.Schemas.Event {
+    func fetchCurrentEvent() async throws -> Components.Schemas.Event {
         let response = try await call { try await self.client.listEvents() }
         switch response {
         case .ok(let ok):
@@ -162,16 +164,18 @@ final class APIFestivalService: FestivalService {
 
     // MARK: Harta
 
-    func venueLayout() async throws -> VenueLayout {
-        let eventID = try await fetchCurrentEvent().eventId
+    func fetchZones(eventID: String) async throws -> [Components.Schemas.ZoneFeature] {
         let response = try await call { try await self.client.getZones(path: .init(eventId: eventID)) }
-        let features: [Components.Schemas.ZoneFeature]
         switch response {
-        case .ok(let ok): features = try ok.body.json.features
+        case .ok(let ok): return try ok.body.json.features
         case .notFound: throw FestivalServiceError.unknownEvent
         case .unauthorized: throw FestivalServiceError.notAuthorized
         case .undocumented: throw FestivalServiceError.serverProblem
         }
+    }
+
+    func venueLayout() async throws -> VenueLayout {
+        let features = try await fetchZones(eventID: try await fetchCurrentEvent().eventId)
         return VenueLayout(
             perimeter: features.first { $0.properties.kind == .perimeter }.map(Self.polygon),
             zones: features.filter { $0.properties.kind == .zone }.compactMap { feature in
@@ -186,7 +190,7 @@ final class APIFestivalService: FestivalService {
         )
     }
 
-    private static func polygon(_ feature: Components.Schemas.ZoneFeature) -> GeoPolygon {
+    static func polygon(_ feature: Components.Schemas.ZoneFeature) -> GeoPolygon {
         // GeoJSON scrie [lon, lat]; primul inel este conturul.
         GeoPolygon(vertices: (feature.geometry.coordinates.first ?? []).compactMap {
             $0.count >= 2 ? GeoPoint(latitude: $0[1], longitude: $0[0]) : nil
@@ -220,7 +224,7 @@ final class APIFestivalService: FestivalService {
         return VisitorStatistics(days: days, asOf: asOf ?? event.startsAt)
     }
 
-    private func fetchStatistics(eventID: String, evening: String) async throws -> Components.Schemas.VisitorStats? {
+    func fetchStatistics(eventID: String, evening: String) async throws -> Components.Schemas.VisitorStats? {
         let response = try await call {
             try await self.client.getVisitorStats(
                 path: .init(deviceId: self.deviceID, eventId: eventID), query: .init(evening: evening)
@@ -237,7 +241,7 @@ final class APIFestivalService: FestivalService {
     // MARK: Erori
 
     /// Clientul generat împachetează eroarea reală; ecranele au nevoie de cauză, nu de detaliile cererii.
-    private func call<Output>(_ operation: () async throws -> Output) async throws -> Output {
+    func call<Output>(_ operation: () async throws -> Output) async throws -> Output {
         do {
             return try await operation()
         } catch let error as ClientError {

@@ -7,7 +7,7 @@ import type { Cerere } from "./cereri";
 import { PERSONAL_INITIAL, type Personal } from "./personal";
 import { SEARA_MIN } from "./program";
 
-const CHEIE = "festflow-demo-v3";
+const CHEIE = "festflow-demo-v4";
 const START = 320;
 
 type Stare = {

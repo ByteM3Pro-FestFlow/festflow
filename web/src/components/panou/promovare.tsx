@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { type Cerere, inMisiune } from "@/lib/cereri";
 import type { Engagement, Promovare } from "@/lib/engagement";
 import { ora } from "@/lib/program";
-import { InAsteptare, voluntari } from "./nevoi";
+import { InAsteptare, angajati } from "./nevoi";
 
 /** În română, „de” lipsește după numerele terminate în 01–19: 210 oameni, dar 540 de oameni. */
 const cuOameni = (n: number) =>
@@ -24,14 +24,14 @@ function DePromovat({ p, liberi, onIntreaba }: { p: Promovare; liberi: number; o
         așteptat.
       </p>
       <p className="text-sm">
-        {voluntari(p.voluntari)} la {p.numeLoc} pot invita oamenii aici.
+        {angajati(p.angajati)} la {p.numeLoc} pot invita oamenii aici.
       </p>
       {liberi > 0 ? (
         <Button size="lg" className="mt-auto h-11 self-start px-4" onClick={onIntreaba}>
-          Întreabă voluntarii
+          Întreabă angajații
         </Button>
       ) : (
-        <p className="mt-auto text-sm text-muted-foreground">Toți voluntarii sunt ocupați.</p>
+        <p className="mt-auto text-sm text-muted-foreground">Toți angajații fără zonă fixă sunt ocupați.</p>
       )}
     </li>
   );
@@ -46,7 +46,7 @@ function Misiune({ cerere, acum, onTermina }: { cerere: Cerere; acum?: Engagemen
         </h3>
         <p className="text-sm text-muted-foreground">cerere de la {ora(cerere.trimisa)}</p>
       </div>
-      <p className="text-2xl font-semibold tracking-tight">{voluntari(cerere.inchisa?.alesi.length ?? 0)} pe teren</p>
+      <p className="text-2xl font-semibold tracking-tight">{angajati(cerere.inchisa?.alesi.length ?? 0)} pe teren</p>
       <p className="text-sm">
         La {cerere.promovare?.numeLoc}, invită oamenii la {cerere.numeZona}.
       </p>
@@ -62,10 +62,11 @@ function Misiune({ cerere, acum, onTermina }: { cerere: Cerere; acum?: Engagemen
   );
 }
 
-export function Voluntari({
+export function ZoneDePromovat({
   lista,
   masoara,
   liberi,
+  server,
   cereri,
   acum,
   onIntreaba,
@@ -77,6 +78,8 @@ export function Voluntari({
   /** Engagement-ul zonei acum, față de nivelul de dinaintea cererii. */
   masoara: (c: Cerere) => Engagement | undefined;
   liberi: number;
+  /** Restul panoului e legat la server, dar engagement-ul nu există încă acolo. */
+  server: boolean;
   cereri: Cerere[];
   acum: number;
   onIntreaba: (p: Promovare) => void;
@@ -91,7 +94,7 @@ export function Voluntari({
     <Card>
       <CardHeader>
         <CardTitle>Zone de promovat</CardTitle>
-        <CardDescription>Unde a scăzut engagement-ul. Voluntari liberi: {liberi}</CardDescription>
+        <CardDescription>Unde a scăzut engagement-ul. Angajați fără zonă fixă, disponibili: {liberi}{server && ". Cardul acesta e încă simulat în browser."}</CardDescription>
       </CardHeader>
       <CardContent>
         {noi.length + deschise.length + misiuni.length === 0 ? (

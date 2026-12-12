@@ -23,6 +23,7 @@ struct VenueMapScreen: View {
 private struct VenueContent: View {
     let venue: AppModel.VenueData
     @Environment(AppModel.self) private var model
+    @Environment(LocationEngine.self) private var engine: LocationEngine?
     @Environment(LocationPermission.self) private var permission
     @State private var selectedZoneID: VenueZone.ID?
     @State private var isExplainingLocation = false
@@ -50,6 +51,9 @@ private struct VenueContent: View {
             }
             Rectangle().fill(Theme.line).frame(height: 1)
             LocationStatusRow { isExplainingLocation = true }
+            if FeatureFlags.trackingCheckpoint, let checkpoint = engine?.checkpoint {
+                CheckpointView(checkpoint: checkpoint)
+            }
         }
         .padding(.horizontal, Theme.gutter)
         .padding(.vertical, 14)
@@ -124,7 +128,7 @@ private struct VenueMap: View {
                     .annotationTitles(.hidden)
                 }
             }
-            if showsPosition { UserAnnotation() }
+            if showsPosition { UserAnnotation { PositionMarker() } }
         }
         .tint(Theme.position)
         .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
@@ -209,6 +213,32 @@ private struct ZoneMarker: View {
     }
 }
 
+/// Unde e vizitatorul. Punctul obișnuit al hărții ar sta ascuns sub simbolul zonei, deci inelul îl înconjoară,
+/// iar eticheta stă deasupra.
+private struct PositionMarker: View {
+    var body: some View {
+        Circle()
+            .fill(Theme.position.opacity(0.25))
+            .stroke(Theme.position, lineWidth: 4)
+            .overlay { Circle().fill(Theme.position).frame(width: 12, height: 12) }
+            .frame(width: 38, height: 38)
+            .overlay(alignment: .top) {
+                Text("Tu")
+                    .font(.system(size: 15, weight: .heavy))
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(Theme.position, in: .capsule)
+                    .fixedSize()
+                    .offset(y: -30)
+            }
+            // Apăsarea trece la zona de dedesubt.
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel("Ești aici")
+    }
+}
+
 extension CLLocationCoordinate2D {
     init(_ point: GeoPoint) {
         self.init(latitude: point.latitude, longitude: point.longitude)
@@ -248,11 +278,50 @@ private struct MapLegend: View {
     }
 }
 
+// MARK: - Punctele de control
+
+/// Arată, pas cu pas, drumul unei poziții până în panou: unde e telefonul, dacă zona e confirmată și dacă
+/// serverul a aflat. Panoul live arată aceleași trei puncte.
+private struct CheckpointView: View {
+    let checkpoint: LocationEngine.Checkpoint
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let age = checkpoint.deliveredAt.map { max(0, Int(context.date.timeIntervalSince($0))) }
+            let isFresh = age.map { $0 <= 90 } ?? false
+            HStack(alignment: .top, spacing: 10) {
+                step("Aici", checkpoint.place, isDone: true)
+                step("Confirmat", checkpoint.isConfirmed ? "numărat" : "se verifică", isDone: checkpoint.isConfirmed)
+                step(
+                    "Server", checkpoint.waiting > 0 ? "\(checkpoint.waiting) așteaptă" : age.map { "acum \($0) s" } ?? "încă nimic",
+                    isDone: isFresh && checkpoint.waiting == 0
+                )
+            }
+        }
+    }
+
+    private func step(_ title: String, _ detail: String, isDone: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(title, systemImage: isDone ? "checkmark.circle.fill" : "circle.dotted")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(isDone ? Theme.open : Theme.secondaryText)
+            Text(detail)
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(Theme.text)
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(isDone ? "gata" : "în lucru")
+    }
+}
+
 // MARK: - Localizarea
 
 private struct LocationStatusRow: View {
     let action: () -> Void
     @Environment(LocationPermission.self) private var permission
+    @Environment(LocationEngine.self) private var engine: LocationEngine?
 
     var body: some View {
         Button(action: action) {
@@ -279,7 +348,10 @@ private struct LocationStatusRow: View {
     }
 
     private var title: String {
-        switch permission.access {
+        if permission.access.showsPosition, let engine, engine.isInside {
+            return engine.zoneName.map { "Ești în \($0)" } ?? "Ești pe promenadă"
+        }
+        return switch permission.access {
         case .notAsked: "Vezi unde ești pe hartă"
         case .whileUsing: "Localizare: în timpul utilizării"
         case .always: "Localizare: întotdeauna"

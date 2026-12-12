@@ -12,7 +12,7 @@ Ai nevoie de Xcode 26 sau mai nou și de XcodeGen (`brew install xcodegen`).
 xcodegen generate && open FestFlow.xcodeproj
 ```
 
-`FestFlow.xcodeproj` și `FestFlow/Info.plist` se generează din `project.yml` și nu intră în Git. Rulează din nou `xcodegen generate` după ce adaugi, muți sau ștergi fișiere.
+`FestFlow.xcodeproj` și fișierele `Info.plist` se generează din `project.yml` și nu intră în Git. Rulează din nou `xcodegen generate` după ce adaugi, muți sau ștergi fișiere.
 
 În Simulator camera nu poate scana, deci codul biletului se scrie de mână. Fără server merge doar `FF-DEMO-2026`. Cu server, un bilet rămâne al primului telefon care îl înregistrează, deci fiecare telefon are codul lui: `FF-DEMO-2026` sau unul dintre `FF-DEMO-0001` … `FF-DEMO-0100`.
 
@@ -28,6 +28,18 @@ Tokenul este `MCP_TOKEN` din `infra/.env` de pe server, același pentru tot demo
 
 Cu server, la fiecare pornire aplicația confirmă telefonul și biletul și trimite favoriții. Așa ajung acolo și cele alese înainte, și cele pierdute dacă baza de date a fost refăcută. „Festivalul tău” rămâne gol până când serverul calculează statisticile vizitatorului (`getVisitorStats` din contract).
 
+## Aplicația demo, de arătat oamenilor
+
+Schema `FestFlowDemo` construiește „FestFlow Demo”: aceleași ecrane, dar pline de la prima pornire. Are biletul înregistrat, șase favoriți aleși, harta și povestea completă. Nu cere server, token, scanare sau localizare.
+
+- **Pornire:** în Xcode alege schema `FestFlowDemo` și apasă Run, în Simulator sau pe telefon. Pașii pentru telefon sunt cei de la „Instalarea pe un iPhone”, fără ultimul.
+- **Stă lângă aplicația obișnuită:** are alt bundle ID (`$(APP_BUNDLE_ID).demo`) și alt nume.
+- **Între două persoane:** închide aplicația din comutatorul de aplicații și deschide-o din nou. Biletul și favoriții revin la starea de început; permisiunea de localizare, dacă a fost dată, rămâne.
+- **Folosește mereu datele din ea**, chiar dacă `API_TOKEN` e pus în `Config/Local.xcconfig`. Nici adresa, nici tokenul nu ajung în aplicație.
+- **Fără internet** merge tot, dar străzile de sub zone vin de la Apple Maps. Deschide Harta o dată cu internet înainte de demo; altfel zonele apar pe un fundal simplu.
+
+Starea de început este în `AppModel.demo()`, iar favoriții în `SampleFestivalService.favouriteIDs`. Dacă schimbi vizitele sau favoriții, `DemoStateTests` verifică dacă se mai potrivesc între ele.
+
 ## Clientul API
 
 Codul din `Packages/APIClient/Sources/APIClient/Generated` se generează din `contracts/openapi.yaml` și nu se editează. După o schimbare de contract:
@@ -41,11 +53,19 @@ Cu `--check`, scriptul spune doar dacă este la zi. Prima rulare descarcă gener
 ## Teste
 
 ```bash
+python3 -m unittest discover -s scripts
+```
+
+```bash
 for p in LocationCore SyncQueue APIClient; do swift test --package-path Packages/$p || break; done
 ```
 
 ```bash
 xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+```
+
+```bash
+xcodebuild test -project FestFlow.xcodeproj -scheme FestFlowDemo -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
 ## Instalarea pe un iPhone
@@ -55,6 +75,35 @@ xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platf
 3. În Xcode: Settings, Accounts, contul Apple al echipei din `Config/Base.xcconfig`. Pentru alt cont, pune `DEVELOPMENT_TEAM` și `APP_BUNDLE_ID` în `Config/Local.xcconfig` și rulează `xcodegen generate`.
 4. Alege telefonul ca destinație și apasă Run. Cu un cont Apple gratuit, la prima pornire mergi pe telefon la Setări, General, VPN și gestionare dispozitiv și aprobă dezvoltatorul; aplicația expiră după 7 zile.
 5. În aplicație: Harta, „Vezi unde ești pe hartă”, Continuă, apoi în cererea iOS „Permiteți în timpul utilizării aplicației”, cu „Localizare precisă: Da”. Pasul al doilea: „Permite „Întotdeauna””, apoi „Schimbați la permisiune permanentă”. „Permiteți o dată” nu ajunge. Cererea pentru „Întotdeauna” apare o singură dată; dacă ai refuzat-o, schimbi din Setări, Aplicații, FestFlow, Localizare.
+
+## iPhone-ul mutat pe hartă
+
+În demo, „iPhone 1” se trage pe harta din panou, iar telefonul crede că a ajuns acolo. Puntea rulează pe Mac-ul la care este legat telefonul, cu aplicația deja pornită o dată pe el, cu `API_TOKEN` configurat:
+
+Pentru toate telefoanele legate, o singură comandă, fără argumente:
+
+```bash
+scripts/demo-iphones.py
+```
+
+- Citește adresa serverului și tokenul din `Config/Local.xcconfig`, fișierul cu care a fost construită aplicația, deci telefonul și puntea vorbesc cu același server. Pentru serverul public: `API_BASE_URL = https:/$()/api.andreinita.com` și `API_TOKEN` de pe server.
+- Fiecare iPhone legat primește un nume stabil („iPhone 1”, „iPhone 2”, …), ținut în `~/.festflow/iphones.json`, și apare cu el pe harta de la `/live`. Îl muți trăgându-l pe hartă, din orice browser deschis pe același server.
+- Un telefon legat mai târziu este prins singur, în câteva secunde. Cablul este calea sigură: mutarea locației trece prin Xcode, iar prin Wi-Fi merge doar cât timp telefonul rămâne în aceeași rețea cu Mac-ul.
+- Un telefon nou: construiește și instalează aplicația pe el, pornește-o o dată, permite localizarea „Întotdeauna” și introdu un cod de bilet.
+
+O singură punte, pornită de mână:
+
+```bash
+API_BASE_URL=https://api.andreinita.com API_TOKEN=... scripts/iphone-bridge.py --device <udid> --label "iPhone 1"
+```
+
+- UDID-ul este în `xcrun devicectl list devices`. Pentru Simulator: `--simulator <udid>`.
+- Aplicația trimite singură evenimentele, dacă localizarea este permisă. `--send-events` le trimite în locul ei și se folosește doar cu o versiune fără urmărire, altfel ar sosi de două ori.
+- Biletul se înregistrează în aplicație. `--ticket` dă unul telefonului care nu are.
+- Al doilea telefon: încă o punte, cu `--label "iPhone 2"`.
+- Ctrl+C redă telefonului locația adevărată. Dacă puntea a fost oprită forțat: `xcrun devicectl device simulate location clear --device <udid>`.
+
+Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coadă în Simulator; pe un iPhone fizic încă nu.
 
 ## Cum e împărțit codul
 
@@ -68,6 +117,27 @@ xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platf
 | `FestFlow/Location` | Permisiunea de localizare, în doi pași. |
 | `FestFlow/Design/Theme.swift` | Toate culorile, litera de afiș și paletele poveștii. Nicio culoare nu se scrie în altă parte. |
 
+### Localizarea
+
+`FestFlow/Location/LocationEngine.swift` leagă Core Location de reguli, coadă și server. Merge doar cu server, cu permisiunea dată și în zilele evenimentului, pe ceasul lui (`GET /v1/clock`).
+
+| Treaptă | Când | Ce pornește |
+| --- | --- | --- |
+| Departe | Bilet și permisiunea „Întotdeauna” | Schimbările mari de poziție; la 50, 15 și 3 km pleacă distanța și ora sosirii după Apple Maps |
+| Aproape | Permisiunea „Întotdeauna” | Cercul din jurul incintei (`CLMonitor`), care trezește aplicația și din fundal |
+| În incintă sau cu aplicația deschisă | Orice permisiune, cu localizare precisă | Poziții continue, din care `VisitTracker` scoate intrările, ieșirile și câte un punct pe minut al serii |
+
+- Regulile sunt în `LocationCore` (`VisitTracker`, `ApproachTracker`), fără iOS, deci se testează pe Mac.
+- O ieșire se confirmă doar la a doua poziție din afară, niciodată la o bătaie de ceas, și poartă ora și locul ultimului moment dinăuntru. Așa rămâne corectă și când aplicația a fost oprită și repornită în altă parte.
+- Punctele pleacă o dată pe minut al serii, cel mult unul pe secundă reală, și pe loc la un salt de peste 30 m făcut imposibil de repede (telefonul mutat în demo). După 2 minute reale fără o poziție bună nu mai pleacă niciunul.
+- Pragurile de distanță se anunță doar pe drumul spre incintă: niciunul după ce telefonul a fost înăuntru în seara aceea și niciunul cât distanța crește.
+- Coada este un fișier, `Application Support/Localizare/coada.jsonl`. Un eveniment iese din ea abia după răspunsul serverului, deci rezistă la lipsa rețelei și la oprirea aplicației. O scriere eșuată se reîncearcă (`EventWriter`). Vizita în curs se păstrează în `stare.json`, cu ultimul moment dinăuntru, scris cel puțin o dată pe minut al serii.
+- Dacă serverul nu mai arată ce a confirmat telefonul (seara golită și repornită, bază de date refăcută), telefonul își anunță din nou locul. Cele trei semne sunt în `docs/05-localizare-geofencing.md`, „Când serverul uită telefonul”.
+- În afara incintei nu se înregistrează poziții. Cine nu are bilet nu trimite nimic până nu intră.
+- Sub o locație simulată (Simulator, iPhone-ul mutat pe hartă) un telefon care stă pe loc poate primi poziția o singură dată. După 20 de secunde de liniște motorul o cere din nou, iar cât o ieșire își așteaptă a doua poziție, după 2,5 secunde.
+- La prima pornire a fiecărui proces, în afara serilor de eveniment, se opresc și supravegherile rămase de la o pornire anterioară.
+- Din Simulator: `xcrun simctl location <udid> set 43.966086,28.641551` pune telefonul în Berărie.
+
 ### Datele demo
 
 - **Programul** (`Resources/beach-please-2025.json`) este cel anunțat pentru Main Stage la Beach, Please! 2025, cu sursa în fișier. Sunt publice doar orele de început, deci un concert ține până la următorul moment din program. Id-urile sunt cele din contract (`asap-rocky`).
@@ -76,7 +146,7 @@ xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platf
 
 ### Ce urmează
 
-- **Datele reale:** un nou tip care respectă `FestivalService`, peste clientul generat, pus în `FestFlowApp` în locul lui `SampleFestivalService`. Ecranele nu se schimbă; eticheta „Date demo” urmează `isSampleData`. Contractul dă timpul pe zone, nu și vizitele una câte una: artiștii prinși se calculează din vizitele păstrate pe telefon (taskul 13).
-- **Localizarea (taskul 13):** vizitele și coada pe disc pornesc din `ZoneMap` și `EventStore`. Când trimite evenimente reale, `FeatureFlags.zoneTracking` devine `true` și dispare textul care spune că aplicația nu înregistrează nimic. Textele de permisiune descriu deja comportamentul complet.
+- **Artiștii prinși, cu date reale:** contractul dă timpul pe zone, nu și vizitele una câte una. Se pot calcula din vizitele văzute de `VisitTracker` pe telefon, dacă se păstrează și după trimitere.
+- **Trimiterea printr-un `URLSession` de fundal**, pentru ce rămâne în coadă după ce aplicația e suspendată. Acum pleacă la următoarea deschidere sau trezire.
 
 Proiectul folosește izolarea implicită pe `MainActor`. Închiderile chemate de sistem de pe alte fire, cum sunt culorile dinamice, trebuie scrise `nonisolated` sau `@Sendable`, altfel aplicația se oprește la rulare.

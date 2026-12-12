@@ -1,6 +1,7 @@
 # Generat de XcodeGen din project.yml
 *.xcodeproj
 FestFlow/Info.plist
+FestFlowDemo/Info.plist
 
 # Configurarea fiecărui laptop
 Config/Local.xcconfig

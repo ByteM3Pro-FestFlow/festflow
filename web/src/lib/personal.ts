@@ -2,8 +2,8 @@ import { PROMENADA, type ZonaId } from "./harta";
 
 export type Personal = Record<ZonaId, number>;
 
-/** Voluntarii nu țin de o zonă: stau într-un grup comun, din care pleacă în misiuni. */
-export const VOLUNTARI = "voluntari";
+/** Angajații fără zonă fixă: din grupul lor se trimit oameni să promoveze o zonă. */
+export const MOBILI = "fara-zona";
 
 /** Cine e unde la început; provizoriu, staff-ul îl corectează din tabel. */
 export const PERSONAL_INITIAL: Personal = {
@@ -17,16 +17,17 @@ export const PERSONAL_INITIAL: Personal = {
   "space-theatre": 1,
   "food-corner": 8,
   [PROMENADA]: 25,
-  [VOLUNTARI]: 10,
+  [MOBILI]: 10,
 };
 
-type Zona = { id: ZonaId; nume: string; necesar: number; incarcare: number | null; incarcareOra: number | null };
+type Zona<N = number> = { id: ZonaId; nume: string; necesar: N; incarcare: number | null; incarcareOra: number | null };
 /** `cati` pleacă de aici; `inPlus` e tot surplusul zonei, care poate fi mai mare decât nevoia. */
 type Mutare = { de: ZonaId; nume: string; cati: number; inPlus: number };
 export type Nevoie = { zona: Zona; prezenti: number; lipsa: number; mutari: Mutare[]; neacoperit: number };
 
 /** Zonele cu prea puțini angajați, cea mai plină întâi, și de unde pot veni ceilalți. */
-export function nevoi(zone: Zona[], personal: Personal, rezervati: Partial<Personal> = {}): Nevoie[] {
+export function nevoi(toate: Zona<number | null>[], personal: Personal, rezervati: Partial<Personal> = {}): Nevoie[] {
+  const zone = toate.filter((z): z is Zona => z.necesar !== null);
   const surplus = zone
     .map((z) => ({ de: z.id, nume: z.nume, cati: personal[z.id] - (rezervati[z.id] ?? 0) - z.necesar }))
     .filter((s) => s.cati > 0)

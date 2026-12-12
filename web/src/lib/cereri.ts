@@ -1,7 +1,7 @@
-// O cerere către echipă: adminul întreabă cine poate merge, angajații sau voluntarii răspund.
+// O cerere către echipă: adminul întreabă cine poate merge, angajații răspund.
 import type { Promovare } from "./engagement";
 import type { ZonaId } from "./harta";
-import { type Nevoie, type Personal, VOLUNTARI } from "./personal";
+import { type Nevoie, type Personal, MOBILI } from "./personal";
 
 export type Angajat = { id: string; nume: string; zona: ZonaId };
 export type Raspuns = { id: string; nume: string; zona: ZonaId; poate: boolean; la: number; simulat: boolean };
@@ -18,7 +18,7 @@ export type Cerere = {
   /** Răspunsurile date din panou; colegii simulați se calculează separat. */
   raspunsuri: Raspuns[];
   inchisa: null | { anulata: boolean; alesi: string[] };
-  /** Doar la voluntari: unde stau ca să invite oamenii în `zona` și dacă s-au întors. */
+  /** Doar la promovare: unde stau angajații ca să invite oamenii în `zona` și dacă s-au întors. */
   promovare?: { numeLoc: string; terminata: boolean };
 };
 
@@ -34,8 +34,8 @@ export function creeazaCerere(n: Nevoie, personal: Personal, trimisa: number, ac
   };
 }
 
-export const voluntariLiberi = (personal: Personal, cereri: Cerere[]) =>
-  Math.max(0, personal[VOLUNTARI] - (rezervati(cereri)[VOLUNTARI] ?? 0));
+export const mobiliLiberi = (personal: Personal, cereri: Cerere[]) =>
+  Math.max(0, personal[MOBILI] - (rezervati(cereri)[MOBILI] ?? 0));
 
 export function cerePromovare(p: Promovare, liberi: number, trimisa: number, acum: number): Cerere {
   return {
@@ -43,22 +43,22 @@ export function cerePromovare(p: Promovare, liberi: number, trimisa: number, acu
     zona: p.zona,
     numeZona: p.nume,
     trimisa,
-    grupuri: [{ de: VOLUNTARI, nume: "Voluntari", cati: Math.min(p.voluntari, liberi), intrebati: liberi }],
+    grupuri: [{ de: MOBILI, nume: "Fără zonă fixă", cati: Math.min(p.angajati, liberi), intrebati: liberi }],
     raspunsuri: [],
     inchisa: null,
     promovare: { numeLoc: p.numeLoc, terminata: false },
   };
 }
 
-/** Misiunea e în curs: voluntarii confirmați sunt pe teren. */
+/** Misiunea e în curs: angajații confirmați sunt pe teren. */
 export const inMisiune = (c: Cerere) => !!c.promovare && !c.promovare.terminata && !!c.inchisa && !c.inchisa.anulata;
 
-/** Voluntarii se întorc în grupul comun. */
+/** Angajații se întorc în grupul fără zonă fixă. */
 export function termina(c: Cerere, personal: Personal): { cerere: Cerere; personal: Personal } {
   if (!c.promovare || !c.inchisa || !inMisiune(c)) return { cerere: c, personal };
   return {
     cerere: { ...c, promovare: { ...c.promovare, terminata: true } },
-    personal: { ...personal, [VOLUNTARI]: personal[VOLUNTARI] + c.inchisa.alesi.length },
+    personal: { ...personal, [MOBILI]: personal[MOBILI] + c.inchisa.alesi.length },
   };
 }
 
@@ -125,7 +125,7 @@ export function raspunde(c: Cerere, cine: Angajat, poate: boolean, la: number): 
   };
 }
 
-/** Adminul confirmă: cei aleși pleacă, iar cererea se închide. Voluntarii nu devin angajații zonei. */
+/** Adminul confirmă: cei aleși pleacă, iar cererea se închide. La promovare, ei nu devin angajații zonei. */
 export function confirma(c: Cerere, personal: Personal, acum: number): { cerere: Cerere; personal: Personal } {
   const alesi = situatie(c, acum).alesi;
   const nou = { ...personal };
