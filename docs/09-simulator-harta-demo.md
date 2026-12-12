@@ -25,12 +25,13 @@ Pentru al treilea fel, iPhone-ul trebuie pornit din Xcode, de pe un Mac cu macOS
 
 Demo-ul folosește o hartă proprie, reconstituită după harta oficială NIBIRU 2026 ([nibiru.net/harta](https://nibiru.net/harta)): aceleași locații, aceleași două intrări și aceleași alei principale, simplificate în zone destul de mari pentru GPS. Nu este planul oficial, dar echipa Nibiru își recunoaște complexul în ea.
 
-![Harta demo · 9 zone, 3 senzori, la scară](../map/demo-map.svg)
+![Harta demo · 9 zone, 177 de puncte de interes, 3 senzori, la scară](../map/demo-map.svg)
 
 Cum e gândită:
 
 - **La scară, pe locul real.** Complexul are cam 575 pe 460 m și este așezat peste conturul real de lângă Costinești, rotit cu 20° față de nord, ca pe harta oficială. Cea mai mică zonă, The Fool, are 41 m lățime, deci toate sunt peste pragul de 30–40 m cerut de GPS.
 - **Nouă zone.** Nibiru Arena, Scena centrală, Berăria, The Fool, Hype Play, Parcul de distracții, Muzeul Planetelor, Space Theatre și Food Corner. Standurile lipite din Food Corner și Fashion Street sunt o singură zonă.
+- **Puncte de interes.** Standurile, toaletele, barurile și activările partenerilor de pe harta oficială, 177 în total, sunt puncte, nu zone: un stand de 5 m este sub ce poate deosebi GPS-ul. Se arată pe hartă și se leagă de zona în care se află, dar nu produc vizite; lista, categoriile și ce se poate măsura corect la ele sunt în `map/README.md`.
 - **Două publicuri.** Arena și The Fool (sala de comedie) cer bilet; restul e acces liber. Un telefon fără bilet care intră în Arena e un caz de test, nu o eroare.
 - **Promenada.** Tot ce este în perimetru și nu ține de o zonă este promenadă cu acces liber.
 - **Trei senzori.** Câte unul la cele două intrări în complex (Vest, dinspre calea ferată, și Est, dinspre mare) și unul la poarta Arenei. La demo, unul dintre ei este cel real.
