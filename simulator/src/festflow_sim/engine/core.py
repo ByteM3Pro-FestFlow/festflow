@@ -2216,6 +2216,10 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
             self.log("info", "manual", f"{a.label} adăugată")
             return {"id": a.id}
         a = self._agent(c.get("id"))
+        if action == "notify":  # the server asks the API; here only who may be asked for
+            if a.kind != PUPPET or a.state == GONE or not a.external:
+                raise CommandError("Doar telefoanele reale primesc notificări.")
+            return {"id": a.id}
         if a.kind != PUPPET or a.state == GONE:
             raise CommandError("nu este o marionetă")
         if action == "move":

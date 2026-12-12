@@ -676,6 +676,63 @@ def real_phone_room(api: FakeApi, **settings) -> tuple[ControlRoom, Publisher, i
     return room, publisher, room.real_phones["iphone-1"]
 
 
+def test_an_activation_notification_is_asked_of_the_api_for_a_real_phone_only():
+    api = FakeApi()
+    room, publisher, marker = real_phone_room(api)
+    e = room.engine
+    client = Client(None)
+    path = "/v1/simulation/puppets/iphone-1/notify"
+    notify = {"cmd": "puppet", "action": "notify", "id": marker}
+
+    def logged() -> list[dict]:
+        room.pull_notifications()
+        return [entry for entry in e.log_entries if entry["kind"] == "notify"]
+
+    # the API is asked on the publisher's thread, with the token and without a body
+    replies = room.handle(client, notify)
+    assert replies[0]["type"] == "ok" and replies[0]["result"] == {"id": marker}
+    assert wait_for(lambda: path in api.paths())
+    assert next(c for c in api.calls if c[1] == path) == ("POST", path, {}, "Bearer tok")
+    assert wait_for(lambda: len(logged()) == 1)
+    assert logged()[0]["level"] == "info"
+    assert logged()[0]["text"] == "iPhone 1: am cerut o notificare de activare"
+
+    # only real phones, and only with control
+    puppet = room.handle(client, {"cmd": "puppet", "action": "add", "at": [300.0, 200.0]})
+    visitor = next(a.id for a in e.agents if a.kind != PUPPET)
+    for other in (puppet[0]["result"]["id"], visitor):
+        with pytest.raises(CommandError, match="Doar telefoanele reale primesc notificări"):
+            room.handle(client, {**notify, "id": other})
+    with pytest.raises(CommandError, match="Doar vizualizare"):
+        room.handle(Client(None, view_only=True), notify)
+    time.sleep(0.5)
+    assert api.paths().count(path) == 1
+
+    # an API without the endpoint (or a phone no longer a puppet): an error in the log,
+    # and the next command works
+    api.missing.add(path)
+    assert room.handle(client, notify)[0]["type"] == "ok"
+    assert wait_for(lambda: len(logged()) == 2)
+    assert logged()[1]["level"] == "error" and "404" in logged()[1]["text"]
+    assert logged()[1]["text"].startswith("iPhone 1: notificarea de activare nu a plecat")
+    assert "notificarea de activare" in publisher.stats()["last_error"]
+    api.missing.clear()
+    room.handle(client, {"cmd": "puppet", "action": "move", "id": marker, "at": [310.0, 200.0]})
+    assert room.handle(client, notify)[0]["type"] == "ok"
+    assert wait_for(lambda: len(logged()) == 3)
+    assert logged()[2]["level"] == "info" and api.paths().count(path) == 2
+    assert failures(e) == []
+    publisher.close()
+
+
+def test_an_activation_notification_needs_publishing():
+    room = ControlRoom("seara-demo", Publisher(""), {"people": 300})
+    marker = room.engine.adopt_puppet("iphone-1", "iPhone 1", 300.0, 200.0)
+    with pytest.raises(CommandError, match="--publish"):
+        room.handle(Client(None), {"cmd": "puppet", "action": "notify", "id": marker})
+    assert room.pull_notifications() == 0
+
+
 def test_a_walking_iphone_reaches_the_bridge_as_targets_and_never_as_events():
     api = FakeApi()
     room, publisher, marker = real_phone_room(api)
