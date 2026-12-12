@@ -10,7 +10,7 @@ struct LineUpScreen: View {
         VStack(spacing: 0) {
             ScreenHeader(title: "Program", isSampleData: model.isSampleData)
                 .padding(.horizontal, Theme.gutter)
-                .padding(.top, 12)
+                .padding(.top, Theme.Space.m)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Theme.background)
@@ -21,25 +21,82 @@ struct LineUpScreen: View {
     @ViewBuilder
     private var content: some View {
         if model.chosenEventID == nil {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Cine cântă afli cu biletul.")
-                    .poster(72, relativeTo: .largeTitle)
-                Text("Adaugă-l și îți alegi artiștii pe care nu vrei să-i ratezi.")
-                    .font(.title3)
-                    .foregroundStyle(Theme.secondaryText)
-                Button("Adaugă biletul", action: showTicket)
-                    .buttonStyle(PrimaryButtonStyle())
-                    .padding(.top, 8)
-                Spacer()
-            }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 28)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if FeatureFlags.ticketShop { noFestival } else { noTicket }
         } else {
             switch model.event {
             case .loading: ProgressView("Se încarcă programul")
             case .failed(let message): LoadFailureView(message: message) { await model.loadEvent() }
-            case .loaded(let event): LineUpContent(event: event)
+            case .loaded(let event): LineUpContent(event: event, showDiscover: showDiscover)
+            }
+        }
+    }
+
+    /// Programul se poate răsfoi și fără bilet, deci primul pas este alegerea festivalului.
+    private var noFestival: some View {
+        ScrollView {
+            EmptyStateView(
+                illustration: Illustration.chooseFestival,
+                title: "Alege un festival",
+                message: joiningHyphens(
+                    "Îi vezi programul și îți alegi artiștii pe care nu vrei să-i ratezi, chiar înainte de bilet."
+                )
+            ) {
+                Button("Vezi festivalurile", action: showDiscover)
+                    .buttonStyle(PrimaryButtonStyle())
+            }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.vertical, Theme.Space.xl)
+        }
+    }
+
+    /// Fără catalog, programul vine doar cu biletul.
+    private var noTicket: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Cine cântă afli cu biletul.")
+                .poster(72, relativeTo: .largeTitle)
+            Text("Adaugă-l și îți alegi artiștii pe care nu vrei să-i ratezi.")
+                .font(.title3)
+                .foregroundStyle(Theme.secondaryText)
+            Button("Adaugă biletul", action: showTicket)
+                .buttonStyle(PrimaryButtonStyle())
+                .padding(.top, Theme.Space.s)
+            Spacer()
+        }
+        .padding(.horizontal, Theme.gutter)
+        .padding(.top, 28)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Al cui este programul: fără bilet, vizitatorul poate răsfoi mai multe festivaluri și trebuie să știe
+/// pe care îl vede.
+private struct FestivalLine: View {
+    let event: FestivalEvent
+    let showDiscover: () -> Void
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
+            Text(event.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            // Biletul ține programul pe festivalul lui, deci cu bilet nu există altul de ales.
+            if model.ticket == nil && FeatureFlags.ticketShop {
+                Button(action: showDiscover) {
+                    Text("Schimbă")
+                        .font(.subheadline.weight(.semibold))
+                        // Ecranul dă tuturor textelor culoarea lui; acțiunea ia culoarea de accent, ca să se vadă că se apasă.
+                        .foregroundStyle(.tint)
+                        // Ținta de atingere crește fără să împingă rândul în jos.
+                        .padding(.vertical, Theme.Space.m)
+                        .padding(.leading, Theme.Space.m)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .padding(.vertical, -Theme.Space.m)
+                .accessibilityLabel("Schimbă festivalul")
             }
         }
     }
@@ -52,16 +109,20 @@ private struct LineUpContent: View {
     }
 
     let event: FestivalEvent
+    let showDiscover: () -> Void
     @Environment(AppModel.self) private var model
     @State private var filter: Filter
 
-    init(event: FestivalEvent) {
+    init(event: FestivalEvent, showDiscover: @escaping () -> Void) {
         self.event = event
+        self.showDiscover = showDiscover
         _filter = State(initialValue: event.nights.first.map { .night($0.id) } ?? .favourites)
     }
 
     var body: some View {
         VStack(spacing: 0) {
+            FestivalLine(event: event, showDiscover: showDiscover)
+                .padding(.horizontal, Theme.gutter)
             NightPicker(
                 items: event.nights.map {
                     .init(id: .night($0.id), top: $0.date.weekdayCode, bottom: $0.date.dayNumber, spoken: $0.date.longDayText)
@@ -100,7 +161,7 @@ private struct NightList: View {
                         .foregroundStyle(Theme.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 26)
-                        .padding(.bottom, 8)
+                        .padding(.bottom, Theme.Space.s)
                         .accessibilityAddTraits(.isHeader)
                     ForEach(late) { PerformanceRow(performance: $0) }
                 }
@@ -133,7 +194,7 @@ private struct PerformanceRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             FavouriteButton(artist: performance.artist)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, Theme.Space.s)
         .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
     }
 }
@@ -144,16 +205,15 @@ private struct FavouritesList: View {
 
     var body: some View {
         if model.favouriteArtists.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Pe cine nu ratezi?").poster(64, relativeTo: .largeTitle)
-                Text("Apasă steaua de lângă artiști, apoi pune-i în ordine aici.")
-                    .font(.title3)
-                    .foregroundStyle(Theme.secondaryText)
-                Spacer()
+            ScrollView {
+                EmptyStateView(
+                    illustration: Illustration.noFavourites,
+                    title: "Pe cine nu ratezi?",
+                    message: joiningHyphens("Apasă steaua de lângă artiști, apoi pune-i în ordine aici.")
+                ) {}
+                .padding(.horizontal, Theme.gutter)
+                .padding(.vertical, Theme.Space.s)
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 18)
-            .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             List {
                 Section {
@@ -205,11 +265,20 @@ private struct FavouritesList: View {
                 .font(.callout)
                 .foregroundStyle(Theme.error)
         } else {
-            Text(model.isOffline
-                ? "Ordinea contează: adunată cu a celorlalți, arată la ce ore vine lumea. În versiunea demo rămâne pe telefon."
-                : "Ordinea contează: adunată cu a celorlalți, arată organizatorului la ce ore vine lumea.")
+            Text(footerText)
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    /// Fără bilet nu pleacă nimic la server (vezi `AppModel.scheduleSave`), deci textul nu promite altceva.
+    private var footerText: String {
+        if model.ticket == nil {
+            "Ordinea contează: adunată cu a celorlalți, arată la ce ore vine lumea. Până adaugi biletul, rămâne doar pe telefon."
+        } else if model.isOffline {
+            "Ordinea contează: adunată cu a celorlalți, arată la ce ore vine lumea. În versiunea demo rămâne pe telefon."
+        } else {
+            "Ordinea contează: adunată cu a celorlalți, arată organizatorului la ce ore vine lumea."
         }
     }
 }
@@ -235,4 +304,10 @@ private struct FavouriteButton: View {
         .accessibilityValue(isFavourite ? "Favorit" : "Nu e la favoriți")
         .accessibilityHint(isFavourite ? "Scoate din favoriți" : "Adaugă la favoriți")
     }
+}
+
+/// Rândul nu se rupe după cratima din „să-i” sau „pune-i”: „i” ar rămâne singur pe rândul următor.
+/// Semnul pus după cratimă (U+2060) nu se vede și nu se citește.
+private func joiningHyphens(_ text: String) -> String {
+    text.replacing("-", with: "-\u{2060}")
 }
