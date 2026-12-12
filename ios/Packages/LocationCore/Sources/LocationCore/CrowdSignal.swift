@@ -47,11 +47,16 @@ public struct CrowdSignal: Hashable, Sendable {
         self.init(isFree: queue.level == .free, isRising: queue.trend == .rising)
     }
 
-    /// Din încărcările zonei, de la cea mai veche: liberă la ultima citire; crește dacă ultima e peste prima
-    /// din ultimele trei. Cu mai puțin de trei citiri, nil.
+    /// Cu cât trebuie să urce încărcarea zonei de-a lungul ultimelor trei citiri ca să spunem că se umple.
+    /// Cât se umple festivalul, fiecare zonă urcă puțin de la o citire la alta; dacă orice creștere ar
+    /// conta, anunțul nu ar pleca niciodată în prima parte a serii.
+    public static let risingStep = 0.05
+
+    /// Din încărcările zonei, de la cea mai veche: liberă la ultima citire; crește dacă ultima e cu peste
+    /// `risingStep` (5 puncte procentuale) deasupra primei din ultimele trei. Cu mai puțin de trei citiri, nil.
     public init?(zoneLoads: [Double]) {
         let recent = zoneLoads.suffix(InterestNudges.trendSamples)
         guard recent.count == InterestNudges.trendSamples, let first = recent.first, let last = recent.last else { return nil }
-        self.init(isFree: CrowdLevel(load: last) == .free, isRising: last > first)
+        self.init(isFree: CrowdLevel(load: last) == .free, isRising: last - first > Self.risingStep)
     }
 }
