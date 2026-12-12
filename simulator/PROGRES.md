@@ -16,7 +16,7 @@ Ce s-a adăugat:
 - **Partenerii:** toate cele 22 de litere din legendă, 24 de puncte.
 - **Reguli noi în validare:** id unic în toată harta, categorie cunoscută, punctul stă în perimetru și la cel puțin 1 m de marginea oricărei zone, `zone_id` corespunde poziției, două puncte stau la cel puțin 2 m unul de altul, iar toaletele și standurile stau la cel mult 40 m de o alee sau de o zonă.
 - **Nimic din ce exista nu s-a schimbat:** cele 9 zone, 3 porți, 3 senzori, perimetrul, cele 32 de noduri, cele 33 de segmente și ancora sunt aceleași. În GeoJSON, rândurile vechi sunt identice; s-au schimbat doar versiunea hărții (2 → 3) și virgula de după ultimul segment. Motorul și testele lui trec neatinse, inclusiv seara de aur.
-- **Teste:** 133 în total, cu 25 mai multe: numărul pe categorii, fiecare semn din legendă, Red Bull și toaletele, id-urile, `zone_id` față de geometrie, fiecare regulă nouă, exportul și dus-întorsul prin GeoJSON, desenul și lista din `map/README.md`, care trebuie să corespundă hărții.
+- **Teste:** 149 în total, cu 25 mai multe: numărul pe categorii, fiecare semn din legendă, Red Bull și toaletele, id-urile, `zone_id` față de geometrie, fiecare regulă nouă, exportul și dus-întorsul prin GeoJSON, desenul și lista din `map/README.md`, care trebuie să corespundă hărții.
 
 ### Cum au fost citite și verificate pozițiile
 
@@ -52,7 +52,7 @@ Legenda a fost citită din imaginea oficială (3840 × 2016 px) mărită de dou�
   4. în `contracts/README.md`, secțiunea „Zone”: punctele de interes nu sunt zone, nu apar ca `zone_id` în `zone_enter` sau `zone_exit` și au id unic în toată harta. Schema evenimentelor de locație nu se schimbă;
   5. opțional, o unealtă MCP care caută puncte după nume, marcă, categorie sau zonă, în `contracts/mcp/tools.src.yaml`;
   6. dacă echipa vrea cifre pentru parteneri, un agregat nou de trafic în apropiere pe grupuri de puncte, cu raza de cel puțin 25 m. Nu „vizite la stand”.
-- **Backend:** încarcă elementele `poi` din `map/demo-map.geojson` odată cu zonele și le servește. Cifrele unei zone se leagă de punctele din ea prin `zone_id`.
+- **Backend:** încarcă elementele `poi` din `map/demo-map.geojson` odată cu zonele și le servește. Cifrele unei zone se leagă de punctele din ea prin `zone_id`. Copia hărții din `backend/festflow/seed_data/` a fost adusă la zi în același PR, pentru că `tests/test_content.py` cere să fie identică cu originalul; încărcarea de azi ia din ea doar perimetrul și zonele, deci nu se schimbă nimic în API.
 - **Aplicația iOS:** un strat de puncte pe ecranul cu harta, cu pictograma după `category`. Fără geofence-uri și fără evenimente pentru puncte.
 - **Panoul web:** un strat de puncte, cu filtru pe categorie și pe marcă.
 - **Motorul de simulare:** nu este afectat și nu folosește punctele. Camera de control nu le arată: harta trimisă paginii din `engine/observe.py` nu le cuprinde. De adăugat de cine lucrează la ea, dacă se vrea.
