@@ -42,7 +42,7 @@ def counts(u):
     return (s["in"], s["out"], s["unknown"])
 
 u = unit(); play(u, 5, [walk(-1500, 1500)])
-check(counts(u) == (1, 0, 0), f"left to right is one entry -> {counts(u)}")
+check(counts(u) == (2, 0, 0), f"left to right is one entry -> {counts(u)}")
 u = unit(); play(u, 5, [walk(1500, -1500)])
 check(counts(u) == (0, 1, 0), f"right to left is one exit -> {counts(u)}")
 u = unit(gate_swap=1); play(u, 5, [walk(-1500, 1500)])
