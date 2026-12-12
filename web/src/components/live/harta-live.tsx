@@ -75,8 +75,9 @@ export function HartaLive({
   const butoane = useRef(new Map<string, HTMLElement>());
   const [harta, setHarta] = useState<HartaGL | null>(null);
   const [eroare, setEroare] = useState(false);
-  // Standurile și toaletele ar acoperi oamenii, deci se văd doar cât este aleasă o categorie.
-  const [categorie, setCategorie] = useState<CategoriePunct | null>(null);
+  // Toate chioșcurile, activările și serviciile se văd din start, ca pe harta simulării; o categorie le alege
+  // doar pe ale ei, iar „Toate” apăsat a doua oară le ascunde, când acoperă oamenii.
+  const [categorie, setCategorie] = useState<CategoriePunct | "toate" | null>("toate");
   const [punct, setPunct] = useState<(typeof PUNCTE_INTERES)[number] | null>(null);
   const categorii = useRef(new Map<CategoriePunct, HTMLElement>());
   // Ce se schimbă la fiecare cadru stă în afara stării React.
@@ -147,7 +148,7 @@ export function HartaLive({
   // O categorie aleasă se vede toată, chiar dacă pictogramele se suprapun.
   useEffect(() => {
     if (!harta) return;
-    harta.setFilter("puncte", categorie ? ["==", ["get", "categorie"], categorie] : null);
+    harta.setFilter("puncte", categorie && categorie !== "toate" ? ["==", ["get", "categorie"], categorie] : null);
     harta.setLayoutProperty("puncte", "icon-allow-overlap", true);
     harta.setLayoutProperty("puncte", "visibility", categorie ? "visible" : "none");
   }, [harta, categorie]);
@@ -601,6 +602,17 @@ export function HartaLive({
       </span>
     </p>
     <div role="group" aria-label="Puncte de interes" className="flex gap-1.5 overflow-x-auto py-1 sm:flex-wrap sm:overflow-visible">
+      <Button
+        variant={categorie === "toate" ? "default" : "secondary"}
+        className="h-11 shrink-0 gap-1.5 px-3 text-xs lg:h-8"
+        aria-pressed={categorie === "toate"}
+        onClick={() => {
+          setCategorie(categorie === "toate" ? null : "toate");
+          setPunct(null);
+        }}
+      >
+        Toate <span className="opacity-70">{PUNCTE_INTERES.length}</span>
+      </Button>
       {CATEGORII.map((c) => (
         <Button
           key={c.id}
@@ -612,7 +624,7 @@ export function HartaLive({
           className="h-11 shrink-0 gap-1.5 px-3 text-xs lg:h-8"
           aria-pressed={categorie === c.id}
           onClick={() => {
-            setCategorie(categorie === c.id ? null : c.id);
+            setCategorie(categorie === c.id ? "toate" : c.id);
             setPunct(null);
           }}
         >
