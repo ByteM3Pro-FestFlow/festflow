@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -553,6 +554,25 @@ def test_validate_rejects_poi_ids_that_clash(demo_map):
     assert "poi id 'Bar 1' is not a lowercase-dash slug" in _problems(
         _with_poi(demo_map, "bar-01", id="Bar 1")
     )
+
+
+def test_the_readme_lists_every_point_of_interest(demo_map):
+    readme = (MAP_DIR / "README.md").read_text(encoding="utf-8")
+    assert f"{len(demo_map.pois)} de puncte de interes" in readme
+    for poi in demo_map.pois:
+        row = (
+            f"| {poi.legend or '–'} | {poi.name} | `{poi.id}` | `{poi.category}` | "
+            f"{poi.brand or '–'} | `{poi.zone_id}` |"
+        )
+        assert row in readme, poi.id
+    row = re.compile(r"^\| [^|]+ \| [^|]+ \| `[a-z0-9-]+` \| `[a-z]+` \| [^|]+ \| `[a-z-]+` \|$")
+    assert sum(bool(row.match(line)) for line in readme.splitlines()) == len(demo_map.pois)
+    for category in POI_CATEGORIES:
+        count = sum(p.category == category for p in demo_map.pois)
+        assert any(
+            line.startswith(f"| `{category}` |") and line.endswith(f"| {count} |")
+            for line in readme.splitlines()
+        ), category
 
 
 def test_a_source_without_points_of_interest_still_loads(tmp_path: Path):
