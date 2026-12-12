@@ -52,7 +52,7 @@ def backend_performances(evening: str) -> dict[str, tuple[float, float]]:
 def test_performances_have_unique_artists_and_a_popularity():
     lineup = load_lineup()
     ids = [p.artist_id for p in lineup.performances]
-    assert len(ids) == len(set(ids)) == 12
+    assert len(ids) == len(set(ids)) == 13
     assert all(0 < p.popularity <= 1 for p in lineup.performances)
 
 
