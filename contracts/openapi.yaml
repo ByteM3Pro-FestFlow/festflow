@@ -518,6 +518,55 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /v1/events/{event_id}/approach-rings:
+    get:
+      tags: [agregate]
+      operationId: getApproachRings
+      summary: Câți oameni sunt pe drum, pe inelele de distanță din jurul locației.
+      description: |
+        Doar telefoanele cu bilet trimit `approach`, deci publicul de promenadă nu apare
+        pe inele. Un telefon este pe drum după aceeași regulă ca în prognoză și în sosiri.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Evening'
+      responses:
+        '200':
+          description: Inelele la `as_of`, de la cel mai depărtat la cel mai apropiat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApproachRings'
+              example:
+                event_id: beach-please-2025
+                evening: '2025-07-12'
+                as_of: '2025-07-12T17:50:00Z'
+                simulated: true
+                rings:
+                  - distance_m: 5000
+                    on_the_way: {hidden: false, people: 210, devices: 42}
+                    arriving_15m: {hidden: false, people: 0, devices: 0}
+                  - distance_m: 4000
+                    on_the_way: {hidden: false, people: 175, devices: 35}
+                    arriving_15m: {hidden: true}
+                  - distance_m: 3000
+                    on_the_way: {hidden: false, people: 140, devices: 28}
+                    arriving_15m: {hidden: false, people: 110, devices: 22}
+                  - distance_m: 2000
+                    on_the_way: {hidden: true}
+                    arriving_15m: {hidden: true}
+                  - distance_m: 1000
+                    on_the_way: {hidden: false, people: 0, devices: 0}
+                    arriving_15m: {hidden: false, people: 0, devices: 0}
+                puppets:
+                  - device_id: 3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10
+                    label: iPhone 1
+                    distance_m: 3000
+                    eta_seconds: 360
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /v1/events/{event_id}/visitor-split:
     get:
       tags: [agregate]
@@ -1874,6 +1923,78 @@ components:
           description: |
             Măsurat. Pentru intervalul în curs, valoarea de la `as_of`. Lipsește pentru
             intervalele care nu au început.
+    ApproachRings:
+      type: object
+      description: |
+        Publicul cu bilet aflat pe drum, pe inelele de distanță din `approach_thresholds_m`.
+        Doar telefoanele cu bilet trimit `approach`; publicul de promenadă nu este urmărit în
+        afara perimetrului. Serverul știe inelul fiecărui telefon, nu și direcția: nu există
+        coordonate. Un telefon este pe drum cât ultimul lui semn este un `approach` trimis
+        după ultima ieșire și nu a intrat încă; iese din cifre la 30 de minute după ora la
+        care trebuia să ajungă, dacă nu a intrat.
+      required: [event_id, evening, as_of, simulated, rings, puppets]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        evening:
+          $ref: '#/components/schemas/EveningDate'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        rings:
+          type: array
+          description: |
+            Câte un inel pentru fiecare valoare din `approach_thresholds_m`, de la cel mai
+            depărtat la cel mai apropiat.
+          items:
+            $ref: '#/components/schemas/ApproachRing'
+        puppets:
+          type: array
+          description: |
+            iPhone-urile echipei aflate pe drum, cu nume. Sunt singurele telefoane numite și
+            nu se ascund sub pragul de 10; în cifrele inelelor se numără ca orice telefon.
+          items:
+            $ref: '#/components/schemas/PuppetApproach'
+    ApproachRing:
+      type: object
+      description: |
+        Un inel: telefoanele al căror ultim `approach` a trecut pragul `distance_m` și nu
+        încă pe următorul, mai apropiat.
+      required: [distance_m, on_the_way, arriving_15m]
+      properties:
+        distance_m:
+          type: integer
+          minimum: 1
+          description: Pragul pe care telefoanele din inel l-au trecut ultimul, în metri.
+        on_the_way:
+          $ref: '#/components/schemas/Estimate'
+          description: Oamenii aflați acum în inel, care nu au intrat încă.
+        arriving_15m:
+          $ref: '#/components/schemas/Estimate'
+          description: |
+            Dintre ei, cei așteptați să ajungă în următoarele 15 minute, după timpul lor de
+            drum. Aceeași regulă ca `next_15m` din sosiri: ora sosirii înainte de `as_of`
+            plus 15 minute.
+    PuppetApproach:
+      type: object
+      description: Un iPhone al echipei aflat pe drum și inelul în care se află.
+      required: [device_id, label, distance_m]
+      properties:
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        label:
+          type: string
+        distance_m:
+          type: integer
+          minimum: 1
+          description: Inelul în care se află, adică `distance_m` al unui element din `rings`.
+        eta_seconds:
+          type: integer
+          minimum: 0
+          description: |
+            Timpul de drum rămas de la `as_of`, în secunde pe ceasul evenimentului. Zero
+            înseamnă „sosește acum”.
     VisitorSplit:
       type: object
       required: [event_id, evening, as_of, simulated, interval_minutes, now, series]
