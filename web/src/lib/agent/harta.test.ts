@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { TABLOU_PROBA } from "./date-proba.ts";
-import { type CatalogHarta, angajatiDeLaAgent, chipuriHarta, locDeAratat, selectiePentru, textAgent } from "./harta.ts";
+import { type CatalogHarta, angajatiDeLaAgent, chipuriHarta, locDeAratat, scurtAgent, selectiePentru, textAgent, textAgentLa } from "./harta.ts";
 import { aplica } from "./stare.ts";
 import type { Actiune, Decizie, Loc, StareActiune } from "./tipuri.ts";
 
@@ -155,4 +155,12 @@ test("textul pentru cititorul de ecran", () => {
   assert.equal(textAgent(1), "1 angajat trimis de agent");
   assert.equal(textAgent(3), "3 angajați trimiși de agent");
   assert.equal(textAgent(20), "20 de angajați trimiși de agent");
+});
+
+test("forma scurtă de pe hartă și textul insignei unei porți", () => {
+  assert.equal(scurtAgent(2), "+2");
+  assert.equal(scurtAgent(12), "+12");
+  assert.equal(textAgentLa(2, "Acces rapid Vest"), "2 angajați trimiși de agent la Acces rapid Vest");
+  assert.equal(textAgentLa(1, "Poarta Arenei"), "1 angajat trimis de agent la Poarta Arenei");
+  assert.equal(textAgentLa(20, "Poarta Arenei"), "20 de angajați trimiși de agent la Poarta Arenei");
 });

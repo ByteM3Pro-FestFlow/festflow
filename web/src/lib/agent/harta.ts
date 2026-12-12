@@ -82,5 +82,11 @@ export function chipuriHarta(decizii: Decizie[], h: CatalogHarta): { selectie: S
   return [...pe.values()];
 }
 
-/** Textul pentru cititorul de ecran al chipului „+3 agent”. */
+/** Textul pentru cititorul de ecran al chipului „+3” de pe o zonă. */
 export const textAgent = (n: number) => `${textAngajati(n)} ${n === 1 ? "trimis" : "trimiși"} de agent`;
+
+/** Forma scurtă de pe hartă, aceeași la porți și la zone: „+2”. */
+export const scurtAgent = (n: number) => `+${n}`;
+
+/** Textul insignei unei porți pentru cititorul de ecran: „2 angajați trimiși de agent la Acces rapid Vest”. */
+export const textAgentLa = (n: number, loc: string) => `${textAgent(n)} la ${loc}`;
