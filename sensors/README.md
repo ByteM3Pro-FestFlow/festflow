@@ -51,7 +51,7 @@ bash install-service.sh
 
 După aceea, orice schimbare ajunge pe Pi cu aceeași comandă `deploy.sh`: copiază `sensors/` în `~/festflow-sensor` (fără aplicația de iPhone și fără teste), instalează pachetele, repornește serviciul și arată dacă radarul, laserul și trimiterea la server merg. Reglajele salvate (`settings.json`) și `/etc/festflow-sensor.env` rămân neatinse. Scriptul îl rulează un om; agenții nu fac deploy.
 
-`install-service.sh` face pe Pi fișierul `/etc/festflow-sensor.env` (nu intră în repo, îl citește doar root) cu cheia pentru aplicație și o afișează o dată. Pentru trimiterea la server, adaugă în el, cu `sudo nano /etc/festflow-sensor.env`, apoi `sudo systemctl restart festflow-sensor`:
+`install-service.sh` adaugă și regula `/etc/sudoers.d/festflow-sensor`, prin care `deploy.sh` pornește, oprește și repornește serviciul fără parolă; alte comenzi sudo cer parola ca înainte. Tot el face pe Pi fișierul `/etc/festflow-sensor.env` (nu intră în repo, îl citește doar root) cu cheia pentru aplicație și o afișează o dată. Pentru trimiterea la server, adaugă în el, cu `sudo nano /etc/festflow-sensor.env`, apoi `sudo systemctl restart festflow-sensor`:
 
 ```
 FESTFLOW_API_URL=https://api.andreinita.com

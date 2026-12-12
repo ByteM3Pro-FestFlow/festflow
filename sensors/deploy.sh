@@ -39,7 +39,10 @@ if ! systemctl cat festflow-sensor >/dev/null 2>&1; then
   exit 1
 fi
 echo "== Repornesc serviciul =="
-sudo systemctl restart festflow-sensor
+if ! sudo -n systemctl restart festflow-sensor 2>/dev/null; then
+  echo "Repornirea cere parola. O dată, pe Pi:  bash $PWD/install-service.sh  (după asta deploy-ul repornește singur)."
+  exit 1
+fi
 for _ in $(seq 1 20); do
   if DATA=$(curl -fsS --max-time 2 http://127.0.0.1:8080/data 2>/dev/null); then
     echo "$DATA" | "$VENV/bin/python" -c "

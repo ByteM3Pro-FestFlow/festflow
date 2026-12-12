@@ -18,6 +18,17 @@ sudo chmod 600 "$ENV_FILE"
 sed -e "s|@USER@|$USER|g" -e "s|@DIR@|$DIR|g" -e "s|@PY@|$PY|g" "$DIR/festflow-sensor.service" \
   | sudo tee /etc/systemd/system/festflow-sensor.service >/dev/null
 sudo systemctl daemon-reload
+
+# deploy.sh repornește serviciul de pe laptop, unde nu se poate scrie parola.
+# Regula permite fără parolă doar pornirea, oprirea și repornirea acestui serviciu.
+SYSTEMCTL=$(command -v systemctl)
+RULE=$(mktemp)
+printf '%s ALL=(root) NOPASSWD: %s start festflow-sensor, %s stop festflow-sensor, %s restart festflow-sensor\n' \
+  "$USER" "$SYSTEMCTL" "$SYSTEMCTL" "$SYSTEMCTL" > "$RULE"
+sudo visudo -cqf "$RULE"                 # o regulă greșită ar bloca tot sudo-ul, deci se verifică întâi
+sudo install -m 0440 -o root -g root "$RULE" /etc/sudoers.d/festflow-sensor
+rm -f "$RULE"
+
 sudo systemctl enable --now festflow-sensor
 sudo systemctl restart festflow-sensor
 echo "Pornit. Jurnal:  journalctl -u festflow-sensor -f"
