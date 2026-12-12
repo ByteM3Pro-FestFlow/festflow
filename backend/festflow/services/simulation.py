@@ -9,15 +9,21 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from festflow import schemas
 from festflow.errors import ApiError, not_found
 from festflow.models import (
+    AgentDecision,
+    AgentDecisionAction,
+    AgentState,
     ClockAnchor,
     Device,
     Event,
     LocationEvent,
+    OperationsSnapshot,
     Performance,
     Preference,
     PuppetTarget,
     QueueReading,
     SensorReading,
+    SimulationCommand,
+    SituationProblem,
     Ticket,
 )
 from festflow.services import evening_lock
@@ -186,12 +192,28 @@ async def notify_puppet(engine: AsyncEngine, device_id: UUID) -> schemas.Puppet:
 
 
 async def reset(engine: AsyncEngine) -> None:
-    """Golește seara. Telefoanele reale își păstrează înregistrarea, biletul și preferințele."""
+    """Golește seara. Telefoanele reale își păstrează înregistrarea, biletul și preferințele.
+
+    Agentul o ia de la capăt cu modul ales de om și cu regulile organizatorului. Numerele
+    comenzilor și ale hotărârilor (`sequence`, `revision`) merg mai departe, nu de la unu.
+    """
     virtual = select(Device.id).where(Device.virtual).scalar_subquery()
+    evening = (LocationEvent, SensorReading, QueueReading, PuppetTarget, ClockAnchor)
+    # Acțiunile se șterg înaintea hotărârilor lor.
+    agent = (OperationsSnapshot, SimulationCommand, AgentDecisionAction, AgentDecision)
     async with engine.begin() as connection:
         await evening_lock.emptying(connection)
-        for table in (LocationEvent, SensorReading, QueueReading, PuppetTarget, ClockAnchor):
+        for table in (*evening, *agent, SituationProblem):
             await connection.execute(delete(table))
+        # Pauza și ultimele momente erau ale serii golite; `mode` rămâne.
+        await connection.execute(
+            update(AgentState).values(
+                paused_code=None,
+                paused_message=None,
+                last_decision_at=None,
+                last_heartbeat_at=None,
+            )
+        )
         await connection.execute(delete(Preference).where(Preference.device_id.in_(virtual)))
         await connection.execute(delete(Ticket).where(Ticket.code.startswith(TICKET_PREFIX)))
         await connection.execute(
