@@ -25,9 +25,9 @@ from websockets.http11 import Response
 
 from .cli_paths import MAP_DIR, SOURCE_NAME
 from .demo_map import load_source
-from .demo_map.projection import to_local
+from .demo_map.projection import to_local, to_wgs84
 from .engine import CommandError, Engine, World, list_scenarios, load_lineup, load_scenario
-from .engine.core import PUPPET
+from .engine.core import GONE, PUPPET
 from .publisher import Publisher
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -35,11 +35,17 @@ TICK_S = 1 / 30
 STEP_BUDGET_S = 0.025  # how long one tick may compute before yielding to the page
 SLICE_S = 30.0  # simulated seconds per uninterrupted engine call
 SENSOR_WINDOWS = (300, 150, 60, 30, 15, 10, 5, 2, 1)
+# What a view-only connection may send: these read the simulation or change only what
+# that one page receives. Anything else, also a command added later, is refused.
+READ_ONLY_COMMANDS = frozenset({"inspect", "watch", "series", "subscribe"})
+VIEW_ONLY_MESSAGE = "Doar vizualizare. Introdu PIN-ul operatorului pentru control."
 
 
 class Client:
-    def __init__(self, ws: ServerConnection):
+    def __init__(self, ws: ServerConnection, view_only: bool = False, public: bool = False):
         self.ws = ws
+        self.view_only = view_only  # from the internet, without the operator's PIN
+        self.public = public
         self.fps = 10.0
         self.reported = False
         self.next_frame = 0.0
@@ -79,6 +85,7 @@ class ControlRoom:
         self.scenario_id = scenario_id
         self.run_id += 1
         self.running = False
+        self.real_phones: dict[str, int] = {}  # device_id -> its marker in this engine
         self.publisher.reset()
         self._speed_plan = list(scenario.speeds)
         self._follow_speed_plan()
@@ -119,8 +126,10 @@ class ControlRoom:
     def _push_clock(self) -> None:
         self.publisher.set_clock(self.engine.iso(), self.speed, self.running)
 
-    def hello(self) -> dict:
+    def hello(self, client: Client | None = None) -> dict:
         message = self.engine.hello()
+        message["view_only"] = bool(client and client.view_only)
+        message["pin_control"] = bool(client and client.public and not client.view_only)
         message["run_id"] = self.run_id
         message["scenario"] = self.scenario_id
         message["scenarios"] = [
@@ -160,6 +169,8 @@ class ControlRoom:
         e = self.engine
         name = c.get("cmd")
         req = c.get("req")
+        if getattr(client, "view_only", False) and name not in READ_ONLY_COMMANDS:
+            raise CommandError(VIEW_ONLY_MESSAGE)
         if name == "clock":
             # Validate everything first: a refused command changes nothing.
             speed = c.get("speed")
@@ -250,12 +261,39 @@ class ControlRoom:
                 }
             ]
         result = e.command(c)
+        if name == "puppet" and c.get("action") == "move":
+            moved = e.agents[result["id"]]
+            if moved.external:  # a real phone: the API gets the target, the bridge follows
+                lon, lat = to_wgs84(self.world.map.anchor, e.pos(moved))
+                self.publisher.move_real_phone(moved.device_id, lat, lon)
         out = [{"type": "ok", "req": req, "result": result}]
         if name == "set":
             out.append({"_broadcast": {"type": "settings", "values": dict(e.s)}})
         return out
 
     # ------------------------------------------------------------------ loop
+
+    def sync_real_phones(self) -> None:
+        """The team's real iPhones, which the Mac bridge registers in the API as puppets:
+        each one the API lists has a marker here, drawn and dragged like a puppet. The
+        simulator never registers it and sends no events for it. It appears when the API
+        lists it and goes when the API no longer does; one marker per device id, so an
+        emptied API or a new run never doubles it."""
+        listed = self.publisher.real_phones()
+        if listed is None:
+            return
+        e = self.engine
+        for device_id in [d for d in self.real_phones if d not in listed]:
+            e.drop_puppet(self.real_phones.pop(device_id))
+        for device_id, phone in listed.items():
+            if device_id in self.real_phones:
+                continue
+            if phone["lat"] is None:  # not moved yet: inside the site, side by side
+                start = self.world.perimeter_poly.representative_point()
+                x, y = start.x + 8.0 * len(self.real_phones), start.y
+            else:
+                x, y = to_local(self.world.map.anchor, phone["lon"], phone["lat"])
+            self.real_phones[device_id] = e.adopt_puppet(device_id, phone["label"], x, y)
 
     def pull_puppets(self) -> int:
         """Puppets dragged in the FestFlow panel: the publisher reads their targets from
@@ -264,7 +302,7 @@ class ControlRoom:
         if not moves:
             return 0
         e = self.engine
-        ours = {a.device_id: a.id for a in e.agents if a.kind == PUPPET}
+        ours = {a.device_id: a.id for a in e.agents if a.kind == PUPPET and a.state != GONE}
         moved = 0
         for move in moves:
             agent_id = ours.get(move["device_id"])
@@ -320,6 +358,8 @@ class ControlRoom:
 
     async def broadcast(self, message: dict) -> None:
         for client in list(self.clients):
+            if message.get("type") == "hello":  # says what this one connection may do
+                message = self.hello(client)
             await self._send(client, message)
 
     async def send_status(self) -> None:
@@ -345,6 +385,7 @@ class ControlRoom:
             now = time.perf_counter()
             wall_dt, last = min(now - last, 0.25), now
             try:
+                self.sync_real_phones()
                 self.pull_puppets()
                 self.advance(wall_dt)
             except Exception:  # an engine bug must be visible, not fatal
@@ -374,10 +415,14 @@ class ControlRoom:
     # ------------------------------------------------------------------ sockets
 
     async def connection(self, ws: ServerConnection) -> None:
-        client = Client(ws)
+        request = ws.request
+        _, access = route(
+            request.path, request.headers.get("Cookie"), os.environ.get("CONTROL_PIN", "")
+        )
+        client = Client(ws, view_only=access == "view", public=access != "local")
         self.clients.add(client)
         try:
-            await self._send(client, self.hello())
+            await self._send(client, self.hello(client))
             await self._send(client, self.status(client))
             await self._send_log(client)
             async for raw in ws:
@@ -439,6 +484,7 @@ PIN_PAGE = """<!doctype html>
                   border: 1px solid #33333f; }
   input { background: #15151c; color: inherit; }
   button { background: #f4f4f6; color: #0b0b10; font-weight: 600; cursor: pointer; }
+  a { color: #a0a0ad; font-size: 14px; }
 </style>
 <form id="f">
   <h1>Camera de control</h1>
@@ -446,6 +492,7 @@ PIN_PAGE = """<!doctype html>
   <input id="pin" type="password" inputmode="numeric" autocomplete="off"
          aria-label="PIN-ul operatorului" autofocus required>
   <button>Intră</button>
+  <a href="./">Înapoi la hartă, doar vizualizare</a>
 </form>
 <script>
   document.getElementById("f").addEventListener("submit", (event) => {
@@ -461,6 +508,17 @@ PIN_PAGE = """<!doctype html>
 """
 
 
+# With the right PIN in the cookie, /public/pin sends the browser back to the page. A page,
+# not a redirect: the panel's proxy may follow redirects itself.
+BACK_PAGE = """<!doctype html>
+<html lang="ro"><meta charset="utf-8">
+<title>Camera de control | FestFlow</title>
+<script>location.replace("./");</script>
+<a href="./">Înapoi la camera de control</a>
+</html>
+"""
+
+
 def _pin_from(cookies: str | None) -> str | None:
     for part in (cookies or "").split(";"):
         name, _, value = part.strip().partition("=")
@@ -470,29 +528,34 @@ def _pin_from(cookies: str | None) -> str | None:
 
 
 def route(path: str, cookies: str | None, pin: str) -> tuple[str, str]:
-    """Where a request goes: ("ws", ""), ("file", relative), ("pin", message) or ("refuse", "").
+    """Where a request goes: ("ws", access), ("file", relative), ("pin", message) or
+    ("back", "").
 
-    Requests under /public/ come from the internet, through the panel's proxy, and need the
-    operator's PIN in a cookie. Everything else is local: the panel's own connection, or a
-    laptop on an SSH tunnel. Without a configured PIN nothing public is served at all.
+    Requests under /public/ come from the internet, through the panel's proxy. They always
+    get the page and a socket, but the socket only controls the simulation with the
+    operator's PIN in a cookie: its access is "control" with the PIN and "view" without,
+    and a view-only socket can only read (READ_ONLY_COMMANDS). /public/pin is the form that
+    asks for the PIN; with the right one it sends the browser back to the page. Everything
+    else is local, with access "local": the panel's own connection, or a laptop on an SSH
+    tunnel. Without a configured PIN nothing public ever gets control.
     """
     path = path.split("?", 1)[0]
-    public = path.startswith(PUBLIC_PREFIX)
-    if public:
-        path = path[len(PUBLIC_PREFIX) - 1 :]
-        given = _pin_from(cookies)
-        allowed = (
-            bool(pin) and given is not None and hmac.compare_digest(given.encode(), pin.encode())
-        )
-        if not allowed:
-            if path == "/ws":
-                return ("refuse", "")
-            if not pin:
-                return ("pin", "Controlul din afară este oprit: serverul nu are CONTROL_PIN.")
-            wrong = "PIN greșit. Încearcă din nou." if given is not None else ""
-            return ("pin", wrong or "Introdu PIN-ul operatorului.")
+    if not path.startswith(PUBLIC_PREFIX):
+        if path == "/ws":
+            return ("ws", "local")
+        return ("file", "index.html" if path in ("", "/") else path.lstrip("/"))
+    path = path[len(PUBLIC_PREFIX) - 1 :]
+    given = _pin_from(cookies)
+    allowed = bool(pin) and given is not None and hmac.compare_digest(given.encode(), pin.encode())
     if path == "/ws":
-        return ("ws", "")
+        return ("ws", "control" if allowed else "view")
+    if path == "/pin":
+        if allowed:
+            return ("back", "")
+        if not pin:
+            return ("pin", "Controlul din afară este oprit: serverul nu are CONTROL_PIN.")
+        wrong = "PIN greșit. Încearcă din nou." if given is not None else ""
+        return ("pin", wrong or "Introdu PIN-ul operatorului.")
     return ("file", "index.html" if path in ("", "/") else path.lstrip("/"))
 
 
@@ -507,10 +570,9 @@ def _static(connection: ServerConnection, request):
     )
     if kind == "ws":
         return None
-    if kind == "refuse":
-        return connection.respond(http.HTTPStatus.UNAUTHORIZED, "PIN-ul lipsește\n")
-    if kind == "pin":
-        body = PIN_PAGE.replace("__MESSAGE__", value).encode()
+    if kind in ("pin", "back"):
+        page = BACK_PAGE if kind == "back" else PIN_PAGE.replace("__MESSAGE__", value)
+        body = page.encode()
         headers = Headers(
             {
                 "Content-Type": "text/html; charset=utf-8",
@@ -519,6 +581,8 @@ def _static(connection: ServerConnection, request):
                 "Connection": "close",
             }
         )
+        if kind == "back":
+            return Response(200, "OK", headers, body)
         return Response(401, "Unauthorized", headers, body)
     relative = value
     target = (UI_DIR / relative).resolve()

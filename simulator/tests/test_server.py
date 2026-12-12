@@ -14,9 +14,9 @@ from pathlib import Path
 import pytest
 
 from festflow_sim import cli
-from festflow_sim.demo_map.projection import to_wgs84
+from festflow_sim.demo_map.projection import to_local, to_wgs84
 from festflow_sim.engine import CommandError
-from festflow_sim.engine.core import PUPPET
+from festflow_sim.engine.core import GONE, PUPPET
 from festflow_sim.publisher import Publisher
 from festflow_sim.server import Client, ControlRoom
 from test_engine import WORLD, at, failures, make
@@ -226,6 +226,8 @@ class FakeApi:
                 )
                 if self.path == "/v1/simulation/reset":
                     outer.puppets.clear()
+                if self.path.startswith("/v1/simulation/puppets/") and self.path.endswith("/move"):
+                    outer.move(self.path.split("/")[4], body["lon"], body["lat"])
                 for device in body.get("devices") or []:
                     if device.get("puppet"):
                         outer.puppets.setdefault(
@@ -528,6 +530,107 @@ def test_only_this_runs_puppets_move_and_a_lower_sequence_is_not_a_move():
     assert publisher.take_puppet_moves() == []
 
 
+def test_a_real_iphone_is_shown_and_moved_like_a_puppet_but_never_simulated():
+    api = FakeApi()
+    # Registered by the Mac bridge, not by the simulator.
+    api.puppets["iphone-1"] = {"device_id": "iphone-1", "label": "iPhone 1", "sequence": 0}
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)
+    settings = {"people": 200, "gps_noise": 0}
+    room = ControlRoom("seara-demo", publisher, settings)
+    client = Client(None)
+    e = room.engine
+    people = room.status()["totals"]["people"]
+    devices_before = int(e.APP.sum())
+
+    def adopted() -> bool:
+        room.sync_real_phones()
+        return "iphone-1" in room.real_phones
+
+    def markers() -> list:
+        return [a for a in room.engine.agents if a.external and a.state != GONE]
+
+    # adoption: the API lists it, so it is on the map, as a puppet without a simulated phone
+    assert wait_for(adopted)
+    room.sync_real_phones()
+    marker = e.agents[room.real_phones["iphone-1"]]
+    assert markers() == [marker]
+    assert (marker.kind, marker.app, marker.label, marker.device_id) == (
+        PUPPET,
+        False,
+        "iPhone 1",
+        "iphone-1",
+    )
+    assert not e.APP[marker.id] and e.ONMAP[marker.id]
+    assert e.inspect({"agent": marker.id})["role"] == "puppet"
+
+    # dragged in the web panel: the API's target moves it here
+    arena = WORLD.zone_polys[WORLD.zone_index["arena"]].centroid
+    lon, lat = to_wgs84(WORLD.map.anchor, (arena.x, arena.y))
+    api.move("iphone-1", lon, lat)
+    assert wait_for(lambda: room.pull_puppets() == 1, seconds=2.0)
+    x, y = e.pos(marker)
+    assert math.hypot(x - arena.x, y - arena.y) < 0.01
+
+    # moved in the control room: the API gets the target, for the bridge to follow
+    room.handle(client, {"cmd": "puppet", "action": "move", "id": marker.id, "at": [300.0, 200.0]})
+    path = "/v1/simulation/puppets/iphone-1/move"
+    assert wait_for(lambda: path in api.paths())
+    body = next(b for _, p, b, _ in api.calls if p == path)
+    x, y = to_local(WORLD.map.anchor, body["lon"], body["lat"])
+    assert math.hypot(x - 300.0, y - 200.0) < 0.01
+    assert seen_twice(api)
+    assert room.pull_puppets() == 0  # its own target, read back, is not a move
+    assert e.pos(marker) == (300.0, 200.0)
+
+    # only with control, and only the bridge takes it off the map
+    with pytest.raises(CommandError):
+        room.handle(
+            Client(None, view_only=True),
+            {"cmd": "puppet", "action": "move", "id": marker.id, "at": [10.0, 10.0]},
+        )
+    with pytest.raises(CommandError):
+        room.handle(client, {"cmd": "puppet", "action": "remove", "id": marker.id})
+    assert api.paths().count(path) == 1
+
+    # the evening goes on: the simulator never registers it and sends nothing for it
+    room.handle(client, {"cmd": "step", "seconds": 900})
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    registered = [
+        d["device_id"]
+        for _, p, b, _ in api.calls
+        if p == "/v1/simulation/devices"
+        for d in b["devices"]
+    ]
+    sent = [
+        ev
+        for _, p, b, _ in api.calls
+        if p == "/v1/location-events"
+        for ev in b["events"]
+        if ev["device_id"] == "iphone-1"
+    ]
+    assert registered and "iphone-1" not in registered
+    assert sent == []
+    assert room.status()["totals"]["people"] == people
+    assert int(e.APP.sum()) >= devices_before and not e.APP[marker.id]
+    assert failures(e) == []
+
+    # a new run shows it once
+    room.handle(client, {"cmd": "restart", "settings": settings})
+    assert wait_for(adopted)
+    assert len(markers()) == 1
+
+    # the API no longer lists it (the bridge stopped, or the evening was emptied): it goes;
+    # registered again, it is back, once
+    del api.puppets["iphone-1"]
+    assert wait_for(lambda: not adopted())
+    assert markers() == []
+    api.puppets["iphone-1"] = {"device_id": "iphone-1", "label": "iPhone 1", "sequence": 0}
+    assert wait_for(adopted)
+    room.sync_real_phones()
+    assert len(markers()) == 1
+    publisher.close()
+
+
 # ---------------------------------------------------------------------- the demo, without clicks
 
 
@@ -681,33 +784,100 @@ def test_golden_evening():
 def test_local_requests_need_no_pin():
     from festflow_sim.server import route
 
-    assert route("/ws", None, "4242") == ("ws", "")
+    assert route("/ws", None, "4242") == ("ws", "local")
+    assert route("/ws", None, "") == ("ws", "local")
     assert route("/", None, "4242") == ("file", "index.html")
     assert route("/app.js?v=1", None, "") == ("file", "app.js")
 
 
-def test_public_requests_need_the_operator_pin():
+def test_public_requests_see_the_page_and_control_it_only_with_the_operator_pin():
     from festflow_sim.server import route
 
     good = "altceva=1; festflow_pin=4242"
-    assert route("/public/ws", good, "4242") == ("ws", "")
+    assert route("/public/ws", good, "4242") == ("ws", "control")
     assert route("/public/index.html", good, "4242") == ("file", "index.html")
-    assert route("/public/ws", None, "4242") == ("refuse", "")
-    assert route("/public/ws", "festflow_pin=0000", "4242") == ("refuse", "")
-    assert route("/public/index.html", None, "4242")[0] == "pin"
-    assert route("/public/style.css", "festflow_pin=424", "4242")[0] == "pin"
+    assert route("/public/ws", None, "4242") == ("ws", "view")
+    assert route("/public/ws", "festflow_pin=0000", "4242") == ("ws", "view")
+    assert route("/public/", None, "4242") == ("file", "index.html")
+    assert route("/public/index.html?doar-harta=1", None, "4242") == ("file", "index.html")
+    assert route("/public/style.css", "festflow_pin=424", "4242") == ("file", "style.css")
 
 
-def test_without_a_configured_pin_nothing_public_is_served():
+def test_the_pin_form_asks_until_the_pin_is_right_then_goes_back_to_the_page():
     from festflow_sim.server import route
 
-    assert route("/public/ws", "festflow_pin=", "") == ("refuse", "")
-    assert route("/public/index.html", "festflow_pin=", "")[0] == "pin"
+    assert route("/public/pin", None, "4242") == ("pin", "Introdu PIN-ul operatorului.")
+    assert route("/public/pin", "festflow_pin=0000", "4242") == (
+        "pin",
+        "PIN greșit. Încearcă din nou.",
+    )
+    assert route("/public/pin", "festflow_pin=4242", "4242") == ("back", "")
+
+
+def test_without_a_configured_pin_the_public_only_views():
+    from festflow_sim.server import route
+
+    assert route("/public/ws", "festflow_pin=", "") == ("ws", "view")
+    assert route("/public/ws", None, "") == ("ws", "view")
+    assert route("/public/index.html", "festflow_pin=", "") == ("file", "index.html")
+    assert route("/public/pin", "festflow_pin=", "")[0] == "pin"
 
 
 def test_a_public_path_cannot_reach_the_local_socket():
     from festflow_sim.server import route
 
     # The proxy always adds /public/; whatever follows is a file name, never the open socket.
-    assert route("/public/../ws", None, "4242")[0] == "pin"
+    assert route("/public/../ws", None, "4242") == ("file", "../ws")
     assert route("/public/..%2Fws", "festflow_pin=4242", "4242") == ("file", "..%2Fws")
+    assert route("/public//ws", None, "4242") == ("file", "ws")
+    assert route("/public/ws/", None, "4242") == ("file", "ws/")
+
+
+def test_a_view_only_connection_reads_everything_and_changes_nothing(room):
+    from festflow_sim.server import READ_ONLY_COMMANDS, VIEW_ONLY_MESSAGE
+
+    viewer = Client(None, view_only=True, public=True)
+    assert room.hello(viewer)["view_only"] is True
+    assert room.hello(viewer)["pin_control"] is False
+    assert room.hello(Client(None))["view_only"] is False
+    assert room.hello(Client(None, public=True))["pin_control"] is True
+    assert room.status(viewer)["type"] == "status"
+
+    before = (room.run_id, room.running, room.speed, room.engine.t, dict(room.engine.s))
+    people = len(room.engine.agents)
+    changing = [
+        {"cmd": "clock", "running": True},
+        {"cmd": "clock", "speed": 600},
+        {"cmd": "step", "seconds": 60},
+        {"cmd": "restart"},
+        {"cmd": "set", "key": "walk_speed", "value": 2.0},
+        {"cmd": "mode", "mode": "manual"},
+        {"cmd": "wave", "count": 50, "gate": room.world.map.gates[0].id},
+        {"cmd": "gate", "id": room.world.map.gates[0].id, "open": False},
+        {"cmd": "zone", "id": "arena", "closed": True},
+        {"cmd": "incident", "kind": "network_outage"},
+        {"cmd": "direct", "target": {"all": True}, "action": "leave"},
+        {"cmd": "puppet", "action": "add", "at": [300, 200]},
+        {"cmd": "staff", "action": "add", "role": "securitate", "count": 1, "zone": "arena"},
+        {"cmd": "challenge", "kind": "orice"},
+        {"cmd": "o-comanda-care-nu-exista-inca"},
+        {},
+    ]
+    for command in changing:
+        with pytest.raises(CommandError) as refused:
+            room.handle(viewer, command)
+        assert str(refused.value) == VIEW_ONLY_MESSAGE, command
+    assert (room.run_id, room.running, room.speed, room.engine.t, dict(room.engine.s)) == before
+    assert len(room.engine.agents) == people
+
+    # what a page needs to show the evening still answers
+    assert {"inspect", "watch", "series", "subscribe"} == READ_ONLY_COMMANDS
+    assert room.handle(viewer, {"cmd": "subscribe", "fps": 5})[0]["type"] == "ok"
+    assert room.handle(viewer, {"cmd": "series"})[0]["type"] == "series"
+    assert room.handle(viewer, {"cmd": "inspect", "target": {"zone": "arena"}})[0]["type"] == (
+        "inspect"
+    )
+    assert room.handle(viewer, {"cmd": "watch", "target": {"zone": "arena"}})[0]["type"] == "ok"
+    # the same command from a connection with control is applied
+    assert room.handle(Client(None), {"cmd": "clock", "running": True})[0]["type"] == "ok"
+    assert room.running
