@@ -230,6 +230,7 @@ expect "fără nimic de verificat" 0 bash "$script" base..base
 expect "titlu Generated with" 1 env PR_TITLE='Generated with Copilot' bash "$script" base..base
 expect "titlu obișnuit" 0 env PR_TITLE='Add Claude API client' bash "$script" base..base
 expect_output "mesajul arată linia" "descrierea PR-ului" env PR_BODY=$'Text\nGenerated with Claude Code' bash "$script"
+expect_output "trailerul se arată cu adresa întreagă" "Claude <claude@opus-studio.ro>" env PR_BODY=$'Gata.\nCo-Authored-By: Claude <claude@opus-studio.ro>' bash "$script"
 expect_output "mesajul spune cum se reformulează" "Reformulează" env PR_BODY='Generated with Claude Code' bash "$script"
 
 # Metacaracterele din corp nu se execută niciodată.

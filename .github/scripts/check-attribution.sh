@@ -53,21 +53,22 @@ lines_of() { printf '%s\n' "$1" | tr '\r' '\n'; }
 # Aceeași linie, cu domeniile adreselor de email scoase: `ana@opus-studio.ro` devine `ana@`.
 without_domains() { sed -E 's/@[[:alnum:]._-]+/@/g'; }
 
-# Afișează fiecare linie care se potrivește regulii și ține minte că a găsit ceva.
-report() { # unde regulă linii-filtrate grep-opțiuni tipar
-  local where="$1" rule="$2" text="$3" flags="$4" pattern="$5" hits line
-  hits="$(printf '%s\n' "$text" | grep "$flags" -- "$pattern")" || return 0
+# Afișează fiecare linie care se potrivește regulii și ține minte că a găsit ceva. Când
+# regula se aplică pe o formă filtrată a textului, se afișează linia originală.
+report() { # unde regulă text-căutat grep-opțiuni tipar [text-afișat]
+  local where="$1" rule="$2" text="$3" flags="$4" pattern="$5" shown="${6:-$3}" numbers n
+  numbers="$(printf '%s\n' "$text" | grep -n "$flags" -- "$pattern" | cut -d: -f1)" || return 0
   found=1
   case "$where" in commit*) ;; *) text_found=1 ;; esac
-  while IFS= read -r line; do
-    printf '%s: %s: %s\n' "$where" "$rule" "$line"
-  done <<<"$hits"
+  for n in $numbers; do
+    printf '%s: %s: %s\n' "$where" "$rule" "$(printf '%s\n' "$shown" | sed -n "${n}p")"
+  done
 }
 
 check_text() { # unde text
   local lines
   lines="$(lines_of "$2")"
-  report "$1" "trailer cu agent" "$(printf '%s\n' "$lines" | without_domains)" -iE "$TRAILER_RE"
+  report "$1" "trailer cu agent" "$(printf '%s\n' "$lines" | without_domains)" -iE "$TRAILER_RE" "$lines"
   report "$1" "trailer cu adresă Anthropic" "$lines" -iE "$TRAILER_ANTHROPIC_RE"
   report "$1" "formulă de atribuire" "$lines" -iE "$PHRASE_RE"
   report "$1" "adresă Anthropic" "$lines" -iF "noreply@anthropic.com"
