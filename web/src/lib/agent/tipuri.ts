@@ -8,7 +8,9 @@ export type ModAgent = "oprit" | "supravegheat" | "autonom";
 export type StareAgent =
   | { fel: "activ" }
   | { fel: "oprit" }
-  | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string /* ora serii, "21:40" */ };
+  | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string /* ora serii, "21:40" */ }
+  /** Agentul nu este configurat pe server: modul nu se poate schimba. */
+  | { fel: "indisponibil"; text: string };
 export type StareActiune =
   | "propusa" | "in_executie" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
 /** `automata`: agentul o aplică singur; `cu_accept`: așteaptă acceptul omului. */
