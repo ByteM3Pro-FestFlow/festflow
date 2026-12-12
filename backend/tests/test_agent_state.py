@@ -306,15 +306,36 @@ def test_two_concurrent_mode_changes_leave_one_row(available, api, database):
 # --- Fluxul live ---
 
 
+OPENING = ["clock", "positions", "occupancy", "sensors", "aggregates_updated"]
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_a_fresh_event_opens_the_stream_with_the_default_agent_state(api, monkeypatch, configured):
+    monkeypatch.setattr(config, "AGENT_ENABLED", configured)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "cheie-de-test" if configured else "")
+    Night(api, monkeypatch).now("23:00")
+    stream = Stream(api, monkeypatch)
+    state, before = stream.until("agent")
+    assert before == OPENING
+    expected = api.get(MODE).json()
+    # Fără rând, `updated_at` este momentul fiecărei cereri.
+    assert {**state, "updated_at": None} == {**expected, "updated_at": None}
+    assert state["mode"] == "off" and state["available"] is configured
+    assert stream.names(3) == ["positions", "positions", "positions"]
+
+
 def test_the_stream_sends_the_agent_state_at_connection_and_on_change(available, api, monkeypatch):
     Night(api, monkeypatch).now("23:00")
     supervised = put_mode(api, "supervised")
     stream = Stream(api, monkeypatch)
     state, before = stream.until("agent")
-    assert (state, before) == (supervised, [])
+    assert (state, before) == (supervised, OPENING)
     autonomous = put_mode(api, "autonomous")
-    state, _ = stream.until("agent")
-    assert state == autonomous
+    state, before = stream.until("agent")
+    assert state == autonomous and "agent" not in before
+    # Aceeași valoare încă o dată nu trimite nimic.
+    put_mode(api, "autonomous")
+    assert "agent" not in stream.names(4)
 
 
 # --- Regulile organizatorului ---

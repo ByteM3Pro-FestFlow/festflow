@@ -238,24 +238,20 @@ def publish(event_id: str, name: str, data: schemas.Output) -> None:
     LISTENERS.publish(event_id, name, data)
 
 
-async def _greeting(hub: LiveHub, event_id: str) -> AsyncIterator[str]:
-    """Starea agentului, la conectare, dacă omul i-a ales vreodată un mod."""
+async def _agent(hub: LiveHub, event_id: str) -> str:
+    """Starea agentului, ca la `GET .../agent/mode`; fără rând, cea implicită."""
     # Importul stă aici: `agent_state` publică prin acest modul.
     from festflow.services import agent_state
 
     async with hub.engine.connect() as connection:
-        state = await agent_state.stored(connection, event_id)
-    if state is not None:
-        yield _message("agent", state)
+        return _message("agent", await agent_state.get(connection, event_id))
 
 
 async def messages(hub: LiveHub, event_id: str) -> AsyncIterator[str]:
     """Mesajele unei conexiuni: întâi starea completă, apoi doar ce se schimbă."""
-    # Coada se deschide înaintea citirii de la conectare, ca o schimbare de între ele să nu se piardă.
+    # Coada se deschide înaintea citirii stării agentului, ca o schimbare de între ele să nu se piardă.
     queue = LISTENERS.subscribe(event_id)
     try:
-        async for message in _greeting(hub, event_id):
-            yield message
         async for message in _ticks(hub, event_id, queue):
             yield message
     finally:
@@ -267,6 +263,7 @@ async def _ticks(hub: LiveHub, event_id: str, queue: asyncio.Queue[str]) -> Asyn
     anchors = occupancy = before = counted = None
     aggregates_at, aggregates_of = 0.0, None
     pictured = None
+    greeted = False
     while True:
         started = time.monotonic()
         frame = await hub.frame(event_id)
@@ -310,6 +307,11 @@ async def _ticks(hub: LiveHub, event_id: str, queue: asyncio.Queue[str]) -> Asyn
                 "operations_updated",
                 schemas.OperationsUpdated(as_of=picture.as_of, topics=list(operations.TOPICS)),
             )
+        # Starea agentului vine la conectare după celelalte mesaje ale primei ture; apoi, doar
+        # când se schimbă, prin coadă.
+        if not greeted:
+            greeted = True
+            yield await _agent(hub, event_id)
         # Până la următoarea citire, mesajele publicate pleacă imediat ce sosesc.
         deadline = started + TICK_SECONDS
         while True:

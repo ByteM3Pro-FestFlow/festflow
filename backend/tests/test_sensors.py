@@ -240,7 +240,7 @@ def test_the_stream_sends_sensors_at_start_and_at_every_reading(night, monkeypat
     first, passed = stream.until("sensors")
     assert "aggregates_updated" not in passed
     assert first == night.get(f"{PATH}/sensors")
-    assert set(stream.names(4)) <= {"positions", "aggregates_updated"}
+    assert set(stream.names(4)) <= {"positions", "aggregates_updated", "agent"}
 
     send(night.api, counted(STAFF, 1, "22:59", window_seconds=20, virtual=False))
     update, passed = stream.until("sensors")
