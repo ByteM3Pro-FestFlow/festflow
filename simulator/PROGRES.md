@@ -2,6 +2,16 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: artistul întârziat nu mai trece de închidere, valuri anunțate dinainte, comenzi programate (#135)
+
+**Stare:** gata, cu teste. Seara de aur (`seara-mica`) nu s-a schimbat; nicio tragere nouă din generatoarele comune pe drumurile pe care le rulează scenariile de azi.
+
+- **Artistul întârziat (#135):** concertele de după cel întârziat se mută doar cât să nu se suprapună, fără cele 5 minute de pauză adăugate până acum, iar niciunul nu mai trece de 06:00. În „Seara demo”, după cele 15 minute ale lui A$AP Rocky, Lil Baby cântă 01:45–03:00, iar IAN 05:15–06:00 (înainte: 05:40–06:40). O pauză din program înghite întârzierea: Killa Fonic întârziat 30 de minute îl mută pe Oscar doar 5. O întârziere care ar lăsa un concert cu mai puțin de `min(durata lui, 10 min)` este refuzată și nu schimbă nimic.
+- **Val anunțat dinainte:** `wave` și provocarea `gate_surge` primesc `lead_s` („Anunțat cu” în formularul provocării, construit din `hello.challenges[].fields`, deci pagina nu s-a schimbat). Oamenii sosesc peste `lead_s`, iar telefoanele celor cu bilet și aplicație trimit `approach` pe același drum ca restul publicului. Provocarea se judecă abia de la prima sosire posibilă, cu termenul mutat la fel. Prognoza dispecerului îl vede, ca până acum, doar în ultimele cinci minute.
+- **Comenzi programate:** un scenariu poate rula `gate`, `zone`, `path`, `stand`, `wave`, `staff` și `set` la ore fixe (`kind = "command"`). Ele nu intră în `command_log`, nu rulează în modul manual, iar un `cmd` nepermis oprește încărcarea scenariului.
+- **Teste:** `tests/test_engine.py` (programul după întârzieri, valul anunțat, comenzile programate) și `tests/test_dispatch.py` (provocarea anunțată, prognoza, `seara-provocari` până la 21:00 cu aceeași amprentă și aceleași numere de evenimente ca înainte).
+- **De știut:** un `set` programat schimbă setarea, dar pagina nu primește mesajul `settings` (îl trimite doar serverul, după un `set` din pagină); valoarea nouă apare la următorul `hello`.
+
 ## 12 decembrie 2026: camera de control pe tema comună (#194)
 
 **Stare:** gata. Motorul, scenariul, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră nu s-a schimbat.

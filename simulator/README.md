@@ -57,7 +57,7 @@ Ce se întâmplă, cu timpul real numărat de la pornire, la viteza implicită:
 | 20:00–20:30 | 2:30–5:30 | 10× | Tragi „Marioneta cu bilet” din Berărie în Arena: vizita din Berărie se închide, iar cea din Arena se confirmă în 12 secunde reale. Apoi iPhone-urile |
 | 20:30–21:25 | 5:30–6:15 | 72× | |
 | 21:25–21:55 | 6:15–7:30 | 24× | **Rețeaua cade la 21:30, pentru 20 de minute simulate, adică 50 de secunde reale.** Telefoanele virtuale tac, senzorii numără mai departe. La 21:50 cozile offline pleacă și panoul se completează retroactiv |
-| 21:55–01:30 | 7:30–10:30 | 72× | 23:15: trafic, cei aflați atunci pe drum (vreo 530 de oameni) întârzie 30 de minute, deci mulți fani A$AP Rocky ajung după 00:00 și prognoza concertului se mută. 23:40: A$AP Rocky întârzie 15 minute. Vârful serii |
+| 21:55–01:30 | 7:30–10:30 | 72× | 23:15: trafic, cei aflați atunci pe drum (vreo 530 de oameni) întârzie 30 de minute, deci mulți fani A$AP Rocky ajung după 00:00 și prognoza concertului se mută. 23:40: A$AP Rocky întârzie 15 minute; concertele de după el se mută tot cu 15 minute, iar IAN se scurtează la 05:15–06:00. Vârful serii |
 | 01:30–06:30 | 10:30–12:35 | 144× | Golirea complexului |
 
 **De ce 20 de minute de cădere.** La 72×, căderea de dinainte (15 minute) ținea 12,5 secunde reale, prea puțin ca să se vadă în panou. Nu poate fi nici mai lungă de 30 de minute simulate: după 30 de minute de tăcere, API-ul închide vizitele fără ieșire (`VISIT_SILENCE_MINUTES`), deci zonele s-ar goli în panou până la revenirea rețelei. Așa că scenariul trece la 24× între 21:25 și 21:55, iar cele 20 de minute țin 50 de secunde reale.
@@ -70,7 +70,7 @@ Cu `--speed N`, seara merge cu N× până la prima schimbare din scenariu (20:00
 - **Schimbi setările din mers.** Viteza de mers, durata șederilor, atracția fiecărui fel de zonă, debitul porților, eroarea GPS și regulile telefonului se aplică imediat.
 - **Conduci timpul.** Pauză, viteze de la 1× la 720×, pași de un minut sau de zece.
 - **Treci în mod manual.** Scenariul nu mai aduce oameni și incidente; cei de pe hartă își continuă seara, iar tu adaugi ce vrei.
-- **Adaugi valuri de oameni** la o poartă sau direct într-un punct, cu pondere de bilete și de aplicație, destinație și durată de ședere.
+- **Adaugi valuri de oameni** la o poartă sau direct într-un punct, cu pondere de bilete și de aplicație, destinație și durată de ședere. Un val la o poartă poate fi anunțat dinainte (`lead_s`): sosește peste timpul dat, iar până atunci telefoanele lui raportează apropierea.
 - **Intervii pe hartă.** Închizi și deschizi porți, zone și alei, schimbi capacități și culoare, trimiți oameni dintr-o regiune într-o zonă, îi scoți din incintă sau îi lași din nou să decidă singuri.
 - **Tragi o marionetă** cu mouse-ul și vezi vizitele ei închizându-se și deschizându-se.
 - **Lași un iPhone real să meargă singur.** Selectezi marcajul telefonului și pornești comutatorul „Merge singur” din fila „Detalii”: marcajul pleacă pe alei și se oprește în zone, după favoriții aleși în aplicație. Cât merge singur are un inel verde care se rotește, iar inspectorul arată unde merge și până când stă. Dacă îl tragi cu mouse-ul, rămâne unde l-ai lăsat, comutatorul trece pe oprit și inspectorul spune de ce. Comutatorul apare doar la telefoanele reale; timpul real minim al unei opriri este setarea „Oprirea minimă a unui telefon real care merge singur”.
@@ -219,6 +219,19 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 ## Scenarii și program
 
 - `scenarios/*.toml`: numele, descrierea, setările schimbate față de cele implicite și incidentele programate (`at`, ora locală). Un fișier nou apare singur în lista din pagină.
+- Un scenariu poate da și comenzi obișnuite de operator la ore fixe, cu `kind = "command"` și `cmd`: `gate`, `zone`, `path`, `stand`, `wave`, `staff` sau `set`, cu câmpurile din `PROTOCOL.md` (un punct se scrie `point = [x, y]`, pentru că `at` este ora). De exemplu, atracția unei zone scade la 21:30 și revine la 22:15:
+
+  ```toml
+  [[incidents]]
+  at = "21:30"
+  kind = "command"
+  cmd = "zone"
+  id = "muzeul-planetelor"
+  pull = 0.2
+  ```
+
+  Comanda face exact ce ar face din pagină, dar ține de scenariu: nu intră în istoricul comenzilor operatorului, nu rulează în modul manual, iar una refuzată apare în jurnal fără să oprească seara. Un `cmd` care nu e în listă oprește încărcarea scenariului.
+- **Un artist întârziat** (`artist_delay`) își mută concertul și își păstrează durata. Concertele de după el se mută doar cât să nu se suprapună, fără pauză adăugată, deci o pauză din program înghite întârzierea. Niciun concert nu trece de închidere (06:00): ultimul se scurtează. O întârziere care ar lăsa un concert cu mai puțin de 10 minute (sau mai puțin decât dura, dacă era mai scurt) este refuzată și nu schimbă nimic.
 - Un scenariu poate schimba viteza pe ceasul simulat, cu `[[clock]]`: `at` (ora locală) și `speed` (0,1–3600). Rularea se oprește exact la ora respectivă, trece la noua viteză, o trimite la API și o notează în jurnal. Schimbările se aplică și în modul manual și înlocuiesc viteza aleasă de mână până atunci.
 - Un scenariu poate pune marionete pe hartă de la început, cu `[[puppets]]`: `label` (numele din panou), `ticket` (`true` sau `false`, implicit `true`) și `at`, id-ul unei zone (marioneta stă în mijlocul ei) sau un punct `[x, y]` în metri. Marionetele nu iau nimic din generatorul care conduce mulțimea, deci seara celorlalți este aceeași cu sau fără ele. „Seara demo” are două: „Marioneta cu bilet”, în Berărie, și „Marioneta fără bilet”, în Food Corner.
 - `data/lineup.toml`: programul de pe Main Stage din ziua 3 a Beach, Please! 2025, ținut în demo în Nibiru Arena. Orele de început și de sfârșit sunt aceleași ca în programul backend-ului (`backend/festflow/seed_data/beach-please-2025.json`), ca seara simulată și cardurile pe artist să folosească aceleași ferestre: se anunță doar începuturile, un concert ține până când începe intervalul următor (un interval fără artist, „Special Performance”, încheie concertul dinainte, deci între unele concerte rămâne un gol), iar ultimul ține până la 06:00, când se închide complexul. Doar popularitatea este presupunere pentru simulare și stă în acest fișier, legată de `artist_id`. `tests/test_lineup.py` compară orele cu fișierul backend-ului și se omite singur când acesta lipsește, de exemplu în imaginea Docker a simulatorului. Dacă se schimbă programul din backend, copiază aici orele noi și regenerează seara de aur.
