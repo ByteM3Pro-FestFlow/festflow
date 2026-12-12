@@ -67,13 +67,35 @@ struct StoryPalette: Hashable, Sendable {
     nonisolated static let sea = StoryPalette(background: teal, foreground: ink, accent: deepViolet)
     nonisolated static let rose = StoryPalette(background: pink, foreground: ink, accent: deepViolet)
     nonisolated static let sand = StoryPalette(background: paper, foreground: ink, accent: deepViolet)
-    nonisolated static let lilac = StoryPalette(background: violet, foreground: ink, accent: paper)
+    nonisolated static let lilac = StoryPalette(background: violet, foreground: ink, accent: ink)
+}
+
+extension EnvironmentValues {
+    /// Cât de lat este telefonul față de iPhone 17 (402 pt). Litera de afiș crește cu el, ca pe un Pro Max
+    /// afișul să fie mai mare, nu mai gol.
+    @Entry var posterScale: CGFloat = 1
+}
+
+extension View {
+    /// Se pune o dată, pe rădăcina ecranului.
+    func posterScaled() -> some View { modifier(PosterScaling()) }
+}
+
+private struct PosterScaling: ViewModifier {
+    @State private var width: CGFloat = 402
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.posterScale, min(1.2, max(0.9, width / 402)))
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+    }
 }
 
 /// Litera de afiș: groasă, îngustă, cu majuscule. Pentru titluri, artiști și cifre mari; crește cu textul ales
 /// în sistem, dar se oprește înainte să rupă cuvintele.
 private struct PosterType: ViewModifier {
     @ScaledMetric private var size: CGFloat
+    @Environment(\.posterScale) private var scale
     private let uppercase: Bool
 
     init(size: CGFloat, relativeTo style: Font.TextStyle, uppercase: Bool) {
@@ -83,15 +105,16 @@ private struct PosterType: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: size, weight: .black).width(.compressed))
+            .font(.system(size: size * scale, weight: .black).width(.compressed))
             .textCase(uppercase ? .uppercase : nil)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
 extension View {
     func poster(_ size: CGFloat, relativeTo style: Font.TextStyle = .title, uppercase: Bool = true) -> some View {
+        // Plafonul stă în afara modificatorului, altfel @ScaledMetric de dinăuntru nu l-ar vedea.
         modifier(PosterType(size: size, relativeTo: style, uppercase: uppercase))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
@@ -99,9 +122,10 @@ extension View {
 struct StackedPoster: View {
     let lines: [String]
     let size: CGFloat
+    @Environment(\.posterScale) private var scale
 
     var body: some View {
-        VStack(alignment: .leading, spacing: -size * 0.2) {
+        VStack(alignment: .leading, spacing: -size * scale * 0.2) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .poster(size, relativeTo: .largeTitle)
@@ -157,6 +181,8 @@ struct SampleDataBadge: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .overlay(Capsule().strokeBorder(Theme.secondaryText.opacity(0.5)))
+            .fixedSize()
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .accessibilityLabel("Date demonstrative, nu reale")
     }
 }

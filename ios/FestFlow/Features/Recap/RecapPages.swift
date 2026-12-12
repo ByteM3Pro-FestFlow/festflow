@@ -64,20 +64,28 @@ extension View {
 private struct OpeningPage: View {
     let recap: FestivalRecap
     let isShown: Bool
+    @State private var rowHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(spacing: -14) {
-                ForEach(0..<5, id: \.self) { row in
-                    Marquee(text: recap.eventName, goesLeft: row.isMultiple(of: 2))
-                        .foregroundStyle(row == 2 ? RecapPage.opening.palette.accent : RecapPage.opening.palette.foreground)
-                        .opacity(row == 2 ? 1 : 0.2)
+            // Câte rânduri de banner încap deasupra titlului; titlul nu cedează loc niciodată.
+            GeometryReader { proxy in
+                let overlap: CGFloat = 14
+                let rows = rowHeight > 0 ? max(1, Int((proxy.size.height - overlap) / (rowHeight - overlap))) : 1
+                VStack(spacing: -overlap) {
+                    ForEach(0..<rows, id: \.self) { row in
+                        let isMain = row == rows / 2
+                        Marquee(text: recap.eventName, goesLeft: row.isMultiple(of: 2))
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { if row == 0 { rowHeight = $0 } }
+                            .foregroundStyle(isMain ? RecapPage.opening.palette.accent : RecapPage.opening.palette.foreground)
+                            .opacity(isMain ? 1 : 0.2)
+                    }
                 }
+                .frame(maxHeight: .infinity)
             }
-            .padding(.top, 96)
+            .padding(.top, 84)
+            .padding(.bottom, 20)
             .accessibilityHidden(true)
-
-            Spacer(minLength: 24)
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("Ai fost acolo.")
@@ -113,17 +121,18 @@ private struct Marquee: View {
             .frame(height: size.height)
             .frame(maxWidth: .infinity)
             .overlay(alignment: .leading) {
-                TimelineView(.animation(paused: reduceMotion)) { context in
-                    HStack(spacing: 0) {
-                        ForEach(0..<4, id: \.self) { copy in
-                            Text(text + "   ")
-                                .poster(96, relativeTo: .largeTitle)
-                                .lineLimit(1)
-                                .fixedSize()
-                                .onGeometryChange(for: CGSize.self, of: \.size) { if copy == 0 { size = $0 } }
-                        }
+                // Textele se construiesc o dată; la fiecare cadru se schimbă doar poziția.
+                let strip = HStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { copy in
+                        Text(text + "   ")
+                            .poster(96, relativeTo: .largeTitle)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .onGeometryChange(for: CGSize.self, of: \.size) { if copy == 0 { size = $0 } }
                     }
-                    .offset(x: offset(at: context.date))
+                }
+                TimelineView(.animation(paused: reduceMotion)) { context in
+                    strip.offset(x: offset(at: context.date))
                 }
             }
             .clipped()
@@ -148,20 +157,21 @@ private struct TimePage: View {
             Text("Ai stat în Nibiru")
                 .font(.title2.weight(.semibold))
                 .entering(isShown)
-            Text("\(minutes / 60)")
+            Text("\(minutes >= 60 ? minutes / 60 : minutes)")
                 .poster(250, relativeTo: .largeTitle)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .padding(.vertical, -22)
                 .entering(isShown, order: 1)
-            Text(minutes / 60 == 1 ? "oră și \(counted(minutes % 60, one: "minut", many: "minute"))"
-                : "\(needsDe(minutes / 60) ? "de ore" : "ore") și \(counted(minutes % 60, one: "minut", many: "minute"))")
+            Text(unit(minutes))
                 .poster(42)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .entering(isShown, order: 2)
 
             Spacer(minLength: 24)
             NightColumns(nights: recap.nights, longestID: recap.longestNight?.id, isShown: isShown)
-                .frame(maxHeight: 250)
+                .frame(maxHeight: 320)
 
             if recap.nights.count > 1, let longest = recap.longestNight {
                 Text("Cea mai lungă a fost seara de \(longest.date.weekdayName).")
@@ -173,7 +183,15 @@ private struct TimePage: View {
         .storyMargins()
     }
 
-    private func needsDe(_ count: Int) -> Bool { count % 100 == 0 || count % 100 >= 20 }
+    /// Ce urmează după cifra mare: „de ore și 31 de minute”, „oră”, „de minute”.
+    private func unit(_ minutes: Int) -> String {
+        func noun(_ count: Int, _ one: String, _ many: String) -> String {
+            String(counted(count, one: one, many: many).drop { $0.isNumber || $0 == " " })
+        }
+        guard minutes >= 60 else { return noun(minutes, "minut", "minute") }
+        let hours = noun(minutes / 60, "oră", "ore")
+        return minutes % 60 == 0 ? hours : "\(hours) și \(counted(minutes % 60, one: "minut", many: "minute"))"
+    }
 }
 
 private struct NightColumns: View {
@@ -231,7 +249,7 @@ private struct TopArtistPage: View {
                 Text(top.duration.durationText)
                     .poster(64, relativeTo: .largeTitle, uppercase: false)
                     .entering(isShown, order: 4)
-                Text("la Main Stage, cât a ținut concertul din program")
+                Text("la Main Stage, în intervalul concertului")
                     .font(.title3.weight(.medium))
                     .entering(isShown, order: 5)
             }
@@ -253,11 +271,14 @@ private struct PosterEcho: View {
                 let size = min(230, referenceSize * proxy.size.width / referenceWidth * 0.98)
                 let rowHeight = size * 0.92
                 let rows = max(1, min(6, Int(proxy.size.height / rowHeight)))
+                // Locul rămas se umple întinzând literele în înălțime, ca la tiparul de afiș.
+                let stretch = min(1.4, max(1, proxy.size.height / (rowHeight * CGFloat(rows))))
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(0..<rows, id: \.self) { row in
                         let isMain = row == rows / 2
                         name(size)
-                            .frame(height: rowHeight)
+                            .scaleEffect(x: 1, y: stretch)
+                            .frame(height: rowHeight * stretch)
                             .foregroundStyle(isMain ? RecapPage.topArtist.palette.accent : RecapPage.topArtist.palette.foreground)
                             .opacity(isMain ? 1 : 0.14)
                             .entering(isShown, order: 1 + abs(row - rows / 2))
@@ -286,16 +307,28 @@ private struct PosterEcho: View {
 private struct RankingPage: View {
     let recap: FestivalRecap
     let isShown: Bool
-    private let sizes: [CGFloat] = [86, 70, 58, 48, 42]
+    private let sizes: [CGFloat] = [86, 70, 58, 50, 46, 42, 40]
 
     var body: some View {
+        // Pe ecranele înalte încap șapte artiști, pe cele mici cinci.
+        ViewThatFits(in: .vertical) {
+            ranking(7)
+            ranking(6)
+            ranking(5)
+        }
+        .storyMargins()
+    }
+
+    private func ranking(_ count: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Ai prins \(counted(recap.artists.count, one: "artist", many: "artiști"))")
                 .poster(44)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .foregroundStyle(RecapPage.ranking.palette.accent)
                 .entering(isShown)
             Spacer(minLength: 16)
-            ForEach(Array(recap.artists.prefix(5).enumerated()), id: \.element.id) { index, entry in
+            ForEach(Array(recap.artists.prefix(count).enumerated()), id: \.element.id) { index, entry in
                 VStack(alignment: .leading, spacing: 0) {
                     Rectangle().frame(height: 2)
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -315,13 +348,12 @@ private struct RankingPage: View {
                 .accessibilityLabel("Locul \(index + 1), \(entry.artist.name), \(entry.duration.spokenDuration)")
             }
             Spacer(minLength: 16)
-            if recap.artists.count > 5 {
-                Text("Și încă \(recap.artists.count - 5), fiecare cel puțin 10 minute.")
+            if recap.artists.count > count {
+                Text("Și încă \(recap.artists.count - count), fiecare cel puțin 10 minute.")
                     .font(.title3.weight(.medium))
-                    .entering(isShown, order: 6)
+                    .entering(isShown, order: 8)
             }
         }
-        .storyMargins()
     }
 }
 
@@ -349,11 +381,11 @@ private struct FavouritesPage: View {
                         .font(.title3.weight(.black))
                         .frame(width: 28)
                     Text(artist.name)
-                        .poster(46, relativeTo: .title)
+                        .poster(recap.favourites.count <= 4 ? 64 : 52, relativeTo: .title)
                         .lineLimit(1)
                         .minimumScaleFactor(0.4)
                 }
-                .opacity(isSeen ? 1 : 0.5)
+                .opacity(isSeen ? 1 : 0.62)
                 .entering(isShown, order: index + 2)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(artist.name), \(isSeen ? "prins" : "ratat")")
@@ -388,19 +420,21 @@ private struct ZonesPage: View {
     }
 
     private var blocks: [Block] {
-        let colors: [(Color, Color)] = [
-            (StoryPalette.lilac.background, StoryPalette.lilac.foreground),
-            (StoryPalette.sea.background, StoryPalette.sea.foreground),
-            (StoryPalette.rose.background, StoryPalette.rose.foreground),
-        ]
-        var result = zip(recap.zones, colors).map { share, color in
-            Block(id: share.id, name: share.zone.name, duration: share.duration, color: color.0, foreground: color.1)
+        let palettes = [StoryPalette.lilac, .sea, .rose]
+        // Promenada intră la rând cu zonele, deci blocurile adunate dau tot timpul din Nibiru.
+        var places = recap.zones.map { (id: $0.id, name: $0.zone.name, duration: $0.duration) }
+        if recap.promenadeTime >= 60 {
+            places.append((id: "promenada", name: "Promenadă și alei", duration: recap.promenadeTime))
         }
-        let rest = recap.zones.dropFirst(colors.count)
-        if !rest.isEmpty {
+        places.sort { $0.duration > $1.duration }
+        var result = zip(places, palettes).map { place, palette in
+            Block(id: place.id, name: place.name, duration: place.duration, color: palette.background, foreground: palette.foreground)
+        }
+        let rest = places.dropFirst(palettes.count)
+        if let first = rest.first {
             result.append(Block(
                 id: "rest",
-                name: rest.count == 1 ? rest[rest.startIndex].zone.name : "Alte \(counted(rest.count, one: "zonă", many: "zone"))",
+                name: rest.count == 1 ? first.name : "Alte \(counted(rest.count, one: "loc", many: "locuri"))",
                 duration: rest.reduce(0) { $0 + $1.duration },
                 color: StoryPalette.sand.background, foreground: StoryPalette.sand.foreground
             ))
@@ -460,6 +494,7 @@ private struct ZonesPage: View {
 private struct NightPage: View {
     let recap: FestivalRecap
     let isShown: Bool
+    @Environment(\.posterScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Axa serii, de la 18:00 la 06:00, în secunde de la miezul nopții dinainte.
@@ -498,9 +533,8 @@ private struct NightPage: View {
                 HStack(spacing: 12) {
                     Text("\(night.date.weekdayCode) \(night.date.dayNumber)")
                         .poster(22, relativeTo: .headline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .frame(width: 62, alignment: .leading)
+                        .fixedSize()
+                        .frame(width: 70 * scale, alignment: .leading)
                     GeometryReader { proxy in
                         let start = position(night.arrival, on: night.date) * proxy.size.width
                         let end = position(night.departure, on: night.date) * proxy.size.width
@@ -514,7 +548,7 @@ private struct NightPage: View {
                             )
                         Rectangle().frame(width: 2).offset(x: proxy.size.width / 2 - 1)
                     }
-                    .frame(height: 26)
+                    .frame(height: scale > 1 ? 40 : 28)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(night.date.longDayText), de la \(night.arrival.clockText) la \(night.departure.clockText)")
@@ -527,7 +561,7 @@ private struct NightPage: View {
                 Text("06:00")
             }
             .font(.footnote.monospacedDigit().weight(.medium))
-            .padding(.leading, 74)
+            .padding(.leading, 70 * scale + 12)
             .accessibilityHidden(true)
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -542,22 +576,23 @@ private struct NightPage: View {
 // MARK: - Profilul
 
 extension FestivalRecap {
-    var profileTitle: String {
+    /// Titlul pe rânduri, ca pe afiș; cuvintele nu se rup niciodată.
+    var profileLines: [String] {
         switch profile {
-        case .frontRow: "Rândul din față"
-        case .nightOwl: "Ultimul la plecare"
-        case .explorer: "Peste tot câte puțin"
-        case .balanced: "Și scenă, și plimbare"
+        case .stage: ["Mereu", "la scenă"]
+        case .nightOwl: ["Pasăre", "de noapte"]
+        case .explorer: ["Peste tot", "câte puțin"]
+        case .balanced: ["Și scenă,", "și plimbare"]
         }
     }
 
     /// Cifra din care iese profilul, ca titlul să nu pară ghicit.
     var profileReason: String {
         switch profile {
-        case .frontRow: "\(stagePercent)% din timpul tău în zone a fost la scenă."
+        case .stage: "\(stagePercent)% din timpul tău în Nibiru a fost la o scenă."
         case .nightOwl: "\(afterMidnightPercent)% din timpul tău a fost după miezul nopții."
         case .explorer: "Ai trecut prin \(counted(zones.count, one: "zonă", many: "zone")) diferite."
-        case .balanced: "\(stagePercent)% din timp la scenă, restul prin complex."
+        case .balanced: "\(stagePercent)% din timpul tău în Nibiru a fost la o scenă, restul prin complex."
         }
     }
 }
@@ -567,21 +602,26 @@ private struct ProfilePage: View {
     let isShown: Bool
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            SoundRings(isShown: isShown).foregroundStyle(RecapPage.profile.palette.accent)
+        VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Profilul tău")
                     .font(.title2.weight(.semibold))
                     .entering(isShown)
-                Text(recap.profileTitle)
-                    .poster(104, relativeTo: .largeTitle)
-                    .minimumScaleFactor(0.5)
+                StackedPoster(lines: recap.profileLines, size: 116)
                     .entering(isShown, order: 1)
                 Text(recap.profileReason)
                     .font(.title3.weight(.semibold))
                     .entering(isShown, order: 3)
             }
-            .storyMargins()
+            .padding(.horizontal, 22)
+            .padding(.top, 84)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+
+            SoundRings(isShown: isShown)
+                .foregroundStyle(RecapPage.profile.palette.accent)
+                .padding(.top, 24)
+                .ignoresSafeArea(edges: .bottom)
         }
     }
 }
@@ -593,20 +633,22 @@ private struct SoundRings: View {
 
     var body: some View {
         GeometryReader { proxy in
-            ForEach(0..<7, id: \.self) { ring in
-                let size = proxy.size.width * (0.3 + CGFloat(ring) * 0.24)
+            // Raza cea mai mare ajunge exact până sub text, oricât de înalt e ecranul.
+            let step = proxy.size.width * 0.125
+            let count = max(1, Int((proxy.size.height + 30) / step))
+            ForEach(0..<count, id: \.self) { ring in
+                let size = (proxy.size.height + 30 - CGFloat(count - 1 - ring) * step) * 2
                 Circle()
-                    .strokeBorder(lineWidth: 16)
+                    .strokeBorder(lineWidth: step * 0.34)
                     .frame(width: size, height: size)
                     .scaleEffect(isShown ? 1 : 0.2)
                     .opacity(isShown ? 1 : 0)
                     .animation(
                         reduceMotion ? nil : .easeOut(duration: 0.9).delay(Double(ring) * 0.07), value: isShown
                     )
-                    .position(x: proxy.size.width / 2, y: proxy.size.height + 40)
+                    .position(x: proxy.size.width / 2, y: proxy.size.height + 30)
             }
         }
-        .ignoresSafeArea()
         .accessibilityHidden(true)
     }
 }

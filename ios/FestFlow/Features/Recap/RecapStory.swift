@@ -42,7 +42,8 @@ struct RecapStory: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverRunning
     @Environment(\.scenePhase) private var scenePhase
     @State private var index = 0
-    @State private var isHeld = false
+    /// Revine singur la `false` și când sistemul întrerupe atingerea, de exemplu la ieșirea din aplicație.
+    @GestureState private var isHeld = false
     @State private var touchStart: Date?
     @State private var clock = StoryClock()
 
@@ -67,9 +68,8 @@ struct RecapStory: View {
         }
         .foregroundStyle(palette.foreground)
         .statusBarHidden()
+        .posterScaled()
         .sensoryFeedback(.impact(weight: .light), trigger: index)
-        .accessibilityAction(named: "Cadrul următor") { go(1) }
-        .accessibilityAction(named: "Cadrul anterior") { go(-1) }
         .accessibilityAction(.escape) { dismiss() }
         .task(id: ClockKey(index: index, runs: advancesAlone && !isHeld && scenePhase == .active)) {
             guard advancesAlone, !isHeld, scenePhase == .active else { return }
@@ -97,14 +97,9 @@ struct RecapStory: View {
             .contentShape(.rect)
             .gesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        if touchStart == nil { touchStart = .now }
-                        isHeld = true
-                    }
+                    .updating($isHeld) { _, isHeld, _ in isHeld = true }
                     .onEnded { value in
                         let held = touchStart.map { Date.now.timeIntervalSince($0) } ?? 0
-                        touchStart = nil
-                        isHeld = false
                         if value.translation.height > 110 {
                             dismiss()
                         } else if held < 0.3, abs(value.translation.width) < 20, abs(value.translation.height) < 20 {
@@ -114,7 +109,13 @@ struct RecapStory: View {
                         }
                     }
             )
-            .accessibilityHidden(true)
+            .onChange(of: isHeld) { if isHeld { touchStart = .now } }
+            .accessibilityRepresentation {
+                HStack {
+                    Button("Cadrul anterior") { go(-1) }.disabled(index == 0)
+                    Button("Cadrul următor") { go(1) }.disabled(index == pages.count - 1)
+                }
+            }
     }
 
     private func topBar(_ palette: StoryPalette) -> some View {

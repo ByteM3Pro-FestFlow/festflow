@@ -9,16 +9,13 @@ struct RecapPoster: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(recap.eventName).poster(26, relativeTo: .headline)
+                Text(recap.eventName).poster(26, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
                 if isSampleData { Text("Date demo").font(.caption2.weight(.semibold)) }
             }
             Rectangle().frame(height: 2).padding(.top, 8)
 
-            Text(recap.profileTitle)
-                .poster(66, relativeTo: .largeTitle)
-                .minimumScaleFactor(0.5)
-                .lineLimit(2)
+            StackedPoster(lines: recap.profileLines, size: 72)
                 .foregroundStyle(palette.accent)
                 .padding(.top, 10)
 
@@ -49,7 +46,7 @@ struct RecapPoster: View {
         .dynamicTypeSize(.large)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "\(recap.eventName). \(recap.profileTitle). \(recap.timeInVenue.spokenDuration) în Nibiru, "
+            "\(recap.eventName). \(recap.profileLines.joined(separator: " ")). \(recap.timeInVenue.spokenDuration) în Nibiru, "
                 + "\(counted(recap.artists.count, one: "artist", many: "artiști")), "
                 + "\(counted(recap.nights.count, one: "seară", many: "seri"))."
         )

@@ -3,7 +3,8 @@ import SwiftUI
 /// „Festivalul tău”: intrarea în poveste și, sub ea, cifrele pe seri.
 struct RecapScreen: View {
     @Environment(AppModel.self) private var model
-    @State private var isPlaying = false
+    /// Povestea pornită, înghețată la apăsare: nu se schimbă sub ochi dacă între timp sosesc date.
+    @State private var playing: FestivalRecap?
 
     var body: some View {
         Group {
@@ -27,7 +28,7 @@ struct RecapScreen: View {
             VStack(alignment: .leading, spacing: 28) {
                 ScreenHeader(title: "Festivalul tău", isSampleData: model.isSampleData)
                 if let recap = model.recap {
-                    StoryCover(recap: recap) { isPlaying = true }
+                    StoryCover(recap: recap) { playing = recap }
                     NightBreakdown(venue: venue)
                 } else {
                     Text("Încă nu ai timp înregistrat. Povestea începe după prima seară în Nibiru.")
@@ -37,8 +38,9 @@ struct RecapScreen: View {
             .padding(.horizontal, Theme.gutter)
             .padding(.vertical, 12)
         }
-        .fullScreenCover(isPresented: $isPlaying) {
-            if let recap = model.recap { RecapStory(recap: recap, isSampleData: model.isSampleData) }
+        .fullScreenCover(item: $playing) { recap in
+            RecapStory(recap: recap, isSampleData: model.isSampleData)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
     }
 }
@@ -91,6 +93,8 @@ private struct NightBreakdown: View {
     var body: some View {
         let entries = venue.statistics.timePerZone(dayID: dayID)
         let total = venue.statistics.timeInVenue(dayID: dayID)
+        let promenade = max(0, total - entries.reduce(0) { $0 + $1.duration })
+        let longest = max(promenade, entries.first?.duration ?? 0)
 
         VStack(alignment: .leading, spacing: 18) {
             NightPicker(
@@ -111,31 +115,35 @@ private struct NightBreakdown: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Timp în Nibiru, \(total.spokenDuration)")
 
-            if entries.isEmpty {
-                Text("Nicio zonă vizitată în această seară.").foregroundStyle(Theme.secondaryText)
-            }
             VStack(spacing: 16) {
                 ForEach(entries, id: \.zoneID) { entry in
-                    if let zone = venue.zone(entry.zoneID) { row(zone, entry.duration, longest: entries[0].duration) }
+                    if let zone = venue.zone(entry.zoneID) {
+                        row(zone.name, zone.color, entry.duration, longest: longest)
+                            .accessibilityLabel("\(zone.name), \(zone.accessText), \(entry.duration.spokenDuration)")
+                    }
+                }
+                // Cu rândul acesta, zonele adunate dau chiar timpul de deasupra.
+                if promenade >= 60 {
+                    row("Promenadă și alei", Theme.open, promenade, longest: longest)
+                        .accessibilityLabel("Promenadă și alei, \(promenade.spokenDuration)")
                 }
             }
         }
     }
 
-    private func row(_ zone: VenueZone, _ duration: TimeInterval, longest: TimeInterval) -> some View {
+    private func row(_ name: String, _ color: Color, _ duration: TimeInterval, longest: TimeInterval) -> some View {
         VStack(spacing: 7) {
             HStack {
-                Text(zone.name)
+                Text(name)
                 Spacer()
                 Text(duration.durationText).monospacedDigit().foregroundStyle(Theme.secondaryText)
             }
             GeometryReader { proxy in
                 Rectangle().fill(Theme.line)
-                Rectangle().fill(zone.color).frame(width: max(3, proxy.size.width * duration / longest))
+                Rectangle().fill(color).frame(width: max(3, proxy.size.width * duration / longest))
             }
             .frame(height: 5)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(zone.name), \(zone.accessText), \(duration.spokenDuration)")
     }
 }

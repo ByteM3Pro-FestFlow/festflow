@@ -68,8 +68,35 @@ struct FestivalRecapTests {
     }
 
     @Test func profileFollowsTheStage() throws {
-        #expect(try #require(Self.recap([("scena", 19, 22), ("bar", 22, 23)], departure: 23)).profile == .frontRow)
+        #expect(try #require(Self.recap([("scena", 19, 22), ("bar", 22, 23)], departure: 23)).profile == .stage)
         #expect(try #require(Self.recap([("scena", 19, 20), ("bar", 20, 23)], departure: 23)).profile == .balanced)
+    }
+
+    @Test func placesAddUpToTheTimeInVenue() async throws {
+        let service = SampleFestivalService()
+        let recap = try #require(FestivalRecap(
+            event: try await service.currentEvent(), zones: try await service.venueLayout().zones,
+            statistics: try await service.statistics(), favourites: []
+        ))
+        #expect(recap.zones.reduce(recap.promenadeTime) { $0 + $1.duration } == recap.timeInVenue)
+        #expect(recap.artists.count == 18)
+        #expect(recap.stagePercent == 69)
+        #expect(recap.afterMidnightPercent == 50)
+    }
+
+    @Test func upcomingFavouritesAreNotJudged() throws {
+        let sets = [Self.set("a", 20, 21), Self.set("b", 23, 24)]
+        let event = FestivalEvent(
+            id: "e", name: "E", venue: "V", nights: [FestivalNight(id: "n", date: Self.midnight, performances: sets)]
+        )
+        let recap = try #require(FestivalRecap(
+            event: event, zones: [],
+            statistics: VisitorStatistics(days: [.init(
+                id: "n", date: Self.midnight, arrival: Self.at(19), departure: Self.at(22), visits: []
+            )]),
+            favourites: sets.map(\.artist), now: Self.at(22)
+        ))
+        #expect(recap.favourites.map(\.id) == ["a"])
     }
 
     @Test func emptyPagesAreLeftOut() throws {

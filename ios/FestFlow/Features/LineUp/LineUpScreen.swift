@@ -102,7 +102,7 @@ private struct NightList: View {
                         .accessibilityAddTraits(.isHeader)
                     ForEach(late) { PerformanceRow(performance: $0) }
                 }
-                Text("Programul anunțat pentru Main Stage.")
+                Text("Programul anunțat pentru \(night.performances.first?.stage ?? "scenă").")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)

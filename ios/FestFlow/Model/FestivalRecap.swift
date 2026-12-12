@@ -1,7 +1,7 @@
 import Foundation
 
 /// Povestea festivalului pentru un vizitator: cifrele din „Festivalul tău”, calculate din vizite și program.
-struct FestivalRecap: Hashable, Sendable {
+struct FestivalRecap: Identifiable, Hashable, Sendable {
     struct ArtistTime: Identifiable, Hashable, Sendable {
         let artist: Artist
         let duration: TimeInterval
@@ -14,11 +14,12 @@ struct FestivalRecap: Hashable, Sendable {
         var id: VenueZone.ID { zone.id }
     }
 
-    enum Profile: Hashable, Sendable { case frontRow, nightOwl, explorer, balanced }
+    enum Profile: Hashable, Sendable { case stage, nightOwl, explorer, balanced }
 
     /// Sub atât, vizitatorul doar a trecut pe lângă scenă.
     static let minimumSetTime: TimeInterval = 10 * 60
 
+    var id: String { eventName }
     let eventName: String
     let nights: [VisitorStatistics.Day]
     let timeInVenue: TimeInterval
@@ -26,18 +27,22 @@ struct FestivalRecap: Hashable, Sendable {
     let artists: [ArtistTime]
     /// Zonele, de la cea mai lungă ședere.
     let zones: [ZoneShare]
-    /// Favoriții aleși, în ordinea preferinței, și care dintre ei au fost prinși.
+    /// Timpul din perimetru petrecut în afara zonelor, adică pe promenadă și pe alei.
+    let promenadeTime: TimeInterval
+    /// Favoriții care au cântat deja, în ordinea preferinței. Cei care urmează nu pot fi încă ratați.
     let favourites: [Artist]
     let timeAfterMidnight: TimeInterval
+    let stageTime: TimeInterval
     let profile: Profile
 
     /// Nil când nu există nicio seară de povestit.
-    init?(event: FestivalEvent, zones venueZones: [VenueZone], statistics: VisitorStatistics, favourites: [Artist]) {
+    init?(event: FestivalEvent, zones venueZones: [VenueZone], statistics: VisitorStatistics, favourites: [Artist], now: Date = .now) {
         guard !statistics.days.isEmpty else { return nil }
         eventName = event.name
         nights = statistics.days.sorted { $0.date < $1.date }
         timeInVenue = statistics.timeInVenue()
-        self.favourites = favourites
+        let played = Set(event.nights.flatMap(\.performances).filter { $0.end <= now }.map(\.artist.id))
+        self.favourites = favourites.filter { played.contains($0.id) }
 
         var perArtist: [Artist: TimeInterval] = [:]
         let visits = statistics.days.flatMap(\.visits)
@@ -62,10 +67,10 @@ struct FestivalRecap: Hashable, Sendable {
             return total + max(0, day.departure.timeIntervalSince(max(midnight, day.arrival)))
         }
 
-        let zoneTotal = zones.reduce(0) { $0 + $1.duration }
-        let stageTime = zones.filter { $0.zone.kind == .stage }.reduce(0) { $0 + $1.duration }
-        profile = if zoneTotal > 0, stageTime / zoneTotal >= 0.6 {
-            .frontRow
+        promenadeTime = max(0, timeInVenue - zones.reduce(0) { $0 + $1.duration })
+        stageTime = zones.filter { $0.zone.kind == .stage }.reduce(0) { $0 + $1.duration }
+        profile = if timeInVenue > 0, stageTime / timeInVenue >= 0.6 {
+            .stage
         } else if timeInVenue > 0, timeAfterMidnight / timeInVenue >= 0.5 {
             .nightOwl
         } else if zones.count >= 6 {
@@ -87,11 +92,9 @@ struct FestivalRecap: Hashable, Sendable {
         nights.max { $0.departure.timeIntervalSince($0.date) < $1.departure.timeIntervalSince($1.date) }
     }
 
-    /// Cât din timpul petrecut în zone a fost la o scenă, în procente întregi.
+    /// Cât din timpul petrecut în Nibiru a fost la o scenă, în procente întregi.
     var stagePercent: Int {
-        let total = zones.reduce(0) { $0 + $1.duration }
-        let stage = zones.filter { $0.zone.kind == .stage }.reduce(0) { $0 + $1.duration }
-        return total > 0 ? Int((stage / total * 100).rounded()) : 0
+        timeInVenue > 0 ? Int((stageTime / timeInVenue * 100).rounded()) : 0
     }
 
     var afterMidnightPercent: Int {

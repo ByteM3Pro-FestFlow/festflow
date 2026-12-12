@@ -55,11 +55,15 @@ final class AppModel {
     func registerTicket(code: String) async throws {
         let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
         let newTicket = try await service.registerTicket(code: code)
+        store(newTicket)
+        event = .loading
+        await loadEvent()
+    }
+
+    private func store(_ newTicket: Ticket) {
         if newTicket.eventID != ticket?.eventID { storeFavourites([]) }
         ticket = newTicket
         defaults.set(try? JSONEncoder().encode(newTicket), forKey: Key.ticket)
-        event = .loading
-        await loadEvent()
     }
 
     func removeTicket() {
@@ -80,10 +84,25 @@ final class AppModel {
             let loaded = try await service.event(id: eventID)
             guard ticket?.eventID == eventID else { return }
             event = .loaded(loaded)
+        } catch FestivalServiceError.unknownEvent {
+            // Biletul salvat arată spre un eveniment care nu mai există: îl cerem din nou după cod, o singură dată.
+            await renewTicket(replacing: eventID)
         } catch {
             guard ticket?.eventID == eventID, event.value == nil, !Self.isCancellation(error) else { return }
             event = .failed(error.localizedDescription)
         }
+    }
+
+    private func renewTicket(replacing eventID: FestivalEvent.ID) async {
+        guard let code = ticket?.code else { return }
+        let renewed = try? await service.registerTicket(code: code)
+        guard ticket?.eventID == eventID else { return }
+        guard let renewed, renewed.eventID != eventID, let loaded = try? await service.event(id: renewed.eventID) else {
+            event = .failed(FestivalServiceError.unknownEvent.localizedDescription)
+            return
+        }
+        store(renewed)
+        event = .loaded(loaded)
     }
 
     func loadVenue() async {

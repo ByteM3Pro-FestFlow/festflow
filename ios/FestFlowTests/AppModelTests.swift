@@ -32,6 +32,15 @@ struct AppModelTests {
         #expect(model.ticket == nil)
     }
 
+    @Test func ticketFromAnOldEventIsRenewed() async throws {
+        let old = Ticket(code: SampleFestivalService.ticketCode, eventID: "demo-festival", eventName: "Festival demo")
+        defaults.set(try JSONEncoder().encode(old), forKey: "ticket")
+        let model = AppModel(service: SampleFestivalService(), defaults: defaults)
+        await model.loadEvent()
+        #expect(model.ticket?.eventID == "beach-please-2025")
+        #expect(model.event.value?.nights.count == 4)
+    }
+
     @Test func favouritesKeepTheChosenOrder() async throws {
         let model = try await modelWithTicket()
         let artists = try #require(model.event.value?.artists)

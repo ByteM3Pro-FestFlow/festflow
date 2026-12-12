@@ -50,5 +50,6 @@ struct RootView: View {
                 .tabItem { Label("Festivalul tău", systemImage: "sparkles.rectangle.stack") }
                 .tag(Tab.recap)
         }
+        .posterScaled()
     }
 }

@@ -70,7 +70,7 @@ private struct TicketEntryView: View {
 
                 Button { register(code) } label: {
                     if isRegistering {
-                        ProgressView().tint(Theme.onAccent).accessibilityLabel("Se verifică biletul")
+                        ProgressView().tint(Theme.text).accessibilityLabel("Se verifică biletul")
                     } else {
                         Text("Adaugă biletul")
                     }
@@ -173,8 +173,6 @@ private struct RegisteredTicketView: View {
         VStack(alignment: .leading, spacing: 22) {
             pass
             nextFavourite
-            Button(model.favouriteArtists.isEmpty ? "Alege artiștii favoriți" : "Vezi programul", action: showLineUp)
-                .buttonStyle(PrimaryButtonStyle())
             removal
         }
         .task(id: ticket) { await model.loadEvent() }
@@ -218,18 +216,31 @@ private struct RegisteredTicketView: View {
         .background(Theme.ticketed, in: .rect(cornerRadius: 14))
     }
 
-    /// Primul favorit după oră, nu după preferință: spune când trebuie să fii acolo.
+    /// Primul favorit după oră, nu după preferință: spune când trebuie să fii acolo. Fără favoriți, îndemnul de a alege.
     @ViewBuilder
     private var nextFavourite: some View {
         if let night = model.event.value?.nights.first(where: { $0.performances.contains { model.isFavourite($0.artist) } }),
            let set = night.performances.first(where: { model.isFavourite($0.artist) }) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Primul tău favorit").font(.headline).foregroundStyle(Theme.secondaryText)
-                Text(set.artist.name).poster(54, relativeTo: .largeTitle)
-                Text("seara de \(night.date.weekdayName), \(set.start.clockText)")
-                    .font(.body.monospacedDigit())
+            Button(action: showLineUp) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Primul tău favorit").font(.headline).foregroundStyle(Theme.secondaryText)
+                        Text(set.artist.name).poster(54, relativeTo: .largeTitle).multilineTextAlignment(.leading)
+                        Text("seara de \(night.date.weekdayName), \(set.start.clockText)")
+                            .font(.body.monospacedDigit())
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
+            .accessibilityHint("Deschide programul")
+        } else {
+            Button("Alege artiștii favoriți", action: showLineUp).buttonStyle(PrimaryButtonStyle())
         }
     }
 
