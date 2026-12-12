@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
-const sans = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-geist-sans" });
-const mono = Geist_Mono({ subsets: ["latin", "latin-ext"], variable: "--font-geist-mono" });
+// Familiile din design/tokens.json: titluri și cifre mari, text, orele și etichetele de pe hartă.
+const titluri = Plus_Jakarta_Sans({ subsets: ["latin", "latin-ext"], variable: "--font-display" });
+const text = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-text" });
+const etichete = JetBrains_Mono({ subsets: ["latin", "latin-ext"], variable: "--font-label" });
 
 export const metadata: Metadata = {
   title: "FestFlow",
@@ -13,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ro" className={`dark ${sans.variable} ${mono.variable}`}>
+    <html lang="ro" className={`dark ${titluri.variable} ${text.variable} ${etichete.variable}`}>
       <body>{children}</body>
     </html>
   );

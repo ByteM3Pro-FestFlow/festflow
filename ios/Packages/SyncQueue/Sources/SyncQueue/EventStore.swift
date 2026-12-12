@@ -15,7 +15,7 @@ public struct QueuedEvent: Identifiable, Hashable, Sendable, Codable {
     }
 }
 
-/// Păstrarea evenimentelor până la confirmarea serverului. Varianta pe disc și trimiterea vin în taskul 13.
+/// Păstrarea evenimentelor până la confirmarea serverului. Varianta pe disc este `FileEventStore`.
 public protocol EventStore: Sendable {
     /// Scrie evenimentul; unul cu același `id` este ignorat.
     func append(_ event: QueuedEvent) async throws
