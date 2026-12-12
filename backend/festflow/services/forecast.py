@@ -1,0 +1,653 @@
+"""Prognoza orelor de vârf: curba din preferințe, corecția cu ETA, cardurile pe artist, sosirile.
+
+Totul se calculează la citire, din preferințe, din vizitele derivate (`visits.py`) și din
+evenimentele `approach`, puse în ordinea în care s-au întâmplat. Un eveniment întârziat sau sosit
+în altă ordine corectează deci singur cifrele, inclusiv pe cele ale intervalelor trecute.
+
+Cine intră în cifre: doar telefoanele cu bilet la eveniment. Publicul de promenadă nu are
+preferințe și nici ETA.
+
+Regulile din `docs/02-indicatori-si-prognoza.md`:
+- Fereastra unui telefon, pentru o seară: de la `ARRIVE_BEFORE` înainte de începutul primului
+  favorit din seara aceea până la `STAY_AFTER` după sfârșitul ultimului. „Primul” și „ultimul”
+  sunt după oră, nu după ordinea preferinței.
+- Curbele numără telefoanele cu bilet aflate în perimetru la sfârșitul fiecărui interval.
+
+Regulile pe care documentația le lasă deschise, hotărâte aici:
+- **Rata de prezență de bază** (`BASE_ATTENDANCE`, 0,9): cât se numără un telefon care nu a dat
+  încă niciun semnal. Este o valoare de pornire, nu una măsurată. Se aplică și curbei prezise,
+  care este deci suma ferestrelor înmulțită cu rata: înaintea primului semnal, curba corectată
+  este egală cu cea prezisă, iar orice diferență de după vine din ce s-a întâmplat.
+  La o cifră parțială, `devices` sunt telefoanele pe care se sprijină, iar `people` suma ponderată.
+- **Starea unui telefon** la un moment dat, din semnalele serii (de la `SIGNALS_FROM` înainte de
+  începutul ei):
+  - înăuntru: are o vizită deschisă în perimetru;
+  - pe drum: ultimul lui semn este un `approach`, trimis după ultima ieșire. Ora sosirii este ora
+    semnalului plus `eta_seconds`, trecute pe ceasul evenimentului; fără `eta_seconds`, distanța
+    împărțită la `FALLBACK_SPEED_MPS`. O oră de sosire deja trecută înseamnă „sosește acum”. După
+    `ETA_GRACE` de la ora sosirii fără nicio intrare, semnalul nu mai spune nimic și telefonul nu
+    mai intră în nicio stare;
+  - neplecat: niciun semnal;
+  - plecat: a fost în perimetru și a ieșit, sau a tăcut peste pragul din `visits.py`.
+- **Un telefon care a intrat și a plecat** nu mai este așteptat în seara aceea și nu intră în
+  nicio stare de pe carduri. Un `approach` nou îl pune din nou pe drum, o intrare nouă, înăuntru.
+- **Cât rămâne cineva.** Cel dinăuntru și cel de pe drum se numără integral, de la sosire până
+  la sfârșitul ferestrei lor. Cine nu are fereastră sau a depășit-o se numără doar la sfârșitul
+  intervalului în care este sau în care ajunge: despre ce face apoi, prognoza nu spune nimic.
+- **Neplecatul** se numără cu rata de bază, de la `ARRIVE_BEFORE` înaintea următorului favorit
+  care nu a început încă (dar nu mai devreme de acum) până la sfârșitul ferestrei. Cine nu mai
+  are niciun favorit de prins nu mai este așteptat.
+- **Un bilet fără favoriți** în seara cerută nu are fereastră: lipsește din curba prezisă și, cât
+  nu a dat niciun semnal, din cea corectată. Odată pe drum sau înăuntru se numără după regula de
+  mai sus, iar în curba măsurată intră ca orice telefon cu bilet.
+- **„Corectat” pentru un interval trecut** este prognoza făcută la începutul intervalului pentru
+  sfârșitul lui, adică ultima de dinainte, refăcută din ce se știe acum despre acel moment.
+  Pentru intervalul în curs și pentru cele viitoare, este prognoza de acum.
+- **Sosirile** sunt intrările în perimetru. Cele prezise sunt începuturile ferestrelor, cu rata
+  de bază. Cele corectate pentru un interval sunt intrările deja măsurate în el plus cele
+  așteptate în restul lui (pentru un interval trecut, cele așteptate la începutul lui). Ce cade
+  înaintea serii se numără în primul interval, pe toate cele trei curbe. `devices` sunt
+  telefoane distincte: cine intră de două ori în același interval se numără o dată.
+- **Cardul unui concert început** rămâne la starea de la ora de start. Acolo `inside` este
+  egal cu `actual_at_start`, iar `expected_at_start` nu mai numără neplecații.
+- **Cifre ascunse.** Fiecare cifră se ascunde după numărul ei de telefoane. Curba măsurată se
+  ascunde în plus când partea de promenadă de la același moment este ascunsă, ca în
+  `visitor-split`: altfel s-ar afla prin scădere din total.
+- **Scalarea** trece doar prin `_factors`.
+"""
+
+import asyncio
+import time
+from bisect import bisect_left, bisect_right
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from fractions import Fraction
+from itertools import accumulate
+from uuid import UUID
+
+from sqlalchemy import Row, select
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+from festflow import schemas
+from festflow.errors import not_found
+from festflow.models import Artist, Device, LocationEvent, Performance, Preference, Ticket
+from festflow.services import estimates, figures
+from festflow.services.clock import Clock
+from festflow.services.figures import INTERVAL, Snapshot
+from festflow.services.visits import Visit, until
+
+# Fereastra din preferințe. Valori de pornire; se vor schimba din admin.
+ARRIVE_BEFORE = timedelta(minutes=30)
+STAY_AFTER = timedelta(minutes=20)
+# Cât se numără un telefon cu bilet care nu a dat niciun semnal. Fracție, ca jumătățile să se
+# rotunjească la fel indiferent de ordinea adunării.
+BASE_ATTENDANCE = Fraction(9, 10)
+# Cât mai este crezut un ETA după ora la care telefonul trebuia să ajungă.
+ETA_GRACE = timedelta(minutes=30)
+# De când contează semnalele pentru o seară: urmărirea de la distanță începe cu câteva ore înainte.
+SIGNALS_FROM = timedelta(hours=4)
+# Viteza medie pe drum, pentru un `approach` fără `eta_seconds`: 36 km/h.
+FALLBACK_SPEED_MPS = 10
+NEXT = (timedelta(minutes=15), timedelta(minutes=30), timedelta(minutes=60))
+# Panoul cere sosirile și prognoza deodată, la două secunde: se calculează o singură dată.
+SHARED_SECONDS = 1.0
+
+INSIDE, ON_THE_WAY, NOT_DEPARTED, GONE = range(4)
+
+
+async def _factors(connection: AsyncConnection, snapshot: Snapshot) -> estimates.Factors:
+    """Singurul loc din care prognoza ia factorul de scalare."""
+    return estimates.NO_REFERENCE
+
+
+@dataclass
+class Guest:
+    """Un telefon cu bilet: favoriții din seara cerută și semnalele lui, în ordinea orei."""
+
+    virtual: bool
+    favorites: list[int] = field(default_factory=list)
+    """Pozițiile concertelor alese, în lista serii."""
+    starts: list[datetime] = field(default_factory=list)
+    """Orele de început ale favoriților, crescător."""
+    arrives_at: datetime | None = None
+    leaves_at: datetime | None = None
+    stays: list[Visit] = field(default_factory=list)
+    stay_starts: list[datetime] = field(default_factory=list)
+    sent: list[datetime] = field(default_factory=list)
+    eta: list[datetime] = field(default_factory=list)
+
+    def state(self, moment: datetime) -> tuple[int, datetime | None]:
+        """Starea la un moment dat și, pentru cine e pe drum, ora la care ajunge."""
+        left = None
+        index = bisect_right(self.stay_starts, moment) - 1
+        if index >= 0:
+            left = self.stays[index].end
+            if left is None or moment < left:
+                return INSIDE, None
+        index = bisect_right(self.sent, moment) - 1
+        if index >= 0 and (left is None or self.sent[index] > left):
+            arrival = self.eta[index]
+            if arrival + ETA_GRACE < moment:
+                return GONE, None
+            return ON_THE_WAY, max(arrival, moment)
+        return (NOT_DEPARTED if left is None else GONE), None
+
+    def next_arrival(self, moment: datetime) -> datetime | None:
+        """Când este așteptat un neplecat: înaintea următorului favorit care nu a început."""
+        index = bisect_right(self.starts, moment)
+        if index == len(self.starts):
+            return None
+        return max(self.starts[index] - ARRIVE_BEFORE, moment)
+
+
+@dataclass(frozen=True)
+class Tally:
+    """O cifră înainte de scalare: telefoanele pe care se sprijină și câte se numără parțial."""
+
+    devices: int = 0
+    partial: int = 0
+
+    @property
+    def weight(self) -> Fraction:
+        return self.devices - self.partial + self.partial * BASE_ATTENDANCE
+
+    def plus(self, partial: bool = False) -> "Tally":
+        return Tally(self.devices + 1, self.partial + partial)
+
+    def __add__(self, other: "Tally") -> "Tally":
+        return Tally(self.devices + other.devices, self.partial + other.partial)
+
+
+class _Series:
+    """Cifre pe intervale, adunate ca diferențe: un telefon acoperă un șir de intervale."""
+
+    def __init__(self, size: int) -> None:
+        self.devices = [0] * (size + 1)
+        self.partial = [0] * (size + 1)
+
+    def cover(self, first: int, after: int, partial: bool = False) -> None:
+        after = min(after, len(self.devices) - 1)
+        if first < after:
+            self.devices[first] += 1
+            self.devices[after] -= 1
+            if partial:
+                self.partial[first] += 1
+                self.partial[after] -= 1
+
+    def add(self, index: int, partial: bool = False) -> None:
+        self.cover(index, index + 1, partial)
+
+    def tallies(self) -> list[Tally]:
+        return [
+            Tally(devices, partial)
+            for devices, partial in zip(
+                accumulate(self.devices[:-1]), accumulate(self.partial[:-1]), strict=True
+            )
+        ]
+
+
+@dataclass(frozen=True)
+class Card:
+    performance: Row
+    status: str
+    chosen: Tally
+    inside: Tally
+    on_time: Tally
+    late: Tally
+    not_departed: Tally
+    expected: Tally
+    started: bool
+
+
+@dataclass(frozen=True)
+class Outlook:
+    """Tot ce întorc cele două endpoint-uri, înainte de ascundere și de scalare."""
+
+    event_id: str
+    night: Row
+    now: datetime
+    simulated: bool
+    factors: estimates.Factors
+    intervals: list[tuple[datetime, datetime]]
+    begun: int
+    """Câte intervale au început, deci câte au o valoare măsurată."""
+    predicted: list[Tally]
+    corrected: list[Tally]
+    actual: list[Tally]
+    actual_hidden: list[bool]
+    arrivals_predicted: list[Tally]
+    arrivals_corrected: list[Tally]
+    arrivals_actual: list[Tally]
+    next_arrivals: list[Tally]
+    cards: list[Card]
+    artist_ids: frozenset[str]
+    """Toți artiștii din programul evenimentului, din orice seară."""
+
+
+async def _performances(connection: AsyncConnection, event_id: str) -> list[Row]:
+    rows = await connection.execute(
+        select(
+            Performance.id,
+            Performance.evening,
+            Performance.artist_id,
+            Artist.name,
+            Performance.stage_zone_id,
+            Performance.starts_at,
+            Performance.ends_at,
+        )
+        .join(Artist, Artist.id == Performance.artist_id)
+        .where(Performance.event_id == event_id)
+        .order_by(Performance.starts_at, Performance.id)
+    )
+    return list(rows)
+
+
+async def _guests(
+    connection: AsyncConnection,
+    snapshot: Snapshot,
+    night: Row,
+    performances: Sequence[Row],
+) -> dict[UUID, Guest]:
+    clock, event_id = snapshot.clock, snapshot.event_id
+    since = night.starts_at - SIGNALS_FROM
+    by_artist: dict[str, list[int]] = {}
+    for index, performance in enumerate(performances):
+        by_artist.setdefault(performance.artist_id, []).append(index)
+
+    guests: dict[UUID, Guest] = {}
+    rows = await connection.execute(
+        select(Device.id, Device.virtual, Preference.favorite_artist_ids)
+        .join(Ticket, Ticket.device_id == Device.id)
+        .outerjoin(
+            Preference, (Preference.device_id == Device.id) & (Preference.event_id == event_id)
+        )
+        .where(Ticket.event_id == event_id)
+    )
+    for row in rows:
+        if row.id in guests:
+            continue
+        guest = guests[row.id] = Guest(virtual=row.virtual)
+        chosen = {
+            index
+            for artist in row.favorite_artist_ids or ()
+            for index in by_artist.get(artist, ())
+        }
+        if chosen:
+            guest.favorites = sorted(chosen)
+            guest.starts = [performances[index].starts_at for index in guest.favorites]
+            guest.arrives_at = guest.starts[0] - ARRIVE_BEFORE
+            guest.leaves_at = (
+                max(performances[index].ends_at for index in guest.favorites) + STAY_AFTER
+            )
+
+    for phone in snapshot.phones:
+        guest = guests.get(phone.device_id)
+        if guest is None:
+            continue
+        guest.stays = sorted(
+            (
+                visit
+                for visit in phone.visits
+                if visit.zone_id == snapshot.perimeter_id
+                and (visit.end is None or visit.end > since)
+            ),
+            key=lambda visit: visit.start,
+        )
+        guest.stay_starts = [visit.start for visit in guest.stays]
+
+    signals: dict[UUID, list[tuple[datetime, datetime]]] = {}
+    rows = await connection.execute(
+        select(
+            LocationEvent.device_id,
+            LocationEvent.occurred_at,
+            LocationEvent.time_basis,
+            LocationEvent.distance_m,
+            LocationEvent.eta_seconds,
+        ).where(LocationEvent.type == "approach", until(clock, LocationEvent))
+    )
+    for row in rows:
+        if row.device_id not in guests:
+            continue
+        sent = clock.to_event(row.occurred_at, row.time_basis)
+        if not since <= sent <= clock.now:
+            continue
+        seconds = row.eta_seconds
+        if seconds is None:
+            seconds = (row.distance_m or 0) / FALLBACK_SPEED_MPS
+        # Durata este pe ceasul semnalului, deci se adună înainte de trecerea pe ceasul serii.
+        arrival = clock.to_event(row.occurred_at + timedelta(seconds=seconds), row.time_basis)
+        signals.setdefault(row.device_id, []).append((sent, max(arrival, sent)))
+    for device_id, items in signals.items():
+        guest = guests[device_id]
+        # La aceeași secundă rămâne semnalul cu sosirea cea mai târzie, oricum ar fi sosit.
+        items.sort()
+        guest.sent = [sent for sent, _ in items]
+        guest.eta = [arrival for _, arrival in items]
+    return guests
+
+
+def _intervals(night: Row) -> list[tuple[datetime, datetime]]:
+    intervals = []
+    starts_at = night.starts_at
+    while starts_at < night.ends_at:
+        ends_at = min(starts_at + INTERVAL, night.ends_at)
+        intervals.append((starts_at, ends_at))
+        starts_at = ends_at
+    return intervals
+
+
+def _present(stays: list[tuple[datetime, datetime | None]], moments: list[datetime]) -> list[int]:
+    """Câte intervale `[start, end)` cuprind fiecare moment."""
+    starts = sorted(start for start, _ in stays)
+    ends = sorted(end for _, end in stays if end is not None)
+    return [bisect_right(starts, moment) - bisect_right(ends, moment) for moment in moments]
+
+
+def _card(performance: Row, index: int, guests: list[Guest], now: datetime) -> Card:
+    """Starea celor care au ales concertul, acum sau, dacă a început, la ora de start."""
+    start = performance.starts_at
+    started = now >= start
+    moment = start if started else now
+    chosen = inside = on_time = late = not_departed = Tally()
+    for guest in guests:
+        if index not in guest.favorites:
+            continue
+        chosen = chosen.plus()
+        state, arrival = guest.state(moment)
+        if state == INSIDE:
+            inside = inside.plus()
+        elif state == ON_THE_WAY:
+            if arrival <= start:
+                on_time = on_time.plus()
+            else:
+                late = late.plus()
+        elif state == NOT_DEPARTED:
+            not_departed = not_departed.plus()
+    expected = inside + on_time
+    if not started:
+        expected += Tally(not_departed.devices, not_departed.devices)
+    if now < start:
+        status = "upcoming"
+    else:
+        status = "live" if now < performance.ends_at else "ended"
+    return Card(performance, status, chosen, inside, on_time, late, not_departed, expected, started)
+
+
+def _outlook(
+    snapshot: Snapshot,
+    night: Row,
+    performances: list[Row],
+    guests: dict[UUID, Guest],
+    factors: estimates.Factors,
+) -> Outlook:
+    now = snapshot.clock.now
+    tonight = [row for row in performances if row.evening == night.evening]
+    intervals = _intervals(night)
+    size = len(intervals)
+    starts = [start for start, _ in intervals]
+    ends = [end for _, end in intervals]
+    # Intervalele încheiate au prognoza de la începutul lor; restul, pe cea de acum.
+    over = bisect_right(ends, now)
+    begun = bisect_right(starts, now)
+    everyone = list(guests.values())
+
+    def slot(moment: datetime) -> int:
+        """Intervalul în care cade un moment; ce e înaintea serii ține de primul."""
+        return bisect_right(ends, moment)
+
+    predicted, arrivals_predicted = _Series(size), _Series(size)
+    corrected, arrivals_corrected = _Series(size), _Series(size)
+    arrivals_actual = _Series(size)
+    next_arrivals = [Tally()] * len(NEXT)
+    evening_over = now >= night.ends_at
+
+    for guest in everyone:
+        leaves_at = guest.leaves_at
+        after_window = bisect_left(ends, leaves_at) if leaves_at else 0
+        if leaves_at:
+            predicted.cover(bisect_left(ends, guest.arrives_at), after_window, True)
+            if (index := slot(guest.arrives_at)) < size:
+                arrivals_predicted.add(index, True)
+
+        # Intrările măsurate, o dată pe interval.
+        entered = set()
+        early = False
+        for stay in guest.stays:
+            if stay.start > now or stay.start >= night.ends_at:
+                continue
+            if stay.start < night.starts_at:
+                if stay.end is not None and stay.end <= night.starts_at:
+                    continue
+                early = True
+            entered.add(slot(stay.start))
+        for index in entered:
+            arrivals_actual.add(index)
+            if index >= over or (index == 0 and early):
+                # Ce s-a măsurat deja în intervalul în curs, sau înaintea serii, face parte
+                # din prognoza intervalului.
+                arrivals_corrected.add(index)
+
+        # Prognoza de acum, pentru intervalul în curs și pentru cele viitoare.
+        state, arrival = guest.state(now)
+        partial = state == NOT_DEPARTED
+        if partial:
+            arrival = guest.next_arrival(now)
+        if state == INSIDE:
+            # Măcar până la sfârșitul intervalului în curs.
+            corrected.cover(over, max(after_window, over + 1))
+        elif arrival is not None and not evening_over:
+            first = max(bisect_left(ends, arrival), over)
+            # Măcar la sfârșitul intervalului în care ajunge.
+            after = max(after_window, first + 1) if state == ON_THE_WAY else after_window
+            corrected.cover(first, after, partial)
+            if (index := slot(arrival)) < size:
+                arrivals_corrected.add(index, partial)
+            for position, ahead in enumerate(NEXT):
+                if arrival < now + ahead:
+                    next_arrivals[position] = next_arrivals[position].plus(partial)
+
+        # Intervalele încheiate: prognoza de la începutul fiecăruia, pentru sfârșitul lui.
+        for index in range(over):
+            start, end = starts[index], ends[index]
+            state, arrival = guest.state(start)
+            if state == INSIDE:
+                corrected.add(index)
+            elif state == ON_THE_WAY:
+                if arrival <= end:
+                    corrected.add(index)
+                if arrival < end:
+                    arrivals_corrected.add(index)
+            elif state == NOT_DEPARTED and (arrival := guest.next_arrival(start)) is not None:
+                if arrival <= end < leaves_at:
+                    corrected.add(index, True)
+                if arrival < end:
+                    arrivals_corrected.add(index, True)
+
+    # Curba măsurată: telefoanele cu bilet din perimetru, la sfârșitul intervalului sau acum.
+    moments = [min(end, now) for end in ends[:begun]]
+    inside = {
+        audience: _present(
+            [
+                (visit.start, visit.end)
+                for phone in snapshot.phones
+                if phone.audience == audience
+                for visit in phone.visits
+                if visit.zone_id == snapshot.perimeter_id
+            ],
+            moments,
+        )
+        for audience in ("ticket", "promenade")
+    }
+    return Outlook(
+        event_id=snapshot.event_id,
+        night=night,
+        now=now,
+        simulated=figures._simulated(snapshot.clock, snapshot.phones)
+        or any(guest.virtual for guest in everyone),
+        factors=factors,
+        intervals=intervals,
+        begun=begun,
+        predicted=predicted.tallies(),
+        corrected=corrected.tallies(),
+        actual=[Tally(number) for number in inside["ticket"]],
+        actual_hidden=[estimates.is_hidden(number) for number in inside["promenade"]],
+        arrivals_predicted=arrivals_predicted.tallies(),
+        arrivals_corrected=arrivals_corrected.tallies(),
+        arrivals_actual=arrivals_actual.tallies(),
+        next_arrivals=next_arrivals,
+        cards=[
+            _card(performance, index, everyone, now)
+            for index, performance in enumerate(tonight)
+        ],
+        artist_ids=frozenset(row.artist_id for row in performances),
+    )
+
+
+async def _load(engine: AsyncEngine, event_id: str, evening: date | None) -> Outlook:
+    async with engine.connect() as connection:
+        snapshot = await figures.load_snapshot(connection, event_id)
+        night = await figures._evening(connection, event_id, evening, snapshot.clock.now)
+        performances = await _performances(connection, event_id)
+        tonight = [row for row in performances if row.evening == night.evening]
+        guests = await _guests(connection, snapshot, night, tonight)
+        factors = await _factors(connection, snapshot)
+    return _outlook(snapshot, night, performances, guests, factors)
+
+
+class _Shared:
+    """Ține un calcul cel mult `SHARED_SECONDS`, pentru cererile care vin deodată."""
+
+    def __init__(self) -> None:
+        self.locks: dict[tuple, asyncio.Lock] = {}
+        self.kept: dict[tuple, tuple[float, Outlook]] = {}
+
+    async def outlook(self, engine: AsyncEngine, event_id: str, evening: date | None) -> Outlook:
+        key = (id(engine), id(asyncio.get_running_loop()), event_id, evening)
+        async with self.locks.setdefault(key, asyncio.Lock()):
+            taken_at, outlook = self.kept.get(key, (0.0, None))
+            if outlook is None or time.monotonic() - taken_at >= SHARED_SECONDS:
+                outlook = await _load(engine, event_id, evening)
+                self.kept[key] = (time.monotonic(), outlook)
+            return outlook
+
+
+_shared = _Shared()
+
+
+def _estimate(tally: Tally, factors: estimates.Factors, hidden: bool = False) -> schemas.Estimate:
+    if hidden or estimates.is_hidden(tally.devices):
+        return schemas.Estimate(hidden=True)
+    return schemas.Estimate(
+        hidden=False,
+        people=estimates.rounded(float(tally.weight) * factors["ticket"]),
+        devices=tally.devices,
+    )
+
+
+def _points(
+    outlook: Outlook,
+    predicted: list[Tally],
+    corrected: list[Tally],
+    actual: list[Tally],
+    hidden: list[bool] | None = None,
+) -> list[schemas.CurvePoint]:
+    factors = outlook.factors
+    return [
+        schemas.CurvePoint.of(
+            starts_at=starts_at,
+            ends_at=ends_at,
+            predicted=_estimate(predicted[index], factors),
+            corrected=_estimate(corrected[index], factors),
+            actual=(
+                _estimate(actual[index], factors, bool(hidden and hidden[index]))
+                if index < outlook.begun
+                else None
+            ),
+        )
+        for index, (starts_at, ends_at) in enumerate(outlook.intervals)
+    ]
+
+
+def _peak(outlook: Outlook, tallies: list[Tally], hidden: list[bool] | None = None):
+    """Primul interval cu valoarea cea mai mare; `None` dacă curba nu are niciun punct."""
+    if not tallies:
+        return None
+    index = max(range(len(tallies)), key=lambda index: (tallies[index].weight, -index))
+    starts_at, ends_at = outlook.intervals[index]
+    return schemas.PeakInterval(
+        starts_at=starts_at,
+        ends_at=ends_at,
+        people=_estimate(tallies[index], outlook.factors, bool(hidden and hidden[index])),
+    )
+
+
+async def get_forecast(
+    engine: AsyncEngine, event_id: str, evening: date | None = None, artist_id: str | None = None
+) -> schemas.Forecast:
+    outlook = await _shared.outlook(engine, event_id, evening)
+    if artist_id is not None and artist_id not in outlook.artist_ids:
+        raise not_found("Artistul")
+    factors = outlook.factors
+    measured = outlook.actual[: outlook.begun]
+    return schemas.Forecast(
+        event_id=event_id,
+        evening=outlook.night.evening,
+        as_of=outlook.now,
+        simulated=outlook.simulated,
+        interval_minutes=int(INTERVAL.total_seconds()) // 60,
+        curve=_points(
+            outlook, outlook.predicted, outlook.corrected, outlook.actual, outlook.actual_hidden
+        ),
+        peak=schemas.ForecastPeaks.of(
+            predicted=_peak(outlook, outlook.predicted),
+            corrected=_peak(outlook, outlook.corrected),
+            actual=_peak(outlook, measured, outlook.actual_hidden),
+        ),
+        artists=[
+            schemas.ArtistCard.of(
+                performance_id=card.performance.id,
+                artist=schemas.Artist(
+                    artist_id=card.performance.artist_id, name=card.performance.name
+                ),
+                stage_zone_id=card.performance.stage_zone_id,
+                starts_at=card.performance.starts_at,
+                ends_at=card.performance.ends_at,
+                status=card.status,
+                chosen=_estimate(card.chosen, factors),
+                inside=_estimate(card.inside, factors),
+                on_time=_estimate(card.on_time, factors),
+                late=_estimate(card.late, factors),
+                not_departed=_estimate(card.not_departed, factors),
+                expected_at_start=_estimate(card.expected, factors),
+                actual_at_start=_estimate(card.inside, factors) if card.started else None,
+            )
+            for card in outlook.cards
+            if artist_id in (None, card.performance.artist_id)
+        ],
+    )
+
+
+async def get_arrivals(
+    engine: AsyncEngine, event_id: str, evening: date | None = None
+) -> schemas.Arrivals:
+    outlook = await _shared.outlook(engine, event_id, evening)
+    next_15m, next_30m, next_60m = (
+        _estimate(tally, outlook.factors) for tally in outlook.next_arrivals
+    )
+    return schemas.Arrivals(
+        event_id=event_id,
+        evening=outlook.night.evening,
+        as_of=outlook.now,
+        simulated=outlook.simulated,
+        interval_minutes=int(INTERVAL.total_seconds()) // 60,
+        next_15m=next_15m,
+        next_30m=next_30m,
+        next_60m=next_60m,
+        intervals=_points(
+            outlook,
+            outlook.arrivals_predicted,
+            outlook.arrivals_corrected,
+            outlook.arrivals_actual,
+        ),
+    )

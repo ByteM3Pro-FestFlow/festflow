@@ -201,7 +201,8 @@ async def messages(hub: LiveHub, event_id: str) -> AsyncIterator[str]:
             yield _message(
                 "aggregates_updated",
                 schemas.AggregatesUpdated(
-                    as_of=snapshot.clock.now, topics=["dwell", "visitor_split"]
+                    as_of=snapshot.clock.now,
+                    topics=["dwell", "arrivals", "visitor_split", "forecast"],
                 ),
             )
         await asyncio.sleep(max(0.0, TICK_SECONDS - (time.monotonic() - started)))

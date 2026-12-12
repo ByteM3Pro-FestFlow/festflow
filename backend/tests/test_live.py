@@ -420,7 +420,7 @@ def test_aggregates_are_announced_while_the_clock_is_paused(night, monkeypatch):
     # O vizită încheiată demult nu schimbă ocuparea, dar schimbă timpul petrecut.
     night.phone(enter(PERIMETER, "19:00"), enter("arena", "19:00"), leave("arena", "20:00"), leave(PERIMETER, "20:00"))
     updated, passed = stream.until("aggregates_updated")
-    assert updated["topics"] == ["dwell", "visitor_split"]
+    assert updated["topics"] == ["dwell", "arrivals", "visitor_split", "forecast"]
     assert "occupancy" not in passed
 
 

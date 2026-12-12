@@ -1,0 +1,462 @@
+"""Prognoza și sosirile, cu preferințe și evenimente trimise prin API.
+
+Valorile așteptate sunt calculate de mână, în comentarii. Orele sunt cele locale ale serii de
+12 iulie 2025 (18:00–06:00). Programul serii, cu ferestrele din preferințe (30 de minute înainte
+de primul favorit, 20 după ultimul):
+
+    Badd G       18:00–18:30    fereastră 17:30–18:50
+    Killa Fonic  19:05–19:45    fereastră 18:35–20:05
+    NAV          21:10–22:25
+    Lil Tecca    22:25–00:00
+    A$AP Rocky   00:00–01:30    NAV + A$AP: 20:40–01:50
+    Lil Baby     01:30–02:45
+
+Un telefon fără niciun semnal se numără cu 0,9.
+"""
+
+import random
+from datetime import timedelta
+from uuid import uuid4
+
+import pytest
+
+from festflow.services import clock, forecast
+from tests.test_figures import EVENT, HIDDEN, PATH, PERIMETER, Night, at, enter, leave, seen, shown, stamp
+
+ZERO = {"hidden": False, "people": 0, "devices": 0}
+
+
+def some(people, devices):
+    return {"hidden": False, "people": people, "devices": devices}
+
+
+def approach(when, eta=None, distance=15000, **changes):
+    event = {"type": "approach", "occurred_at": stamp(when), "distance_m": distance, **changes}
+    return event if eta is None else {**event, "eta_seconds": eta}
+
+
+class Evening(Night):
+    def crowd(self, number, *favorites, ticket=True):
+        """Telefoane virtuale cu bilet și favoriți, ca ale simulatorului."""
+        devices = [str(uuid4()) for _ in range(number)]
+        body = {
+            "event_id": EVENT,
+            "devices": [
+                {"device_id": device, "has_ticket": ticket, "favorite_artist_ids": list(favorites)}
+                for device in devices
+            ],
+        }
+        assert self.api.post("/v1/simulation/devices", json=body).json() == {"devices": number}
+        return devices
+
+    def each(self, devices, *events):
+        for device in devices:
+            self.send(device, *events)
+
+    def forecast(self, **params):
+        return self.get(f"{PATH}/forecast", evening="2025-07-12", **params)
+
+    def arrivals(self):
+        return self.get(f"{PATH}/arrivals", evening="2025-07-12")
+
+    def card(self, artist):
+        [card] = self.forecast(artist_id=artist)["artists"]
+        return {
+            name: card.get(name)
+            for name in (
+                "status", "chosen", "inside", "on_time", "late", "not_departed",
+                "expected_at_start", "actual_at_start",
+            )  # fmt: skip
+        }
+
+
+@pytest.fixture
+def night(api, monkeypatch):
+    # Fiecare citire se calculează din nou; în producție, două cereri apropiate împart calculul.
+    monkeypatch.setattr(forecast, "SHARED_SECONDS", 0)
+    night = Evening(api, monkeypatch)
+    night.now("20:50", simulated=True)
+    return night
+
+
+def curve(points, name):
+    """Valorile unei curbe, după ora locală la care se termină intervalul."""
+    by_end = {point["ends_at"]: point.get(name) for point in points}
+    assert len(by_end) == 48
+
+    def value(local):
+        return by_end[stamp(local)]
+
+    return value
+
+
+def spans(value, first, last):
+    """Valorile distincte de la sfârșiturile de interval dintre două ore, inclusiv."""
+    moment, found = at(first), []
+    while moment <= at(last):
+        item = value((moment + timedelta(hours=3)).strftime("%H:%M"))
+        if item not in found:
+            found.append(item)
+        moment += timedelta(minutes=15)
+    return found
+
+
+def card(status, chosen, inside=0, on_time=0, late=0, not_departed=0, expected=ZERO, actual=None):
+    return {
+        "status": status,
+        "chosen": shown(chosen),
+        "inside": shown(inside),
+        "on_time": shown(on_time),
+        "late": shown(late),
+        "not_departed": shown(not_departed),
+        "expected_at_start": expected,
+        "actual_at_start": actual,
+    }
+
+
+def people(night):
+    """Publicul serii: 97 de bilete și 15 telefoane de promenadă."""
+    return {
+        "badd": night.crowd(10, "badd-g"),
+        "killa": night.crowd(10, "killa-fonic"),
+        # Ordinea preferinței nu este ordinea orelor: fereastra pornește de la NAV.
+        "inside": night.crowd(25, "asap-rocky", "nav"),
+        "on_time": night.crowd(12, "asap-rocky", "nav"),
+        "late": night.crowd(11, "asap-rocky", "nav"),
+        "silent": night.crowd(12, "asap-rocky", "nav"),
+        "no_favorites": night.crowd(5),
+        # Favoriți doar din altă seară: fără fereastră pe 12 iulie.
+        "other_evening": night.crowd(12, "yeat"),
+        "promenade": night.crowd(15, ticket=False),
+    }
+
+
+def signals(groups):
+    """Ce a trimis fiecare telefon până la 20:50."""
+    return [
+        (groups["killa"], [enter(PERIMETER, "18:40"), leave(PERIMETER, "20:20")]),
+        (groups["inside"], [enter(PERIMETER, "20:30")]),
+        (groups["on_time"], [approach("20:40", 900)]),  # ajunge la 20:55
+        # Întâi părea că ajunge la 20:45, apoi traficul l-a mutat la 21:45: contează ultimul semn.
+        (groups["late"], [approach("20:35", 600), approach("20:45", 3600, distance=3000)]),
+        (groups["no_favorites"], [enter(PERIMETER, "20:00"), seen("20:40")]),
+        (groups["promenade"], [enter(PERIMETER, "19:00"), seen("20:40")]),
+    ]
+
+
+def test_before_anyone_arrives_the_curve_comes_from_preferences(night):
+    night.now("17:00", simulated=True)
+    people(night)
+    result = night.forecast()
+    assert {key: result[key] for key in ("event_id", "evening", "as_of", "simulated", "interval_minutes")} == {
+        "event_id": EVENT,
+        "evening": "2025-07-12",
+        "as_of": stamp("17:00"),
+        "simulated": True,
+        "interval_minutes": 15,
+    }
+    points = result["curve"]
+    assert [point["starts_at"] for point in points[:2]] == [stamp("18:00"), stamp("18:15")]
+    assert points[-1]["ends_at"] == stamp("06:00")
+    predicted = curve(points, "predicted")
+    # Badd G: 10 telefoane între 17:30 și 18:50, deci 9 oameni la 18:15 și 18:30.
+    assert spans(predicted, "18:15", "18:30") == [some(9, 10)]
+    # La 18:45 sunt și cei 10 ai lui Killa Fonic (din 18:35): 20 de telefoane, 18 oameni.
+    assert predicted("18:45") == some(18, 20)
+    assert spans(predicted, "19:00", "20:00") == [some(9, 10)]
+    # Fereastra lui Killa Fonic se termină la 20:05, a celor 60 cu NAV începe la 20:40.
+    assert spans(predicted, "20:15", "20:30") == [ZERO]
+    assert spans(predicted, "20:45", "01:45") == [some(54, 60)]  # 60 × 0,9
+    assert spans(predicted, "02:00", "06:00") == [ZERO]
+    # Fără niciun semnal, prognoza corectată este cea din preferințe, iar măsurat nu există.
+    assert [point["corrected"] for point in points] == [point["predicted"] for point in points]
+    assert all("actual" not in point for point in points)
+    peak = {"starts_at": stamp("20:30"), "ends_at": stamp("20:45"), "people": some(54, 60)}
+    assert result["peak"] == {"predicted": peak, "corrected": peak}
+    assert [item["performance_id"] for item in result["artists"]][:3] == [
+        "2025-07-12-badd-g", "2025-07-12-candyboii", "2025-07-12-killa-fonic",
+    ]  # fmt: skip
+    assert len(result["artists"]) == 12
+    assert result["artists"][0]["artist"] == {"artist_id": "badd-g", "name": "Badd G"}
+    assert night.card("badd-g") == card("upcoming", 10, not_departed=10, expected=some(9, 10))
+    assert night.card("nav") == card("upcoming", 60, not_departed=60, expected=some(54, 60))
+    assert night.card("lil-tecca") == card("upcoming", 0)
+
+    arrivals = night.arrivals()
+    expected = curve(arrivals["intervals"], "predicted")
+    # Începuturile ferestrelor: 17:30 (înaintea serii, deci în primul interval), 18:35 și 20:40.
+    assert expected("18:15") == some(9, 10)
+    assert expected("18:45") == some(9, 10)
+    assert expected("20:45") == some(54, 60)
+    assert sum(point["predicted"]["devices"] for point in arrivals["intervals"]) == 80
+    assert [point["corrected"] for point in arrivals["intervals"]] == [
+        point["predicted"] for point in arrivals["intervals"]
+    ]
+    # Primii sunt așteptați la 17:30: nu în următoarele 30 de minute, ci în următoarea oră.
+    assert (arrivals["next_15m"], arrivals["next_30m"], arrivals["next_60m"]) == (ZERO, ZERO, some(9, 10))
+
+
+def check_evening_at_2050(night):
+    result = night.forecast()
+    points = result["curve"]
+    actual = curve(points, "actual")
+    assert spans(actual, "18:15", "18:30") == [ZERO]
+    assert spans(actual, "18:45", "19:45") == [shown(10)]  # Killa Fonic, din 18:40
+    assert spans(actual, "20:00", "20:15") == [shown(15)]  # și cei 5 fără favoriți, din 20:00
+    # Cei 10 au plecat la 20:20; la 20:30 au intrat 25: 5 + 25.
+    assert spans(actual, "20:30", "20:45") == [shown(30)]
+    assert actual("21:00") == shown(30)  # intervalul în curs, la 20:50
+    assert actual("21:15") is None
+
+    corrected = curve(points, "corrected")
+    # Intervalele trecute: prognoza de la începutul fiecăruia. La 18:00 Badd G începea, deci cei 10
+    # fără semnal nu mai erau așteptați; ai lui Killa Fonic erau așteptați abia la 18:35.
+    assert spans(corrected, "18:15", "18:30") == [ZERO]
+    assert corrected("18:45") == some(9, 10)  # la 18:30: 10 neplecați, așteptați la 18:35
+    assert spans(corrected, "19:00", "20:00") == [shown(10)]  # înăuntru
+    # La 20:00 și la 20:15 erau înăuntru 10 + 5; cei cu NAV erau așteptați abia la 20:40.
+    assert spans(corrected, "20:15", "20:30") == [shown(15)]
+    # La 20:30: 5 + 25 înăuntru, 35 fără semnal, așteptați la 20:40: 30 + 35 × 0,9 = 61,5.
+    assert corrected("20:45") == some(62, 65)
+    # Acum, pentru 21:00: 5 + 25 înăuntru, 12 ajung la 20:55, 12 neplecați: 42 + 10,8.
+    assert corrected("21:00") == some(53, 54)
+    # Cei fără favoriți nu mai sunt numărați după intervalul în curs: 25 + 12 + 10,8.
+    assert spans(corrected, "21:15", "21:30") == [some(48, 49)]
+    # De la 21:45 și cei 11 întârziați: 48 + 10,8.
+    assert spans(corrected, "21:45", "01:45") == [some(59, 60)]
+    assert spans(corrected, "02:00", "06:00") == [ZERO]
+    assert curve(points, "predicted")("20:45") == some(54, 60)
+    assert result["peak"] == {
+        "predicted": {"starts_at": stamp("20:30"), "ends_at": stamp("20:45"), "people": some(54, 60)},
+        "corrected": {"starts_at": stamp("20:30"), "ends_at": stamp("20:45"), "people": some(62, 65)},
+        "actual": {"starts_at": stamp("20:15"), "ends_at": stamp("20:30"), "people": shown(30)},
+    }
+
+    # Concertele începute rămân la starea de la ora lor de start.
+    assert night.card("badd-g") == card("ended", 10, not_departed=10, actual=ZERO)
+    assert night.card("killa-fonic") == card("ended", 10, inside=10, expected=shown(10), actual=shown(10))
+    assert night.card("oscar") == card("ended", 0, actual=ZERO)
+    # NAV, la 21:10: 25 înăuntru, 12 ajung la 20:55, 11 la 21:45, 12 neplecați: 37 + 10,8.
+    assert night.card("nav") == card(
+        "upcoming", 60, inside=25, on_time=12, late=11, not_departed=12, expected=some(48, 49)
+    )
+    # A$AP Rocky, la 00:00: toți cei de pe drum ajung la timp: 48 + 10,8.
+    assert night.card("asap-rocky") == card(
+        "upcoming", 60, inside=25, on_time=23, not_departed=12, expected=some(59, 60)
+    )
+
+    arrivals = night.arrivals()
+    assert arrivals["as_of"] == stamp("20:50")
+    measured = curve(arrivals["intervals"], "actual")
+    assert measured("18:45") == shown(10)
+    assert measured("20:15") == HIDDEN  # cei 5 fără favoriți
+    assert measured("20:45") == shown(25)
+    assert measured("21:00") == ZERO
+    assert measured("21:15") is None
+    assert sum(point["actual"].get("devices", 0) for point in arrivals["intervals"][:12]) == 35
+    expected = curve(arrivals["intervals"], "corrected")
+    assert spans(expected, "18:15", "18:30") == [ZERO]
+    assert expected("18:45") == some(9, 10)
+    assert spans(expected, "19:00", "20:30") == [ZERO]
+    assert expected("20:45") == some(32, 35)  # la 20:30: 35 neplecați, 31,5
+    assert expected("21:00") == some(23, 24)  # 12 la 20:55 și 12 neplecați: 12 + 10,8
+    assert spans(expected, "21:15", "21:45") == [ZERO]
+    assert expected("22:00") == shown(11)  # întârziații, la 21:45
+    assert spans(expected, "22:15", "06:00") == [ZERO]
+    assert (arrivals["next_15m"], arrivals["next_30m"]) == (some(23, 24), some(23, 24))
+    assert arrivals["next_60m"] == some(34, 35)  # și cei 11 de la 21:45: 23 + 10,8
+
+
+def test_eta_corrects_the_forecast(night):
+    for devices, events in signals(people(night)):
+        night.each(devices, *events)
+    check_evening_at_2050(night)
+    # Cu zece minute mai devreme, al doilea semn al întârziaților nu exista: păreau la timp.
+    night.now("20:38", simulated=True)
+    # 25 înăuntru, 11 pe drum (20:45), 24 fără semnal: 36 + 21,6.
+    assert night.card("nav") == card(
+        "upcoming", 60, inside=25, on_time=11, not_departed=24, expected=some(58, 60)
+    )
+
+
+def test_order_of_arrival_and_retries_do_not_matter(night):
+    random.seed(14)
+    batch = [
+        {"id": str(uuid4()), "device_id": device, "time_basis": "event", **event}
+        for devices, events in signals(people(night))
+        for device in devices
+        for event in events
+    ]
+    random.shuffle(batch)
+    for start in range(0, len(batch), 40):
+        night.api.post("/v1/location-events", json={"events": batch[start : start + 40]}).raise_for_status()
+    again = night.api.post("/v1/location-events", json={"events": batch[:50]}).json()
+    assert again == {"accepted": 0, "duplicates": 50, "rejected": []}
+    check_evening_at_2050(night)
+
+
+def test_a_late_event_corrects_the_forecast(night):
+    groups = people(night)
+    for devices, events in signals(groups):
+        night.each(devices, *events)
+    # Cei 12 de pe drum intraseră de fapt la 20:48, dar evenimentul a stat în coada offline.
+    night.each(groups["on_time"], enter(PERIMETER, "20:48"))
+    assert night.card("nav") == card(
+        "upcoming", 60, inside=37, late=11, not_departed=12, expected=some(48, 49)
+    )
+    points = night.forecast()["curve"]
+    assert curve(points, "actual")("21:00") == shown(42)
+    assert curve(points, "corrected")("21:00") == some(53, 54)  # aceiași oameni, acum înăuntru
+    arrivals = night.arrivals()
+    # În intervalul în curs: 12 intrări măsurate și 12 neplecați încă așteptați.
+    assert curve(arrivals["intervals"], "actual")("21:00") == shown(12)
+    assert curve(arrivals["intervals"], "corrected")("21:00") == some(23, 24)
+    assert arrivals["next_15m"] == some(11, 12)  # doar neplecații: 10,8
+
+
+def test_an_evening_crossing_midnight(night):
+    # Lil Tecca (22:25) și A$AP Rocky (00:00): fereastră 21:55–01:50.
+    stayed = night.crowd(12, "lil-tecca", "asap-rocky")
+    left = night.crowd(10, "lil-tecca", "asap-rocky")
+    late = night.crowd(10, "lil-tecca", "asap-rocky")
+    lost = night.crowd(11, "asap-rocky")  # fereastră 23:30–01:50
+    silent = night.crowd(10, "asap-rocky", "lil-baby")  # fereastră 23:30–03:05
+    night.each(stayed, enter(PERIMETER, "22:00"), seen("00:10"))
+    night.each(left, enter(PERIMETER, "22:00"), leave(PERIMETER, "23:30"))
+    night.each(late, approach("23:40", 1800), enter(PERIMETER, "00:12"))  # ETA 00:10
+    night.each(lost, approach("23:00", 900))  # ETA 23:15, dar nu au mai intrat
+    night.now("00:20", simulated=True)
+
+    result = night.forecast()
+    assert (result["evening"], result["as_of"]) == ("2025-07-12", "2025-07-12T21:20:00Z")
+    # Lil Tecca, la 22:25: 22 înăuntru, 10 încă fără semnal.
+    assert night.card("lil-tecca") == card(
+        "ended", 32, inside=22, not_departed=10, expected=shown(22), actual=shown(22)
+    )
+    # A$AP Rocky, la 00:00: 12 înăuntru; 10 au plecat la 23:30; 10 au ETA 00:10; 11 nu au mai
+    # apărut la 30 de minute după ETA; 10 fără semnal.
+    assert night.card("asap-rocky") == card(
+        "live", 53, inside=12, late=10, not_departed=10, expected=shown(12), actual=shown(12)
+    )
+    assert night.card("lil-baby") == card("upcoming", 10, not_departed=10, expected=some(9, 10))
+
+    predicted = curve(result["curve"], "predicted")
+    corrected = curve(result["curve"], "corrected")
+    actual = curve(result["curve"], "actual")
+    assert predicted("00:00") == some(48, 53)  # 53 × 0,9 = 47,7
+    # La 23:45: 12 înăuntru; cei 11 cu ETA 23:15 mai erau crezuți (până la 23:45); 10 neplecați.
+    assert corrected("00:00") == some(32, 33)  # 12 + 11 + 9
+    assert actual("00:00") == shown(12)
+    # La 00:00: 12 înăuntru și 10 cu ETA 00:10; neplecații au ratat începutul și sunt așteptați
+    # abia la 01:00, pentru Lil Baby.
+    assert corrected("00:15") == shown(22)
+    assert actual("00:15") == shown(22)
+    assert spans(corrected, "00:30", "00:45") == [shown(22)]
+    assert spans(corrected, "01:00", "01:45") == [some(31, 32)]  # 22 + 9
+    assert spans(corrected, "02:00", "03:00") == [some(9, 10)]
+    assert spans(corrected, "03:15", "06:00") == [ZERO]
+    assert actual("00:30") == shown(22)  # la 00:20
+    assert actual("00:45") is None
+
+    arrivals = night.arrivals()
+    assert curve(arrivals["intervals"], "predicted")("23:45") == some(19, 21)  # 21 × 0,9 = 18,9
+    assert curve(arrivals["intervals"], "actual")("00:15") == shown(10)
+    assert curve(arrivals["intervals"], "corrected")("00:15") == shown(10)
+    assert (arrivals["next_15m"], arrivals["next_30m"], arrivals["next_60m"]) == (ZERO, ZERO, some(9, 10))
+
+    # Cine a plecat nu mai este așteptat, până nu pornește din nou spre locație.
+    night.each(left, approach("00:15", 1200))  # ETA 00:35
+    arrivals = night.arrivals()
+    assert (arrivals["next_15m"], arrivals["next_30m"]) == (ZERO, shown(10))
+    assert curve(night.forecast()["curve"], "corrected")("00:45") == shown(32)
+    assert night.card("asap-rocky")["late"] == shown(10)  # cardul a rămas la 00:00
+
+
+def test_eta_is_on_the_clock_of_the_phone(night, monkeypatch):
+    # O secundă reală ține un minut din seară: 20:00 la ancoră, 20:50 după 50 de secunde.
+    wall = at("12:00") + timedelta(days=518)
+    anchor = clock.Anchor(wall=wall, event=at("20:00"), speed=60, running=True)
+
+    async def current(_):
+        return clock.Clock(
+            now=at("20:50"), wall_now=wall + timedelta(seconds=50), simulated=True, anchors=(anchor,)
+        )
+
+    monkeypatch.setattr(clock, "current", current)
+
+    def phones(number, *events):
+        devices = night.phones(number, ticket=True, virtual=False)
+        for device in devices:
+            body = {"favorite_artist_ids": ["nav"]}
+            night.api.put(f"/v1/devices/{device}/events/{EVENT}/preferences", json=body).raise_for_status()
+            night.send(device, *events)
+
+    sent = (wall + timedelta(seconds=40)).strftime("%Y-%m-%dT%H:%M:%SZ")  # 20:40 în seară
+    # 35 de secunde reale de drum sunt 35 de minute din seară: ajunge la 21:15, după NAV (21:10).
+    phones(10, approach("20:40", 35, occurred_at=sent, time_basis="wall"))
+    # Fără ETA: 15 km la 10 m/s sunt 1.500 de secunde, deci ajunge la 21:05.
+    phones(10, approach("20:40"))
+    # Un semnal din viitorul telefonului nu spune nimic.
+    phones(10, approach("20:55", 60))
+    assert night.card("nav") == card(
+        "upcoming", 30, on_time=10, late=10, not_departed=10, expected=some(19, 20)
+    )
+
+
+def test_small_groups_are_hidden(night):
+    night.each(night.crowd(12, "nav"), enter(PERIMETER, "20:30"))
+    night.each(night.crowd(3, "nav"), approach("20:40", 600))
+    night.crowd(4, "ian")
+    assert night.card("nav") == {
+        **card("upcoming", 15, inside=12, expected=shown(15)),
+        "on_time": HIDDEN,
+    }
+    assert night.card("ian") == {
+        **card("upcoming", 4), "chosen": HIDDEN, "not_departed": HIDDEN, "expected_at_start": HIDDEN,
+    }  # fmt: skip
+    assert curve(night.forecast()["curve"], "actual")("21:00") == shown(12)
+    assert night.arrivals()["next_15m"] == HIDDEN
+    # Cu 3 telefoane de promenadă înăuntru, `visitor-split` ascunde ambele părți; la fel și aici,
+    # altfel promenada s-ar afla scăzând din total.
+    night.each(night.crowd(3, ticket=False), enter(PERIMETER, "20:46"))
+    assert night.get(f"{PATH}/visitor-split", evening="2025-07-12")["now"]["ticket"] == HIDDEN
+    result = night.forecast()
+    assert curve(result["curve"], "actual")("21:00") == HIDDEN
+    assert curve(result["curve"], "actual")("20:45") == shown(12)
+    assert result["peak"]["actual"]["people"] == shown(12)
+
+
+def test_filters_and_unknown_resources(night):
+    night.crowd(10, "nav")
+    assert [item["artist"]["artist_id"] for item in night.forecast(artist_id="nav")["artists"]] == ["nav"]
+    # Un artist din altă seară nu are card în seara cerută; curbele rămân întregi.
+    other = night.forecast(artist_id="yeat")
+    assert (other["artists"], len(other["curve"])) == ([], 48)
+    for path, params in [
+        (f"{PATH}/forecast", {"artist_id": "nimeni"}),
+        (f"{PATH}/forecast", {"evening": "2025-07-20"}),
+        (f"{PATH}/arrivals", {"evening": "2025-07-20"}),
+        ("/v1/events/alt-festival/forecast", {}),
+        ("/v1/events/alt-festival/arrivals", {}),
+    ]:
+        response = night.api.get(path, params=params)
+        assert (response.status_code, response.json()["code"]) == (404, "not_found"), path
+
+
+def test_without_a_simulation_the_default_evening_is_the_last_one(night, monkeypatch):
+    async def current(_):
+        # Ceasul real: evenimentul demo este în trecut.
+        now = at("12:00") + timedelta(days=518)
+        return clock.Clock(now=now, wall_now=now)
+
+    monkeypatch.setattr(clock, "current", current)
+    night.crowd(10, "nav")
+    result = night.get(f"{PATH}/forecast")
+    assert result["evening"] == "2025-07-13"
+    assert all(item["status"] == "ended" for item in result["artists"])
+    past = night.forecast()
+    assert all(point["actual"] == ZERO for point in past["curve"])
+    # NAV a început fără niciun semnal de la cei 10.
+    assert night.card("nav") == card("ended", 10, not_departed=10, actual=ZERO)
+    arrivals = night.arrivals()
+    assert (arrivals["next_15m"], arrivals["next_60m"]) == (ZERO, ZERO)
