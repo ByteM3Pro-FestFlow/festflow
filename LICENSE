@@ -1,0 +1,63 @@
+FestFlow Proprietary License — All Rights Reserved
+
+Copyright (c) 2026 The FestFlow Contributors
+
+"The FestFlow Contributors" means the natural persons (human beings) whose
+contributions are included in the history of the `main` branch of this
+repository (github.com/ByteM3Pro-FestFlow/festflow). Automated tools, bots
+and AI systems are not Contributors and hold no rights under this license.
+
+1. NO LICENSE GRANTED
+
+   This repository, including all source code, documentation, designs, data,
+   images and any other material in it (the "Work"), is proprietary. Except
+   as expressly stated in Section 3, no right or license of any kind is
+   granted, whether express, implied, by estoppel or otherwise.
+
+2. PROHIBITED USES
+
+   Without the prior written agreement of the Contributors, as described in
+   Section 4, no person or entity may, in whole or in part, for any purpose,
+   commercial or non-commercial, including personal, educational, research,
+   hackathon, competition, non-profit or evaluation purposes:
+
+   a) use, run, copy or reproduce the Work;
+   b) modify, adapt, translate or create derivative works based on the Work;
+   c) distribute, publish, sublicense, sell, lease, lend or otherwise make
+      the Work available to any third party;
+   d) incorporate the Work, or any part of it, into any other product,
+      service or work;
+   e) use the Work to train, fine-tune or evaluate machine-learning or AI
+      models.
+
+3. LIMITED EXCEPTIONS
+
+   a) Each Contributor may use, copy and modify the Work for the purpose of
+      developing this repository.
+   b) If this repository is made publicly visible on GitHub, viewing it and
+      forking it on GitHub are permitted only to the extent required by the
+      GitHub Terms of Service. Such a fork grants no further rights.
+
+4. WRITTEN AGREEMENT
+
+   Any permission beyond Section 3 must be given in writing and signed (an
+   electronic signature or a written statement sent from a verifiable
+   account is sufficient) by all Contributors at the time the permission is
+   requested. Any such permission applies only to its stated scope.
+
+5. NO WARRANTY
+
+   THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL
+   THE CONTRIBUTORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+   ARISING FROM, OUT OF OR IN CONNECTION WITH THE WORK OR ITS USE.
+
+6. TERMINATION
+
+   Any use of the Work in violation of this license is unauthorized and
+   constitutes copyright infringement. Any permission granted under Section 4
+   ends automatically if its terms are breached.
+
+For permission requests, contact the Contributors through
+github.com/ByteM3Pro-FestFlow.
