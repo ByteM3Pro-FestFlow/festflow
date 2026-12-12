@@ -47,30 +47,40 @@ export type Decizie = {
   rezultat: Rezultat | null;
   simulat: boolean;
 };
-/** Personalul unei porți față de sosirile din următoarele 15 minute. */
+/** Personalul unei porți față de sosirile din următoarele 15 minute. Toate cifrele vin calculate de backend. */
 export type PoartaPersonal = {
   id: string; nume: string;
+  /** `null` când backendul nu are tabloul operațional al porții; atunci lipsesc și angajații, coada și lipsa. */
+  deschisa: boolean | null;
+  /** Lipsește ({ fel: "lipsa" }) la o poartă din interior, calculată doar din intrări și coadă. */
   sosescIn15: Cifra;
+  coada: number | null;            // oameni în coadă acum
+  asteptareSec: number | null;     // timpul de așteptare acum
   necesari: number | null; prezenti: number | null;
+  peDrum: number | null;           // angajați aflați pe drum spre poartă
+  /** Câți lipsesc, calculat de backend: necesari − prezenți − pe drum. Negativ când sunt în plus. */
+  lipsa: number | null;
   /** De unde vine estimarea sosirilor. */
-  sursa: "zone_apropiere" | "impartire";
+  sursa: "zone_apropiere" | "impartire" | "intrari";
   laOra: string; vechimeSec: number; invechit: boolean;
 };
 export type Scor = {
-  acoperire: number;            // 0..1
-  minuteNeacoperite: number;    // minute-om
+  acoperireMedie: number;          // 0..1, media de la începutul serii
+  minuteNeacoperite: number;       // minute-om
   asteptareMaxSec: number;
+  minuteCoadaPorti: number;        // minute-om petrecute la cozile porților
   incidenteRezolvate: number; incidentePierdute: number;
   raspunsMediuSec: number | null;
+  serviti: number; renuntari: number;   // la standuri
+  intrati: number;
+  mutari: number;                  // mutări de angajați
 };
-/** Scorul simulatorului pentru rularea de acum și pentru cele două rulări de referință. */
+/** Scorul simulatorului pentru rularea de acum și pentru cele două rulări de referință ale aceleiași seri. */
 export type TreiScoruri = {
   laOra: string;
   acum: Scor | null;
-  faraDispecer: Scor | null;
-  doarDispecer: Scor | null;
-  /** Valorile de referință sunt de la aceeași oră a serii ca rularea de acum, nu de la final. */
-  aceeasiOra: boolean;
+  /** Rulările de referință, tăiate la aceeași oră a serii ca rularea de acum; null când nu sunt comparabile. */
+  referinte: { faraDispecer: Scor; doarDispecer: Scor } | null;
 };
 /** O regulă permanentă dată agentului de om. */
 export type Regula = { id: string; text: string; adaugataLa: string };

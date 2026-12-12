@@ -1,77 +1,179 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { textProcent, textSecunde } from "@/lib/agent/text";
-import type { Scor, TreiScoruri } from "@/lib/agent/tipuri";
+"use client";
+
+import { Fragment, useId, useState } from "react";
+import { ChevronDown, ChevronUp, FlaskConical } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { COLOANE, arataScor, celule, randuri, valoareSiUnitate } from "@/lib/agent/scor";
+import type { TreiScoruri } from "@/lib/agent/tipuri";
+import { cn } from "@/lib/utils";
+
+/** Grila versiunii înguste: o coloană pe rulare. */
+const GRILA: Record<number, string> = { 1: "grid-cols-1", 3: "grid-cols-3" };
+
+function Separator({ className }: { className?: string }) {
+  return (
+    <span aria-hidden className={cn("font-normal text-muted-foreground", className)}>
+      ·
+    </span>
+  );
+}
+
+/** O valoare cu unitatea ei: numărul nu se rupe, iar unitatea, mai mică, poate trece sub el întreagă. */
+function Valoare({ text, numar }: { text: string; numar: string }) {
+  const [n, unitate] = valoareSiUnitate(text);
+  return (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+      <span className={cn("whitespace-nowrap", numar)}>{n}</span>
+      {unitate && <span className="text-xs whitespace-nowrap">{unitate}</span>}
+    </span>
+  );
+}
 
 export type PropsScor = {
   /** `null` cât simulatorul nu a dat încă un scor. */
   scor: TreiScoruri | null;
 };
 
-const RULARI = [
-  { cheie: "acum", nume: "Cu agentul" },
-  { cheie: "doarDispecer", nume: "Doar dispecerul" },
-  { cheie: "faraDispecer", nume: "Fără dispecer" },
-] as const;
-
-const RANDURI: { nume: string; text: (s: Scor) => string }[] = [
-  { nume: "Acoperire", text: (s) => textProcent(s.acoperire) },
-  { nume: "Minute neacoperite", text: (s) => `${s.minuteNeacoperite.toLocaleString("ro-RO")} min-om` },
-  { nume: "Așteptarea cea mai lungă", text: (s) => textSecunde(s.asteptareMaxSec) },
-  { nume: "Incidente rezolvate", text: (s) => s.incidenteRezolvate.toLocaleString("ro-RO") },
-  { nume: "Incidente pierdute", text: (s) => s.incidentePierdute.toLocaleString("ro-RO") },
-  { nume: "Răspuns mediu", text: (s) => (s.raspunsMediuSec === null ? "–" : textSecunde(s.raspunsMediuSec)) },
-];
-
-/** Scorul simulatorului: rularea de acum, cu agentul, față de cele două rulări de referință. */
+/**
+ * Scorul simulatorului: rularea de acum, cu agentul, lângă cele două rulări de referință ale aceleiași seri, luate la
+ * aceeași oră. Cifrele se arată cum sunt: fără culori de câștigător, fără săgeți.
+ */
 export function BandaScor({ scor }: PropsScor) {
+  const [deschis, setDeschis] = useState(false);
+  const idTabel = useId();
+  const mesaj = arataScor(scor);
+
+  if (mesaj !== null || scor === null) {
+    return (
+      <Card size="sm" className="px-3.5 py-2.5">
+        <p className="text-sm text-muted-foreground">{mesaj}</p>
+      </Card>
+    );
+  }
+
+  const cel = celule(scor) ?? [];
+  const rand = randuri(scor) ?? [];
+  const coloane = COLOANE(scor);
+
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle>Scorul simulatorului</CardTitle>
-        {scor && (
-          <CardDescription>
-            La {scor.laOra}
-            {scor.aceeasiOra ? "; rulările de referință sunt luate la aceeași oră a serii." : "; rulările de referință sunt de la finalul serii."}
-          </CardDescription>
-        )}
-      </CardHeader>
-      <CardContent>
-        {scor === null ? (
-          <p className="text-sm text-muted-foreground">Simulatorul nu a dat încă un scor.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-muted-foreground">
-                <th scope="col" className="py-1 pr-3 font-normal">
-                  <span className="sr-only">Măsură</span>
-                </th>
-                {RULARI.map((r) => (
-                  <th key={r.cheie} scope="col" className="py-1 pr-3 text-right font-normal">
-                    {r.nume}
-                  </th>
+    <Card size="sm" className="gap-2 px-3.5 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {/* Separatorul stă la sfârșitul bucății dinainte, ca un rând rupt să nu înceapă cu „·”. */}
+        <span className="flex items-center gap-x-2 whitespace-nowrap">
+          <h2 className="text-xs font-semibold">Scorul simulatorului</h2>
+          <Separator />
+        </span>
+        <span className="flex items-center gap-1 text-xs font-medium whitespace-nowrap">
+          <FlaskConical aria-hidden className="size-3.5" />
+          Date simulate
+          <Separator className="ml-1" />
+        </span>
+        <span className="text-xs whitespace-nowrap text-muted-foreground">
+          la {scor.laOra}
+          {!scor.referinte && <span aria-hidden> ·</span>}
+        </span>
+        {!scor.referinte && <span className="text-xs text-muted-foreground">fără rulări de referință pentru seara aceasta</span>}
+        <Button
+          variant="ghost"
+          size="xs"
+          className="ml-auto h-9 px-2.5 motion-reduce:transition-none lg:h-6"
+          aria-expanded={deschis}
+          aria-controls={idTabel}
+          onClick={() => setDeschis((d) => !d)}
+        >
+          {deschis ? "Mai puține" : "Toate cifrele"}
+          {deschis ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+        </Button>
+      </div>
+
+      <div id={idTabel}>
+        {deschis ? (
+          <>
+            {/* Pe un ecran îngust: fiecare cifră pe rândul ei, cu valorile sub numele coloanelor, fără derulare laterală. */}
+            <div className="flex flex-col gap-2 tabular-nums md:hidden">
+              <div aria-hidden className={cn("grid gap-x-3 text-xs text-muted-foreground", GRILA[coloane.length])}>
+                {coloane.map((c) => (
+                  <span key={c} className="min-w-0">
+                    {c}
+                  </span>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {RANDURI.map((rand) => (
-                <tr key={rand.nume} className="border-t border-foreground/8">
-                  <th scope="row" className="py-1.5 pr-3 text-left font-normal text-muted-foreground">
-                    {rand.nume}
-                  </th>
-                  {RULARI.map((r) => {
-                    const s = scor[r.cheie];
-                    return (
-                      <td key={r.cheie} className="py-1.5 pr-3 text-right whitespace-nowrap tabular-nums">
-                        {s ? rand.text(s) : "–"}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              </div>
+              <dl className="flex flex-col divide-y divide-foreground/8 border-t border-foreground/8">
+                {rand.map((r) => (
+                  <div key={r.eticheta} className="flex flex-col gap-0.5 py-1.5">
+                    <dt className="text-xs text-muted-foreground">{r.eticheta}</dt>
+                    <dd className={cn("grid gap-x-3 text-sm", GRILA[coloane.length])}>
+                      {r.valori.map((v, i) => (
+                        <span key={coloane[i]} className="min-w-0">
+                          <span className="sr-only">{coloane[i]}: </span>
+                          <Valoare text={v} numar="" />
+                        </span>
+                      ))}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div className="hidden md:block">
+              <Table className="tabular-nums sm:w-auto">
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="h-7 pl-0">
+                      <span className="sr-only">Cifra</span>
+                    </TableHead>
+                    {coloane.map((c) => (
+                      <TableHead key={c} scope="col" className="h-7 pl-8 text-right">
+                        {c}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rand.map((r) => (
+                    <TableRow key={r.eticheta} className="hover:bg-transparent">
+                      <TableHead scope="row" className="h-auto py-1 pl-0 font-normal">
+                        {r.eticheta}
+                      </TableHead>
+                      {r.valori.map((v, i) => (
+                        <TableCell key={coloane[i]} className="py-1 pl-8 text-right">
+                          {v}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        ) : (
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-2 sm:grid-cols-[repeat(4,auto)] sm:justify-between">
+            {cel.map((c) => (
+              <div key={c.eticheta} className="flex min-w-0 flex-col">
+                <dt className="text-xs text-muted-foreground">{c.eticheta}</dt>
+                <dd>
+                  <Valoare text={c.acum} numar="font-heading text-2xl tabular-nums" />
+                </dd>
+                {c.referinte && (
+                  // Se poate rupe între numele rulării și valoare, niciodată în valoare.
+                  <dd className="flex flex-wrap gap-x-1 text-xs text-muted-foreground">
+                    {c.referinte.map((r, i) => (
+                      <Fragment key={r.nume}>
+                        <span>{r.nume}</span>
+                        <span className="whitespace-nowrap">
+                          {r.valoare}
+                          {i === 0 && " ·"}
+                        </span>
+                      </Fragment>
+                    ))}
+                  </dd>
+                )}
+              </div>
+            ))}
+          </dl>
         )}
-      </CardContent>
+      </div>
     </Card>
   );
 }

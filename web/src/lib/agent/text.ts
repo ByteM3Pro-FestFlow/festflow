@@ -34,8 +34,13 @@ export function textSecunde(sec: number): string {
   return rest === 0 ? `${s / 60} min` : `${Math.floor(s / 60)} min ${rest} s`;
 }
 
-/** O parte din 1, ca procent întreg: 0,94 → „94%”. */
-export const textProcent = (x: number) => `${Math.round(x * 100)}%`;
+/**
+ * O parte din 1, ca procent întreg rotunjit în jos: 0,94 → „94%”, 0,995 → „99%”; „100%” doar de la 1 în sus, niciodată mai mult.
+ * O valoare care nu e număr sau e negativă este o liniuță.
+ */
+export const textProcent = (x: number) =>
+  // Epsilonul ține 0,29 × 100 = 28,999… la 29.
+  bun(x) ? `${Math.min(100, Math.floor(x * 100 + 1e-9)) + 0}%` : "–";
 
 // Ce cere atenție întâi: o propunere, apoi ce rulează, apoi ce a mers prost; la urmă ce s-a încheiat.
 const ORDINE: StareActiune[] = ["propusa", "in_executie", "esuata", "refuzata", "aplicata", "anulata", "respinsa", "expirata"];
@@ -43,3 +48,18 @@ const ORDINE: StareActiune[] = ["propusa", "in_executie", "esuata", "refuzata", 
 /** Starea arătată pentru o decizie întreagă: a acțiunii ei care cere atenție întâi. */
 export const stareaDeciziei = (d: Decizie): StareActiune | null =>
   ORDINE.find((s) => d.actiuni.some((a) => a.stare === s)) ?? null;
+
+/** Un număr care poate fi arătat: finit și nenegativ. */
+const bun = (n: number | null): n is number => n !== null && Number.isFinite(n) && n >= 0;
+
+/** Un număr întreg, cu punct la mii; necunoscut, care nu e număr sau negativ, o liniuță. `+ 0` face din -0 un 0. */
+export const textNumar = (n: number | null) => (bun(n) ? (n + 0).toLocaleString("ro-RO") : "–");
+
+/** Minute-om: câte minute a lipsit câte un angajat, adunate. */
+export const textMinuteOm = (n: number) => (bun(n) ? `${textNumar(n)} min-om` : "–");
+
+/** O durată care poate lipsi. */
+export const textDurata = (sec: number | null) => (bun(sec) ? textSecunde(sec + 0) : "–");
+
+/** Un număr de vizitatori: un grup sub 10 nu se arată. Zero rămâne zero. */
+export const textVizitatori = (n: number | null) => (!bun(n) ? "–" : n > 0 && n < 10 ? "prea puțini" : textNumar(n));

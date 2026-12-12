@@ -50,23 +50,33 @@ type SDecizie = {
 type SPoartaPersonal = {
   id: string;
   nume: string;
+  deschisa: boolean | null;
   sosescIn15: SCifra;
+  coada: number | null;
+  asteptareSec: number | null;
   necesari: number | null;
   prezenti: number | null;
-  sursa: "zone_apropiere" | "impartire";
+  peDrum: number | null;
+  lipsa: number | null;
+  sursa: "zone_apropiere" | "impartire" | "intrari";
   laOra: string;
   vechimeSec: number;
   invechit: boolean;
 };
 type SScor = {
-  acoperire: number;
+  acoperireMedie: number;
   minuteNeacoperite: number;
   asteptareMaxSec: number;
+  minuteCoadaPorti: number;
   incidenteRezolvate: number;
   incidentePierdute: number;
   raspunsMediuSec: number | null;
+  serviti: number;
+  renuntari: number;
+  intrati: number;
+  mutari: number;
 };
-type STreiScoruri = { laOra: string; acum: SScor | null; faraDispecer: SScor | null; doarDispecer: SScor | null; aceeasiOra: boolean };
+type STreiScoruri = { laOra: string; acum: SScor | null; referinte: { faraDispecer: SScor; doarDispecer: SScor } | null };
 type SRegula = { id: string; text: string; adaugataLa: string };
 type STablouAgent = {
   mod: SModAgent;

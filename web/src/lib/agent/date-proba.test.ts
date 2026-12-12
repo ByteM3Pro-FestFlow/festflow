@@ -68,22 +68,36 @@ test("o dovadă și sosirile unei porți sunt ascunse sub 10 telefoane", () => {
   assert.ok(t.porti.some((p) => p.sosescIn15.fel === "ascuns"));
 });
 
-test("porțile publice ale hărții demo, una învechită, una estimată prin împărțire", () => {
+test("porțile publice ale hărții demo: una învechită, una din interior, lipsă, acoperire și surplus", () => {
   const harta = JSON.parse(readFileSync(join(import.meta.dirname, "../../../../map/demo-map.geojson"), "utf8")) as {
-    features: { properties: { id: string; name?: string; kind?: string } }[];
+    features: { properties: { id: string; name?: string; kind?: string; access?: string } }[];
   };
-  const nume = new Map(harta.features.filter((f) => f.properties.kind === "gate").map((f) => [f.properties.id, f.properties.name]));
-  assert.deepEqual(t.porti.map((p) => p.id).sort(), ["poarta-arena", "poarta-est", "poarta-vest"]);
+  const publice = harta.features.filter((f) => f.properties.kind === "gate" && f.properties.access !== "staff");
+  const nume = new Map(publice.map((f) => [f.properties.id, f.properties.name]));
+  assert.deepEqual(t.porti.map((p) => p.id).sort(), [...nume.keys()].sort());
   for (const p of t.porti) assert.equal(p.nume, nume.get(p.id), p.id);
   assert.ok(t.porti.some((p) => p.invechit));
-  assert.equal(t.porti.filter((p) => p.sursa === "impartire").length, 1);
-  assert.equal(t.porti.filter((p) => p.sursa === "zone_apropiere").length, t.porti.length - 1);
+  const arena = t.porti.find((p) => p.id === "poarta-arena");
+  assert.equal(arena?.sursa, "intrari");
+  assert.deepEqual(arena?.sosescIn15, { fel: "lipsa" });
+  assert.ok(t.porti.some((p) => (p.lipsa ?? 0) > 0), "o poartă descoperită");
+  assert.ok(t.porti.some((p) => p.lipsa === 0), "o poartă acoperită");
+  assert.ok(t.porti.some((p) => (p.lipsa ?? 0) < 0), "o poartă cu angajați în plus");
+  assert.ok(t.porti.some((p) => (p.peDrum ?? 0) > 0), "angajați pe drum");
 });
 
-test("trei scoruri, toate de la aceeași oră a serii", () => {
-  assert.ok(t.scor);
-  assert.ok(t.scor.acum && t.scor.faraDispecer && t.scor.doarDispecer);
-  assert.equal(t.scor.aceeasiOra, true);
+test("lipsa de la fiecare poartă este necesari − prezenți − pe drum", () => {
+  for (const p of t.porti) assert.equal(p.lipsa, p.necesari! - p.prezenti! - p.peDrum!, p.id);
+});
+
+test("trei scoruri de la aceeași oră a serii, cu ambele rulări de referință", () => {
+  assert.ok(t.scor?.acum);
+  assert.ok(t.scor.referinte?.doarDispecer && t.scor.referinte.faraDispecer);
+  for (const s of [t.scor.acum, t.scor.referinte.doarDispecer, t.scor.referinte.faraDispecer]) {
+    assert.ok(s.acoperireMedie >= 0 && s.acoperireMedie <= 1);
+    // Vizitatorii numărați de scor (serviți, au renunțat, au intrat) nu sunt niciodată un grup sub 10.
+    for (const n of [s.serviti, s.renuntari, s.intrati]) assert.ok(n === 0 || n >= 10, String(n));
+  }
 });
 
 test("două reguli permanente", () => {
