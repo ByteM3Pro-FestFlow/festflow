@@ -2175,8 +2175,8 @@ components:
 
         Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
         Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
-        implicit iese ultima lui seară; panoul trimite seara explicit acolo unde ruta o
-        primește. `getLineup` nu alege o seară: fără `evening`, întoarce tot programul.
+        implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+        întoarce tot programul.
       schema:
         $ref: '#/components/schemas/EveningDate'
     ZoneFilter:
@@ -3489,7 +3489,8 @@ components:
       type: object
       description: |
         Câți oameni reprezintă un telefon: `factor = reference_count / sample_entries`,
-        pe seara implicită (regula parametrului `evening`), niciodată sub 1. Senzorii
+        pe seara implicită, cu reperul și eșantionul numărate pe fereastra citirilor ei
+        (vezi „Seara implicită” în `contracts/README.md`), niciodată sub 1. Senzorii
         numără toți oamenii care trec, cu sau fără aplicație; o citire `unknown` se
         împarte egal între intrări și ieșiri.
 
