@@ -439,6 +439,49 @@ class VisitorSplit(Output):
     series: list[SplitInterval]
 
 
+# --- Senzori și scalare ---
+
+
+class Count(Output):
+    hidden: bool
+    value: Counted = None
+
+
+class ScalingFactor(Output):
+    audience: Audience
+    factor: Annotated[float, Field(ge=1)]
+    basis: Literal["sensors", "none"]
+    reference_count: Counted = None
+    sample_entries: Count
+
+
+SensorStatus = Literal["ok", "no_data"]
+
+
+class SensorCount(Output):
+    sensor_id: Slug
+    name: str
+    gate_id: Slug
+    zone_id: Slug = None
+    access: Literal["public", "staff"] = None
+    location: Coordinates
+    virtual: bool
+    status: SensorStatus
+    last_reading_at: Timestamp = None
+    total: Counted = None
+    total_in: Counted = None
+    total_out: Counted = None
+    last_5m: Counted = None
+
+
+class SensorCounts(Output):
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    sensors: list[SensorCount]
+
+
 # --- Live și ceas ---
 
 
@@ -470,11 +513,6 @@ class LiveDot(Output):
 class LivePositions(Output):
     as_of: Timestamp
     dots: list[LiveDot]
-
-
-class Count(Output):
-    hidden: bool
-    value: Counted = None
 
 
 class ZoneChange(Output):

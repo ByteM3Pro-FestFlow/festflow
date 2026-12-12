@@ -179,9 +179,13 @@ class LocationEvent(Base):
 
 
 class Sensor(Base):
-    """Senzorii din harta demo. `zone_id` este zona, sau perimetrul, în care se intră prin poartă."""
+    """Senzorii din harta demo. `zone_id` este zona, sau perimetrul, în care se intră prin poartă.
+
+    `access` este al porții: pe la `staff` nu trec vizitatori, deci nu intră în niciun reper.
+    """
 
     __tablename__ = "sensors"
+    __table_args__ = (CheckConstraint("access IN ('public', 'staff')", name="access"),)
 
     id: Mapped[str] = mapped_column(primary_key=True)
     event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), index=True)
@@ -191,6 +195,7 @@ class Sensor(Base):
     zone_id: Mapped[str] = mapped_column(ForeignKey("zones.id"))
     location: Mapped[Any] = mapped_column(Geometry("POINT", 4326, spatial_index=False))
     virtual: Mapped[bool]
+    access: Mapped[str] = mapped_column(server_default="public")
 
 
 class SensorReading(Base):
