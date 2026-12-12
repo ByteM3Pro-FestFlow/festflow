@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { type CategoriePunct, PORTI, PUNCTE_INTERES, type Punct, ZONE, type ZonaId, elemente } from "@/lib/harta";
 import { INELE_DRUM, INTRARE, type Inele, LATIME_INEL, PRAGURI, cifra, km, laDistanta, pragul, spre, useInele } from "@/lib/inele";
 import { intensitate, nivel } from "@/lib/incarcare";
+import { textAgent } from "@/lib/agent/harta";
 import { ANUNT_MS, type Marioneta, type Ocupare, type PunctLive, type Senzor, type Sosire } from "@/lib/live";
 import { oameniAcum, useOameni } from "@/lib/oameni";
 import type { Alegere, Selectie, StareSim, Transformare } from "@/lib/simulator";
@@ -61,6 +62,16 @@ const unde = ({ de, la, inceput }: Alunecare, acum: number): Punct => {
 const aproape = (a: Punct, b: Punct) => Math.hypot((a[0] - b[0]) * 80_000, (a[1] - b[1]) * 111_000) < 15;
 const coordonate = (m: Marioneta): Punct | undefined => m.target && [m.target.lon, m.target.lat];
 
+/** „+3 agent”: angajații trimiși de agent la un loc, în violetul angajaților, plat. Cititorul de ecran aude propoziția. */
+function ChipAgent({ n, className }: { n: number; className?: string }) {
+  return (
+    <span data-agent-chip={n} className={cn("rounded-full bg-angajat/15 px-1.5 font-medium whitespace-nowrap text-angajat", className)}>
+      <span aria-hidden>+{n} agent</span>
+      <span className="sr-only">{textAgent(n)}</span>
+    </span>
+  );
+}
+
 export const HartaLive = memo(function HartaLive({
   puncte,
   ocupare,
@@ -75,6 +86,7 @@ export const HartaLive = memo(function HartaLive({
   selectie,
   onSelectie,
   alegere,
+  agent,
 }: {
   puncte: PunctLive[];
   ocupare: Ocupare | null;
@@ -92,6 +104,8 @@ export const HartaLive = memo(function HartaLive({
   selectie: Selectie | null;
   onSelectie: (s: Selectie | null) => void;
   alegere: Alegere | null;
+  /** Angajații trimiși de agent, pe locuri; doar cu secțiunea „Agent” pornită. Fără ea, harta nu arată nimic în plus. */
+  agent?: { selectie: Selectie; n: number }[];
 }) {
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -562,6 +576,11 @@ export const HartaLive = memo(function HartaLive({
   };
 
   const detalii = ocupare?.zones.find((z) => z.zone_id === ales);
+  const deLaAgent = (fel: Selectie["fel"], id: string) => agent?.find((a) => a.selectie.fel === fel && a.selectie.id === id)?.n;
+  // Doar porțile și zonele au etichete pe care să stea chipul; o alee nu are.
+  const chipuriAgent =
+    agent?.filter(({ selectie: s }) => (s.fel === "poarta" ? PORTI.some((g) => g.id === s.id) : s.fel === "zona" && !!ocupare?.zones.some((z) => z.zone_id === s.id)))
+      .length ?? 0;
   return (
     <>
     <div className={cn("@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-clip caroiaj rounded-lg bg-background ring-1 ring-foreground/8", alegere && "cursor-crosshair ring-2 ring-primary [&_canvas]:cursor-crosshair")}>
@@ -580,6 +599,7 @@ export const HartaLive = memo(function HartaLive({
           const inauntru = Math.max(0, (senzor?.total_in ?? 0) - (senzor?.total_out ?? 0));
           const cifra = g.personal ? (senzor?.total_in === undefined ? senzor?.total : inauntru) : senzor?.total_in;
           const Icon = inchisa ? DoorClosed : g.personal ? Radio : DoorOpen;
+          const nAgent = deLaAgent("poarta", g.id);
           return (
             <li key={g.id} ref={(el) => {
               if (el) etichetePorti.current.set(g.id, el);
@@ -607,6 +627,7 @@ export const HartaLive = memo(function HartaLive({
                 </span>
                 {poarta && poarta.queue > 0 && <span>coadă {poarta.queue}</span>}
                 {inchisa && <span className="text-plin">închisă</span>}
+                {nAgent !== undefined && <ChipAgent n={nAgent} />}
               </button>
             </li>
           );
@@ -622,6 +643,7 @@ export const HartaLive = memo(function HartaLive({
           const inchisa = sim?.stare.zones.find((x) => x.id === z.zone_id)?.closed;
           const aici = sosiri.filter((s) => s.zona === z.zone_id && s.text);
           const sosire = aici.find((s) => s.telefoane.length > 0) ?? aici[0];
+          const nAgent = deLaAgent("zona", z.zone_id);
           return (
             <button
               key={z.zone_id}
@@ -631,7 +653,7 @@ export const HartaLive = memo(function HartaLive({
               }}
               type="button"
               aria-pressed={z.zone_id === ales}
-              aria-label={`${z.name}, oameni acum: ${hidden ? "sub 10" : people}`}
+              aria-label={`${z.name}, oameni acum: ${hidden ? "sub 10" : people}${nAgent === undefined ? "" : `, ${textAgent(nAgent)}`}`}
               onClick={() =>
                 alegere
                   ? alegere.gata({ zone: z.zone_id, at: sim?.loc.spreMetri(CENTRE.get(z.zone_id)!) }, CENTRE.get(z.zone_id)!)
@@ -648,6 +670,7 @@ export const HartaLive = memo(function HartaLive({
                 {n && n.culoare !== "lejer" && <n.Icon aria-hidden className={cn("size-4", n.text)} />}
                 {hidden ? "sub 10" : <NumberFlow value={people} locales="ro-RO" transformTiming={{ duration: 450, easing: "ease-out" }} />}
               </span>
+              {nAgent !== undefined && <ChipAgent n={nAgent} className="mt-0.5 inline-block text-xs" />}
               {sosire && (
                 // Animație CSS, nu `motion`: pornește o dată și nu o ia de la capăt la fiecare mesaj nou.
                 <span
@@ -891,6 +914,11 @@ export const HartaLive = memo(function HartaLive({
       {sim && sim.personal.length > 0 && (
         <span className="flex items-center gap-1.5">
           <i className="size-2 bg-angajat" /> angajați
+        </span>
+      )}
+      {chipuriAgent > 0 && (
+        <span>
+          <span className="rounded-full bg-angajat/15 px-1.5 font-medium text-angajat">+N agent</span>: angajați trimiși de agent
         </span>
       )}
       <span className="flex items-center gap-1.5">
