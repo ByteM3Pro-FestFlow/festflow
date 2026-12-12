@@ -12,7 +12,7 @@ Ai nevoie de Xcode 26 sau mai nou și de XcodeGen (`brew install xcodegen`).
 xcodegen generate && open FestFlow.xcodeproj
 ```
 
-`FestFlow.xcodeproj` și `FestFlow/Info.plist` se generează din `project.yml` și nu intră în Git. Rulează din nou `xcodegen generate` după ce adaugi, muți sau ștergi fișiere.
+`FestFlow.xcodeproj` și fișierele `Info.plist` se generează din `project.yml` și nu intră în Git. Rulează din nou `xcodegen generate` după ce adaugi, muți sau ștergi fișiere.
 
 În Simulator camera nu poate scana, deci codul biletului se scrie de mână. Fără server merge doar `FF-DEMO-2026`. Cu server, un bilet rămâne al primului telefon care îl înregistrează, deci fiecare telefon are codul lui: `FF-DEMO-2026` sau unul dintre `FF-DEMO-0001` … `FF-DEMO-0100`.
 
@@ -27,6 +27,18 @@ Aplicația ia datele de la API doar dacă are un token. Fără el merge cu datel
 Tokenul este `MCP_TOKEN` din `infra/.env` de pe server, același pentru tot demo-ul. Pune-l în `Config/Local.xcconfig`, pe linia `API_TOKEN = `, și construiește din nou. Ajunge în aplicația instalată, deci nu o dați altcuiva.
 
 Cu server, la fiecare pornire aplicația confirmă telefonul și biletul și trimite favoriții. Așa ajung acolo și cele alese înainte, și cele pierdute dacă baza de date a fost refăcută. „Festivalul tău” rămâne gol până când serverul calculează statisticile vizitatorului (`getVisitorStats` din contract).
+
+## Aplicația demo, de arătat oamenilor
+
+Schema `FestFlowDemo` construiește „FestFlow Demo”: aceleași ecrane, dar pline de la prima pornire. Are biletul înregistrat, șase favoriți aleși, harta și povestea completă. Nu cere server, token, scanare sau localizare.
+
+- **Pornire:** în Xcode alege schema `FestFlowDemo` și apasă Run, în Simulator sau pe telefon. Pașii pentru telefon sunt cei de la „Instalarea pe un iPhone”, fără ultimul.
+- **Stă lângă aplicația obișnuită:** are alt bundle ID (`$(APP_BUNDLE_ID).demo`) și alt nume.
+- **Între două persoane:** închide aplicația din comutatorul de aplicații și deschide-o din nou. Biletul și favoriții revin la starea de început; permisiunea de localizare, dacă a fost dată, rămâne.
+- **Folosește mereu datele din ea**, chiar dacă `API_TOKEN` e pus în `Config/Local.xcconfig`. Nici adresa, nici tokenul nu ajung în aplicație.
+- **Fără internet** merge tot, dar străzile de sub zone vin de la Apple Maps. Deschide Harta o dată cu internet înainte de demo; altfel zonele apar pe un fundal simplu.
+
+Starea de început este în `AppModel.demo()`, iar favoriții în `SampleFestivalService.favouriteIDs`. Dacă schimbi vizitele sau favoriții, `DemoStateTests` verifică dacă se mai potrivesc între ele.
 
 ## Clientul API
 
@@ -46,6 +58,10 @@ for p in LocationCore SyncQueue APIClient; do swift test --package-path Packages
 
 ```bash
 xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+```
+
+```bash
+xcodebuild test -project FestFlow.xcodeproj -scheme FestFlowDemo -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
 ## Instalarea pe un iPhone

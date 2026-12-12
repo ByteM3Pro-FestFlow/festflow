@@ -63,6 +63,16 @@ final class AppModel {
         favouriteIDs = defaults.stringArray(forKey: Key.favourites) ?? []
     }
 
+    /// Modelul aplicației demo: biletul înregistrat și favoriții aleși, la fel la fiecare pornire.
+    /// Ce a schimbat persoana dinainte se pierde, deci închiderea aplicației o readuce la început.
+    static func demo(defaults: UserDefaults = .standard) -> AppModel {
+        let service = SampleFestivalService()
+        let model = AppModel(service: service, defaults: defaults)
+        model.store(service.ticket)
+        model.updateFavourites(SampleFestivalService.favouriteIDs)
+        return model
+    }
+
     // MARK: Bilet
 
     func registerTicket(code: String) async throws {

@@ -8,7 +8,11 @@ struct FestFlowApp: App {
     @State private var permission = LocationPermission()
 
     init() {
-        _model = State(initialValue: AppModel(service: Self.service()))
+        _model = State(initialValue: Self.makeModel())
+    }
+
+    static func makeModel(defaults: UserDefaults = .standard) -> AppModel {
+        FeatureFlags.isDemoApp ? .demo(defaults: defaults) : AppModel(service: service(), defaults: defaults)
     }
 
     /// Cu token în configurare, datele vin de la server; fără el, din aplicație.
