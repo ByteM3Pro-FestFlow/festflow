@@ -39,3 +39,10 @@ AGENT_PROPOSAL_EVENT_SECONDS = int(os.environ.get("AGENT_PROPOSAL_EVENT_SECONDS"
 AGENT_PROPOSAL_REAL_SECONDS = int(os.environ.get("AGENT_PROPOSAL_REAL_SECONDS", "60"))
 AGENT_UNDO_EVENT_SECONDS = int(os.environ.get("AGENT_UNDO_EVENT_SECONDS", "1800"))
 AGENT_UNDO_REAL_SECONDS = int(os.environ.get("AGENT_UNDO_REAL_SECONDS", "120"))
+# Cât timp, după ce un om a anulat o acțiune, agentul nu atinge din nou același lucru.
+AGENT_UNDO_HOLD_SECONDS = int(os.environ.get("AGENT_UNDO_HOLD_SECONDS", "1800"))
+
+# Limitele de mai sus se verifică acum: o valoare greșită oprește pornirea, nu prima decizie.
+from festflow.services import guardrails  # noqa: E402
+
+guardrails.limits()

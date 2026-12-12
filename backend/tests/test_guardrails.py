@@ -10,7 +10,7 @@ import random
 import socket
 import subprocess
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
@@ -37,7 +37,7 @@ STATUSES = [
 ]  # fmt: skip
 EVENTS = [
     "sent", "guardrail_refused", "rejected", "expired", "result_applied", "result_refused",
-    "no_result", "undo_sent",
+    "no_result", "undo_sent", "undo_applied", "undo_refused", "undo_no_result",
 ]  # fmt: skip
 
 
@@ -68,8 +68,24 @@ def notify(target=("poi", "food-corner-bar"), suggest=None):
     return act("notify_visitors", **fields)
 
 
-def past(action, status="executing", at=NOW - timedelta(hours=1), undo=False, effect=None):
-    return Past(action=action, status=status, at=at, undo=undo, effect=effect)
+def past(
+    action,
+    status="executing",
+    at=NOW - timedelta(hours=1),
+    undo=False,
+    effect=None,
+    shown=False,
+    undone_at=None,
+):
+    return Past(
+        action=action,
+        status=status,
+        at=at,
+        undo=undo,
+        effect=effect,
+        shown=shown,
+        undone_at=undone_at,
+    )
 
 
 def totals():
@@ -181,6 +197,7 @@ def refused(action, past_actions=(), pic=PICTURE, fresh=True, now=NOW, limits=LI
         (("incident", "incident-5"), "automatic"),
         (("incident", "incident-6"), "automatic"),
         (("incident", "incident-99"), "needs_acceptance"),
+        (("poi", "food-corner-bar"), "needs_acceptance"),
     ],
 )
 def test_autonomy_of_move_staff(to, expected):
@@ -301,6 +318,16 @@ def test_g2_passes_known_places_and_does_not_check_zones_or_paths(action):
     assert refused(action) is None
 
 
+def test_g2_a_gate_only_in_posts_is_unknown():
+    # F11: o poartă există doar dacă este în `gates`.
+    posts = [staffing("gate", "poarta-nord", "Poarta Nord", gate=3)]
+    pic = picture(posts=posts)
+    assert refused(move(to=("gate", "poarta-nord")), pic=pic) == "unknown_place"
+    assert (
+        refused(act("set_gate_lanes", gate_id="poarta-nord", lanes=2), pic=pic) == "unknown_place"
+    )
+
+
 def test_g2_refuses_a_stand_when_the_picture_has_no_stands():
     assert refused(notify(), pic=picture(stands=None)) == "unknown_place"
 
@@ -390,19 +417,31 @@ def test_g4_subtracts_executing_moves_out():
     assert refused(OUT, [past(OUT)]) == "min_staff_at_post"
 
 
-def test_g4_subtracts_applied_moves_newer_than_the_picture():
-    gone = past(OUT, "applied", at=AS_OF + timedelta(seconds=1))
-    assert refused(OUT, [gone]) == "min_staff_at_post"
+@pytest.mark.parametrize("status", ["applied", "undoing", "undone"])
+def test_g4_subtracts_moves_the_picture_does_not_show(status):
+    # F3: 3 la o poartă deschisă, minimum 2; prima mutare nu se vede în tablou, deci a doua
+    # ar lăsa 1. Oamenii eliberați nu se întorc neapărat la post.
+    assert refused(OUT, [past(OUT, status, at=AS_OF - timedelta(hours=1))]) == "min_staff_at_post"
 
 
-def test_g4_does_not_subtract_applied_moves_the_picture_already_shows():
-    shown = past(OUT, "applied", at=AS_OF)
-    assert refused(OUT, [shown]) is None
+@pytest.mark.parametrize("status", ["applied", "undoing", "undone"])
+def test_g4_does_not_subtract_moves_the_picture_shows(status):
+    assert refused(OUT, [past(OUT, status, shown=True)]) is None
 
 
-@pytest.mark.parametrize(
-    "status", ["proposed", "refused", "failed", "rejected", "expired", "undone"]
-)
+def test_g4_does_not_compare_at_with_as_of():
+    # F3: `at == as_of` nu înseamnă că tabloul o arată; doar `shown` o spune.
+    assert refused(OUT, [past(OUT, "applied", at=AS_OF)]) == "min_staff_at_post"
+    assert (
+        refused(OUT, [past(OUT, "applied", at=AS_OF - timedelta(hours=2))]) == "min_staff_at_post"
+    )
+
+
+def test_g4_an_executing_move_counts_even_when_marked_shown():
+    assert refused(OUT, [past(OUT, "executing", shown=True)]) == "min_staff_at_post"
+
+
+@pytest.mark.parametrize("status", ["proposed", "refused", "failed", "rejected", "expired"])
 def test_g4_ignores_moves_that_did_not_leave(status):
     assert refused(OUT, [past(OUT, status)]) is None
 
@@ -410,8 +449,41 @@ def test_g4_ignores_moves_that_did_not_leave(status):
 def test_g4_ignores_moves_of_another_role_or_from_another_post():
     other_role = move(role="security", source=SOURCE, to=("zone", "beraria"))
     other_post = move(source=("gate", "poarta-est"), to=("zone", "beraria"))
-    without_source = move(to=("zone", "beraria"))
-    assert refused(OUT, [past(other_role), past(other_post), past(without_source)]) is None
+    pool_other_role = move(role="security", to=("zone", "beraria"))
+    assert refused(OUT, [past(other_role), past(other_post), past(pool_other_role)]) is None
+
+
+@pytest.mark.parametrize("status", ["executing", "applied", "undoing", "undone"])
+def test_g4_subtracts_pool_moves_of_the_same_role(status):
+    # F4: `free` cuprinde și oamenii de la un post peste necesar, deci o mutare din rezervă
+    # poate să fi plecat chiar de la Poarta Vest: 3 − 1 = 2, iar încă 1 ar lăsa 1 < 2.
+    pool = move(to=("zone", "beraria"))
+    assert refused(OUT, [past(pool, status)]) == "min_staff_at_post"
+
+
+def test_g4_a_shown_pool_move_is_not_subtracted():
+    pool = move(to=("zone", "beraria"))
+    assert refused(OUT, [past(pool, "applied", shown=True)]) is None
+
+
+def test_g4_counts_only_present_not_en_route():
+    # F11: 3 prezenți și 2 pe drum: pleacă 1, nu 3.
+    post = staffing("gate", "poarta-vest", "Acces rapid Vest", gate=3)
+    post["staff"][0]["en_route"] = 2
+    post["en_route"] = 2
+    pic = picture(posts=[post])
+    assert refused(OUT, pic=pic) is None
+    assert (
+        refused(move(count=2, source=SOURCE, to=("zone", "beraria")), pic=pic)
+        == "min_staff_at_post"
+    )
+
+
+@pytest.mark.parametrize("source", [("incident", "incident-3"), ("poi", "food-corner-bar")])
+def test_f5_a_move_must_leave_from_a_gate_zone_or_path(source):
+    # Locul există în tablou, dar acolo nu stau angajați la post.
+    pic = picture(posts=[staffing(source[0], source[1], "Loc", gate=5)])
+    assert refused(move(source=source, to=("zone", "beraria")), pic=pic) == "unknown_place"
 
 
 # --- G5: rezerva ---
@@ -432,15 +504,23 @@ def test_g5_counts_zero_for_a_role_missing_from_the_pool():
     assert refused(move(role="medical", to=("zone", "beraria"))) == "no_staff_available"
 
 
-def test_g5_counts_applied_moves_newer_than_the_picture_only():
-    newer = past(
-        move(count=1, role="security", to=("zone", "beraria")),
-        "applied",
-        AS_OF + timedelta(seconds=1),
-    )
-    shown = past(move(count=1, role="security", to=("zone", "beraria")), "applied", AS_OF)
-    assert refused(move(count=2, role="security"), [shown]) is None
-    assert refused(move(count=2, role="security"), [newer]) == "no_staff_available"
+@pytest.mark.parametrize("status", ["executing", "applied", "undoing", "undone"])
+def test_g5_counts_moves_the_picture_does_not_show(status):
+    taken = past(move(count=1, role="security", to=("zone", "beraria")), status, at=AS_OF)
+    assert refused(move(count=2, role="security"), [taken]) == "no_staff_available"
+    assert refused(move(count=1, role="security"), [taken]) is None
+
+
+@pytest.mark.parametrize("status", ["applied", "undoing", "undone"])
+def test_g5_does_not_count_moves_the_picture_shows(status):
+    taken = past(move(count=1, role="security", to=("zone", "beraria")), status, shown=True)
+    assert refused(move(count=2, role="security"), [taken]) is None
+
+
+def test_g5_uses_free_not_free_minus_pinned():
+    # F11: `free` sunt deja cei care pot pleca; `pinned` nu se scade a doua oară.
+    pool = [{"role": "gate", "total": 12, "free": 4, "pinned": 3}]
+    assert refused(move(count=4), pic=picture(staff_pool=pool)) is None
 
 
 def test_g5_ignores_moves_with_a_source_or_of_another_role_or_status():
@@ -490,7 +570,8 @@ def test_g6_passes_at_exactly_the_cooldown():
     ],
 )
 def test_g6_compares_both_ends_of_a_move(earlier, action):
-    assert refused(action, [past(earlier, "applied", at=RECENT)]) == "post_cooldown"
+    # `shown`: tabloul arată deja mutarea, ca G4 să nu o mai scadă și să rămână doar G6.
+    assert refused(action, [past(earlier, "applied", at=RECENT, shown=True)]) == "post_cooldown"
 
 
 def test_g6_compares_kind_and_id():
@@ -508,13 +589,14 @@ def test_g6_ignores_an_undo():
     assert refused(move(to=("gate", "poarta-est")), [past(earlier, at=RECENT, undo=True)]) is None
 
 
-@pytest.mark.parametrize(
-    "status", ["proposed", "refused", "failed", "rejected", "expired", "undone", "undoing"]
-)
+@pytest.mark.parametrize("status", ["proposed", "refused", "failed", "rejected", "expired"])
 def test_g6_ignores_actions_that_did_not_change_anything(status):
     earlier = move(to=("gate", "poarta-est"))
     assert refused(move(to=("gate", "poarta-est")), [past(earlier, status, at=RECENT)]) is None
 
+
+# Ce era înainte la Poarta Vest, ca reperul lui G8 să fie cunoscut (2 culoare).
+KNOWN_LANES = schemas.CommandEffect(previous_lanes=2)
 
 SAME_THING = [
     act("set_gate_lanes", gate_id="poarta-vest", lanes=3),
@@ -529,12 +611,14 @@ SAME_THING = [
 
 @pytest.mark.parametrize("action", SAME_THING)
 def test_g6_refuses_the_same_target_inside_the_cooldown(action):
-    assert refused(action, [past(action, "applied", at=RECENT)]) == "post_cooldown"
+    earlier = past(action, "applied", at=RECENT, effect=KNOWN_LANES)
+    assert refused(action, [earlier]) == "post_cooldown"
 
 
 @pytest.mark.parametrize("action", SAME_THING)
 def test_g6_passes_the_same_target_at_exactly_the_cooldown(action):
-    assert refused(action, [past(action, "applied", at=SETTLED)]) is None
+    # Cu `previous_lanes` cunoscut, ca G8 să nu refuze din alt motiv.
+    assert refused(action, [past(action, "applied", at=SETTLED, effect=KNOWN_LANES)]) is None
 
 
 def test_g6_another_setting_of_the_same_gate_is_another_thing():
@@ -605,6 +689,90 @@ def test_g7_passes_when_the_oldest_leaves_the_window_exactly():
     ]
     # Cea de la exact 3600 s nu mai contează: rămân 5 < 6.
     assert refused(notify(), earlier) is None
+
+
+# --- F8: anularea unui om ține ---
+
+HELD = NOW - timedelta(seconds=1799)
+RELEASED = NOW - timedelta(seconds=1800)
+LONG_AGO = NOW - timedelta(hours=3)
+
+
+@pytest.mark.parametrize("status", ["undoing", "undone"])
+@pytest.mark.parametrize("action", SAME_THING)
+def test_g6_an_undo_holds_the_same_thing(action, status):
+    earlier = past(action, status, at=LONG_AGO, undone_at=HELD, effect=KNOWN_LANES)
+    refusal = guardrails.check(action, PICTURE, True, [earlier], NOW, LIMITS)
+    assert refusal.code == "post_cooldown"
+    assert "anulat" in refusal.message
+    released = past(action, status, at=LONG_AGO, undone_at=RELEASED, effect=KNOWN_LANES)
+    assert refused(action, [released]) is None
+
+
+@pytest.mark.parametrize("status", ["undoing", "undone"])
+def test_g6_an_undo_holds_the_places_of_a_move(status):
+    earlier = past(
+        move(source=("gate", "poarta-vest"), to=("zone", "beraria")),
+        status,
+        at=LONG_AGO,
+        undone_at=HELD,
+        shown=True,
+    )
+    assert refused(move(to=("zone", "beraria")), [earlier]) == "post_cooldown"
+    assert refused(move(to=("zone", "food-corner")), [earlier]) is None
+
+
+def test_g6_an_undo_without_undone_at_holds_from_at():
+    action = act("set_gate_open", gate_id="poarta-vest", open=False)
+    assert refused(action, [past(action, "undone", at=HELD)]) == "post_cooldown"
+    assert refused(action, [past(action, "undone", at=RELEASED)]) is None
+
+
+def test_g6_the_hold_follows_the_limit_given():
+    action = act("set_gate_open", gate_id="poarta-vest", open=False)
+    earlier = [past(action, "undone", at=LONG_AGO, undone_at=NOW - timedelta(seconds=60))]
+    assert refused(action, earlier, limits=Limits(undo_hold_seconds=60)) is None
+    assert refused(action, earlier, limits=Limits(undo_hold_seconds=61)) == "post_cooldown"
+
+
+def test_g6_the_hold_message_says_how_long_ago():
+    action = act("set_gate_open", gate_id="poarta-vest", open=False)
+    earlier = [
+        past(action, "undone", at=LONG_AGO, undone_at=NOW - timedelta(minutes=7, seconds=30))
+    ]
+    message = guardrails.check(action, PICTURE, True, earlier, NOW, LIMITS).message
+    assert "7 minute" in message and len(message) <= 300
+
+
+# --- F10: intrări greșite ---
+
+
+@pytest.mark.parametrize("fresh", [1, "da", None, [True], object()])
+def test_check_treats_anything_but_true_as_stale(fresh):
+    assert refused(act("set_dispatcher", enabled=False), fresh=fresh) == "stale_picture"
+
+
+def test_check_refuses_naive_moments():
+    with pytest.raises(ValueError):
+        guardrails.check(move(), PICTURE, True, [], NOW.replace(tzinfo=None), LIMITS)
+    naive = past(move(), "applied", at=NOW.replace(tzinfo=None))
+    with pytest.raises(ValueError):
+        guardrails.check(move(), PICTURE, True, [naive], NOW, LIMITS)
+
+
+def test_g7_names_the_target_from_the_picture():
+    note = notify(target=("gate", "poarta-vest"))
+    message = guardrails.check(note, PICTURE, True, [past(note, at=NOW)], NOW, LIMITS).message
+    assert "Acces rapid Vest" in message
+    note = notify(target=("zone", "beraria"))
+    message = guardrails.check(note, PICTURE, True, [past(note, at=NOW)], NOW, LIMITS).message
+    assert "Berăria Nibiru" in message
+    note = notify(target=("incident", "incident-4"))
+    message = guardrails.check(note, PICTURE, True, [past(note, at=NOW)], NOW, LIMITS).message
+    assert "Incident" in message
+    note = notify(target=("zone", "zona-fara-nume"))
+    message = guardrails.check(note, PICTURE, True, [past(note, at=NOW)], NOW, LIMITS).message
+    assert "zona zona-fara-nume" in message
 
 
 # --- ordinea regulilor ---
@@ -716,10 +884,9 @@ def test_g8_takes_the_earliest_change_whatever_the_order():
 
 
 @pytest.mark.parametrize(
-    "status",
-    ["proposed", "executing", "undoing", "undone", "refused", "failed", "rejected", "expired"],
+    "status", ["proposed", "executing", "refused", "failed", "rejected", "expired"]
 )
-def test_g8_only_an_applied_change_sets_the_baseline(status):
+def test_g8_only_an_ever_applied_change_sets_the_baseline(status):
     # Fără reper din acțiuni, contează baza din tablou: 4 + 2 = 6.
     earlier = [lanes_past(2, status)]
     assert refused(lanes(6), earlier, pic=with_base(4)) is None
@@ -731,9 +898,101 @@ def test_g8_an_undo_does_not_set_the_baseline():
     assert refused(lanes(6), earlier, pic=with_base(4)) is None
 
 
-def test_g8_a_change_without_previous_lanes_does_not_set_the_baseline():
-    earlier = [lanes_past(None)]
-    assert refused(lanes(6), earlier, pic=with_base(4)) is None
+@pytest.mark.parametrize("status", ["applied", "undoing", "undone"])
+def test_g8_an_unknown_baseline_refuses_every_raise(status):
+    # F2: prima schimbare aplicată nu are `previous_lanes`: nu se știe cât era înainte.
+    earlier = [lanes_past(None, status)]
+    refusal = guardrails.check(lanes(5), with_base(4), True, earlier, NOW, LIMITS)
+    assert refusal.code == "max_gate_lanes"
+    assert "nu se știe" in refusal.message
+    # Aceeași valoare nu este o creștere, iar scăderea rămâne permisă.
+    assert refused(lanes(4), earlier, pic=with_base(4)) is None
+    assert refused(lanes(1), earlier, pic=with_base(4)) is None
+
+
+def test_g8_an_unknown_earliest_change_wins_over_a_known_later_one():
+    earlier = [
+        lanes_past(None, at=NOW - timedelta(hours=2)),
+        lanes_past(4, at=NOW - timedelta(hours=1)),
+    ]
+    assert refused(lanes(5), earlier, pic=with_base(4)) == "max_gate_lanes"
+
+
+@pytest.mark.parametrize("status", ["applied", "undoing", "undone"])
+def test_g8_the_baseline_survives_an_undo(status):
+    # F1: 2 → 4 aplicat, apoi anulat (sau în curs de anulare); tabloul arată încă 4.
+    earlier = [
+        lanes_past(2, status),
+        lanes_past(4, "executing", at=NOW - timedelta(minutes=30), undo=True),
+    ]
+    assert refused(lanes(4), earlier, pic=with_base(4)) is None
+    assert refused(lanes(5), earlier, pic=with_base(4)) == "max_gate_lanes"
+    assert refused(lanes(6), earlier, pic=with_base(4)) == "max_gate_lanes"
+    # Tabloul nou arată iar 2: reperul rămâne 2.
+    assert refused(lanes(5), earlier, pic=with_base(2)) == "max_gate_lanes"
+
+
+def test_g8_same_moment_the_lower_previous_wins_in_any_order():
+    first = lanes_past(4, at=NOW - timedelta(hours=1))
+    second = lanes_past(2, at=NOW - timedelta(hours=1))
+    for earlier in ([first, second], [second, first]):
+        assert refused(lanes(4), earlier, pic=with_base(4)) is None
+        assert refused(lanes(5), earlier, pic=with_base(4)) == "max_gate_lanes"
+
+
+def test_g8_uses_base_lanes_not_lanes():
+    # F11: `lanes` (cu culoarele deschise de dispecer) este 9, `base_lanes` este 2.
+    gates = [{**gate("poarta-vest", "Acces rapid Vest"), "lanes": 9}]
+    pic = picture(gates=gates)
+    assert refused(lanes(4), pic=pic) is None
+    assert refused(lanes(5), pic=pic) == "max_gate_lanes"
+
+
+def test_g8_stops_the_undo_ratchet():
+    # Scenariul verificatorului: 2 → 4, omul anulează, agentul cere 6, apoi 8 ... Fiecare pas
+    # trebuie oprit la 4, oricât rămâne tabloul în urmă.
+    world, now = 2, NOW
+    history = [lanes_past(2, "applied", at=now)]
+    world = 4
+    for _ in range(6):
+        now += timedelta(seconds=400)
+        original = history[-1]
+        history[-1] = past(
+            original.action,
+            "undoing",
+            at=original.at,
+            effect=original.effect,
+            undone_at=now - timedelta(hours=1),
+        )
+        history.append(past(lanes(2), "executing", at=now, undo=True))
+        now += timedelta(seconds=2)
+        for shown_base in (world, 2):
+            for ask in range(5, 41):
+                assert (
+                    refused(lanes(ask), history, pic=with_base(shown_base), now=now)
+                    == "max_gate_lanes"
+                )
+        history[-2] = past(
+            original.action,
+            "undone",
+            at=original.at,
+            effect=original.effect,
+            undone_at=now - timedelta(hours=1),
+        )
+        history[-1] = past(
+            lanes(2),
+            "applied",
+            at=now,
+            undo=True,
+            effect=schemas.CommandEffect(previous_lanes=world),
+        )
+        world = 2
+        now += timedelta(seconds=400)
+        assert refused(lanes(4), history, pic=with_base(world), now=now) is None
+        history.append(
+            past(lanes(4), "applied", at=now, effect=schemas.CommandEffect(previous_lanes=world))
+        )
+        world = 4
 
 
 def test_g8_a_change_on_another_gate_does_not_count():
@@ -790,13 +1049,64 @@ def test_target_key(action, expected):
 
 # --- inverse ---
 
-EFFECT = schemas.CommandEffect(
+# F11: o inversă care citește alt câmp `previous_*` trebuie să dea alt rezultat. Trei valori logice
+# nu pot fi toate diferite într-un singur efect, deci sunt patru: în A și B diferă `open` de
+# `closed` și `closed` de `enabled`, în C și D diferă `open` de `enabled`; B și D sunt A și C
+# întoarse, ca fiecare fel să fie încercat în ambele sensuri.
+EFFECT = EFFECT_A = schemas.CommandEffect(
     previous_lanes=2,
     previous_servers=3,
     previous_open=False,
-    previous_closed=False,
+    previous_closed=True,
     previous_enabled=False,
 )
+EFFECT_B = schemas.CommandEffect(
+    previous_lanes=5,
+    previous_servers=7,
+    previous_open=True,
+    previous_closed=False,
+    previous_enabled=True,
+)
+EFFECT_C = schemas.CommandEffect(
+    previous_lanes=4,
+    previous_servers=6,
+    previous_open=False,
+    previous_closed=False,
+    previous_enabled=True,
+)
+EFFECT_D = schemas.CommandEffect(
+    previous_lanes=6,
+    previous_servers=4,
+    previous_open=True,
+    previous_closed=True,
+    previous_enabled=False,
+)
+
+
+@pytest.mark.parametrize("effect", [EFFECT_A, EFFECT_B, EFFECT_C, EFFECT_D])
+@pytest.mark.parametrize(
+    ("action", "field", "value"),
+    [
+        (act("set_gate_lanes", gate_id="poarta-vest", lanes=3), "lanes", "previous_lanes"),
+        (
+            act("set_stand_servers", poi_id="food-corner-bar", servers=4),
+            "servers",
+            "previous_servers",
+        ),
+        (act("set_gate_open", gate_id="poarta-vest", open=True), "open", "previous_open"),
+        (act("set_stand_open", poi_id="food-corner-bar", open=True), "open", "previous_open"),
+        (act("set_zone_closed", zone_id="beraria", closed=True), "closed", "previous_closed"),
+        (act("set_path_closed", path_id="a--b", closed=True), "closed", "previous_closed"),
+        (act("set_dispatcher", enabled=True), "enabled", "previous_enabled"),
+    ],
+)
+def test_inverse_reads_its_own_previous_field(action, field, value, effect):
+    assert getattr(guardrails.inverse(action, COMMAND, effect), field) == getattr(effect, value)
+
+
+def test_inverse_of_move_staff_without_command_id_is_none():
+    assert guardrails.inverse(move(), None, None) is None
+    assert guardrails.inverse(move(), None, EFFECT_A) is None
 
 
 @pytest.mark.parametrize(
@@ -820,12 +1130,12 @@ EFFECT = schemas.CommandEffect(
             {"kind": "set_stand_open", "poi_id": "food-corner-bar", "open": False},
         ),
         (
-            act("set_zone_closed", zone_id="beraria", closed=True),
-            {"kind": "set_zone_closed", "zone_id": "beraria", "closed": False},
+            act("set_zone_closed", zone_id="beraria", closed=False),
+            {"kind": "set_zone_closed", "zone_id": "beraria", "closed": True},
         ),
         (
-            act("set_path_closed", path_id="a--b", closed=True),
-            {"kind": "set_path_closed", "path_id": "a--b", "closed": False},
+            act("set_path_closed", path_id="a--b", closed=False),
+            {"kind": "set_path_closed", "path_id": "a--b", "closed": True},
         ),
         (act("set_dispatcher", enabled=True), {"kind": "set_dispatcher", "enabled": False}),
     ],
@@ -915,11 +1225,31 @@ def test_undoable_is_false_once_a_newer_change_touched_the_same_target(status):
     assert not can_undo(later=[newer])
 
 
-def test_undoable_counts_the_inverse_of_another_undo():
-    inverse = past(
-        act("set_gate_lanes", gate_id="poarta-vest", lanes=2), "applied", at=NOW, undo=True
+def test_undoable_again_once_the_newer_change_is_undone():
+    # F7, fraza din contract: după ce omul a anulat schimbarea mai nouă, cea veche se poate
+    # anula din nou, chiar dacă inversa celei noi este în `later`.
+    newer = past(
+        act("set_gate_lanes", gate_id="poarta-vest", lanes=5),
+        "undone",
+        at=NOW - timedelta(minutes=2),
     )
-    assert not can_undo(later=[inverse])
+    its_inverse = past(
+        act("set_gate_lanes", gate_id="poarta-vest", lanes=3), "applied", at=NOW, undo=True
+    )
+    assert can_undo(later=[newer])
+    assert can_undo(later=[newer, its_inverse])
+
+
+@pytest.mark.parametrize("status", ["executing", "applied", "undoing"])
+def test_undoable_an_inverse_never_supersedes(status):
+    inverse = past(act("set_gate_lanes", gate_id="poarta-vest", lanes=2), status, at=NOW, undo=True)
+    assert can_undo(later=[inverse])
+
+
+def test_undoable_a_setting_needs_applied_at():
+    # F11
+    assert not can_undo(applied_at=None)
+    assert can_undo(move(), effect=None, applied_at=None)
 
 
 @pytest.mark.parametrize(
@@ -989,6 +1319,53 @@ def test_undo_until(speed, running, seconds):
     )
 
 
+@pytest.mark.parametrize(
+    ("speed", "seconds"),
+    [
+        (10**6, 600000),  # 60 × 10000: viteza se taie la 10000
+        (10000, 600000),
+        (float("inf"), 600),  # fără prag real
+        (float("nan"), 600),
+        (0, 600),
+        (-5, 600),
+        (0.1, 600),
+    ],
+)
+def test_expires_at_clamps_the_speed(speed, seconds):
+    assert guardrails.expires_at(DECIDED, speed, True, LIMITS) == DECIDED + timedelta(
+        seconds=seconds
+    )
+
+
+@pytest.mark.parametrize("speed", [10**6, float("inf"), float("nan"), 0, -5])
+def test_undo_until_clamps_the_speed(speed):
+    expected = 1_200_000 if speed == 10**6 else 1800
+    assert guardrails.undo_until(APPLIED_AT, speed, True, LIMITS) == APPLIED_AT + timedelta(
+        seconds=expected
+    )
+
+
+def test_windows_are_utc_whole_seconds():
+    # 120 × 15,123456789 = 1814,81... s: se taie fracțiunea, ca valoarea păstrată să fie cea afișată.
+    result = guardrails.undo_until(APPLIED_AT, 15.123456789, True, LIMITS)
+    assert result == APPLIED_AT + timedelta(seconds=1814)
+    assert result.microsecond == 0 and result.utcoffset() == timedelta(0)
+    bucharest = timezone(timedelta(hours=3))
+    moved = guardrails.expires_at(DECIDED.astimezone(bucharest), 1, True, LIMITS)
+    assert moved == DECIDED + timedelta(seconds=600) and moved.tzinfo == UTC
+    with_fraction = guardrails.expires_at(DECIDED + timedelta(microseconds=700000), 1, True, LIMITS)
+    assert with_fraction == DECIDED + timedelta(seconds=600)
+
+
+@pytest.mark.parametrize("function", [guardrails.expires_at, guardrails.undo_until])
+def test_windows_refuse_naive_moments_and_bad_speeds(function):
+    with pytest.raises(ValueError):
+        function(DECIDED.replace(tzinfo=None), 1, True, LIMITS)
+    for speed in ("72", None, True):
+        with pytest.raises(ValueError):
+            function(DECIDED, speed, True, LIMITS)
+
+
 def test_undo_until_follows_the_limits_given():
     limits = Limits(undo_event_seconds=60, undo_real_seconds=10)
     assert guardrails.undo_until(APPLIED_AT, 1, True, limits) == APPLIED_AT + timedelta(seconds=60)
@@ -1010,12 +1387,40 @@ TRANSITIONS = {
     ("failed", "result_applied"): "applied",
     ("failed", "result_refused"): "refused",
     ("applied", "undo_sent"): "undoing",
-    ("undoing", "result_applied"): "undone",
-    ("undoing", "result_refused"): "applied",
-    ("undoing", "no_result"): "applied",
-    ("applied", "result_applied"): "undone",
-    ("applied", "result_refused"): "applied",
+    ("undoing", "undo_applied"): "undone",
+    ("undoing", "undo_refused"): "applied",
+    ("undoing", "undo_no_result"): "applied",
+    ("applied", "undo_applied"): "undone",
+    ("applied", "undo_refused"): "applied",
+    ("undone", "undo_applied"): "undone",
+    ("undone", "undo_refused"): "undone",
+    ("undone", "undo_no_result"): "undone",
 }
+
+# Trecerile din `ActionStatus` în contract (fără cele care lasă starea pe loc).
+CONTRACT_TRANSITIONS = {
+    ("proposed", "executing"), ("proposed", "refused"), ("proposed", "rejected"),
+    ("proposed", "expired"), ("executing", "applied"), ("executing", "refused"),
+    ("executing", "failed"), ("applied", "undoing"), ("undoing", "undone"),
+    ("undoing", "applied"), ("failed", "applied"), ("failed", "refused"), ("applied", "undone"),
+}  # fmt: skip
+
+
+def test_transitions_are_the_contract_s():
+    changes = {
+        (current, guardrails.next_status(current, event))
+        for current in STATUSES
+        for event in EVENTS
+        if (current, event) in TRANSITIONS
+    }
+    assert {(a, b) for a, b in changes if a != b} == CONTRACT_TRANSITIONS
+
+
+@pytest.mark.parametrize("status", ["applied", "undoing", "undone"])
+@pytest.mark.parametrize("event", ["result_applied", "result_refused", "no_result"])
+def test_a_repeated_result_never_changes_anything(status, event):
+    with pytest.raises(ValueError):
+        guardrails.next_status(status, event)
 
 
 @pytest.mark.parametrize(("pair", "expected"), list(TRANSITIONS.items()))
@@ -1041,8 +1446,10 @@ def test_next_status_raises_on_every_other_pair(pair):
 @pytest.mark.parametrize("status", ["undone", "refused", "rejected", "expired"])
 def test_terminal_statuses_have_no_way_out(status):
     for event in EVENTS:
-        with pytest.raises(ValueError):
-            guardrails.next_status(status, event)
+        try:
+            assert guardrails.next_status(status, event) == status
+        except ValueError:
+            pass
 
 
 # --- decision_status ---
@@ -1066,6 +1473,12 @@ def test_decision_status_takes_the_first_in_order(index):
     assert guardrails.decision_status(statuses) == ORDER[index]
     assert guardrails.decision_status(list(reversed(statuses))) == ORDER[index]
     assert guardrails.decision_status([ORDER[index]]) == ORDER[index]
+
+
+@pytest.mark.parametrize("argument", ["applied", ["applied", "noted"], ["gata"], [None]])
+def test_decision_status_refuses_a_string_or_an_unknown_status(argument):
+    with pytest.raises(ValueError):
+        guardrails.decision_status(argument)
 
 
 def test_decision_status_without_actions_is_noted():
@@ -1112,15 +1525,15 @@ NAMES = {
         ),
         (
             act("set_gate_lanes", gate_id="poarta-vest", lanes=3),
-            "Lasă 3 culoare deschise la Acces rapid Vest",
+            "Deschide 3 culoare de bază la Acces rapid Vest",
         ),
         (
             act("set_gate_lanes", gate_id="poarta-vest", lanes=1),
-            "Lasă un culoar deschis la Acces rapid Vest",
+            "Deschide 1 culoar de bază la Acces rapid Vest",
         ),
         (
             act("set_gate_lanes", gate_id="poarta-vest", lanes=20),
-            "Lasă 20 de culoare deschise la Acces rapid Vest",
+            "Deschide 20 de culoare de bază la Acces rapid Vest",
         ),
         (act("set_gate_open", gate_id="poarta-vest", open=False), "Închide Acces rapid Vest"),
         (act("set_gate_open", gate_id="poarta-nord", open=True), "Deschide poarta poarta-nord"),
@@ -1181,6 +1594,7 @@ def test_limits_default():
         proposal_real_seconds=60,
         undo_event_seconds=1800,
         undo_real_seconds=120,
+        undo_hold_seconds=1800,
     )
     assert guardrails.limits() == Limits()
 
@@ -1199,6 +1613,7 @@ SETTINGS = {
     "AGENT_PROPOSAL_REAL_SECONDS": "30",
     "AGENT_UNDO_EVENT_SECONDS": "900",
     "AGENT_UNDO_REAL_SECONDS": "45",
+    "AGENT_UNDO_HOLD_SECONDS": "600",
 }
 
 
@@ -1233,8 +1648,100 @@ def test_limits_come_from_the_environment():
             proposal_real_seconds=30,
             undo_event_seconds=900,
             undo_real_seconds=45,
+            undo_hold_seconds=600,
         )
     )
+
+
+WEEK = 7 * 86400
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"max_staff_per_move": 0},
+        {"max_staff_per_move": -1},
+        {"min_staff_at_post": {"gate": -1, "security": 1, "medical": 1}},
+        {"post_cooldown_seconds": 0},
+        {"post_cooldown_seconds": -300},
+        {"notification_target_seconds": 0},
+        {"notification_window_seconds": 0},
+        {"notifications_per_window": 0},
+        {"max_gate_lanes_increase": -1},
+        {"max_gate_lanes_increase": 41},
+        {"proposal_event_seconds": -1},
+        {"proposal_real_seconds": -1},
+        {"undo_event_seconds": -1},
+        {"undo_real_seconds": -1},
+        {"undo_hold_seconds": -1},
+        {"post_cooldown_seconds": WEEK + 1},
+        {"notification_target_seconds": WEEK + 1},
+        {"notification_window_seconds": WEEK + 1},
+        {"proposal_event_seconds": WEEK + 1},
+        {"proposal_real_seconds": WEEK + 1},
+        {"undo_event_seconds": WEEK + 1},
+        {"undo_real_seconds": WEEK + 1},
+        {"undo_hold_seconds": WEEK + 1},
+        {"max_staff_per_move": 2.5},
+        {"max_staff_per_move": True},
+        {"post_cooldown_seconds": "300"},
+    ],
+)
+def test_limits_refuse_bad_values(changes):
+    with pytest.raises(ValueError):
+        Limits(**changes)
+
+
+def test_limits_accept_their_edges():
+    Limits(
+        max_staff_per_move=1,
+        min_staff_at_post={"gate": 0, "security": 0, "medical": 0},
+        post_cooldown_seconds=WEEK,
+        notification_target_seconds=1,
+        notification_window_seconds=WEEK,
+        notifications_per_window=1,
+        max_gate_lanes_increase=40,
+        proposal_event_seconds=0,
+        proposal_real_seconds=0,
+        undo_event_seconds=WEEK,
+        undo_real_seconds=0,
+        undo_hold_seconds=0,
+    )
+    Limits(max_gate_lanes_increase=0)
+
+
+def test_a_role_missing_from_the_minimums_has_minimum_one():
+    # Berăria are 2 de pază: cu minimum 1 pleacă 1, nu 2.
+    limits = Limits(min_staff_at_post={"gate": 1})
+    assert refused(move(role="security", source=("zone", "beraria")), limits=limits) is None
+    action = move(count=2, role="security", source=("zone", "beraria"))
+    assert refused(action, limits=limits) == "min_staff_at_post"
+
+
+def test_limits_are_hashable_and_immutable():
+    assert hash(Limits()) == hash(Limits())
+    assert len({Limits(), Limits(), Limits(max_staff_per_move=3)}) == 2
+    with pytest.raises(TypeError):
+        Limits().min_staff_at_post["gate"] = 0
+
+
+def test_a_bad_setting_stops_the_import_of_config():
+    environment = {
+        **os.environ,
+        "DATABASE_URL": "postgresql+psycopg://x:x@127.0.0.1:1/x",
+        "REDIS_URL": "redis://127.0.0.1:1/0",
+        "AGENT_MAX_STAFF_PER_MOVE": "0",
+    }
+    result = subprocess.run(
+        [sys.executable, "-c", "import festflow.config"],
+        cwd=BACKEND,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "ValueError" in result.stderr
 
 
 # --- fără I/O, fără ceas, fără mediu ---
@@ -1338,7 +1845,7 @@ def random_limits(rng):
     return Limits(
         max_staff_per_move=rng.randint(1, 5),
         min_staff_at_post={role: rng.randint(0, 3) for role in ROLES},
-        post_cooldown_seconds=rng.choice([0, 60, 300]),
+        post_cooldown_seconds=rng.choice([1, 60, 300]),
     )
 
 
@@ -1364,7 +1871,9 @@ def test_property_moves_never_break_the_limits():
             to = rng.choice([place for place in places if place != source])
             action = move(count=rng.randint(1, 7), role=rng.choice(ROLES), source=source, to=to)
             if guardrails.check(action, pic, True, history, now, limits) is None:
-                history.append(Past(action=action, status="executing", at=now))
+                # Tabloul rămâne cel de la început, deci nicio mutare nu se vede în el (F3).
+                status = rng.choice(["executing", "applied", "undoing", "undone"])
+                history.append(Past(action=action, status=status, at=now))
                 allowed.append(action)
         allowed_total += len(allowed)
         for current in allowed:
@@ -1438,20 +1947,53 @@ def test_property_notifications_never_break_the_rate_limit():
 
 
 def test_property_lanes_never_rise_more_than_the_limit_over_the_first_baseline():
+    """Schimbări, anulări (în curs sau gata) și tablouri rămase în urmă, amestecate."""
     rng = random.Random(4040)
-    allowed_total = 0
+    allowed_total = undos = 0
     for _ in range(SEQUENCES):
         limits = Limits(
-            max_gate_lanes_increase=rng.randint(0, 3), post_cooldown_seconds=rng.choice([0, 300])
+            max_gate_lanes_increase=rng.randint(0, 3),
+            post_cooldown_seconds=rng.choice([1, 300]),
+            undo_hold_seconds=rng.choice([0, 1800]),
         )
         first = {id: rng.randint(1, 6) for id in GATES}
-        base = dict(first)
+        # Ce are simulatorul și ce arată tabloul, care poate rămâne în urmă.
+        base, shown = dict(first), dict(first)
         history = []
         now = AS_OF
         for _ in range(rng.randint(1, 20)):
-            now += timedelta(seconds=rng.choice([0, 120, 301]))
-            pic = picture(gates=[gate(id, id, base_lanes=base[id]) for id in GATES], incidents=[])
+            now += timedelta(seconds=rng.choice([0, 120, 301, 2000]))
+            if rng.random() < 0.7:
+                shown = dict(base)
             target = rng.choice(GATES)
+            applied = [
+                index
+                for index, entry in enumerate(history)
+                if not entry.undo and entry.status == "applied" and entry.action.gate_id == target
+            ]
+            if applied and rng.random() < 0.3:
+                # Omul anulează ultima schimbare aplicată a porții; inversa merge sau a mers.
+                entry = history[applied[-1]]
+                status = rng.choice(["undoing", "undone"])
+                history[applied[-1]] = Past(
+                    action=entry.action,
+                    status=status,
+                    at=entry.at,
+                    effect=entry.effect,
+                    undone_at=now,
+                )
+                back = lanes(entry.effect.previous_lanes, target)
+                if status == "undone":
+                    effect = schemas.CommandEffect(previous_lanes=base[target])
+                    history.append(
+                        Past(action=back, status="applied", at=now, undo=True, effect=effect)
+                    )
+                    base[target] = entry.effect.previous_lanes
+                else:
+                    history.append(Past(action=back, status="executing", at=now, undo=True))
+                undos += 1
+                continue
+            pic = picture(gates=[gate(id, id, base_lanes=shown[id]) for id in GATES], incidents=[])
             action = lanes(rng.randint(1, 12), target)
             if guardrails.check(action, pic, True, history, now, limits) is None:
                 allowed_total += 1
@@ -1461,6 +2003,7 @@ def test_property_lanes_never_rise_more_than_the_limit_over_the_first_baseline()
                 base[target] = action.lanes
             elif rng.random() < 0.2:
                 # Acțiuni care nu au schimbat nimic nu mută reperul.
-                status = rng.choice(["refused", "rejected", "expired", "undone"])
+                status = rng.choice(["refused", "rejected", "expired"])
                 history.append(Past(action=action, status=status, at=now))
     assert allowed_total > SEQUENCES
+    assert undos > SEQUENCES // 4
