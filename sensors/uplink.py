@@ -2,11 +2,14 @@
 
 Formatul și regulile sunt în contracts/: o citire cel puțin la 20 de secunde,
 chiar și cu zero treceri, dar nimic când senzorul nu mai răspunde. Citirile
-stau în coadă până când serverul le confirmă.
+stau în coadă până când serverul le confirmă, și nu pleacă până când ceasul
+Pi-ului nu e sigur (vezi Clock).
 """
 from __future__ import annotations
 
+import email.utils
 import json
+import subprocess
 import threading
 import time
 import urllib.error
@@ -19,12 +22,59 @@ from drivers import log
 WINDOW_S = 5          # trecerile se adună pe ferestre de atâtea secunde
 HEARTBEAT_S = 14      # sub limita de 20 s din contract, cu tot cu fereastra de 5 s
 BATCH_MAX = 1000
+CLOCK_RETRY_S = 5     # cât timp ceasul nu e sigur, îl reverificăm des
+CLOCK_RECHECK_S = 60  # după aceea, rar
+USER_AGENT = "festflow-sensor/1"
+
+
+def ntp_synced() -> bool:
+    """Ceasul sistemului e sincronizat prin NTP? Fără timedatectl (un laptop), îl credem."""
+    try:
+        out = subprocess.run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+                             capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return out.stdout.strip() == "yes"
+
+
+class Clock:
+    """Ora reală pentru `measured_at`.
+
+    Raspberry Pi 4 nu are ceas cu baterie: pornit fără internet, ține ora de la
+    ultima oprire (fake-hwclock), iar trecerile ar cădea în altă fereastră pe
+    panou. Ora e sigură când NTP a sincronizat ceasul sau când știm diferența
+    față de ora serverului, din antetul Date de la /health (pentru rețelele
+    care blochează NTP). Până atunci, `correction()` dă None și nu se trimite nimic.
+    """
+
+    def __init__(self, server_time, synced=ntp_synced, wall=time.time, mono=time.monotonic):
+        self.server_time = server_time   # funcție: ora serverului, în secunde, sau None
+        self.synced = synced
+        self.wall = wall
+        self.mono = mono
+        self.offset: float | None = None  # secunde de adunat la ceasul local
+        self.source = ""                  # "ntp", "server" sau "" cât timp nu știm
+        self.checked = -1e9
+
+    def correction(self) -> float | None:
+        now = self.mono()
+        if now - self.checked < (CLOCK_RETRY_S if self.offset is None else CLOCK_RECHECK_S):
+            return self.offset
+        self.checked = now
+        if self.synced():
+            self.offset, self.source = 0.0, "ntp"
+        else:
+            server = self.server_time()
+            if server is not None:
+                self.offset, self.source = server - self.wall(), "server"
+        return self.offset
 
 
 class Uplink:
     def __init__(self, url: str, token: str, sensor_id: str, virtual: bool, healthy,
-                 clock=time.monotonic, wall=time.time):
-        self.url = url.rstrip("/") + "/v1/sensor-readings"
+                 clock=time.monotonic, wall=time.time, clock_synced=ntp_synced):
+        self.base = url.rstrip("/")
+        self.url = self.base + "/v1/sensor-readings"
         self.token = token
         self.sensor_id = sensor_id
         self.virtual = virtual
@@ -39,16 +89,19 @@ class Uplink:
         self.ok = None                   # None = încă nimic trimis
         self.error = ""
         self.sent = 0
+        self.clock = Clock(self._server_time, clock_synced, wall, clock)
 
     def record(self, direction: str) -> None:
         with self.lock:
             self.counts[direction] += 1
 
     def _reading(self, direction, count, window):
+        # Ora se scrie abia la trimitere, din momentul pe ceasul monoton (`_mono`),
+        # ca să fie corectă și pentru citirile făcute înainte de sincronizarea ceasului.
         return {
+            "_mono": self.now(),
             "id": str(uuid.uuid4()),
             "sensor_id": self.sensor_id,
-            "measured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.wall())),
             "time_basis": "wall",
             "window_seconds": max(1, round(window)),
             "count": count,
@@ -74,15 +127,42 @@ class Uplink:
                 self.queue.append(self._reading("unknown", 0, window))
                 self.last_reading = self.window_start = now
 
+    def _server_time(self) -> float | None:
+        """Ora serverului, din antetul Date de la /health; None dacă nu răspunde."""
+        request = urllib.request.Request(self.base + "/health", headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=3) as response:
+                date = response.headers.get("Date")
+        except urllib.error.HTTPError as e:
+            date = e.headers.get("Date")
+        except OSError:
+            return None
+        try:
+            return email.utils.parsedate_to_datetime(date).timestamp() + 0.5   # Date are secunde întregi
+        except (TypeError, ValueError):
+            return None
+
+    def _wire(self, reading: dict, offset: float, mono: float, wall: float) -> dict:
+        at = wall + offset - (mono - reading["_mono"])
+        out = {k: v for k, v in reading.items() if k != "_mono"}
+        out["measured_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at))
+        return out
+
     def send(self) -> None:
         with self.lock:
             batch = list(self.queue)[:BATCH_MAX]
         if not batch:
             return
+        offset = self.clock.correction()
+        if offset is None:
+            self._result(False, "ceasul Pi-ului nu e sincronizat")
+            return
+        mono, wall = self.now(), self.wall()
+        readings = [self._wire(r, offset, mono, wall) for r in batch]
         request = urllib.request.Request(
-            self.url, data=json.dumps({"readings": batch}).encode(), method="POST",
+            self.url, data=json.dumps({"readings": readings}).encode(), method="POST",
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.token}",
-                     "User-Agent": "festflow-sensor/1"})
+                     "User-Agent": USER_AGENT})
         done, error = False, ""
         try:
             with urllib.request.urlopen(request, timeout=5) as response:
@@ -98,9 +178,13 @@ class Uplink:
                 while self.queue and self.queue[0]["id"] in ids:
                     self.queue.popleft()
                 self.sent += len(batch)
+        self._result(done and not error, error)
+
+    def _result(self, ok: bool, error: str) -> None:
+        with self.lock:
             if error and error != self.error:
                 log(f"Trimitere eșuată: {error}")
-            self.ok, self.error = done and not error, error
+            self.ok, self.error = ok, error
 
     def run(self) -> None:
         next_flush = self.now() + WINDOW_S
@@ -108,10 +192,11 @@ class Uplink:
             if self.now() >= next_flush:
                 self.flush()
                 next_flush = self.now() + WINDOW_S
+            self.clock.correction()      # și când nu e nimic de trimis, ca aplicația să știe
             self.send()
             time.sleep(1)
 
     def status(self) -> dict:
         with self.lock:
             return {"ok": self.ok, "queued": len(self.queue), "sent": self.sent,
-                    "error": self.error, "sensor_id": self.sensor_id}
+                    "error": self.error, "sensor_id": self.sensor_id, "clock": self.clock.source}

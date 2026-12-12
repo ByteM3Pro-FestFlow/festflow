@@ -7,8 +7,12 @@ import time
 NO_TARGET_MM = 9999   # laser sees nothing in range
 
 
+QUIET = False          # reluările (--replay, testele) nu scriu fiecare trecere
+
+
 def log(msg: str) -> None:
-    print(time.strftime("%H:%M:%S"), msg, flush=True)
+    if not QUIET:
+        print(time.strftime("%H:%M:%S"), msg, flush=True)
 
 
 # =============================================================================
