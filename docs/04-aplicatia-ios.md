@@ -7,7 +7,7 @@ Aplicația are șapte ecrane principale, plus notificările, și trebuie să fie
 | Cont și onboarding | Creare cont, apoi explicația localizării cu beneficiul pentru vizitator | Sign in with Apple și e-mail. Permisiunea se cere în doi pași: „În timpul utilizării”, apoi „Întotdeauna”. |
 | Înregistrare bilet | Scanează codul QR și leagă biletul de cont și de eveniment | VisionKit `DataScannerViewController`. Codul e un token semnat, verificat pe server. |
 | Preferințe | După scanare, arată line-up-ul acelui eveniment: alege și ordonează artiștii favoriți, bifează atracțiile de interes | Întrebările se generează din datele evenimentului, nu sunt scrise în cod. |
-| Acasă | Evenimentul de azi, programul, harta cu zonele | MapKit, cu poligoanele zonelor desenate peste hartă |
+| Acasă | Evenimentul de azi, programul, harta cu zonele | Harta din panou, desenată la fel în SwiftUI din `map/demo-map.geojson`, fără MapKit: merge și fără internet. Arată zonele după cât de pline sunt, aleile, intrările și punctele de interes; telefoanele celorlalți nu apar niciodată |
 | Atracții | Listă cu mini-galerie și descriere scurtă; la apăsare, pagina de detaliu cu program, locație și „mă interesează” | Imaginile vin din backend și se păstrează în cache pentru offline. |
 | Statisticile mele | Timp total în Nibiru, timp pe zone (bar, stand, scenă), pe zile | Calculate local din coada de evenimente, apoi confirmate de server |
 | Notificări despre activări | Invită participantul la o activare cu loc liber din apropiere; la apăsare, deschide pagina ei | Notificare la distanță, prin serviciul Apple (APNs). Permisiunea se cere separat de localizare, cu explicația beneficiului; aplicația merge complet și fără ea. Regulile de trimitere sunt în `docs/07-panouri-web-design.md`. |

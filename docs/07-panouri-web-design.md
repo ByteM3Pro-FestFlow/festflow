@@ -213,7 +213,7 @@ Camera de control proprie a simulatorului (`simulator/`, portul 8765) rămâne p
 | Butoane, tabele, dialoguri, meniuri | shadcn/ui |
 | Grafice | Componenta de grafice din shadcn/ui |
 | Hartă | MapLibre GL, cu un stil întunecat propriu |
-| Ecranele de iPhone | SwiftUI, Swift Charts și MapKit, cu aceleași culori |
+| Ecranele de iPhone | SwiftUI și Swift Charts, cu aceleași culori |
 
 Componentele exacte se aleg la instalare, din catalogul lor. Înainte de a copia cod, verifică licența din repo-ul Watermelon UI: pagina lor spune „gratuit și open source”, dar nu numește licența.
 

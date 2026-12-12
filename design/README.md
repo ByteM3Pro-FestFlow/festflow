@@ -21,10 +21,12 @@ Sursa este `tokens.json`. Pagina `/design` din panou arată tot ce e în ea, cu 
 | Aplicație | Fișier | Cum |
 | --- | --- | --- |
 | `web/` | `generated/tokens.css` | Importat deja în `web/src/app/globals.css` |
-| `simulator/` | `generated/tokens.css` | De preluat: variabilele `--ff-*` în locul culorilor din `ui/style.css` |
-| `ios/` | `generated/DesignTokens.swift` și `fonts/` | Puse în aplicație din `ios/project.yml`; `Design/Theme.swift` spune ce rol are fiecare culoare |
+| `simulator/` | `ui/stil/` | Copii scrise de `build.mjs`: culorile, literele și pictogramele. Pagina lui servește doar fișierele din `ui/` |
+| `ios/` | `generated/DesignTokens.swift`, `generated/Pictograme.xcassets` și `fonts/` | Puse în aplicație din `ios/project.yml`; `Design/Theme.swift` spune ce rol are fiecare culoare |
 
-`fonts/` ține literele pentru aplicația de iPhone, cu licențele lor (OFL). Panoul le ia prin `next/font`.
+`fonts/` ține literele pentru aplicația de iPhone și simulator, cu licențele lor (OFL). Panoul le ia prin `next/font`.
+
+`pictograme/` ține pictogramele hărții, din Lucide (licența e lângă ele). Panoul folosește aceleași desene prin `lucide-react`.
 
 `previzualizare-iphone.html` desenează ecranele aplicației în browser, din aceleași fișiere, pentru cine nu are Xcode. Se deschide printr-un server local pornit din rădăcina repo-ului, de exemplu `python -m http.server 4180 --bind 127.0.0.1`. Este scrisă de mână: când se schimbă un ecran în `ios/`, se schimbă și aici.
 
@@ -42,6 +44,19 @@ Sursa este `tokens.json`. Pagina `/design` din panou arată tot ce e în ea, cu 
 - **Degradeul e rezervat** pentru butonul principal, bilet și cadrele poveștii de pe iPhone.
 - **Cifrele au lățime egală**, ca valorile live să nu miște textul.
 - **Aceleași cuvinte peste tot**, cele din lista `words`.
+
+## Harta
+
+Este aceeași în toate aplicațiile, desenată din `map/demo-map.geojson`, fără hărți de pe internet:
+
+- rotită cu 20°, ca zonele să stea drepte, pe un fundal cu o grilă rară de puncte;
+- perimetrul e o linie întreruptă, iar aleile au lățimea reală;
+- zona e verde sub 80%, aurie până la 100% și roșie peste; cu cât e mai plină, cu atât umplerea și haloul sunt mai intense. Fără cifră, zona e gri;
+- punctele de interes sunt pictograme gri într-un cerc. Când nu încap toate, rămân în ordinea: medical, toalete, activări, experiențe, servicii, băuturi, mâncare, magazine;
+- intrarea e un cerc cu eticheta deasupra. Intrarea angajaților nu apare în aplicația vizitatorilor;
+- zona aleasă are conturul alb.
+
+Telefoanele se văd ca puncte doar în panou și în simulator. Vizitatorul nu vede unde sunt ceilalți.
 
 ## Ce rămâne diferit
 
