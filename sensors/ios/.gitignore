@@ -1,0 +1,6 @@
+# Generate de XcodeGen din project.yml
+*.xcodeproj
+Info.plist
+DerivedData/
+xcuserdata/
+.DS_Store
