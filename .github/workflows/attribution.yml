@@ -1,9 +1,14 @@
 # Regula „Agenții AI nu apar ca contribuitori” din CLAUDE.md: pică dacă un commit, titlul
 # sau descrierea PR-ului atribuie munca unui agent AI. Regulile: .github/scripts/check-attribution.sh.
+#
+# `pull_request_target`: fluxul și scriptul vin din ramura de bază, nu din PR, ca un PR să nu
+# poată schimba verificarea care îl judecă. Commit-urile PR-ului se aduc doar ca date: nu se
+# scot în directorul de lucru și nimic din ele nu se execută. Un PR spre o ramură care nu are
+# încă acest flux nu primește verificarea; ramurile de domeniu se aduc la zi din main.
 name: Atribuire
 
 on:
-  pull_request:
+  pull_request_target:
     # `edited`: o descriere schimbată se verifică din nou.
     types: [opened, synchronize, reopened, edited]
   push:
@@ -12,9 +17,10 @@ on:
 permissions:
   contents: read
 
+# La pull_request_target, github.ref este ramura de bază: grupul se face după numărul PR-ului.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
 
 defaults:
   run:
@@ -26,14 +32,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # Fără `ref`: la pull_request_target este ramura de bază, deci scriptul de încredere.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Autotestul verificării
+      - name: Autotestul verificării (copia din bază)
         run: bash .github/scripts/test-check-attribution.sh
+      - name: Commit-urile PR-ului, aduse doar ca date
+        if: github.event_name == 'pull_request_target'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
       # Textele vin din eveniment doar prin env, ca să nu fie niciodată executate ca shell.
       - name: Commit-urile, titlul și descrierea PR-ului
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request_target'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -46,10 +58,10 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
         run: |
-          # Fără un `before` cunoscut (ramură nouă sau istorie rescrisă), se verifică doar vârful.
-          if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            range="$AFTER"
+          # Fără un `before` cunoscut (ramură nouă sau istorie rescrisă), se verifică toată
+          # istoria până la noul vârf.
+          if [[ "$BEFORE" =~ ^0*$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            bash .github/scripts/check-attribution.sh --history "$AFTER"
           else
-            range="$BEFORE..$AFTER"
+            bash .github/scripts/check-attribution.sh "$BEFORE..$AFTER"
           fi
-          bash .github/scripts/check-attribution.sh "$range"
