@@ -373,7 +373,7 @@ export const TabelStanduri = memo(function TabelStanduri({
               value={cautare}
               onChange={(e) => setCautare(e.target.value)}
               placeholder="Caută după nume, brand sau zonă"
-              className="h-11 w-full rounded-full border border-foreground/8 bg-foreground/3 pr-3 pl-8.5 text-[16px] outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/25 sm:h-9 sm:text-sm"
+              className="h-11 w-full rounded-full border border-foreground/8 bg-foreground/3 pr-3 pl-8.5 text-base outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/25 sm:h-9 sm:text-sm"
             />
           </label>
           <p role="status" className="text-xs text-muted-foreground tabular-nums sm:ml-auto">
