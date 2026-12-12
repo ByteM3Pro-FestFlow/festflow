@@ -13,7 +13,9 @@ API that does not have the endpoint yet (404) is left alone for a while, without
 stopping anything else.
 
 A second thread reads the puppets' targets (`GET /v1/simulation/puppets`) a few times a
-second, so that a puppet dragged in the FestFlow panel moves in the engine too.
+second, so that a puppet dragged in the FestFlow panel moves in the engine too. The same
+thread reads, once a minute, the favourite artists each real phone chose in the app: a
+phone that walks on its own (`engine/autowalk.py`) goes to see them.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ import json
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import deque
 from pathlib import Path
@@ -37,6 +40,7 @@ PUPPET_POLL_S = 0.2  # a drag in the panel reaches the engine well within a seco
 PUPPET_TIMEOUT_S = 2.0
 # The team's real iPhones are puppets too, registered by the Mac bridge under these labels.
 REAL_PHONE_LABEL = "iPhone"
+FAVORITES_EVERY_S = 60.0  # a favourite chosen in the app shows in the walk within a minute
 
 
 class _NewRun(Exception):
@@ -88,6 +92,8 @@ class Publisher:
         self._real: dict[str, dict] | None = None
         self._real_out: dict[str, tuple[float, float]] = {}  # targets to post, newest only
         self._real_posted: dict[str, deque] = {}  # targets we posted: not moves when read
+        self._real_favs: dict[str, list[str]] = {}  # the artists each real phone chose
+        self._real_favs_at: dict[str, float] = {}  # when each was last asked for
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._stop = False
@@ -223,9 +229,51 @@ class Publisher:
         with self._lock:
             return None if self._real is None else {k: dict(v) for k, v in self._real.items()}
 
+    def real_favorites(self) -> dict[str, list[str]]:
+        """The favourite artists read from the API so far, `{device_id: [artist_id]}`.
+        A phone is missing until its first answer; an empty list means it chose none."""
+        with self._lock:
+            return {k: list(v) for k, v in self._real_favs.items()}
+
+    def _read_favorites(self) -> None:
+        """Ask the API for the favourites of one real phone, the one asked longest ago,
+        if a minute has passed. A 404 means the phone chose nothing; with any other
+        failure what was known stays, and the simulation never waits for the answer."""
+        now = time.monotonic()
+        with self._lock:
+            listed = list(self._real or ())
+            for gone in [d for d in self._real_favs_at if d not in listed]:
+                self._real_favs_at.pop(gone)
+                self._real_favs.pop(gone, None)
+            due = [d for d in listed if now - self._real_favs_at.get(d, -1e18) >= FAVORITES_EVERY_S]
+            device_id = min(due, key=lambda d: self._real_favs_at.get(d, -1e18)) if due else None
+        if device_id is None:
+            return
+        favorites = None
+        try:
+            answer = self._call(
+                "GET",
+                f"/v1/devices/{urllib.parse.quote(device_id, safe='')}"
+                f"/events/{urllib.parse.quote(self.event_id, safe='')}/preferences",
+                None,
+                timeout=PUPPET_TIMEOUT_S,
+            )
+            chosen = answer.get("favorite_artist_ids") if isinstance(answer, dict) else None
+            favorites = [str(a) for a in chosen] if isinstance(chosen, list) else []
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                favorites = []
+        except Exception:  # noqa: S110  the network: asked again in a minute
+            pass
+        with self._lock:
+            self._real_favs_at[device_id] = now
+            if favorites is not None:
+                self._real_favs[device_id] = favorites
+
     def move_real_phone(self, device_id: str, lat: float, lon: float) -> None:
-        """The operator moved a real phone in the control room: tell the API, which the
-        bridge follows. Only the newest target of each phone is sent."""
+        """A real phone moved in the control room, by the operator's hand or walking on
+        its own: tell the API, which the bridge follows. Only the newest target of each
+        phone is sent, so nothing piles up while the API does not answer."""
         if not self.enabled or self.waiting:
             return
         with self._lock:
@@ -261,6 +309,7 @@ class Publisher:
                 time.sleep(1.0)
                 continue
             self._see_puppets(listed.get("puppets") or [], generation)
+            self._read_favorites()
 
     def _see_puppets(self, puppets: list, generation: int) -> None:
         """A puppet moves when its `sequence` grows. Puppets of other runs and the

@@ -720,6 +720,23 @@ export class MapView {
       }
       ctx.fillStyle = "#ffffff";
       ctx.fill();
+      // a real phone walking on its own: a turning green ring around the marker
+      const auto = sp.puppets.filter((i) => f.attrs[4 * i] & FLAG.AUTO);
+      if (auto.length) {
+        ctx.beginPath();
+        for (const i of auto) {
+          if (drag && drag.id === f.ids[i]) continue;
+          ctx.moveTo(sx[i] + 13.5, sy[i]);
+          ctx.arc(sx[i], sy[i], 13.5, 0, Math.PI * 2);
+        }
+        ctx.setLineDash([5, 4]);
+        ctx.lineDashOffset = -(now / 70) % 9;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = COLORS.ok;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+      }
     }
   }
 
