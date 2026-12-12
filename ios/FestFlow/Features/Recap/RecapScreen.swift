@@ -33,10 +33,10 @@ struct RecapScreen: View {
                     VStack(alignment: .leading, spacing: Theme.Space.xl) {
                         StoryCover(recap: recap) { playing = recap }
                         #if DEBUG
-                            .onAppear {
-                                guard DebugStory.page != nil, !DebugStory.hasOpened else { return }
+                            .onChange(of: DebugStory.isReady(model), initial: true) { _, isReady in
+                                guard isReady, DebugStory.page != nil, !DebugStory.hasOpened else { return }
                                 DebugStory.hasOpened = true
-                                playing = recap
+                                playing = model.recap ?? recap
                             }
                         #endif
                         NightBreakdown(venue: venue, statistics: statistics)

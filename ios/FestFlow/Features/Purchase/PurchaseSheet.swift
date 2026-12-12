@@ -48,6 +48,8 @@ struct PurchaseSheet: View {
         // Comanda durează o clipă, deci foaia o așteaptă în loc să ceară confirmarea închiderii.
         .interactiveDismissDisabled(isBuying)
         .presentationBackground(Theme.background)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
         .sensoryFeedback(Theme.Haptic.success, trigger: purchased) { $1 != nil }
         .sensoryFeedback(Theme.Haptic.failure, trigger: failure) { $1 != nil }
         .onDisappear { if showsTicketAfterClosing { onPurchased() } }

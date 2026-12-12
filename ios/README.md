@@ -68,7 +68,7 @@ Un desen se înlocuiește punând alt SVG cu același nume. Numele desenelor de 
 | `-FFLocation YES` | Deschide explicația localizării |
 | `-FFZone <zonă>` | Alege o zonă pe hartă |
 | `-FFColoring crowding`, `-FFInterests <activare>` | Harta după aglomerație și activările, doar cu server |
-| `-FFStory opening\|time\|topArtist\|ranking\|zones\|night\|profile\|summary` | Deschide povestea la un cadru |
+| `-FFStory opening\|time\|topArtist\|ranking\|favourites\|zones\|night\|profile\|summary` | Deschide povestea la un cadru; `favourites` cere și `-FFFavourites` |
 
 Capturile de rezervă sunt în `capturi/`.
 

@@ -245,5 +245,10 @@ enum DebugStory {
     static var page: String? { UserDefaults.standard.string(forKey: "FFStory") }
     /// O singură dată pe pornire: după ce e închisă, povestea nu se redeschide la întoarcerea în filă.
     static var hasOpened = false
+
+    /// Povestea pornește abia după ce favoriții ceruți cu `-FFFavourites` sunt puși; altfel i-ar lipsi cadrul lor.
+    static func isReady(_ model: AppModel) -> Bool {
+        UserDefaults.standard.string(forKey: "FFFavourites") == nil || !model.favouriteArtists.isEmpty
+    }
 }
 #endif
