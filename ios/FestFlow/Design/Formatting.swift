@@ -8,6 +8,13 @@ extension Calendar {
         calendar.timeZone = TimeZone(identifier: "Europe/Bucharest") ?? .current
         return calendar
     }()
+
+    /// Miezul nopții locale pentru o zi scrisă „2025-07-12”, forma în care vin serile.
+    func date(fromDay day: String) -> Date? {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
 }
 
 extension Locale {

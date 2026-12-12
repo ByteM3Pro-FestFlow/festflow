@@ -35,8 +35,10 @@ struct RecapPoster: View {
             HStack(alignment: .top) {
                 figure(recap.timeInVenue.durationText, "în Nibiru")
                 Spacer()
-                figure("\(recap.artists.count)", recap.artists.count == 1 ? "artist" : "artiști")
-                Spacer()
+                if !recap.artists.isEmpty {
+                    figure("\(recap.artists.count)", recap.artists.count == 1 ? "artist" : "artiști")
+                    Spacer()
+                }
                 figure("\(recap.nights.count)", recap.nights.count == 1 ? "seară" : "seri")
             }
         }
@@ -47,7 +49,7 @@ struct RecapPoster: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             "\(recap.eventName). \(recap.profileLines.joined(separator: " ")). \(recap.timeInVenue.spokenDuration) în Nibiru, "
-                + "\(counted(recap.artists.count, one: "artist", many: "artiști")), "
+                + (recap.artists.isEmpty ? "" : "\(counted(recap.artists.count, one: "artist", many: "artiști")), ")
                 + "\(counted(recap.nights.count, one: "seară", many: "seri"))."
         )
     }
