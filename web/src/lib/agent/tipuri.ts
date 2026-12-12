@@ -12,13 +12,20 @@ export type StareAgent =
   /** Agentul nu este configurat pe server: modul nu se poate schimba. */
   | { fel: "indisponibil"; text: string };
 export type StareActiune =
-  | "propusa" | "in_executie" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
+  | "propusa" | "in_executie" | "in_anulare" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
 /** `automata`: agentul o aplică singur; `cu_accept`: așteaptă acceptul omului. */
 export type Treapta = "automata" | "cu_accept";
 export type Autor = "regula" | "agent" | "om";
 export type Loc = { fel: "poarta" | "zona" | "stand" | "alee" | "incident"; id: string; nume: string };
 /** O cifră pe care s-a sprijinit decizia, cu ora și sursa ei. */
-export type Dovada = { eticheta: string; cifra: Cifra; unitate?: string; laOra: string; sursa: string };
+export type Dovada = {
+  eticheta: string; cifra: Cifra; unitate?: string; laOra: string; sursa: string;
+  /**
+   * `true`: cifra numără vizitatori, deci regula celor 10 se aplică și în browser, oricare ar fi unitatea.
+   * `false`: o cifră operațională (angajați, linii, secunde, un raport, un număr de incidente), care nu se ascunde niciodată.
+   */
+  vizitatori: boolean;
+};
 export type Actiune = {
   id: string;
   fel: string;            // de ex. "muta_angajati"
@@ -30,13 +37,19 @@ export type Actiune = {
   expiraInMin?: number;
   /** Textul limitei care a oprit-o; doar la "refuzata". */
   motivRefuz?: string;
-  /** Ora serii la care a fost aplicată; doar la "aplicata" și "anulata". */
+  /** Ora serii la care a fost aplicată; doar la "aplicata", "in_anulare" și "anulata". */
   aplicataLa?: string;
+  /** De ce a fost refuzată ultima anulare cerută de om; doar la "aplicata". */
+  anulareRefuzata?: string;
   /** Vine de la server: anularea mai este posibilă. */
   sePoateAnula: boolean;
 };
-/** Un rând din rezultatul măsurat după o decizie: `maiBine` spune în ce sens e o îmbunătățire. */
-export type RandRezultat = { eticheta: string; inainte: Cifra; dupa: Cifra; unitate?: string; maiBine: "scade" | "creste" };
+/** Un rând din rezultatul măsurat după o decizie: `maiBine` spune în ce sens e o îmbunătățire, dacă serverul o știe. */
+export type RandRezultat = {
+  eticheta: string; inainte: Cifra; dupa: Cifra; unitate?: string; maiBine?: "scade" | "creste";
+  /** Ca la `Dovada`: `true` pentru o cifră despre vizitatori, ascunsă sub 10; `false` pentru una operațională. */
+  vizitatori: boolean;
+};
 export type Rezultat = { masuratLa: string; randuri: RandRezultat[] };
 export type Decizie = {
   id: string;
@@ -48,6 +61,10 @@ export type Decizie = {
   actiuni: Actiune[];
   rezultat: Rezultat | null;
   simulat: boolean;
+  /** "actiune": are acțiuni. "fara_actiune": agentul a hotărât să nu facă nimic, cu motiv. "intrebare": îl întreabă pe om. */
+  fel: "actiune" | "fara_actiune" | "intrebare";
+  /** Întrebarea pentru om; doar la "intrebare". Răspunsul se dă în chat. */
+  intrebare?: string;
 };
 /** Personalul unei porți față de sosirile din următoarele 15 minute. Toate cifrele vin calculate de backend. */
 export type PoartaPersonal = {

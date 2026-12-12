@@ -16,40 +16,45 @@ export const TABLOU_PROBA: TablouAgent = {
   simulat: true,
   decizii: [
     {
-      id: "d-2140-notificare-arena",
+      id: "d-2140-notificare-vest",
       laOra: "21:40",
-      declansator: "Coada de la Poarta Arenei crește",
-      rezumat: "Propun o notificare pentru vizitatorii care vin spre Poarta Arenei: Acces rapid Vest are coada mai scurtă.",
-      motiv: "În 15 minute sosesc la Poarta Arenei de patru ori mai mulți oameni decât la Acces rapid Vest.",
+      declansator: "Coada de la Acces rapid Vest crește",
+      rezumat: "Propun o notificare pentru vizitatorii care vin spre Acces rapid Vest: la Acces rapid Est coada e mai scurtă.",
+      motiv: "La Acces rapid Vest se așteaptă 6 minute și sosesc 860 de oameni în 15 minute, iar la Acces rapid Est stau la coadă doar 30.",
       dovezi: [
-        { eticheta: "Sosesc la Poarta Arenei în 15 minute", cifra: { fel: "valoare", n: 1240 }, laOra: "21:40", sursa: "Împărțirea sosirilor pe porți" },
-        { eticheta: "Sosesc la Acces rapid Vest în 15 minute", cifra: { fel: "valoare", n: 310 }, laOra: "21:40", sursa: SURSA_SOSIRI },
-        { eticheta: "Așteptarea la Poarta Arenei", cifra: { fel: "valoare", n: 9 }, unitate: "min", laOra: "21:39", sursa: "Senzorul Poarta Arenei" },
+        { eticheta: "Așteptarea la Acces rapid Vest", cifra: { fel: "valoare", n: 6 }, unitate: "min", laOra: "21:40", sursa: "Senzorul Acces rapid Vest", vizitatori: false },
+        { eticheta: "Sosesc la Acces rapid Vest în 15 minute", cifra: { fel: "valoare", n: 860 }, laOra: "21:40", sursa: SURSA_SOSIRI, vizitatori: true },
+        { eticheta: "La coadă la Acces rapid Est", cifra: { fel: "valoare", n: 30 }, laOra: "21:34", sursa: "Senzorul Acces rapid Est", vizitatori: true },
+        { eticheta: "La coadă la Acces rapid Vest", cifra: { fel: "valoare", n: 140 }, laOra: "21:40", sursa: "Senzorul Acces rapid Vest", vizitatori: true },
+        { eticheta: "Sosesc la Acces rapid Est în 15 minute", cifra: { fel: "ascuns" }, laOra: "21:34", sursa: SURSA_SOSIRI, vizitatori: true },
       ],
       actiuni: [
         {
           id: "a-2140-notificare",
           fel: "notifica_vizitatori",
-          text: "Trimit vizitatorilor care se apropie de Poarta Arenei: „Intrați mai repede pe la Acces rapid Vest.”",
+          text: "Trimit vizitatorilor care se apropie de Acces rapid Vest: „Intrați mai repede pe la Acces rapid Est.”",
           treapta: "cu_accept",
           stare: "propusa",
-          loc: ARENA,
+          loc: VEST,
           expiraInMin: 6,
           sePoateAnula: false,
         },
       ],
       rezultat: null,
       simulat: true,
+      fel: "actiune",
     },
     {
       id: "d-2139-mobili-arena",
       laOra: "21:39",
       declansator: "Lipsesc angajați la Poarta Arenei",
       rezumat: "Trimit 3 angajați fără zonă fixă la Poarta Arenei.",
-      motiv: "Poarta are 9 angajați din 12 necesari, iar sosirile cresc până la începutul concertului.",
+      motiv: "Poarta are 9 angajați din 12 necesari, iar la coadă stau 170 de oameni.",
       dovezi: [
-        { eticheta: "Angajați la Poarta Arenei", cifra: { fel: "valoare", n: 9 }, unitate: "angajați", laOra: "21:39", sursa: "Tabelul zonelor" },
-        { eticheta: "Sosesc la Poarta Arenei în 15 minute", cifra: { fel: "valoare", n: 1180 }, laOra: "21:39", sursa: "Împărțirea sosirilor pe porți" },
+        { eticheta: "Angajați la Poarta Arenei", cifra: { fel: "valoare", n: 9 }, unitate: "angajați", laOra: "21:39", sursa: "Tabelul zonelor", vizitatori: false },
+        { eticheta: "Necesari la Poarta Arenei", cifra: { fel: "valoare", n: 12 }, unitate: "angajați", laOra: "21:39", sursa: "Tabelul zonelor", vizitatori: false },
+        { eticheta: "La coadă la Poarta Arenei", cifra: { fel: "valoare", n: 170 }, laOra: "21:39", sursa: "Senzorul Poarta Arenei", vizitatori: true },
+        { eticheta: "Așteptarea la Poarta Arenei", cifra: { fel: "valoare", n: 4 }, unitate: "min", laOra: "21:39", sursa: "Senzorul Poarta Arenei", vizitatori: false },
       ],
       actiuni: [
         {
@@ -64,6 +69,24 @@ export const TABLOU_PROBA: TablouAgent = {
       ],
       rezultat: null,
       simulat: true,
+      fel: "actiune",
+    },
+    {
+      id: "d-2138-hype-play",
+      laOra: "21:38",
+      declansator: "Hype Play se golește",
+      rezumat: "Întreb dacă pot muta angajații din Hype Play la Food Corner.",
+      motiv: "Hype Play are prea puțini vizitatori ca să fie numărați, iar regulile nu spun dacă o zonă poate rămâne fără angajați.",
+      intrebare: "Pot muta cei 2 angajați din Hype Play la Food Corner până la 22:30, cât Hype Play e aproape goală?",
+      dovezi: [
+        { eticheta: "În Hype Play", cifra: { fel: "ascuns" }, laOra: "21:38", sursa: "Telefoanele din zonă", vizitatori: true },
+        { eticheta: "Angajați în Hype Play", cifra: { fel: "valoare", n: 2 }, unitate: "angajați", laOra: "21:38", sursa: "Tabelul zonelor", vizitatori: false },
+        { eticheta: "Încărcarea Food Corner", cifra: { fel: "valoare", n: 84 }, unitate: "%", laOra: "21:38", sursa: "Telefoanele din zonă", vizitatori: false },
+      ],
+      actiuni: [],
+      rezultat: null,
+      simulat: true,
+      fel: "intrebare",
     },
     {
       id: "d-2136-vest",
@@ -72,8 +95,8 @@ export const TABLOU_PROBA: TablouAgent = {
       rezumat: "Am mutat 2 angajați de la Acces rapid Est la Acces rapid Vest și am deschis a doua linie de control.",
       motiv: "La Acces rapid Est sosesc prea puțini ca să fie numărați, iar la Acces rapid Vest sosirile s-au dublat în 10 minute.",
       dovezi: [
-        { eticheta: "Sosesc la Acces rapid Vest în 15 minute", cifra: { fel: "valoare", n: 860 }, laOra: "21:36", sursa: SURSA_SOSIRI },
-        { eticheta: "Sosesc la Acces rapid Est în 15 minute", cifra: { fel: "ascuns" }, laOra: "21:34", sursa: SURSA_SOSIRI },
+        { eticheta: "Sosesc la Acces rapid Vest în 15 minute", cifra: { fel: "valoare", n: 860 }, laOra: "21:36", sursa: SURSA_SOSIRI, vizitatori: true },
+        { eticheta: "Sosesc la Acces rapid Est în 15 minute", cifra: { fel: "ascuns" }, laOra: "21:34", sursa: SURSA_SOSIRI, vizitatori: true },
       ],
       actiuni: [
         {
@@ -99,6 +122,50 @@ export const TABLOU_PROBA: TablouAgent = {
       ],
       rezultat: null,
       simulat: true,
+      fel: "actiune",
+    },
+    {
+      id: "d-2134-est",
+      laOra: "21:34",
+      declansator: "Sosirile la Acces rapid Est nu se mai pot număra",
+      rezumat: "Las Acces rapid Est cum este.",
+      motiv: "Acces rapid Est are 4 angajați din 3 necesari, iar sosirile sunt prea puține ca să ceară mai mulți.",
+      dovezi: [
+        { eticheta: "Angajați la Acces rapid Est", cifra: { fel: "valoare", n: 4 }, unitate: "angajați", laOra: "21:34", sursa: "Tabelul zonelor", vizitatori: false },
+        { eticheta: "Necesari la Acces rapid Est", cifra: { fel: "valoare", n: 3 }, unitate: "angajați", laOra: "21:34", sursa: "Tabelul zonelor", vizitatori: false },
+        { eticheta: "Sosesc la Acces rapid Est în 15 minute", cifra: { fel: "ascuns" }, laOra: "21:34", sursa: SURSA_SOSIRI, vizitatori: true },
+      ],
+      actiuni: [],
+      rezultat: null,
+      simulat: true,
+      fel: "fara_actiune",
+    },
+    {
+      id: "d-2132-scena",
+      laOra: "21:32",
+      declansator: "Scena centrală se umple înainte de concert",
+      rezumat: "Am mutat 2 angajați fără zonă fixă la Scena centrală.",
+      motiv: "Scena centrală a trecut de 80% din capacitate, iar angajații fără zonă fixă erau liberi.",
+      dovezi: [
+        { eticheta: "Încărcarea Scenei centrale", cifra: { fel: "valoare", n: 83 }, unitate: "%", laOra: "21:32", sursa: "Telefoanele din zonă", vizitatori: false },
+        { eticheta: "În Scena centrală", cifra: { fel: "valoare", n: 2480 }, laOra: "21:32", sursa: "Telefoanele din zonă", vizitatori: true },
+        { eticheta: "Angajați la Scena centrală", cifra: { fel: "valoare", n: 6 }, unitate: "angajați", laOra: "21:32", sursa: "Tabelul zonelor", vizitatori: false },
+      ],
+      actiuni: [
+        {
+          id: "a-2132-muta",
+          fel: "muta_angajati",
+          text: "Mut 2 angajați fără zonă fixă la Scena centrală.",
+          treapta: "automata",
+          stare: "in_anulare",
+          loc: zona("scena-centrala", "Scena centrală"),
+          aplicataLa: "21:32",
+          sePoateAnula: true,
+        },
+      ],
+      rezultat: null,
+      simulat: true,
+      fel: "actiune",
     },
     {
       id: "d-2130-beraria",
@@ -107,8 +174,8 @@ export const TABLOU_PROBA: TablouAgent = {
       rezumat: "Voiam să mut 4 angajați de la Berăria Nibiru la Poarta Arenei.",
       motiv: "Berăria Nibiru are mai mulți angajați decât îi trebuie pentru câți oameni sunt acum în ea.",
       dovezi: [
-        { eticheta: "În Berăria Nibiru", cifra: { fel: "valoare", n: 640 }, laOra: "21:30", sursa: "Telefoanele din zonă" },
-        { eticheta: "Angajați în Berăria Nibiru", cifra: { fel: "valoare", n: 6 }, unitate: "angajați", laOra: "21:30", sursa: "Tabelul zonelor" },
+        { eticheta: "În Berăria Nibiru", cifra: { fel: "valoare", n: 640 }, laOra: "21:30", sursa: "Telefoanele din zonă", vizitatori: true },
+        { eticheta: "Angajați în Berăria Nibiru", cifra: { fel: "valoare", n: 6 }, unitate: "angajați", laOra: "21:30", sursa: "Tabelul zonelor", vizitatori: false },
       ],
       actiuni: [
         {
@@ -124,6 +191,7 @@ export const TABLOU_PROBA: TablouAgent = {
       ],
       rezultat: null,
       simulat: true,
+      fel: "actiune",
     },
     {
       id: "d-2122-arena",
@@ -132,8 +200,8 @@ export const TABLOU_PROBA: TablouAgent = {
       rezumat: "Am mutat 4 angajați de la Acces rapid Vest la Poarta Arenei.",
       motiv: "Coada de la Poarta Arenei trecuse de 10 minute, iar Acces rapid Vest era aproape goală.",
       dovezi: [
-        { eticheta: "Așteptarea la Poarta Arenei", cifra: { fel: "valoare", n: 11 }, unitate: "min", laOra: "21:22", sursa: "Senzorul Poarta Arenei" },
-        { eticheta: "Sosesc la Acces rapid Vest în 15 minute", cifra: { fel: "valoare", n: 120 }, laOra: "21:22", sursa: SURSA_SOSIRI },
+        { eticheta: "Așteptarea la Poarta Arenei", cifra: { fel: "valoare", n: 11 }, unitate: "min", laOra: "21:22", sursa: "Senzorul Poarta Arenei", vizitatori: false },
+        { eticheta: "Sosesc la Acces rapid Vest în 15 minute", cifra: { fel: "valoare", n: 120 }, laOra: "21:22", sursa: SURSA_SOSIRI, vizitatori: true },
       ],
       actiuni: [
         {
@@ -144,18 +212,20 @@ export const TABLOU_PROBA: TablouAgent = {
           stare: "aplicata",
           loc: ARENA,
           aplicataLa: "21:22",
+          anulareRefuzata: "angajații sunt deja la post la Poarta Arenei.",
           sePoateAnula: false,
         },
       ],
       rezultat: {
-        masuratLa: "21:37",
+        masuratLa: "21:32",
         randuri: [
-          { eticheta: "Așteptarea la Poarta Arenei", inainte: { fel: "valoare", n: 11 }, dupa: { fel: "valoare", n: 4 }, unitate: "min", maiBine: "scade" },
-          { eticheta: "La coadă la Poarta Arenei", inainte: { fel: "valoare", n: 420 }, dupa: { fel: "valoare", n: 170 }, maiBine: "scade" },
-          { eticheta: "Angajați la Poarta Arenei", inainte: { fel: "valoare", n: 5 }, dupa: { fel: "valoare", n: 9 }, unitate: "angajați", maiBine: "creste" },
+          { eticheta: "Așteptarea la Poarta Arenei", inainte: { fel: "valoare", n: 11 }, dupa: { fel: "valoare", n: 4 }, unitate: "min", maiBine: "scade", vizitatori: false },
+          { eticheta: "La coadă la Poarta Arenei", inainte: { fel: "valoare", n: 420 }, dupa: { fel: "valoare", n: 170 }, maiBine: "scade", vizitatori: true },
+          { eticheta: "Angajați la Poarta Arenei", inainte: { fel: "valoare", n: 5 }, dupa: { fel: "valoare", n: 9 }, unitate: "angajați", maiBine: "creste", vizitatori: false },
         ],
       },
       simulat: true,
+      fel: "actiune",
     },
     {
       id: "d-2118-space-theatre",
@@ -164,8 +234,8 @@ export const TABLOU_PROBA: TablouAgent = {
       rezumat: "Propuneam o notificare pentru vizitatorii din Food Corner: Space Theatre are locuri libere.",
       motiv: "Food Corner trecuse de 80% din capacitate.",
       dovezi: [
-        { eticheta: "Încărcarea Food Corner", cifra: { fel: "valoare", n: 86 }, unitate: "%", laOra: "21:18", sursa: "Telefoanele din zonă" },
-        { eticheta: "În Space Theatre", cifra: { fel: "ascuns" }, laOra: "21:18", sursa: "Telefoanele din zonă" },
+        { eticheta: "Încărcarea Food Corner", cifra: { fel: "valoare", n: 86 }, unitate: "%", laOra: "21:18", sursa: "Telefoanele din zonă", vizitatori: false },
+        { eticheta: "În Space Theatre", cifra: { fel: "ascuns" }, laOra: "21:18", sursa: "Telefoanele din zonă", vizitatori: true },
       ],
       actiuni: [
         {
@@ -180,6 +250,7 @@ export const TABLOU_PROBA: TablouAgent = {
       ],
       rezultat: null,
       simulat: true,
+      fel: "actiune",
     },
     {
       id: "d-2112-scena",
@@ -188,8 +259,8 @@ export const TABLOU_PROBA: TablouAgent = {
       rezumat: "Am mutat 2 angajați de la Hype Play la Scena centrală.",
       motiv: "Scena centrală a trecut de 80% din capacitate cu 20 de minute înainte de concert.",
       dovezi: [
-        { eticheta: "În Scena centrală", cifra: { fel: "valoare", n: 2350 }, laOra: "21:12", sursa: "Telefoanele din zonă" },
-        { eticheta: "În Hype Play", cifra: { fel: "valoare", n: 90 }, laOra: "21:12", sursa: "Telefoanele din zonă" },
+        { eticheta: "În Scena centrală", cifra: { fel: "valoare", n: 2350 }, laOra: "21:12", sursa: "Telefoanele din zonă", vizitatori: true },
+        { eticheta: "În Hype Play", cifra: { fel: "valoare", n: 90 }, laOra: "21:12", sursa: "Telefoanele din zonă", vizitatori: true },
       ],
       actiuni: [
         {
@@ -205,6 +276,7 @@ export const TABLOU_PROBA: TablouAgent = {
       ],
       rezultat: null,
       simulat: true,
+      fel: "actiune",
     },
     {
       id: "d-2105-parc",
@@ -212,7 +284,7 @@ export const TABLOU_PROBA: TablouAgent = {
       declansator: "Parcul de distracții pierde public",
       rezumat: "Propuneam o notificare pentru vizitatorii de pe promenadă despre Parcul de distracții.",
       motiv: "Parcul de distracții a pierdut o treime din vizitatori în 20 de minute.",
-      dovezi: [{ eticheta: "În Parcul de distracții", cifra: { fel: "valoare", n: 380 }, laOra: "21:05", sursa: "Telefoanele din zonă" }],
+      dovezi: [{ eticheta: "În Parcul de distracții", cifra: { fel: "valoare", n: 380 }, laOra: "21:05", sursa: "Telefoanele din zonă", vizitatori: true }],
       actiuni: [
         {
           id: "a-2105-notificare",
@@ -226,14 +298,15 @@ export const TABLOU_PROBA: TablouAgent = {
       ],
       rezultat: null,
       simulat: true,
+      fel: "actiune",
     },
     {
       id: "d-2058-arena",
       laOra: "20:58",
       declansator: "Concertul din Nibiru Arena începe la 21:30",
       rezumat: "Am încercat să deschid a doua linie de control la Poarta Arenei.",
-      motiv: "Sosirile spre Nibiru Arena încep de obicei cu 30 de minute înainte de concert.",
-      dovezi: [{ eticheta: "Sosesc la Poarta Arenei în 15 minute", cifra: { fel: "valoare", n: 540 }, laOra: "20:58", sursa: "Împărțirea sosirilor pe porți" }],
+      motiv: "La Poarta Arenei stăteau la coadă 210 oameni, cu o jumătate de oră înainte de concert.",
+      dovezi: [{ eticheta: "La coadă la Poarta Arenei", cifra: { fel: "valoare", n: 210 }, laOra: "20:58", sursa: "Senzorul Poarta Arenei", vizitatori: true }],
       actiuni: [
         {
           id: "a-2058-linie",
@@ -247,6 +320,7 @@ export const TABLOU_PROBA: TablouAgent = {
       ],
       rezultat: null,
       simulat: true,
+      fel: "actiune",
     },
   ],
   porti: [

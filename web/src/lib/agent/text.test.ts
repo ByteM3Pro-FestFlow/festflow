@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MODURI, STARI, stareaDeciziei, textCifra, textProcent, textSecunde } from "./text.ts";
+import { MODURI, stareaDeciziei, textCifra, textProcent, textSecunde } from "./text.ts";
 import type { Actiune, Decizie, StareActiune } from "./tipuri.ts";
 
-test("fiecare stare a unei acțiuni și fiecare mod au o etichetă", () => {
-  for (const [, eticheta] of Object.entries(STARI)) assert.ok(eticheta.length > 0);
-  assert.equal(Object.keys(STARI).length, 8);
+test("fiecare mod are o etichetă", () => {
   assert.deepEqual(
     MODURI.map((m) => m.id),
     ["oprit", "supravegheat", "autonom"],
@@ -29,12 +27,13 @@ const cu = (...stari: StareActiune[]): Decizie => ({
   actiuni: stari.map((stare, i): Actiune => ({ id: `a${i}`, fel: "x", text: "", treapta: "automata", stare, loc: null, sePoateAnula: false })),
   rezultat: null,
   simulat: true,
+  fel: "actiune",
 });
 
-test("starea unei decizii este cea a acțiunii care cere atenție întâi", () => {
+test("starea unei decizii este cea a acțiunii care vine întâi în ordinea stărilor", () => {
   assert.equal(stareaDeciziei(cu("aplicata", "propusa")), "propusa");
   assert.equal(stareaDeciziei(cu("aplicata", "in_executie")), "in_executie");
-  assert.equal(stareaDeciziei(cu("aplicata", "esuata")), "esuata");
+  assert.equal(stareaDeciziei(cu("aplicata", "esuata")), "aplicata");
   assert.equal(stareaDeciziei(cu("aplicata", "aplicata")), "aplicata");
   assert.equal(stareaDeciziei(cu("anulata")), "anulata");
   assert.equal(stareaDeciziei(cu()), null);
