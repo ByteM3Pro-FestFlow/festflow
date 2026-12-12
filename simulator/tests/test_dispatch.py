@@ -1318,6 +1318,7 @@ def plina_closures() -> dict:
         first, last = int(at(CLOSURE[0]) // 60), int(at(CLOSURE[1]) // 60)
         coverage = e.series(["coverage"])["data"]["coverage"][first:last]
         score["coverage_mean"] = sum(coverage) / len(coverage)
+        score["entrance_person_minutes"] = entrance_person_minutes(e)
         runs[closed] = (score, waited_from)
     return runs
 
@@ -1330,6 +1331,7 @@ def test_closing_entrances_never_improves_the_score(plina_closures, closed):
     assert score["uncovered_staff_minutes"] >= open_score["uncovered_staff_minutes"]
     assert score["gate_diverted_person_minutes"] >= open_score["gate_diverted_person_minutes"]
     assert score["coverage_mean"] <= open_score["coverage_mean"]
+    assert score["entrance_person_minutes"] >= open_score["entrance_person_minutes"]
     for since in waited_from.values():  # people waited at a closed gate from `since` on
         assert score["max_gate_wait_s"] >= at(CLOSURE[1]) - since - 30
     if closed == 2:  # both closed: nobody can go round, so they wait the whole hour
@@ -1604,6 +1606,14 @@ def surge_at_west(close: bool) -> tuple:
     return e, last
 
 
+def entrance_person_minutes(e) -> float:
+    """Everyone's minutes lost at the entrances: queuing at any gate (the per-minute queue
+    series) plus walking round a closed one (the engine's cumulative counter)."""
+    data = e.series(None)["data"]
+    queued = sum(sum(data[f"queue:{g.info.id}"]) for g in e.gates)
+    return queued + e.dispatch_score["gate_diverted_person_minutes"]
+
+
 def test_closing_the_surge_gate_does_not_win_the_surge():
     """The surge is about its people, not about one gate: with its gate closed they queue
     at the other entrance, and that wait is theirs."""
@@ -1612,15 +1622,14 @@ def test_closing_the_surge_gate_does_not_win_the_surge():
     assert lost["state"] == last["state"] == "failed"
     assert last["text"].startswith("așteptarea a ajuns la ")
     a, b = plain.staffing_status()["score"], closed.staffing_status()["score"]
-    assert (
-        (b["challenges_resolved"], b["challenges_failed"])
-        == (
-            a["challenges_resolved"],
-            a["challenges_failed"],
-        )
-        == (0, 1)
-    )
-    assert b["gate_diverted_person_minutes"] > 0  # the walk round is counted
+    assert b["challenges_resolved"] <= a["challenges_resolved"] == 0
+    assert b["challenges_failed"] >= a["challenges_failed"] == 1
+    # The time the wave loses at the entrances, walking round included, is far worse.
+    # Not asserted: `max_gate_wait_s` (953 s without the closure, 738 s with it) and
+    # `uncovered_staff_minutes` (163,0 and 162,5) come out a little lower, because the walk
+    # round (8 to 14 minutes) spreads the wave's arrivals at the east entrance.
+    assert b["gate_diverted_person_minutes"] > 0
+    assert entrance_person_minutes(closed) > 1.5 * entrance_person_minutes(plain)
 
 
 def test_nothing_done_at_a_closed_gate_lowers_its_wait_or_its_need():
