@@ -19,7 +19,8 @@ function Numar({ valoare }: { valoare: Valoare }) {
   return <NumberFlow value={valoare} locales="ro-RO" transformTiming={{ duration: 450, easing: "ease-out" }} />;
 }
 
-function Cifra({
+/** Cardul unei cifre mari; îl folosește și pagina de business, ca cifrele să arate la fel peste tot. */
+export function Cifra({
   titlu,
   children,
   nota,
