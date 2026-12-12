@@ -1,4 +1,4 @@
-# Serviciile de bază FestFlow. Merge la fel pe Mac mini și pe un laptop.
+# Tot sistemul FestFlow. Merge la fel pe Mac mini și pe un laptop.
 # Porturile ascultă doar pe 127.0.0.1; în exterior se ajunge doar prin tunel.
 name: festflow
 
@@ -16,10 +16,13 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U festflow -d festflow"]
+      # Prin TCP: la prima pornire, serverul temporar care creează baza ascultă doar pe socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U festflow -d festflow"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 60s
+      start_interval: 1s
 
   redis:
     image: redis:8.6.10-alpine
@@ -34,15 +37,35 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 20s
+      start_interval: 1s
+
+  # Rulează o dată la fiecare `up`, înaintea API-ului: schema, apoi datele demo.
+  # O migrare picată oprește pornirea; niște date demo refuzate, nu.
+  migrate:
+    image: festflow-api
+    pull_policy: never
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - |
+        alembic upgrade head || exit 1
+        python -m festflow.seed || echo "ATENȚIE: datele demo NU s-au actualizat; API-ul pornește cu cele vechi. Dacă eroarea de mai sus este ForeignKeyViolation, harta nouă nu mai are o zonă sau un senzor cu evenimente: golește seara, apoi rulează din nou migrate (infra/README.md)."
+    environment: &backend-env
+      DATABASE_URL: postgresql+psycopg://festflow:${POSTGRES_PASSWORD}@postgres:5432/festflow
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   api:
     build: ../backend
+    image: festflow-api
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg://festflow:${POSTGRES_PASSWORD}@postgres:5432/festflow
-      REDIS_URL: redis://redis:6379/0
-      # Fără token, API-ul pornește, dar /mcp rămâne oprit.
-      MCP_TOKEN: ${MCP_TOKEN:-}
+      <<: *backend-env
+      MCP_TOKEN: ${MCP_TOKEN:?lipsește din infra/.env}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -50,21 +73,61 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
       interval: 15s
       timeout: 6s
       retries: 5
-      start_period: 10s
+      start_period: 30s
+      start_interval: 2s
 
-  # Pagină provizorie până există proiectul Next.js din web/.
-  web:
-    image: nginx:1-alpine
+  # Camera de control conduce tot demo-ul și nu cere parolă: portul rămâne pe 127.0.0.1 și nu
+  # primește niciodată o rută în tunel. Din afară se ajunge doar prin panou, cu CONTROL_PIN.
+  simulator:
+    build:
+      context: ..
+      dockerfile: simulator/Dockerfile
+    image: festflow-simulator
     restart: unless-stopped
+    environment:
+      FESTFLOW_API_URL: http://api:8000
+      FESTFLOW_API_TOKEN: ${MCP_TOKEN}
     ports:
-      - "127.0.0.1:3000:80"
-    volumes:
-      - ./web-placeholder:/usr/share/nginx/html:ro
+      - "127.0.0.1:8765:8765"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+
+  web:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    image: festflow-web
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+      API_TOKEN: ${MCP_TOKEN}
+      SIM_URL: ws://simulator:8765/ws
+      CONTROL_PIN: ${CONTROL_PIN:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+    # Fără depends_on: panoul pornește și merge și când API-ul sau simulatorul lipsesc.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
 
 volumes:
   postgres-data:

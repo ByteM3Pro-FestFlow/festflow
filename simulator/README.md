@@ -23,6 +23,8 @@ Cu `--publish`, simulatorul trimite la API ce produc telefoanele și senzorii vi
 
 Cu `--publish --reset-api`, fiecare rulare nouă cere întâi API-ului să golească seara (`POST /v1/simulation/reset`). Fără el, datele rulării vechi rămân pe server. Folosește-l doar pe un API al tău: șterge datele simulate ale tuturor celor care îl folosesc.
 
+Cu `--wait-for-start`, API-ul rămâne neatins (nici golire, nici ceas) până la prima comandă care pornește seara: „Pornește”, un pas sau „Repornește”. Așa rulează în Docker, ca o repornire a containerului să nu șteargă singură seara. Motorul nu își ține starea pe disc, deci după o repornire „Pornește” începe o seară nouă, de la 17:00.
+
 ## Ce poți face din camera de control
 
 - **Rulezi configurații diferite.** Alegi un scenariu și apeși „Repornește”; în același dialog schimbi populația, ponderile, sămânța și personalul. Scenariile sunt fișiere în `scenarios/`.
