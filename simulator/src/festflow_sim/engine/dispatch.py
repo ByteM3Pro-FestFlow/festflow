@@ -103,6 +103,16 @@ CHALLENGE_SPECS = [
                 "default": 300,
                 "unit": "s",
             },
+            {
+                "key": "lead_s",
+                "label": "Anunțat cu",
+                "type": "number",
+                "min": 0,
+                "max": 3600,
+                "step": 60,
+                "default": 0,
+                "unit": "s",
+            },
         ],
     },
     {
@@ -1055,7 +1065,9 @@ class DispatchMixin:
                 gate = self.gates[ch.gate]
                 need = needs.get(f"gate:{gate.info.id}")
                 wait = len(gate.queue) / self._rate_per_min(gate) * 60.0 if gate.open else 0.0
-                extra["max_wait"] = max(extra.get("max_wait", 0.0), wait)
+                coming = t < extra["arrive_t"]  # announced ahead: the wave is still on the way
+                if not coming:  # a queue before the wave is not the wave's
+                    extra["max_wait"] = max(extra.get("max_wait", 0.0), wait)
                 entered = sum(1 for a in extra["members"] if a.arrived_t is not None)
                 ch.progress = entered / len(extra["members"])
                 ch.required = need.required if need else 0
@@ -1065,6 +1077,8 @@ class DispatchMixin:
                     f"au intrat {entered} din {len(extra['members'])}, "
                     f"așteptare {wait / 60:.1f} min"
                 )
+                if coming:
+                    ch.text = f"sosesc de la {self.local(extra['arrive_t'])}; {ch.text}"
                 if entered == len(extra["members"]):
                     self._ch_finish_gate(ch)
                 elif t >= ch.deadline_t:
@@ -1193,6 +1207,7 @@ class DispatchMixin:
                 raise CommandError("valurile vin la intrările în complex, nu la Arena")
             count = int(_number(c, "count", 50, 5000, 600))
             spread = _number(c, "spread_s", 0, 3600, 300)
+            lead = _number(c, "lead_s", 0, 3600, 0)
             ch = self._new_challenge(kind, f"Val la {gate.info.name}: {count} oameni")
             ch.gate = gate.info.index
             ch.x, ch.y = float(gate.info.x), float(gate.info.y)
@@ -1205,6 +1220,7 @@ class DispatchMixin:
                 None,
                 None,
                 ch.label,
+                lead,
             )
             ch.extra.update(
                 members=[
@@ -1212,8 +1228,9 @@ class DispatchMixin:
                 ],
                 base=gate.staff,
                 wave_id=wave_id,
+                arrive_t=t + lead,  # judged from the first possible arrival
             )
-            ch.deadline_t = t + spread + 1800.0
+            ch.deadline_t = t + lead + spread + 1800.0
         elif kind == "gate_failure":
             gate = self._gate(c.get("gate"))
             if gate.info.zone >= 0:  # judged by the wait at the other site gates

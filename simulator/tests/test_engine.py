@@ -529,6 +529,105 @@ def test_wave_at_a_gate_enters_through_the_queue_at_the_gate_rate():
     assert failures(e) == []
 
 
+def sent_t(e: Engine, ev: dict) -> float:
+    moment = datetime.strptime(ev["occurred_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=e.start_dt.tzinfo
+    )
+    return (moment - e.start_dt).total_seconds()
+
+
+def test_a_wave_announced_ahead_arrives_after_its_lead_and_reports_its_approach():
+    e = empty(staff_gate=0, emit=True)
+    e.advance(600)
+    t0, lead, spread = e.t, 1200.0, 300.0
+    before = e.status()["totals"]["approaching"]
+    wave_id = e.command(
+        {
+            "cmd": "wave",
+            "count": 300,
+            "gate": "poarta-vest",
+            "spread_s": spread,
+            "lead_s": lead,
+            "ticket_share": 1.0,
+            "app_share": 1.0,
+        }
+    )["wave_id"]
+    groups = [e.groups[gid] for gid in e.waves[wave_id]["groups"]]
+    members = [a for g in groups for a in g.members]
+    assert e.status()["totals"]["approaching"] == before + 300
+    assert all(t0 + lead <= g.arrive_t <= t0 + lead + spread for g in groups)
+    gate = e.gates[WORLD.gate_index["poarta-vest"]]
+    for moment in (t0 + 300, t0 + 900, t0 + lead - 1):
+        e.run_until(moment)
+        assert not any(e.ONMAP[a.id] for a in members) and not gate.queue
+        assert e.approaching == 300 and e.queued == 0
+        assert failures(e) == []
+    # Every phone with a ticket reports each ring it still has ahead, before arriving.
+    device = {a.device_id: a for a in members}
+    approach = [ev for ev in e.outbox if ev["type"] == "approach"]
+    assert approach and all(ev["device_id"] in device for ev in approach)
+    for a in members:
+        rings = [d for d in Engine.APPROACH_THRESHOLDS_M if d < a.group.origin_m]
+        assert sorted(ev["distance_m"] for ev in approach if ev["device_id"] == a.device_id) == (
+            sorted(rings)
+        )
+    errors = []
+    for ev in approach:
+        g = device[ev["device_id"]].group
+        left = g.arrive_t - sent_t(e, ev)
+        assert sent_t(e, ev) < t0 + lead and left == pytest.approx(
+            travel_seconds(ev["distance_m"]), abs=1
+        )
+        errors.append(abs(ev["eta_seconds"] - left) / left)
+    assert max(errors) < 0.4 and sum(errors) / len(errors) < 0.1  # the usual 8 % noise
+    assert e.ev_counts["approach"] == len(approach)
+    for moment in (t0 + lead + 60, t0 + lead + spread, t0 + lead + spread + 900):
+        e.run_until(moment)
+        assert failures(e) == []
+    assert e.inside == 300 and e.approaching == 0
+    assert all(t0 + lead <= a.arrived_t for a in members)
+
+
+def test_a_wave_announced_ahead_still_comes_in_manual_mode():
+    e = empty(staff_gate=0)
+    e.command({"cmd": "mode", "mode": "manual"})
+    e.command({"cmd": "wave", "count": 40, "gate": "poarta-est", "spread_s": 0, "lead_s": 600})
+    e.advance(599)
+    assert e.approaching == 40 and e.inside == 0
+    e.advance(301)
+    assert e.inside == 40
+    assert failures(e) == []
+
+
+def test_lead_is_only_for_a_wave_at_a_site_gate():
+    e = empty()
+    before = digest(e)
+    point = WORLD.zone_polys[WORLD.zone_index["beraria"]].representative_point()
+    for bad in (
+        {"cmd": "wave", "count": 10, "at": [0.5, 432], "lead_s": 600},
+        {"cmd": "wave", "count": 10, "at": [point.x, point.y], "lead_s": 600},
+        {"cmd": "wave", "count": 10, "zone": "beraria", "lead_s": 60},
+        {"cmd": "wave", "count": 10, "gate": "poarta-vest", "lead_s": -1},
+        {"cmd": "wave", "count": 10, "gate": "poarta-vest", "lead_s": 7201},
+        {"cmd": "wave", "count": 10, "gate": "poarta-vest", "lead_s": "600"},
+        {"cmd": "wave", "count": 10, "gate": "poarta-vest", "lead_s": True},
+    ):
+        with pytest.raises(CommandError):
+            e.command(bad)
+    with pytest.raises(CommandError, match="lead_s se folosește doar cu o poartă"):
+        e.command({"cmd": "wave", "count": 10, "at": [0.5, 432], "lead_s": 600})
+    assert digest(e) == before and e.command_log == [] and e.waves == {}
+    # Zero, or no lead at all, is the wave of before: the same draws, the same evening.
+    a, b = empty(), empty()
+    a.command({"cmd": "wave", "count": 200, "gate": "poarta-vest", "spread_s": 300})
+    b.command({"cmd": "wave", "count": 200, "gate": "poarta-vest", "spread_s": 300, "lead_s": 0})
+    a.command({"cmd": "wave", "count": 20, "at": [0.5, 432]})
+    b.command({"cmd": "wave", "count": 20, "at": [0.5, 432], "lead_s": 0})
+    a.advance(1800)
+    b.advance(1800)
+    assert digest(a) == digest(b)
+
+
 def test_staff_at_a_gate_add_lanes():
     e = empty(staff_gate=0)
     gate = e.gates[WORLD.gate_index["poarta-est"]]

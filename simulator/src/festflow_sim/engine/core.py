@@ -583,6 +583,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         stay_s: float | None = None,
         first_goal=None,
         through_gate: bool = True,
+        announced: bool = False,
     ) -> Group:
         rng = self.rng
         g = Group(len(self.groups) + 1)
@@ -657,7 +658,9 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         if through_gate:
             self._push(arrive_t, EV_ARRIVE, g, 0)
             self._pending_groups.append(g)
-        if ticket and g.scripted and g.profile != "no_show":
+        # Phones on the way report the last rings: the scenario's own population, and a
+        # wave announced ahead (`lead_s`), whose people are still far from the gate.
+        if ticket and (g.scripted or announced) and g.profile != "no_show":
             for a in g.members:
                 if not a.app:
                     continue
@@ -1716,9 +1719,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
                 start = q.start_t + (delay if q is p else max(0.0, end - q.start_t))
                 end = min(start + length, self.closing_t)
                 if end - start < min(length, 600.0):
-                    raise CommandError(
-                        f"întârzierea ar lăsa {q.name} fără timp până la închidere"
-                    )
+                    raise CommandError(f"întârzierea ar lăsa {q.name} fără timp până la închidere")
                 moved.append((q, start, end))
             for q, start, end in moved:
                 q.start_t, q.end_t = start, end
@@ -1880,6 +1881,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         ticket_share = _number(c, "ticket_share", 0, 1, self.s["ticket_share"])
         app_share = _number(c, "app_share", 0, 1, self.s["app_share"])
         spread = _number(c, "spread_s", 0, 7200, 120)
+        lead = _number(c, "lead_s", 0, 7200, 0)
         stay = c.get("stay_min")
         stay_s = None if stay is None else _number(c, "stay_min", 1, 1440) * 60
         dest = None if c.get("dest") is None else self._zone(c["dest"])
@@ -1888,8 +1890,12 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
             place = ("gate", self.world.site_gates[0])
         if place[0] == "gate" and self.gates[place[1]].info.zone >= 0:
             raise CommandError("valurile intră pe la porțile complexului, nu pe la Arena")
+        if lead > 0 and place[0] != "gate":
+            raise CommandError("lead_s se folosește doar cu o poartă")
         label = str(c.get("label") or f"Val manual {len(self.waves) + 1}")[:64]
-        wave_id = self._wave(count, place, ticket_share, app_share, spread, stay_s, dest, label)
+        wave_id = self._wave(
+            count, place, ticket_share, app_share, spread, stay_s, dest, label, lead
+        )
         return {"wave_id": wave_id}
 
     def _wave(
@@ -1902,8 +1908,11 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         stay_s: float | None,
         dest: int | None,
         label: str,
+        lead: float = 0.0,
     ) -> int:
-        """Add `count` people at a site gate (through its queue) or straight inside."""
+        """Add `count` people at a site gate (through its queue) or straight inside. With
+        a `lead`, the people at a gate are still on the way: they arrive between `lead` and
+        `lead + spread` seconds from now, and their phones report the approach."""
         wave_id = len(self.waves) + 1
         wave = {"id": wave_id, "label": label, "created_t": self.t, "count": count, "groups": []}
         self.waves[wave_id] = wave
@@ -1915,12 +1924,13 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
                 g = self._new_group(
                     size,
                     ticket,
-                    arrive_t=self.t + self.rng.uniform(0, spread),
+                    arrive_t=self.t + lead + self.rng.uniform(0, spread),
                     gate=place[1],
                     app_share=app_share,
                     wave=wave_id,
                     stay_s=stay_s,
                     first_goal=dest,
+                    announced=lead > 0,
                 )
             else:
                 g = self._new_group(
