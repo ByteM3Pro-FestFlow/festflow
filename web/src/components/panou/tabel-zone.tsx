@@ -106,7 +106,7 @@ export function TabelZone({
                         max={999}
                         value={personal[z.id]}
                         onChange={(e) => onPersonal(z.id, Math.min(999, Math.max(0, Math.trunc(Number(e.target.value)))))}
-                        className="h-11 w-16 rounded-md border border-foreground/8 bg-foreground/3 px-2 text-right text-[16px] lg:h-8.5 lg:w-14 lg:text-sm outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/25"
+                        className="h-11 w-16 rounded-md border border-foreground/8 bg-foreground/3 px-2 text-right text-base lg:h-8.5 lg:w-14 lg:text-sm outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/25"
                       />
                       ) : (
                         <span className="text-base">{personal[z.id]}</span>

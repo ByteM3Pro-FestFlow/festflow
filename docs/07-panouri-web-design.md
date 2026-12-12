@@ -267,7 +267,7 @@ Telefoanele controlate sunt excepția, pentru că sunt ale echipei și nu aparț
 
 **Pe fiecare pagină este o singură hartă.** Camera de control a simulatorului rămâne o pagină separată, la `/simulare`, și nu se pune într-un cadru lângă harta panoului: două hărți pe aceeași pagină încurcă și sacadează. Harta panoului arată tot ce arată și simularea: oamenii, standurile, activările și atracțiile, cu detaliile care apar pe măsură ce mărești.
 
-Pagina `/live` este și camera de control a serii. Harta este aceeași și arată doar ce a ajuns la API: telefoane, cifre pe zone, senzori. Peste ea, simulatorul adaugă personalul (pătrate), cozile de la intrări, zonele și aleile închise și provocările în curs. Opțiunile lui stau în coloana din dreapta, la „Control”, grupate pe ce conduci: public, locuri, personal, provocări, setări.
+Pagina `/live` este și camera de control a serii. Harta este aceeași și arată doar ce a ajuns la API: telefoane, cifre pe zone, senzori. Peste ea, simulatorul adaugă angajații (pătrate violet, culoarea `--ff-staff` din temă, aceeași ca în simulator), cozile de la intrări, zonele și aleile închise și provocările în curs. Opțiunile lui stau în coloana din dreapta, la „Control”, grupate pe ce conduci: public, locuri, personal, provocări, setări.
 
 Intrarea personalului are singurul senzor real. Simularea nu trimite pe nimeni acolo, deci cifra ei crește doar când trece cineva prin fața senzorului, iar fiecare trecere apare în „Se întâmplă acum”. Cardul „Telefoanele noastre” spune câte iPhone-uri sunt conectate și unde este fiecare.
 
@@ -275,12 +275,12 @@ Camera de control proprie a simulatorului (`simulator/`, portul 8765) rămâne p
 
 ### Aplicația de staff după ghidurile Apple
 
-Tema comună (#166) cere o interfață simplă, după ghidurile Apple (Human Interface Guidelines). Aplicația de staff le aplică astfel, doar în interiorul ei (`web/src/components/staff/hig.css`); pagina `/live` și simulatorul rămân cum sunt până se hotărăște tema:
+Tema comună (#166) cere o interfață simplă, după ghidurile Apple (Human Interface Guidelines). Aplicația de staff le aplică astfel, doar în interiorul ei (`web/src/components/staff/hig.css`); pagina `/live` își păstrează cardurile cu linie de lumină și butonul în degrade, cum a hotărât tema pentru panou:
 
 | Ce | Cum |
 | --- | --- |
 | Așezare | Bară laterală pentru secțiuni, bară de instrumente cu titlul și comenzile, inspector în dreapta; pe telefon, bară de file |
-| Literă | Litera sistemului (San Francisco pe Mac și pe iPhone), la mărimile din `design/tokens.json` |
+| Literă | Cele trei familii ale panoului (Plus Jakarta Sans, Inter, JetBrains Mono) și doar cele șase roluri de text din `design/tokens.json`; litera sistemului rămâne pe iPhone |
 | Culoare | Una singură de accent, rozul de brand, pentru acțiunea principală și pentru ce e ales; restul sunt culorile cu sens (bilet, promenadă, încărcare, angajați) |
 | Carduri | Suprafață plină și contur de un pixel; fără umbră, fără linia de lumină, fără degradeuri |
 | Butoane | Acțiunea principală e plină, în culoarea de accent, una pe card; restul sunt gri |

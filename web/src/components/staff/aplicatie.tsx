@@ -223,7 +223,7 @@ export function AplicatieStaff({ rol }: { rol: Rol }) {
             <i aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-base font-bold text-primary-foreground not-italic">F</i>
             <div>
               <h1 className="text-lg leading-tight">FestFlow</h1>
-              <p className="text-xs text-muted-foreground">Staff</p>
+              <p className="text-xs text-muted-foreground">Echipa</p>
             </div>
           </div>
 
@@ -455,7 +455,7 @@ export function AplicatieStaff({ rol }: { rol: Rol }) {
                   <span className="relative">
                     <Icon aria-hidden className="size-6" />
                     {id === "acum" && deFacut > 0 && (
-                      <span className="absolute -top-1 -right-3 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[11px] leading-none font-semibold text-background">
+                      <span className="absolute -top-1 -right-3 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-xs leading-none font-semibold text-background">
                         {deFacut}
                       </span>
                     )}
