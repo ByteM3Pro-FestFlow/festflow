@@ -972,3 +972,17 @@ def test_closing_a_site_gate_closes_the_visits_of_those_sent_round():
     assert len(away) > 40
     assert not e.PER_CONF[away].any() and (e.CONF[away] == -1).all()
     assert failures(e) == []
+
+
+def test_an_outage_still_running_at_the_end_releases_its_events():
+    e = make(people=300, app_share=1.0, emit=True)
+    e.run_until(e.end_t - 3600)
+    e.command({"cmd": "wave", "count": 60, "at": [300, 376], "app_share": 1, "stay_min": 600})
+    e.command({"cmd": "incident", "kind": "network_outage", "duration_s": 7200})
+    e.run_until(e.end_t - 1)
+    held = len(e.offline_queue)
+    assert held > 100 and e.network_down
+    sent = len(e.outbox)
+    e.run_until(e.end_t)
+    assert e.offline_queue == [] and not e.network_down
+    assert len(e.outbox) >= sent + held

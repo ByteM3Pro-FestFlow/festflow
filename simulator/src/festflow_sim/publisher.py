@@ -22,6 +22,10 @@ DEVICE_BATCH = 5000
 DROP_STATUSES = {422}  # the contract: only an unreadable batch is thrown away
 
 
+class _NewRun(Exception):
+    """A new run began while this pass was sending: start the pass again from the top."""
+
+
 class Publisher:
     def __init__(
         self,
@@ -143,16 +147,19 @@ class Publisher:
             raw = response.read()
         return json.loads(raw) if raw else {}
 
-    def _send(self, queue: deque, size: int, method: str, path: str, wrap) -> int:
+    def _send(self, queue: deque, size: int, path: str, wrap, generation: int) -> int:
         """Send one batch from the head of `queue`. The batch leaves the queue only on
-        a 200, or on a 422, which says it will never be accepted."""
+        a 200, or on a 422, which says it will never be accepted. Raises `_NewRun` if
+        the run changed before or during the call, so that a new run always starts with
+        its reset, clock and devices and never with events of phones not yet registered."""
         with self._lock:
-            generation = self._generation
+            if generation != self._generation:
+                raise _NewRun
             batch = [queue[i] for i in range(min(size, len(queue)))]
         if not batch:
             return 0
         try:
-            result = self._call(method, path, wrap(batch))
+            result = self._call("POST", path, wrap(batch))
         except urllib.error.HTTPError as error:
             if error.code not in DROP_STATUSES:
                 raise
@@ -161,11 +168,59 @@ class Publisher:
             result = {"rejected": batch}
         with self._lock:
             if generation != self._generation:
-                return 0  # a new run began meanwhile; the queue now holds its items
+                raise _NewRun  # the queue now holds the new run's items: leave them
             for _ in batch:
                 queue.popleft()
         self.rejected += len(result.get("rejected", []))
         return len(batch)
+
+    def _pass(self) -> None:
+        """One delivery pass, always in the order: remote reset, clock, devices,
+        sensor readings, phone events."""
+        with self._lock:
+            generation = self._generation
+            reset_due = self._reset_due
+        if reset_due:
+            self._call("POST", "/v1/simulation/reset", None)
+            with self._lock:
+                if generation != self._generation:
+                    raise _NewRun
+                self._reset_due = False
+        with self._lock:
+            if generation != self._generation:
+                raise _NewRun
+            clock, self.clock = self.clock, None
+        if clock is not None:
+            try:
+                self._call("PUT", "/v1/simulation/clock", clock)
+            except Exception:
+                with self._lock:
+                    if generation == self._generation:
+                        self.clock = self.clock or clock
+                raise
+        while not self._stop:
+            sent = self._send(
+                self.devices,
+                DEVICE_BATCH,
+                "/v1/simulation/devices",
+                lambda b: {"event_id": self.event_id, "devices": b},
+                generation,
+            )
+            self.sent_devices += sent
+            if sent:
+                continue  # every phone is registered before anything else goes out
+            done = self._send(
+                self.readings, BATCH, "/v1/sensor-readings", lambda b: {"readings": b}, generation
+            )
+            self.sent_readings += done
+            sent += done
+            done = self._send(
+                self.events, BATCH, "/v1/location-events", lambda b: {"events": b}, generation
+            )
+            self.sent_events += done
+            sent += done
+            if not sent:
+                break
 
     def _run(self) -> None:
         backoff = 0.5
@@ -173,61 +228,11 @@ class Publisher:
             self._wake.wait(timeout=1.0)
             self._wake.clear()
             try:
-                with self._lock:
-                    reset_due = self._reset_due
-                    generation = self._generation
-                if reset_due:
-                    self._call("POST", "/v1/simulation/reset", None)
-                    with self._lock:
-                        if generation == self._generation:
-                            self._reset_due = False
-                with self._lock:
-                    clock, self.clock = self.clock, None
-                if clock is not None:
-                    try:
-                        self._call("PUT", "/v1/simulation/clock", clock)
-                    except Exception:
-                        with self._lock:
-                            if generation == self._generation:
-                                self.clock = self.clock or clock
-                        raise
-                while not self._stop:
-                    with self._lock:
-                        if self._reset_due:
-                            break  # a new run: empty the API before sending more
-                    sent = self._send(
-                        self.devices,
-                        DEVICE_BATCH,
-                        "POST",
-                        "/v1/simulation/devices",
-                        lambda b: {"event_id": self.event_id, "devices": b},
-                    )
-                    self.sent_devices += sent
-                    done = self._send(
-                        self.readings,
-                        BATCH,
-                        "POST",
-                        "/v1/sensor-readings",
-                        lambda b: {"readings": b},
-                    )
-                    self.sent_readings += done
-                    sent += done
-                    done = self._send(
-                        self.events,
-                        BATCH,
-                        "POST",
-                        "/v1/location-events",
-                        lambda b: {"events": b},
-                    )
-                    self.sent_events += done
-                    sent += done
-                    if not sent:
-                        break
-                with self._lock:
-                    if self._reset_due:
-                        self._wake.set()
+                self._pass()
                 self.online = True
                 backoff = 0.5
+            except _NewRun:
+                self._wake.set()
             except Exception as error:  # network down, 401, 404, 5xx: keep the queue, retry
                 if self.online:
                     self.errors += 1

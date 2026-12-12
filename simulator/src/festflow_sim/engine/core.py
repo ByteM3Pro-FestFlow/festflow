@@ -54,7 +54,8 @@ NO_ZONE, DEST_EXIT, DEST_POINT, DEST_NONE = 255, 254, 253, 255
     EV_STAFF,
     EV_RETRY,
     EV_REFRESH,
-) = range(13)
+    EV_END,
+) = range(14)
 
 CLOSING_T = float(((CLOSING_LOCAL_HOUR + 24) - START_LOCAL_HOUR) * 3600)
 GROUP_SIZES = (1, 2, 3, 4, 5, 6)
@@ -330,6 +331,7 @@ class Engine(PhoneMixin, ObserveMixin):
 
         self._refresh_routes()
         self._push(30.0, EV_REFRESH, None, 0)
+        self._push(self.end_t, EV_END, None, 0)
         self._push(60.0, EV_MINUTE, None, 0)
         self.sensor_window_s = 300
         self._sensor_start = 0.0
@@ -1510,6 +1512,11 @@ class Engine(PhoneMixin, ObserveMixin):
         self._refresh_routes()
         self._push(self.t + 30.0, EV_REFRESH, None, 0)
 
+    def _on_end(self, _obj, _arg) -> None:
+        """The evening is over: an outage still running ends, so nothing stays unsent."""
+        for incident_id in [i for i, x in self.incidents.items() if x["kind"] == "network_outage"]:
+            self._clear_incident(incident_id)
+
     def _on_minute(self, _obj, _arg) -> None:
         self._record_minute()
         if self.t >= self.closing_t and self.t < self.closing_t + 60.0:
@@ -2188,6 +2195,7 @@ class Engine(PhoneMixin, ObserveMixin):
         EV_STAFF: _on_staff,
         EV_RETRY: _on_retry,
         EV_REFRESH: _on_refresh,
+        EV_END: _on_end,
     }
 
 

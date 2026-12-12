@@ -256,6 +256,42 @@ def test_restart_during_a_send_does_not_eat_the_new_run():
     assert "pop from an empty deque" not in publisher.stats()["last_error"]
 
 
+@pytest.mark.parametrize("reset_remote", [False, True])
+def test_a_new_run_always_starts_with_its_phones(reset_remote):
+    """Whatever was on the wire at restart, the new run's events never go out before
+    its devices (or before the remote reset, when that is on)."""
+    api = FakeApi()
+    api.delay = 0.3
+    publisher = Publisher(
+        api.url, "tok", "beach-please-2025", timeout=5.0, reset_remote=reset_remote
+    )
+    publisher.offer([{"device_id": "old-d"}], [{"id": "old-e"}], [])
+    assert wait_for(lambda: api.in_flight > 0)  # the old run's devices are being sent
+    publisher.reset()
+    publisher.set_clock("2025-07-12T14:00:00Z", 72, True)
+    publisher.offer([{"device_id": "new-d"}], [{"id": "new-e"}], [{"id": "new-r"}])
+    api.delay = 0.0
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    publisher.close()
+
+    def first(path, key, value):
+        return next(
+            k
+            for k, (_, p, b, _) in enumerate(api.calls)
+            if p == path and any(value in str(item) for item in b.get(key, []))
+        )
+
+    devices = first("/v1/simulation/devices", "devices", "new-d")
+    assert devices < first("/v1/location-events", "events", "new-e")
+    assert devices < first("/v1/sensor-readings", "readings", "new-r")
+    assert not any("old-e" in str(b) for _, _, b, _ in api.calls)  # dropped with the old run
+    paths = api.paths()
+    if reset_remote:
+        assert paths.index("/v1/simulation/reset") < paths.index("/v1/simulation/clock") < devices
+    else:
+        assert "/v1/simulation/reset" not in paths
+
+
 def test_only_an_unreadable_batch_is_dropped():
     api = FakeApi()
     publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)

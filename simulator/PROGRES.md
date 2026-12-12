@@ -14,7 +14,7 @@ Ce există acum:
 - **Trimiterea la API** (`--publish`): înregistrează telefoanele, pune ceasul evenimentului, trimite loturi de cel mult 1.000 și ține o coadă până la confirmare. La o cădere de rețea simulată, evenimentele telefoanelor așteaptă și pleacă după aceea. Este testată doar cu un API fals, pentru că ingestia din backend nu există încă.
 - **Programul** zilei 3 de la Beach, Please! 2025 este în `data/lineup.toml`. Punctul din `docs/01-semifinala.md` cere toate cele patru zile, deci rămâne nebifat.
 - **Patru scenarii** în `scenarios/`: seara demo (6.000 de oameni, o rețea căzută la 21:30, A$AP Rocky întârziat cu 15 minute), o seară mică, una plină cu porți lente și un teren gol pentru lucru de mână.
-- **Teste:** 121 în total. Pe lângă cele 55 ale hărții: aceeași sămânță dă aceeași seară, indiferent de cum este tăiat timpul; o seară întreagă rămâne consistentă și se golește; oamenii rămân pe alei și nu depășesc viteza; regulile telefonului, verificate cu o marionetă; fiecare comandă; livrarea către API; seara de aur.
+- **Teste:** 124 în total. Pe lângă cele 55 ale hărții: aceeași sămânță dă aceeași seară, indiferent de cum este tăiat timpul; o seară întreagă rămâne consistentă și se golește; oamenii rămân pe alei și nu depășesc viteza; regulile telefonului, verificate cu o marionetă; fiecare comandă; livrarea către API; seara de aur.
 
 ### Ce arată simulatorul despre măsurătoare
 
@@ -44,7 +44,7 @@ Numărul de telefoane cu vizită confirmată într-o zonă iese mai mic decât a
 
 ### Verificarea independentă a motorului
 
-O verificare independentă, cu context curat, a rulat mii de comenzi la întâmplare pe mai multe scenarii și semințe, a recitit fluxul de evenimente telefon cu telefon și a recalculat cifrele din pagină din starea brută. Evidențele motorului au rezistat la tot: nicio verificare de consistență picată și nicio excepție. A găsit însă două defecte grave în trimiterea către API și câteva de comportament. Toate sunt reparate și au teste:
+O verificare independentă, cu context curat, a rulat mii de comenzi la întâmplare pe mai multe scenarii și semințe, a recitit fluxul de evenimente telefon cu telefon și a recalculat cifrele din pagină din starea brută. Evidențele motorului au rezistat la tot: nicio verificare de consistență picată și nicio excepție. A găsit însă două defecte grave în trimiterea către API și câteva de comportament. Toate sunt reparate și au teste, iar a doua trecere a verificării le-a confirmat reparate, fără regresii:
 
 | Defect | Reparația |
 | --- | --- |
@@ -54,6 +54,8 @@ O verificare independentă, cu context curat, a rulat mii de comenzi la întâmp
 | Oamenii stăteau la coadă ore întregi la poarta închisă a Arenei sau la Arena plină | O poartă închisă face zona de neales; cine o găsește plină sau închisă își schimbă planul |
 | Cei trimiși spre ieșire rămâneau blocați dacă poarta lor se închidea | Își aleg altă poartă deschisă; dacă nu e niciuna, așteaptă și pleacă la prima deschisă |
 | Marioneta apărea în afara zonei și lipsea din numărul de telefoane | Zona marionetei vine din geometrie, iar telefonul ei intră la numărătoare |
+| După o repornire, evenimentele rulării noi puteau pleca înaintea înregistrării telefoanelor ei | Fiecare trecere de trimitere o ia de la capăt la o rulare nouă: golire (dacă e cerută), ceas, telefoane, senzori, evenimente |
+| O cădere de rețea încă activă la sfârșitul serii își păstra evenimentele | La 06:30 căderea se încheie și coada offline pleacă |
 | Loturile refuzate cu 404 sau 409 erau aruncate | Se aruncă doar cele cu 422, ca în contract |
 | O comandă refuzată aplica totuși câmpurile valide; id-uri cu tip greșit dădeau eroare internă | Comenzile validează tot înainte să schimbe ceva |
 | Puncte de locație trimise înainte de confirmarea intrării în perimetru; goluri de până la 135 s | Punctele pleacă doar după confirmare, la 60–120 s |
