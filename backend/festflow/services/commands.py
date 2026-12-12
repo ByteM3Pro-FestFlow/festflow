@@ -26,6 +26,10 @@ Două alegeri de care trebuie să țină cine pune comenzi în coadă:
 - `created_at` este `now()` din bază, adică începutul tranzacției care pune comanda în coadă. O
   tranzacție lungă îi lasă simulatorului mai puțin de COMMAND_EXPIRY_SECONDS după ce comanda
   devine vizibilă, deci tranzacția apelantului trebuie să fie scurtă.
+- `enqueue` ia și `order_lock` (după blocarea serii), ca numerele `sequence` să devină vizibile
+  în ordinea în care au fost luate: altfel o citire cu `after` ar sări peste o comandă încă
+  nescrisă. Blocarea ține până la sfârșitul tranzacției și oprește orice altă scriere de
+  comenzi sau de decizii, încă un motiv ca tranzacția să fie scurtă.
 """
 
 from datetime import datetime, timedelta
@@ -42,6 +46,8 @@ from festflow.services import clock, estimates, evening_lock
 
 # Secunde reale fără rezultat după care o comandă expiră.
 COMMAND_EXPIRY_SECONDS = config.COMMAND_EXPIRY_SECONDS
+# Cheia blocării de ordine (`order_lock`); alta decât `evening_lock.KEY`.
+ORDER_KEY = 2025_07_13
 # Cele mai multe comenzi dintr-o citire a cozii, ca în contract.
 PAGE_SIZE = 100
 # `sequence` este `bigint`: peste acest număr nu poate exista nicio comandă.
@@ -111,6 +117,18 @@ async def _run_id(connection: AsyncConnection, event_id: str) -> str | None:
     )
 
 
+async def order_lock(connection: AsyncConnection) -> None:
+    """Numerele se scriu în ordinea în care au fost luate.
+
+    Cine ia un `sequence` de comandă sau un `revision` de decizie ia întâi această blocare, DUPĂ
+    `evening_lock.writing` și niciodată înaintea ei; o ține până la sfârșitul tranzacției. Altfel
+    o tranzacție care a luat 10 și încă e deschisă ar fi întrecută de una care a luat 11 și s-a
+    încheiat: simulatorul ar citi 11, ar cere apoi `after=11` și n-ar mai vedea niciodată 10.
+    Cine doar citește nu ia nimic. Un al doilea apel în aceeași tranzacție nu schimbă nimic.
+    """
+    await connection.execute(select(func.pg_advisory_xact_lock(ORDER_KEY)))
+
+
 async def enqueue(
     connection: AsyncConnection,
     *,
@@ -125,6 +143,7 @@ async def enqueue(
     păstrat în acea clipă (None dacă nu există). `issued_at` este ora de acum de pe ceasul evenimentului."""
     # Golirea serii nu trebuie să lase în urmă o comandă scrisă în timpul ei.
     await evening_lock.writing(connection)
+    await order_lock(connection)
     now = await clock.current(connection)
     statement = (
         insert(SimulationCommand)

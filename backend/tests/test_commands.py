@@ -15,7 +15,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from festflow import schemas
 from festflow.errors import ApiError
-from festflow.services import commands
+from festflow.services import commands, evening_lock
 from tests.conftest import REPO
 from tests.test_contract import CONTRACT
 
@@ -486,6 +486,44 @@ def test_enqueue_from_two_transactions_never_shares_a_sequence(api):
 
     sequences = api.portal.call(together)
     assert len(set(sequences)) == 3
+
+
+def test_a_later_enqueue_waits_until_an_open_one_commits(api):
+    """Numerele devin vizibile în ordinea în care au fost luate: nimic nu se sare la `after`."""
+    engine = api.app.state.engine
+    action = ACTION.validate_python(LANES)
+
+    async def scenario():
+        async with engine.connect() as connection_a:
+            transaction = await connection_a.begin()
+            first = await commands.enqueue(
+                connection_a, event_id=EVENT, issuer="agent", action=action
+            )
+
+            async def enqueue_b():
+                async with engine.begin() as connection_b:
+                    return await commands.enqueue(
+                        connection_b, event_id=EVENT, issuer="agent", action=action
+                    )
+
+            task = asyncio.ensure_future(enqueue_b())
+            # Cât A este deschisă, B nu termină și coada nu arată nimic.
+            done, _ = await asyncio.wait({task}, timeout=0.5)
+            during = await commands.pending(engine)
+            await transaction.commit()
+            second = await asyncio.wait_for(task, timeout=10)
+        return first, second, bool(done), during
+
+    first, second, finished_early, during = api.portal.call(scenario)
+    assert not finished_early
+    assert during.commands == []
+    assert second.sequence > first.sequence
+    assert [command["id"] for command in polled(api, after=first.sequence)] == [str(second.id)]
+    assert [command["id"] for command in polled(api)] == [str(first.id), str(second.id)]
+
+
+def test_the_order_lock_has_its_own_key():
+    assert commands.ORDER_KEY != evening_lock.KEY
 
 
 # --- 13. Nimic nu numește o persoană ---
