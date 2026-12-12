@@ -435,11 +435,15 @@ def test_events_out_file_gets_every_event(tmp_path):
     assert publisher.wants_events and not publisher.enabled
     e = make(people=100, app_share=1.0, emit=True)
     e.run_until(at("18:30"))
-    publisher.offer([], e.outbox, e.readings_outbox)
+    devices = e.device_manifest(e.new_devices)
+    publisher.offer(devices, e.outbox, e.readings_outbox)
     publisher.close()
     lines = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    assert len(lines) == len(e.outbox) + len(e.readings_outbox)
-    assert lines[0] == e.outbox[0]
+    # In the order a delivery pass sends them: phones, readings, events.
+    assert lines == (
+        [{"device": d} for d in devices] + [{"reading": r} for r in e.readings_outbox] + e.outbox
+    )
+    assert devices and e.readings_outbox and e.outbox
 
 
 # ---------------------------------------------------------------------- golden evening
