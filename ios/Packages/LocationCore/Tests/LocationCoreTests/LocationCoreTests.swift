@@ -66,3 +66,14 @@ private func rectangle(_ x: Double, _ y: Double, _ width: Double, _ height: Doub
     #expect(map.zone(for: fix(-1)) == nil)
     #expect(map.zone(containing: anchor.offset(east: 500, north: 0)) == nil)
 }
+
+@Test func crowdLevelFollowsThePanelThresholds() {
+    #expect(CrowdLevel(load: 0) == .free)
+    #expect(CrowdLevel(load: 0.49) == .free)
+    #expect(CrowdLevel(load: 0.5) == .filling)
+    #expect(CrowdLevel(load: 0.79) == .filling)
+    #expect(CrowdLevel(load: 0.8) == .nearlyFull)
+    #expect(CrowdLevel(load: 0.99) == .nearlyFull)
+    #expect(CrowdLevel(load: 1) == .full)
+    #expect(CrowdLevel(load: 1.4) == .full)
+}

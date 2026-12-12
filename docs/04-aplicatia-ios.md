@@ -16,3 +16,11 @@ Aplicația are șapte ecrane principale, plus notificările, și trebuie să fie
 Un vizitator fără bilet își face cont la fel și este marcat „promenadă”. Dacă scanează un bilet mai târziu, trece în categoria „cu bilet” doar pentru zilele acelui eveniment.
 
 Date locale: SwiftData pentru bilete, conținut și coada de evenimente. Arhitectură: un modul separat `LocationEngine`, fără dependențe de interfață, ca să poată fi testat cu trasee GPX în simulator.
+
+## Ce există acum în demo: aglomerația pe hartă
+
+Pe ecranul cu harta, vizitatorul poate trece de la culorile după acces la „Aglomerație”: zonele se colorează de la verde la roșu după încărcare („Liber”, „Se umple”, „Aproape plin”, „Plin”), cu simbol și cuvânt lângă culoare, ca să știe unde poate merge mai repede. Cifrele sunt orientative, vin din ocuparea agregată a serverului și sunt marcate ca simulate; o zonă cu mai puțin de 10 telefoane rămâne gri. Detaliile sunt în `ios/README.md`, „Aglomerația pe hartă”.
+
+Tot de pe hartă se deschide lista activărilor partenerilor: vizitatorul marchează „Mă interesează” și, opțional, un interval din seara aceasta. Alegerile rămân doar pe telefon. Când o activare aleasă e liberă, nu se umple și e la cel mult 6 minute de mers, telefonul arată o notificare locală, după o întârziere proprie lui, ca să nu ajungă toți deodată. Aglomerația vine din coada de la stand, când serverul are o citire proaspătă (`getQueues`), altfel din încărcarea zonei; fără niciuna, cum sunt activările de pe promenadă fără coadă măsurată, nu se anunță nimic. Detaliile sunt în `ios/README.md`, „Activările care te interesează”.
+
+Nu sunt construite: recomandările după vârstă sau gen (ar cere date personale noi, cu acord separat) și coordonarea de pe server a vizitatorilor trimiși spre aceeași zonă.

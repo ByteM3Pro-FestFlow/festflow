@@ -164,6 +164,33 @@ Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coa
 - La prima pornire a fiecărui proces, în afara serilor de eveniment, se opresc și supravegherile rămase de la o pornire anterioară.
 - Din Simulator: `xcrun simctl location <udid> set 43.966086,28.641551` pune telefonul în Berărie.
 
+### Aglomerația pe hartă
+
+Deasupra hărții, comutatorul „Zone / Aglomerație” schimbă ce spun culorile: accesul (cu bilet sau liber) ori cât de plină este fiecare zonă.
+
+- **Datele** vin de la `GET /v1/events/{event_id}/occupancy` (`getOccupancy`), prin `FestivalService.crowding()`: pe zonă, oamenii estimați și încărcarea (oameni împărțiți la capacitate). Sunt doar totaluri de grup; telefonul nu trimite nimic în plus.
+- **Treptele** sunt în `LocationCore` (`CrowdLevel`): „Liber” sub 50 %, „Se umple” până la 80 %, „Aproape plin” până la 100 %, „Plin” peste. Pragurile de 80 % și 100 % sunt cele din panoul web (`web/src/lib/incarcare.ts`); cel de 50 % există doar în aplicație.
+- **Niciodată doar culoare:** fiecare zonă are pe hartă simbolul și cuvântul treptei, legenda le repetă, iar rândul zonei alese spune și oamenii estimați, când serverul îi arată.
+- **Sub 10 telefoane** serverul ascunde cifra: zona rămâne gri, cu „Prea puțini ca să arătăm”. La fel o zonă fără capacitate.
+- **Reîmprospătare:** la 15 secunde cât fila Harta este pe ecran și aplicația în față, și imediat la întoarcere. La o eroare rămâne ultimul răspuns.
+- Legenda spune „orientativ” și, pentru o seară simulată, „date simulate”.
+- Fără server (datele din aplicație, „FestFlow Demo”) comutatorul lipsește.
+- Pentru capturi în Simulator: `-FFTab map -FFColoring crowding`.
+
+### Activările care te interesează
+
+Sub hartă, rândul „Activări care te interesează” deschide lista celor 23 de activări ale partenerilor, cu numele, brandul și zona. Vizitatorul marchează „Mă interesează” și, dacă vrea, un interval din seara aceasta, din sfert în sfert de oră. Când una e mai liberă și destul de aproape, primește o notificare locală: „Essence e mai liber acum · 3 min de mers”.
+
+- **Alegerile** (`ActivationInterests`) stau doar pe telefon, în `UserDefaults`, pentru o singură seară. Nu pleacă la server și nu promit nimic în schimb.
+- **Regula** este `InterestNudges`, în `LocationCore`. Anunță doar dacă: vizitatorul e în incintă, cu poziție precisă de cel mult două minute; ora serii e în intervalul ales (sau oricând, fără interval); activarea e liberă și nu se umple; mersul (linia dreaptă × 1,3, la 1,2 m/s) ține sub 6 minute.
+- **Aglomerația** ajunge la regulă printr-un `CrowdSignal`, din două surse. Coada de la stand (`QueueReading`: `poi_id`, `waiting`, `wait_seconds`, `level`, `trend`, `status`), când e proaspătă, are întâietate: se anunță la `level == free` și `trend != rising`. Altfel contează încărcarea zonei: „Liber” și, din ultimele trei citiri, ultima nu peste prima. Fără niciuna, necunoscut, deci niciun anunț.
+- **Cozile** vin de la `GET /v1/events/{event_id}/queues` (`getQueues`), prin `APIFestivalService.activationQueues()`, odată cu ocuparea. Lista le arată („4 la coadă · cam 3 min”). Un 404 sau orice altă eroare înseamnă „fără date despre cozi”: nu se arată nicio eroare, iar regula se întoarce la încărcarea zonei. Fără coadă, cele 19 activări de pe promenadă nu au aglomerație cunoscută și nu se anunță; se pot alege, iar lista le arată fără cifră.
+- **Când se verifică:** la fiecare poziție și la fiecare citire a aglomerației, pe care motorul de localizare o cere la 10 secunde cu aplicația în față (30 în fundal), doar cât există alegeri.
+- **Notificarea** trece prin `ActivationNotifier`, cu același acord separat. La apăsare se deschide Harta, cu activarea marcată; rândul ei apare sub hartă și fără permisiunea de notificări.
+- Merge doar cu server și cu urmărirea pornită (`FeatureFlags.interestNudges`). Pentru capturi: `-FFTab map -FFInterests partener-essence`.
+- Fiecare telefon așteaptă o întârziere proprie de 0–4 minute ale serii, scoasă din identificatorul lui și al activării, apoi verifică din nou. E doar o împrăștiere: coordonarea adevărată cere serverul și nu e construită.
+- Cel mult un anunț pe activare pe seară și unul la 10 minute ale serii, liniște comună, în ambele sensuri, cu activările din apropiere.
+
 ### Activările din apropiere
 
 Lângă o activare a unui partener, telefonul arată o notificare locală: „Red Bull e la 40 m de tine”. Hotărăște singur, din pozițiile pe care le are deja; serverul nu află nimic (`docs/07-panouri-web-design.md`, „Varianta de demo: notificarea pleacă de pe telefon”).

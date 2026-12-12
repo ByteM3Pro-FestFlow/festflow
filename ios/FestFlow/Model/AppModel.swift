@@ -1,4 +1,5 @@
 import Foundation
+import LocationCore
 import SwiftUI
 
 enum LoadState<Value> {
@@ -24,6 +25,10 @@ final class AppModel {
     private(set) var venue: LoadState<VenueData> = .loading
     /// Separat de hartă: dacă statisticile nu vin, harta se vede oricum.
     private(set) var statistics: LoadState<VisitorStatistics> = .loading
+    /// Aglomerația pe zone, de la server; nil fără server sau până la primul răspuns.
+    private(set) var crowding: Crowding?
+    /// Cozile de la standurile activărilor, după id-ul activării; gol cât serverul nu le servește.
+    private(set) var queues: [Activation.ID: QueueReading] = [:]
     /// Artiștii favoriți ai fiecărui festival, în ordinea preferinței. Cei aleși înainte de bilet rămân pe telefon
     /// și pleacă la server odată cu el.
     private var favouritesByEvent: [FestivalEvent.ID: [Artist.ID]] = [:]
@@ -245,6 +250,19 @@ final class AppModel {
             guard statistics.value == nil, !Self.isCancellation(error) else { return }
             statistics = .failed(error.localizedDescription)
         }
+    }
+
+    /// Fără server nu există aglomerație, deci nici comutatorul ei de pe hartă.
+    var showsCrowding: Bool { !service.isSampleData }
+
+    /// Recitește aglomerația și cozile de la standuri. La o eroare de ocupare rămâne ultimul răspuns: harta e
+    /// orientativă, nu se golește la o sincopă. Cozile, în schimb, nu se țin după o eroare.
+    func refreshCrowding() async {
+        guard showsCrowding else { return }
+        async let readings = try? service.activationQueues()
+        if let fresh = try? await service.crowding() { crowding = fresh }
+        // Fără răspuns despre cozi nu se știe nimic despre ele: regula și lista se întorc la încărcarea zonei.
+        queues = Dictionary((await readings ?? []).map { ($0.poiID, $0) }, uniquingKeysWith: { _, last in last })
     }
 
     /// SwiftUI anulează încărcarea când ecranul dispare; asta nu e o eroare de arătat.

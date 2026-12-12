@@ -118,6 +118,20 @@ const app = {
     }
   },
 
+  /** Ask for an activation notification on a real phone. The answer comes in the log,
+   *  once the API was asked; for a while after the press it is shown as a toast too. */
+  notifyUntil: 0,
+  notifyPhone(id) {
+    return this.command({ cmd: "puppet", action: "notify", id }, { quiet: true }).then((r) => {
+      if (r) this.notifyUntil = performance.now() + 20000;
+      return r;
+    });
+  },
+  toastNotifications(entries) {
+    if (performance.now() > this.notifyUntil) return;
+    for (const e of entries ?? []) if (e?.kind === "notify") toast(e.text, e.level === "error" ? "error" : "ok");
+  },
+
   reportOk(obj, r) {
     const res = r?.result ?? {};
     if (obj.cmd === "wave" && res.wave_id != null) {
@@ -571,7 +585,7 @@ app.conn = new Connection(wsUrl, {
     switch (kind) {
       case "hello": onHello(); break;
       case "status": onStatus(); break;
-      case "log": app.panels.renderLog(); break;
+      case "log": app.panels.renderLog(); app.toastNotifications(msg.entries); break;
       case "settings": syncSettings(); renderDispatcherToggle(); break;
       case "series": if (app.tab === "charts") app.panels.renderCharts(); break;
       case "error":
@@ -1421,6 +1435,7 @@ function describeHit(hit) {
         accent: roleStyle(role).color,
       };
     }
+    if (flags & FLAG.PUPPET && flags & FLAG.AUTO) return { title: `Telefon real #${hit.id} · merge singur`, lines: [`${STATE_LABELS[f.attrs[4 * i + 1]] ?? ""}, ${zn}`, "Click: unde merge și comutatorul · tras cu mouse-ul, se oprește"], accent: "#4fd18b" };
     if (flags & FLAG.PUPPET) return { title: `Marionetă #${hit.id}`, lines: [`telefon mutat cu mouse-ul, ${zn}`, "Unealta Marionetă: trage ca s-o muți"], accent: "#ff5fa2" };
     return {
       title: `Vizitator #${hit.id} · ${flags & FLAG.TICKET ? "cu bilet" : "promenadă"}${flags & FLAG.APP ? " · aplicație" : ""}`,
@@ -1572,7 +1587,12 @@ function openContextMenu(hit, x, y) {
       items.push({ sep: true }, { label: "Scoate din tură", danger: true, run: () => app.command({ cmd: "staff", action: "remove", ids: [hit.id] }).then((r) => r && app.sel?.id === hit.id && app.select(null)) });
     } else if (f & FLAG.PUPPET) {
       title = `Marionetă #${hit.id}`;
-      items.push(inspect(sel), { label: "Șterge marioneta", danger: true, run: () => app.command({ cmd: "puppet", action: "remove", id: hit.id }) });
+      items.push(inspect(sel));
+      // a real phone is the only puppet without the simulated app; only its bridge removes it
+      if (!(f & FLAG.APP)) {
+        title = `Telefon real #${hit.id}`;
+        items.push({ label: "Notificare de activare", note: "de unde este telefonul", run: () => app.notifyPhone(hit.id) });
+      } else items.push({ label: "Șterge marioneta", danger: true, run: () => app.command({ cmd: "puppet", action: "remove", id: hit.id }) });
     } else {
       title = `Vizitator #${hit.id}`;
       const t = { agents: [hit.id] };

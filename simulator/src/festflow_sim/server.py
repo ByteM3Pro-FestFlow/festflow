@@ -27,6 +27,7 @@ from .cli_paths import MAP_DIR, SOURCE_NAME
 from .demo_map import load_source
 from .demo_map.projection import to_local, to_wgs84
 from .engine import CommandError, Engine, World, list_scenarios, load_lineup, load_scenario
+from .engine.autowalk import STOPPED_BY_DRAG
 from .engine.core import GONE, PUPPET
 from .publisher import Publisher
 
@@ -35,6 +36,9 @@ TICK_S = 1 / 30
 STEP_BUDGET_S = 0.025  # how long one tick may compute before yielding to the page
 SLICE_S = 30.0  # simulated seconds per uninterrupted engine call
 SENSOR_WINDOWS = (300, 150, 60, 30, 15, 10, 5, 2, 1)
+# A real phone that walks on its own: one target at most in this many real seconds, as
+# often as the Mac bridge reads them (`POINT_EVERY_WALL` in `ios/scripts/iphone-bridge.py`).
+AUTOWALK_SEND_S = 2.0
 # What a view-only connection may send: these read the simulation or change only what
 # that one page receives. Anything else, also a command added later, is refused.
 READ_ONLY_COMMANDS = frozenset({"inspect", "watch", "series", "subscribe"})
@@ -86,6 +90,8 @@ class ControlRoom:
         self.run_id += 1
         self.running = False
         self.real_phones: dict[str, int] = {}  # device_id -> its marker in this engine
+        self._favs_given: dict[str, list[str]] = {}  # the favourites the engine has of each
+        self._walk_sent: dict[str, tuple[float, tuple[float, float]]] = {}  # when, where
         self.publisher.reset()
         self._speed_plan = list(scenario.speeds)
         self._follow_speed_plan()
@@ -122,6 +128,8 @@ class ControlRoom:
         """A sensor must report at least every 20 real seconds, whatever the speed."""
         limit = max(1.0, 10.0 * self.speed)
         self.engine.set_sensor_window(next(w for w in SENSOR_WINDOWS if w <= limit))
+        # A real phone that walks on its own stops for a few real seconds at least.
+        self.engine.set_playback_speed(self.speed)
 
     def _push_clock(self) -> None:
         self.publisher.set_clock(self.engine.iso(), self.speed, self.running)
@@ -261,6 +269,16 @@ class ControlRoom:
                 }
             ]
         result = e.command(c)
+        if name == "puppet" and c.get("action") == "notify":
+            # a real phone: the API is asked on the publisher's thread, the answer comes
+            # back in the log (pull_notifications)
+            if not self.publisher.enabled:
+                raise CommandError(
+                    "Notificarea pleacă prin API: pornește simulatorul cu --publish."
+                )
+            if self.publisher.waiting:
+                raise CommandError("Simulatorul nu trimite încă nimic în API: pornește rularea.")
+            self.publisher.notify_real_phone(e.agents[result["id"]].device_id)
         if name == "puppet" and c.get("action") == "move":
             moved = e.agents[result["id"]]
             if moved.external:  # a real phone: the API gets the target, the bridge follows
@@ -285,6 +303,8 @@ class ControlRoom:
         e = self.engine
         for device_id in [d for d in self.real_phones if d not in listed]:
             e.drop_puppet(self.real_phones.pop(device_id))
+            self._favs_given.pop(device_id, None)
+            self._walk_sent.pop(device_id, None)
         for device_id, phone in listed.items():
             if device_id in self.real_phones:
                 continue
@@ -294,6 +314,48 @@ class ControlRoom:
             else:
                 x, y = to_local(self.world.map.anchor, phone["lon"], phone["lat"])
             self.real_phones[device_id] = e.adopt_puppet(device_id, phone["label"], x, y)
+
+    def sync_favorites(self) -> None:
+        """The artists each real phone chose in the app, as the API has them: a phone
+        that walks on its own goes to see them, and with at least one it is treated as
+        a ticket holder. Until the API answers, the phone has none."""
+        chosen = self.publisher.real_favorites()
+        for device_id, agent_id in self.real_phones.items():
+            favorites = chosen.get(device_id)
+            if favorites is None or favorites == self._favs_given.get(device_id):
+                continue
+            self._favs_given[device_id] = favorites
+            self.engine.autowalk_favorites(agent_id, favorites)
+
+    def push_autowalk(self, now: float | None = None) -> int:
+        """Where each real phone that walks on its own is now goes to the API, on the
+        same road as a move made with the mouse: the bridge follows the target and the
+        phone reports for itself. At most one target every two real seconds for each
+        phone, as often as the bridge reads, and only where it is now. Returns how many
+        targets were handed over."""
+        now = time.monotonic() if now is None else now
+        e = self.engine
+        handed = 0
+        for device_id, agent_id in self.real_phones.items():
+            walk = e.autowalks.get(agent_id)
+            last = self._walk_sent.get(device_id)
+            if walk is None or not (walk.on or last is not None):
+                continue
+            if not walk.on and walk.why == STOPPED_BY_DRAG:
+                self._walk_sent.pop(device_id, None)  # the hand's own target is the last word
+                continue
+            if last is not None and now - last[0] < AUTOWALK_SEND_S:
+                continue
+            place = e.pos(walk.agent)
+            if last is not None and place == last[1]:
+                if not walk.on:  # stopped, and the place it stopped at was sent
+                    self._walk_sent.pop(device_id)
+                continue
+            lon, lat = to_wgs84(self.world.map.anchor, place)
+            self.publisher.move_real_phone(device_id, lat, lon)
+            self._walk_sent[device_id] = (now, place)
+            handed += 1
+        return handed
 
     def pull_puppets(self) -> int:
         """Puppets dragged in the FestFlow panel: the publisher reads their targets from
@@ -315,6 +377,21 @@ class ControlRoom:
                 continue
             moved += 1
         return moved
+
+    def pull_notifications(self) -> int:
+        """How the activation notifications asked for real phones went, as the publisher's
+        thread heard from the API: each one is a line in the log, an error when the API
+        refused or did not answer. Returns how many were written."""
+        done = self.publisher.take_notifications()
+        e = self.engine
+        for device_id, error in done:
+            agent_id = self.real_phones.get(device_id)
+            label = e.agents[agent_id].label if agent_id is not None else "Telefonul real"
+            if error:
+                e.log("error", "notify", f"{label}: notificarea de activare nu a plecat. {error}")
+            else:
+                e.log("info", "notify", f"{label}: am cerut o notificare de activare")
+        return len(done)
 
     def _drain(self) -> None:
         e = self.engine
@@ -387,8 +464,11 @@ class ControlRoom:
             wall_dt, last = min(now - last, 0.25), now
             try:
                 self.sync_real_phones()
+                self.sync_favorites()
                 self.pull_puppets()
+                self.pull_notifications()
                 self.advance(wall_dt)
+                self.push_autowalk()
             except Exception:  # an engine bug must be visible, not fatal
                 traceback.print_exc()
                 self.running = False

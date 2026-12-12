@@ -8,6 +8,7 @@ export const FLAG = {
   PUPPET: 8,
   MISMATCH: 16,
   MANUAL: 32,
+  AUTO: 64, // a real phone's marker walking on its own
 };
 
 export const STATE = { QUEUE: 1, WALK: 2, ZONE: 3, LINGER: 4, LEAVE: 5 };
