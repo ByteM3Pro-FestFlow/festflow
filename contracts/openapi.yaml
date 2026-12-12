@@ -980,6 +980,8 @@ paths:
         Panoul o citește ca să știe ce puncte se pot trage. Simulatorul o citește des
         (de câteva ori pe secundă) și, când `sequence` crește, mută marioneta la țintă
         și trimite evenimentele ei prin ingestia obișnuită.
+        Când `notify_sequence` crește, puntea care mută telefonul cere aplicației o
+        notificare de activare (`notifyPuppet`).
       responses:
         '200':
           description: Marionetele existente.
@@ -1016,6 +1018,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Puppet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/simulation/puppets/{device_id}/notify:
+    post:
+      tags: [simulare]
+      operationId: notifyPuppet
+      summary: Cere o notificare de activare pe telefonul unei marionete.
+      description: |
+        Îl apelează panoul sau camera de control a simulatorului, la apăsarea unui buton.
+        Apelul doar crește `notify_sequence`. Puntea care mută telefonul îl urmărește în
+        `listPuppets` și, când crește, face aplicația să arate o notificare despre
+        activarea cea mai apropiată de locul în care se află telefonul. Serverul nu alege
+        activarea și nu păstrează nimic despre vizitator. Există pentru demo.
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: Marioneta, cu noul `notify_sequence`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Puppet'
+              example:
+                device_id: 9a7c1e44-2b0f-4a8d-8f3e-6d5c4b3a2f11
+                label: Marioneta 1
+                target:
+                  lat: 43.9651
+                  lon: 28.6421
+                sequence: 4
+                notify_sequence: 1
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -2695,7 +2732,7 @@ components:
             $ref: '#/components/schemas/Puppet'
     Puppet:
       type: object
-      required: [device_id, sequence]
+      required: [device_id, sequence, notify_sequence]
       properties:
         device_id:
           $ref: '#/components/schemas/Uuid'
@@ -2708,3 +2745,7 @@ components:
           type: integer
           minimum: 0
           description: Crește cu unu la fiecare mutare; zero înainte de prima.
+        notify_sequence:
+          type: integer
+          minimum: 0
+          description: Crește cu unu la fiecare cerere de notificare de activare; zero înainte de prima.
