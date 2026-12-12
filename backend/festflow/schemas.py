@@ -190,6 +190,17 @@ class VisitorTypeTime(Output):
     seconds: Counted
 
 
+class VisitorVisit(Output):
+    zone_id: Slug
+    start: Timestamp
+    end: Timestamp
+
+
+class VisitorStay(Output):
+    arrival: Timestamp
+    departure: Timestamp
+
+
 class VisitorStats(Output):
     device_id: Uuid
     event_id: Slug
@@ -201,6 +212,10 @@ class VisitorStats(Output):
     total_seconds: Counted
     zones: list[VisitorZoneTime]
     by_type: list[VisitorTypeTime]
+    # Opțională doar în contract, pentru clienții care citesc un server mai vechi.
+    # De aici pleacă mereu.
+    visits: list[VisitorVisit] = None
+    stay: VisitorStay = None
 
 
 # --- Conținut ---

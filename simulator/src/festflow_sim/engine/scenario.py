@@ -18,6 +18,8 @@ START_LOCAL_HOUR = 17
 EVENING_LOCAL_HOUR = 18
 CLOSING_LOCAL_HOUR = 6  # next day
 END_T = 13.5 * 3600  # 06:30, half an hour after closing, to watch the site empty
+# Operator commands a scenario may run at a fixed hour (`kind = "command"`).
+SCRIPTED_COMMANDS = ("gate", "zone", "path", "stand", "wave", "staff", "set")
 
 
 def local_to_t(hhmm: str) -> float:
@@ -123,6 +125,11 @@ def load_scenario(scenario_id: str) -> Scenario:
     incidents = []
     for item in raw.get("incidents", []):
         item = dict(item)
+        if item.get("kind") == "command" and item.get("cmd") not in SCRIPTED_COMMANDS:
+            raise ValueError(
+                f"{scenario_id}: comanda programată la {item.get('at')} este una dintre "
+                f"{', '.join(SCRIPTED_COMMANDS)}, nu {item.get('cmd')}"
+            )
         item["t"] = local_to_t(item.pop("at"))
         incidents.append(item)
     return Scenario(
