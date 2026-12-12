@@ -11,7 +11,7 @@ from contextlib import contextmanager
 import httpx2
 import pytest
 import uvicorn
-from mcp import Client
+from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
 
 from festflow import config
@@ -123,12 +123,14 @@ def test_missing_or_wrong_token_is_rejected(base_url, authorization):
 
 
 def test_non_ascii_token_is_rejected_not_an_error(base_url):
-    response = httpx2.post(f"{base_url}/mcp", json=LIST_TOOLS, headers=[(b"Authorization", b"Bearer \xc8\x99")])
+    response = httpx2.post(
+        f"{base_url}/mcp", json=LIST_TOOLS, headers=[(b"Authorization", b"Bearer \xc8\x99")]
+    )
     assert response.status_code == 401
 
 
 def test_client_without_token_cannot_connect(base_url):
-    with pytest.raises(Exception):
+    with pytest.RaisesGroup(MCPError, flatten_subgroups=True):
         with_client(base_url, lambda client: client.list_tools(), token=None)
 
 
