@@ -1,11 +1,13 @@
 import NumberFlow from "@number-flow/react";
 import { Card, CardContent } from "@/components/ui/card";
 import { nivel } from "@/lib/incarcare";
-import { afiseaza, type stareZone } from "@/lib/simulare";
+import { type Cifra as Valoare, type StareZona, afiseaza } from "@/lib/simulare";
 import { cn } from "@/lib/utils";
 
-function Numar({ valoare }: { valoare: number }) {
-  return valoare < 10 ? <>sub 10</> : <NumberFlow value={valoare} locales="ro-RO" transformTiming={{ duration: 450, easing: "ease-out" }} />;
+function Numar({ valoare }: { valoare: Valoare }) {
+  // Textele („prea puțini”, „–”) nu au ce anima.
+  if (!valoare || valoare < 10) return <>{afiseaza(valoare)}</>;
+  return <NumberFlow value={valoare} locales="ro-RO" transformTiming={{ duration: 450, easing: "ease-out" }} />;
 }
 
 function Cifra({ titlu, children, nota }: { titlu: string; children: React.ReactNode; nota: React.ReactNode }) {
@@ -21,11 +23,11 @@ function Cifra({ titlu, children, nota }: { titlu: string; children: React.React
 }
 
 /** Zona cu cea mai mare încărcare; la fanii unui artist, capacitatea nu are sens, deci zona cu cei mai mulți. */
-function ZonaDeVarf({ zone, filtrat }: { zone: ReturnType<typeof stareZone>; filtrat: boolean }) {
-  const cat = (z: (typeof zone)[number]) => (filtrat ? z.oameni : (z.incarcare ?? 0));
-  const z = zone.filter((x) => x.incarcare !== null).reduce((a, b) => (cat(b) > cat(a) ? b : a));
+function ZonaDeVarf({ zone, filtrat }: { zone: StareZona[]; filtrat: boolean }) {
+  const cat = (z: StareZona) => (filtrat ? z.oameni : z.incarcare) ?? 0;
+  const z = zone.filter((x) => x.capacitate !== null).reduce((a, b) => (cat(b) > cat(a) ? b : a));
   const titlu = filtrat ? "Cei mai mulți fani" : "Cea mai plină zonă";
-  if (z.oameni < 10) return <Cifra titlu={titlu} nota="Încă nu e aproape nimeni în zone">–</Cifra>;
+  if (!z.oameni || z.oameni < 10) return <Cifra titlu={titlu} nota="Încă nu e aproape nimeni în zone">–</Cifra>;
   if (filtrat) return <Cifra titlu={titlu} nota={z.nume}>{afiseaza(z.oameni)}</Cifra>;
   const n = nivel(z.incarcare ?? 0);
   return (
@@ -47,12 +49,12 @@ function ZonaDeVarf({ zone, filtrat }: { zone: ReturnType<typeof stareZone>; fil
 }
 
 export function Cifre(p: {
-  total: number;
-  bilet: number;
-  promenada: number;
-  sosesc30: number;
-  plecatiOra: number;
-  zone: ReturnType<typeof stareZone>;
+  total: Valoare;
+  bilet: Valoare;
+  promenada: Valoare;
+  sosesc30: Valoare;
+  plecatiOra: Valoare;
+  zone: StareZona[];
   /** Doar fanii unui artist; cei de pe promenadă nu au favoriți. */
   filtrat: boolean;
 }) {

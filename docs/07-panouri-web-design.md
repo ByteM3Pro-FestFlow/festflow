@@ -14,6 +14,17 @@ Panoul de staff răspunde la o singură întrebare: unde am nevoie de oameni în
 
 Numărătorile de la senzorii de la intrări apar lângă estimările din aplicație, ca cele două surse să poată fi comparate direct.
 
+## De unde vin cifrele
+
+Panoul citește cifrele de la API, după `contracts/openapi.yaml`, la fiecare 2 secunde: ceasul, ocuparea, timpul petrecut, sosirile, prognoza și senzorii. Punctele de pe hartă vin din fluxul live.
+
+- **Serverul are o seară pornită** (răspund ceasul și ocuparea, iar ora e între 18:00 și 06:00): toate cifrele de mai sus vin de acolo, iar în antet apare „Server”. Ora o conduce simulatorul, deci butoanele de derulare dispar.
+- **Serverul nu are încă o seară**: panoul arată simularea din browser și întreabă din nou la 10 secunde.
+- **Serverul cade în timpul serii**: rămân ultimele cifre și apare „Fără legătură”. Panoul nu trece singur la simulare, ca să nu amestece două seri; pentru simulare se reîncarcă pagina.
+- O cifră pe care serverul nu o dă se vede ca „–”. Una ascunsă se vede ca „prea puțini”, iar zona ei nici nu cere, nici nu cedează angajați.
+
+Nu există încă în contract, deci lipsesc când panoul e legat la server: prognoza pe zone peste o oră (necesarul de personal se calculează pentru acum) și filtrul pe fanii unui artist. Engagement-ul și personalul rămân în browser, iar cardul „Zone de promovat” spune asta.
+
 ## Roluri: admin și user
 
 Panoul este același pentru ambele roluri; diferă ce poate face fiecare. Userul este un angajat de la fața locului, nu un vizitator: vizitatorii folosesc doar aplicația de iPhone.
