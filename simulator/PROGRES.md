@@ -2,6 +2,16 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: scorul unei seri, fără camera de control (#239, pasul S5a)
+
+**Stare:** gata, cu teste. Motorul, scenariile, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră a serii nu s-a schimbat.
+
+- **Comanda:** `festflow-sim score --scenario … --dispatcher on|off` rulează o seară întreagă fără server și scrie scorul ca JSON (`format: 1`), cu o linie de timp la fiecare 10 minute simulate. Definițiile cifrelor sunt în `README.md`, „Scorul unei seri, fără camera de control”, și la începutul lui `src/festflow_sim/score.py`.
+- **Repere:** `baselines/seara-provocari.on.json` și `.off.json`. `--check-baselines` și `tests/test_score.py` le rejoacă; ies identice, octet cu octet.
+- **Dispecerul, pe „Seară cu provocări”:** oprit, acoperirea medie este 0,532, lipsesc 2.411,5 minute-om, se pierd 5 din 7 provocări, iar la porți se așteaptă 2.764 de oameni × minute. Pornit: 0,979, 126 de minute-om, 7 din 7 rezolvate, 1.468 de oameni × minute, 92 de mutări.
+- **Verificat de mână:** un val de 300 de oameni la o poartă cu un culoar (25 pe minut) stă la coadă 1.654 de oameni × minute, față de triunghiul 300 × 12 min ÷ 2 = 1.800 (−8 %); 600 de oameni pe două culoare: 3.312 față de 3.600 (−8 %). Citirile făcute în timpul serii nu o schimbă: aceeași amprentă cu și fără ele, cu dispecerul pornit și oprit.
+- **Pentru pasul următor:** `run_evening(..., script=[(t, comandă)])` primește și funcții care citesc motorul la ora `t` și întorc comenzile, iar `score_at(scor, t)` dă punctul din linia de timp de la acea oră.
+
 ## 12 decembrie 2026: camera de control pe tema comună (#194)
 
 **Stare:** gata. Motorul, scenariul, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră nu s-a schimbat.
