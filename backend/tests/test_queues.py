@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-from tests.test_figures import EVENT, PATH, Night, stamp
+from tests.test_figures import EVENT, PATH, Night, at, stamp
 from tests.test_live import moment
 
 COOLER, TOILET, LIDL = "partener-ursus-cooler", "toaleta-vest", "partener-lidl"
@@ -185,8 +185,19 @@ def test_trend_ignores_readings_more_than_ten_minutes_older(api, night):
 # --- Starea ---
 
 
-def test_a_queue_silent_for_more_than_five_minutes_has_no_data(api, night):
-    send(api, queued(TOILET, 0, "22:54:59"), queued(COOLER, 0, "22:55"))
+def received(database, when, *readings):
+    """Mută ora reală la care serverul a primit citirile."""
+    for reading in readings:
+        database.execute(
+            "UPDATE queue_readings SET received_at = %s WHERE id = %s", (when, reading["reading_id"])
+        )
+
+
+def test_a_queue_silent_for_more_than_five_minutes_has_no_data(api, night, database):
+    old, edge = queued(TOILET, 0, "22:54:59"), queued(COOLER, 0, "22:55")
+    send(api, old, edge)
+    # Primite acum o oră reală: rămâne de judecat doar vârsta de pe ceasul evenimentului.
+    received(database, at("22:00"), old, edge)
     answered = queues(api)
     # 5 minute și o secundă de tăcere: fără date, cu ultimele valori cunoscute.
     assert answered[TOILET]["status"] == "no_data"
@@ -315,8 +326,63 @@ def test_wall_readings_are_placed_on_the_event_clock(api, database):
         "waiting": 9, "wait_seconds": 300, "level": "moderate",
         # Față de 19:30, cu 5 minute înainte: 9 − 2 = +7.
         "trend": "rising", "measured_at": stamp("19:35"),
-        # Acum este 19:40, la 5 minute (și câteva zecimi reale) de ultima citire.
-        "status": answered[TOILET]["status"],
+        # Acum este 19:40 și ceva, peste 5 minute de la ultima citire, dar serverul a primit-o
+        # în clipa aceasta, deci coada este la zi.
+        "status": "ok",
     }  # fmt: skip
     assert answered[COOLER]["measured_at"] == stamp("19:35")
     assert answer(api)["simulated"] is True
+
+
+# --- La zi după ora primirii ---
+
+
+def start(database, seconds_ago, event, speed, running=True):
+    """O ancoră a ceasului pusă cu atâtea secunde reale în urmă."""
+    database.execute(
+        "INSERT INTO clock_anchors (wall, event, speed, running) VALUES (%s, %s, %s, %s)",
+        (datetime.now(UTC) - timedelta(seconds=seconds_ago), moment(event), speed, running),
+    )
+
+
+def test_at_speed_720_a_queue_heard_in_the_last_15_real_seconds_is_fresh(api, database):
+    # Ceasul a pornit acum 10 secunde reale la 18:00 (15:00 UTC), la viteza 720: acum este
+    # 18:00 + 10 × 720 s = 20:00 și un minut de eveniment trece în 83 ms reale.
+    start(database, 10, "2025-07-12T15:00:00Z", 720)
+    heard, silent = queued(TOILET, 4, "19:00"), queued(COOLER, 4, "19:00")
+    send(api, heard, silent)
+    # Amândouă au 60 de minute pe ceasul evenimentului, adică 5 secunde reale: mult peste 5
+    # minute. Prima a fost primită în clipa aceasta, deci este la zi. A doua, acum 20 de secunde
+    # reale, peste 15: fără date.
+    received(database, datetime.now(UTC) - timedelta(seconds=20), silent)
+    answered = queues(api)
+    assert answered[TOILET]["status"] == "ok"
+    assert answered[COOLER]["status"] == "no_data"
+    assert (answered[COOLER]["waiting"], answered[COOLER]["measured_at"]) == (4, stamp("19:00"))
+
+
+def test_a_paused_clock_keeps_the_status_of_every_queue(api, database):
+    # Pornit acum 120 de secunde reale la 18:00, la viteza 10, și oprit acum 60 de secunde: a
+    # mers 60 × 10 = 600 s, deci a rămas la 18:10 (15:10 UTC).
+    start(database, 120, "2025-07-12T15:00:00Z", 10)
+    start(database, 60, "2025-07-12T15:10:00Z", 10, running=False)
+    young, heard, silent = (
+        queued(TOILET, 1, "18:08"), queued(COOLER, 2, "17:50"), queued(LIDL, 3, "17:50"),
+    )  # fmt: skip
+    send(api, young, heard, silent)
+    now = datetime.now(UTC)
+    # 18:08 este la 2 minute de 18:10: la zi pe ceasul evenimentului, oricând ar fi fost primită.
+    received(database, now - timedelta(seconds=110), young)
+    # 17:50 este la 20 de minute. Primită acum 65 de secunde reale, dintre care ceasul a mers
+    # doar primele 5: 5 < 15, deci la zi, deși au trecut 65 de secunde.
+    received(database, now - timedelta(seconds=65), heard)
+    # Primită acum 80 de secunde reale, dintre care ceasul a mers 20: 20 ≥ 15, fără date.
+    received(database, now - timedelta(seconds=80), silent)
+    expected = {TOILET: "ok", COOLER: "ok", LIDL: "no_data"}
+    assert {poi: queue["status"] for poi, queue in queues(api).items()} == expected
+    assert answer(api)["as_of"] == "2025-07-12T15:10:00Z"
+    # Cu încă o oră de pauză (primirea mutată cu o oră în urmă, odată cu ancorele) nu se schimbă
+    # nimic: timpul de pauză nu se numără.
+    database.execute("UPDATE clock_anchors SET wall = wall - interval '1 hour'")
+    database.execute("UPDATE queue_readings SET received_at = received_at - interval '1 hour'")
+    assert {poi: queue["status"] for poi, queue in queues(api).items()} == expected

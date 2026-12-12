@@ -15,9 +15,14 @@ Regulile, cu cele pe care contractul le lasă deschise:
 - `trend` compară ultima citire cu cea mai apropiată de momentul cu 5 minute mai devreme, dintre
   cele strict mai vechi decât ultima cu cel mult 10 minute. La distanțe egale se ia cea mai
   nouă. O diferență de cel mult un om este `steady`; la fel când nu există citire mai veche.
-- `status` este `no_data` când ultima citire este mai veche de 5 minute (la exact 5 minute
-  este încă `ok`). Cifrele rămân ultimele cunoscute, fiindcă schema le cere; clientul nu le
-  arată ca stare de acum.
+- `status` este `ok` cât ultima citire are cel mult 5 minute pe ceasul evenimentului (la exact
+  5 minute este încă `ok`) sau a fost primită de server cu mai puțin de 15 secunde reale în
+  urmă. A doua parte ține cozile la zi când seara rulează repede: la viteza 720, 5 minute de
+  eveniment trec în mai puțin de jumătate de secundă reală, iar simulatorul trimite cel mult o
+  cerere pe secundă. Secundele reale se numără ca la porți, după ora primirii (`received_at`)
+  și fără timpul cât simularea a stat: în pauză nu se mișcă nici ceasul evenimentului, deci
+  starea rămâne cea de la oprire. Altfel `status` este `no_data`; cifrele rămân ultimele
+  cunoscute, fiindcă schema le cere, iar clientul nu le arată ca stare de acum.
 - Toate minutele de mai sus sunt pe ceasul evenimentului. Așteptarea unei citiri `wall` este
   în secunde reale și se trece și ea pe ceasul evenimentului, ca fereastra senzorului real.
 - Numele, categoria, zona și partenerul vin din harta din `seed_data`. Punctele unui eveniment
@@ -37,10 +42,13 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from festflow import schemas
 from festflow.models import QueueReading
+from festflow.services import sensors
 from festflow.services.clock import Clock
 
-# Fără nicio citire în acest interval, coada nu se mai cunoaște.
+# O citire este la zi cât are cel mult atât pe ceasul evenimentului...
 FRESH = timedelta(minutes=5)
+# ...sau cât a fost primită cu mai puțin de atâtea secunde reale în urmă, fără timpul de pauză.
+HEARD_SECONDS = 15
 # Cu cât în urmă se caută citirea de comparat și cât de veche poate fi cel mult.
 TREND_BACK = timedelta(minutes=5)
 TREND_REACH = timedelta(minutes=10)
@@ -89,6 +97,14 @@ def trend(latest: Reading, readings: list[Reading]) -> str:
     compared = min(earlier, key=lambda reading: (abs(reading.at - target), latest.at - reading.at))
     change = latest.waiting - compared.waiting
     return "rising" if change > TREND_NOISE else "falling" if change < -TREND_NOISE else "steady"
+
+
+def fresh(clock: Clock, latest: Reading) -> bool:
+    """Coada se cunoaște: ultima citire este destul de nouă pe unul dintre cele două ceasuri."""
+    return (
+        clock.now - latest.at <= FRESH
+        or sensors.silence(clock, latest.received_at) < HEARD_SECONDS
+    )
 
 
 def _columns(table: Any) -> tuple[Any, ...]:
@@ -163,7 +179,7 @@ def current(
                 level=level(latest.waiting, latest.wait_seconds),
                 trend=trend(latest, readings[poi_id]),
                 measured_at=latest.at.replace(microsecond=0),
-                status="ok" if clock.now - latest.at <= FRESH else "no_data",
+                status="ok" if fresh(clock, latest) else "no_data",
             )
         )
     return schemas.Queues(
