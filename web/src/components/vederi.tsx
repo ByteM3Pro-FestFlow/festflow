@@ -34,6 +34,13 @@ export function Vederi({ aici }: { aici: string }) {
           {v.nume}
         </Link>
       ))}
+      {/* Camera de control a simulatorului: altă aplicație, servită prin panou, deci o legătură obișnuită. */}
+      <a
+        href="/simulare"
+        className="flex min-h-9 items-center rounded-full px-3 font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:px-4 lg:min-h-7"
+      >
+        Simulare
+      </a>
     </nav>
   );
 }

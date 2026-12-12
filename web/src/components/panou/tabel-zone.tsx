@@ -117,7 +117,7 @@ export function TabelZone({
                   {!filtrat && (
                     <TableCell className="text-right">
                       {z.treceri === null ? (
-                        <span className="font-sans text-muted-foreground">{z.senzor ? "fără date" : "fără senzor"}</span>
+                        <span className="font-sans text-muted-foreground">{z.senzor ? "fără semnal" : "fără senzor"}</span>
                       ) : (
                         z.treceri.toLocaleString("ro-RO")
                       )}
