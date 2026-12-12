@@ -13,11 +13,10 @@ import { BandaScor } from "./scor";
 /**
  * Secțiunea „Agent”: de aici omul supraveghează agentul de operațiuni.
  *
- * Pe un ecran lat (lg): bara modului, scorul, porțile, apoi fluxul deciziilor cu o coloană în dreapta, care arată
- * inspectorul deciziei alese sau, fără nicio decizie aleasă, regulile permanente. De la xl, bara modului stă deasupra
- * fluxului și scorul deasupra coloanei din dreapta, pe același rând; mai jos de xl, scorul trece sub bara modului.
- * Bara modului rămâne lipită sub bara de instrumente, deci modul se vede la orice derulare; coloana din dreapta se
- * lipește sub ea (sub xl, când bara ține toată lățimea) sau alături (de la xl, când bara ține doar coloana fluxului).
+ * Pe un ecran lat (lg), fiecare pe toată lățimea: bara modului (un rând subțire), banda scorului, porțile, apoi fluxul
+ * deciziilor cu o coloană în dreapta, care arată inspectorul deciziei alese sau, fără nicio decizie aleasă, regulile
+ * permanente. Bara modului rămâne lipită sub bara de instrumente, deci modul se vede la orice derulare, iar coloana din
+ * dreapta se lipește sub ea.
  *
  * Pe un ecran îngust, o coloană: modul, porțile, fluxul, coloana din dreapta, scorul. Ordinea din pagină este cea
  * îngustă, ca tastatura să treacă prin carduri în ordinea în care se citesc.
@@ -27,7 +26,7 @@ export function PaginaAgent() {
   const [decizieAleasa, setDecizieAleasa] = useState<string | null>(null);
   const decizie = tablou.decizii.find((d) => d.id === decizieAleasa) ?? null;
 
-  // Înălțimea barei modului (crește cu pauza, confirmarea sau o eroare): sub xl, coloana din dreapta se lipește sub ea.
+  // Înălțimea barei modului (crește cu pauza, confirmarea sau o eroare): coloana din dreapta se lipește sub ea.
   const pagina = useRef<HTMLDivElement>(null);
   const bara = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -56,29 +55,25 @@ export function PaginaAgent() {
       {/* Lipită sub bara de instrumente; fundalul și cei 0,75rem de sus și de jos acoperă ce trece pe dedesubt. */}
       <div
         ref={bara}
-        className="min-w-0 lg:sticky lg:top-(--bara-sus) lg:z-20 lg:col-span-2 lg:row-start-2 lg:-my-3 lg:bg-background lg:py-3 xl:col-span-1"
+        className="min-w-0 lg:sticky lg:top-(--bara-sus) lg:z-20 lg:col-span-2 lg:row-start-2 lg:-my-3 lg:bg-background lg:py-3"
       >
         <ModAgent mod={tablou.mod} stare={tablou.stare} onMod={comenzi.schimbaModul} />
       </div>
-      <div className="min-w-0 lg:col-span-2 lg:row-start-4 xl:row-start-3">
+      <div className="min-w-0 lg:col-span-2 lg:row-start-4">
         <CarduriPorti porti={tablou.porti} oraSerii={tablou.oraSerii} />
       </div>
-      <div className="min-w-0 lg:col-start-1 lg:row-start-5 xl:row-start-4">
+      <div className="min-w-0 lg:col-start-1 lg:row-start-5">
         <FluxDecizii decizii={tablou.decizii} aleasa={decizieAleasa} onAlege={setDecizieAleasa} comenzi={comenzi} oraSerii={tablou.oraSerii} />
       </div>
-      <div
-        className={
-          "min-w-0 lg:sticky lg:top-[calc(var(--bara-sus)+var(--bara-mod,5rem))] lg:col-start-2 lg:row-start-5 lg:-m-px lg:max-h-[calc(100svh-var(--bara-sus)-var(--bara-mod,5rem)-1rem)] lg:overflow-y-auto lg:p-px " +
-          "xl:top-[calc(var(--bara-sus)+0.75rem)] xl:row-start-4 xl:max-h-[calc(100svh-var(--bara-sus)-1.75rem)]"
-        }
-      >
+      {/* Lipită sub bara modului; mai lungă decât ecranul, se derulează în interior. */}
+      <div className="min-w-0 lg:sticky lg:top-[calc(var(--bara-sus)+var(--bara-mod,5rem))] lg:col-start-2 lg:row-start-5 lg:-m-px lg:max-h-[calc(100svh-var(--bara-sus)-var(--bara-mod,5rem)-1rem)] lg:overflow-y-auto lg:p-px">
         {decizie ? (
           <Inspector decizie={decizie} comenzi={comenzi} oraSerii={tablou.oraSerii} onInchide={() => setDecizieAleasa(null)} />
         ) : (
           <ReguliPermanente reguli={tablou.reguli} onSterge={comenzi.stergeRegula} />
         )}
       </div>
-      <div className="min-w-0 lg:col-span-2 lg:row-start-3 xl:col-span-1 xl:col-start-2 xl:row-start-2">
+      <div className="min-w-0 lg:col-span-2 lg:row-start-3">
         <BandaScor scor={tablou.scor} />
       </div>
     </div>

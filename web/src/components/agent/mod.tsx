@@ -63,9 +63,10 @@ export function ModAgent({ mod, stare, onMod }: PropsMod) {
   }
 
   return (
-    <Card size="sm">
-      <CardContent className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    // Un singur rând subțire; nota de pauză, confirmarea și eroarea îl lungesc în jos doar cât apar.
+    <Card size="sm" className="py-2.5">
+      <CardContent className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <div
             role="group"
             aria-label="Modul agentului"
@@ -85,7 +86,7 @@ export function ModAgent({ mod, stare, onMod }: PropsMod) {
                   aria-disabled={blocat || undefined}
                   onClick={() => trimite({ fel: "cere", mod: m.id })}
                   className={cn(
-                    "min-h-10 rounded-full px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8",
+                    "min-h-10 rounded-full px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-7",
                     ales ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground",
                     blocat ? "cursor-not-allowed" : !ales && "hover:text-foreground",
                     indisponibil && "opacity-50",
@@ -96,14 +97,13 @@ export function ModAgent({ mod, stare, onMod }: PropsMod) {
               );
             })}
           </div>
-          <div className="min-w-0 flex-1 basis-64">
-            {stare.fel !== "pauza" && (
-              <p role="status" className="text-sm font-medium">
-                {textStare(stare)}
-              </p>
-            )}
-            <p className="text-sm text-muted-foreground">{explicatie(afisat)}</p>
-          </div>
+          {stare.fel !== "pauza" && (
+            <p role="status" className="text-sm font-medium">
+              {textStare(stare)}
+            </p>
+          )}
+          {/* Pe un ecran lat stă pe același rând; când nu încape, trece dedesubt. */}
+          <p className="min-w-0 flex-1 basis-80 text-sm text-muted-foreground">{explicatie(afisat)}</p>
         </div>
 
         {stare.fel === "pauza" && (
@@ -120,7 +120,7 @@ export function ModAgent({ mod, stare, onMod }: PropsMod) {
             onKeyDown={(e) => {
               if (e.key === "Escape") inchide({ fel: "renunta" });
             }}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-foreground/8 pt-3"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-foreground/8 pt-2.5"
           >
             <p className="min-w-0 flex-1 basis-64 text-sm">{CONFIRMARE_AUTONOM}</p>
             <div className="flex gap-2">

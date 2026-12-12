@@ -3,8 +3,7 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { type EvRegula, RAND_LINISTIT, type RandRegula, pasRegula } from "@/lib/agent/mod";
-import { REGULI } from "@/lib/agent/text";
+import { type EvRegula, RAND_LINISTIT, REGULI, type RandRegula, pasRegula } from "@/lib/agent/mod";
 import type { Raspuns, Regula } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 

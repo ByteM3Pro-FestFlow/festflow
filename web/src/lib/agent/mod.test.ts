@@ -12,6 +12,7 @@ import {
   pas,
   pasRegula,
   RAND_LINISTIT,
+  REGULI,
   textStare,
 } from "./mod.ts";
 
@@ -164,7 +165,16 @@ test("modul din date ține comutatorul la zi, dar nu întrerupe o cerere în zbo
   assert.deepEqual(pas(deConfirmat, { fel: "din_date", mod: "autonom" }), linistit("autonom"));
 });
 
-// --- Ștergerea unei reguli ---
+// --- Regulile permanente ---
+
+test("regulile permanente: titlul, rândul de sub el, întrebarea și lista goală", () => {
+  assert.deepEqual(REGULI, {
+    titlu: "Reguli permanente",
+    descriere: "Agentul le respectă la fiecare decizie. Le adaugi din chat.",
+    intrebare: "Ștergi regula?",
+    gol: "Nicio regulă permanentă.",
+  });
+});
 
 const rand = (r: Partial<RandRegula> = {}): RandRegula => ({ ...RAND_LINISTIT, ...r });
 

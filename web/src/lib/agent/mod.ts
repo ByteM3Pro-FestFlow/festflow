@@ -81,7 +81,17 @@ export function pas(s: Comutator, ev: EvComutator, { indisponibil = false }: { i
   }
 }
 
-// --- Ștergerea unei reguli permanente, pe rândul ei ---
+// --- Regulile permanente ---
+
+/** Textele listei de reguli permanente. */
+export const REGULI = {
+  titlu: "Reguli permanente",
+  descriere: "Agentul le respectă la fiecare decizie. Le adaugi din chat.",
+  intrebare: "Ștergi regula?",
+  gol: "Nicio regulă permanentă.",
+};
+
+// Ștergerea unei reguli, pe rândul ei.
 
 export type RandRegula = { faza: "linistit" | "intreaba" | "in_zbor"; eroare: string | null };
 export type EvRegula = { fel: "cere" } | { fel: "renunta" } | { fel: "confirma" } | { fel: "esuat"; mesaj: string };

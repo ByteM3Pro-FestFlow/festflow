@@ -43,11 +43,3 @@ const ORDINE: StareActiune[] = ["propusa", "in_executie", "esuata", "refuzata", 
 /** Starea arătată pentru o decizie întreagă: a acțiunii ei care cere atenție întâi. */
 export const stareaDeciziei = (d: Decizie): StareActiune | null =>
   ORDINE.find((s) => d.actiuni.some((a) => a.stare === s)) ?? null;
-
-/** Textele listei de reguli permanente. */
-export const REGULI = {
-  titlu: "Reguli permanente",
-  descriere: "Agentul le respectă la fiecare decizie. Le adaugi din chat.",
-  intrebare: "Ștergi regula?",
-  gol: "Nicio regulă permanentă.",
-};
