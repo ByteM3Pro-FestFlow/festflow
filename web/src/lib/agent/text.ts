@@ -55,6 +55,22 @@ export const textMinuteOm = (n: number | null) => (bun(n) ? `${textNumar(n)} min
 /** O durată care poate lipsi. */
 export const textDurata = (sec: number | null) => (bun(sec) ? textSecunde(sec + 0) : "–");
 
+// Numere în română: „1 angajat”, „2 angajați”, „20 de angajați”. „de” vine de la 20 în sus, când ultimele două cifre
+// sunt 00 sau între 20 și 99 (101 angajați, 120 de angajați).
+const cuDe = (n: number) => {
+  const rest = Math.abs(n) % 100;
+  return Math.abs(n) >= 20 && (rest === 0 || rest >= 20);
+};
+
+export function plural(n: number, unu: string, multi: string): string {
+  const numar = n.toLocaleString("ro-RO");
+  if (n === 1) return `${numar} ${unu}`;
+  return cuDe(n) ? `${numar} de ${multi}` : `${numar} ${multi}`;
+}
+
+/** „1 decizie așteaptă acceptul”, „20 de decizii așteaptă acceptul”; nimic la zero. */
+export const textDeciziiAsteapta = (n: number) => (n > 0 ? `${plural(n, "decizie", "decizii")} așteaptă acceptul` : "");
+
 /** O parte a paginii pe care serverul nu a dat-o: „Porți: fără date, serverul nu răspunde.” */
 export const textFaraDate = (ce: string, motiv: string) => `${ce}: fără date, ${motiv.trim().replace(/[.!]$/, "")}.`;
 

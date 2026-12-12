@@ -95,3 +95,20 @@ test("o parte fără date: ce, apoi motivul, cu un singur punct", async () => {
   assert.equal(textFaraDate("Porți", "serverul nu răspunde"), "Porți: fără date, serverul nu răspunde.");
   assert.equal(textFaraDate("Porți", "serverul nu răspunde."), "Porți: fără date, serverul nu răspunde.");
 });
+
+test("câte decizii așteaptă acceptul, cu pluralul românesc", async () => {
+  const { textDeciziiAsteapta } = await import("./text.ts");
+  const asteptat: [number, string][] = [
+    [1, "1 decizie așteaptă acceptul"],
+    [2, "2 decizii așteaptă acceptul"],
+    [19, "19 decizii așteaptă acceptul"],
+    [20, "20 de decizii așteaptă acceptul"],
+    [21, "21 de decizii așteaptă acceptul"],
+    [100, "100 de decizii așteaptă acceptul"],
+    [101, "101 decizii așteaptă acceptul"],
+    [119, "119 decizii așteaptă acceptul"],
+    [120, "120 de decizii așteaptă acceptul"],
+  ];
+  for (const [n, text] of asteptat) assert.equal(textDeciziiAsteapta(n), text, String(n));
+  assert.equal(textDeciziiAsteapta(0), "");
+});

@@ -1,6 +1,6 @@
 // Ce arată fluxul deciziilor și inspectorul: eticheta stării, butoanele, dovezile de pe card, rezultatul după 10 minute
 // și comenzile aflate în zbor. Totul e pur, ca să se poată testa fără browser; componentele doar îl afișează.
-import { stareaDeciziei, textCifra, textSecunde } from "./text.ts";
+import { plural, stareaDeciziei, textCifra, textSecunde } from "./text.ts";
 import type { Actiune, Cifra, Decizie, Raspuns, Rezultat, StareActiune } from "./tipuri";
 
 /**
@@ -95,19 +95,6 @@ const asteapta = (d: Decizie) => d.fel === "actiune" && stareDecizie(d) === "pro
 export const filtreaza = (decizii: Decizie[], filtru: Filtru): Decizie[] => (filtru === "toate" ? decizii : decizii.filter(asteapta));
 
 export const numarAsteapta = (decizii: Decizie[]): number => decizii.filter(asteapta).length;
-
-// Numere în română: „1 angajat”, „2 angajați”, „20 de angajați”. „de” vine de la 20 în sus, când ultimele două cifre
-// sunt 00 sau între 20 și 99 (101 angajați, 120 de angajați).
-const cuDe = (n: number) => {
-  const rest = Math.abs(n) % 100;
-  return Math.abs(n) >= 20 && (rest === 0 || rest >= 20);
-};
-
-function plural(n: number, unu: string, multi: string): string {
-  const numar = n.toLocaleString("ro-RO");
-  if (n === 1) return `${numar} ${unu}`;
-  return cuDe(n) ? `${numar} de ${multi}` : `${numar} ${multi}`;
-}
 
 export const textAngajati = (n: number) => plural(n, "angajat", "angajați");
 export const textOameni = (n: number) => plural(n, "om", "oameni");

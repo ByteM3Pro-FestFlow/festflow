@@ -475,6 +475,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                     {id === "agent" && <AsteaptaAccept fel="fila" />}
                   </span>
                   {nume}
+                  {id === "agent" && <AsteaptaAccept fel="nume" />}
                 </button>
               </li>
             ))}
