@@ -35,7 +35,7 @@ Modelul răspunde doar prin apeluri de unelte: câte una pentru fiecare fel de a
 | Trimite o notificare celor cu aplicația dintr-un loc, cu o alternativă | Cere acceptul omului | Nu se poate anula |
 | Pornește sau oprește dispecerul din simulator | Cere acceptul omului | Aceeași comandă, cu starea dinainte |
 
-Tabelul este cel din ciorna contractului C1. Pivotul cere acceptul doar pentru închidere; ciorna îl cere și pentru redeschidere, ceea ce este mai strict. Treapta o hotărăște codul, după felul acțiunii, nu modelul. Semnalarea unei zone, prezentă în planul inițial al pivotului, a fost scoasă.
+Tabelul este cel din ciorna contractului C1. Pivotul cere acceptul doar pentru închidere; ciorna îl cere și pentru redeschidere, ceea ce este mai strict. Treapta o hotărăște codul, după felul acțiunii, nu modelul. Semnalarea unei zone, luată în calcul la început, a fost scoasă.
 
 Modul agentului schimbă treapta pentru toate:
 
@@ -77,13 +77,13 @@ Fiecare decizie se păstrează întreagă, ca omul să o poată înțelege și v
 | Modelul | Identificatorul modelului care a răspuns |
 | `simulated` | Dacă cifrele vin din simulator |
 
-Omul acceptă, respinge sau anulează o decizie întreagă din pagina de supraveghere (`docs/07-panouri-web-design.md`); un buton apăsat de două ori nu trimite două comenzi. Anularea trimite comanda inversă. Dacă și până când se mai poate anula o acțiune spune backendul, pe fiecare acțiune; regulile exacte se scriu aici odată cu A6. După o repornire a serii, deciziile rulării dinainte rămân ale ei: comenzile unei rulări nu se aplică în alta.
+Omul acceptă, respinge sau anulează o decizie întreagă din pagina de supraveghere (`docs/07-panouri-web-design.md`); un buton apăsat de două ori nu trimite două comenzi. Anularea trimite comanda inversă. Backendul spune, pe fiecare acțiune, dacă și până când se mai poate anula; regulile exacte se scriu aici odată cu A6. După o repornire a serii, deciziile rulării dinainte rămân ale ei: comenzile unei rulări nu se aplică în alta.
 
 ### Chatul
 
 Chatul este pentru două lucruri: omul întreabă agentul de ce a făcut ceva și îi dă reguli permanente în cuvintele lui.
 
-- **Poate:** să citească aceleași cifre ca uneltele MCP de citire și deciziile păstrate, deci răspunde la „de ce ai mutat oameni la Vest?” din dovezile deciziei.
+- **Poate:** să citească aceleași cifre ca uneltele MCP de citire, fără scorul simulatorului, și deciziile păstrate, deci răspunde la „de ce ai mutat oameni la Vest?” din dovezile deciziei.
 - **Nu poate:** să execute o acțiune. Tot ce se execută trece prin bucla agentului și prin limite.
 - **Reguli permanente:** un mesaj de felul „nu lăsa niciodată punctul medical sub doi oameni” este propus înapoi ca regulă, iar omul o confirmă. Nu se aplică în tăcere. Regulile active se văd în pagina de supraveghere și se pot șterge.
 
@@ -105,7 +105,7 @@ Ciornă, nu contract: se aduc la zi când C1 intră în `main`, iar sursa rămâ
 | `GET /v1/events/{event_id}/agent/decisions`, `.../decisions/{decision_id}` | Deciziile, întregi |
 | `POST .../decisions/{decision_id}/accept`, `/reject`, `/undo` | Omul acceptă, respinge sau anulează |
 | `GET` și `PUT /v1/events/{event_id}/agent/mode` | Modul și starea agentului |
-| `GET`, `POST`, `DELETE /v1/events/{event_id}/agent/policies` | Regulile permanente |
+| `GET` și `POST /v1/events/{event_id}/agent/policies`, `DELETE .../policies/{policy_id}` | Regulile permanente |
 | `POST /v1/events/{event_id}/agent/chat` | Chatul, cu răspunsul în flux |
 
 Fluxul live existent (`/v1/events/{event_id}/live`) primește mesaje noi când se schimbă tabloul operațional, o decizie sau starea agentului.
@@ -141,7 +141,7 @@ Serverul MCP este pentru client: echipa Nibiru își conectează propriul Claude
 | `list_attractions`, `get_schedule` | Conținutul din admin: atracții, program, zone |
 | `query_metrics` | Interogare liberă, dar restrânsă la indicatori și dimensiuni predefinite, fără SQL brut |
 
-Lista de mai sus este cea a produsului complet. În `main` sunt implementate șase: `get_live_occupancy`, `get_dwell_stats`, `get_arrival_forecast`, `get_artist_forecast`, `get_visitor_split` și `get_data_quality`; `get_pois` este în contract, dar încă neimplementată (#65). Pivotul adaugă, prin contractul C1, cinci unelte de citire:
+Lista de mai sus este cea a produsului complet. În `main` răspund șase: `get_live_occupancy`, `get_dwell_stats`, `get_arrival_forecast`, `get_artist_forecast`, `get_visitor_split` și `get_data_quality`; ultima răspunde încă în afara contractului (#62), iar `get_pois` este în contract, dar neînregistrată (#65). Pivotul adaugă, prin contractul C1, cinci unelte de citire:
 
 | Unealtă | La ce răspunde |
 | --- | --- |

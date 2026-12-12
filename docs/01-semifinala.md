@@ -12,7 +12,7 @@ Se construiește un singur fir cap-coadă care se vede: agentul observă pe cifr
 | Cifrele pentru agent | Tabloul operațional primit de la simulator, personalul necesar pe fiecare poartă, detectorul de situații, toate calculate de cod | Praguri reglate pe date reale |
 | Limite și autonomie | Limitele în cod, cele două trepte de autonomie, anularea, expirarea propunerilor neacceptate | Jurnal de audit pe utilizator |
 | Supraveghere | O pagină în aplicația de staff: fluxul de decizii cu Acceptă, Respinge și Anulează, modul agentului, cardurile porților, scorul, chatul | Autentificare reală, istoric pe mai multe seri |
-| Simulator | Trimite tabloul operațional, execută comenzile agentului și ale omului, arată cine a dat fiecare comandă, vizitatorii reacționează la notificări, seara `seara-agent`, scorul în trei moduri; opțional și ultimul, „ce-ar fi dacă” (S7) | — |
+| Simulator | Trimite tabloul operațional, execută comenzile agentului și ale omului, arată cine a dat fiecare comandă, vizitatorii reacționează la notificări, seara `seara-agent`, scorul în trei moduri; la urmă și opțional, „ce-ar fi dacă” (S7) | — |
 | Zone de apropiere | În contract, pe hartă, în simulator, în backend și în panou; pe telefon, potrivirea se face pe dispozitiv | Test pe teren cu GPS real |
 | MCP | Unelte de citire pentru situație, personalul pe poartă, tabloul operațional și decizii | Unelte de acțiune, acceptarea deciziilor din Claude |
 | Demo | Scenariul în cinci momente, prezentarea adusă la zi, varianta locală pe laptop, lista pentru oameni | — |
@@ -63,7 +63,7 @@ Puncte de verificare între fire:
 | --- | --- | --- |
 | **K1** Tablou operațional și coadă de comenzi | Backend local, simulatorul cu `--publish` spre el, seara `seara-agent` | Backendul arată tabloul operațional; o comandă pusă în coadă este aplicată de simulator și confirmată; una refuzată se întoarce cu motivul |
 | **K2** Bucla agentului | La fel, cu agentul pornit pe un model înregistrat | Apare o decizie, comanda ei se aplică pe hartă, rezultatul este măsurat |
-| **K3** Supraveghere | La fel, cu panoul pornit | Fluxul arată decizia; Acceptă, Respinge și Anulează merg; pauza oprește deciziile noi |
+| **K3** Supraveghere | La fel, cu panoul pornit | Fluxul arată decizia; Acceptă, Respinge și Anulează merg; trecerea agentului pe „Oprit” oprește deciziile noi |
 | **K4** Personal pe poartă din zonele de apropiere | La fel, cu zonele de apropiere în hartă | Pe fiecare poartă, sosirile, necesarul și prezenții se potrivesc între adevărul din simulator și backend, într-o toleranță pe care firele Agent și Simulator o stabilesc și o scriu aici |
 | **K5** Demo | Scenariul de demo, cap-coadă, de două ori | Nicio intervenție de mână, în niciuna dintre rulări |
 
@@ -100,7 +100,7 @@ Implementarea și verificarea se fac cu Opus 5.5 (`claude-opus-5-5`). La taskuri
 | S7 | „Ce-ar fi dacă”: ramificarea serii și diferența de scor | Fable | 4, opțional |
 | R0 | Pivotul în `CLAUDE.md` și `docs/` | Fable, +V2 | 0 |
 | R1 | Fluxul de decizii | Proiectare Fable, Opus 5.5 | 1 |
-| R2 | Modul agentului, pauza, regulile permanente | Opus 5.5 | 1 |
+| R2 | Modul agentului și starea lui, regulile permanente | Opus 5.5 | 1 |
 | R3 | Cardurile porților | Opus 5.5 | 1 |
 | R4 | Banda de scor | Opus 5.5 | 1 |
 | R5 | Legătura dintre o decizie și hartă | Opus 5.5 | 1 |

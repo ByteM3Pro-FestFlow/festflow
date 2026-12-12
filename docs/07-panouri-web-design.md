@@ -17,7 +17,7 @@ Pagina răspunde la o singură întrebare: ce a hotărât agentul și sunt de ac
 | Inspectorul | Coloana din dreapta | Harta comună, cu poarta, zona sau standul deciziei alese scos în evidență, și decizia întreagă: dovezile, acțiunile, rezultatul. Fără o decizie aleasă: regulile permanente, care se pot șterge |
 | Chatul | Un sertar deschis din bara de instrumente | Întrebări către agent, cu răspunsul sosit în flux. Un răspuns care propune o regulă permanentă are confirmarea „Salvează ca regulă” |
 
-Butoanele unui card depind de starea acțiunii:
+Butoanele unui card depind de starea deciziei, dedusă din acțiunile ei:
 
 | Stare | Ce vede omul | Butoane |
 | --- | --- | --- |

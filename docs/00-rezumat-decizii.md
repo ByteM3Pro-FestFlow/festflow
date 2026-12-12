@@ -20,7 +20,7 @@ Construim un agent AI de operațiuni pentru un festival, supravegheat de un om. 
 | --- | --- | --- |
 | Dispecerul din simulator (`simulator/src/festflow_sim/engine/dispatch.py`) | Da | Reflexe după reguli, la 30 de secunde ale serii: calculează necesarul de angajați, îi mută, notează fiecare decizie cu motivul ei și ține un scor |
 | Agentul (Claude, în backend) | Se construiește acum | Anticipează cu 15–30 de minute, hotărăște peste mai multe domenii, are și alte pârghii decât mutarea personalului, urmează regulile scrise de organizator și se explică |
-| Omul | — | Supraveghează, acceptă, anulează, pune în pauză |
+| Omul | — | Supraveghează, acceptă, anulează, oprește agentul |
 
 Agentul supraveghează dispecerul, nu îl înlocuiește. Dispecerul rulează mai departe dedesubt, deci seara nu depinde doar de agent. Angajații trimiși de agent rămân la post exact ca aceia trimiși de mână, până sunt eliberați (regula 5 a dispecerului, în `simulator/README.md`).
 
