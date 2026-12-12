@@ -780,6 +780,9 @@ paths:
         Trecerile numărate de un senzor nu vin din date personale, deci nu se ascund
         niciodată. Un senzor care tace are `status: no_data` și nu are cifre; asta nu
         înseamnă zero treceri. Nu are unealtă MCP în v1.
+
+        Trecerile unei seri sunt cele din citirile care țin de ea (vezi „Seara
+        implicită” în `contracts/README.md`), nu doar cele dintre `starts_at` și `ends_at`.
       parameters:
         - $ref: '#/components/parameters/EventId'
         - $ref: '#/components/parameters/Evening'
@@ -802,8 +805,9 @@ paths:
       summary: Coada de acum la fiecare punct de interes care are senzor de coadă.
       description: |
         Câte un element pentru fiecare punct de interes care a trimis cel puțin o citire
-        în seara implicită (regula parametrului `evening`), în ordinea `poi_id`. Un
-        punct fără nicio citire lipsește din listă; asta nu înseamnă că este liber.
+        ce ține de seara implicită (vezi „Seara implicită” în `contracts/README.md`),
+        până la `as_of`, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
+        listă; asta nu înseamnă că este liber.
 
         Sunt numărători într-un punct, ca la senzorii de la porți: exacte, fără
         identitate. Nu vin din date personale, deci nu se ascund niciodată, nici sub 10
@@ -2157,7 +2161,8 @@ components:
       description: |
         Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
         seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
-        întâietate, iar fiecare răspuns cu cifre spune în `evening` pentru ce seară este.
+        întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+        pe fiecare concert).
 
         Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
         real, și după ferestrele din `Event.evenings`:
@@ -2170,8 +2175,8 @@ components:
 
         Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
         Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
-        implicit iese ultima lui seară; panoul trimite seara explicit până pornește
-        simularea. `getLineup` nu alege o seară: fără `evening`, întoarce tot programul.
+        implicit iese ultima lui seară; panoul trimite seara explicit acolo unde ruta o
+        primește. `getLineup` nu alege o seară: fără `evening`, întoarce tot programul.
       schema:
         $ref: '#/components/schemas/EveningDate'
     ZoneFilter:
@@ -2570,7 +2575,7 @@ components:
           type: string
         timezone:
           type: string
-          description: Fusul orar IANA al locului, pentru afișare. De exemplu `Europe/Bucharest`.
+          description: Fusul orar IANA al locului, pentru afișare și pentru ora 12:00 din regula serii implicite. De exemplu `Europe/Bucharest`.
         starts_at:
           $ref: '#/components/schemas/Timestamp'
         ends_at:
@@ -3587,7 +3592,7 @@ components:
         total:
           type: integer
           minimum: 0
-          description: Toate trecerile serii. Cifrele lipsesc când senzorul nu a trimis nimic în seara cerută.
+          description: Toate trecerile serii, din citirile care țin de ea (vezi „Seara implicită” în `contracts/README.md`). Cifrele lipsesc când senzorul nu a trimis nicio citire care ține de seara cerută.
         total_in:
           type: integer
           minimum: 0
@@ -3613,8 +3618,9 @@ components:
         queues:
           type: array
           description: |
-            Punctele de interes care au trimis cel puțin o citire în seara implicită
-            (regula parametrului `evening`), în ordinea `poi_id`.
+            Câte un element pentru fiecare punct de interes care a trimis cel puțin o
+            citire ce ține de seara implicită (vezi „Seara implicită” în
+            `contracts/README.md`), până la `as_of`, în ordinea `poi_id`.
           items:
             $ref: '#/components/schemas/PoiQueue'
     PoiQueue:
