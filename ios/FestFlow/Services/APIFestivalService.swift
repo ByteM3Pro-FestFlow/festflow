@@ -66,7 +66,8 @@ final class APIFestivalService: FestivalService {
                 guard ticket.eventID == eventID else { throw FestivalServiceError.soldOut }
                 ticket.offerName = offer.name
                 return ticket
-            } catch FestivalServiceError.ticketInUse {
+            } catch let error as FestivalServiceError where error == .ticketInUse || error == .unknownTicket {
+                // Luat de alt telefon sau neemis pe acest server: următorul.
                 continue
             }
         }

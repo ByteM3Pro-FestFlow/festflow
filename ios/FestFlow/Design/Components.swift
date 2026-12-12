@@ -113,10 +113,14 @@ struct EmptyStateView<Actions: View>: View {
     let message: String
     @ViewBuilder let actions: Actions
 
+    private static var illustrationHeight: CGFloat { 180 }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.l) {
+            // Înălțime fixă: într-un ecran care derulează, o înălțime maximă s-ar strânge la zero.
             Artwork(name: illustration, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: 180)
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.illustrationHeight)
             Text(title).poster(56, relativeTo: .largeTitle)
             Text(message)
                 .font(.title3)

@@ -81,7 +81,10 @@ final class AppModel {
         self.defaults = defaults
         isTicketConfirmed = service.isSampleData
         ticket = defaults.data(forKey: Key.ticket).flatMap { try? JSONDecoder().decode(Ticket.self, from: $0) }
-        selectedFestivalID = defaults.string(forKey: Key.selectedFestival) ?? ticket?.eventID
+        selectedFestivalID = defaults.string(forKey: Key.selectedFestival)
+        // Un telefon cu bilet de dinaintea catalogului nu are încă un festival ales: îl primește pe al biletului
+        // și îl ține minte, altfel ar rămâne fără el la prima pornire de după eliminarea biletului.
+        if selectedFestivalID == nil, let eventID = ticket?.eventID { select(eventID) }
         favouritesByEvent = defaults.dictionary(forKey: Key.favourites) as? [String: [String]] ?? [:]
         if let legacy = defaults.stringArray(forKey: Key.legacyFavourites) {
             if let eventID = ticket?.eventID, favouritesByEvent[eventID] == nil { storeFavourites(legacy, for: eventID) }
