@@ -8,7 +8,14 @@ struct FestFlowApp: App {
     @State private var permission = LocationPermission()
 
     init() {
-        _model = State(initialValue: AppModel(service: Self.service()))
+        #if DEBUG
+        DebugLaunch.resetIfAsked()
+        #endif
+        let model = AppModel(service: Self.service())
+        _model = State(initialValue: model)
+        #if DEBUG
+        DebugLaunch.prepare(model)
+        #endif
     }
 
     /// Cu token în configurare, datele vin de la server; fără el, din aplicație.
@@ -31,17 +38,24 @@ struct FestFlowApp: App {
     var body: some Scene {
         WindowGroup {
             // Cine are deja bilet pornește de la el; ceilalți, de la festivaluri.
-            RootView(initialTab: model.ticket == nil && FeatureFlags.ticketShop ? .discover : .ticket)
+            RootView(initialTab: initialTab)
                 .environment(model)
                 .environment(permission)
                 .environment(\.locale, .romanian)
                 .tint(Theme.ticketed)
         }
     }
+
+    private var initialTab: RootView.Tab {
+        #if DEBUG
+        if let tab = DebugLaunch.tab { return tab }
+        #endif
+        return model.ticket == nil && FeatureFlags.ticketShop ? .discover : .ticket
+    }
 }
 
 struct RootView: View {
-    enum Tab { case discover, ticket, lineUp, map, recap }
+    enum Tab: String { case discover, ticket, lineUp, map, recap }
 
     @State private var tab: Tab
 

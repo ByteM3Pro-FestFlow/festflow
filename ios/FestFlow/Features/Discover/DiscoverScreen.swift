@@ -7,6 +7,7 @@ struct DiscoverScreen: View {
     /// Deschide fila „Bilet”, după o cumpărare.
     let showTicket: () -> Void
     @Environment(AppModel.self) private var model
+    @State private var purchasing: Festival?
 
     var body: some View {
         ScrollView {
@@ -26,6 +27,16 @@ struct DiscoverScreen: View {
         }
         .background(Theme.background)
         .foregroundStyle(Theme.text)
-        .task { await model.loadCatalog() }
+        .sheet(item: $purchasing) { festival in
+            PurchaseSheet(festival: festival, onPurchased: showTicket)
+        }
+        .task {
+            await model.loadCatalog()
+            #if DEBUG
+            if DebugLaunch.opensPurchase {
+                purchasing = model.catalog.value?.first { $0.id == DebugLaunch.festivalID }
+            }
+            #endif
+        }
     }
 }
