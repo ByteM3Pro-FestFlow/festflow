@@ -2,6 +2,23 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: senzori de coadă la fiecare stand
+
+**Stare:** gata în simulator și în camera de control, cu teste. Cifrele nu se trimit la API: contractul nu are o citire de coadă.
+
+Simulatorul avea doar senzorii de la porți (modul „poartă” al unității din `sensors/`). Acum are și modul „coadă la bar”, la fiecare punct de interes unde se stă la rând sau lumea se oprește: 31 de baruri, 53 de standuri de mâncare, 3 grupuri de toalete, 23 de activări ale partenerilor și 13 atracții, adică 123 de senzori de coadă pe lângă cei 3 de la porți. Regulile sunt în `README.md`, „Senzorii din incintă”, iar mesajele în `PROTOCOL.md`, „Senzorii de coadă”.
+
+- **Ce se vede:** fila „Senzori” din camera de control, cu totalul pe incintă, cifrele pe fiecare fel de stand, lista standurilor după așteptare (la activări, după interesul din ultimele 30 de minute) și intrările și ieșirile de la porți. Comanda `stand` închide un stand sau schimbă câți oameni servește deodată.
+- **Alegerea făcută:** cozile sunt un strat peste seară, nu comportament al oamenilor de pe hartă. Varianta în care oamenii merg la stand și stau la rând ar schimba deciziile fiecărui grup, deci seara de aur și toate cifrele comparate cu backend-ul. Stratul are generatorul lui de numere: un test arată că seara este identică, la bit, cu cozi și fără.
+- **Cifre, pe „Seara demo” (6.000 de oameni, sămânța scenariului):** cea mai lungă așteptare din seară este de aproape 22 de minute, la un bar din Nibiru Arena, după miezul nopții. În toată seara sunt servite cam 18.000 de băuturi și 3.300 de mese, iar activările strâng cam 2.000 de opriri; la baruri renunță cam 5.100 de oameni, la toalete cam 2.800. Sunt presupuneri de simulare, nu măsurători.
+- **Verificare:** `stand_queues` compară, la fiecare stand, cei veniți cu cei serviți, cei care au renunțat și cei de la coadă. `tests/test_queues.py` are 8 teste.
+
+**Ce urmează, în alte domenii:**
+
+1. Contract: o citire de coadă (senzor, moment, oameni la rând, serviți, așteptare estimată), PR separat direct în `main`; este primul pas din issue #29.
+2. Simulatorul trimite citirile de coadă la API, pe aceeași cale ca pe cele de la porți; unitatea reală la fel, din modul bar.
+3. Backend și panou: coada la fiecare stand și interesul pe activare.
+
 ## 12 decembrie 2026: ceasul nu mai așteaptă după coadă; testul pe un API adevărat
 
 **Stare:** reparația ceasului este gata, cu test pe API-ul fals. Testul de integrare există, dar nu a fost rulat pe un backend adevărat la această schimbare: Docker nu rula și nu a fost pornit. Rularea cap-coadă consemnată rămâne cea din PR #57. Această intrare înlocuiește ce scria mai jos, la intrarea despre motor, despre apelurile care lipseau din backend.
