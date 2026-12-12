@@ -124,7 +124,7 @@ private struct VenueMap: View {
                     .annotationTitles(.hidden)
                 }
             }
-            if showsPosition { UserAnnotation() }
+            if showsPosition { UserAnnotation { PositionMarker() } }
         }
         .tint(Theme.position)
         .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
@@ -206,6 +206,32 @@ private struct ZoneMarker: View {
             .lineLimit(2)
             .frame(width: 68)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Unde e vizitatorul. Punctul obișnuit al hărții ar sta ascuns sub simbolul zonei, deci inelul îl înconjoară,
+/// iar eticheta stă deasupra.
+private struct PositionMarker: View {
+    var body: some View {
+        Circle()
+            .fill(Theme.position.opacity(0.25))
+            .stroke(Theme.position, lineWidth: 4)
+            .overlay { Circle().fill(Theme.position).frame(width: 12, height: 12) }
+            .frame(width: 38, height: 38)
+            .overlay(alignment: .top) {
+                Text("Tu")
+                    .font(.system(size: 15, weight: .heavy))
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(Theme.position, in: .capsule)
+                    .fixedSize()
+                    .offset(y: -30)
+            }
+            // Apăsarea trece la zona de dedesubt.
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel("Ești aici")
     }
 }
 
