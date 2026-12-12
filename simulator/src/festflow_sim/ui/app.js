@@ -1768,6 +1768,7 @@ function loop(now) {
   try {
     app.view.render(now);
     app.queuePopup.place();
+    app.queuePopup.tick();
     renderLegend(now);
     renderHover(now);
     renderTimes.push(now);

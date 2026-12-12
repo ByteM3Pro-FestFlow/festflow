@@ -15,6 +15,11 @@ enum FeatureFlags {
     /// agregată a serverului și din poziția văzută de motorul de localizare, deci merge doar cu `nearbyActivations`.
     static let interestNudges = true
 
+    /// Doar pentru demo: la semnalul trimis de puntea de pe Mac (`scripts/iphone-bridge.py`), aplicația arată
+    /// pe loc notificarea despre cea mai apropiată activare, oricât de departe ar fi și fără limitele regulii
+    /// obișnuite. Merge doar cu `nearbyActivations`. De oprit într-o versiune publică.
+    static let demoNotification = true
+
     /// Adevărat doar în aplicația „FestFlow Demo” (ținta `FestFlowDemo`): pornește plină, cu datele din ea,
     /// și nu caută niciun server.
     static let isDemoApp: Bool = {

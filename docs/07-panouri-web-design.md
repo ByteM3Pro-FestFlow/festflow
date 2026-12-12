@@ -147,6 +147,35 @@ Panoul de admin configurează tot ce văd celelalte două aplicații și produce
 
 Simulatorul este obligatoriu pentru pitch. Fără mii de telefoane reale, panourile ar fi goale. Demo-ul bun combină o seară simulată, derulată accelerat, cu 2–3 telefoane reale care se văd mișcându-se pe aceeași hartă.
 
+## Pagina de business
+
+Pagina `/business` este pentru echipa comercială a organizatorului și pentru parteneri: cine are două minute vede ce a mers în seara asta, pe zone și pe standuri, magazine și activări. Arată tot ce s-a adunat de la deschidere până acum, se reîmprospătează la 5 secunde și nu trimite nicio comandă. Dacă o sursă nu răspunde, rămân ultimele ei cifre, marcate ca vechi; celelalte secțiuni merg mai departe.
+
+Cifrele vin din două surse, citite deodată de `GET /api/server/business`:
+
+| Ce | De unde | Ce înseamnă |
+| --- | --- | --- |
+| Zonele | API: `GET /dwell` și `GET /occupancy` | Măsurate pe telefoanele care au aplicația și au acceptat localizarea |
+| Standuri, magazine, activări | Simulatorul: `hello.map.queue_sensors` și `status.sensors` (`simulator/PROTOCOL.md`) | Numărate de senzorii virtuali de coadă: adevărul din simulare, nu o măsurătoare pe telefoane |
+
+Pentru zone:
+
+- **Timpul unei zone** este numărul de vizite înmulțit cu durata medie a unei vizite. **Partea din timpul publicului** este acest timp împărțit la suma zonelor cu cifre vizibile: engagement-ul din `docs/02-indicatori-si-prognoza.md`, calculat pe toată seara. Pagina arată toate zonele și le marchează pe cele „cu bilet”.
+- **Vizitatorii** sunt estimați: telefoanele cu cel puțin o vizită, înmulțite cu factorul de scalare de acum (oamenii din incintă împărțiți la telefoanele din incintă). Când factorul nu se poate ști, coloana arată telefoane și spune asta.
+- **Timpul mediu într-o zonă**, din cifrele de sus, este media vizitelor din toate zonele, ponderată cu numărul de vizite.
+
+Pentru standuri:
+
+- **Opriri** sunt oamenii serviți la o coadă sau opriți la o activare ori atracție, în toată seara și în ultimele 30 de minute.
+- **Pierduți la coadă** sunt cei care au plecat din cauza așteptării. Rata este pierduți împărțit la pierduți plus serviți. Un rând cu rata de cel puțin 20% scrie „pierde clienți la coadă”.
+- La activări și atracții lumea doar se oprește, deci coloanele de așteptare și de pierduți arată „–”. Din același motiv, cifra „Clienți pierduți la cozi” adună doar categoriile cu o coadă servită.
+- Vederile „Pe brand” și „Pe zonă” adună locațiile; ratele se refac din sume, nu se mediază.
+- Categoriile sunt cele pe care le trimite simulatorul; pagina nu are o listă a ei. Standurile cu același nume primesc numărul din hartă („Bar 12”).
+
+„Ce merită știut” sunt cel mult patru propoziții scoase din aceleași cifre după reguli fixe, fiecare cu cifra ei: standul cu cea mai mare rată de pierdere dintre cele la care au ajuns cel puțin 50 de oameni, un stand închis lângă care e public, zona cu cea mai mare parte din timpul publicului, zona cu cele mai lungi vizite și brandul cu cele mai multe opriri. Fără date, lista rămâne goală.
+
+Ce se ascunde: orice cifră a serverului care se sprijină pe mai puțin de 10 telefoane apare ca „prea puțini”, rămâne în afara totalului și nu se reface din alte cifre. Pagina arată doar totaluri, niciodată o persoană. Fiecare tabel se descarcă în CSV, cu rândurile din vederea de acum.
+
 ## Design
 
 Panoul web se construiește din componente gata făcute, pe Tailwind CSS și shadcn/ui, cu piese din [Watermelon UI](https://ui.watermelon.sh/) pentru schelet și animații. Aplicația de iPhone rămâne SwiftUI nativ și preia aceleași culori și aceeași tipografie, pentru că Watermelon UI este o bibliotecă React și nu se poate folosi în Swift.

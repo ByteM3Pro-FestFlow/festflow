@@ -665,6 +665,26 @@ body.map-only .map-clock:empty { display: none; }
 .qpop-key .k { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .qpop-key .k.warn { background: var(--warn); }
 .qpop-key .k.bad { background: var(--bad); }
+.qpop-tabs { display: flex; gap: 2px; margin-bottom: 8px; padding: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; }
+.qpop-tabs button {
+  flex: 1; border: 0; border-radius: 5px; padding: 4px 6px; background: none; color: var(--dim);
+  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.qpop-tabs button:hover { color: var(--text); }
+.qpop-tabs button.on { background: var(--panel-3); color: var(--text); }
+.qpop-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.qpop-unit { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px 8px; }
+.qpop-unit-frame { position: relative; }
+.qpop-unit-view { display: block; width: 100%; }
+.qpop-unit-read { position: absolute; top: 0; left: 0; line-height: 1.25; pointer-events: none; }
+.qpop-unit-read.right { left: auto; right: 0; text-align: right; }
+.qpop-unit-read span { display: block; font-size: 11.5px; color: var(--dim); }
+.qpop-unit-read b { font-family: var(--mono); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.qpop-unit .qpop-key { margin-top: 5px; white-space: nowrap; }
+.qpop-key .k.radar { background: var(--accent); }
+.qpop-key .k.laser { background: var(--ok); border-radius: 0; clip-path: polygon(50% 100%, 0 0, 100% 0); }
+.qpop-key .k.zone { background: none; border: 1.5px dashed var(--dim); border-radius: 2px; }
+.qpop-unit-note { margin-top: 4px; font-size: 11.5px; line-height: 1.35; color: var(--faint); }
 .qpop-stats { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 8px; margin-top: 8px; }
 .qpop-stats b { display: block; font-family: var(--mono); font-size: 14.5px; }
 .qpop-stats span { font-size: 11.5px; color: var(--dim); line-height: 1.25; display: block; }
