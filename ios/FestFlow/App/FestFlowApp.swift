@@ -12,6 +12,8 @@ struct FestFlowApp: App {
     @State private var engine: LocationEngine?
     /// Nil când nu se urmărește nimic: fără poziții nu există activări din apropiere de anunțat.
     @State private var notifier: ActivationNotifier?
+    /// Activările marcate cu „Mă interesează”; nil odată cu `notifier`.
+    @State private var interests: ActivationInterests?
 
     init() {
         #if DEBUG
@@ -30,6 +32,8 @@ struct FestFlowApp: App {
         guard FeatureFlags.zoneTracking, let tracking = service as? any TrackingService else { return }
         let notifier = FeatureFlags.nearbyActivations ? ActivationNotifier() : nil
         _notifier = State(initialValue: notifier)
+        let interests = notifier != nil && FeatureFlags.interestNudges ? ActivationInterests() : nil
+        _interests = State(initialValue: interests)
         let folder = URL.applicationSupportDirectory.appending(path: "Localizare")
         let engine = LocationEngine(
             service: tracking,
@@ -38,11 +42,30 @@ struct FestFlowApp: App {
             hasTicket: { model.ticket != nil },
             onDelivery: { await model.reloadStatistics() },
             activations: notifier?.activations ?? [],
-            onNearby: { notifier?.announce($0) }
+            onNearby: { notifier?.announce($0) },
+            interests: interests.flatMap { interests in
+                guard let notifier, let api = service as? APIFestivalService else { return nil }
+                return LocationEngine.InterestSource(
+                    deviceID: api.deviceID,
+                    interests: { interests.interests(evening: $0, among: notifier.places) },
+                    crowd: {
+                        await model.refreshCrowding()
+                        guard let crowding = model.crowding else { return nil }
+                        return .init(
+                            loads: crowding.zones.compactMapValues(\.load), asOf: crowding.asOf,
+                            queues: Array(model.queues.values))
+                    },
+                    onNudge: { notifier.announce($0) }
+                )
+            }
         )
         // Pornește aici, nu la apariția ecranului: sistemul poate trezi aplicația în fundal, fără ecran.
         engine.start()
         _engine = State(initialValue: engine)
+        if FeatureFlags.demoNotification, let notifier {
+            // Doar pentru demo: la semnalul punții, activarea cea mai apropiată de unde e telefonul acum.
+            DemoTrigger.observe { notifier.announceNearest(to: engine.lastKnownPosition ?? engine.venueCenter) }
+        }
     }
 
     static func makeModel(defaults: UserDefaults = .standard) -> AppModel {
@@ -74,6 +97,7 @@ struct FestFlowApp: App {
                 .environment(permission)
                 .environment(engine)
                 .environment(notifier)
+                .environment(interests)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     engine?.setForeground(phase == .active)
                     if phase == .active { Task { await notifier?.refresh() } }

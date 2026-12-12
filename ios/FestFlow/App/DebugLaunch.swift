@@ -15,6 +15,9 @@ import Foundation
 /// - `-FFPurchaseState done|failed|buying`: starea în care pornește cumpărarea (citit în `PurchaseSheet.swift`).
 /// - `-FFStory <cadru>`: împreună cu `-FFTab recap`, deschide povestea la un cadru (citit în `RecapStory.swift`).
 /// - `-FFLocation YES`: împreună cu `-FFTab map`, deschide explicația de localizare (citit în `VenueMapScreen.swift`).
+/// - `-FFInterests <id activare>`: împreună cu `-FFTab map`, deschide lista de activări, cu aceasta marcată
+///   „Mă interesează” și cu un interval de o oră, de la a doua oră a serii (citit în `ActivationInterestsView.swift`).
+/// - `-FFColoring crowding`: împreună cu `-FFTab map`, harta pornește colorată după aglomerație (tot acolo).
 enum DebugLaunch {
     private static var arguments: UserDefaults { .standard }
 
@@ -27,6 +30,11 @@ enum DebugLaunch {
         // Argumentele de pornire stau în alt domeniu, deci rămân.
         UserDefaults.standard.removePersistentDomain(forName: domain)
     }
+
+    static var interestID: String? { arguments.string(forKey: "FFInterests") }
+
+    /// Deschide lista de activări doar o dată pe pornire.
+    static var hasShownInterests = false
 
     static func prepare(_ model: AppModel) {
         let ticket = arguments.string(forKey: "FFTicket")

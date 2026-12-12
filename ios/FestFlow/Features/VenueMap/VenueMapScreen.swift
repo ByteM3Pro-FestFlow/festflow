@@ -27,8 +27,14 @@ private struct VenueContent: View {
     @Environment(LocationEngine.self) private var engine: LocationEngine?
     @Environment(LocationPermission.self) private var permission
     @Environment(ActivationNotifier.self) private var notifier: ActivationNotifier?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedZoneID: VenueZone.ID?
     @State private var isExplainingLocation = false
+    @State private var coloring = MapColoring.access
+    @State private var isChoosingInterests = false
+
+    /// Aglomerația de arătat: doar cât e aleasă și serverul a răspuns măcar o dată.
+    private var crowding: Crowding? { coloring == .crowding ? model.crowding : nil }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,10 +42,18 @@ private struct VenueContent: View {
                 .padding(.horizontal, Theme.gutter)
                 .padding(.top, Theme.Space.m)
                 .padding(.bottom, Theme.Space.s)
+            if model.showsCrowding {
+                Picker("Ce arată culorile", selection: $coloring) {
+                    ForEach(MapColoring.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, Theme.gutter)
+                .padding(.bottom, Theme.Space.s)
+            }
             if let venue {
                 VenueMap(
                     layout: venue.layout, selectedZoneID: $selectedZoneID, showsPosition: permission.access.showsPosition,
-                    activation: notifier?.announcement?.activation
+                    activation: notifier?.marked, crowding: crowding
                 )
             } else {
                 Theme.line
@@ -50,6 +64,21 @@ private struct VenueContent: View {
             panel
         }
         .sheet(isPresented: $isExplainingLocation) { LocationPermissionView() }
+        .sheet(isPresented: $isChoosingInterests) { ActivationInterestsView() }
+        // Cât fila e pe ecran și aplicația în față; la întoarcere pornește din nou, cu o citire imediată.
+        .task(id: scenePhase) {
+            guard model.showsCrowding, scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await model.refreshCrowding()
+                try? await Task.sleep(for: MapColoring.refreshInterval)
+            }
+        }
+        #if DEBUG
+        .onAppear {
+            // `-FFColoring crowding`: harta pornește pe aglomerație, pentru capturi în Simulator.
+            if model.showsCrowding, UserDefaults.standard.string(forKey: "FFColoring") == "crowding" { coloring = .crowding }
+        }
+        #endif
         #if DEBUG
         .onAppear {
             // `-FFLocation YES`: explicația localizării se deschide la pornire, pentru capturi în Simulator.
@@ -68,13 +97,18 @@ private struct VenueContent: View {
         VStack(alignment: .leading, spacing: 14) {
             if let zone = selectedZoneID.flatMap({ venue?.zone($0) }) {
                 selected(zone)
+            } else if let notifier, let nudge = notifier.nudge {
+                InterestNudgeRow(nudge: nudge) { notifier.dismiss() }
             } else if let notifier, let found = notifier.announcement {
                 ActivationRow(found: found) { notifier.dismiss() }
+            } else if coloring == .crowding {
+                CrowdingLegend(crowding: model.crowding)
             } else {
                 MapLegend()
             }
             Rectangle().fill(Theme.line).frame(height: 1)
             LocationStatusRow { isExplainingLocation = true }
+            InterestsEntryRow { isChoosingInterests = true }
             if let notifier, notifier.authorization == .notAsked {
                 NotificationPermissionRow { await notifier.requestAuthorization() }
             }
@@ -93,13 +127,19 @@ private struct VenueContent: View {
             statistics.timePerZone().first { $0.zoneID == zone.id }
                 .map { " Ai stat aici \($0.duration.durationText)." } ?? " Încă n-ai fost aici."
         }
+        // Treapta față de cea mai aglomerată zonă de acum, aceeași ca pe hartă.
+        let level = crowding.map { $0.relativeLevels[zone.id] }
         return HStack(alignment: .top, spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(zone.name)
                     .poster(44)
-                    .foregroundStyle(zone.color)
+                    .foregroundStyle(level?.color ?? zone.color)
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
+                if let crowding, let level {
+                    Label(Self.crowdText(crowding.zones[zone.id], level: level), systemImage: level.symbol)
+                        .font(.callout.weight(.semibold))
+                }
                 Text("\(zone.requiresTicket ? "Cu bilet" : "Acces liber").\(visit ?? "")")
                     .font(.callout)
                     .foregroundStyle(Theme.secondaryText)
@@ -115,6 +155,32 @@ private struct VenueContent: View {
     }
 }
 
+extension VenueContent {
+    /// „Moderat · cam 1.200 de oameni, 30 % din capacitate”. Oamenii apar doar când serverul îi arată;
+    /// sub 10 telefoane rămâne doar „Liber, aproape nimeni”.
+    static func crowdText(_ state: Crowding.ZoneState?, level: RelativeCrowdLevel?) -> String {
+        guard let state, let people = state.people else { return level.name }
+        let count = "cam \(people.formatted(.number.locale(.romanian))) \(people % 100 >= 20 || people >= 100 && people % 100 == 0 ? "de " : "")oameni"
+        guard let load = state.load else { return "Fără capacitate cunoscută · \(count)" }
+        return "\(level.name) · \(count), \(Int((load * 100).rounded())) % din capacitate"
+    }
+}
+
+/// Ce spun culorile zonelor de pe hartă.
+enum MapColoring: CaseIterable {
+    case access, crowding
+
+    /// Cât de des se recitește aglomerația cât harta e pe ecran.
+    static let refreshInterval = Duration.seconds(15)
+
+    var title: String {
+        switch self {
+        case .access: "Zone"
+        case .crowding: "Aglomerație"
+        }
+    }
+}
+
 // MARK: - Harta
 
 private struct VenueMap: View {
@@ -123,15 +189,19 @@ private struct VenueMap: View {
     let showsPosition: Bool
     /// Activarea anunțată, marcată pe hartă cât rândul ei e deschis.
     let activation: Activation?
+    /// Nil cât harta e colorată după acces.
+    let crowding: Crowding?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var camera: MapCameraPosition
     private let placements: [VenueZone.ID: ZoneMarker.NamePlacement]
 
     init(
-        layout: VenueLayout, selectedZoneID: Binding<VenueZone.ID?>, showsPosition: Bool, activation: Activation?
+        layout: VenueLayout, selectedZoneID: Binding<VenueZone.ID?>, showsPosition: Bool, activation: Activation?,
+        crowding: Crowding?
     ) {
         self.layout = layout
         self.activation = activation
+        self.crowding = crowding
         placements = Self.placements(of: layout.zones)
         self.showsPosition = showsPosition
         _selectedZoneID = selectedZoneID
@@ -139,6 +209,8 @@ private struct VenueMap: View {
     }
 
     var body: some View {
+        // O singură comparație între zone la fiecare desenare.
+        let levels = crowding?.relativeLevels
         Map(position: $camera) {
             // Promenada: tot ce e în perimetru și nu e zonă.
             if let perimeter = layout.perimeter {
@@ -147,16 +219,22 @@ private struct VenueMap: View {
                     .stroke(Theme.open.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
             }
             ForEach(layout.zones) { zone in
+                let level = levels.map { $0[zone.id] }
+                let color = level?.color ?? zone.color
+                // Aglomerația se citește din umplere, deci e mai plină decât culoarea accesului; o zonă
+                // aproape goală sau fără date rămâne ștearsă.
+                let fill = zone.id == selectedZoneID ? 0.6 : level == nil ? 0.28
+                    : level == .some(nil) ? 0.18 : level == .some(.nearlyEmpty) ? 0.3 : 0.5
                 MapPolygon(coordinates: zone.zone.polygon.vertices.map(CLLocationCoordinate2D.init))
-                    .foregroundStyle(zone.color.opacity(zone.id == selectedZoneID ? 0.55 : 0.28))
-                    .stroke(zone.color, lineWidth: zone.id == selectedZoneID ? 3 : 1.5)
+                    .foregroundStyle(color.opacity(fill))
+                    .stroke(color, lineWidth: zone.id == selectedZoneID ? 3 : 1.5)
                 if let label = zone.zone.polygon.labelPoint {
                     Annotation(zone.name, coordinate: CLLocationCoordinate2D(label), anchor: .center) {
                         Button { selectedZoneID = selectedZoneID == zone.id ? nil : zone.id } label: {
-                            ZoneMarker(zone: zone, placement: placements[zone.id] ?? .below)
+                            ZoneMarker(zone: zone, placement: placements[zone.id] ?? .below, level: level)
                         }
                         .buttonStyle(PressableStyle())
-                        .accessibilityLabel("\(zone.name), \(zone.accessText)")
+                        .accessibilityLabel("\(zone.name), \(zone.accessText)\(level.map { ", \($0.name.lowercased())" } ?? "")")
                         .accessibilityAddTraits(zone.id == selectedZoneID ? .isSelected : [])
                     }
                     .annotationTitles(.hidden)
@@ -238,16 +316,20 @@ private struct ZoneMarker: View {
 
     let zone: VenueZone
     let placement: NamePlacement
+    /// Treapta de aglomerație, cât harta o arată: nil în afara ei, `.some(nil)` pentru o zonă fără date.
+    var level: RelativeCrowdLevel?? = nil
     static let badgeSize: CGFloat = 20
 
     var body: some View {
         // Simbolul rămâne fix în centrul zonei, oriunde ar sta numele.
         let isAbove = placement == .above
-        Image(systemName: zone.symbol)
+        Image(systemName: level?.symbol ?? zone.symbol)
             .font(.system(size: 10, weight: .bold))
             .foregroundStyle(Theme.onAccent)
             .frame(width: Self.badgeSize, height: Self.badgeSize)
-            .background(zone.color, in: VenueZone.accessShape(requiresTicket: zone.requiresTicket, size: Self.badgeSize))
+            .background(
+                level?.color ?? zone.color,
+                in: VenueZone.accessShape(requiresTicket: zone.requiresTicket, size: Self.badgeSize))
             .overlay(alignment: isAbove ? .bottom : .top) {
                 // Pornește de pe simbol și îl ocolește cu înălțimea lui.
                 if placement != .hidden { name.offset(y: isAbove ? -21 : 21) }
@@ -257,14 +339,22 @@ private struct ZoneMarker: View {
     }
 
     private var name: some View {
-        Text(zone.name)
-            .font(.system(size: 13, weight: .heavy).width(.compressed))
-            .textCase(.uppercase)
-            .foregroundStyle(Theme.text)
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .frame(width: 68)
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            Text(zone.name)
+                .font(.system(size: 13, weight: .heavy).width(.compressed))
+                .textCase(.uppercase)
+                .lineLimit(2)
+            // Treapta în cuvinte, sub nume: culoarea singură nu ajunge.
+            if let level {
+                Text(level.shortName)
+                    .font(.system(size: 12, weight: .semibold).width(.condensed))
+                    .lineLimit(2)
+            }
+        }
+        .foregroundStyle(Theme.text)
+        .multilineTextAlignment(.center)
+        .frame(width: 68)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

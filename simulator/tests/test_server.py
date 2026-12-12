@@ -192,6 +192,10 @@ class FakeApi:
         # Like the API: every puppet registered, its target and `sequence`.
         self.puppets: dict[str, dict] = {}
         self.puppet_reads = 0
+        # The artists each phone chose in the app; a phone not here gets a 404.
+        self.preferences: dict[str, list[str]] = {}
+        self.preference_reads: list[str] = []
+        self.preferences_status = 200
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -204,6 +208,23 @@ class FakeApi:
                 self.wfile.write(reply)
 
             def do_GET(self):  # noqa: N802
+                if self.path.endswith("/preferences") and outer.status == 200:
+                    device_id, event_id = self.path.split("/")[3], self.path.split("/")[5]
+                    outer.preference_reads.append(device_id)
+                    if outer.preferences_status != 200 or device_id not in outer.preferences:
+                        self.send_response(
+                            404 if outer.preferences_status == 200 else outer.preferences_status
+                        )
+                        self.end_headers()
+                        return
+                    self._reply(
+                        {
+                            "device_id": device_id,
+                            "event_id": event_id,
+                            "favorite_artist_ids": outer.preferences[device_id],
+                        }
+                    )
+                    return
                 if self.path != "/v1/simulation/puppets" or outer.status != 200:
                     self.send_response(404 if outer.status == 200 else outer.status)
                     self.end_headers()
@@ -636,6 +657,306 @@ def test_a_real_iphone_is_shown_and_moved_like_a_puppet_but_never_simulated():
     room.sync_real_phones()
     assert len(markers()) == 1
     publisher.close()
+
+
+# ---------------------------------------------------------------------- a real phone on its own
+
+
+def real_phone_room(api: FakeApi, **settings) -> tuple[ControlRoom, Publisher, int]:
+    """A control room on the fake API, with the bridge's iPhone adopted as a marker."""
+    api.puppets["iphone-1"] = {"device_id": "iphone-1", "label": "iPhone 1", "sequence": 0}
+    publisher = Publisher(api.url, "tok", "beach-please-2025", timeout=2.0)
+    room = ControlRoom("seara-demo", publisher, {"people": 300, "gps_noise": 0, **settings})
+
+    def adopted() -> bool:
+        room.sync_real_phones()
+        return "iphone-1" in room.real_phones
+
+    assert wait_for(adopted)
+    return room, publisher, room.real_phones["iphone-1"]
+
+
+def test_an_activation_notification_is_asked_of_the_api_for_a_real_phone_only():
+    api = FakeApi()
+    room, publisher, marker = real_phone_room(api)
+    e = room.engine
+    client = Client(None)
+    path = "/v1/simulation/puppets/iphone-1/notify"
+    notify = {"cmd": "puppet", "action": "notify", "id": marker}
+
+    def logged() -> list[dict]:
+        room.pull_notifications()
+        return [entry for entry in e.log_entries if entry["kind"] == "notify"]
+
+    # the API is asked on the publisher's thread, with the token and without a body
+    replies = room.handle(client, notify)
+    assert replies[0]["type"] == "ok" and replies[0]["result"] == {"id": marker}
+    assert wait_for(lambda: path in api.paths())
+    assert next(c for c in api.calls if c[1] == path) == ("POST", path, {}, "Bearer tok")
+    assert wait_for(lambda: len(logged()) == 1)
+    assert logged()[0]["level"] == "info"
+    assert logged()[0]["text"] == "iPhone 1: am cerut o notificare de activare"
+
+    # only real phones, and only with control
+    puppet = room.handle(client, {"cmd": "puppet", "action": "add", "at": [300.0, 200.0]})
+    visitor = next(a.id for a in e.agents if a.kind != PUPPET)
+    for other in (puppet[0]["result"]["id"], visitor):
+        with pytest.raises(CommandError, match="Doar telefoanele reale primesc notificări"):
+            room.handle(client, {**notify, "id": other})
+    with pytest.raises(CommandError, match="Doar vizualizare"):
+        room.handle(Client(None, view_only=True), notify)
+    time.sleep(0.5)
+    assert api.paths().count(path) == 1
+
+    # an API without the endpoint (or a phone no longer a puppet): an error in the log,
+    # and the next command works
+    api.missing.add(path)
+    assert room.handle(client, notify)[0]["type"] == "ok"
+    assert wait_for(lambda: len(logged()) == 2)
+    assert logged()[1]["level"] == "error" and "404" in logged()[1]["text"]
+    assert logged()[1]["text"].startswith("iPhone 1: notificarea de activare nu a plecat")
+    assert "notificarea de activare" in publisher.stats()["last_error"]
+    api.missing.clear()
+    room.handle(client, {"cmd": "puppet", "action": "move", "id": marker, "at": [310.0, 200.0]})
+    assert room.handle(client, notify)[0]["type"] == "ok"
+    assert wait_for(lambda: len(logged()) == 3)
+    assert logged()[2]["level"] == "info" and api.paths().count(path) == 2
+    assert failures(e) == []
+    publisher.close()
+
+
+def test_an_activation_notification_needs_publishing():
+    room = ControlRoom("seara-demo", Publisher(""), {"people": 300})
+    marker = room.engine.adopt_puppet("iphone-1", "iPhone 1", 300.0, 200.0)
+    with pytest.raises(CommandError, match="--publish"):
+        room.handle(Client(None), {"cmd": "puppet", "action": "notify", "id": marker})
+    assert room.pull_notifications() == 0
+
+
+def test_a_walking_iphone_reaches_the_bridge_as_targets_and_never_as_events():
+    api = FakeApi()
+    room, publisher, marker = real_phone_room(api)
+    e = room.engine
+    room.handle(Client(None), {"cmd": "step", "seconds": 3600})
+    e.autowalk(marker, True)
+    handed = []
+    send = publisher.move_real_phone
+    publisher.move_real_phone = lambda *target: handed.append(target) or send(*target)
+
+    # Ten minutes on the real clock at 72x, thirty looks a second like the server's loop.
+    wall, tick = 0.0, 1 / 30
+    while wall < 600.0:
+        e.advance(72 * tick)
+        room.push_autowalk(now=wall)
+        wall += tick
+    assert 30 < len(handed) <= 300
+    # A phone standing still is not sent again: each target is a new place.
+    assert all(before[1:] != after[1:] for before, after in zip(handed, handed[1:], strict=False))
+    assert len(e.agents[marker].visits) >= 3  # twelve simulated hours of festival
+
+    # Each target is where the marker was, in the API's coordinates, for the bridge.
+    path = "/v1/simulation/puppets/iphone-1/move"
+    assert wait_for(lambda: path in api.paths())
+    assert wait_for(lambda: publisher.stats()["queued"] == 0)
+    posted = [b for _, p, b, _ in api.calls if p == path]
+    assert 0 < len(posted) <= len(handed)
+    assert all((b["lat"], b["lon"]) in {t[1:] for t in handed} for b in posted)
+    # The simulator sends the crowd's events and none for the phone, which it never registers.
+    events = [ev for _, p, b, _ in api.calls if p == "/v1/location-events" for ev in b["events"]]
+    devices = [d for _, p, b, _ in api.calls if p == "/v1/simulation/devices" for d in b["devices"]]
+    assert events and devices
+    assert not any(ev["device_id"] == "iphone-1" for ev in events)
+    assert not any(d["device_id"] == "iphone-1" for d in devices)
+    assert failures(e) == []
+    publisher.close()
+
+
+def test_its_own_target_read_back_does_not_move_the_marker_again():
+    api = FakeApi()
+    room, publisher, marker = real_phone_room(api)
+    e = room.engine
+    room.handle(Client(None), {"cmd": "step", "seconds": 3600})
+    e.autowalk(marker, True)
+    e.advance(120)
+    assert room.push_autowalk(now=0.0) == 1
+    assert room.push_autowalk(now=1.0) == 0  # not yet two real seconds
+    path = "/v1/simulation/puppets/iphone-1/move"
+    assert wait_for(lambda: path in api.paths())
+    assert seen_twice(api)
+    assert room.pull_puppets() == 0
+    assert e.autowalk_info(e.agents[marker])["on"]
+
+    # A hand in the web panel does move it, and ends the walk; that target is not sent again.
+    arena = WORLD.zone_polys[WORLD.zone_index["arena"]].centroid
+    lon, lat = to_wgs84(WORLD.map.anchor, (arena.x, arena.y))
+    api.move("iphone-1", lon, lat)
+    assert wait_for(lambda: room.pull_puppets() == 1, seconds=2.0)
+    assert not e.autowalk_info(e.agents[marker])["on"]
+    assert room.push_autowalk(now=10.0) == 0
+    assert api.paths().count(path) == 1
+    publisher.close()
+
+
+def test_the_favourites_chosen_in_the_app_shape_the_walk(monkeypatch):
+    monkeypatch.setattr("festflow_sim.publisher.FAVORITES_EVERY_S", 0.3)
+    api = FakeApi()
+    api.preferences["iphone-1"] = ["nav", "lil-tecca"]
+    room, publisher, marker = real_phone_room(api)
+    e = room.engine
+    a = e.agents[marker]
+
+    def favourites() -> list[str]:
+        room.sync_favorites()
+        return [f["artist_id"] for f in e.autowalk_info(a)["favorites"]]
+
+    assert wait_for(lambda: favourites() == ["nav", "lil-tecca"])
+    assert e.autowalk_info(a)["ticket"]
+    assert set(api.preference_reads) == {"iphone-1"}
+    # Changed in the app during the evening: read again, without anyone asking.
+    api.preferences["iphone-1"] = ["asap-rocky"]
+    assert wait_for(lambda: favourites() == ["asap-rocky"])
+    # The network fails: what was known stays.
+    api.preferences_status = 500
+    reads = len(api.preference_reads)
+    assert wait_for(lambda: len(api.preference_reads) > reads + 1)
+    assert favourites() == ["asap-rocky"]
+    # The API has no choices for this phone: back to the free zones.
+    api.preferences_status = 200
+    del api.preferences["iphone-1"]
+    assert wait_for(lambda: favourites() == [])
+    assert not e.autowalk_info(a)["ticket"]
+    publisher.close()
+
+
+@pytest.mark.parametrize("status", [404, 500])
+def test_without_an_answer_about_favourites_the_phone_walks_the_promenade(status):
+    api = FakeApi()
+    api.preferences_status = status
+    room, publisher, marker = real_phone_room(api)
+    e = room.engine
+    assert wait_for(lambda: api.preference_reads)
+    room.handle(Client(None), {"cmd": "step", "seconds": 7200})
+    room.sync_favorites()
+    info = e.autowalk(marker, True)
+    assert info["on"] and not info["ticket"] and info["favorites"] == []
+    for _ in range(3):
+        room.handle(Client(None), {"cmd": "step", "seconds": 7200})
+    visited = {v[0] for v in e.agents[marker].visits}
+    assert visited and not any(WORLD.zones[zi].requires_ticket for zi in visited)
+    assert failures(e) == []
+    publisher.close()
+
+
+def test_the_control_room_starts_and_stops_a_real_phones_walk():
+    room = ControlRoom("seara-demo", Publisher(), {"people": 200})
+    client = Client(None)
+    e = room.engine
+    marker = e.adopt_puppet("iphone-1", "iPhone 1", 300.0, 200.0)
+    room.real_phones["iphone-1"] = marker
+    room.handle(client, {"cmd": "step", "seconds": 3600})
+
+    # off until asked for; the inspector says so and the frame carries no flag
+    seen = e.inspect({"agent": marker})
+    assert seen["external"] and seen["autowalk"]["on"] is False
+    assert seen["autowalk"]["stopped"] is None
+    assert not e.FLAGS[marker] & 64
+
+    reply = room.handle(client, {"cmd": "puppet", "action": "auto", "id": marker, "on": True})
+    assert reply[0]["type"] == "ok" and reply[0]["result"]["id"] == marker
+    assert reply[0]["result"]["autowalk"]["on"] is True
+    assert e.FLAGS[marker] & 64 and e.FLAGS[marker] & 8
+    room.handle(client, {"cmd": "step", "seconds": 5400})
+    seen = e.inspect({"agent": marker})
+    walk = seen["autowalk"]
+    assert walk["on"] and walk["stops"] >= 1 and walk["activity"]
+    assert seen["activity"] == walk["activity"]
+    assert seen["dest"] in {walk["zone_id"], "promenade"}
+    assert seen["role"] == "puppet" and seen["visits"]
+
+    # a hand on the marker: it stays where it was put, and the inspector says why it stopped
+    room.handle(client, {"cmd": "puppet", "action": "move", "id": marker, "at": [300.0, 200.0]})
+    walk = e.inspect({"agent": marker})["autowalk"]
+    assert walk["on"] is False and walk["stopped"] == "tras cu mouse-ul"
+    assert not e.FLAGS[marker] & 64
+    room.handle(client, {"cmd": "step", "seconds": 1800})
+    assert e.pos(e.agents[marker]) == (300.0, 200.0)
+
+    # on again only when asked, and off from the control room
+    room.handle(client, {"cmd": "puppet", "action": "auto", "id": marker, "on": True})
+    room.handle(client, {"cmd": "step", "seconds": 1800})
+    assert e.pos(e.agents[marker]) != (300.0, 200.0)
+    reply = room.handle(client, {"cmd": "puppet", "action": "auto", "id": marker, "on": False})
+    assert reply[0]["result"]["autowalk"]["stopped"] == "oprit din camera de control"
+    assert failures(e) == []
+
+
+def test_the_walk_is_refused_for_anything_but_a_real_phone(room):
+    client = Client(None)
+    e = room.engine
+    puppet = room.handle(client, {"cmd": "puppet", "action": "add", "at": [200.0, 200.0]})
+    puppet_id = puppet[0]["result"]["id"]
+    before = bytes(e.FLAGS)
+    for command in (
+        {"cmd": "puppet", "action": "auto", "id": puppet_id, "on": True},  # an ordinary puppet
+        {"cmd": "puppet", "action": "auto", "id": 0, "on": True},  # a visitor
+        {"cmd": "puppet", "action": "auto", "id": 10**9, "on": True},
+        {"cmd": "puppet", "action": "auto", "on": True},
+    ):
+        with pytest.raises(CommandError):
+            room.handle(client, command)
+    marker = e.adopt_puppet("iphone-1", "iPhone 1", 300.0, 200.0)
+    before = bytes(e.FLAGS)
+    for command in (
+        {"cmd": "puppet", "action": "auto", "id": marker},  # no `on`
+        {"cmd": "puppet", "action": "auto", "id": marker, "on": "da"},
+        {"cmd": "puppet", "action": "auto", "id": marker, "on": 1},
+    ):
+        with pytest.raises(CommandError):
+            room.handle(client, command)
+    with pytest.raises(CommandError):  # viewing only
+        room.handle(
+            Client(None, view_only=True),
+            {"cmd": "puppet", "action": "auto", "id": marker, "on": True},
+        )
+    assert bytes(e.FLAGS) == before and not e.autowalk_info(e.agents[marker])["on"]
+    # an ordinary puppet and a visitor carry nothing of it in the inspector
+    assert e.inspect({"agent": puppet_id})["autowalk"] is None
+    assert e.inspect({"agent": puppet_id})["external"] is False
+    assert e.inspect({"agent": 0})["autowalk"] is None
+
+
+def test_the_minimum_stop_is_a_setting_the_page_can_change(room):
+    client = Client(None)
+    spec = next(s for s in room.hello()["settings"] if s["key"] == "autowalk_stop_wall_s")
+    assert spec["value"] == 20 and spec["live"]
+    room.handle(client, {"cmd": "clock", "speed": 72})
+    assert room.engine._aw_min_stop() == 20 * 72
+    room.handle(client, {"cmd": "set", "key": "autowalk_stop_wall_s", "value": 30})
+    assert room.engine._aw_min_stop() == 30 * 72
+
+
+def test_without_publishing_the_walk_stays_on_the_simulator_map():
+    room = ControlRoom("seara-demo", Publisher(), {"people": 200})
+    e = room.engine
+    marker = e.adopt_puppet("iphone-1", "iPhone 1", 300.0, 200.0)
+    room.real_phones["iphone-1"] = marker
+    room.handle(Client(None), {"cmd": "step", "seconds": 3600})
+    e.autowalk(marker, True)
+    there = e.pos(e.agents[marker])
+    for second in range(0, 60, 2):
+        e.advance(144)
+        room.push_autowalk(now=float(second))
+    assert e.pos(e.agents[marker]) != there
+    assert room.publisher._real_out == {} and room.publisher._real_posted == {}
+    room.sync_favorites()
+
+
+def test_the_playback_speed_reaches_the_engine(room):
+    client = Client(None)
+    room.handle(client, {"cmd": "clock", "speed": 10})
+    assert room.engine.playback_speed == 10
+    room.handle(client, {"cmd": "restart"})
+    assert room.engine.playback_speed == room.speed
 
 
 # ---------------------------------------------------------------------- the demo, without clicks

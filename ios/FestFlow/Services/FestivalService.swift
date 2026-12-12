@@ -1,4 +1,5 @@
 import Foundation
+import LocationCore
 
 /// Tot ce cer ecranele de la server. `APIFestivalService` vorbește cu serverul, `SampleFestivalService` merge fără el;
 /// ecranele cunosc doar protocolul.
@@ -18,6 +19,15 @@ protocol FestivalService: Sendable {
     func statistics() async throws -> VisitorStatistics
     /// Artiștii favoriți, în ordinea preferinței.
     func saveFavourites(_ artistIDs: [Artist.ID], eventID: FestivalEvent.ID) async throws
+    /// Cât de aglomerate sunt zonele acum. Nil fără server: atunci harta nu are ce colora.
+    func crowding() async throws -> Crowding?
+    /// Cozile de la standurile activărilor. Gol cât serverul nu le servește.
+    func activationQueues() async throws -> [QueueReading]
+}
+
+extension FestivalService {
+    func crowding() async throws -> Crowding? { nil }
+    func activationQueues() async throws -> [QueueReading] { [] }
 }
 
 enum FestivalServiceError: LocalizedError, Equatable {

@@ -23,6 +23,10 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/parameters/Evening`.
         public typealias Evening = Components.Schemas.EveningDate
+        /// Păstrează doar această zonă în lista `zones`.
+        ///
+        /// - Remark: Generated from `#/components/parameters/ZoneFilter`.
+        public typealias ZoneFilter = Components.Schemas.Slug
         /// Păstrează doar punctele din această categorie.
         ///
         /// - Remark: Generated from `#/components/parameters/PoiCategoryFilter`.
