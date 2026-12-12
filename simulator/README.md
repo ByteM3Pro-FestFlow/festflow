@@ -117,7 +117,7 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 ## Scenarii și program
 
 - `scenarios/*.toml`: numele, descrierea, setările schimbate față de cele implicite și incidentele programate (`at`, ora locală). Un fișier nou apare singur în lista din pagină.
-- `data/lineup.toml`: programul de pe Main Stage din ziua 3 a Beach, Please! 2025, ținut în demo în Nibiru Arena. Orele de început sunt cele anunțate; orele de sfârșit și popularitatea sunt presupuneri pentru simulare.
+- `data/lineup.toml`: programul de pe Main Stage din ziua 3 a Beach, Please! 2025, ținut în demo în Nibiru Arena. Orele de început și de sfârșit sunt aceleași ca în programul backend-ului (`backend/festflow/seed_data/beach-please-2025.json`), ca seara simulată și cardurile pe artist să folosească aceleași ferestre: se anunță doar începuturile, un concert ține până când începe intervalul următor (un interval fără artist, „Special Performance”, încheie concertul dinainte, deci între unele concerte rămâne un gol), iar ultimul ține până la 06:00, când se închide complexul. Doar popularitatea este presupunere pentru simulare și stă în acest fișier, legată de `artist_id`. `tests/test_lineup.py` compară orele cu fișierul backend-ului și se omite singur când acesta lipsește, de exemplu în imaginea Docker a simulatorului. Dacă se schimbă programul din backend, copiază aici orele noi și regenerează seara de aur.
 
 ## Comenzi de dezvoltare
 
@@ -129,7 +129,7 @@ uv run festflow-sim map build           # regenerează GeoJSON-ul, desenul și l
 uv run festflow-sim map check
 ```
 
-Seara de aur (`tests/golden/seara-mica.json`) ține cifrele scenariului „Seară mică”. Dacă schimbi cu intenție comportamentul motorului, regenerează-le cu `FESTFLOW_UPDATE_GOLDEN=1 uv run pytest tests/test_server.py` și verifică diferența înainte de commit.
+Seara de aur (`tests/golden/seara-mica.json`) ține cifrele scenariului „Seară mică”. Dacă schimbi cu intenție comportamentul motorului sau orele din `data/lineup.toml`, regenerează-le cu `FESTFLOW_UPDATE_GOLDEN=1 uv run pytest tests/test_server.py` și verifică diferența înainte de commit.
 
 ## Harta demo
 
