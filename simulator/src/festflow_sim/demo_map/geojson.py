@@ -93,6 +93,7 @@ def to_geojson(m: DemoMap) -> dict:
                 name=gate.name,
                 radius_m=gate.radius_m,
                 zone_id=gate.zone_id,
+                access="staff" if gate.staff_only else None,
             )
         )
     for sensor in m.sensors:
@@ -247,6 +248,7 @@ def from_geojson(collection: dict) -> DemoMap:
                 position=local(f["geometry"]["coordinates"]),
                 radius_m=f["properties"]["radius_m"],
                 zone_id=f["properties"]["zone_id"],
+                staff_only=f["properties"].get("access") == "staff",
             )
             for f in by_kind.get("gate", [])
         ),

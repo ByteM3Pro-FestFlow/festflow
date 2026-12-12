@@ -161,7 +161,17 @@ position = [305, 166]
 radius_m = 20.0
 zone = "arena"
 
-# Toți senzorii sunt virtuali până se știe la ce poartă stă cel real.
+# Intrarea personalului, în spatele Arenei. Nicio alee nu duce la ea, deci simulatorul nu
+# trimite pe nimeni acolo: tot ce numără senzorul ei sunt treceri reale.
+[[gates]]
+id = "poarta-personal"
+name = "Intrare personal"
+position = [323, 24]
+radius_m = 20.0
+zone = "perimetru"
+access = "staff"
+
+# La demo, senzorul real stă la intrarea personalului; ceilalți trei sunt virtuali.
 
 [[sensors]]
 id = "senzor-poarta-vest"
@@ -180,6 +190,12 @@ id = "senzor-poarta-arena"
 name = "Senzor Poarta Arenei"
 gate = "poarta-arena"
 virtual = true
+
+[[sensors]]
+id = "senzor-poarta-personal"
+name = "Senzor Intrare personal"
+gate = "poarta-personal"
+virtual = false
 
 # --- Alei ---------------------------------------------------------------------
 # kind: junction = răscruce, între zone; entry = pe marginea zonei `zone`.

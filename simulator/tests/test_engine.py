@@ -986,3 +986,18 @@ def test_an_outage_still_running_at_the_end_releases_its_events():
     e.run_until(e.end_t)
     assert e.offline_queue == [] and not e.network_down
     assert len(e.outbox) >= sent + held
+
+
+def test_the_staff_entrance_belongs_to_the_real_sensor_alone():
+    """Nobody in the simulation knows about it: no gate, no readings, nobody near it."""
+    e = make(emit=True)
+    staff_gate = WORLD.map.gate("poarta-personal")
+    for hour in ("20:00", "22:00", "00:30", "03:00", "06:30"):
+        e.run_until(at(hour))
+        idx = np.flatnonzero(e.ONMAP[: len(e.agents)])
+        xs, ys = e.positions(idx)
+        if len(idx):
+            assert np.hypot(xs - staff_gate.position[0], ys - staff_gate.position[1]).min() > 20
+    assert "poarta-personal" not in WORLD.gate_index
+    assert "senzor-poarta-personal" not in {g.sensor_id for g in WORLD.gates}
+    assert "senzor-poarta-personal" not in {r["sensor_id"] for r in e.readings_outbox}

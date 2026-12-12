@@ -1,0 +1,25 @@
+# Contextul de build al imaginilor web și simulator este rădăcina repo-ului, pentru map/.
+# Intră doar ce este numit aici; backend/ are contextul și .dockerignore-ul lui.
+*
+!map/demo-map.geojson
+!map/demo-map.toml
+!simulator
+!web
+
+**/.DS_Store
+**/.env*
+**/*.pem
+**/*.token
+**/*.md
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.venv
+**/node_modules
+simulator/tests
+simulator/tools
+web/.next
+web/capturi
+web/next-env.d.ts
+web/public/maplibre
+web/tsconfig.tsbuildinfo

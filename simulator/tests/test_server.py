@@ -377,6 +377,37 @@ def test_reset_api_is_called_before_the_new_run_is_sent():
     assert "/v1/simulation/reset" not in quiet.paths()
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        {"cmd": "clock", "running": True},
+        {"cmd": "step", "seconds": 60},
+        {"cmd": "restart", "scenario": "seara-mica"},
+    ],
+)
+def test_wait_for_start_leaves_the_api_alone_until_a_run_begins(command):
+    """A container that restarts by itself must not empty the evening or move its clock."""
+    api = FakeApi()
+    publisher = Publisher(
+        api.url,
+        "tok",
+        "beach-please-2025",
+        timeout=2.0,
+        reset_remote=True,
+        wait_for_start=True,
+    )
+    room = ControlRoom("seara-mica", publisher)
+    client = object()
+    room.handle(client, {"cmd": "clock", "speed": 144})
+    room.handle(client, {"cmd": "clock", "running": False})
+    time.sleep(1.2)  # longer than the publisher's own wake-up
+    assert api.calls == []
+    room.handle(client, command)
+    assert wait_for(lambda: "/v1/simulation/clock" in api.paths())
+    publisher.close()
+    assert api.paths()[:2] == ["/v1/simulation/reset", "/v1/simulation/clock"]
+
+
 def test_outage_holds_phone_events_exactly_and_releases_them_in_order():
     """The hold happens in simulated time, so it is exact at any playback speed."""
     e = make(people=400, app_share=1.0, emit=True)
