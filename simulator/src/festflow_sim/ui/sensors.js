@@ -6,10 +6,49 @@
 import { $, esc, fmt } from "./dom.js";
 import { fmtDuration } from "./protocol.js";
 
-const ROW = { queue: 0, wait: 1, served: 2, recent: 3, abandoned: 4, nearby: 5, servers: 6, open: 7 };
+export const ROW = { queue: 0, wait: 1, served: 2, recent: 3, abandoned: 4, nearby: 5, servers: 6, open: 7 };
 const MAX_ROWS = 60;
-const WAIT_WARN_S = 300;
-const WAIT_BAD_S = 600;
+export const WAIT_WARN_S = 300;
+export const WAIT_BAD_S = 600;
+
+/** "", "warn" or "bad" for a wait in seconds: under 5 minutes, under 10, longer. */
+export function waitLevel(s) {
+  return s >= WAIT_BAD_S ? "bad" : s >= WAIT_WARN_S ? "warn" : "";
+}
+
+let indexFor = null;
+let indexByPoi = new Map();
+
+/** The queue sensor of a point of interest and its current row, or null without one. */
+export function standAt(app, poiId) {
+  const sensors = app.state.hello?.map?.queue_sensors;
+  if (!sensors?.length) return null;
+  if (indexFor !== sensors) {
+    indexFor = sensors;
+    indexByPoi = new Map(sensors.map((s, i) => [s.poi_id, i]));
+  }
+  const i = indexByPoi.get(poiId);
+  if (i === undefined) return null;
+  const row = app.state.status?.sensors?.rows?.[i];
+  return row ? { sensor: sensors[i], row } : null;
+}
+
+/** Close or open a stand, or serve one more or one fewer at a time. */
+export function standCommand(app, poiId, name) {
+  const at = standAt(app, poiId);
+  if (!at) return;
+  const msg = { cmd: "stand", id: at.sensor.id };
+  if (name === "toggle") msg.open = !at.row[ROW.open];
+  else msg.servers = Math.max(1, Math.min(40, at.row[ROW.servers] + (name === "more" ? 1 : -1)));
+  app.command(msg, { quiet: true });
+}
+
+/** "Bar 12 · Heineken, Nibiru Arena". */
+export function standLabel(app, sensor) {
+  const zone = app.state.map?.zoneById?.get(sensor.zone_id)?.name;
+  const name = sensor.brand && sensor.brand !== sensor.name ? `${sensor.name} · ${sensor.brand}` : sensor.name;
+  return zone ? `${name}, ${zone}` : name;
+}
 
 export class SensorsPanel {
   constructor(app, el) {
@@ -36,7 +75,8 @@ export class SensorsPanel {
     if (tr) {
       this.selected = tr.dataset.sensor;
       const sensor = this.sensors().find((s) => s.id === this.selected);
-      if (sensor) this.app.selectPoi(sensor.poi_id, { center: true });
+      // stay on this tab: the queue itself opens as a pop-up on the map
+      if (sensor) this.app.selectPoi(sensor.poi_id, { center: true, tab: false });
       return this.render();
     }
     const gate = ev.target.closest("tr[data-gate]");
@@ -44,13 +84,8 @@ export class SensorsPanel {
   }
 
   act(name) {
-    const i = this.sensors().findIndex((s) => s.id === this.selected);
-    const row = this.app.state.status?.sensors?.rows?.[i];
-    if (!row) return;
-    const msg = { cmd: "stand", id: this.selected };
-    if (name === "toggle") msg.open = !row[ROW.open];
-    else msg.servers = Math.max(1, Math.min(40, row[ROW.servers] + (name === "more" ? 1 : -1)));
-    this.app.command(msg, { quiet: true });
+    const sensor = this.sensors().find((s) => s.id === this.selected);
+    if (sensor) standCommand(this.app, sensor.poi_id, name);
   }
 
   render() {
@@ -65,7 +100,7 @@ export class SensorsPanel {
     const longest = st.longest ? sensors.find((s) => s.id === st.longest.id) : null;
     const tile = (k, v, sub = "", cls = "") =>
       `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
-    const waitCls = (s) => (s >= WAIT_BAD_S ? "bad" : s >= WAIT_WARN_S ? "warn" : "");
+    const waitCls = waitLevel;
     let html = `<div class="sens-tiles">
       ${tile("Senzori", fmt(st.sensors), `${fmt(st.queue_sensors)} de coadă · ${fmt(st.gate_sensors)} la porți`)}
       ${tile("La cozi", fmt(st.queue), `${fmt(st.served)} serviți în total`)}
@@ -78,14 +113,12 @@ export class SensorsPanel {
 
     if (this.kind === "gates") html += this.gatesTable();
     else html += this.kindsTable(st) + this.selectedBox(st, sensors) + this.sensorsTable(st, sensors, waitCls);
-    html += `<div class="note">DATE SIMULATE. Senzorii de coadă numără ca unitatea reală în modul „coadă la bar”: oameni la rând, serviți și așteptarea estimată. Cozile sunt un strat peste seară: oamenii de pe hartă nu merg la stand, iar cifrele nu se trimit încă la API.</div>`;
+    html += `<div class="note">DATE SIMULATE. Senzorii de coadă numără ca unitatea reală în modul „coadă la bar”: oameni la rând, serviți și așteptarea estimată. Click pe un stand: harta îl arată, cu coada lui. Cozile sunt un strat peste seară: oamenii de pe hartă nu merg la stand, iar cifrele nu se trimit încă la API.</div>`;
     this.el.innerHTML = html;
   }
 
   label(sensor) {
-    const zone = this.app.state.map?.zoneById?.get(sensor.zone_id)?.name;
-    const name = sensor.brand && sensor.brand !== sensor.name ? `${sensor.name} · ${sensor.brand}` : sensor.name;
-    return zone ? `${name}, ${zone}` : name;
+    return standLabel(this.app, sensor);
   }
 
   kindsTable(st) {
