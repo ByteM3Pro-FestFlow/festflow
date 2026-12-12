@@ -544,3 +544,90 @@ def test_the_notified_count_follows_the_threshold(notified, kept):
 
 def test_the_expiry_is_a_setting_of_30_seconds():
     assert commands.COMMAND_EXPIRY_SECONDS == 30
+
+
+# --- Un tablou al altei rulări (`operations.store`) ---
+
+OPERATIONS = "/v1/simulation/operations"
+
+
+def put_picture(api, run_id: str, as_of: str = "2025-07-12T18:00:00Z") -> None:
+    """Un tablou fără locuri numite, deci valid oricând, al rulării `run_id`."""
+    body = json.loads((REPO / "contracts/examples/operations/empty-start.json").read_text())
+    response = api.put(OPERATIONS, json={**body, "run_id": run_id, "as_of": as_of})
+    assert response.status_code == 204
+
+
+def statuses(database, *queued) -> list[str]:
+    return [stored(database, command.id)["status"] for command in queued]
+
+
+def straggler(database, run_id: str, event_id: str = EVENT):
+    """O comandă `pending` a altei rulări, scrisă direct în bază."""
+    command_id = uuid4()
+    database.execute(
+        "INSERT INTO simulation_commands (id, event_id, run_id, issuer, action) "
+        "VALUES (%s, %s, %s, 'agent', %s)",
+        [command_id, event_id, run_id, Jsonb(LANES)],
+    )
+    return command_id
+
+
+def test_a_picture_of_a_new_run_expires_the_old_runs_commands(api, database):
+    put_picture(api, "run-a")
+    first, second = enqueue(api), enqueue(api)
+    assert first.run_id == second.run_id == "run-a"
+    put_picture(api, "run-b")
+    assert polled(api) == []
+    assert statuses(database, first, second) == ["expired", "expired"]
+    # Un rezultat întârziat se păstrează.
+    response = api.post(result_path(first.id), json=APPLIED)
+    assert response.status_code == 200
+    assert statuses(database, first) == ["applied"]
+    # O comandă pusă în coadă după tablou este a rulării noi și așteaptă.
+    fresh = enqueue(api)
+    assert fresh.run_id == "run-b"
+    assert [command["id"] for command in polled(api)] == [str(fresh.id)]
+    assert polled(api)[0]["run_id"] == "run-b"
+
+
+def test_a_second_picture_of_the_new_run_expires_nothing_new(api, database):
+    put_picture(api, "run-a")
+    old = enqueue(api)
+    put_picture(api, "run-b")
+    new = enqueue(api)
+    put_picture(api, "run-b", as_of="2025-07-12T18:00:05Z")
+    assert statuses(database, old, new) == ["expired", "pending"]
+    assert [command["id"] for command in polled(api)] == [str(new.id)]
+
+
+def test_a_picture_of_the_same_run_expires_nothing(api, database):
+    put_picture(api, "run-a")
+    queued = enqueue(api)
+    put_picture(api, "run-a", as_of="2025-07-12T18:00:05Z")
+    assert statuses(database, queued) == ["pending"]
+    assert [command["id"] for command in polled(api)] == [str(queued.id)]
+
+
+def test_an_ignored_picture_expires_nothing(api, database):
+    put_picture(api, "run-a")
+    queued = enqueue(api)
+    other_run = straggler(database, "run-z")
+    # Mai vechi, din aceeași rulare: ignorat, deci nicio comandă nu expiră, nici cea a altei rulări.
+    put_picture(api, "run-a", as_of="2025-07-12T17:59:59Z")
+    assert statuses(database, queued) == ["pending"]
+    assert stored(database, other_run)["status"] == "pending"
+    # Același tablou, păstrat de data aceasta: comanda altei rulări expiră.
+    put_picture(api, "run-a", as_of="2025-07-12T18:00:01Z")
+    assert stored(database, other_run)["status"] == "expired"
+    assert statuses(database, queued) == ["pending"]
+
+
+def test_a_new_run_leaves_another_events_commands_alone(api, database, other_event):
+    elsewhere = straggler(database, "run-a", other_event)
+    put_picture(api, "run-a")
+    queued = enqueue(api)
+    put_picture(api, "run-b")
+    assert statuses(database, queued) == ["expired"]
+    assert stored(database, elsewhere)["status"] == "pending"
+    assert [command["id"] for command in polled(api)] == [str(elsewhere)]
