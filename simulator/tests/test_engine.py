@@ -19,7 +19,7 @@ import pytest
 from festflow_sim.cli_paths import MAP_DIR, SOURCE_NAME
 from festflow_sim.demo_map import load_source
 from festflow_sim.demo_map.projection import to_wgs84
-from festflow_sim.engine import CommandError, Engine, World, load_lineup, load_scenario
+from festflow_sim.engine import CommandError, Engine, Scenario, World, load_lineup, load_scenario
 from festflow_sim.engine.core import GONE, PUPPET, QUEUE, STAFF, VISITOR, travel_seconds
 from festflow_sim.engine.scenario import _puppet, local_to_t
 
@@ -807,6 +807,149 @@ def test_scripted_incidents_fire_in_auto_mode():
     assert rocky.start_t == planned + 900
     later = e.perfs[rocky.index + 1]
     assert later.start_t == rocky.end_t  # back to back, as in the lineup: no gap added
+
+
+def scripted(*items: dict, **settings) -> Engine:
+    """An evening whose scenario holds only the given lines (`at` is the hour)."""
+    incidents = [
+        {k: v for k, v in item.items() if k != "at"} | {"t": at(item["at"])} for item in items
+    ]
+    scenario = Scenario(
+        id="test-comenzi",
+        name="Comenzi programate",
+        description="",
+        settings={"people": 300, **settings},
+        incidents=incidents,
+    )
+    return Engine(WORLD, LINEUP, scenario)
+
+
+def zone_pull(e: Engine, zone_id: str) -> float:
+    return next(z["pull"] for z in e.status()["zones"] if z["id"] == zone_id)
+
+
+MUSEUM_DIMMED = (
+    {"at": "19:00", "kind": "command", "cmd": "zone", "id": "muzeul-planetelor", "pull": 0.2},
+    {"at": "19:30", "kind": "command", "cmd": "zone", "id": "muzeul-planetelor", "pull": 1.0},
+)
+
+
+def test_a_scenario_runs_operator_commands_at_their_hours():
+    e = scripted(*MUSEUM_DIMMED)
+    seen = []
+    for hhmm in ("18:59", "19:00", "19:29", "19:30"):
+        e.run_until(at(hhmm))
+        seen.append(zone_pull(e, "muzeul-planetelor"))
+        assert failures(e) == []
+    assert seen == [1.0, 0.2, 0.2, 1.0]
+    assert e.command_log == []  # the scenario's own: a replay must not apply them twice
+    # The same handler as the operator's: the same log line.
+    by_hand = scripted()
+    by_hand.run_until(at("19:00"))
+    by_hand.command({"cmd": "zone", "id": "muzeul-planetelor", "pull": 0.2})
+    texts = [x["text"] for x in e.log_entries if x["kind"] == "zone"]
+    assert texts[0] == next(x["text"] for x in by_hand.log_entries if x["kind"] == "zone")
+    assert len(texts) == 2
+
+
+def test_every_allowed_command_can_be_scripted():
+    stand = f"senzor-{empty().stands[0].id}"
+    point = WORLD.zone_polys[WORLD.zone_index["beraria"]].representative_point()
+    e = scripted(
+        {"at": "18:00", "kind": "command", "cmd": "gate", "id": "poarta-vest", "lanes": 5},
+        {
+            "at": "18:00",
+            "kind": "command",
+            "cmd": "path",
+            "id": "j-arena--poarta-arena",
+            "closed": True,
+        },
+        {"at": "18:00", "kind": "command", "cmd": "stand", "id": stand, "open": False},
+        {"at": "18:00", "kind": "command", "cmd": "set", "key": "walk_speed", "value": 1.2},
+        {
+            "at": "18:00",
+            "kind": "command",
+            "cmd": "staff",
+            "action": "add",
+            "role": "medical",
+            "zone": "beraria",
+        },
+        {"at": "18:00", "kind": "command", "cmd": "wave", "count": 30, "point": [point.x, point.y]},
+        {
+            "at": "18:00",
+            "kind": "command",
+            "cmd": "wave",
+            "count": 40,
+            "gate": "poarta-est",
+            "lead_s": 600,
+        },
+        {"at": "18:00", "kind": "command", "cmd": "zone", "id": "beraria", "capacity": 900},
+    )
+    staff_before = len(e.staff_list)
+    e.run_until(at("18:01"))
+    assert e.gates[WORLD.gate_index["poarta-vest"]].lanes == 5
+    assert e.edge_closed[WORLD.edge_index["j-arena--poarta-arena"]]
+    assert not e.q_open[e.stand_index[stand[len("senzor-") :]]]
+    assert e.s["walk_speed"] == 1.2
+    assert len(e.staff_list) == staff_before + 1
+    assert [w["count"] for w in e.waves.values()] == [30, 40]
+    assert e.zone_capacity[WORLD.zone_index["beraria"]] == 900
+    assert e.command_log == []
+    assert not [x for x in e.log_entries if "respins" in x["text"]]
+    e.run_until(at("18:30"))
+    assert failures(e) == []
+
+
+def test_scripted_commands_wait_in_manual_mode():
+    e = scripted(*MUSEUM_DIMMED)
+    e.command({"cmd": "mode", "mode": "manual"})
+    e.run_until(at("20:00"))
+    assert zone_pull(e, "muzeul-planetelor") == 1.0
+    assert not [x for x in e.log_entries if x["kind"] == "zone"]
+    assert [c["cmd"] for c in e.command_log] == ["mode"]
+
+
+@pytest.mark.parametrize(
+    "cmd", ["mode", "incident", "challenge", "direct", "puppet", "restart", None]
+)
+def test_a_command_a_scenario_may_not_run_is_refused_and_the_evening_goes_on(cmd):
+    line = {
+        "at": "19:00",
+        "kind": "command",
+        "id": "muzeul-planetelor",
+        "pull": 0.2,
+        "mode": "manual",
+    }
+    if cmd is not None:
+        line["cmd"] = cmd
+    e = scripted(line, MUSEUM_DIMMED[0] | {"at": "19:10"})
+    e.run_until(at("19:05"))
+    assert e.mode == "auto" and zone_pull(e, "muzeul-planetelor") == 1.0
+    refused = [x for x in e.log_entries if x["text"].startswith("Incident din scenariu respins")]
+    assert len(refused) == 1 and refused[0]["level"] == "error"
+    e.run_until(at("19:10"))
+    assert zone_pull(e, "muzeul-planetelor") == 0.2  # the next line still runs
+
+
+def test_the_page_cannot_send_a_scripted_command():
+    e = empty()
+    before = digest(e)
+    with pytest.raises(CommandError):
+        e.command({"cmd": "incident", "kind": "command", "id": "muzeul-planetelor", "pull": 0.2})
+    assert digest(e) == before and e.command_log == []
+    assert zone_pull(e, "muzeul-planetelor") == 1.0
+
+
+def test_a_scenario_with_a_command_it_may_not_run_does_not_load(tmp_path, monkeypatch):
+    from festflow_sim.engine import scenario as scenario_mod
+
+    monkeypatch.setattr(scenario_mod, "SCENARIO_DIR", tmp_path)
+    good = '[[incidents]]\nat = "21:30"\nkind = "command"\ncmd = "zone"\nid = "arena"\npull = 0.2\n'
+    (tmp_path / "bun.toml").write_text(good, encoding="utf-8")
+    assert scenario_mod.load_scenario("bun").incidents[0]["cmd"] == "zone"
+    (tmp_path / "rau.toml").write_text(good.replace('"zone"', '"mode"', 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="rau"):
+        scenario_mod.load_scenario("rau")
 
 
 def test_artist_delay_keeps_fans_in_place_and_shifts_the_programme():

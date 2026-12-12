@@ -34,7 +34,14 @@ from .dispatch import DispatchMixin
 from .observe import ObserveMixin
 from .phones import PhoneMixin
 from .queues import QueueMixin
-from .scenario import CLOSING_LOCAL_HOUR, END_T, START_LOCAL_HOUR, Lineup, Scenario
+from .scenario import (
+    CLOSING_LOCAL_HOUR,
+    END_T,
+    SCRIPTED_COMMANDS,
+    START_LOCAL_HOUR,
+    Lineup,
+    Scenario,
+)
 from .world import INF, World
 
 # Agent states (PROTOCOL.md). APPROACH and GONE never appear in frames.
@@ -1767,6 +1774,15 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
             if "point" in scripted:  # `at` is the hour in a scenario file
                 scripted["at"] = scripted.pop("point")
             return self._cmd_challenge(scripted)
+        if kind == "command":  # a scenario line: kind = "command", cmd = "zone", …
+            scripted = {k: v for k, v in c.items() if k != "kind"}
+            if scripted.get("cmd") not in SCRIPTED_COMMANDS:
+                raise CommandError(
+                    f"comanda {scripted.get('cmd')} nu se poate programa într-un scenariu"
+                )
+            if "point" in scripted:  # `at` is the hour in a scenario file
+                scripted["at"] = scripted.pop("point")
+            return self._apply_command(scripted)  # the scenario's own: not in command_log
         if kind == "clear":
             incident_id = c.get("id")
             if not isinstance(incident_id, int) or incident_id not in self.incidents:
@@ -1794,13 +1810,17 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
 
     def command(self, c: dict) -> dict:
         """Apply one operator command (PROTOCOL.md). Raises CommandError if refused."""
+        result = self._apply_command(c)
+        self.command_log.append({"t": self.t, **c})
+        return result
+
+    def _apply_command(self, c: dict) -> dict:
+        """What a command does, whoever gives it: the operator, or a scenario line."""
         name = c.get("cmd")
         handler = getattr(self, f"_cmd_{name}", None)
         if handler is None:
             raise CommandError(f"comandă necunoscută: {name}")
-        result = handler(c) or {}
-        self.command_log.append({"t": self.t, **c})
-        return result
+        return handler(c) or {}
 
     def _zone(self, zone_id) -> int:
         zi = self.world.zone_index.get(zone_id) if isinstance(zone_id, str) else None
