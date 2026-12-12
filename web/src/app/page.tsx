@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 const ROLURI = [
+  { href: "/simulare", nume: "Simulare", ce: "Harta cu toți oamenii și toate cifrele serii. Cu PIN-ul operatorului, o conduci de aici." },
   { href: "/admin", nume: "Admin", ce: "Vezi unde lipsesc oameni, întrebi echipa și confirmi mutările." },
   { href: "/user", nume: "Angajat", ce: "Vezi situația și răspunzi dacă poți merge unde e nevoie." },
   { href: "/live", nume: "Urmărire", ce: "Aceeași hartă, de unde muți telefoanele echipei și conduci simularea." },
@@ -18,8 +19,11 @@ export default function Page() {
         <p className="mt-3 text-base text-muted-foreground">Cum intri în panou?</p>
       </div>
       <nav aria-label="Alege rolul" className="flex flex-col gap-3">
-        {ROLURI.map((r) => (
-          <Link
+        {ROLURI.map((r) => {
+          // Camera de control este altă aplicație, servită prin panou: o legătură obișnuită, nu o rută.
+          const Legatura = r.href === "/simulare" ? "a" : Link;
+          return (
+          <Legatura
             key={r.href}
             href={r.href}
             className="lumina flex items-center gap-4 rounded-xl bg-card/80 p-5 shadow-[inset_0_1px_0_rgb(255_255_255/0.065),0_10px_34px_rgb(0_0_0/0.34)] ring-1 ring-foreground/8 transition outline-none hover:-translate-y-px hover:ring-foreground/20 focus-visible:ring-2 focus-visible:ring-ring"
@@ -29,8 +33,9 @@ export default function Page() {
               <span className="block text-sm text-muted-foreground">{r.ce}</span>
             </span>
             <ArrowRight aria-hidden className="size-5 text-primary" />
-          </Link>
-        ))}
+          </Legatura>
+          );
+        })}
       </nav>
       <p className="text-sm text-muted-foreground">Demo cu date simulate, fără parolă.</p>
     </main>
