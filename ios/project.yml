@@ -35,7 +35,9 @@ targetTemplates:
     sources:
       - path: FestFlow
         excludes: [Info.plist]
-      # Harta comună, pusă în aplicație direct din locul ei, fără copie care să rămână în urmă.
+      # Tokenii temei, generați în design/ și folosiți direct de acolo, fără copie care să rămână în urmă.
+      - path: ../design/generated/DesignTokens.swift
+      # Harta comună, pusă în aplicație direct din locul ei, la fel.
       - path: ../map/demo-map.geojson
         buildPhase: resources
     dependencies:

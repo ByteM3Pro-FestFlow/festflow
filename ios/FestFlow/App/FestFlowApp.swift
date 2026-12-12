@@ -104,7 +104,7 @@ struct FestFlowApp: App {
                 }
                 .onChange(of: model.ticket) { engine?.reconsider() }
                 .environment(\.locale, .romanian)
-                .tint(Theme.ticketed)
+                .tint(Theme.brand)
         }
     }
 
@@ -130,20 +130,20 @@ struct RootView: View {
         TabView(selection: $tab) {
             if FeatureFlags.ticketShop {
                 DiscoverScreen(showLineUp: { tab = .lineUp }, showTicket: { tab = .ticket })
-                    .tabItem { Label("Festivaluri", systemImage: "sparkles") }
+                    .tabItem { Label("Festivaluri", systemImage: Symbol.festivals) }
                     .tag(Tab.discover)
             }
             TicketScreen(showLineUp: { tab = .lineUp }, showDiscover: { tab = .discover })
-                .tabItem { Label("Bilet", systemImage: "ticket") }
+                .tabItem { Label("Bilet", systemImage: Symbol.ticket) }
                 .tag(Tab.ticket)
             LineUpScreen(showTicket: { tab = .ticket }, showDiscover: { tab = .discover })
-                .tabItem { Label("Program", systemImage: "music.note.list") }
+                .tabItem { Label("Program", systemImage: Symbol.lineUp) }
                 .tag(Tab.lineUp)
             VenueMapScreen()
-                .tabItem { Label("Harta", systemImage: "map") }
+                .tabItem { Label("Harta", systemImage: Symbol.map) }
                 .tag(Tab.map)
             RecapScreen()
-                .tabItem { Label("Festivalul tău", systemImage: "sparkles.rectangle.stack") }
+                .tabItem { Label("Festivalul tău", systemImage: Symbol.recap) }
                 .tag(Tab.recap)
         }
         .posterScaled()

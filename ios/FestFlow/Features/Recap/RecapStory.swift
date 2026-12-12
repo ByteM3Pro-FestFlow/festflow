@@ -176,12 +176,7 @@ struct RecapStory: View {
 
             HStack(spacing: 0) {
                 if isSampleData {
-                    Text("Date demo")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .overlay(Capsule().strokeBorder(palette.foreground.opacity(0.6)))
-                        .accessibilityLabel("Date demonstrative, nu reale")
+                    SampleDataBadge(onColor: true)
                 }
                 Spacer()
                 // Apăsarea lungă oprește și ea povestea, dar nimic de pe ecran nu spune asta: butonul e varianta ei

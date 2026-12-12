@@ -11,7 +11,7 @@ struct RecapPoster: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(recap.eventName).poster(26, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
-                if isSampleData { Text("Date demo").font(.caption2.weight(.semibold)) }
+                if isSampleData { SampleDataBadge(onColor: true) }
             }
             Rectangle().frame(height: 2).padding(.top, Theme.Space.s)
 

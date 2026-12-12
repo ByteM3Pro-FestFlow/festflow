@@ -1,61 +1,78 @@
 import SwiftUI
 
-/// Direcția vizuală a aplicației, într-un singur fișier: culori, colțuri, distanțe și litera de afiș.
-/// Ecranele nu scriu valori proprii, deci o direcție nouă înseamnă alte valori aici, alte piese în
-/// `Components.swift` și alte desene în `Assets.xcassets/Illustrations`.
-///
-/// Tema întunecată este cea din docs/07; pe fundal deschis, violetul și turcoazul sunt închise cât să se citească.
+/// Tema aplicației, într-un singur fișier: culori, colțuri, distanțe și rolurile de text.
+/// Valorile vin din `design/tokens.json`, prin `DesignTokens` (generat cu `node design/build.mjs`), deci sunt
+/// aceleași cu ale panoului și ale simulatorului. Ecranele nu scriu valori proprii: iau de aici, din
+/// `Components.swift` și din desenele din `Assets.xcassets/Illustrations`.
 nonisolated enum Theme {
-    static let background = Color(light: 0xF5F6F8, dark: 0x0B0D10)
-    static let surface = Color(light: 0xFCFCFD, dark: 0x14171C)
-    static let text = Color(light: 0x14171C, dark: 0xE8EAED)
-    static let secondaryText = Color(light: 0x565D69, dark: 0x9AA1AC)
-    static let line = Color(light: 0xDCDFE5, dark: 0x272C34)
+    static let background = Color(DesignTokens.background)
+    /// Carduri.
+    static let surface = Color(DesignTokens.surface)
+    /// Ce stă pe un card: blocuri, pictograma unui rând.
+    static let surfaceRaised = Color(DesignTokens.surfaceRaised)
+    static let text = Color(DesignTokens.text)
+    static let secondaryText = Color(DesignTokens.textSecondary)
+    /// Separatoare și conturul cardului.
+    static let line = Color(DesignTokens.line)
+    /// Conturul butonului secundar și al câmpurilor: se vede pe orice fundal al temei.
+    static let outline = Color(DesignTokens.outline)
 
-    /// „Cu bilet”, aceeași semnificație ca în panou.
-    static let ticketed = Color(light: 0x5B48D0, dark: 0x8B7CF6)
+    /// Acțiunea principală și elementul ales.
+    static let brand = Color(DesignTokens.brand)
+    /// Capătul degradeului abia vizibil de pe butonul principal și de pe bilet.
+    static let brandEnd = Color(DesignTokens.brandEnd)
+    /// Text și simboluri peste roz.
+    static let onBrand = Color(DesignTokens.onBrand)
+
+    /// „Cu bilet”, aceeași culoare ca în panou și în simulator.
+    static let ticketed = Color(DesignTokens.ticket)
     /// „Promenadă”, adică acces liber.
-    static let open = Color(light: 0x0F766E, dark: 0x2DD4BF)
-    /// Text și simboluri peste o suprafață plină violet sau turcoaz.
-    static let onAccent = Color(light: 0xFCFCFD, dark: 0x0B0D10)
+    static let open = Color(DesignTokens.promenade)
+    /// Text și simboluri peste o suprafață plină în culoarea biletului sau a promenadei.
+    static let onAccent = Color(DesignTokens.onBrand)
     /// Punctul „ești aici”: albastrul cunoscut din Hărți, ca să nu pară o zonă cu bilet.
-    static let position = Color(light: 0x0A6CFF, dark: 0x4C9BFF)
-    static let error = Color(light: 0xB3261E, dark: 0xFF8A80)
+    static let position = Color(DesignTokens.position)
+    static let error = Color(DesignTokens.error)
 
-    /// Încărcarea zonelor, de la liber la plin. Verdele, galbenul și roșul înseamnă doar asta, ca în panou.
-    static let loadFree = Color(light: 0x15803D, dark: 0x4ADE80)
-    static let loadFilling = Color(light: 0x8A6A00, dark: 0xFACC15)
-    static let loadNearlyFull = Color(light: 0xC2410C, dark: 0xFB923C)
-    static let loadFull = Color(light: 0xB91C1C, dark: 0xF87171)
-    /// Capetele scării de pe harta aplicației: aproape nimeni (cel mai deschis verde) și peste capacitate.
-    static let loadNearlyEmpty = Color(light: 0x3E9B63, dark: 0xA7F3D0)
-    static let loadOverFull = Color(light: 0x7F1D1D, dark: 0xDC2626)
+    /// Încărcarea zonelor, cu cele trei culori din panou: verde, auriu, roșu. Înseamnă doar asta și apar doar
+    /// pe harta colorată după aglomerație. Treptele care împart o culoare se deosebesc prin simbol și cuvânt.
+    static let loadFree = Color(DesignTokens.loadLow)
+    static let loadNearlyEmpty = Color(DesignTokens.loadLow)
+    static let loadFilling = Color(DesignTokens.loadHigh)
+    static let loadNearlyFull = Color(DesignTokens.loadHigh)
+    static let loadFull = Color(DesignTokens.loadFull)
+    static let loadOverFull = Color(DesignTokens.loadFull)
 
-    /// Codul QR rămâne închis pe deschis în ambele teme, altfel cititoarele îl pot refuza.
-    static let codeBackground = Color(light: 0xFCFCFD, dark: 0xFCFCFD)
+    /// Codul QR rămâne închis pe deschis în ambele teme, altfel cititoarele îl pot refuza: fundalul e cardul
+    /// temei deschise.
+    static let codeBackground = Color(hex: DesignTokens.surface.light)
 
-    /// Colțurile rotunjite.
+    /// Colțurile rotunjite. Butoanele și etichetele sunt pastile, deci nu au rază.
     nonisolated enum Radius {
-        /// Butoane, câmpuri, etichete.
-        static let control: CGFloat = 8
-        /// Carduri, biletul, ilustrațiile.
-        static let card: CGFloat = 14
-        /// Piese mici dintr-un card, cum e fundalul codului QR.
-        static let inset: CGFloat = 6
+        /// Carduri, biletul, copertele.
+        static let card = CGFloat(DesignTokens.cardRadius)
+        /// Un bloc dintr-un card.
+        static let inner = CGFloat(DesignTokens.innerRadius)
+        /// Câmpuri și căsuțe, cum sunt serile din selector.
+        static let control = CGFloat(DesignTokens.controlRadius)
+        /// Piese mici: pictograma unui rând, fundalul codului QR.
+        static let small = CGFloat(DesignTokens.smallRadius)
+        static let inset = small
     }
 
-    /// Distanțele dintre elemente, de la cea mai mică.
+    /// Distanțele dintre elemente, pe o grilă de 4.
     nonisolated enum Space {
-        static let xs: CGFloat = 4
-        static let s: CGFloat = 8
-        static let m: CGFloat = 12
+        static let xs = CGFloat(DesignTokens.spaceXs)
+        static let s = CGFloat(DesignTokens.spaceS)
+        static let m = CGFloat(DesignTokens.spaceM)
         /// Și marginea laterală a ecranelor, aceeași cu a titlului mare din iOS.
-        static let l: CGFloat = 16
-        static let xl: CGFloat = 22
-        static let xxl: CGFloat = 30
+        static let l = CGFloat(DesignTokens.spaceL)
+        static let xl = CGFloat(DesignTokens.spaceXl)
+        static let xxl = CGFloat(DesignTokens.spaceXxl)
     }
 
-    /// Litera de afiș: titluri, artiști și cifre mari. Vezi `poster(_:)`.
+    /// Litera de afiș: groasă, îngustă, cu majuscule. Rămâne doar în cadrele poveștii „Festivalul tău”, pe
+    /// cardul care pornește povestea și la numele festivalului de pe bilet. Vezi `poster(_:)`.
     nonisolated enum Poster {
         static let weight: Font.Weight = .black
         static let width: Font.Width = .compressed
@@ -64,21 +81,26 @@ nonisolated enum Theme {
         static let lineTightening: CGFloat = 0.2
     }
 
+    /// Suprafața minimă care răspunde la atingere, din ghidurile Apple.
+    static let hitTarget: CGFloat = 44
     /// Înălțimea minimă a butoanelor mari.
-    static let buttonHeight: CGFloat = 54
+    static let buttonHeight: CGFloat = 50
 
     static let cornerRadius = Radius.control
     static let gutter = Space.l
 }
 
 extension Color {
-    fileprivate nonisolated init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
-
+    /// O culoare din tokeni, cu valoarea temei deschise și a celei închise.
+    ///
     /// `nonisolated`, ca și închiderea de mai jos: SwiftUI rezolvă culorile și pe firul lui de randare,
     /// iar o închidere legată de MainActor ar opri aplicația acolo.
-    fileprivate nonisolated init(light: UInt32, dark: UInt32) {
+    fileprivate nonisolated init(_ token: (light: UInt32, dark: UInt32)) {
+        let (light, dark) = token
         self.init(uiColor: UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
     }
+
+    fileprivate nonisolated init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
 }
 
 extension UIColor {
@@ -92,26 +114,139 @@ extension UIColor {
     }
 }
 
-/// Culorile poveștii „Festivalul tău”. Aceleași pe temă deschisă și închisă, ca o serie de afișe.
-/// Verdele, galbenul și roșul lipsesc intenționat: ele înseamnă doar încărcarea zonelor.
+/// Culorile unui cadru din povestea „Festivalul tău”: șase fundaluri plate, făcute din culorile temei.
+/// Aceleași pe temă deschisă și închisă, ca o serie de afișe. Verdele, auriul și roșul lipsesc intenționat:
+/// ele înseamnă doar încărcarea zonelor.
 struct StoryPalette: Hashable, Sendable {
     let background: Color
     let foreground: Color
     let accent: Color
 
-    private nonisolated static let ink = Color(hex: 0x0B0D10)
-    private nonisolated static let paper = Color(hex: 0xF3EEE6)
-    private nonisolated static let violet = Color(hex: 0x8B7CF6)
-    private nonisolated static let deepViolet = Color(hex: 0x4527C9)
-    private nonisolated static let teal = Color(hex: 0x2DD4BF)
-    private nonisolated static let pink = Color(hex: 0xFF7AB6)
+    private nonisolated init(_ token: (background: UInt32, text: UInt32, accent: UInt32)) {
+        background = Color(hex: token.background)
+        foreground = Color(hex: token.text)
+        accent = Color(hex: token.accent)
+    }
 
-    nonisolated static let night = StoryPalette(background: ink, foreground: paper, accent: violet)
-    nonisolated static let electric = StoryPalette(background: deepViolet, foreground: paper, accent: teal)
-    nonisolated static let sea = StoryPalette(background: teal, foreground: ink, accent: deepViolet)
-    nonisolated static let rose = StoryPalette(background: pink, foreground: ink, accent: deepViolet)
-    nonisolated static let sand = StoryPalette(background: paper, foreground: ink, accent: deepViolet)
-    nonisolated static let lilac = StoryPalette(background: violet, foreground: ink, accent: ink)
+    nonisolated static let night = StoryPalette(DesignTokens.storyNight)
+    nonisolated static let indigo = StoryPalette(DesignTokens.storyIndigo)
+    nonisolated static let sky = StoryPalette(DesignTokens.storySky)
+    nonisolated static let pink = StoryPalette(DesignTokens.storyPink)
+    nonisolated static let paper = StoryPalette(DesignTokens.storyPaper)
+    nonisolated static let lilac = StoryPalette(DesignTokens.storyLilac)
+
+    // Numele dinaintea temei unice, până trec ecranele poveștii pe cele noi.
+    nonisolated static let electric = indigo
+    nonisolated static let sea = sky
+    nonisolated static let rose = pink
+    nonisolated static let sand = paper
+}
+
+// MARK: - Rolurile de text
+
+extension Theme {
+    /// Cele opt roluri de text ale aplicației. Fiecare e legat de un stil de text din iOS, deci crește cu
+    /// mărimea aleasă în sistem. Se pun cu `.textRole(_:)`; ecranele nu scriu mărimi proprii.
+    nonisolated enum TextRole: CaseIterable, Sendable {
+        /// Titlul fiecărei file.
+        case screen
+        /// Totalul de ore, prețul total. Cifre de lățime egală.
+        case figure
+        /// Mesajul principal al unui card, artistul din program.
+        case title
+        /// Titlul unui card, textul butoanelor.
+        case heading
+        /// Numele unei zone, un rând de listă.
+        case lead
+        /// Explicații, de obicei în culoarea secundară.
+        case body
+        /// Legende, etichete pastilă.
+        case label
+        /// Ore, durate, prețuri în rânduri. Cifre de lățime egală.
+        case time
+
+        var token: DesignTokens.TextRole {
+            switch self {
+            case .screen: DesignTokens.textScreen
+            case .figure: DesignTokens.textFigure
+            case .title: DesignTokens.textTitle
+            case .heading: DesignTokens.textHeading
+            case .lead: DesignTokens.textLead
+            case .body: DesignTokens.textBody
+            case .label: DesignTokens.textLabel
+            case .time: DesignTokens.textTime
+            }
+        }
+
+        var font: Font {
+            let font = Font.system(token.style.textStyle, weight: token.weight.fontWeight)
+            return token.tabular ? font.monospacedDigit() : font
+        }
+
+        /// De la ce mărime de text din sistem rolul nu mai crește: textul mare ar rupe cuvintele pe un iPhone
+        /// îngust. Cu cât rolul e mai mare, cu atât se oprește mai devreme.
+        var largestSize: DynamicTypeSize {
+            switch token.style {
+            case .largeTitle: .accessibility1
+            case .title2: .accessibility2
+            default: .accessibility3
+            }
+        }
+    }
+
+    /// Rolurile poveștii „Festivalul tău”, pe litera de afiș. Separate de cele opt, fiindcă aici textul e imagine.
+    nonisolated enum PosterRole: CaseIterable, Sendable {
+        /// Cifra uriașă a unui cadru.
+        case figure
+        /// Mesajul unui cadru.
+        case hero
+        /// Titlul unui cadru, numele festivalului de pe bilet.
+        case title
+        /// Rânduri de afiș: artiști, zile.
+        case line
+
+        var size: CGFloat {
+            switch self {
+            case .figure: 180
+            case .hero: 84
+            case .title: 48
+            case .line: 30
+            }
+        }
+
+        var style: Font.TextStyle { self == .line ? .title2 : .largeTitle }
+    }
+}
+
+extension DesignTokens.TextStyle {
+    fileprivate nonisolated var textStyle: Font.TextStyle {
+        switch self {
+        case .largeTitle: .largeTitle
+        case .title2: .title2
+        case .headline: .headline
+        case .body: .body
+        case .subheadline: .subheadline
+        case .caption: .caption
+        }
+    }
+}
+
+extension DesignTokens.TextWeight {
+    fileprivate nonisolated var fontWeight: Font.Weight {
+        switch self {
+        case .bold: .bold
+        case .semibold: .semibold
+        case .medium: .medium
+        case .regular: .regular
+        }
+    }
+}
+
+extension View {
+    /// Pune textul pe unul dintre cele opt roluri ale temei.
+    func textRole(_ role: Theme.TextRole) -> some View {
+        font(role.font).dynamicTypeSize(...role.largestSize)
+    }
 }
 
 extension EnvironmentValues {
@@ -155,10 +290,17 @@ private struct PosterType: ViewModifier {
 }
 
 extension View {
+    /// Litera de afiș, pe unul dintre cele patru roluri ale poveștii.
+    func poster(_ role: Theme.PosterRole, uppercase: Bool = Theme.Poster.uppercase) -> some View {
+        // Plafonul stă în afara modificatorului, altfel @ScaledMetric de dinăuntru nu l-ar vedea.
+        modifier(PosterType(size: role.size, relativeTo: role.style, uppercase: uppercase))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    @available(*, deprecated, message: "Folosește un rol: .textRole(_:) sau, în poveste, .poster(_: Theme.PosterRole).")
     func poster(
         _ size: CGFloat, relativeTo style: Font.TextStyle = .title, uppercase: Bool = Theme.Poster.uppercase
     ) -> some View {
-        // Plafonul stă în afara modificatorului, altfel @ScaledMetric de dinăuntru nu l-ar vedea.
         modifier(PosterType(size: size, relativeTo: style, uppercase: uppercase))
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
@@ -218,18 +360,27 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Apare peste tot unde cifrele sau programul sunt inventate.
+/// „Date simulate”: apare peste tot unde cifrele sau programul nu vin de la vizitatori reali.
+/// O singură piesă, cu același text peste tot; pe un fundal plin de culoare ia culoarea textului de acolo.
 struct SampleDataBadge: View {
+    /// Pe bilet, pe afiș și în cadrele poveștii: culoarea vine de la textul din jur, nu din temă.
+    var onColor = false
+
+    static let text = "Date simulate"
+    private static let height: CGFloat = 26
+
     var body: some View {
-        Text("Date demo")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.secondaryText)
+        Text(Self.text)
+            .font(Theme.TextRole.label.font.weight(.semibold))
+            .foregroundStyle(onColor ? AnyShapeStyle(.foreground) : AnyShapeStyle(Theme.secondaryText))
             .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .overlay(Capsule().strokeBorder(Theme.secondaryText.opacity(0.5)))
+            .frame(minHeight: Self.height)
+            .overlay {
+                Capsule().strokeBorder(onColor ? AnyShapeStyle(.foreground.opacity(0.55)) : AnyShapeStyle(Theme.secondaryText.opacity(0.5)))
+            }
             .fixedSize()
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .accessibilityLabel("Date demonstrative, nu reale")
+            .accessibilityLabel("Date simulate, nu reale")
     }
 }
 
