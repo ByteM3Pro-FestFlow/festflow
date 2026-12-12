@@ -32,7 +32,7 @@ Regulile stau în `scripts/changed-areas.sh`, care se poate rula și local: `bas
 | Job | Fișierele care îl pornesc | De ce |
 | --- | --- | --- |
 | `contracts-map` | `contracts/`, `map/`, `backend/festflow/seed_data/`, `backend/festflow/mcp_tools.json`, `simulator/src/festflow_sim/demo_map/`, `simulator/src/festflow_sim/{cli.py,cli_paths.py,__init__.py}`, `simulator/{pyproject.toml,uv.lock}` | `check.sh` citește doar `contracts/`; `copiaza-in-backend.sh` compară `map/demo-map.geojson` cu copia din `backend/festflow/seed_data/`; `festflow-sim map check` citește `map/` și codul hărții din simulator |
-| `backend` | `backend/`, `contracts/`, `map/`, `simulator/tests/golden/`, `ios/FestFlow/Resources/beach-please-2025.json` | Testele compară API-ul cu `contracts/`, harta și programul cu originalele lor |
+| `backend` | `backend/`, `contracts/`, `map/`, `simulator/tests/golden/`, `ios/FestFlow/Resources/beach-please-2025.json` | Testele compară API-ul cu `contracts/`, harta și programul cu originalele lor și cifrele API-ului cu seara de aur a simulatorului |
 | `simulator` | `simulator/`, `map/`, `design/`, `contracts/`, `backend/festflow/seed.py`, `backend/festflow/seed_data/` | Testele citesc harta, `design/generated/tokens.css`, schemele din contract și seed-ul backend-ului |
 | `web` | `web/`, `contracts/`, `design/`, `map/` | Panoul importă harta, jetoanele de design și tipurile generate din contract |
 | `design` | `design/` | `build.mjs --check` compară doar `design/generated/` cu `tokens.json` |
@@ -45,7 +45,7 @@ Cine adaugă o dependență nouă între domenii (un test care citește un fiși
 
 `workflows/attribution.yml` are un singur job, `attribution`, descris mai jos.
 
-Ambele fluxuri au doar drept de citire (`contents: read`), nu folosesc secrete și nu fac deploy. Un push nou într-un PR oprește rularea veche a aceluiași PR; pe `main` fiecare push își termină rularea.
+Ambele fluxuri au doar drept de citire (`contents: read`), nu folosesc secrete și nu fac deploy. Un push nou într-un PR oprește rularea veche a aceluiași PR; pe `main` fiecare push are grupul lui de rulare (după commit), deci nu este oprit și nici scos din așteptare de unul mai nou.
 
 ## Regula de atribuire
 
@@ -58,15 +58,15 @@ bash .github/scripts/check-attribution.sh --history HEAD     # toată istoria
 PR_TITLE="…" PR_BODY="…" bash .github/scripts/check-attribution.sh
 ```
 
-Un „nume” este unul dintre Claude, Anthropic, Fable, Opus, Sonnet, Haiku, Mythos, ChatGPT, OpenAI, `gpt-<cifră>…`, Codex, Copilot, Cursor, Gemini, Devin, Aider, ClaudeCode, ClaudeBot, Windsurf, Jules. Contează doar ca un cuvânt întreg: `claude[bot]` și `claude-fable-5-2` se potrivesc, iar „Devinder”, „cursorul” și „devin” din „zonele devin aglomerate” nu. Într-o adresă de email contează doar partea dinaintea lui `@`, plus domeniul `anthropic.com`.
+Un „nume” este unul dintre Claude, Anthropic, Fable, Opus, Sonnet, Haiku, Mythos, ChatGPT, OpenAI, `gpt-<cifră>…`, Codex, Copilot, Cursor, Gemini, Devin, Aider, ClaudeCode, ClaudeBot, CursorAgent, Windsurf, Jules. Contează doar ca un cuvânt întreg: `claude[bot]` și `claude-fable-5-2` se potrivesc, iar „Devinder” și „cursorul” nu. Cuvântul „devin” din „zonele devin aglomerate” este un nume întreg, dar o propoziție obișnuită nu pică: numele contează doar într-un trailer, imediat după o formulă de atribuire sau ca autor. Într-o adresă de email contează doar partea dinaintea lui `@`, plus domeniul `anthropic.com`.
 
 Jobul pică și arată commit-ul și linia când:
 
 - **Trailer.** O linie care, după spații, `>`, `*` sau `-`, este `<cheie>: <valoare>`, cu o cheie terminată în `-by` (`Co-Authored-By`, `Signed-off-by`, `Assisted-by`, `Generated-by` și altele, oricum scrise), iar valoarea conține un nume sau o adresă `@anthropic.com`.
-- **Formulă de atribuire.** O linie care începe, după semne, emoji sau Markdown, cu o formulă urmată direct de un nume, cu cel mult semne între ele (`[`, `**`, backtick). Formulele sunt:
-  - în engleză: „generated with/by”, „made with”, „created with/by”, „written by”, „authored by”, „built with”, „co-authored by”;
+- **Formulă de atribuire.** O linie care începe, după semne, emoji sau Markdown, eventual și după un număr de listă („1. ”), cu o formulă urmată direct de un nume, cu cel mult semne între ele (`[`, `**`, backtick). Formulele sunt:
+  - în engleză: „generated with/by/using”, „made with”, „created with/by”, „written by/with”, „authored by”, „built with”, „co-authored by”, „assisted by”;
   - în română: „generat/generată/generate cu/de”, „scris/scrisă/scrise de”, „creat/creată/create cu/de”, „realizat/realizată/realizate cu”.
-- **Adresă și linkuri.** Apare `noreply@anthropic.com` (oricum scris) sau un link spre o sesiune de agent (`claude.ai/code/session_`, `chatgpt.com/codex/tasks/`).
+- **Identitate și linkuri.** Apare o identitate cu adresă Anthropic, în forma `Nume <…@anthropic.com>` (adresa pomenită în proză, ca în `CLAUDE.md`, nu pică), sau un link spre o sesiune de agent (`claude.ai/code/session_`, `chatgpt.com/codex/tasks/`, `app.devin.ai/sessions/`).
 - **Subiect `aider:`.** Subiectul unui commit începe cu `aider:`.
 - **Autor sau committer.** Autorul sau committer-ul unui commit are un nume sau o adresă ca mai sus.
 

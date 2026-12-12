@@ -164,8 +164,19 @@ commit_case "subiect: Add Claude API client" 0 "Add Claude API client"
 commit_case "Generated with + unealtă, în commit" 0 $'Regenerate the client\n\nGenerated with openapi-typescript 7.'
 
 echo "== Adresa Anthropic, sesiuni de agent, aider"
-commit_case "noreply@anthropic.com în commit" 1 $'Add login\n\nContact: noreply@anthropic.com'
-body_case "NoReply@Anthropic.COM" 1 "Contact: NoReply@Anthropic.COM"
+commit_case "identitate Anthropic în commit" 1 $'Add login\n\nPair: Ana <noreply@anthropic.com>'
+body_case "identitate cu NoReply@Anthropic.COM" 1 "Lucrat cu Ana <NoReply@Anthropic.COM>"
+body_case "regula explicată în proză, cu adresa" 0 "Regula interzice adrese de tip \`noreply@anthropic.com\` în commit-uri."
+commit_case "adresa pomenită în proză, în commit" 0 $'Explain the rule\n\nTrailers naming noreply@anthropic.com are rejected.'
+body_case "sesiune app.devin.ai" 1 "Link to Devin run: https://app.devin.ai/sessions/abc123"
+body_case "formulă în listă numerotată" 1 "1. Generated with Claude Code"
+body_case "formulă în listă cu paranteză" 1 "2) Scris de Claude"
+body_case "număr urmat de text obișnuit" 0 "1. Clientul este generat cu openapi-typescript."
+body_case "Generated using + nume" 1 "Generated using Claude Code"
+body_case "Written with + nume" 1 "Written with Claude"
+body_case "Assisted by + nume" 1 "Assisted by Copilot"
+body_case "Generated using + unealtă" 0 "Generated using openapi-typescript 7."
+body_case "trailer cu adresă cursoragent" 1 "Co-authored-by: Agent <cursoragent@cursor.com>"
 body_case "sesiune claude.ai/code" 1 "Session: https://claude.ai/code/session_01ABCdef"
 body_case "sarcină chatgpt.com/codex" 1 "Task: https://chatgpt.com/codex/tasks/task_e_42"
 commit_case "sesiune în commit" 1 $'Add login\n\nhttps://claude.ai/code/session_01ABCdef'

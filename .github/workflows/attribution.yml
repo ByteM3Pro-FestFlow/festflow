@@ -16,10 +16,11 @@ on:
 permissions:
   contents: read
 
-# Un PR nou împins oprește rularea veche a aceluiași PR; pe main fiecare push se verifică până
-# la capăt, altfel intervalul unei rulări oprite nu s-ar mai verifica niciodată.
+# Un PR nou împins oprește rularea veche a aceluiași PR. Pe main fiecare push are grupul lui
+# (după commit) și se verifică până la capăt: într-un grup comun, o rulare în așteptare ar fi
+# scoasă de una mai nouă, iar intervalul ei nu s-ar mai verifica niciodată.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
