@@ -11,3 +11,4 @@ filter:
   operations:
     - ingestLocationEvents
     - getClock
+    - getOccupancy

@@ -15,6 +15,7 @@ import Foundation
 /// - `-FFPurchaseState done|failed|buying`: starea în care pornește cumpărarea (citit în `PurchaseSheet.swift`).
 /// - `-FFStory <cadru>`: împreună cu `-FFTab recap`, deschide povestea la un cadru (citit în `RecapStory.swift`).
 /// - `-FFLocation YES`: împreună cu `-FFTab map`, deschide explicația de localizare (citit în `VenueMapScreen.swift`).
+/// - `-FFColoring crowding`: împreună cu `-FFTab map`, harta pornește colorată după aglomerație (tot acolo).
 enum DebugLaunch {
     private static var arguments: UserDefaults { .standard }
 

@@ -254,6 +254,34 @@ final class APIFestivalService: FestivalService {
         })
     }
 
+    // MARK: Aglomerația
+
+    /// Ocuparea de acum, pe zone. Doar ce arată serverul: o cifră ascunsă rămâne ascunsă.
+    func crowding() async throws -> Crowding? {
+        let eventID = try await fetchCurrentEvent().eventId
+        let response = try await call { try await self.client.getOccupancy(path: .init(eventId: eventID)) }
+        let occupancy: Components.Schemas.Occupancy
+        switch response {
+        case .ok(let ok): occupancy = try ok.body.json
+        case .notFound: throw FestivalServiceError.unknownEvent
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .undocumented: throw FestivalServiceError.serverProblem
+        }
+        return Crowding(
+            asOf: occupancy.asOf,
+            isSimulated: occupancy.simulated,
+            zones: Dictionary(
+                occupancy.zones.map { zone in
+                    let total = zone.people.total
+                    return (zone.zoneId, Crowding.ZoneState(
+                        load: total.hidden ? nil : zone.load, people: total.hidden ? nil : total.people
+                    ))
+                },
+                uniquingKeysWith: { first, _ in first }
+            )
+        )
+    }
+
     // MARK: Statistici
 
     /// Serverul răspunde pe câte o seară. Serile în care vizitatorul nu a fost lipsesc din poveste.

@@ -109,6 +109,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/location-events`.
     /// - Remark: Generated from `#/paths//v1/location-events/post(ingestLocationEvents)`.
     func ingestLocationEvents(_ input: Operations.IngestLocationEvents.Input) async throws -> Operations.IngestLocationEvents.Output
+    /// Ocuparea de acum, în incintă și pe zone, pe tip de public.
+    ///
+    /// - Remark: HTTP `GET /v1/events/{event_id}/occupancy`.
+    /// - Remark: Generated from `#/paths//v1/events/{event_id}/occupancy/get(getOccupancy)`.
+    func getOccupancy(_ input: Operations.GetOccupancy.Input) async throws -> Operations.GetOccupancy.Output
     /// Ceasul evenimentului.
     ///
     /// Spune ce oră este în seara simulată și cum se trece din timp real în timpul
@@ -315,6 +320,21 @@ extension APIProtocol {
         try await ingestLocationEvents(Operations.IngestLocationEvents.Input(
             headers: headers,
             body: body
+        ))
+    }
+    /// Ocuparea de acum, în incintă și pe zone, pe tip de public.
+    ///
+    /// - Remark: HTTP `GET /v1/events/{event_id}/occupancy`.
+    /// - Remark: Generated from `#/paths//v1/events/{event_id}/occupancy/get(getOccupancy)`.
+    public func getOccupancy(
+        path: Operations.GetOccupancy.Input.Path,
+        query: Operations.GetOccupancy.Input.Query = .init(),
+        headers: Operations.GetOccupancy.Input.Headers = .init()
+    ) async throws -> Operations.GetOccupancy.Output {
+        try await getOccupancy(Operations.GetOccupancy.Input(
+            path: path,
+            query: query,
+            headers: headers
         ))
     }
     /// Ceasul evenimentului.

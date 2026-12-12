@@ -136,6 +136,71 @@ extension Components {
                 case message
             }
         }
+        /// O cifră despre oameni. `devices` sunt telefoanele distincte pe care se sprijină;
+        /// `people` este estimarea în oameni, adică telefoanele înmulțite cu factorul de
+        /// scalare și rotunjite. Când cifra se sprijină pe 1–9 telefoane, `hidden` este
+        /// adevărat, iar `people` și `devices` lipsesc. Zero telefoane se arată ca zero.
+        /// Dacă una dintre părțile `ticket` și `promenade` este ascunsă, se ascunde și cealaltă.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/Estimate`.
+        public struct Estimate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Estimate/hidden`.
+            public var hidden: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/Estimate/people`.
+            public var people: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/Estimate/devices`.
+            public var devices: Swift.Int?
+            /// Creates a new `Estimate`.
+            ///
+            /// - Parameters:
+            ///   - hidden:
+            ///   - people:
+            ///   - devices:
+            public init(
+                hidden: Swift.Bool,
+                people: Swift.Int? = nil,
+                devices: Swift.Int? = nil
+            ) {
+                self.hidden = hidden
+                self.people = people
+                self.devices = devices
+            }
+            public enum CodingKeys: String, CodingKey {
+                case hidden
+                case people
+                case devices
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AudienceBreakdown`.
+        public struct AudienceBreakdown: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AudienceBreakdown/total`.
+            public var total: Components.Schemas.Estimate
+            /// - Remark: Generated from `#/components/schemas/AudienceBreakdown/ticket`.
+            public var ticket: Components.Schemas.Estimate
+            /// - Remark: Generated from `#/components/schemas/AudienceBreakdown/promenade`.
+            public var promenade: Components.Schemas.Estimate
+            /// Creates a new `AudienceBreakdown`.
+            ///
+            /// - Parameters:
+            ///   - total:
+            ///   - ticket:
+            ///   - promenade:
+            public init(
+                total: Components.Schemas.Estimate,
+                ticket: Components.Schemas.Estimate,
+                promenade: Components.Schemas.Estimate
+            ) {
+                self.total = total
+                self.ticket = ticket
+                self.promenade = promenade
+            }
+            public enum CodingKeys: String, CodingKey {
+                case total
+                case ticket
+                case promenade
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/DeviceRegistration`.
         public struct DeviceRegistration: Codable, Hashable, Sendable {
             /// Fals pentru un telefon real, adevărat pentru unul virtual.
@@ -542,7 +607,8 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/Event/venue`.
             public var venue: Components.Schemas.Venue
             /// Distanțele față de locație, în metri, la care telefonul trimite un eveniment
-            /// `approach`. De exemplu `[50000, 15000, 3000]`.
+            /// `approach`: inelele din kilometru în kilometru de pe ultimii 5 km,
+            /// `[5000, 4000, 3000, 2000, 1000]`.
             ///
             ///
             /// - Remark: Generated from `#/components/schemas/Event/approach_thresholds_m`.
@@ -1733,6 +1799,144 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case id
                 case reason
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/Occupancy`.
+        public struct Occupancy: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Occupancy/event_id`.
+            public var eventId: Components.Schemas.Slug
+            /// - Remark: Generated from `#/components/schemas/Occupancy/as_of`.
+            public var asOf: Components.Schemas.Timestamp
+            /// - Remark: Generated from `#/components/schemas/Occupancy/simulated`.
+            public var simulated: Swift.Bool
+            /// Oamenii aflați acum în perimetru.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Occupancy/inside`.
+            public var inside: Components.Schemas.AudienceBreakdown
+            /// Câți au ieșit din perimetru în ultimele 60 de minute.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Occupancy/departed_last_hour`.
+            public var departedLastHour: Components.Schemas.Estimate
+            /// Zonele, fără perimetru.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Occupancy/zones`.
+            public var zones: [Components.Schemas.ZoneOccupancy]
+            /// Creates a new `Occupancy`.
+            ///
+            /// - Parameters:
+            ///   - eventId:
+            ///   - asOf:
+            ///   - simulated:
+            ///   - inside: Oamenii aflați acum în perimetru.
+            ///   - departedLastHour: Câți au ieșit din perimetru în ultimele 60 de minute.
+            ///   - zones: Zonele, fără perimetru.
+            public init(
+                eventId: Components.Schemas.Slug,
+                asOf: Components.Schemas.Timestamp,
+                simulated: Swift.Bool,
+                inside: Components.Schemas.AudienceBreakdown,
+                departedLastHour: Components.Schemas.Estimate,
+                zones: [Components.Schemas.ZoneOccupancy]
+            ) {
+                self.eventId = eventId
+                self.asOf = asOf
+                self.simulated = simulated
+                self.inside = inside
+                self.departedLastHour = departedLastHour
+                self.zones = zones
+            }
+            public enum CodingKeys: String, CodingKey {
+                case eventId = "event_id"
+                case asOf = "as_of"
+                case simulated
+                case inside
+                case departedLastHour = "departed_last_hour"
+                case zones
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ZoneOccupancy`.
+        public struct ZoneOccupancy: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ZoneOccupancy/zone_id`.
+            public var zoneId: Components.Schemas.Slug
+            /// - Remark: Generated from `#/components/schemas/ZoneOccupancy/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ZoneOccupancy/zone_type`.
+            public var zoneType: Components.Schemas.ZoneType
+            /// - Remark: Generated from `#/components/schemas/ZoneOccupancy/requires_ticket`.
+            public var requiresTicket: Swift.Bool
+            /// Numele scenei din zonă, dacă harta îi dă unul.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ZoneOccupancy/stage_name`.
+            public var stageName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ZoneOccupancy/capacity`.
+            public var capacity: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/ZoneOccupancy/people`.
+            public var people: Components.Schemas.AudienceBreakdown
+            /// `people.total.people` împărțit la `capacity`. Lipsește când cifra este
+            /// ascunsă sau zona nu are capacitate.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ZoneOccupancy/load`.
+            public var load: Swift.Double?
+            /// Față de acum 15 minute; `flat` când diferența este sub 5 %. Lipsește când
+            /// una dintre cele două cifre este ascunsă.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ZoneOccupancy/trend`.
+            @frozen public enum TrendPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case up = "up"
+                case down = "down"
+                case flat = "flat"
+            }
+            /// Față de acum 15 minute; `flat` când diferența este sub 5 %. Lipsește când
+            /// una dintre cele două cifre este ascunsă.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ZoneOccupancy/trend`.
+            public var trend: Components.Schemas.ZoneOccupancy.TrendPayload?
+            /// Creates a new `ZoneOccupancy`.
+            ///
+            /// - Parameters:
+            ///   - zoneId:
+            ///   - name:
+            ///   - zoneType:
+            ///   - requiresTicket:
+            ///   - stageName: Numele scenei din zonă, dacă harta îi dă unul.
+            ///   - capacity:
+            ///   - people:
+            ///   - load: `people.total.people` împărțit la `capacity`. Lipsește când cifra este
+            ///   - trend: Față de acum 15 minute; `flat` când diferența este sub 5 %. Lipsește când
+            public init(
+                zoneId: Components.Schemas.Slug,
+                name: Swift.String,
+                zoneType: Components.Schemas.ZoneType,
+                requiresTicket: Swift.Bool,
+                stageName: Swift.String? = nil,
+                capacity: Swift.Int? = nil,
+                people: Components.Schemas.AudienceBreakdown,
+                load: Swift.Double? = nil,
+                trend: Components.Schemas.ZoneOccupancy.TrendPayload? = nil
+            ) {
+                self.zoneId = zoneId
+                self.name = name
+                self.zoneType = zoneType
+                self.requiresTicket = requiresTicket
+                self.stageName = stageName
+                self.capacity = capacity
+                self.people = people
+                self.load = load
+                self.trend = trend
+            }
+            public enum CodingKeys: String, CodingKey {
+                case zoneId = "zone_id"
+                case name
+                case zoneType = "zone_type"
+                case requiresTicket = "requires_ticket"
+                case stageName = "stage_name"
+                case capacity
+                case people
+                case load
+                case trend
             }
         }
         /// - Remark: Generated from `#/components/schemas/Clock`.

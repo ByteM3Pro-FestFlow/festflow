@@ -164,6 +164,19 @@ Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coa
 - La prima pornire a fiecărui proces, în afara serilor de eveniment, se opresc și supravegherile rămase de la o pornire anterioară.
 - Din Simulator: `xcrun simctl location <udid> set 43.966086,28.641551` pune telefonul în Berărie.
 
+### Aglomerația pe hartă
+
+Deasupra hărții, comutatorul „Zone / Aglomerație” schimbă ce spun culorile: accesul (cu bilet sau liber) ori cât de plină este fiecare zonă.
+
+- **Datele** vin de la `GET /v1/events/{event_id}/occupancy` (`getOccupancy`), prin `FestivalService.crowding()`: pe zonă, oamenii estimați și încărcarea (oameni împărțiți la capacitate). Sunt doar totaluri de grup; telefonul nu trimite nimic în plus.
+- **Treptele** sunt în `LocationCore` (`CrowdLevel`): „Liber” sub 50 %, „Se umple” până la 80 %, „Aproape plin” până la 100 %, „Plin” peste. Pragurile de 80 % și 100 % sunt cele din panoul web (`web/src/lib/incarcare.ts`); cel de 50 % există doar în aplicație.
+- **Niciodată doar culoare:** fiecare zonă are pe hartă simbolul și cuvântul treptei, legenda le repetă, iar rândul zonei alese spune și oamenii estimați, când serverul îi arată.
+- **Sub 10 telefoane** serverul ascunde cifra: zona rămâne gri, cu „Prea puțini ca să arătăm”. La fel o zonă fără capacitate.
+- **Reîmprospătare:** la 15 secunde cât fila Harta este pe ecran și aplicația în față, și imediat la întoarcere. La o eroare rămâne ultimul răspuns.
+- Legenda spune „orientativ” și, pentru o seară simulată, „date simulate”.
+- Fără server (datele din aplicație, „FestFlow Demo”) comutatorul lipsește.
+- Pentru capturi în Simulator: `-FFTab map -FFColoring crowding`.
+
 ### Activările din apropiere
 
 Lângă o activare a unui partener, telefonul arată o notificare locală: „Red Bull e la 40 m de tine”. Hotărăște singur, din pozițiile pe care le are deja; serverul nu află nimic (`docs/07-panouri-web-design.md`, „Varianta de demo: notificarea pleacă de pe telefon”).

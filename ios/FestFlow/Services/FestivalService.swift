@@ -18,6 +18,12 @@ protocol FestivalService: Sendable {
     func statistics() async throws -> VisitorStatistics
     /// Artiștii favoriți, în ordinea preferinței.
     func saveFavourites(_ artistIDs: [Artist.ID], eventID: FestivalEvent.ID) async throws
+    /// Cât de aglomerate sunt zonele acum. Nil fără server: atunci harta nu are ce colora.
+    func crowding() async throws -> Crowding?
+}
+
+extension FestivalService {
+    func crowding() async throws -> Crowding? { nil }
 }
 
 enum FestivalServiceError: LocalizedError, Equatable {

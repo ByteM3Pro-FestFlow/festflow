@@ -24,6 +24,8 @@ final class AppModel {
     private(set) var venue: LoadState<VenueData> = .loading
     /// Separat de hartă: dacă statisticile nu vin, harta se vede oricum.
     private(set) var statistics: LoadState<VisitorStatistics> = .loading
+    /// Aglomerația pe zone, de la server; nil fără server sau până la primul răspuns.
+    private(set) var crowding: Crowding?
     /// Artiștii favoriți ai fiecărui festival, în ordinea preferinței. Cei aleși înainte de bilet rămân pe telefon
     /// și pleacă la server odată cu el.
     private var favouritesByEvent: [FestivalEvent.ID: [Artist.ID]] = [:]
@@ -245,6 +247,15 @@ final class AppModel {
             guard statistics.value == nil, !Self.isCancellation(error) else { return }
             statistics = .failed(error.localizedDescription)
         }
+    }
+
+    /// Fără server nu există aglomerație, deci nici comutatorul ei de pe hartă.
+    var showsCrowding: Bool { !service.isSampleData }
+
+    /// Recitește aglomerația. La o eroare rămâne ultimul răspuns: harta e orientativă, nu se golește la o sincopă.
+    func refreshCrowding() async {
+        guard showsCrowding, let fresh = try? await service.crowding() else { return }
+        crowding = fresh
     }
 
     /// SwiftUI anulează încărcarea când ecranul dispare; asta nu e o eroare de arătat.
