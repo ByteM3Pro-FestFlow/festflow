@@ -28,7 +28,7 @@ tags:
   - name: dispozitive
     description: Telefoane reale și virtuale, bilet, preferințe, statisticile vizitatorului.
   - name: continut
-    description: Eveniment, program, zone.
+    description: Eveniment, program, zone, puncte de interes.
   - name: ingestie
     description: Evenimente de locație și citiri de senzor, în loturi idempotente.
   - name: agregate
@@ -258,6 +258,61 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /v1/events/{event_id}/pois:
+    get:
+      tags: [continut]
+      operationId: getPois
+      summary: Punctele de interes, ca GeoJSON.
+      description: |
+        Elementele `poi` din harta evenimentului, neschimbate: standuri, toalete, baruri,
+        activări ale partenerilor, servicii. Sunt puncte, nu zone: nu au contur, nu sunt
+        geofence-uri și nu apar în evenimentele de locație. `zone_id` spune în ce zonă se
+        află fiecare, ca să fie legat de cifrele zonei. Ordinea este cea din hartă.
+        Un filtru care nu găsește nimic întoarce o listă goală.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/PoiCategoryFilter'
+        - $ref: '#/components/parameters/PoiZoneFilter'
+      responses:
+        '200':
+          description: Un `FeatureCollection` cu puncte.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PoiCollection'
+              example:
+                type: FeatureCollection
+                features:
+                  - type: Feature
+                    geometry:
+                      type: Point
+                      coordinates: [28.6425495, 43.9657594]
+                    properties:
+                      kind: poi
+                      id: partener-red-bull
+                      name: Red Bull
+                      category: activation
+                      zone_id: perimetru
+                      brand: Red Bull
+                      legend: U
+                      legend_section: Parteneri
+                  - type: Feature
+                    geometry:
+                      type: Point
+                      coordinates: [28.6410952, 43.9662863]
+                    properties:
+                      kind: poi
+                      id: toaleta-vest
+                      name: Toaletă
+                      category: toilet
+                      zone_id: perimetru
+                      legend_section: Facilități
+                      footprint_m: [17.0, 30.0]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /v1/location-events:
     post:
       tags: [ingestie]
@@ -297,8 +352,8 @@ paths:
                   occurred_at: '2025-07-12T18:13:00Z'
                   time_basis: event
                   position:
-                    lat: 43.9651
-                    lon: 28.6421
+                    lat: 43.9631
+                    lon: 28.6435
                     accuracy_m: 9
       responses:
         '200':
@@ -378,10 +433,9 @@ paths:
                 departed_last_hour: {hidden: false, people: 310, devices: 62}
                 zones:
                   - zone_id: arena
-                    name: Arena
+                    name: Nibiru Arena
                     zone_type: stage
                     requires_ticket: true
-                    stage_name: Scena centrală
                     capacity: 30000
                     people:
                       total: {hidden: false, people: 9100, devices: 1820}
@@ -390,10 +444,10 @@ paths:
                     load: 0.3
                     trend: up
                   - zone_id: loc-joaca
-                    name: Locul de joacă
+                    name: Hype Play
                     zone_type: attraction
                     requires_ticket: false
-                    capacity: 1000
+                    capacity: 1500
                     people:
                       total: {hidden: true}
                       ticket: {hidden: true}
@@ -428,7 +482,7 @@ paths:
                 audience: all
                 zones:
                   - zone_id: arena
-                    name: Arena
+                    name: Nibiru Arena
                     zone_type: stage
                     hidden: false
                     visits: 2140
@@ -436,7 +490,7 @@ paths:
                     avg_seconds: 4380
                     median_seconds: 3900
                   - zone_id: loc-joaca
-                    name: Locul de joacă
+                    name: Hype Play
                     zone_type: attraction
                     hidden: true
         '401':
@@ -866,6 +920,20 @@ components:
       description: Păstrează doar această zonă în lista `zones`.
       schema:
         $ref: '#/components/schemas/Slug'
+    PoiCategoryFilter:
+      name: category
+      in: query
+      description: Păstrează doar punctele din această categorie.
+      schema:
+        $ref: '#/components/schemas/PoiCategory'
+    PoiZoneFilter:
+      name: zone_id
+      in: query
+      description: |
+        Păstrează doar punctele din această zonă. Cu id-ul perimetrului, de exemplu
+        `perimetru`, întoarce punctele de pe promenadă.
+      schema:
+        $ref: '#/components/schemas/Slug'
     AudienceFilter:
       name: audience
       in: query
@@ -943,6 +1011,16 @@ components:
     ZoneType:
       type: string
       enum: [promenade, stage, bar, stand, attraction]
+    PoiCategory:
+      type: string
+      enum: [toilet, food, drink, shop, activation, attraction, service, medical]
+      description: |
+        Ce este un punct de interes pentru vizitator. Listă închisă: un client alege
+        pictograma după ea fără o ramură „altceva”. `toilet`: toalete; `food`: standuri de
+        mâncare; `drink`: baruri și cafenele; `shop`: magazine și standuri de comercianți;
+        `activation`: activări ale partenerilor; `attraction`: experiențe, terenuri de
+        sport și locuri cu muzică mai mici decât o zonă; `service`: top-up, ATM, lockere,
+        bilete, help desk, garanție, VIP; `medical`: spital și puncte medicale.
     Coordinates:
       type: object
       description: Punct WGS84, în grade zecimale.
@@ -1243,7 +1321,7 @@ components:
           description: Zona în care se află scena.
         stage_name:
           type: string
-          description: Numele scenei, de exemplu „Scena centrală”.
+          description: Numele scenei, de exemplu „Main Stage”.
         evening:
           $ref: '#/components/schemas/EveningDate'
         starts_at:
@@ -1300,7 +1378,7 @@ components:
     ZoneProperties:
       type: object
       description: |
-        Proprietățile din harta demo (`simulator/data/demo-map.geojson`). Un element
+        Proprietățile din harta demo (`map/demo-map.geojson`). Un element
         `perimeter` are `monitor_circle`; un element `zone` are `zone_type`,
         `requires_ticket` și `capacity`.
       required: [kind, id, name]
@@ -1338,6 +1416,80 @@ components:
         radius_m:
           type: number
           minimum: 0
+    PoiCollection:
+      type: object
+      description: GeoJSON `FeatureCollection` cu punctele de interes.
+      required: [type, features]
+      properties:
+        type:
+          type: string
+          enum: [FeatureCollection]
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/PoiFeature'
+    PoiFeature:
+      type: object
+      description: Un punct de interes din hartă. Id-ul lui este `properties.id`.
+      required: [type, geometry, properties]
+      properties:
+        type:
+          type: string
+          enum: [Feature]
+        geometry:
+          $ref: '#/components/schemas/PointGeometry'
+        properties:
+          $ref: '#/components/schemas/PoiProperties'
+    PointGeometry:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          enum: [Point]
+        coordinates:
+          $ref: '#/components/schemas/LonLat'
+    PoiProperties:
+      type: object
+      description: |
+        Proprietățile unui element `poi` din harta demo (`map/demo-map.geojson`). Un stand
+        are 3–6 m, sub eroarea GPS, deci punctul dă locul și contextul, nu cifre proprii:
+        cifrele sunt ale zonei din `zone_id`.
+      required: [kind, id, name, category, zone_id]
+      properties:
+        kind:
+          type: string
+          enum: [poi]
+        id:
+          $ref: '#/components/schemas/Slug'
+          description: Unic în toată harta, nu doar între puncte.
+        name:
+          type: string
+          description: Numele din legenda hărții oficiale. Același nume poate apărea în mai multe locuri.
+        category:
+          $ref: '#/components/schemas/PoiCategory'
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: |
+            Zona care conține punctul, sau perimetrul pentru un punct de pe promenadă.
+            Este id-ul unui element din `GET /v1/events/{event_id}/zones`.
+        brand:
+          type: string
+          description: Marca partenerului, la activări și la locurile „by” un partener.
+        legend:
+          type: string
+          description: Semnul de pe harta oficială, un număr sau o literă.
+        legend_section:
+          type: string
+          description: Secțiunea din legenda hărții oficiale, de exemplu „Parteneri”.
+        footprint_m:
+          type: array
+          description: Lățimea și adâncimea aproximative, în metri.
+          minItems: 2
+          maxItems: 2
+          items:
+            type: number
+            exclusiveMinimum: 0
 
     # --- Ingestie -------------------------------------------------------------
     Position:
@@ -1594,7 +1746,7 @@ components:
           type: boolean
         stage_name:
           type: string
-          description: Numele scenei din zonă, de exemplu „Scena centrală” pentru `arena`.
+          description: Numele scenei din zonă, dacă harta îi dă unul.
         capacity:
           type: integer
           minimum: 0
