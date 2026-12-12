@@ -84,7 +84,7 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
   "now_playing": {"performance_id": "nav", "name": "NAV", "start_t": 15000, "end_t": 18900},
   "next_up": {"performance_id": "lil-tecca", "name": "Lil Tecca", "start_t": 19500, "end_t": 24000},
   "incidents": [{"id": 4, "kind": "network_outage", "label": "Rețea căzută", "until_t": 14000}],
-  "publisher": {"enabled": false, "online": true, "phones_offline": false, "queued": 0, "queued_events": 0, "sent_events": 0, "sent_readings": 0, "sent_devices": 0, "rejected": 0, "errors": 0, "last_error": "", "target": "", "puppet_moves": 0},
+  "publisher": {"enabled": false, "online": true, "phones_offline": false, "queued": 0, "queued_events": 0, "sent_events": 0, "sent_readings": 0, "sent_queue_readings": 0, "sent_devices": 0, "rejected": 0, "errors": 0, "last_error": "", "target": "", "puppet_moves": 0},
   "events": {"zone_enter": 5100, "zone_exit": 4300, "location": 61000, "approach": 3900, "sensor_readings": 480},
   "phones": {"devices": 2100, "fixes": 410000, "fixes_ignored": 0, "offline_queued": 0},
   "sensors": {"sensors": 127, "queue_sensors": 123, "gate_sensors": 4, "queue": 314, "served": 21500, "abandoned": 1900,
@@ -108,7 +108,8 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 - `paths[].density` este în oameni pe metru pătrat, iar `speed_factor` este viteza de mers față de aleea liberă (între 0,1 și 1).
 - `consistency.checks[].severity` este `error` sau `warn`. Doar un `error` picat face `consistency.ok` fals; orice `error` picat este un defect al motorului. Verificările sunt descrise în `README.md`.
 - `incidents[]` au `id`, `kind`, `label` și, după caz, `until_t` și `zone` (indexul zonei evacuate).
-- `publisher.phones_offline` este adevărat cât ține o cădere de rețea simulată: evenimentele telefoanelor așteaptă în coada offline (`phones.offline_queued`, cuprinsă și în `publisher.queued_events`) și pleacă, în ordine, când rețeaua revine. Citirile senzorilor pleacă tot timpul.
+- `publisher.phones_offline` este adevărat cât ține o cădere de rețea simulată: evenimentele telefoanelor așteaptă în coada offline (`phones.offline_queued`, cuprinsă și în `publisher.queued_events`) și pleacă, în ordine, când rețeaua revine. Citirile senzorilor pleacă tot timpul, atât ale celor de la porți, cât și ale celor de coadă.
+- `publisher.sent_readings` numără citirile senzorilor de la porți, iar `publisher.sent_queue_readings` pe ale senzorilor de coadă (`POST /v1/queue-readings`); cele de coadă care așteaptă intră în `publisher.queued`. Un senzor de coadă trimite cam la 30 de secunde simulate, imediat ce coada lui s-a schimbat cu cel puțin 3 oameni față de ultima citire trimisă și doar la 2 minute simulate cât coada rămâne goală. Pleacă cel mult o cerere pe secundă reală, cu cel mult 500 de citiri; când așteaptă mai multe, rămâne doar cea mai nouă a fiecărui senzor. Dacă API-ul nu are încă adresa (404), `last_error` o spune o singură dată, restul publicării merge mai departe și adresa se reîncearcă la 30 de secunde reale.
 - `in_5m`, `out_5m`, `arrivals_5m` și `departures_5m` acoperă ultimele cinci minute simulate întregi plus minutul în curs.
 - Marionetele sunt telefoane, nu oameni: intră la `zones[].devices`, `phone_devices` și `phone_false`, dar nu la `people`.
 - Marionetele declarate în scenariu (`[[puppets]]`, vezi `README.md`) sunt pe hartă de la începutul rulării, cu eticheta lor, ca și cum ar fi fost adăugate cu `puppet` `add` la 17:00.
