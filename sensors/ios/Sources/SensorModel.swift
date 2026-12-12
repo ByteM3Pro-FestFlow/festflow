@@ -38,6 +38,11 @@ final class SensorModel {
     static let laserRangeMM = 2000
     static let historySeconds: TimeInterval = 20
     static let trailFrames = 10
+    /// Cât poate tăcea Pi-ul până refacem legătura. Trimite cel puțin o stare pe secundă,
+    /// iar pe Wi-Fi-ul sălii un răspuns a întârziat și 2,3 s.
+    nonisolated static let stallSeconds: TimeInterval = 3
+    /// Încercări la rând fără date după care cifrele de pe ecran nu mai sunt actuale.
+    static let lostAfter = 2
 
     private(set) var data: SensorData?
     private(set) var failures = 0
@@ -54,10 +59,14 @@ final class SensorModel {
             UserDefaults.standard.set(address, forKey: "piAddress")
             data = nil
             failures = 0
+            streams = true
             laserHistory = []
             radarTrail = []
         }
     }
+
+    /// Pi-ul trimite cadrele pe o conexiune deschisă (`/stream`); unul cu cod mai vechi doar răspunde la `/data`.
+    private var streams = true
 
     /// Cheia pentru reglaje și resetare; Pi-ul o cere în `X-Festflow-Key`.
     var key: String = PiKey.load() {
@@ -75,16 +84,52 @@ final class SensorModel {
     private(set) var found: [FoundPi] = []
     @ObservationIgnored private lazy var finder = PiFinder { [weak self] in self?.discovered($0) }
 
-    /// Trei cereri pierdute la rând: cifrele de pe ecran nu mai sunt actuale.
-    var isLost: Bool { failures >= 3 }
+    /// Două încercări la rând fără date: cifrele de pe ecran nu mai sunt actuale.
+    var isLost: Bool { failures >= Self.lostAfter }
 
     func poll() async {
         finder.start()
         defer { finder.stop() }
         while !Task.isCancelled {
-            await request("data")
-            try? await Task.sleep(for: .milliseconds(isLost ? 1000 : fast ? 100 : 250))
+            if streams {
+                await stream()
+            } else {
+                await request("data")
+            }
+            try? await Task.sleep(for: .milliseconds(isLost ? 1000 : streams ? 200 : fast ? 100 : 250))
         }
+    }
+
+    /// Cadrele vin pe aceeași conexiune cât timp e deschisă, fiecare cum îl vede radarul.
+    /// Pe Wi-Fi-ul sălii o conexiune nouă la fiecare cerere costă 0,1–0,6 s.
+    private func stream() async {
+        let asked = address
+        guard let url = PiAddress.url(asked, path: "stream") else {
+            failures = Self.lostAfter
+            discovered(found)
+            return
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.stallSeconds)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        do {
+            let (bytes, response) = try await URLSession.shared.bytes(for: request)
+            switch (response as? HTTPURLResponse)?.statusCode {
+            case 200:
+                break
+            case 404:                                   // cod mai vechi pe Pi: întrebăm /data
+                if asked == address { streams = false }
+                return
+            default:
+                throw URLError(.badServerResponse)
+            }
+            for try await line in bytes.lines {
+                guard asked == address else { return }  // între timp s-a ales alt Pi
+                guard line.hasPrefix("data: ") else { continue }
+                record(try SensorData.decode(Data(line.dropFirst(6).utf8)))
+            }
+        } catch {}
+        // S-a rupt sau n-a pornit: încă o încercare nu e încă „pierdut”.
+        if !Task.isCancelled, asked == address { missed() }
     }
 
     /// Se leagă singur la un Pi găsit în rețea: la prima pornire sau când cel de la adresa curentă tace.
@@ -100,8 +145,8 @@ final class SensorModel {
         address = pick.address
     }
 
-    /// O cerere fără răspuns. Numele .local poate înceta să răspundă pe Wi-Fi-ul sălii,
-    /// deci după a treia la rând aplicația încearcă adresa anunțată în rețea.
+    /// O încercare fără date. Numele .local poate înceta să răspundă pe Wi-Fi-ul sălii,
+    /// deci când legătura e pierdută aplicația încearcă adresa anunțată în rețea.
     func missed() {
         failures += 1
         if isLost { discovered(found) }
@@ -117,7 +162,7 @@ final class SensorModel {
 
     /// Citirile sunt GET fără cheie; schimbările sunt POST, cu cheia în antet.
     nonisolated static func urlRequest(_ url: URL, change: Bool, key: String) -> URLRequest {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1.5)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: stallSeconds)
         guard change else { return request }
         request.httpMethod = "POST"
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -140,7 +185,7 @@ final class SensorModel {
     private func request(_ path: String, query: [String: String] = [:], change: Bool = false) async {
         let asked = address
         guard let url = PiAddress.url(asked, path: path, query: query) else {
-            failures = 3
+            failures = Self.lostAfter
             discovered(found)
             return
         }

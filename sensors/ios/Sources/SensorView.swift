@@ -18,6 +18,8 @@ struct SensorView: View {
 
             Card(title: "Din unitate") {
                 CameraView(data: data, trail: model.radarTrail)
+                    // Între două cadre radar (~0,1 s) omul alunecă, nu sare.
+                    .animation(.linear(duration: 0.1), value: data.radar.targets)
                     .aspectRatio(1.15, contentMode: .fit)
                     .clipShape(.rect(cornerRadius: 10))
                     .environment(\.colorScheme, .dark)
@@ -34,6 +36,7 @@ struct SensorView: View {
 
             Card(title: "De sus") {
                 TopDownView(data: data, trail: model.radarTrail)
+                    .animation(.linear(duration: 0.1), value: data.radar.targets)
                     .aspectRatio(1.55, contentMode: .fit)
             }
 

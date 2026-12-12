@@ -70,6 +70,18 @@ class Unit:
         self.tof_t = -1e9
         self.targets: list[dict] = []            # ultimul cadru radar, pentru fila Senzori
         self.recorder: recording.Recorder | None = None
+        self.version = 0                         # crește la orice schimbare; /stream îl urmărește
+        self.changed = threading.Condition(self.lock)
+
+    def _bump(self) -> None:
+        self.version += 1
+        self.changed.notify_all()
+
+    def wait_change(self, seen: int, timeout: float) -> int:
+        """Așteaptă o schimbare față de `seen`, cel mult `timeout` secunde; întoarce versiunea curentă."""
+        with self.changed:
+            self.changed.wait_for(lambda: self.version != seen, timeout)
+            return self.version
 
     @property
     def counter(self):
@@ -97,6 +109,7 @@ class Unit:
             if self.recorder:
                 self.recorder.radar(targets)
             self.counter.on_radar(targets)
+            self._bump()
 
     def on_laser(self, mm: int) -> None:
         with self.lock:
@@ -104,6 +117,7 @@ class Unit:
             if self.recorder:
                 self.recorder.laser(mm)
             self.counter.on_laser(mm)
+            self._bump()
 
     def tick(self) -> None:
         with self.lock:
@@ -131,10 +145,12 @@ class Unit:
                         pass
             if self.recorder:
                 self.recorder.cfg(self.cfg)
+            self._bump()
 
     def reset(self) -> None:
         with self.lock:
             self.counter.reset()
+            self._bump()
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -175,6 +191,8 @@ def save_settings(path: Path, cfg: dict) -> None:
 
 
 KEY_HEADER = "X-Festflow-Key"
+STREAM_MAX_HZ = 15     # radarul dă ~10 cadre/s; mai des nu are rost pe Wi-Fi
+STREAM_IDLE_S = 1.0    # fără cadre noi, tot pleacă o stare pe secundă: semn de viață pentru aplicație
 CHANGES = ("/set", "/reset")
 
 
@@ -194,6 +212,9 @@ def authorized(expected: str, given: str | None, client: str) -> bool:
 def make_handler(unit: Unit, settings_path: Path, key: str = ""):
     class Handler(BaseHTTPRequestHandler):
         server_version = "FestFlowSensor/1.0"
+        # Conexiunea rămâne deschisă între cereri: pe Wi-Fi-ul sălii una nouă costă 0,1–0,6 s.
+        protocol_version = "HTTP/1.1"
+        timeout = 15                             # o conexiune care tace atât se închide
 
         def log_message(self, *args):
             pass
@@ -225,10 +246,30 @@ def make_handler(unit: Unit, settings_path: Path, key: str = ""):
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
+        def _stream(self):
+            """Fiecare cadru nou pe aceeași conexiune (Server-Sent Events), cât e deschisă aplicația."""
+            self.close_connection = True
+            try:
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                seen = -1
+                while True:
+                    seen = unit.wait_change(seen, STREAM_IDLE_S)
+                    self.wfile.write(b"data: " + json.dumps(unit.snapshot()).encode() + b"\n\n")
+                    time.sleep(1 / STREAM_MAX_HZ)
+            except OSError:                      # telefonul a plecat sau nu mai primește
+                pass
+
         def do_GET(self):
             path = urlparse(self.path).path.rstrip("/") or "/"
             if path == "/data":
                 self._json()
+            elif path == "/stream":
+                self._stream()
             elif path in CHANGES:
                 self._error(405, "Use POST", [("Allow", "POST")])
             else:
@@ -239,6 +280,8 @@ def make_handler(unit: Unit, settings_path: Path, key: str = ""):
             path = u.path.rstrip("/") or "/"
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(min(length, 4096)).decode("utf-8", "replace") if length > 0 else ""
+            if length > 4096:                    # restul corpului ar strica următoarea cerere
+                self.close_connection = True
             if path not in CHANGES:
                 self._send(404, b"Not found", "text/plain")
                 return
@@ -435,7 +478,7 @@ def main() -> None:
     server = ThreadingHTTPServer((args.host, args.http_port), make_handler(unit, settings_path, key))
     server.daemon_threads = True
     shown = local_ip() if args.host == "0.0.0.0" else args.host
-    log(f"Data for the app: http://{shown}:{args.http_port}/data")
+    log(f"Data for the app: http://{shown}:{args.http_port}/data (live: /stream)")
     def stop(*_):
         raise KeyboardInterrupt            # systemctl stop: închidem curat înregistrarea
     signal.signal(signal.SIGTERM, stop)

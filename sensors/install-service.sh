@@ -19,6 +19,12 @@ sed -e "s|@USER@|$USER|g" -e "s|@DIR@|$DIR|g" -e "s|@PY@|$PY|g" "$DIR/festflow-s
   | sudo tee /etc/systemd/system/festflow-sensor.service >/dev/null
 sudo systemctl daemon-reload
 
+# Aplicația primește cadrele radar pe loc (/stream). Cu economia de energie a Wi-Fi-ului pornită,
+# Pi-ul le trimite în rafale, cu pauze de până la 1,5 s. O oprim acum și la fiecare conectare.
+printf '[connection]\nwifi.powersave = 2\n' | sudo tee /etc/NetworkManager/conf.d/festflow-wifi.conf >/dev/null
+sudo nmcli general reload conf 2>/dev/null || true      # citește setarea fără să rupă conexiunea
+sudo iw dev wlan0 set power_save off 2>/dev/null || true
+
 # deploy.sh repornește serviciul de pe laptop, unde nu se poate scrie parola.
 # Regula permite fără parolă doar pornirea, oprirea și repornirea acestui serviciu.
 SYSTEMCTL=$(command -v systemctl)

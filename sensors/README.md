@@ -76,6 +76,7 @@ Laptopul, telefonul cu aplicația și Pi-ul trebuie să fie în aceeași rețea.
 - **Găsește Pi-ul**, de pe laptop: `python3 sensors/find_pi.py`. Întreabă rețeaua ce Raspberry Pi-uri se anunță (după adresa lor hardware) și arată adresa, dacă aplicația răspunde și comanda SSH. Pe un hotspot încearcă și fiecare adresă; pe Wi-Fi-ul mare al sălii, nu atinge dispozitivele altora.
 - **SSH fără parolă:** o dată, de pe laptop, `ssh-copy-id <utilizator>@bytem3pro.local`; cere parola Pi-ului o singură dată.
 - **Hotspotul ca rezervă:** pe Pi, o dată, `bash network.sh`. Salvează hotspotul telefonului cu prioritate mai mică decât Wi-Fi-ul sălii, deci Pi-ul trece singur pe el când nu găsește altă rețea cunoscută. Ca să treacă acum: `sudo nmcli connection up festflow-hotspot`. Dacă Pi-ul nu vede hotspotul unui iPhone, pornește „Maximizează compatibilitatea” la Hotspot personal.
+- **Datele vin pe loc.** Aplicația ține deschisă o singură conexiune (`GET /stream`), pe care Pi-ul trimite fiecare cadru radar, cel puțin o dată pe secundă. Dacă se rupe, o reface singură; abia după două încercări eșuate la rând arată că legătura s-a pierdut. `install-service.sh` oprește economia de energie a Wi-Fi-ului pe Pi, altfel cadrele ajung în rafale.
 - **Wi-Fi-ul sălii poate izola dispozitivele:** se văd prin mDNS, dar conexiunile nu trec. Atunci mută pe hotspot Pi-ul și tot ce trebuie să ajungă la el. Pe hotspot, Pi-ul are și internet pentru trimiterea la server.
 - **Din orice rețea (opțional):** Tailscale pe Pi și pe laptopuri (`curl -fsSL https://tailscale.com/install.sh | sh`, apoi `sudo tailscale up --ssh`, cu contul echipei). Așa SSH merge indiferent în ce rețea e fiecare.
 
@@ -121,7 +122,7 @@ python3 sensors/festflow_sensor.py --replay sensors/tests/recordings/poarta-1.js
 
 | Fișier | Ce ține |
 | --- | --- |
-| `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`GET /data`, `POST /set`, `POST /reset` cu cheie) |
+| `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`GET /data`, `GET /stream` cu fiecare cadru pe loc, `POST /set`, `POST /reset` cu cheie) |
 | `deploy.sh` | Trimite codul de pe laptop pe Pi și repornește serviciul |
 | `advertise.py` | Anunțul Bonjour prin care aplicația găsește unitatea (`--no-announce` îl oprește) |
 | `find_pi.py` | Găsește Pi-ul în rețeaua laptopului |
@@ -142,6 +143,7 @@ python3 tests/test_uplink.py
 python3 tests/test_recordings.py   # testele de aur
 python3 tests/test_serial.py   # cere pyserial
 python3 tests/test_advertise.py   # cere zeroconf
+python3 tests/test_stream.py
 xcodebuild test -project ios/SenzorFestFlow.xcodeproj -scheme SenzorFestFlow -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 

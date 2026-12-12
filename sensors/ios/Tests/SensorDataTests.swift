@@ -76,11 +76,12 @@ struct SensorDataTests {
                             address: "192.168.83.246:8080", host: "bytem3pro.local")
         model.discovered([vest, arena])
         #expect(model.address == "bytem3pro.local", "the name works: it stays")
-        model.missed(); model.missed()
-        #expect(model.address == "bytem3pro.local", "two misses are not lost yet")
+        model.missed()
+        #expect(model.address == "bytem3pro.local", "one broken stream is not lost yet: it reconnects")
+        #expect(!model.isLost)
         model.missed()
         #expect(model.address == arena.address, "lost: the same Pi, at the address it announced, not the first one found")
-        model.missed(); model.missed(); model.missed()
+        model.missed(); model.missed()
         #expect(model.address == arena.address, "the announced address is silent too: it does not jump to another gate")
     }
 
