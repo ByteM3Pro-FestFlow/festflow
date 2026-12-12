@@ -1,11 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from festflow import health
 from festflow.main import app
+from festflow.services import system
 
 
-async def passes(request):
+async def passes(_):
     return None
 
 
@@ -16,15 +16,15 @@ def client():
 
 
 def test_healthy_when_both_services_answer(client, monkeypatch):
-    monkeypatch.setattr(health, "check_database", passes)
-    monkeypatch.setattr(health, "check_redis", passes)
+    monkeypatch.setattr(system, "check_database", passes)
+    monkeypatch.setattr(system, "check_redis", passes)
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "database": "ok", "redis": "ok"}
 
 
 def test_reports_which_service_is_down(client, monkeypatch):
-    monkeypatch.setattr(health, "check_redis", passes)
+    monkeypatch.setattr(system, "check_redis", passes)
     response = client.get("/health")
     assert response.status_code == 503
     assert response.json() == {"status": "error", "database": "error", "redis": "ok"}
