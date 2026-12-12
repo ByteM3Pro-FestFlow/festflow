@@ -5,6 +5,7 @@ description = "API-ul FestFlow"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.168.0",
+    "mcp>=2.3.0",
     "psycopg[binary]>=3.3.10",
     "redis>=8.2.0",
     "sqlalchemy[asyncio]>=2.1.10",
@@ -18,5 +19,6 @@ pythonpath = ["."]
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
+    "httpx2>=2.18.0",
     "pytest>=9.2.0",
 ]
