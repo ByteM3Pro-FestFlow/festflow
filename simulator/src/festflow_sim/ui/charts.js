@@ -2,7 +2,7 @@
 
 import { localTime } from "./protocol.js";
 
-const AXIS = "#8796a8";
+const AXIS = "#a3b1c2";
 const GRID = "rgba(150,170,200,0.08)";
 const TEXT = "#d8e0ea";
 
@@ -46,7 +46,7 @@ export class Chart {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const d = this.data;
-    ctx.font = "500 10px system-ui, sans-serif";
+    ctx.font = "500 12px system-ui, sans-serif";
     if (!d || !d.series?.length || !d.series.some((s) => s.data?.length)) {
       ctx.fillStyle = AXIS;
       ctx.textAlign = "center";
@@ -73,7 +73,7 @@ export class Chart {
     for (const v of stackTop) if (v > yMax) yMax = v;
     yMax = niceMax(yMax);
 
-    const L = 40, R = 8, T = 18, B = 18;
+    const L = 44, R = 8, T = 20, B = 20;
     const pw = W - L - R, ph = H - T - B;
     const X = (t) => L + ((t - t0) / Math.max(1, tEnd - t0)) * pw;
     const Y = (v) => T + ph - (v / yMax) * ph;

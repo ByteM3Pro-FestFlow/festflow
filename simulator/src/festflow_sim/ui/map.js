@@ -2,6 +2,7 @@
 
 import { FLAG, STATE, STATE_LABELS, DEST_EXIT, DEST_PROMENADE, NO_REPORT } from "./protocol.js";
 import { pointInPoly, segDist } from "./store.js";
+import { roleStyle, shapePath } from "./staff.js";
 
 export const COLORS = {
   bg: "#0a0e13",
@@ -20,7 +21,19 @@ export const COLORS = {
   promenade: "#2fc6e8",
   staff: "#d16bff",
   puppet: "#ffffff",
+  halo: "rgba(4,6,10,0.92)",
 };
+
+/** Challenge marker colour by state (see PROTOCOL.md, status.challenges). */
+export const CHALLENGE_COLOR = {
+  open: "#ff4d5e",
+  responding: "#f5b031",
+  working: "#4f8cff",
+  resolved: "#4fd18b",
+  failed: "#8a94a6",
+};
+const ACTIVE_CHALLENGE = new Set(["open", "responding", "working"]);
+const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
 const ZONE_FILL = {
   stage: ["rgba(126,98,196,0.20)", "rgba(160,132,230,0.55)"],
@@ -152,12 +165,14 @@ export class MapView {
     this.sy = new Float32Array(0);
     this.drawn = 0;
     this.classes = null;
+    this.special = null; // staff / puppet indices of the current frame
     this.zonePaths = new Map();
     this.sitePath = null;
     this.mapId = null;
     this.drag = null;
     this.mouse = null;
     this.fittedFor = null;
+    this.renderMs = 0; // smoothed cost of one render
     this.bindEvents();
   }
 
@@ -166,6 +181,7 @@ export class MapView {
     this.sitePath = polyPath(map.perimeter);
     for (const z of map.zones) this.zonePaths.set(z.id, polyPath(z.polygon));
     this.classes = null;
+    this.special = null;
     if (this.fittedFor !== map.id) {
       this.fittedFor = map.id;
       this.needFit = true; // done on the next render, once the canvas has a size
@@ -190,9 +206,10 @@ export class MapView {
     const map = this.app.state.map;
     if (!map || !this.W) return;
     const [x0, y0, x1, y1] = map.bbox;
-    const pad = 40;
-    const s = Math.min((this.W - 2 * pad) / Math.max(1, x1 - x0), (this.H - 2 * pad) / Math.max(1, y1 - y0));
-    this.cam = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: Math.max(0.1, s) };
+    // room for the toolbar at the top and the legend / programme at the bottom
+    const padX = 30, top = 56, bottom = 44;
+    const s = Math.max(0.1, Math.min((this.W - 2 * padX) / Math.max(1, x1 - x0), (this.H - top - bottom) / Math.max(1, y1 - y0)));
+    this.cam = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 + (top - bottom) / 2 / s, s };
   }
 
   zoomBy(f, px = this.W / 2, py = this.H / 2) {
@@ -232,9 +249,63 @@ export class MapView {
     this.classes = null;
   }
 
+  /** Visitor dot radius in screen px: grows gently with zoom, times the user's size factor. */
+  dotRadius() {
+    return Math.max(1, Math.min(5.5, 0.9 + this.cam.s * 0.35)) * (this.app.dotScale || 1);
+  }
+
+  /** Staff, puppets and an id -> index map for them, once per frame. */
+  specialFor(f) {
+    if (this.special && this.special.frame === f) return this.special;
+    const staff = [], puppets = [];
+    const idx = new Map();
+    const a = f.attrs;
+    for (let i = 0; i < f.n; i++) {
+      const fl = a[4 * i];
+      if (fl & FLAG.STAFF) {
+        staff.push(i);
+        idx.set(f.ids[i], i);
+      } else if (fl & FLAG.PUPPET) {
+        puppets.push(i);
+        idx.set(f.ids[i], i);
+      }
+    }
+    this.special = { frame: f, staff, puppets, idx };
+    if (this.staffPos) {
+      // carry the fan-out over to the new indices until the next draw
+      const prev = this.staffPosIds ?? new Map();
+      const next = new Map();
+      for (const i of staff) {
+        const p = prev.get(f.ids[i]);
+        if (p) next.set(i, p);
+      }
+      this.staffPos = next;
+    }
+    return this.special;
+  }
+
+  /** Where agent i is drawn: staff sharing a spot are fanned out around it. */
+  pos(i) {
+    return this.staffPos?.get(i) ?? [this.sx[i], this.sy[i]];
+  }
+
+  /** Current frame index of an agent id (staff and puppets via the map, others by scan). */
+  indexOf(id, hint = -1) {
+    const f = this.app.state.frame;
+    if (!f || this.drawn !== f.n) return -1;
+    if (hint >= 0 && hint < f.n && f.ids[hint] === id) return hint;
+    const sp = this.specialFor(f);
+    const i = sp.idx.get(id);
+    if (i !== undefined) return i;
+    const ids = f.ids;
+    for (let k = 0; k < f.n; k++) if (ids[k] === id) return k;
+    return -1;
+  }
+
   // ---------------------------------------------------------------- drawing
 
   render(now) {
+    const t0 = performance.now();
     this.resize();
     const ctx = this.ctx;
     const app = this.app;
@@ -299,7 +370,7 @@ export class MapView {
       ctx.moveTo(p.ax, p.ay);
       ctx.lineTo(p.bx, p.by);
       ctx.setLineDash([6 / s, 5 / s]);
-      ctx.lineWidth = Math.max(2.5 / s, (p.width_m || 4) * 0.35);
+      ctx.lineWidth = Math.max(3 / s, (p.width_m || 4) * 0.4);
       ctx.strokeStyle = COLORS.bad;
       ctx.stroke();
       ctx.setLineDash([]);
@@ -320,25 +391,33 @@ export class MapView {
           ctx.fill(path);
         }
       }
-      ctx.lineWidth = 1.2 / s;
+      ctx.lineWidth = 1.4 / s;
       ctx.strokeStyle = edge;
       ctx.stroke(path);
-      if (row?.closed) this.hatch(path, "rgba(255,84,104,0.35)");
+      if (row?.closed) this.hatch(path, "rgba(255,84,104,0.4)");
     }
 
     // selection shapes under the dots
     this.drawSelectionUnder(map, s);
 
-    // dots
+    // visitors
     this.drawDots(now);
 
-    // overlays in screen space
+    // overlays in screen space; staff last so nothing covers them
     this.screenTransform();
     this.drawSelectionOver(map);
+    this.drawNeedFocus(map, now);
     this.drawGates(map, status);
     if (L.labels) this.drawLabels(map, zoneRows);
+    this.drawHover(map);
+    this.drawChallenges(now);
+    this.drawStaffLines();
+    this.drawStaff(now);
+    this.drawSelectedAgent();
     this.drawInteraction();
     this.drawScale();
+    const dt = performance.now() - t0;
+    this.renderMs = this.renderMs ? this.renderMs * 0.9 + dt * 0.1 : dt;
   }
 
   drawGrid(map) {
@@ -428,13 +507,15 @@ export class MapView {
     const app = this.app;
     const f = this.computePositions(now);
     if (!f) return;
+    this.specialFor(f);
     this.screenTransform();
     const ctx = this.ctx;
     const n = f.n;
     const sx = this.sx, sy = this.sy;
     const W = this.W, H = this.H;
-    const r = Math.max(1.1, Math.min(3.6, this.cam.s * 0.5));
+    const r = this.dotRadius();
     const d = r * 2;
+    const dim = app.emphStaff;
 
     // phone-reported positions: faint, underneath
     if (app.layers.reported && f.reported) {
@@ -451,7 +532,7 @@ export class MapView {
         if (px < -4 || py < -4 || px > W + 4 || py > H + 4) continue;
         ctx.rect(px - rr, py - rr, rr * 2, rr * 2);
       }
-      ctx.fillStyle = "rgba(220,230,255,0.22)";
+      ctx.fillStyle = dim ? "rgba(220,230,255,0.08)" : "rgba(220,230,255,0.22)";
       ctx.fill();
     }
 
@@ -461,17 +542,20 @@ export class MapView {
       app.onClassified?.(this.classes);
     }
     const C = this.classes;
-    const drag = app.puppetDrag;
+    const attrs = f.attrs;
+    const skip = FLAG.STAFF | FLAG.PUPPET; // drawn on top, with their own shapes
     const round = r >= 2.2; // squares are cheaper; circles once dots are big enough to see the shape
     const TAU = Math.PI * 2;
+    if (dim) ctx.globalAlpha = 0.22;
     for (let c = 0; c < C.pal.length; c++) {
       const a = C.starts[c], b = C.starts[c + 1];
       if (a === b) continue;
       ctx.beginPath();
       for (let q = a; q < b; q++) {
         const i = C.order[q];
+        if (attrs[4 * i] & skip) continue;
         const x = sx[i], y = sy[i];
-        if (x < -4 || y < -4 || x > W + 4 || y > H + 4) continue;
+        if (x < -6 || y < -6 || x > W + 6 || y > H + 6) continue;
         if (round) {
           ctx.moveTo(x + r, y);
           ctx.arc(x, y, r, 0, TAU);
@@ -480,40 +564,195 @@ export class MapView {
       ctx.fillStyle = C.pal[c].color;
       ctx.fill();
     }
-    // staff and puppets get a ring so they are found at any zoom
-    const attrs = f.attrs;
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) {
-      if (!(attrs[4 * i] & FLAG.STAFF)) continue;
-      ctx.moveTo(sx[i] + r + 2, sy[i]);
-      ctx.arc(sx[i], sy[i], r + 2, 0, Math.PI * 2);
-    }
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = COLORS.staff;
-    ctx.stroke();
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) {
-      if (!(attrs[4 * i] & FLAG.PUPPET)) continue;
-      let x = sx[i], y = sy[i];
-      if (drag && drag.id === f.ids[i] && drag.screen) [x, y] = drag.screen;
-      ctx.moveTo(x + r + 4, y);
-      ctx.arc(x, y, r + 4, 0, Math.PI * 2);
-      ctx.moveTo(x + 2.5, y);
-      ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-    }
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#ff5fa2";
-    ctx.stroke();
     if (app.layers.manual) {
       ctx.beginPath();
       for (let i = 0; i < n; i++) {
-        if (!(attrs[4 * i] & FLAG.MANUAL)) continue;
+        if (!(attrs[4 * i] & FLAG.MANUAL) || attrs[4 * i] & skip) continue;
         ctx.rect(sx[i] - r - 1.5, sy[i] - r - 1.5, d + 3, d + 3);
       }
       ctx.lineWidth = 1;
-      ctx.strokeStyle = "rgba(255,255,255,0.32)";
+      ctx.strokeStyle = "rgba(255,255,255,0.45)";
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Staff (shape per role) and puppets, on top of everything, constant size on screen. */
+  drawStaff(now) {
+    const app = this.app;
+    const f = app.state.frame;
+    if (!f || this.drawn !== f.n) return;
+    const sp = this.specialFor(f);
+    const ctx = this.ctx;
+    const W = this.W, H = this.H;
+    const sx = this.sx, sy = this.sy;
+    const R = this.cam.s >= 3 ? 8.5 : 7;
+    const dir = app.staff;
+    const vis = [];
+    for (const i of sp.staff) {
+      const x = sx[i], y = sy[i];
+      if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+      const id = f.ids[i];
+      const row = dir?.byId.get(id);
+      vis.push({ i, id, x, y, row, st: roleStyle(row?.role ?? dir?.role(id)) });
+    }
+    // two gate staff on the same gate would hide each other: fan them out around the spot
+    const spots = new Map();
+    for (const v of vis) {
+      const key = `${Math.round(v.x / 4)}:${Math.round(v.y / 4)}`;
+      if (!spots.has(key)) spots.set(key, []);
+      spots.get(key).push(v);
+    }
+    for (const list of spots.values()) {
+      if (list.length < 2) continue;
+      list.sort((a, b) => a.id - b.id);
+      const rad = R + 3 + list.length;
+      list.forEach((v, k) => {
+        const ang = -Math.PI / 2 + (2 * Math.PI * k) / list.length;
+        v.x += Math.cos(ang) * rad;
+        v.y += Math.sin(ang) * rad;
+      });
+    }
+    this.staffPos = new Map(vis.map((v) => [v.i, [v.x, v.y]]));
+    this.staffPosIds = new Map(vis.map((v) => [v.id, [v.x, v.y]]));
+    // halo first, in one pass: dark outline that pops on any background
+    if (vis.length) {
+      ctx.beginPath();
+      for (const v of vis) shapePath(ctx, v.st.shape, v.x, v.y, R + 2.6);
+      ctx.fillStyle = COLORS.halo;
+      ctx.fill();
+      // responding / working: pulsing ring in the role colour
+      const phase = (now % 1400) / 1400;
+      for (const v of vis) {
+        const s = v.row?.state;
+        if (s !== "responding" && s !== "working") continue;
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, R + 5 + phase * 9, 0, Math.PI * 2);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = withAlpha(v.st.color, 0.9 * (1 - phase));
+        ctx.stroke();
+      }
+      const groups = new Map();
+      for (const v of vis) {
+        if (!groups.has(v.st)) groups.set(v.st, []);
+        groups.get(v.st).push(v);
+      }
+      for (const [st, list] of groups) {
+        ctx.beginPath();
+        for (const v of list) shapePath(ctx, st.shape, v.x, v.y, R);
+        ctx.fillStyle = st.color;
+        ctx.fill();
+        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = "rgba(255,255,255,0.9)";
+        ctx.stroke();
+      }
+      // role initial inside square / diamond
+      ctx.font = `800 ${Math.round(R * 1.2)}px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#06080c";
+      for (const v of vis) if (v.st.letter && v.st.shape !== "cross") ctx.fillText(v.st.letter, v.x, v.y + 0.5);
+      // pinned: small white pin at the top right
+      ctx.beginPath();
+      for (const v of vis) {
+        if (!v.row?.pinned) continue;
+        const px = v.x + R + 1, py = v.y - R - 1;
+        ctx.moveTo(px + 3.2, py);
+        ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#06080c";
+      ctx.stroke();
+      // labels once zoomed in
+      if (this.cam.s >= 3.2 && app.layers.labels) {
+        ctx.font = `600 12px ${FONT}`;
+        ctx.textAlign = "start";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = COLORS.halo;
+        for (const v of vis) {
+          const label = v.row?.label ?? "";
+          if (!label) continue;
+          ctx.strokeText(label, v.x + R + 6, v.y);
+          ctx.fillStyle = "#e9eef5";
+          ctx.fillText(label, v.x + R + 6, v.y);
+        }
+      }
+      ctx.textAlign = "start";
+    }
+
+    // puppets: white phone with a pink ring
+    const drag = app.puppetDrag;
+    if (sp.puppets.length) {
+      ctx.beginPath();
+      const pts = [];
+      for (const i of sp.puppets) {
+        let x = sx[i], y = sy[i];
+        if (drag && drag.id === f.ids[i] && drag.screen) [x, y] = drag.screen;
+        pts.push([x, y]);
+        ctx.moveTo(x + 11, y);
+        ctx.arc(x, y, 11, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = COLORS.halo;
+      ctx.fill();
+      ctx.beginPath();
+      for (const [x, y] of pts) {
+        ctx.moveTo(x + 8.5, y);
+        ctx.arc(x, y, 8.5, 0, Math.PI * 2);
+      }
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#ff5fa2";
+      ctx.stroke();
+      ctx.beginPath();
+      for (const [x, y] of pts) {
+        ctx.moveTo(x + 4, y);
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+    }
+  }
+
+  /** Dashed line from each selected staff member to where they are heading. */
+  drawStaffLines() {
+    const app = this.app;
+    const f = app.state.frame;
+    if (!f || this.drawn !== f.n || !app.staff) return;
+    const ids = new Set(app.staffSel);
+    if (app.sel?.kind === "agent" && app.selData?.role === "staff") ids.add(app.sel.id);
+    if (!ids.size) return;
+    const ctx = this.ctx;
+    const sp = this.specialFor(f);
+    ctx.save();
+    for (const id of ids) {
+      const i = sp.idx.get(id);
+      if (i === undefined) continue;
+      const dest = app.staff.dest(id);
+      if (!dest) continue;
+      const [dx, dy] = this.toScreen(dest[0], dest[1]);
+      const [x, y] = this.pos(i);
+      if (Math.hypot(dx - x, dy - y) < 6) continue;
+      const color = roleStyle(app.staff.role(id)).color;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(dx, dy);
+      ctx.setLineDash([]);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "rgba(4,6,10,0.7)";
+      ctx.stroke();
+      ctx.setLineDash([8, 5]);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(dx, dy, 6, 0, Math.PI * 2);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   drawSelectionUnder(map, s) {
@@ -523,7 +762,7 @@ export class MapView {
     if (sel.kind === "zone") {
       const p = this.zonePaths.get(sel.id);
       if (p) {
-        ctx.fillStyle = "rgba(110,168,254,0.10)";
+        ctx.fillStyle = "rgba(110,168,254,0.12)";
         ctx.fill(p);
       }
     } else if (sel.kind === "path") {
@@ -532,8 +771,8 @@ export class MapView {
         ctx.beginPath();
         ctx.moveTo(p.ax, p.ay);
         ctx.lineTo(p.bx, p.by);
-        ctx.lineWidth = Math.max((p.width_m || 4) + 6 / s, 6 / s);
-        ctx.strokeStyle = "rgba(110,168,254,0.35)";
+        ctx.lineWidth = Math.max((p.width_m || 4) + 8 / s, 8 / s);
+        ctx.strokeStyle = "rgba(110,168,254,0.45)";
         ctx.stroke();
       }
     }
@@ -544,40 +783,62 @@ export class MapView {
     const app = this.app;
     const sel = app.sel;
     const data = app.selData;
-    if (!sel) return;
     ctx.save();
+    // highlighted agents (group members, samples, decision staff...)
+    const idx = app.highlightIdx;
+    if (idx && idx.length && this.drawn) {
+      ctx.beginPath();
+      for (const i of idx) {
+        if (i >= this.drawn) continue;
+        ctx.moveTo(this.sx[i] + 7, this.sy[i]);
+        ctx.arc(this.sx[i], this.sy[i], 7, 0, Math.PI * 2);
+      }
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(4,6,10,0.8)";
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+    }
+    if (!sel) {
+      ctx.restore();
+      return;
+    }
     ctx.strokeStyle = COLORS.accent;
     ctx.fillStyle = COLORS.accent;
     if (sel.kind === "zone") {
       this.worldTransform();
-      ctx.lineWidth = 2.5 / this.cam.s;
       const p = this.zonePaths.get(sel.id);
-      if (p) ctx.stroke(p);
+      if (p) {
+        ctx.lineWidth = 6 / this.cam.s;
+        ctx.strokeStyle = "rgba(4,6,10,0.7)";
+        ctx.stroke(p);
+        ctx.lineWidth = 3 / this.cam.s;
+        ctx.strokeStyle = COLORS.accent;
+        ctx.stroke(p);
+      }
       this.screenTransform();
     } else if (sel.kind === "gate") {
       const g = map.gateById.get(sel.id);
       if (g) {
         const [x, y] = this.toScreen(g.x, g.y);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x, y, 14, 0, Math.PI * 2);
-        ctx.stroke();
+        ring(ctx, x, y, 19, COLORS.accent, 3);
       }
     } else if (sel.kind === "region") {
       const [x, y] = this.toScreen(sel.x, sel.y);
-      ctx.setLineDash([5, 4]);
-      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(x, y, sel.r * this.cam.s, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = "rgba(110,168,254,0.07)";
+      ctx.fillStyle = "rgba(110,168,254,0.08)";
       ctx.fill();
     } else if (sel.kind === "group" && data?.centroid) {
       const [x, y] = this.toScreen(data.centroid[0], data.centroid[1]);
-      ctx.setLineDash([3, 3]);
-      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(x, y, Math.max(8, (data.spread_m || 5) * this.cam.s), 0, Math.PI * 2);
+      ctx.arc(x, y, Math.max(10, (data.spread_m || 5) * this.cam.s), 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.setLineDash([]);
@@ -593,9 +854,9 @@ export class MapView {
         [x, y] = this.toScreen(pts[i][0], pts[i][1]);
         ctx.lineTo(x, y);
       }
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.5;
       ctx.setLineDash([7, 5]);
-      ctx.strokeStyle = "rgba(110,168,254,0.85)";
+      ctx.strokeStyle = "rgba(110,168,254,0.9)";
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.beginPath();
@@ -604,19 +865,6 @@ export class MapView {
       ctx.fill();
     }
 
-    // highlighted agents (selected agent, group members, samples)
-    const idx = app.highlightIdx;
-    if (idx && idx.length && this.drawn) {
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = "#ffffff";
-      ctx.beginPath();
-      for (const i of idx) {
-        if (i >= this.drawn) continue;
-        ctx.moveTo(this.sx[i] + 6, this.sy[i]);
-        ctx.arc(this.sx[i], this.sy[i], 6, 0, Math.PI * 2);
-      }
-      ctx.stroke();
-    }
     if (sel.kind === "agent" && app.selAgentIdx >= 0 && app.selAgentIdx < this.drawn) {
       const i = app.selAgentIdx;
       const x = this.sx[i], y = this.sy[i];
@@ -647,56 +895,232 @@ export class MapView {
           ctx.stroke();
         }
       }
-      ctx.beginPath();
-      ctx.arc(x, y, 9, 0, Math.PI * 2);
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = COLORS.accent;
-      ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  /** Ring around the selected person, drawn after the staff so it is never hidden. */
+  drawSelectedAgent() {
+    const app = this.app;
+    if (app.sel?.kind !== "agent" || app.selAgentIdx < 0 || app.selAgentIdx >= this.drawn) return;
+    const i = app.selAgentIdx;
+    const f = app.state.frame;
+    const special = f && f.attrs[4 * i] & (FLAG.STAFF | FLAG.PUPPET);
+    const [x, y] = this.pos(i);
+    ring(this.ctx, x, y, special ? 16 : 11, COLORS.accent, 3);
+  }
+
+  /** Hover feedback: a ring / outline on whatever the next click would hit. */
+  drawHover(map) {
+    const app = this.app;
+    const hit = app.hover;
+    if (!hit || this.drag) return;
+    const ctx = this.ctx;
+    ctx.save();
+    if (hit.kind === "agent") {
+      const i = this.indexOf(hit.id, hit.index);
+      if (i >= 0) {
+        const special = hit.flags & (FLAG.STAFF | FLAG.PUPPET);
+        const [x, y] = this.pos(i);
+        ring(ctx, x, y, special ? 15 : 9, "rgba(255,255,255,0.95)", 2);
+      }
+    } else if (hit.kind === "gate") {
+      const g = map.gateById.get(hit.id);
+      if (g) {
+        const [x, y] = this.toScreen(g.x, g.y);
+        ring(ctx, x, y, 17, "rgba(255,255,255,0.9)", 2);
+      }
+    } else if (hit.kind === "zone") {
+      const p = this.zonePaths.get(hit.id);
+      if (p) {
+        this.worldTransform();
+        ctx.lineWidth = 2.2 / this.cam.s;
+        ctx.strokeStyle = "rgba(255,255,255,0.7)";
+        ctx.stroke(p);
+        this.screenTransform();
+      }
+    } else if (hit.kind === "path") {
+      const p = map.pathById.get(hit.id);
+      if (p) {
+        const [ax, ay] = this.toScreen(p.ax, p.ay);
+        const [bx, by] = this.toScreen(p.bx, p.by);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.lineCap = "round";
+        ctx.lineWidth = Math.max(6, (p.width_m || 4) * this.cam.s + 4);
+        ctx.strokeStyle = "rgba(255,255,255,0.18)";
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** A need or challenge clicked in the Dispecer tab: pulse where it is. */
+  drawNeedFocus(map, now) {
+    const foc = this.app.focus;
+    if (!foc || now > foc.until) return;
+    const ctx = this.ctx;
+    const phase = (now % 1000) / 1000;
+    ctx.save();
+    if (foc.zone) {
+      const p = this.zonePaths.get(foc.zone);
+      if (p) {
+        this.worldTransform();
+        ctx.lineWidth = (4 + 3 * Math.sin(phase * Math.PI * 2)) / this.cam.s;
+        ctx.strokeStyle = COLORS.warn;
+        ctx.stroke(p);
+        this.screenTransform();
+      }
+    }
+    if (foc.path) {
+      const p = map.pathById.get(foc.path);
+      if (p) {
+        const [ax, ay] = this.toScreen(p.ax, p.ay);
+        const [bx, by] = this.toScreen(p.bx, p.by);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.lineWidth = Math.max(8, (p.width_m || 4) * this.cam.s + 6);
+        ctx.strokeStyle = withAlpha(COLORS.warn, 0.35 + 0.3 * Math.sin(phase * Math.PI * 2));
+        ctx.stroke();
+      }
+    }
+    if (foc.at) {
+      const [x, y] = this.toScreen(foc.at[0], foc.at[1]);
+      ring(ctx, x, y, 18 + phase * 22, withAlpha(COLORS.warn, 1 - phase), 3);
+      ring(ctx, x, y, 18, COLORS.warn, 2.5);
+    }
+    ctx.restore();
+  }
+
+  /** Challenges: pulsing marker coloured by state, with lines to the responders. */
+  drawChallenges(now) {
+    const app = this.app;
+    const list = app.state.status?.challenges;
+    if (!Array.isArray(list) || !list.length) return;
+    const f = app.state.frame;
+    const sp = f && this.drawn === f.n ? this.specialFor(f) : null;
+    const ctx = this.ctx;
+    const t = app.state.status?.t ?? 0;
+    const phase = (now % 1300) / 1300;
+    ctx.save();
+    for (const c of list) {
+      if (c.x == null || c.y == null) continue;
+      const [x, y] = this.toScreen(c.x, c.y);
+      const color = CHALLENGE_COLOR[c.state] ?? COLORS.warn;
+      const active = ACTIVE_CHALLENGE.has(c.state);
+      // lines to responders
+      if (sp && Array.isArray(c.responders) && active) {
+        ctx.beginPath();
+        for (const id of c.responders) {
+          const i = sp.idx.get(id);
+          if (i === undefined) continue;
+          ctx.moveTo(...this.pos(i));
+          ctx.lineTo(x, y);
+        }
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = "rgba(4,6,10,0.7)";
+        ctx.stroke();
+        ctx.setLineDash([7, 5]);
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (active) ring(ctx, x, y, 14 + phase * 20, withAlpha(color, 0.9 * (1 - phase)), 3);
+      ctx.beginPath();
+      ctx.arc(x, y, 15, 0, Math.PI * 2);
+      ctx.fillStyle = COLORS.halo;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, 12, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+      ctx.fillStyle = "#06080c";
+      ctx.font = `900 15px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const glyph = c.state === "resolved" ? "✓" : c.state === "failed" ? "✕" : c.kind === "medical" ? "+" : "!";
+      ctx.fillText(glyph, x, y + 1);
+      // label + countdown under the marker
+      const left = c.deadline_t != null && active && c.state !== "working" ? c.deadline_t - t : null;
+      const label = (c.label ?? c.kind ?? "") + (left != null ? ` · ${clockLeft(left)}` : c.state === "working" && c.progress != null ? ` · ${Math.round(c.progress * 100)}%` : "");
+      ctx.font = `700 12.5px ${FONT}`;
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = COLORS.halo;
+      const half = ctx.measureText(label).width / 2;
+      const lx = Math.max(half + 4, Math.min(this.W - half - 4, x)); // keep the label on the canvas
+      ctx.strokeText(label, lx, y + 27);
+      ctx.fillStyle = left != null && left < 60 ? "#ffb3bd" : "#f1f5fa";
+      ctx.fillText(label, lx, y + 27);
+    }
+    ctx.textAlign = "start";
     ctx.restore();
   }
 
   drawGates(map, status) {
     const ctx = this.ctx;
     const rows = new Map((status?.gates ?? []).map((g) => [g.id, g]));
-    ctx.font = "600 11px system-ui, sans-serif";
     ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
     for (const g of map.gates) {
       const [x, y] = this.toScreen(g.x, g.y);
       const row = rows.get(g.id);
       const open = row ? row.open !== false : true;
       ctx.beginPath();
-      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.arc(x, y, 10, 0, Math.PI * 2);
       ctx.fillStyle = "#0a0e13";
       ctx.fill();
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3.5;
       ctx.strokeStyle = open ? COLORS.ok : COLORS.bad;
       ctx.stroke();
       if (!open) {
         ctx.beginPath();
-        ctx.moveTo(x - 4, y - 4);
-        ctx.lineTo(x + 4, y + 4);
-        ctx.moveTo(x + 4, y - 4);
-        ctx.lineTo(x - 4, y + 4);
-        ctx.lineWidth = 2;
+        ctx.moveTo(x - 4.5, y - 4.5);
+        ctx.lineTo(x + 4.5, y + 4.5);
+        ctx.moveTo(x + 4.5, y - 4.5);
+        ctx.lineTo(x - 4.5, y + 4.5);
+        ctx.lineWidth = 2.5;
         ctx.stroke();
       }
+      const name = g.name ?? g.id;
+      ctx.font = `600 12px ${FONT}`;
+      const nameW = this.app.layers.labels && this.cam.s > 0.6 ? ctx.measureText(name).width : 0;
+      let q = null, text = "", bw = 0;
       if (this.app.layers.queues && row && row.queue != null) {
-        const q = row.queue;
-        const text = `${q}`;
-        const w = ctx.measureText(text).width + 10;
-        const bx = x + 11, by = y - 9;
-        ctx.fillStyle = q > 200 ? COLORS.bad : q > 50 ? COLORS.warn : "#2a3546";
-        roundRect(ctx, bx, by, w, 18, 4);
-        ctx.fill();
-        ctx.fillStyle = q > 50 ? "#0a0e13" : COLORS.text;
-        ctx.fillText(text, bx + 5, by + 9.5);
+        q = row.queue;
+        text = `${fmtInt(q)}${row.wait_s >= 60 ? ` · ${Math.round(row.wait_s / 60)} min` : ""}`;
+        ctx.font = `700 13px ${FONT}`;
+        bw = ctx.measureText(text).width + 12;
       }
-      if (this.app.layers.labels && this.cam.s > 0.9) {
-        ctx.fillStyle = COLORS.textDim;
-        ctx.font = "500 10px system-ui, sans-serif";
-        ctx.fillText(g.name ?? g.id, x + 11, y + 15);
-        ctx.font = "600 11px system-ui, sans-serif";
+      // labels go to the right of the gate, or to the left near the right edge
+      const left = x + 15 + Math.max(bw, nameW) > this.W - 6;
+      const lx = (w) => (left ? x - 15 - w : x + 15);
+      if (q != null) {
+        const bx = lx(bw), by = y - 11;
+        ctx.fillStyle = q > 200 ? COLORS.bad : q > 50 ? COLORS.warn : "#2a3546";
+        roundRect(ctx, bx, by, bw, 22, 5);
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(4,6,10,0.8)";
+        ctx.stroke();
+        ctx.font = `700 13px ${FONT}`;
+        ctx.fillStyle = q > 50 ? "#0a0e13" : COLORS.text;
+        ctx.fillText(text, bx + 6, by + 11.5);
+      }
+      if (nameW) {
+        const nx = lx(nameW);
+        ctx.font = `600 12px ${FONT}`;
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = COLORS.halo;
+        ctx.strokeText(name, nx, y + 22);
+        ctx.fillStyle = "#c9d4e2";
+        ctx.fillText(name, nx, y + 22);
       }
     }
   }
@@ -705,29 +1129,40 @@ export class MapView {
     const ctx = this.ctx;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
     const s = this.cam.s;
     for (const z of map.zones) {
       const [cx, cy] = this.toScreen(z.centroid[0], z.centroid[1]);
+      if (cx < -100 || cy < -40 || cx > this.W + 100 || cy > this.H + 40) continue;
       const wpx = (z.bbox[2] - z.bbox[0]) * s;
-      if (wpx < 34) continue;
       const row = zoneRows.get(z.id);
-      const size = Math.max(10, Math.min(13, wpx / 9));
-      ctx.font = `600 ${size}px system-ui, sans-serif`;
-      ctx.lineJoin = "round";
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(10,14,19,0.85)";
-      ctx.strokeText(z.name, cx, cy - (row ? 8 : 0));
-      ctx.fillStyle = "rgba(216,224,234,0.95)";
-      ctx.fillText(z.name, cx, cy - (row ? 8 : 0));
-      if (row) {
+      const size = Math.round(Math.max(12, Math.min(17, wpx / 8)));
+      const withCount = row && wpx >= 60;
+      ctx.font = `700 ${size}px ${FONT}`;
+      const nameW = ctx.measureText(z.name).width;
+      let txt = "", ratio = 0;
+      if (withCount) {
         const cap = row.capacity ?? z.capacity;
-        const ratio = cap ? row.people / cap : 0;
-        ctx.font = `500 ${size - 1}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-        ctx.fillStyle = ratio >= 0.9 ? COLORS.bad : ratio >= 0.7 ? COLORS.warn : COLORS.textDim;
-        const txt = cap ? `${fmtInt(row.people)} / ${fmtInt(cap)}` : fmtInt(row.people);
-        const label = row.closed ? `ÎNCHIS · ${txt}` : txt;
-        ctx.strokeText(label, cx, cy + 8);
-        ctx.fillText(label, cx, cy + 8);
+        ratio = cap ? row.people / cap : 0;
+        txt = cap ? `${fmtInt(row.people)} / ${fmtInt(cap)}` : fmtInt(row.people);
+        if (row.closed) txt = `ÎNCHIS · ${txt}`;
+      }
+      const small = size - 1;
+      ctx.font = `700 ${small}px ${FONT}`;
+      const cntW = txt ? ctx.measureText(txt).width : 0;
+      const w = Math.max(nameW, cntW) + 14;
+      const h = txt ? size + small + 12 : size + 8;
+      const top = cy - h / 2;
+      ctx.fillStyle = "rgba(8,11,16,0.74)";
+      roundRect(ctx, cx - w / 2, top, w, h, 5);
+      ctx.fill();
+      ctx.font = `700 ${size}px ${FONT}`;
+      ctx.fillStyle = "#f1f5fa";
+      ctx.fillText(z.name, cx, top + 4 + size / 2);
+      if (txt) {
+        ctx.font = `700 ${small}px ${FONT}`;
+        ctx.fillStyle = row.closed || ratio >= 0.9 ? "#ff8a97" : ratio >= 0.7 ? COLORS.warn : "#a9b7c8";
+        ctx.fillText(txt, cx, top + 6 + size + small / 2);
       }
     }
     ctx.textAlign = "start";
@@ -746,24 +1181,29 @@ export class MapView {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = COLORS.text;
-      ctx.font = "500 11px system-ui, sans-serif";
+      ctx.font = `600 13px ${FONT}`;
       ctx.fillText(`r ${Math.round(d.r)} m`, x + d.r * this.cam.s + 6, y);
     }
     const m = this.mouse;
-    const tool = this.app.tool;
-    if (m && (tool === "wave" || tool === "puppet" || tool === "staff" || (tool === "direct" && this.app.directNeedsPoint?.()))) {
+    const app = this.app;
+    const tool = app.tool;
+    const placing = app.pick || tool === "wave" || tool === "puppet" || tool === "staff" || (tool === "direct" && app.directNeedsPoint?.());
+    if (m && placing && !d) {
       ctx.beginPath();
-      ctx.arc(m.x, m.y, 10, 0, Math.PI * 2);
-      ctx.moveTo(m.x - 15, m.y);
-      ctx.lineTo(m.x - 5, m.y);
-      ctx.moveTo(m.x + 5, m.y);
-      ctx.lineTo(m.x + 15, m.y);
-      ctx.moveTo(m.x, m.y - 15);
-      ctx.lineTo(m.x, m.y - 5);
-      ctx.moveTo(m.x, m.y + 5);
-      ctx.lineTo(m.x, m.y + 15);
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = tool === "wave" ? COLORS.warn : tool === "puppet" ? "#ff5fa2" : tool === "staff" ? COLORS.staff : COLORS.accent;
+      ctx.arc(m.x, m.y, 12, 0, Math.PI * 2);
+      ctx.moveTo(m.x - 18, m.y);
+      ctx.lineTo(m.x - 6, m.y);
+      ctx.moveTo(m.x + 6, m.y);
+      ctx.lineTo(m.x + 18, m.y);
+      ctx.moveTo(m.x, m.y - 18);
+      ctx.lineTo(m.x, m.y - 6);
+      ctx.moveTo(m.x, m.y + 6);
+      ctx.lineTo(m.x, m.y + 18);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(4,6,10,0.7)";
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = app.pick ? COLORS.warn : tool === "wave" ? COLORS.warn : tool === "puppet" ? "#ff5fa2" : tool === "staff" ? COLORS.staff : COLORS.accent;
       ctx.stroke();
     }
   }
@@ -775,25 +1215,29 @@ export class MapView {
     const steps = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
     const m = steps.find((v) => v >= target * 0.6) ?? 1000;
     const w = m * s;
-    const x = this.W - w - 16, y = this.H - 16;
+    // above the programme chip in the bottom-right corner
+    const x = this.W - w - 16, y = this.H - (document.body.classList.contains("manual") ? 74 : 48);
     ctx.beginPath();
     ctx.moveTo(x, y - 5);
     ctx.lineTo(x, y);
     ctx.lineTo(x + w, y);
     ctx.lineTo(x + w, y - 5);
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.5;
     ctx.strokeStyle = COLORS.textDim;
     ctx.stroke();
     ctx.fillStyle = COLORS.textDim;
-    ctx.font = "500 10px system-ui, sans-serif";
+    ctx.font = `600 12px ${FONT}`;
     ctx.textAlign = "center";
-    ctx.fillText(`${m} m`, x + w / 2, y - 8);
+    ctx.fillText(`${m} m`, x + w / 2, y - 10);
     ctx.textAlign = "start";
   }
 
   // ---------------------------------------------------------------- hit testing
 
-  /** What is under the screen point. Agents first, then gates, zones, paths. */
+  /**
+   * What is under the screen point, in screen pixels and by priority: challenge
+   * markers, staff and puppets (generous radius), gates, visitors, paths, zones.
+   */
   hitTest(px, py, { agents = true, puppetsOnly = false } = {}) {
     const st = this.app.state;
     const map = st.map;
@@ -801,28 +1245,50 @@ export class MapView {
     const res = { wx, wy, inSite: map ? pointInPoly(wx, wy, map.perimeter) : false };
     if (!map) return { ...res, kind: "none" };
     const f = st.frame;
-    if (agents && f && this.drawn === f.n && (this.app.layers.dots || puppetsOnly)) {
-      let best = -1, bd = puppetsOnly ? 14 * 14 : 7 * 7;
-      for (let i = 0; i < f.n; i++) {
-        if (puppetsOnly && !(f.attrs[4 * i] & FLAG.PUPPET)) continue;
-        const dx = this.sx[i] - px, dy = this.sy[i] - py;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < bd) {
-          bd = d2;
-          best = i;
-        }
+    const fresh = f && this.drawn === f.n;
+    if (agents && !puppetsOnly) {
+      for (const c of st.status?.challenges ?? []) {
+        if (c.x == null) continue;
+        const [cx, cy] = this.toScreen(c.x, c.y);
+        if ((cx - px) ** 2 + (cy - py) ** 2 <= 17 * 17) return { ...res, kind: "challenge", id: c.id };
       }
+    }
+    if (agents && fresh) {
+      const sp = this.specialFor(f);
+      let best = -1, bd = 15 * 15;
+      const scan = (list) => {
+        for (const i of list) {
+          const [qx, qy] = this.pos(i);
+          const dx = qx - px, dy = qy - py;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bd) {
+            bd = d2;
+            best = i;
+          }
+        }
+      };
+      scan(sp.puppets);
+      if (!puppetsOnly) scan(sp.staff);
       if (best >= 0) return { ...res, kind: "agent", id: f.ids[best], index: best, flags: f.attrs[4 * best] };
       if (puppetsOnly) return { ...res, kind: "none" };
     }
     for (const g of map.gates) {
       const [gx, gy] = this.toScreen(g.x, g.y);
-      if ((gx - px) ** 2 + (gy - py) ** 2 < 12 * 12) return { ...res, kind: "gate", id: g.id };
+      if ((gx - px) ** 2 + (gy - py) ** 2 <= 17 * 17) return { ...res, kind: "gate", id: g.id };
     }
-    for (const z of map.zones) {
-      const b = z.bbox;
-      if (wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) continue;
-      if (pointInPoly(wx, wy, z.polygon)) return { ...res, kind: "zone", id: z.id };
+    if (agents && fresh && this.app.layers.dots) {
+      const lim = Math.max(6, this.dotRadius() + 4);
+      let best = -1, bd = lim * lim;
+      const a = f.attrs;
+      for (let i = 0; i < f.n; i++) {
+        const dx = this.sx[i] - px, dy = this.sy[i] - py;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bd && !(a[4 * i] & (FLAG.STAFF | FLAG.PUPPET))) {
+          bd = d2;
+          best = i;
+        }
+      }
+      if (best >= 0) return { ...res, kind: "agent", id: f.ids[best], index: best, flags: f.attrs[4 * best] };
     }
     let bestPath = null, bestD = Infinity;
     for (const p of map.paths) {
@@ -833,7 +1299,13 @@ export class MapView {
         bestPath = p;
       }
     }
-    if (bestPath) return { ...res, kind: "path", id: bestPath.id };
+    // a path end inside a zone belongs to the zone
+    const zone = map.zones.find((z) => {
+      const b = z.bbox;
+      return wx >= b[0] && wx <= b[2] && wy >= b[1] && wy <= b[3] && pointInPoly(wx, wy, z.polygon);
+    });
+    if (bestPath && !zone) return { ...res, kind: "path", id: bestPath.id };
+    if (zone) return { ...res, kind: "zone", id: zone.id };
     return { ...res, kind: "none" };
   }
 
@@ -850,6 +1322,7 @@ export class MapView {
       const [x, y] = pos(ev);
       const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
       this.zoomBy(Math.exp(-dy * 0.0015), x, y);
+      this.app.onMapInteract?.();
     }, { passive: false });
     c.addEventListener("contextmenu", (ev) => ev.preventDefault());
     c.addEventListener("pointerdown", (ev) => {
@@ -857,8 +1330,9 @@ export class MapView {
       const [x, y] = pos(ev);
       c.setPointerCapture(ev.pointerId);
       const app = this.app;
+      app.onMapInteract?.();
       const [wx, wy] = this.toWorld(x, y);
-      if (ev.button === 0 && app.tool === "puppet") {
+      if (ev.button === 0 && app.tool === "puppet" && !app.pick) {
         const hit = this.hitTest(x, y, { puppetsOnly: true });
         if (hit.kind === "agent") {
           this.drag = { kind: "puppet", id: hit.id, x0: x, y0: y, moved: false };
@@ -866,7 +1340,7 @@ export class MapView {
           return;
         }
       }
-      if (ev.button === 0 && ev.shiftKey && app.tool === "select") {
+      if (ev.button === 0 && ev.shiftKey && app.tool === "select" && !app.pick) {
         this.drag = { kind: "region", wx, wy, r: 0, x0: x, y0: y, moved: false };
         return;
       }
@@ -878,7 +1352,7 @@ export class MapView {
       const d = this.drag;
       const app = this.app;
       if (d) {
-        if (!d.moved && Math.hypot(x - d.x0, y - d.y0) > 3) d.moved = true;
+        if (!d.moved && Math.hypot(x - d.x0, y - d.y0) > 4) d.moved = true;
         if (d.kind === "pan" && d.moved) {
           this.cam.x = d.cx - (x - d.x0) / this.cam.s;
           this.cam.y = d.cy + (y - d.y0) / this.cam.s;
@@ -917,7 +1391,7 @@ export class MapView {
         return;
       }
       if (!d.moved && ev.type === "pointerup") {
-        if (d.button === 2) app.onRightClick?.(this.hitTest(x, y), ev);
+        if (d.button === 2) app.onRightClick?.(this.hitTest(x, y), ev, x, y);
         else if (d.button === 0) app.onMapClick?.(this.hitTest(x, y), ev);
       }
     };
@@ -928,6 +1402,30 @@ export class MapView {
       this.app.onHover?.(null, null);
     });
   }
+}
+
+function ring(ctx, x, y, r, color, w) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.lineWidth = w + 2.5;
+  ctx.strokeStyle = "rgba(4,6,10,0.75)";
+  ctx.stroke();
+  ctx.lineWidth = w;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+}
+
+function withAlpha(hex, a) {
+  if (!hex.startsWith("#") || hex.length !== 7) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+}
+
+/** Simulated seconds left as m:ss (negative: overdue). */
+export function clockLeft(s) {
+  const neg = s < 0;
+  s = Math.abs(Math.round(s));
+  return `${neg ? "−" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 function polyPath(poly) {

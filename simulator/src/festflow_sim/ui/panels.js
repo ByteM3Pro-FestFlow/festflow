@@ -8,6 +8,7 @@ import { errClass, signedPct } from "./inspector.js";
 const LOG_KIND_LABEL = {
   wave: "val", gate: "poartă", zone: "zonă", path: "alee", incident: "incident", clock: "ceas", settings: "setări",
   consistency: "consistență", staff: "personal", manual: "manual", lineup: "program", publisher: "publicare",
+  dispatcher: "dispecer", challenge: "provocare",
 };
 const EVENT_LABEL = {
   zone_enter: "intrări în zonă", zone_exit: "ieșiri din zonă", location: "locații", approach: "apropiere", sensor_readings: "citiri senzori",
@@ -75,15 +76,18 @@ export class Panels {
   renderTotals() {
     const st = this.app.state.status;
     const t = st?.totals ?? {};
-    const tile = (k, v, sub = "", cls = "") => `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+    const tile = (k, v, sub = "", cls = "", title = "") => `<div class="tile ${cls}" title="${esc(title)}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+    const ti = t.ticket_inside ?? 0, pr = t.promenade_inside ?? 0;
+    const share = ti + pr ? (ti / (ti + pr)) * 100 : 0;
     $("#totals").innerHTML = [
-      tile("Oameni", fmt(t.people), t.no_show != null ? `${fmt(t.no_show)} n-au venit` : ""),
-      tile("Pe drum", fmt(t.approaching), t.held ? `<span class="warn" title="Sosiri din scenariu reținute în modul manual">${fmt(t.held)} reținuți</span>` : t.arrivals_5m != null ? `+${fmt(t.arrivals_5m)} / 5 min` : ""),
-      tile("La coadă", fmt(t.queued), ""),
-      tile("Plecați", fmt(t.departed), t.leaving != null ? `${fmt(t.leaving)} spre ieșire` : t.departures_5m != null ? `${fmt(t.departures_5m)} / 5 min` : ""),
-      tile("Înăuntru", fmt(t.inside), `<span class="t">${fmt(t.ticket_inside)} bilet</span> · <span class="p">${fmt(t.promenade_inside)} prom.</span>`, "wide"),
-      tile("Telefoane", fmt(t.devices_inside), t.inside ? `${pct(t.devices_inside / t.inside)} acoperire` : ""),
-      tile("Personal", fmt(t.staff), t.puppets ? `${fmt(t.puppets)} marionete` : ""),
+      `<div class="tile hero"><div class="k">Înăuntru</div><div class="v">${fmt(t.inside)}<span class="of" title="${t.no_show != null ? `${fmt(t.no_show)} n-au venit` : ""}"> din ${fmt(t.people)}</span></div>
+        <div class="split"><i class="t" style="width:${share.toFixed(1)}%"></i><i class="p" style="width:${(100 - share).toFixed(1)}%"></i></div>
+        <div class="s"><span class="t">${fmt(ti)} cu bilet</span> · <span class="p">${fmt(pr)} promenadă</span></div></div>`,
+      tile("Personal", fmt(t.staff), t.puppets ? `${fmt(t.puppets)} marionete` : "pe hartă", "", "Personalul de pe hartă"),
+      tile("Pe drum", fmt(t.approaching), t.held ? `<span class="warn" title="Sosiri din scenariu reținute în modul manual">${fmt(t.held)} reținuți</span>` : t.arrivals_5m != null ? `+${fmt(t.arrivals_5m)} în 5 min` : "", "", "Vin spre festival"),
+      tile("La coadă", fmt(t.queued), "la intrări", (t.queued ?? 0) > 200 ? "alert" : ""),
+      tile("Plecați", fmt(t.departed), t.leaving != null ? `${fmt(t.leaving)} spre ieșire` : t.departures_5m != null ? `${fmt(t.departures_5m)} în 5 min` : ""),
+      tile("Telefoane", fmt(t.devices_inside), t.inside ? `${pct(t.devices_inside / t.inside)} acoperire` : "", "", "Telefoane cu aplicația, înăuntru"),
     ].join("");
   }
 
@@ -108,25 +112,24 @@ export class Panels {
       if (typeof va === "string") return dir * va.localeCompare(vb, "ro");
       return dir * ((va ?? -Infinity) - (vb ?? -Infinity));
     });
-    const th = (k, label, title = "") => `<th data-sort="${k}" title="${esc(title)}" class="${key === k ? "sorted" : ""}">${label}${key === k ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`;
+    const th = (k, label, title = "") => `<th data-sort="${k}" title="${esc(title)}" class="${key === k ? (dir < 0 ? "sorted desc" : "sorted asc") : ""}">${label}</th>`;
     const sel = app.sel?.kind === "zone" ? app.sel.id : null;
-    let html = `<thead><tr>${th("name", "Zonă")}${th("people", "Real", "Oameni în zonă (adevărul)")}${th("phone_devices", "Tel", "Telefoane cu vizită confirmată")}${th("estimate", "Est", "Estimarea din telefoane")}${th("err", "Eroare", "(Est − Real) ÷ Real")}${th("in_5m", "In/Out", "Intrări / ieșiri în ultimele 5 minute; dedesubt: ședere medie")}${th("phone_false", "Fals", "Confirmări false")}</tr></thead><tbody>`;
+    let html = `<colgroup><col style="width:34%"><col style="width:14%"><col style="width:10%"><col style="width:18%"><col style="width:14%"><col style="width:10%"></colgroup><thead><tr>${th("name", "Zonă")}${th("people", "Real", "Oameni în zonă (adevărul)")}${th("phone_devices", "Tel", "Telefoane cu vizită confirmată")}${th("estimate", "Est.", "Estimarea din telefoane; dedesubt eroarea (Est − Real) ÷ Real")}${th("in_5m", "5 min", "Intrări / ieșiri în ultimele 5 minute; dedesubt: ședere medie")}${th("phone_false", "Fals", "Confirmări false")}</tr></thead><tbody>`;
     for (const r of rows) {
       const bc = r.ratio >= 0.9 ? "bad" : r.ratio >= 0.7 ? "warn" : "";
       html += `<tr class="row ${r.id === sel ? "sel" : ""}" data-id="${esc(r.id)}">
         <td title="${esc(r.name)}">${r.closed ? `<span class="tag bad">închis</span> ` : ""}${esc(r.name)}<div class="bar" title="${pct(r.ratio)} din ${fmt(r.cap)}"><i class="${bc}" style="width:${Math.min(100, r.ratio * 100).toFixed(1)}%"></i></div></td>
-        <td class="n"><b>${fmt(r.people)}</b><div class="dim" style="font-size:9.5px">${pct(r.ratio)}</div></td>
+        <td class="n"><b>${fmt(r.people)}</b><div class="sub dim">${pct(r.ratio)}</div></td>
         <td class="n">${fmt(r.phone_devices)}</td>
-        <td class="n">${fmt(r.estimate)}</td>
-        <td class="n ${errClass(r.err)}">${signedPct(r.err)}</td>
-        <td class="n">${fmt(r.in_5m)}/${fmt(r.out_5m)}<div class="dim" style="font-size:9.5px" title="Ședere medie">${fmtDuration(r.avg_dwell_s)}</div></td>
+        <td class="n">${fmt(r.estimate)}<div class="sub ${errClass(r.err)}">${signedPct(r.err)}</div></td>
+        <td class="n">${fmt(r.in_5m)}/${fmt(r.out_5m)}<div class="sub dim" title="Ședere medie">${fmtDuration(r.avg_dwell_s)}</div></td>
         <td class="n ${r.phone_false > 0 ? "warn" : "dim"}">${fmt(r.phone_false)}</td></tr>`;
     }
     const p = st.promenade;
-    if (p) html += `<tr class="total"><td title="Tot ce e în perimetru, în afara zonelor">Promenadă</td><td class="n">${fmt(p.people)}</td><td class="n" title="Telefoane cu aplicație aflate pe promenadă">${fmt(p.devices)}</td><td colspan="4"></td></tr>`;
+    if (p) html += `<tr class="total"><td title="Tot ce e în perimetru, în afara zonelor">Promenadă</td><td class="n">${fmt(p.people)}</td><td class="n" title="Telefoane cu aplicație aflate pe promenadă">${fmt(p.devices)}</td><td colspan="3"></td></tr>`;
     const sum = rows.reduce((a, r) => ({ people: a.people + (r.people || 0), ph: a.ph + (r.phone_devices || 0), est: a.est + (r.estimate || 0) }), { people: 0, ph: 0, est: 0 });
     const se = sum.people ? (sum.est - sum.people) / sum.people : null;
-    html += `<tr class="total"><td>Toate zonele</td><td class="n">${fmt(sum.people)}</td><td class="n">${fmt(sum.ph)}</td><td class="n">${fmt(sum.est)}</td><td class="n ${errClass(se)}">${signedPct(se)}</td><td colspan="2"></td></tr>`;
+    html += `<tr class="total"><td>Toate zonele</td><td class="n">${fmt(sum.people)}</td><td class="n">${fmt(sum.ph)}</td><td class="n">${fmt(sum.est)}<div class="sub ${errClass(se)}">${signedPct(se)}</div></td><td colspan="2"></td></tr>`;
     $("#zones-table").innerHTML = html + "</tbody>";
   }
 
@@ -145,18 +148,16 @@ export class Panels {
       if (typeof va === "string") return dir * va.localeCompare(vb, "ro");
       return dir * ((va ?? -Infinity) - (vb ?? -Infinity));
     });
-    const th = (k, label, title = "") => `<th data-sort="${k}" title="${esc(title)}" class="${key === k ? "sorted" : ""}">${label}${key === k ? (dir < 0 ? " ↓" : " ↑") : ""}</th>`;
+    const th = (k, label, title = "") => `<th data-sort="${k}" title="${esc(title)}" class="${key === k ? (dir < 0 ? "sorted desc" : "sorted asc") : ""}">${label}</th>`;
     const sel = app.sel?.kind === "gate" ? app.sel.id : null;
-    let html = `<thead><tr>${th("name", "Poartă")}${th("queue", "Coadă")}${th("lanes", "Cul.", "Culoare")}${th("in_total", "Intrați")}${th("out_total", "Ieșiți")}${th("in_5m", "5 min", "Intrări / ieșiri în ultimele 5 minute")}${th("wait_s", "Așteptare")}</tr></thead><tbody>`;
+    let html = `<colgroup><col style="width:34%"><col style="width:16%"><col style="width:18%"><col style="width:16%"><col style="width:16%"></colgroup><thead><tr>${th("name", "Poartă")}${th("queue", "Coadă", "Oameni la coadă; dedesubt: așteptarea")}${th("lanes", "Culoare", "Culoare deschise (de bază + personal)")}${th("in_total", "Intrați", "Intrați în total; dedesubt: în ultimele 5 minute")}${th("out_total", "Ieșiți", "Ieșiți în total; dedesubt: în ultimele 5 minute")}</tr></thead><tbody>`;
     for (const g of rows) {
       html += `<tr class="row ${g.id === sel ? "sel" : ""}" data-id="${esc(g.id)}">
         <td title="${esc(g.name)}">${g.open === false ? `<span class="tag bad">închisă</span> ` : ""}${esc(g.name)}</td>
-        <td class="n ${g.queue > 200 ? "bad" : g.queue > 50 ? "warn" : ""}"><b>${fmt(g.queue)}</b></td>
-        <td class="n" title="${g.base_lanes != null ? `${fmt(g.base_lanes)} de bază + ${fmt(g.staff)} de la personal` : ""}">${fmt(g.lanes)}${g.staff ? `<span class="dim" style="font-size:9.5px"> +${fmt(g.staff)}p</span>` : ""}</td>
-        <td class="n">${fmt(g.in_total)}</td>
-        <td class="n">${fmt(g.out_total)}</td>
-        <td class="n">${fmt(g.in_5m)}/${fmt(g.out_5m)}</td>
-        <td class="n">${fmtDuration(g.wait_s)}</td></tr>`;
+        <td class="n ${g.queue > 200 ? "bad" : g.queue > 50 ? "warn" : ""}"><b>${fmt(g.queue)}</b><div class="sub dim">${fmtDuration(g.wait_s)}</div></td>
+        <td class="n" title="${g.base_lanes != null ? `${fmt(g.base_lanes)} de bază + ${fmt(g.staff)} de la personal` : ""}">${fmt(g.lanes)}${g.staff ? `<div class="sub dim">+${fmt(g.staff)} pers.</div>` : ""}</td>
+        <td class="n">${fmt(g.in_total)}<div class="sub dim">+${fmt(g.in_5m)}</div></td>
+        <td class="n">${fmt(g.out_total)}<div class="sub dim">+${fmt(g.out_5m)}</div></td></tr>`;
     }
     $("#gates-table").innerHTML = html + "</tbody>";
   }
