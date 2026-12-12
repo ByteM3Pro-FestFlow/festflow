@@ -80,6 +80,19 @@ xcodebuild test -project FestFlow.xcodeproj -scheme FestFlowDemo -destination 'p
 
 În demo, „iPhone 1” se trage pe harta din panou, iar telefonul crede că a ajuns acolo. Puntea rulează pe Mac-ul la care este legat telefonul, cu aplicația deja pornită o dată pe el, cu `API_TOKEN` configurat:
 
+Pentru toate telefoanele legate, o singură comandă, fără argumente:
+
+```bash
+scripts/demo-iphones.py
+```
+
+- Citește adresa serverului și tokenul din `Config/Local.xcconfig`, fișierul cu care a fost construită aplicația, deci telefonul și puntea vorbesc cu același server. Pentru serverul public: `API_BASE_URL = https:/$()/api.andreinita.com` și `API_TOKEN` de pe server.
+- Fiecare iPhone legat primește un nume stabil („iPhone 1”, „iPhone 2”, …), ținut în `~/.festflow/iphones.json`, și apare cu el pe harta de la `/live`. Îl muți trăgându-l pe hartă, din orice browser deschis pe același server.
+- Un telefon legat mai târziu este prins singur, în câteva secunde. Cablul este calea sigură: mutarea locației trece prin Xcode, iar prin Wi-Fi merge doar cât timp telefonul rămâne în aceeași rețea cu Mac-ul.
+- Un telefon nou: construiește și instalează aplicația pe el, pornește-o o dată, permite localizarea „Întotdeauna” și introdu un cod de bilet.
+
+O singură punte, pornită de mână:
+
 ```bash
 API_BASE_URL=https://api.andreinita.com API_TOKEN=... scripts/iphone-bridge.py --device <udid> --label "iPhone 1"
 ```

@@ -173,3 +173,36 @@ class BridgeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def load_launcher():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("demo_iphones", Path(__file__).with_name("demo-iphones.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class LauncherTests(unittest.TestCase):
+    def test_reads_the_server_from_the_app_configuration(self):
+        launcher = load_launcher()
+        text = "// API_TOKEN = vechi\nAPI_BASE_URL = https:/$()/api.example.test\nAPI_TOKEN = abc\nDEVELOPMENT_TEAM =\n"
+        self.assertEqual(
+            launcher.settings(text), {"API_BASE_URL": "https://api.example.test", "API_TOKEN": "abc"}
+        )
+
+    def test_keeps_only_physical_paired_iphones(self):
+        launcher = load_launcher()
+
+        def device(udid, reality="physical", kind="iPhone", tunnel="connected", pairing="paired"):
+            return {
+                "hardwareProperties": {"udid": udid, "reality": reality, "deviceType": kind, "marketingName": "iPhone 17"},
+                "connectionProperties": {"tunnelState": tunnel, "pairingState": pairing},
+            }
+
+        listing = {"result": {"devices": [
+            device("B"), device("A"), device("S", reality="simulated"), device("P", kind="iPad"),
+            device("U", tunnel="unavailable"), device("N", pairing="unpaired"),
+        ]}}  # fmt: skip
+        self.assertEqual(launcher.connected(listing), [("A", "iPhone 17"), ("B", "iPhone 17")])
