@@ -55,6 +55,7 @@ def stream(scenario: str = SCENARIO) -> tuple[str, int]:
                     engine.readings_outbox,
                 )
                 engine.new_devices, engine.outbox, engine.readings_outbox = [], [], []
+                engine.queue_readings_outbox = []  # not part of the golden stream
         finally:
             publisher.close()
         return path.read_text(encoding="utf-8"), int(engine.s["seed"])
