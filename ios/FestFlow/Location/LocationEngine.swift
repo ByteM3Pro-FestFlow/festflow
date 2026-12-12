@@ -39,6 +39,8 @@ final class LocationEngine: NSObject {
         var clock = EventClock.real
         var visits = VisitTracker()
         var approach = ApproachTracker()
+        /// Opțională: starea scrisă de o versiune mai veche nu o are.
+        var nearby: NearbyActivations?
     }
 
     /// Cât în afara cercului se mai urmărește continuu, ca o plecare să fie confirmată.
@@ -68,6 +70,9 @@ final class LocationEngine: NSObject {
     @ObservationIgnored private let hasTicket: () -> Bool
     /// Serverul a primit evenimente noi, deci statisticile de pe ecran se pot reciti.
     @ObservationIgnored private let onDelivery: () async -> Void
+    /// Activările de pe hartă și cine află când vizitatorul ajunge lângă una. Rămâne pe telefon.
+    @ObservationIgnored private let activations: [Activation]
+    @ObservationIgnored private let onNearby: (NearbyActivations.Announcement) -> Void
     @ObservationIgnored private let log = Logger(subsystem: "FestFlow", category: "localizare")
 
     @ObservationIgnored private let manager = CLLocationManager()
@@ -106,13 +111,16 @@ final class LocationEngine: NSObject {
 
     init(
         service: any TrackingService, store: any EventStore, stateURL: URL,
-        hasTicket: @escaping () -> Bool, onDelivery: @escaping () async -> Void
+        hasTicket: @escaping () -> Bool, onDelivery: @escaping () async -> Void,
+        activations: [Activation] = [], onNearby: @escaping (NearbyActivations.Announcement) -> Void = { _ in }
     ) {
         self.service = service
         self.store = store
         self.stateURL = stateURL
         self.hasTicket = hasTicket
         self.onDelivery = onDelivery
+        self.activations = activations
+        self.onNearby = onNearby
         let (forgotten, signal) = AsyncStream.makeStream(of: Void.self)
         self.forgotten = forgotten
         sender = EventSender(store: store) {
@@ -184,6 +192,8 @@ final class LocationEngine: NSObject {
         let flowsAsBefore = clock.isRunning && saved.clock.isRunning && clock.speed == saved.clock.speed
         saved.clock = clock
         guard abs(jump) > Self.restartJump || flowsAsBefore && jump < -Self.backwardJump else { return }
+        // Altă rulare a serii: activările se pot anunța din nou.
+        saved.nearby = nil
         announceAgain(because: "ora serii a sărit")
     }
 
@@ -360,6 +370,7 @@ final class LocationEngine: NSObject {
         lastAdvance = at
         lastPoint = point
         record(saved.visits.observe(fix, in: plan.venue, clock: saved.clock))
+        nearby(fix, plan: plan, evening: evening)
         saveSoon()
         showPlace()
         approach(location, at: point, plan: plan, evening: evening)
@@ -380,6 +391,22 @@ final class LocationEngine: NSObject {
         }
         saveSoon()
         apply()
+    }
+
+    /// În incintă, cu poziție precisă, la cel mult 60 m de o activare: o singură dată pe seară pentru fiecare
+    /// și cel mult una la 10 minute ale serii (docs/07). Serverul nu află nimic.
+    private func nearby(_ fix: LocationFix, plan: TrackingPlan, evening: TrackingPlan.Evening) {
+        guard FeatureFlags.nearbyActivations, !activations.isEmpty else { return }
+        var rule = saved.nearby ?? NearbyActivations()
+        let found = rule.observe(
+            fix.point, accuracy: fix.horizontalAccuracy, isInside: saved.visits.isInside(plan.venue),
+            at: saved.clock.eventTime(at: fix.timestamp), evening: evening.id, among: activations)
+        saved.nearby = rule
+        guard let found else { return }
+        // Pe disc imediat: după o repornire, aceeași activare nu se mai anunță.
+        save()
+        log.info("Activare în apropiere: \(found.activation.id, privacy: .public)")
+        onNearby(found)
     }
 
     /// Doar cu bilet, și doar pe drumul spre incintă: după ce telefonul a fost înăuntru, în seara aceea nu mai
