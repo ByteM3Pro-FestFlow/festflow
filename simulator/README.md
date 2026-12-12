@@ -15,7 +15,7 @@ Rularea pornește oprită, la ora 17:00 a serii simulate; apasă „Pornește”
 
 ```bash
 uv run festflow-sim run --scenario seara-mica --port 8766
-uv run festflow-sim run --events-out seara.jsonl          # scrie și evenimentele într-un fișier
+uv run festflow-sim run --events-out seara.jsonl          # scrie și tot ce trimite într-un fișier
 FESTFLOW_API_URL=http://127.0.0.1:8000 FESTFLOW_API_TOKEN=… uv run festflow-sim run --publish
 ```
 
@@ -130,6 +130,31 @@ uv run festflow-sim map check
 ```
 
 Seara de aur (`tests/golden/seara-mica.json`) ține cifrele scenariului „Seară mică”. Dacă schimbi cu intenție comportamentul motorului, regenerează-le cu `FESTFLOW_UPDATE_GOLDEN=1 uv run pytest tests/test_server.py` și verifică diferența înainte de commit.
+
+### Seara de aur ca flux, cu cifrele așteptate
+
+Ca seara să poată fi rejucată pe backend și verificată, „Seară mică” se exportă în două fișiere, în `tests/golden/`:
+
+| Fișier | Ce ține |
+| --- | --- |
+| `seara-mica-stream.jsonl.xz` | Tot ce trimite seara la API, un obiect JSON pe linie, în ordinea trimiterii: `{"device": …}` pentru `POST /v1/simulation/devices` (telefonul, biletul, favoriții), `{"reading": …}` pentru `POST /v1/sensor-readings` și evenimentele de locație, neîmpachetate, pentru `POST /v1/location-events`. Este formatul lui `--events-out`, cu o livrare la 30 de secunde simulate. Comprimat cu xz (circa 1,8 MB în loc de 15 MB): se citește cu `xz -dc` sau cu `lzma` din Python. |
+| `seara-mica-expected.json` | Cifrele calculate doar din acest flux, după regulile din contract: telefoanele pe zonă și în perimetru la 19:00, 21:00, 23:00, 00:30, 02:00, 04:00 și 06:30 (`phones`), timpul mediu și median pe zonă (`dwell`), sosirile pe 15 minute (`arrivals`), bilet sau promenadă la sfârșitul fiecărui interval (`visitor_split`) și totalurile senzorilor (`sensors`), fiecare pe `ticket` și `promenade`. |
+
+Aceeași sămânță dă același flux, octet cu octet. Regenerarea, după orice schimbare intenționată a motorului, a programului sau a hărții:
+
+```bash
+uv run festflow-sim golden              # rescrie ambele fișiere; verifică diferența înainte de commit
+uv run festflow-sim golden --check      # doar verifică dacă sunt la zi
+```
+
+`tests/test_golden_export.py` pică dacă fișierele nu mai corespund motorului.
+
+Calculul stă în `src/festflow_sim/expected.py` și folosește doar biblioteca standard: nu importă nimic din motor și nimic din `backend/`, ca să poată fi reperul amândurora. Regulile sunt la începutul fișierului. Pe scurt:
+
+- Cifrele sunt în telefoane, fără factor de scalare și fără ascunderea grupurilor de 1–9; acestea se aplică peste ele, acolo unde se afișează.
+- O vizită este intervalul `[zone_enter, zone_exit)`, cu evenimentele luate după `occurred_at`. Unde contractul lasă loc de alegere, se aplică regulile documentate de backend: o a doua intrare continuă vizita, intrarea într-o zonă o închide pe cea deschisă în alta și deschide perimetrul, ieșirea din perimetru închide zona.
+- Seara ține de la 18:00 la 06:00, ora locală. Timpul petrecut se taie la seară; sosirile sunt intrările în perimetru, fiecare intrare numărată (cele de dinainte de 18:00 sunt în `outside_evening`).
+- Cifrele pe moment sunt cele de după toată seara. O vizită se datează la primul punct din zonă, dar pleacă abia după 2 minute de confirmare, iar ieșirea se datează la primul punct din afară și pleacă la al doilea. De aceea ele diferă puțin de `phone_devices` din `seara-mica.json`, care numără vizitele confirmate până în acel moment. Testul verifică și că, din evenimentele trimise până la fiecare moment, calculul dă exact `phone_devices`.
 
 ## Harta demo
 
