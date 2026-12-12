@@ -74,7 +74,8 @@ function Public({ onAlege }: { onAlege: Alege }) {
             comanda({
               cmd: "wave", count: cati, ticket_share: bilet / 100, spread_s: minute * 60,
               // O poartă îi trece prin coadă; orice alt loc îi pune direct acolo.
-              ...(unde.gate ? { gate: unde.gate } : { at: unde.at }),
+              // Trimiși într-o zonă, rămân acolo o vreme; altfel ar pleca imediat după propriul plan.
+              ...(unde.gate ? { gate: unde.gate } : { at: unde.at, ...(unde.zone && unde.zone !== "perimetru" && { dest: unde.zone }) }),
             })
           }
         >
