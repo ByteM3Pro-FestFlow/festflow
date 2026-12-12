@@ -18,3 +18,7 @@ MCP_TOKEN = os.environ.get("MCP_TOKEN", "").strip()
 
 # Contractul are un singur token pentru tot demo-ul, deci /v1 îl folosește pe același.
 API_TOKEN = MCP_TOKEN
+
+# După câte minute de tăcere a telefonului, pe ceasul evenimentului, se încheie o vizită fără
+# ieșire. Căderea de rețea din demo ține 15 minute și nu trebuie să golească panoul.
+VISIT_SILENCE_MINUTES = int(os.environ.get("VISIT_SILENCE_MINUTES", "30"))
