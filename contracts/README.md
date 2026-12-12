@@ -99,7 +99,7 @@ Id-urile zonelor, ale porților, ale senzorilor și ale punctelor de interes sun
 - Orice moment este în UTC, cu `Z` și fără fracțiuni de secundă: `2025-07-12T21:00:00Z`. Un moment cu decalaj (`+03:00`) este respins.
 - Fusul orar al locului (`Europe/Bucharest`) stă în `Event.timezone` și se folosește doar la afișare.
 - Duratele sunt în secunde.
-- **Seara evenimentului.** Programul trece de miezul nopții, deci cifrele se cer pe seri, nu pe zile. O seară se numește după data locală la care începe: concertul lui A$AP Rocky de la 00:00 pe 13 iulie ține de seara `2025-07-12`. Ferestrele exacte sunt în `Event.evenings`.
+- **Seara evenimentului.** Programul trece de miezul nopții, deci cifrele se cer pe seri, nu pe zile. O seară se numește după data locală la care începe: concertul lui A$AP Rocky de la 00:00 pe 13 iulie ține de seara `2025-07-12`. Ferestrele exacte sunt în `Event.evenings`. Fără parametrul `evening`, seara se alege după regula din „Seara implicită”.
 - Curbele și seriile au intervale de 15 minute; `starts_at` este inclus, `ends_at` nu. Senzorii se adună pe 5 minute.
 
 ### Timp simulat
@@ -124,6 +124,28 @@ Reguli:
 4. Regulile de localizare (2 minute pentru o vizită, puncte la 1–2 minute) se aplică tot pe ceasul evenimentului.
 5. Fără simulare, ceasul este în modul `real`: viteza 1, iar cele două ceasuri coincid.
 6. `POST /v1/simulation/reset` golește seara ca să poată fi rulată din nou. Este singura cale prin care `location_events` pierde rânduri; altfel tabelul este doar adăugat.
+
+### Seara implicită
+
+Rutele cu cifre și uneltele MCP primesc seara în parametrul `evening`. O seară cerută explicit are mereu întâietate, iar fiecare răspuns cu cifre spune în `evening` pentru ce seară este. Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel real, și după ferestrele din `Event.evenings`:
+
+1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+2. între două seri, cea abia încheiată, până la 12:00 ora locală (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după 12:00, ultima.
+
+Seara simulată rulează de la 17:00 la 06:30, deci trece de sfârșitul oficial al serii (06:00). Cu regula de mai sus, Claude prin MCP și panoul, care cere `2025-07-12` explicit, dau aceeași cifră pe toată durata ei. Ocuparea, calitatea datelor (factorul de scalare) și cozile nu primesc `evening`, dar folosesc aceeași seară implicită. `GET /v1/events/{event_id}/lineup` nu alege o seară: fără `evening`, întoarce tot programul.
+
+Exemple pentru evenimentul demo, cu serile `2025-07-10`–`2025-07-13`, fiecare de la 18:00 la 06:00, în `Europe/Bucharest` (UTC+3 în iulie):
+
+| Acum, pe ceasul evenimentului | Ora locală | Seara aleasă | De ce |
+| --- | --- | --- | --- |
+| `2025-07-09T12:00:00Z` | 9 iulie, 15:00 | `2025-07-10` | Înainte de prima seară |
+| `2025-07-12T14:30:00Z` | 12 iulie, 17:30 | `2025-07-12` | Seara `2025-07-11` s-a încheiat la 06:00 și a trecut de 12:00 |
+| `2025-07-12T21:00:00Z` | 13 iulie, 00:00 | `2025-07-12` | Seara în curs |
+| `2025-07-13T03:15:00Z` | 13 iulie, 06:15 | `2025-07-12` | Încheiată de 15 minute |
+| `2025-07-13T08:59:59Z` | 13 iulie, 11:59:59 | `2025-07-12` | Încă înainte de 12:00 |
+| `2025-07-13T09:00:00Z` | 13 iulie, 12:00:00 | `2025-07-13` | De la 12:00, seara următoare |
+| `2025-07-14T09:00:00Z` | 14 iulie, 12:00 | `2025-07-13` | Ultima seară s-a încheiat; rămâne ultima |
 
 ## Unități și cifre
 
