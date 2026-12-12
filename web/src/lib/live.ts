@@ -17,6 +17,7 @@ export type Sosire = {
   zona: ZonaId;
   cati?: number;
   telefoane: string[];
+  laMs: number;
   /** Fals când zona doar se luminează, fără text. */
   text: boolean;
 };
@@ -29,13 +30,19 @@ export type StareLive = {
   puncte: PunctLive[];
   ocupare: Ocupare | null;
   sosiri: Sosire[];
+  /** Zonele din care tocmai a plecat cineva, fără ca altcineva să vină. */
+  plecari: { id: number; zona: ZonaId }[];
   momente: Moment[];
   /** Când s-a scris ultima oară „a venit cineva” pe fiecare zonă. */
   anonimeLa: Record<ZonaId, number>;
 };
 
-const GOALA: StareLive = { legatura: "conectare", ceas: null, puncte: [], ocupare: null, sosiri: [], momente: [], anonimeLa: {} };
+const GOALA: StareLive = { legatura: "conectare", ceas: null, puncte: [], ocupare: null, sosiri: [], plecari: [], momente: [], anonimeLa: {} };
 const MOMENTE = 6;
+/** Cât stă pe hartă „iPhone 1 a intrat”, oricâte mesaje vin între timp. */
+export const ANUNT_MS = 4_000;
+/** Un salt înapoi mai mare de atât înseamnă altă rulare a serii. */
+const SALT_MS = 3_600_000;
 /** Cât timp real trece între două „a venit cineva”, în listă și pe aceeași zonă. Altfel ar acoperi restul. */
 const PAUZA_LISTA_MS = 4_000;
 const PAUZA_ZONA_MS = 8_000;
@@ -44,7 +51,7 @@ const NUME = new Map(ZONE.map((z) => [z.id, z.nume]));
 export const numeZona = (id?: ZonaId) => (id && NUME.get(id)) ?? "promenadă";
 
 type Mesaj =
-  | { nume: "legatura"; stare: StareLive["legatura"] }
+  | { nume: "legatura"; stare: StareLive["legatura"]; laMs: number }
   | { nume: "clock"; date: Schemas["Clock"]; laMs: number }
   | { nume: "positions"; date: Schemas["LivePositions"]; laMs: number }
   | { nume: "occupancy"; date: Ocupare }
@@ -53,10 +60,11 @@ type Mesaj =
 let urmatorul = 0;
 
 /** Ce se arată dintr-un mesaj despre zone: cine e numit, cine e numărat și cine rămâne „cineva”. */
-function activitate(stare: StareLive, date: Schemas["ZoneActivity"], laMs: number): Pick<StareLive, "sosiri" | "momente" | "anonimeLa"> {
+function activitate(stare: StareLive, date: Schemas["ZoneActivity"], laMs: number): Pick<StareLive, "sosiri" | "plecari" | "momente" | "anonimeLa"> {
   const ora = Date.parse(date.as_of);
   const numiti = date.puppets.map((p) => ({ ...p, nume: p.label ?? "Telefon demo" }));
   const sosiri: Sosire[] = [];
+  const plecari: StareLive["plecari"] = [];
   const anonimeLa = { ...stare.anonimeLa };
   const momente: Moment[] = numiti.map((p) => ({
     id: urmatorul++,
@@ -74,8 +82,11 @@ function activitate(stare: StareLive, date: Schemas["ZoneActivity"], laMs: numbe
     const aproapeGoala = stare.ocupare?.zones.find((o) => o.zone_id === z.zone_id)?.people.total.hidden ?? true;
     const anonimi = z.entered.hidden && !aproapeGoala;
     const numit = telefoane.length > 0 || (cati ?? 0) > 0;
-    if (!numit && !anonimi) continue;
-    sosiri.push({ id: urmatorul++, zona: z.zone_id, cati: cati || undefined, telefoane, text: numit });
+    if (!numit && !anonimi) {
+      if (z.left.hidden || (z.left.value ?? 0) > 0) plecari.push({ id: urmatorul++, zona: z.zone_id });
+      continue;
+    }
+    sosiri.push({ id: urmatorul++, zona: z.zone_id, cati: cati || undefined, telefoane, text: numit, laMs });
   }
   // Un singur „a venit cineva” pe mesaj, la zona care a așteptat cel mai mult; celelalte doar se luminează.
   const deCand = (s: Sosire) => anonimeLa[s.zona] ?? -Infinity;
@@ -97,26 +108,41 @@ function activitate(stare: StareLive, date: Schemas["ZoneActivity"], laMs: numbe
       text: `${numeZona(varf.zona)} · ${varf.cati ? `+${varf.cati}` : "a venit cineva"}`,
       numit: false,
     });
-  return { sosiri, momente: [...momente, ...stare.momente].slice(0, MOMENTE), anonimeLa };
+  // Un telefon al nostru rămâne anunțat câteva secunde, deși mesajele vin în fiecare secundă.
+  const inca = stare.sosiri.filter(
+    (s) => s.telefoane.length > 0 && laMs - s.laMs < ANUNT_MS && !sosiri.some((n) => n.zona === s.zona && n.telefoane.length > 0),
+  );
+  return { sosiri: [...inca, ...sosiri], plecari, momente: [...momente, ...stare.momente].slice(0, MOMENTE), anonimeLa };
+}
+
+/** Ora serii, la un moment al paginii. */
+const oraLa = (c: Ceas, laMs: number) => c.acum + (c.merge ? (laMs - c.laMs) * c.viteza : 0);
+
+/** Pune ceasul la ora de pe server. Dacă seara a fost luată de la capăt, momentele rulării vechi dispar. */
+function potriveste(stare: StareLive, ceas: Ceas): StareLive {
+  const reluata = stare.ceas !== null && ceas.acum < oraLa(stare.ceas, ceas.laMs) - SALT_MS;
+  const curat = reluata ? { sosiri: [], plecari: [], momente: [], anonimeLa: {} } : {};
+  return { ...stare, ...curat, legatura: "live", ceas };
 }
 
 function reduce(stare: StareLive, mesaj: Mesaj): StareLive {
   switch (mesaj.nume) {
     case "legatura":
       // La reconectare serverul trimite din nou starea completă; până atunci rămân ultimele cifre.
-      return { ...stare, legatura: mesaj.stare };
-    case "clock":
+      // Ceasul se oprește: fără server nu știm cât a trecut, iar cronometrele ar număra în gol.
       return {
         ...stare,
-        legatura: "live",
-        ceas: { acum: Date.parse(mesaj.date.now), laMs: mesaj.laMs, viteza: mesaj.date.speed, merge: mesaj.date.running },
+        legatura: mesaj.stare,
+        ceas: stare.ceas && { ...stare.ceas, acum: oraLa(stare.ceas, mesaj.laMs), laMs: mesaj.laMs, merge: false },
       };
+    case "clock":
+      return potriveste(stare, {
+        acum: Date.parse(mesaj.date.now), laMs: mesaj.laMs, viteza: mesaj.date.speed, merge: mesaj.date.running,
+      });
     case "positions":
       return {
-        ...stare,
-        legatura: "live",
+        ...(stare.ceas ? potriveste(stare, { ...stare.ceas, acum: Date.parse(mesaj.date.as_of), laMs: mesaj.laMs }) : stare),
         puncte: mesaj.date.dots,
-        ceas: stare.ceas && { ...stare.ceas, acum: Date.parse(mesaj.date.as_of), laMs: mesaj.laMs },
       };
     case "occupancy":
       return { ...stare, ocupare: mesaj.date };
@@ -166,7 +192,7 @@ export function useLive(): StareLive {
       while (!oprire.signal.aborted) {
         await citeste(oprire.signal, trimite).catch(() => {});
         if (oprire.signal.aborted) return;
-        trimite({ nume: "legatura", stare: "pierduta" });
+        trimite({ nume: "legatura", stare: "pierduta", laMs: performance.now() });
         await new Promise((gata) => setTimeout(gata, 1500));
       }
     })();
@@ -180,7 +206,7 @@ export function useOra(ceas: Ceas | null) {
   const [acum, setAcum] = useState<number | null>(null);
   useEffect(() => {
     if (!ceas) return;
-    const bate = () => setAcum(ceas.acum + (ceas.merge ? (performance.now() - ceas.laMs) * ceas.viteza : 0));
+    const bate = () => setAcum(oraLa(ceas, performance.now()));
     bate();
     const id = setInterval(bate, 250);
     return () => clearInterval(id);
@@ -213,7 +239,11 @@ export function useMarionete() {
   /** Spune dacă mutarea a ajuns la server. */
   const muta = useCallback(async (id: string, [lon, lat]: Punct) => {
     try {
-      const raspuns = await fetch(`/api/server/marionete/${id}/muta`, { method: "POST", body: JSON.stringify({ lat, lon }) });
+      const raspuns = await fetch(`/api/server/marionete/${id}/muta`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lat, lon }),
+      });
       if (!raspuns.ok) return false;
       const mutata: Schemas["Puppet"] = await raspuns.json();
       setLista((l) => l.map((m) => (m.device_id === id ? { ...m, ...mutata } : m)));

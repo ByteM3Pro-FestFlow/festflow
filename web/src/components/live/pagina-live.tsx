@@ -15,7 +15,11 @@ import { HartaLive } from "./harta-live";
 const AFARA: Punct = [CADRU[0] - 0.002, CADRU[1] - 0.002];
 const LEGATURA = { conectare: "Se conectează", live: "Live", pierduta: "Fără legătură, reîncerc" };
 
-function Cifra({ titlu, valoare, punct }: { titlu: string; valoare?: Estimare; punct?: string }) {
+/**
+ * `parte` e o cifră de bilet sau promenadă: serverul le ascunde pe amândouă când una e mică, deci „ascuns” nu
+ * înseamnă acolo „sub 10”.
+ */
+function Cifra({ titlu, valoare, punct, parte = false }: { titlu: string; valoare?: Estimare; punct?: string; parte?: boolean }) {
   return (
     <div className="min-w-0">
       <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -26,7 +30,7 @@ function Cifra({ titlu, valoare, punct }: { titlu: string; valoare?: Estimare; p
         {!valoare ? (
           "–"
         ) : valoare.hidden ? (
-          "sub 10"
+          parte ? <span className="font-sans text-xl text-muted-foreground xl:text-2xl">prea puțini</span> : "sub 10"
         ) : (
           <NumberFlow value={valoare.people ?? 0} locales="ro-RO" transformTiming={{ duration: 450, easing: "ease-out" }} />
         )}
@@ -41,6 +45,17 @@ const durata = (secunde: number) => {
   return ore > 0 ? `${ore} h ${String(minute).padStart(2, "0")} min` : `${minute}:${String(s % 60).padStart(2, "0")}`;
 };
 
+/**
+ * Un loc din zonă, sub cifra ei și puțin altul pentru fiecare telefon, ca două trimise în aceeași zonă să se vadă
+ * amândouă. În zonele mici se apropie de mijloc, cât să rămână înăuntru.
+ */
+function locIn(zona: ZonaId, rand: number): Punct {
+  const [lon, lat] = CENTRE.get(zona)!;
+  const alaturi = (rand % 2 ? 1 : -1) * Math.ceil(rand / 2);
+  const locuri = [1, 0.7, 0.4].map((k): Punct => [lon + alaturi * 0.0004 * k, lat - 0.00024 * k]);
+  return locuri.find((loc) => zonaLa(loc) === zona) ?? [lon, lat];
+}
+
 const numeLoc = (zona: ZonaId | null) => (zona === null ? "în afara incintei" : zona === PROMENADA ? "promenadă" : numeZona(zona));
 
 /**
@@ -53,10 +68,11 @@ function Control({ m, punct }: { m: Marioneta; punct?: PunctLive }) {
   // Pe promenadă telefonul nu e în nicio zonă, dar e în incintă.
   const confirmat = !s?.in_venue ? null : (s.current_zone_id ?? PROMENADA);
   const tinta = m.target ? zonaLa([m.target.lon, m.target.lat]) : undefined;
+  const aAjuns = tinta === undefined || raportat === tinta;
   const pasi = [
     { nume: "Mutat în", loc: tinta === undefined ? "nemutat" : numeLoc(tinta), gata: tinta !== undefined },
-    { nume: "Telefonul spune", loc: numeLoc(raportat), gata: tinta === undefined || raportat === tinta },
-    { nume: "Confirmat", loc: raportat === confirmat ? numeLoc(confirmat) : "se verifică", gata: raportat === confirmat },
+    { nume: "Telefonul spune", loc: numeLoc(raportat), gata: aAjuns },
+    { nume: "Confirmat", loc: aAjuns && raportat === confirmat ? numeLoc(confirmat) : "se verifică", gata: aAjuns && raportat === confirmat },
   ];
   return (
     <ol aria-label="Puncte de control" className="grid grid-cols-3 gap-2 rounded-md bg-muted p-2 text-xs">
@@ -77,7 +93,7 @@ function Control({ m, punct }: { m: Marioneta; punct?: PunctLive }) {
 }
 
 /** Un telefon al echipei: unde este și cronometrul fiecărei zone. Al zonei în care se află merge. */
-function Telefon({ m, punct, ora, onMuta }: { m: Marioneta; punct?: PunctLive; ora: number | null; onMuta: (pct: Punct) => void }) {
+function Telefon({ m, rand, punct, ora, onMuta }: { m: Marioneta; rand: number; punct?: PunctLive; ora: number | null; onMuta: (pct: Punct) => void }) {
   const s = m.statistici;
   const nume = m.label ?? "Telefon demo";
   const trecut = s && ora !== null ? Math.max(0, (ora - Date.parse(s.as_of)) / 1000) : 0;
@@ -88,13 +104,13 @@ function Telefon({ m, punct, ora, onMuta }: { m: Marioneta; punct?: PunctLive; o
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{nume}</span>
           <span className="block text-sm text-muted-foreground">
-            {!s?.in_venue ? "în afara incintei" : s.current_zone_id ? `în ${numeZona(s.current_zone_id)}` : "pe promenadă"}
+            {!s ? "loc necunoscut" : !s.in_venue ? "în afara incintei" : s.current_zone_id ? `în ${numeZona(s.current_zone_id)}` : "pe promenadă"}
           </span>
         </span>
         <select
           aria-label={`Mută ${nume} în`}
           value=""
-          onChange={(e) => onMuta(e.target.value === "afara" ? AFARA : CENTRE.get(e.target.value)!)}
+          onChange={(e) => onMuta(e.target.value === "afara" ? AFARA : locIn(e.target.value, rand))}
           className="h-11 rounded-md border border-input bg-background px-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="" disabled>
@@ -171,7 +187,7 @@ function SeIntampla({ momente, onAlege }: { momente: Moment[]; onAlege: (z: Zona
 }
 
 export function PaginaLive() {
-  const { legatura, ceas, puncte, ocupare, sosiri, momente } = useLive();
+  const { legatura, ceas, puncte, ocupare, sosiri, plecari, momente } = useLive();
   const { lista, muta } = useMarionete();
   const ora = useOra(ceas);
   const [ales, setAles] = useState<ZonaId | null>(null);
@@ -214,8 +230,8 @@ export function PaginaLive() {
 
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
           <Cifra titlu="În incintă" valoare={ocupare?.inside.total} />
-          <Cifra titlu="Cu bilet" valoare={ocupare?.inside.ticket} punct="bg-bilet" />
-          <Cifra titlu="Promenadă" valoare={ocupare?.inside.promenade} punct="bg-promenada" />
+          <Cifra titlu="Cu bilet" valoare={ocupare?.inside.ticket} punct="bg-bilet" parte />
+          <Cifra titlu="Promenadă" valoare={ocupare?.inside.promenade} punct="bg-promenada" parte />
           <Cifra titlu="Au plecat în ultima oră" valoare={ocupare?.departed_last_hour} />
         </dl>
 
@@ -225,6 +241,7 @@ export function PaginaLive() {
             puncte={puncte}
             ocupare={ocupare}
             sosiri={sosiri}
+            plecari={plecari}
             marionete={lista}
             ales={ales}
             onAlege={setAles}
@@ -259,9 +276,10 @@ export function PaginaLive() {
                   <p className="text-sm text-muted-foreground">Niciun telefon conectat. Pornește puntea de pe Mac.</p>
                 ) : (
                   <ul className="flex flex-col divide-y">
-                    {lista.map((m) => (
+                    {lista.map((m, i) => (
                       <Telefon
                         key={m.device_id}
+                        rand={i}
                         m={m}
                         punct={puncte.find((p) => p.puppet_device_id === m.device_id)}
                         ora={ora} onMuta={(pct) => laMutare(m, pct)} />

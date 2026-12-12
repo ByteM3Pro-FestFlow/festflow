@@ -33,6 +33,7 @@ Față de `/admin`, browserul mai are două rute: `/api/server/marionete`, cu ti
 
 - Sosirile vin din mesajul `zone_activity`; regulile lor sunt în `docs/07-panouri-web-design.md`.
 - iPhone-urile apar când rulează puntea din `ios/scripts/iphone-bridge.py`. Se trag pe hartă sau se mută din lista „Mută în…”.
+- Cele trei puncte de control de pe cardul fiecărui telefon (mutat, spus de telefon, confirmat de server) sunt aceleași ca în aplicație, sub hartă.
 - Dacă rulezi seara a doua oară, pornește simulatorul cu `--publish --reset-api`, altfel se amestecă cele două rulări.
 
 ## Harta

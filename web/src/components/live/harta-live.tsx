@@ -2,14 +2,13 @@
 
 import NumberFlow from "@number-flow/react";
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import type { Map as HartaGL } from "maplibre-gl";
 import { Maximize, Minus, Plus, Smartphone } from "lucide-react";
 import { CENTRE, creeazaHarta, culoare, incadreaza } from "@/components/panou/harta";
 import { Button } from "@/components/ui/button";
 import { type Punct, ZONE, type ZonaId } from "@/lib/harta";
 import { intensitate, nivel } from "@/lib/incarcare";
-import type { Marioneta, Ocupare, PunctLive, Sosire } from "@/lib/live";
+import { ANUNT_MS, type Marioneta, type Ocupare, type PunctLive, type Sosire } from "@/lib/live";
 import { cn } from "@/lib/utils";
 
 const ALUNECARE_MS = 900;
@@ -18,10 +17,14 @@ const PULS_MS = 1400;
 const ASTEPTARE_MS = 15_000;
 /** Eticheta telefonului stă sub punctul lui, ca să nu acopere cifra zonei. */
 const SUB_PUNCT = 48;
+/** Sub atâția pixeli, o apăsare e un clic, nu o mutare. */
+const PRAG_TRAGERE = 6;
+const TARIE = { multi: 1, cativa: 0.45, plecare: 0.35 };
 const CONTUR = new Map(ZONE.map((z) => [z.id, z.contur]));
 
 type Alunecare = { de: Punct; la: Punct; inceput: number; bilet: boolean; marioneta?: string };
-type Puls = { zona: ZonaId; inceput: number; tare: boolean };
+type Puls = { zona: ZonaId; inceput: number; fel: "multi" | "cativa" | "plecare" };
+type Tragere = { x: number; y: number; dx: number; dy: number; deX: number; deY: number; pointer: number; pornita: boolean };
 
 const unde = ({ de, la, inceput }: Alunecare, acum: number): Punct => {
   const t = Math.min(1, (acum - inceput) / ALUNECARE_MS);
@@ -34,6 +37,7 @@ export function HartaLive({
   puncte,
   ocupare,
   sosiri,
+  plecari,
   marionete,
   ales,
   onAlege,
@@ -42,6 +46,7 @@ export function HartaLive({
   puncte: PunctLive[];
   ocupare: Ocupare | null;
   sosiri: Sosire[];
+  plecari: { id: number; zona: ZonaId }[];
   marionete: Marioneta[];
   ales: ZonaId | null;
   onAlege: (zona: ZonaId | null) => void;
@@ -56,12 +61,19 @@ export function HartaLive({
   // Ce se schimbă la fiecare cadru stă în afara stării React.
   const miscare = useRef(new Map<string, Alunecare>());
   const pulsuri = useRef<Puls[]>([]);
-  const trasa = useRef<{ id: string; x: number; y: number; dx: number; dy: number } | null>(null);
-  const asteptare = useRef(new Map<string, { pct: Punct; pana: number }>());
+  const trase = useRef(new Map<string, Tragere>());
+  const ultimulPuls = useRef(-1);
+  const asteptare = useRef(new Map<string, { pct: Punct; pana: number; dupa: number }>());
   const lista = useRef(marionete);
   const alege = useRef(onAlege);
   useEffect(() => {
     lista.current = marionete;
+    for (const m of marionete) {
+      // O mutare mai nouă, din listă sau din alt panou, bate locul unde fusese lăsat telefonul.
+      const a = asteptare.current.get(m.device_id);
+      const tinta = coordonate(m);
+      if (a && tinta && m.sequence > a.dupa + 1) asteptare.current.set(m.device_id, { ...a, pct: tinta, dupa: m.sequence - 1 });
+    }
     alege.current = onAlege;
   }, [marionete, onAlege]);
 
@@ -129,8 +141,14 @@ export function HartaLive({
 
   useEffect(() => {
     const inceput = performance.now();
-    pulsuri.current.push(...sosiri.map((s) => ({ zona: s.zona, inceput, tare: !!s.cati || s.telefoane.length > 0 })));
-  }, [sosiri]);
+    // Un anunț rămâne în listă câteva secunde, dar zona se luminează o singură dată.
+    const noi = [
+      ...sosiri.map((s) => ({ ...s, fel: s.cati || s.telefoane.length > 0 ? ("multi" as const) : ("cativa" as const) })),
+      ...plecari.map((p) => ({ ...p, fel: "plecare" as const })),
+    ].filter((p) => p.id > ultimulPuls.current);
+    ultimulPuls.current = Math.max(ultimulPuls.current, ...noi.map((p) => p.id));
+    pulsuri.current.push(...noi.map(({ zona, fel }) => ({ zona, fel, inceput })));
+  }, [sosiri, plecari]);
 
   useEffect(() => {
     if (!harta) return;
@@ -159,10 +177,11 @@ export function HartaLive({
             c.lineTo(x, y);
           }
           c.closePath();
-          c.globalAlpha = (1 - t) * (p.tare ? 1 : 0.45);
-          c.strokeStyle = c.shadowColor = culoare("foreground");
-          c.shadowBlur = 24 * (1 - t);
-          c.lineWidth = p.tare ? 4 : 2.5;
+          c.globalAlpha = (1 - t) * TARIE[p.fel];
+          // O plecare doar se stinge, fără strălucire.
+          c.strokeStyle = c.shadowColor = culoare(p.fel === "plecare" ? "muted-foreground" : "foreground");
+          c.shadowBlur = p.fel === "plecare" ? 0 : 24 * (1 - t);
+          c.lineWidth = p.fel === "multi" ? 4 : 2.5;
           c.stroke();
         }
         c.globalAlpha = 1;
@@ -193,17 +212,33 @@ export function HartaLive({
       }
 
       const inIncinta = new Map([...miscare.current.values()].flatMap((p) => (p.marioneta ? [[p.marioneta, p] as const] : [])));
-      const inaltime = harta.getContainer().clientHeight;
+      const { clientWidth: latime, clientHeight: inaltime } = harta.getContainer();
+      const ocupate: { x: number; y: number }[] = [];
       lista.current.forEach((m, i) => {
         const el = butoane.current.get(m.device_id);
         if (!el) return;
         const punct = inIncinta.get(m.device_id);
         const tinta = asteptare.current.get(m.device_id);
-        if (tinta && (acum > tinta.pana || (punct && aproape(punct.la, tinta.pct)))) asteptare.current.delete(m.device_id);
+        if (tinta && punct && aproape(punct.la, tinta.pct)) {
+          // A ajuns: rămâne unde a fost lăsat, nu mai alunecă din locul vechi.
+          punct.de = punct.la;
+          asteptare.current.delete(m.device_id);
+        } else if (tinta && acum > tinta.pana) asteptare.current.delete(m.device_id);
         const pct = asteptare.current.get(m.device_id)?.pct ?? (punct ? unde(punct, acum) : coordonate(m));
         // Un telefon care nu a fost încă așezat nicăieri așteaptă în colțul hărții.
-        const loc =
-          trasa.current?.id === m.device_id ? trasa.current : pct ? harta.project(pct) : { x: 72, y: inaltime - 28 - SUB_PUNCT - i * 48 };
+        const tragere = trase.current.get(m.device_id);
+        const loc = tragere?.pornita
+          ? { x: tragere.x, y: tragere.y }
+          : pct ? harta.project(pct) : { x: 72, y: inaltime - 28 - SUB_PUNCT - i * 48 };
+        if (!tragere?.pornita) {
+          // Un telefon din afara hărții așteaptă la margine, ca să poată fi tras înapoi.
+          const margine = el.offsetWidth / 2 + 4;
+          loc.x = Math.min(Math.max(loc.x, margine), latime - margine);
+          loc.y = Math.min(Math.max(loc.y, 10), inaltime - SUB_PUNCT - 26);
+          // Două telefoane în același loc stau unul sub altul.
+          while (ocupate.some((o) => Math.abs(o.x - loc.x) < 80 && Math.abs(o.y - loc.y) < 40) && loc.y < inaltime - SUB_PUNCT - 26) loc.y += 46;
+          ocupate.push(loc);
+        }
         el.style.transform = `translate(${loc.x}px, ${loc.y + SUB_PUNCT}px) translate(-50%, -50%)`;
         el.style.visibility = "";
         el.dataset.ajunge = String(asteptare.current.has(m.device_id));
@@ -224,72 +259,21 @@ export function HartaLive({
   };
 
   return (
-    <div className="@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-hidden rounded-xl bg-background ring-1 ring-border">
+    <div className="@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-clip rounded-xl bg-background ring-1 ring-border">
       {/* MapLibre pune pe container propria poziționare, deci dimensiunea vine din părinte. */}
       <div className="absolute inset-0">
         <div ref={container} className="size-full" />
       </div>
       <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0 size-full" />
 
-      <div className={cn("pointer-events-none absolute inset-0", !harta && "invisible")}>
-        {marionete.map((m) => (
-          <button
-            key={m.device_id}
-            ref={(el) => {
-              if (el) butoane.current.set(m.device_id, el);
-              else butoane.current.delete(m.device_id);
-            }}
-            type="button"
-            style={{ visibility: "hidden" }}
-            title="Trage-mă pe hartă"
-            aria-label={`${m.label ?? "Telefon demo"}: trage pe hartă sau folosește lista „Mută în”`}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              // Punctul rămâne la aceeași distanță de deget, ca eticheta să nu sară când e apucată.
-              const eticheta = e.currentTarget.getBoundingClientRect();
-              const dx = eticheta.left + eticheta.width / 2 - e.clientX;
-              const dy = eticheta.top + eticheta.height / 2 - SUB_PUNCT - e.clientY;
-              const { x, y } = locul(e);
-              trasa.current = { id: m.device_id, x: x + dx, y: y + dy, dx, dy };
-            }}
-            onPointerMove={(e) => {
-              const t = trasa.current;
-              if (t?.id !== m.device_id) return;
-              const { x, y } = locul(e);
-              trasa.current = { ...t, x: x + t.dx, y: y + t.dy };
-              const zona = zonaDeSub(x + t.dx, y + t.dy);
-              if (zona !== ales) onAlege(zona);
-            }}
-            onPointerUp={async () => {
-              const loc = trasa.current;
-              trasa.current = null;
-              if (!loc || !harta) return;
-              onAlege(null);
-              const pct = harta.unproject([loc.x, loc.y]).toArray() as Punct;
-              asteptare.current.set(m.device_id, { pct, pana: performance.now() + ASTEPTARE_MS });
-              if (!(await onMuta(m, pct))) asteptare.current.delete(m.device_id);
-            }}
-            onPointerCancel={() => {
-              trasa.current = null;
-              onAlege(null);
-            }}
-            className="group pointer-events-auto absolute top-0 left-0 flex min-h-11 cursor-grab touch-none items-center gap-1.5 rounded-full bg-foreground px-3 text-sm font-semibold whitespace-nowrap text-background shadow-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:cursor-grabbing"
-          >
-            <span aria-hidden className="absolute bottom-full left-1/2 h-[26px] w-0.5 -translate-x-1/2 bg-foreground">
-              <i className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rounded-full bg-foreground ring-2 ring-background" />
-            </span>
-            <span className="absolute inset-0 rounded-full ring-2 ring-foreground group-data-[ajunge=true]:motion-safe:animate-ping" aria-hidden />
-            <Smartphone aria-hidden className="size-4" /> {m.label ?? "Telefon demo"}
-          </button>
-        ))}
-      </div>
-
-      {/* Cifrele stau deasupra telefoanelor: un telefon lăsat în mijlocul zonei nu le acoperă. */}
+      {/* Cifrele stau sub telefoane: un telefon trebuie să poată fi apucat oriunde ar fi lăsat. */}
       <div className={cn("pointer-events-none absolute inset-0", !harta && "invisible")}>
         {ocupare?.zones.map((z) => {
           const { hidden, people = 0 } = z.people.total;
           const n = z.load === undefined ? null : nivel(z.load);
-          const sosire = sosiri.find((s) => s.zona === z.zone_id);
+          // Telefoanele noastre au prioritate față de sosirile anonime.
+          const aici = sosiri.filter((s) => s.zona === z.zone_id && s.text);
+          const sosire = aici.find((s) => s.telefoane.length > 0) ?? aici[0];
           return (
             <button
               key={z.zone_id}
@@ -311,24 +295,79 @@ export function HartaLive({
                 {n && n.culoare !== "lejer" && <n.Icon aria-hidden className={cn("size-4", n.text)} />}
                 {hidden ? "sub 10" : <NumberFlow value={people} locales="ro-RO" transformTiming={{ duration: 450, easing: "ease-out" }} />}
               </span>
-              <AnimatePresence>
-                {sosire?.text && (
-                  <motion.span
-                    key={sosire.id}
-                    aria-hidden
-                    initial={{ y: 0, opacity: 0 }}
-                    animate={{ y: -22, opacity: [0, 1, 1, 0] }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: sosire.telefoane.length > 0 ? 4 : 1.8, times: [0, 0.12, 0.75, 1], ease: "easeOut" }}
-                    className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 rounded-full bg-foreground px-2 py-0.5 text-xs font-semibold text-background @lg:text-sm"
-                  >
-                    {sosire.telefoane.length > 0 ? `${sosire.telefoane.join(", ")} a intrat` : sosire.cati ? `+${sosire.cati}` : "a venit cineva"}
-                  </motion.span>
-                )}
-              </AnimatePresence>
+              {sosire && (
+                // Animație CSS, nu `motion`: pornește o dată și nu o ia de la capăt la fiecare mesaj nou.
+                <span
+                  key={sosire.id}
+                  aria-hidden
+                  style={{ animationDuration: `${sosire.telefoane.length > 0 ? ANUNT_MS : 1800}ms` }}
+                  className="animate-sosire pointer-events-none absolute bottom-full left-1/2 rounded-full bg-foreground px-2 py-0.5 text-xs font-semibold text-background @lg:text-sm"
+                >
+                  {sosire.telefoane.length > 0 ? `${sosire.telefoane.join(", ")} a intrat` : sosire.cati ? `+${sosire.cati}` : "a venit cineva"}
+                </span>
+              )}
             </button>
           );
         })}
+      </div>
+
+      <div className={cn("pointer-events-none absolute inset-0", !harta && "invisible")}>
+        {marionete.map((m) => (
+          <button
+            key={m.device_id}
+            ref={(el) => {
+              if (el) butoane.current.set(m.device_id, el);
+              else butoane.current.delete(m.device_id);
+            }}
+            type="button"
+            style={{ visibility: "hidden" }}
+            title="Trage-mă pe hartă"
+            aria-label={`${m.label ?? "Telefon demo"}: trage pe hartă sau folosește lista „Mută în”`}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || trase.current.has(m.device_id)) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              // Punctul rămâne la aceeași distanță de deget, ca eticheta să nu sară când e apucată.
+              const eticheta = e.currentTarget.getBoundingClientRect();
+              const dx = eticheta.left + eticheta.width / 2 - e.clientX;
+              const dy = eticheta.top + eticheta.height / 2 - SUB_PUNCT - e.clientY;
+              const { x, y } = locul(e);
+              trase.current.set(m.device_id, {
+                x: x + dx, y: y + dy, dx, dy, deX: e.clientX, deY: e.clientY, pointer: e.pointerId, pornita: false,
+              });
+            }}
+            onPointerMove={(e) => {
+              const t = trase.current.get(m.device_id);
+              if (t?.pointer !== e.pointerId) return;
+              if (!t.pornita && Math.hypot(e.clientX - t.deX, e.clientY - t.deY) < PRAG_TRAGERE) return;
+              const { x, y } = locul(e);
+              trase.current.set(m.device_id, { ...t, x: x + t.dx, y: y + t.dy, pornita: true });
+              const zona = zonaDeSub(x + t.dx, y + t.dy);
+              if (zona !== ales) onAlege(zona);
+            }}
+            onPointerUp={async (e) => {
+              const t = trase.current.get(m.device_id);
+              if (t?.pointer !== e.pointerId) return;
+              trase.current.delete(m.device_id);
+              if (!t.pornita || !harta) return;
+              onAlege(null);
+              const pct = harta.unproject([t.x, t.y]).toArray() as Punct;
+              asteptare.current.set(m.device_id, { pct, pana: performance.now() + ASTEPTARE_MS, dupa: m.sequence });
+              if (!(await onMuta(m, pct))) asteptare.current.delete(m.device_id);
+            }}
+            onPointerCancel={(e) => {
+              if (trase.current.get(m.device_id)?.pointer !== e.pointerId) return;
+              trase.current.delete(m.device_id);
+              onAlege(null);
+            }}
+            className="group pointer-events-auto absolute top-0 left-0 flex min-h-11 cursor-grab touch-none items-center gap-1.5 rounded-full bg-foreground px-3 text-sm font-semibold whitespace-nowrap text-background shadow-lg outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:cursor-grabbing"
+          >
+            <span aria-hidden className="absolute bottom-full left-1/2 h-[26px] w-0.5 -translate-x-1/2 bg-foreground">
+              <i className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rounded-full bg-foreground ring-2 ring-background" />
+            </span>
+            <span className="absolute inset-0 rounded-full ring-2 ring-foreground group-data-[ajunge=true]:motion-safe:animate-ping" aria-hidden />
+            <Smartphone aria-hidden className="size-4" /> {m.label ?? "Telefon demo"}
+          </button>
+        ))}
       </div>
 
       {eroare && (
