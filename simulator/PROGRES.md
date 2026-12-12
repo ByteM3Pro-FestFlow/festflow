@@ -11,6 +11,26 @@ Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 - **Teste:** `tests/test_determinism.py`, pe „Seară cu provocări”, cu lista de comenzi din `tests/data/determinism-script.json` (fiecare comandă, incident și provocare). Seara este aceeași rulată de două ori, tăiată în mii de bucăți, privită în fiecare minut, cu și fără evenimente, golită la 30 s și la 3.000 s, cu altă fereastră a senzorilor și în alte două procese, cu `PYTHONHASHSEED` diferit. Comenzile refuzate nu lasă urme. Serile întregi („Seară cu provocări”, „Seara demo”, „Seară mică”) dau aceeași amprentă de două ori, fără verificări de consistență picate.
 - **Ce nu s-a găsit:** niciun defect de determinism. S-a găsit o abatere mică, dar nu de determinism: după închiderea unei intrări, unele grupuri apar de două ori în lista sosirilor așteptate, iar dispecerul numără cu până la 5 % prea mulți oameni pe drum spre cealaltă intrare (descrisă în PR, nereparată aici).
 
+## 13 decembrie 2026: scorul unei seri, fără camera de control (#239, pasul S5a)
+
+**Stare:** gata, cu teste. Motorul, scenariile, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră a serii nu s-a schimbat.
+
+- **Comanda:** `festflow-sim score --scenario … --dispatcher on|off` rulează o seară întreagă fără server și scrie scorul ca JSON (`format: 1`), cu o linie de timp la fiecare 10 minute simulate. Definițiile cifrelor sunt în `README.md`, „Scorul unei seri, fără camera de control”, și la începutul lui `src/festflow_sim/score.py`.
+- **Repere:** `baselines/seara-provocari.on.json` și `.off.json`. `--check-baselines` și `tests/test_score.py` le rejoacă; ies identice, octet cu octet.
+- **Dispecerul, pe „Seară cu provocări”:** oprit, acoperirea medie este 0,532, lipsesc 2.411,5 minute-om, se pierd 5 din 7 provocări, iar la porți se așteaptă 2.764 de oameni × minute. Pornit: 0,979, 126 de minute-om, 7 din 7 rezolvate, 1.468 de oameni × minute, 92 de mutări.
+- **Verificat de mână:** un val de 300 de oameni la o poartă cu un culoar (25 pe minut) stă la coadă 1.654 de oameni × minute, față de triunghiul 300 × 12 min ÷ 2 = 1.800 (−8 %); 600 de oameni pe două culoare: 3.312 față de 3.600 (−8 %). Citirile făcute în timpul serii nu o schimbă: aceeași amprentă cu și fără ele, cu dispecerul pornit și oprit.
+- **Pentru pasul următor:** `run_evening(..., script=[(t, comandă)])` primește și funcții care citesc motorul la ora `t` și întorc comenzile, iar `score_at(scor, t)` dă punctul din linia de timp de la acea oră.
+
+## 13 decembrie 2026: artistul întârziat nu mai trece de închidere, valuri anunțate dinainte, comenzi programate (#135)
+
+**Stare:** gata, cu teste. Seara de aur (`seara-mica`) nu s-a schimbat; nicio tragere nouă din generatoarele comune pe drumurile pe care le rulează scenariile de azi.
+
+- **Artistul întârziat (#135):** concertele de după cel întârziat se mută doar cât să nu se suprapună, fără cele 5 minute de pauză adăugate până acum, iar niciunul nu mai trece de 06:00. În „Seara demo”, după cele 15 minute ale lui A$AP Rocky, Lil Baby cântă 01:45–03:00, iar IAN 05:15–06:00 (înainte: 05:40–06:40). O pauză din program înghite întârzierea: Killa Fonic întârziat 30 de minute îl mută pe Oscar doar 5. O întârziere care ar lăsa un concert cu mai puțin de `min(durata lui, 10 min)` este refuzată și nu schimbă nimic.
+- **Val anunțat dinainte:** `wave` și provocarea `gate_surge` primesc `lead_s` („Anunțat cu” în formularul provocării, construit din `hello.challenges[].fields`, deci pagina nu s-a schimbat). Oamenii sosesc peste `lead_s`, iar telefoanele celor cu bilet și aplicație trimit `approach` pe același drum ca restul publicului. Provocarea se judecă abia de la prima sosire posibilă, cu termenul mutat la fel. Prognoza dispecerului îl vede, ca până acum, doar în ultimele cinci minute.
+- **Comenzi programate:** un scenariu poate rula `gate`, `zone`, `path`, `stand`, `wave`, `staff` și `set` la ore fixe (`kind = "command"`). Ele nu intră în `command_log`, nu rulează în modul manual, iar un `cmd` nepermis oprește încărcarea scenariului.
+- **Teste:** `tests/test_engine.py` (programul după întârzieri, valul anunțat, comenzile programate) și `tests/test_dispatch.py` (provocarea anunțată, prognoza, `seara-provocari` până la 21:00 cu aceeași amprentă și aceleași numere de evenimente ca înainte).
+- **De știut:** un `set` programat schimbă setarea, dar pagina nu primește mesajul `settings` (îl trimite doar serverul, după un `set` din pagină); valoarea nouă apare la următorul `hello`.
+
 ## 12 decembrie 2026: camera de control pe tema comună (#194)
 
 **Stare:** gata. Motorul, scenariul, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră nu s-a schimbat.
