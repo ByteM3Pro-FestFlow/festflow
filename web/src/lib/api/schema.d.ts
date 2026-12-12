@@ -242,6 +242,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queue-readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Primește un lot de citiri de la senzorii de coadă de la standuri.
+         * @description Câți oameni stau la coadă la un punct de interes (mâncare, băutură, toalete,
+         *     activări) în momentul măsurat. Idempotent după `reading_id`-ul fiecărei citiri,
+         *     cu aceleași reguli ca la citirile senzorilor de la porți: un răspuns 200 închide
+         *     lotul, o citire care nu respectă schema ajunge în `rejected` cu motivul
+         *     `invalid`, iar una cu un `poi_id` care nu este în harta evenimentului, cu
+         *     motivul `unknown_poi`. În `rejected`, `id` este `reading_id`-ul citirii. Lotul
+         *     are cel mult 500 de citiri. Îl apelează simulatorul, pentru senzorii lui
+         *     virtuali de coadă.
+         */
+        post: operations["postQueueReadings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/{event_id}/occupancy": {
         parameters: {
             query?: never;
@@ -285,6 +312,27 @@ export interface paths {
         };
         /** Sosirile la porți, prezise, corectate cu ETA și măsurate. */
         get: operations["getArrivals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/events/{event_id}/approach-rings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Câți oameni sunt pe drum, pe inelele de distanță din jurul locației.
+         * @description Doar telefoanele cu bilet trimit `approach`, deci publicul de promenadă nu apare
+         *     pe inele. Un telefon este pe drum după aceeași regulă ca în prognoză și în sosiri.
+         */
+        get: operations["getApproachRings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -358,6 +406,33 @@ export interface paths {
          *     înseamnă zero treceri. Nu are unealtă MCP în v1.
          */
         get: operations["getSensorCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/events/{event_id}/queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Coada de acum la fiecare punct de interes care are senzor de coadă.
+         * @description Câte un element pentru fiecare punct de interes care a trimis cel puțin o citire
+         *     în seara în curs, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
+         *     listă; asta nu înseamnă că este liber.
+         *
+         *     Sunt numărători într-un punct, ca la senzorii de la porți: exacte, fără
+         *     identitate. Nu vin din date personale, deci nu se ascund niciodată, nici sub 10
+         *     oameni. O coadă care tace are `status: no_data`; asta nu înseamnă coadă goală.
+         *     Nu are unealtă MCP în v1.
+         */
+        get: operations["getQueues"];
         put?: never;
         post?: never;
         delete?: never;
@@ -485,6 +560,8 @@ export interface paths {
          * @description Panoul o citește ca să știe ce puncte se pot trage. Simulatorul o citește des
          *     (de câteva ori pe secundă) și, când `sequence` crește, mută marioneta la țintă
          *     și trimite evenimentele ei prin ingestia obișnuită.
+         *     Când `notify_sequence` crește, puntea care mută telefonul cere aplicației o
+         *     notificare de activare (`notifyPuppet`).
          */
         get: operations["listPuppets"];
         put?: never;
@@ -510,6 +587,30 @@ export interface paths {
          *     fixează ținta; poziția și cifrele se schimbă când sosesc evenimentele marionetei.
          */
         post: operations["movePuppet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/simulation/puppets/{device_id}/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cere o notificare de activare pe telefonul unei marionete.
+         * @description Îl apelează panoul sau camera de control a simulatorului, la apăsarea unui buton.
+         *     Apelul doar crește `notify_sequence`. Puntea care mută telefonul îl urmărește în
+         *     `listPuppets` și, când crește, face aplicația să arate o notificare despre
+         *     activarea cea mai apropiată de locul în care se află telefonul. Serverul nu alege
+         *     activarea și nu păstrează nimic despre vizitator. Există pentru demo.
+         */
+        post: operations["notifyPuppet"];
         delete?: never;
         options?: never;
         head?: never;
@@ -708,7 +809,8 @@ export interface components {
             venue: components["schemas"]["Venue"];
             /**
              * @description Distanțele față de locație, în metri, la care telefonul trimite un eveniment
-             *     `approach`. De exemplu `[50000, 15000, 3000]`.
+             *     `approach`: inelele din kilometru în kilometru de pe ultimii 5 km,
+             *     `[5000, 4000, 3000, 2000, 1000]`.
              */
             approach_thresholds_m: number[];
             /** @description Adevărat pentru evenimentul demo, ale cărui date sunt simulate. */
@@ -950,6 +1052,32 @@ export interface components {
         SensorReadingBatch: {
             readings: components["schemas"]["SensorReading"][];
         };
+        /**
+         * @description Coada de la un punct de interes într-un moment: câți oameni așteaptă și, dacă
+         *     senzorul o poate estima, cât ar aștepta cineva care se așază acum. Senzorul
+         *     numără toți oamenii din coadă, cu sau fără aplicație, și nu știe cine sunt.
+         */
+        QueueReading: {
+            /** @description UUID-ul citirii; după el se elimină duplicatele. */
+            reading_id: components["schemas"]["Uuid"];
+            /** @description Id-ul unui punct de interes din harta evenimentului. */
+            poi_id: components["schemas"]["Slug"];
+            /** @description Momentul în care a fost numărată coada. */
+            measured_at: components["schemas"]["Timestamp"];
+            time_basis: components["schemas"]["TimeBasis"];
+            /** @description Oameni la coadă în acel moment. Zero este o citire validă; un senzor căzut nu trimite nimic. */
+            waiting: number;
+            /**
+             * @description Așteptarea estimată pentru cineva care se așază acum la coadă, în secunde,
+             *     pe același ceas ca `time_basis`. Lipsește când senzorul nu o poate estima.
+             */
+            wait_seconds?: number;
+            /** @description Adevărat pentru citirile generate de simulator. */
+            virtual: boolean;
+        };
+        QueueReadingBatch: {
+            readings: components["schemas"]["QueueReading"][];
+        };
         IngestResult: {
             /** @description Scrise acum. */
             accepted: number;
@@ -960,8 +1088,11 @@ export interface components {
         };
         IngestRejection: {
             id: components["schemas"]["Uuid"];
-            /** @enum {string} */
-            reason: "unknown_device" | "unknown_zone" | "unknown_sensor" | "invalid";
+            /**
+             * @description `unknown_poi` apare doar la citirile de coadă.
+             * @enum {string}
+             */
+            reason: "unknown_device" | "unknown_zone" | "unknown_sensor" | "unknown_poi" | "invalid";
         };
         Occupancy: {
             event_id: components["schemas"]["Slug"];
@@ -1055,6 +1186,58 @@ export interface components {
              *     intervalele care nu au început.
              */
             actual?: components["schemas"]["Estimate"];
+        };
+        /**
+         * @description Publicul cu bilet aflat pe drum, pe inelele de distanță din `approach_thresholds_m`.
+         *     Doar telefoanele cu bilet trimit `approach`; publicul de promenadă nu este urmărit în
+         *     afara perimetrului. Serverul știe inelul fiecărui telefon, nu și direcția: nu există
+         *     coordonate. Un telefon este pe drum cât ultimul lui semn este un `approach` trimis
+         *     după ultima ieșire și nu a intrat încă; iese din cifre la 30 de minute după ora la
+         *     care trebuia să ajungă, dacă nu a intrat.
+         */
+        ApproachRings: {
+            event_id: components["schemas"]["Slug"];
+            evening: components["schemas"]["EveningDate"];
+            as_of: components["schemas"]["Timestamp"];
+            simulated: boolean;
+            /**
+             * @description Câte un inel pentru fiecare valoare din `approach_thresholds_m`, de la cel mai
+             *     depărtat la cel mai apropiat.
+             */
+            rings: components["schemas"]["ApproachRing"][];
+            /**
+             * @description iPhone-urile echipei aflate pe drum, cu nume. Sunt singurele telefoane numite și
+             *     nu se ascund sub pragul de 10; în cifrele inelelor se numără ca orice telefon.
+             */
+            puppets: components["schemas"]["PuppetApproach"][];
+        };
+        /**
+         * @description Un inel: telefoanele al căror ultim `approach` a trecut pragul `distance_m` și nu
+         *     încă pe următorul, mai apropiat.
+         */
+        ApproachRing: {
+            /** @description Pragul pe care telefoanele din inel l-au trecut ultimul, în metri. */
+            distance_m: number;
+            /** @description Oamenii aflați acum în inel, care nu au intrat încă. */
+            on_the_way: components["schemas"]["Estimate"];
+            /**
+             * @description Dintre ei, cei așteptați să ajungă în următoarele 15 minute, după timpul lor de
+             *     drum. Aceeași regulă ca `next_15m` din sosiri: ora sosirii înainte de `as_of`
+             *     plus 15 minute.
+             */
+            arriving_15m: components["schemas"]["Estimate"];
+        };
+        /** @description Un iPhone al echipei aflat pe drum și inelul în care se află. */
+        PuppetApproach: {
+            device_id: components["schemas"]["Uuid"];
+            label: string;
+            /** @description Inelul în care se află, adică `distance_m` al unui element din `rings`. */
+            distance_m: number;
+            /**
+             * @description Timpul de drum rămas de la `as_of`, în secunde pe ceasul evenimentului. Zero
+             *     înseamnă „sosește acum”.
+             */
+            eta_seconds?: number;
         };
         VisitorSplit: {
             event_id: components["schemas"]["Slug"];
@@ -1235,6 +1418,65 @@ export interface components {
             /** @description Trecerile din ultimele 5 minute. */
             last_5m?: number;
         };
+        Queues: {
+            event_id: components["schemas"]["Slug"];
+            as_of: components["schemas"]["Timestamp"];
+            /** @description Adevărat dacă ceasul este simulat sau dacă cel puțin o coadă vine de la un senzor virtual. */
+            simulated: boolean;
+            /**
+             * @description Punctele de interes care au trimis cel puțin o citire în seara în curs, în
+             *     ordinea `poi_id`.
+             */
+            queues: components["schemas"]["PoiQueue"][];
+        };
+        /**
+         * @description Coada de la un punct de interes, din ultima citire de până acum, pe ceasul
+         *     evenimentului. Este o numărătoare într-un punct, ca la senzorii de la porți:
+         *     exactă, fără identitate, deci nu se ascunde sub 10 oameni.
+         *
+         *     Când `status` este `no_data`, `waiting`, `wait_seconds`, `level` și `trend` sunt
+         *     ultimele valori cunoscute, nu cele de acum: clientul scrie „fără date” și nu
+         *     arată coada ca liberă.
+         */
+        PoiQueue: {
+            poi_id: components["schemas"]["Slug"];
+            name: string;
+            category: components["schemas"]["PoiCategory"];
+            /** @description Zona care conține punctul sau perimetrul, ca în `/pois`. */
+            zone_id?: components["schemas"]["Slug"];
+            /** @description Partenerul, pentru activări. */
+            brand?: string;
+            /** @description Oameni la coadă la ultima citire. */
+            waiting: number;
+            /**
+             * @description Așteptarea estimată pentru cineva care se așază acum, din ultima citire.
+             *     Lipsește când citirea nu o are.
+             */
+            wait_seconds?: number;
+            /**
+             * @description Cât de aglomerat este. Din așteptarea estimată, când ultima citire o are:
+             *     sub 3 minute `free`, sub 8 minute `moderate`, altfel `busy`. Fără ea, din
+             *     `waiting`: 0–3 oameni `free`, 4–10 `moderate`, peste 10 `busy`.
+             * @enum {string}
+             */
+            level: "free" | "moderate" | "busy";
+            /**
+             * @description Încotro merge coada: `waiting` din ultima citire față de citirea cea mai
+             *     apropiată de momentul cu 5 minute mai devreme, pe ceasul evenimentului,
+             *     dintre cele cu cel mult 10 minute mai vechi decât ultima. O diferență de cel
+             *     mult un om este `steady`; la fel când nu există o citire mai veche.
+             * @enum {string}
+             */
+            trend: "falling" | "steady" | "rising";
+            /** @description Momentul ultimei citiri, pe ceasul evenimentului. */
+            measured_at: components["schemas"]["Timestamp"];
+            /**
+             * @description `ok`: există o citire din ultimele 5 minute de pe ceasul evenimentului.
+             *     `no_data`: nu există, deci coada nu se cunoaște și nu se arată ca liberă.
+             *     Cât simularea este în pauză, starea nu se schimbă.
+             */
+            status: components["schemas"]["SensorStatus"];
+        };
         Clock: {
             /** @enum {string} */
             mode: "real" | "simulated";
@@ -1334,6 +1576,8 @@ export interface components {
             target?: components["schemas"]["Coordinates"];
             /** @description Crește cu unu la fiecare mutare; zero înainte de prima. */
             sequence: number;
+            /** @description Crește cu unu la fiecare cerere de notificare de activare; zero înainte de prima. */
+            notify_sequence: number;
         };
     };
     responses: {
@@ -1854,6 +2098,62 @@ export interface operations {
             422: components["responses"]["Invalid"];
         };
     };
+    postQueueReadings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "readings": [
+                 *         {
+                 *           "reading_id": "9a4e1c70-3b2d-4f6a-8c15-7d0e2b9f4a01",
+                 *           "poi_id": "partener-ursus-cooler",
+                 *           "measured_at": "2025-07-12T21:40:00Z",
+                 *           "time_basis": "event",
+                 *           "waiting": 12,
+                 *           "wait_seconds": 540,
+                 *           "virtual": true
+                 *         },
+                 *         {
+                 *           "reading_id": "9a4e1c70-3b2d-4f6a-8c15-7d0e2b9f4a02",
+                 *           "poi_id": "toaleta-vest",
+                 *           "measured_at": "2025-07-12T21:40:00Z",
+                 *           "time_basis": "event",
+                 *           "waiting": 2,
+                 *           "virtual": true
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["QueueReadingBatch"];
+            };
+        };
+        responses: {
+            /** @description Lotul a fost procesat. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "accepted": 2,
+                     *       "duplicates": 0,
+                     *       "rejected": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["IngestResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Invalid"];
+        };
+    };
     getOccupancy: {
         parameters: {
             query?: {
@@ -2047,6 +2347,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Arrivals"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getApproachRings: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
+                 *     seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
+                 *     evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
+                 *     modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
+                 *     seară; panoul trimite seara explicit până pornește simularea.
+                 */
+                evening?: components["parameters"]["Evening"];
+            };
+            header?: never;
+            path: {
+                event_id: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Inelele la `as_of`, de la cel mai depărtat la cel mai apropiat. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "event_id": "beach-please-2025",
+                     *       "evening": "2025-07-12",
+                     *       "as_of": "2025-07-12T17:50:00Z",
+                     *       "simulated": true,
+                     *       "rings": [
+                     *         {
+                     *           "distance_m": 5000,
+                     *           "on_the_way": {
+                     *             "hidden": false,
+                     *             "people": 210,
+                     *             "devices": 42
+                     *           },
+                     *           "arriving_15m": {
+                     *             "hidden": false,
+                     *             "people": 0,
+                     *             "devices": 0
+                     *           }
+                     *         },
+                     *         {
+                     *           "distance_m": 4000,
+                     *           "on_the_way": {
+                     *             "hidden": false,
+                     *             "people": 175,
+                     *             "devices": 35
+                     *           },
+                     *           "arriving_15m": {
+                     *             "hidden": true
+                     *           }
+                     *         },
+                     *         {
+                     *           "distance_m": 3000,
+                     *           "on_the_way": {
+                     *             "hidden": false,
+                     *             "people": 140,
+                     *             "devices": 28
+                     *           },
+                     *           "arriving_15m": {
+                     *             "hidden": false,
+                     *             "people": 110,
+                     *             "devices": 22
+                     *           }
+                     *         },
+                     *         {
+                     *           "distance_m": 2000,
+                     *           "on_the_way": {
+                     *             "hidden": true
+                     *           },
+                     *           "arriving_15m": {
+                     *             "hidden": true
+                     *           }
+                     *         },
+                     *         {
+                     *           "distance_m": 1000,
+                     *           "on_the_way": {
+                     *             "hidden": false,
+                     *             "people": 0,
+                     *             "devices": 0
+                     *           },
+                     *           "arriving_15m": {
+                     *             "hidden": false,
+                     *             "people": 0,
+                     *             "devices": 0
+                     *           }
+                     *         }
+                     *       ],
+                     *       "puppets": [
+                     *         {
+                     *           "device_id": "3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10",
+                     *           "label": "iPhone 1",
+                     *           "distance_m": 3000,
+                     *           "eta_seconds": 360
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ApproachRings"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -2347,6 +2757,63 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getQueues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cozile de acum. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "event_id": "beach-please-2025",
+                     *       "as_of": "2025-07-12T21:42:00Z",
+                     *       "simulated": true,
+                     *       "queues": [
+                     *         {
+                     *           "poi_id": "partener-ursus-cooler",
+                     *           "name": "Ursus Cooler",
+                     *           "category": "activation",
+                     *           "zone_id": "perimetru",
+                     *           "brand": "Ursus",
+                     *           "waiting": 12,
+                     *           "wait_seconds": 540,
+                     *           "level": "busy",
+                     *           "trend": "rising",
+                     *           "measured_at": "2025-07-12T21:40:00Z",
+                     *           "status": "ok"
+                     *         },
+                     *         {
+                     *           "poi_id": "toaleta-vest",
+                     *           "name": "Toaletă",
+                     *           "category": "toilet",
+                     *           "zone_id": "perimetru",
+                     *           "waiting": 2,
+                     *           "level": "free",
+                     *           "trend": "steady",
+                     *           "measured_at": "2025-07-12T21:40:00Z",
+                     *           "status": "ok"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Queues"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     streamLive: {
         parameters: {
             query?: never;
@@ -2533,6 +3000,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["Puppet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    notifyPuppet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marioneta, cu noul `notify_sequence`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "device_id": "9a7c1e44-2b0f-4a8d-8f3e-6d5c4b3a2f11",
+                     *       "label": "Marioneta 1",
+                     *       "target": {
+                     *         "lat": 43.9651,
+                     *         "lon": 28.6421
+                     *       },
+                     *       "sequence": 4,
+                     *       "notify_sequence": 1
+                     *     }
+                     */
                     "application/json": components["schemas"]["Puppet"];
                 };
             };
