@@ -34,6 +34,7 @@ from urllib.parse import parse_qs, urlparse
 
 import recording
 import simulate
+from advertise import Advertiser
 from bar import QueueTracker
 from drivers import LD2450, NO_TARGET_MM, Laser, log
 from gate import GateCounter
@@ -362,6 +363,7 @@ def main() -> None:
     ap.add_argument("--replay", metavar="FILE", help="run a recording through the counting logic and exit")
     ap.add_argument("--truth", default="", help='with --replay: hand counts, e.g. "in=25,out=24"')
     ap.add_argument("--accept", action="store_true", help="with --replay: lock today's result as the golden test")
+    ap.add_argument("--no-announce", action="store_true", help="do not announce the unit on the network (Bonjour)")
     args = ap.parse_args()
 
     if args.check:
@@ -437,11 +439,18 @@ def main() -> None:
     def stop(*_):
         raise KeyboardInterrupt            # systemctl stop: închidem curat înregistrarea
     signal.signal(signal.SIGTERM, stop)
+    advertiser = None
     try:
+        if not args.no_announce:                   # aplicația găsește unitatea fără adresă scrisă de mână
+            advertiser = Advertiser(args.http_port, args.sensor_id,
+                                    local_ip if args.host == "0.0.0.0" else (lambda: args.host))
+            advertiser.start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if advertiser:
+            advertiser.stop()
         if unit.recorder:
             unit.recorder.close()
 

@@ -39,6 +39,31 @@ struct SensorDataTests {
         #expect(try SensorData.decode(Data(gateJSON.utf8)).laser.mounted, "an older Pi without the field has a laser")
     }
 
+    @Test func readsTheAnnouncedPi() {
+        let pi = FoundPi.from(name: "FestFlow senzor-poarta-arena (bytem3pro)",
+                              txt: ["addr": "192.168.83.246", "port": "8080", "id": "senzor-poarta-arena", "host": "bytem3pro.local"])
+        #expect(pi?.address == "192.168.83.246:8080")
+        #expect(pi?.sensorId == "senzor-poarta-arena")
+        #expect(FoundPi.from(name: "x", txt: ["host": "bytem3pro.local"])?.address == "bytem3pro.local:8080",
+                "without an address, the .local name and the default port")
+        #expect(FoundPi.from(name: "x", txt: ["id": "senzor-poarta-vest"]) == nil, "nothing to connect to")
+        #expect(PiAddress.url(pi!.address, path: "data")?.absoluteString == "http://192.168.83.246:8080/data")
+    }
+
+    @Test func connectsByItselfToAFoundPi() {
+        let model = SensorModel()
+        model.address = "nowhere.invalid"
+        let arena = FoundPi(name: "FestFlow senzor-poarta-arena (bytem3pro)", sensorId: "senzor-poarta-arena", address: "192.168.83.246:8080")
+        model.discovered([arena])
+        #expect(model.address == arena.address, "not connected yet: it takes the Pi it found")
+        let gate = try! SensorData.decode(Data(gateJSON.utf8))
+        model.record(gate)
+        let other = FoundPi(name: "FestFlow senzor-poarta-vest (alt-pi)", sensorId: "senzor-poarta-vest", address: "192.168.83.250:8080")
+        model.discovered([other])
+        #expect(model.address == arena.address, "connected and working: it stays")
+        #expect(model.found == [other])
+    }
+
     @Test func decodesBar() throws {
         let data = try SensorData.decode(Data(barJSON.utf8))
         #expect(data.cfg.mode == .bar)

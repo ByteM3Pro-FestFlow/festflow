@@ -71,6 +71,8 @@ Aplicația citește datele de la `http://<nume-pi>.local:8080/data`. Reglajele �
 
 Laptopul, telefonul cu aplicația și Pi-ul trebuie să fie în aceeași rețea. Pi-ul echipei se numește `bytem3pro` și se găsește ca `bytem3pro.local`.
 
+- **Aplicația găsește singură unitatea.** Unitatea se anunță în rețea ca `_festflow-senzor._tcp` (Bonjour), cu adresa IP, portul și senzorul. Dacă aplicația nu primește date de la adresa din Reglaje, trece singură pe o unitate găsită; în Reglaje, la „Găsite în rețea”, poți alege alta. Anunțul se reface când Pi-ul schimbă rețeaua și dispare când serviciul se oprește. Cere pachetul `zeroconf` (din `requirements.txt`); fără el, unitatea merge, dar adresa se scrie de mână. Pe Wi-Fi-ul sălii, anunțul poate ajunge la telefon chiar dacă conexiunile nu trec (vezi mai jos).
+
 - **Găsește Pi-ul**, de pe laptop: `python3 sensors/find_pi.py`. Întreabă rețeaua ce Raspberry Pi-uri se anunță (după adresa lor hardware) și arată adresa, dacă aplicația răspunde și comanda SSH. Pe un hotspot încearcă și fiecare adresă; pe Wi-Fi-ul mare al sălii, nu atinge dispozitivele altora.
 - **SSH fără parolă:** o dată, de pe laptop, `ssh-copy-id <utilizator>@bytem3pro.local`; cere parola Pi-ului o singură dată.
 - **Hotspotul ca rezervă:** pe Pi, o dată, `bash network.sh`. Salvează hotspotul telefonului cu prioritate mai mică decât Wi-Fi-ul sălii, deci Pi-ul trece singur pe el când nu găsește altă rețea cunoscută. Ca să treacă acum: `sudo nmcli connection up festflow-hotspot`. Dacă Pi-ul nu vede hotspotul unui iPhone, pornește „Maximizează compatibilitatea” la Hotspot personal.
@@ -88,7 +90,7 @@ Aplicație SwiftUI separată de cea a vizitatorilor, pentru echipa care stă lâ
 xcodegen generate && open SenzorFestFlow.xcodeproj
 ```
 
-Alege iPhone-ul (sau un simulator) și apasă Run. Instalarea pe un telefon are aceiași pași ca în `ios/README.md`. La prima pornire iOS cere acces la rețeaua locală: permite-l. În Reglaje scrie adresa Pi-ului (implicit `bytem3pro.local`, Pi-ul echipei; în simulator `127.0.0.1`) și cheia pentru reglaje. Cheia stă în Keychain-ul telefonului.
+Alege iPhone-ul (sau un simulator) și apasă Run. Instalarea pe un telefon are aceiași pași ca în `ios/README.md`. La prima pornire iOS cere acces la rețeaua locală: permite-l. Aplicația caută singură unitatea în rețea; dacă nu o găsește, în Reglaje scrie adresa Pi-ului (implicit `bytem3pro.local`, Pi-ul echipei; în simulator `127.0.0.1`). Tot în Reglaje se scrie cheia pentru reglaje. Cheia stă în Keychain-ul telefonului.
 
 Telefonul și Pi-ul trebuie să fie în aceeași rețea; vezi „Rețeaua”.
 
@@ -121,6 +123,7 @@ python3 sensors/festflow_sensor.py --replay sensors/tests/recordings/poarta-1.js
 | --- | --- |
 | `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`GET /data`, `POST /set`, `POST /reset` cu cheie) |
 | `deploy.sh` | Trimite codul de pe laptop pe Pi și repornește serviciul |
+| `advertise.py` | Anunțul Bonjour prin care aplicația găsește unitatea (`--no-announce` îl oprește) |
 | `find_pi.py` | Găsește Pi-ul în rețeaua laptopului |
 | `network.sh` | Pe Pi: hotspotul telefonului ca rețea de rezervă |
 | `drivers.py` | Radarul (UART, 256000 baud) și laserul (I2C) |
@@ -138,6 +141,7 @@ python3 tests/test_bar.py
 python3 tests/test_uplink.py
 python3 tests/test_recordings.py   # testele de aur
 python3 tests/test_serial.py   # cere pyserial
+python3 tests/test_advertise.py   # cere zeroconf
 xcodebuild test -project ios/SenzorFestFlow.xcodeproj -scheme SenzorFestFlow -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 

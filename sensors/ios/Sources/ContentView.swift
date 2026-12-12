@@ -56,7 +56,7 @@ struct ContentView: View {
                     ContentUnavailableView {
                         Label("Nu pot ajunge la Raspberry Pi", systemImage: "wifi.exclamationmark")
                     } description: {
-                        Text("Telefonul și Pi-ul trebuie să fie în aceeași rețea. Adresa încercată: \(model.address)")
+                        Text("Telefonul și Pi-ul trebuie să fie în aceeași rețea. Adresa încercată: \(model.address). Caut senzorul în rețea…")
                     } actions: {
                         Button("Schimbă adresa") { showSettings = true }
                             .buttonStyle(.bordered)

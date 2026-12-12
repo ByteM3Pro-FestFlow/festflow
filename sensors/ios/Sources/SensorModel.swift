@@ -71,14 +71,29 @@ final class SensorModel {
     /// Pi-ul a refuzat ultima schimbare: cheia lipsește sau e greșită.
     private(set) var keyRejected = false
 
+    /// Pi-urile cu senzorul găsite acum în rețea.
+    private(set) var found: [FoundPi] = []
+    @ObservationIgnored private lazy var finder = PiFinder { [weak self] in self?.discovered($0) }
+
     /// Trei cereri pierdute la rând: cifrele de pe ecran nu mai sunt actuale.
     var isLost: Bool { failures >= 3 }
 
     func poll() async {
+        finder.start()
+        defer { finder.stop() }
         while !Task.isCancelled {
             await request("data")
             try? await Task.sleep(for: .milliseconds(isLost ? 1000 : fast ? 100 : 250))
         }
+    }
+
+    /// Se leagă singur la un Pi găsit în rețea: la prima pornire sau când cel de la adresa curentă tace.
+    func discovered(_ pis: [FoundPi]) {
+        found = pis
+        guard data == nil || isLost,
+              !pis.contains(where: { $0.address == address }),
+              let first = pis.first else { return }
+        address = first.address
     }
 
     func set(_ name: String, _ value: String) async {

@@ -44,7 +44,7 @@ http = free_port()
 settings = Path(tempfile.mkdtemp()) / "settings.json"
 env = {**os.environ, "FESTFLOW_KEY": KEY}
 env.pop("FESTFLOW_API_URL", None); env.pop("FESTFLOW_TOKEN", None)
-app = subprocess.Popen([sys.executable, APP, "--mode", "bar", "--host", "127.0.0.1", "--port", port, "--baud", BAUD, "--no-laser", "--http-port", str(http), "--settings", str(settings)],
+app = subprocess.Popen([sys.executable, APP, "--mode", "bar", "--host", "127.0.0.1", "--port", port, "--baud", BAUD, "--no-laser", "--http-port", str(http), "--settings", str(settings), "--no-announce"],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
 try:
     time.sleep(5)
