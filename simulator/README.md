@@ -180,7 +180,16 @@ Un iPhone real, listat de API, este în simulator doar un marcaj: nu este om, nu
 
 Mulțimea nu observă telefonul. Marcajul nu este numărat nicăieri (zone, alei, cozi, senzori), iar toate tragerile la sorți vin dintr-un generator propriu, pornit din `device_id`. `tests/test_autowalk.py` arată că seara mulțimii este identică, eveniment cu eveniment, cu telefonul mergând sau stând, și că același telefon face același drum la fiecare rulare.
 
-Viteza de redare contează doar pentru opririle telefonului: serverul i-o dă motorului cu `set_playback_speed`. Fără `--publish`, mersul se vede doar pe harta simulatorului.
+Viteza de redare contează doar pentru opririle telefonului: serverul i-o dă motorului cu `set_playback_speed`.
+
+Cu `--publish`, mersul ajunge la telefonul adevărat și folosește favoriții lui:
+
+- **Ținte spre punte.** Locul în care a ajuns marcajul pleacă spre API pe același drum ca o mutare cu mouse-ul (`POST /v1/simulation/puppets/{device_id}/move`), de unde îl ia puntea de pe Mac. Pleacă cel mult o țintă la 2 secunde reale pentru fiecare telefon, cât de des citește și puntea, și numai ținta cea mai nouă; un telefon care stă pe loc nu mai trimite nimic. Ținta trimisă de simulator și citită înapoi din `GET /v1/simulation/puppets` nu este o mutare nouă și nu oprește mersul.
+- **O mână oprește mersul.** O mutare făcută în panoul web sau în camera de control oprește mersul automat al acelui telefon.
+- **Favoriți din API.** Simulatorul citește `GET /v1/devices/{device_id}/events/{event_id}/preferences` când apare telefonul și apoi o dată pe minut real, deci un artist ales în aplicație se vede în traseu în cel mult un minut. Un răspuns 404 înseamnă „niciun favorit”; la orice altă eroare rămâne ce se știa, iar simularea nu așteaptă răspunsul.
+- **Simulatorul tot nu vorbește în numele telefonului.** Nu îl înregistrează și nu trimite evenimente de locație pentru el.
+
+Fără `--publish`, sau cât API-ul nu răspunde, mersul continuă doar pe harta simulatorului și nu se strânge nicio coadă de ținte vechi.
 
 ### Verificările de consistență
 
