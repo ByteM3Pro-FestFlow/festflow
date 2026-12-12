@@ -34,7 +34,7 @@
     },
     "decision_id": {
       "$ref": "#/$defs/Uuid",
-      "description": "Hotărârea din care face parte comanda."
+      "description": "Decizia din care face parte comanda."
     },
     "action": {
       "$ref": "#/$defs/Action"
@@ -53,7 +53,7 @@
   },
   "$defs": {
     "Action": {
-      "description": "Ce i se cere lumii simulate. Câmpul `kind` alege forma. Fiecare fel are un\nsingur efect, ca să aibă un singur nivel de autonomie și o singură comandă\ninversă. Aceeași formă apare într-o comandă pentru simulator și într-o acțiune\na unei hotărâri.\n",
+      "description": "Ce i se cere lumii simulate. Câmpul `kind` alege forma. Fiecare fel are un\nsingur efect, ca să aibă un singur nivel de autonomie și o singură comandă\ninversă. Aceeași formă apare într-o comandă pentru simulator și într-o acțiune\na unei decizii.\n",
       "oneOf": [
         {
           "$ref": "#/$defs/MoveStaffAction"

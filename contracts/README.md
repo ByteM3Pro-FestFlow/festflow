@@ -1,6 +1,6 @@
 # Contractele FestFlow, v1
 
-Tot ce schimbă două componente între ele este definit aici: API-ul, formatul evenimentelor de locație, citirile senzorilor, citirile de coadă, tabloul operațional, comenzile pentru simulator, hotărârile agentului și uneltele MCP. Acoperă doar varianta de semifinală din `docs/01-semifinala.md`.
+Tot ce schimbă două componente între ele este definit aici: API-ul, formatul evenimentelor de locație, citirile senzorilor, citirile de coadă, tabloul operațional, comenzile pentru simulator, deciziile agentului și uneltele MCP. Acoperă doar varianta de semifinală din `docs/01-semifinala.md`.
 
 ## Fișiere
 
@@ -69,7 +69,7 @@ Un singur token fix, trimis ca `Authorization: Bearer <token>` la fiecare apel, 
 | Telefon (`device_id`), eveniment de locație și citire de senzor (`id`), citire de coadă (`reading_id`) | UUID generat de client; serverul nu ține cont de majuscule și răspunde cu litere mici | `3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10` |
 | Eveniment, zonă, poartă, senzor, punct de interes, artist, concert, incident | Text stabil: litere mici fără diacritice, cifre, cratime (`^[a-z0-9]+(-[a-z0-9]+)*$`, cel mult 64 de caractere) | `arena`, `sala-comedie`, `poarta-vest`, `senzor-poarta-vest`, `partener-red-bull`, `asap-rocky`, `incident-3` |
 | Alee (`PathId`) | Cele două noduri din hartă, despărțite de două cratime | `j-sud--j-arena` |
-| Hotărâre, acțiune, comandă, regulă a agentului | UUID generat de server | `6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90` |
+| Decizie, acțiune, comandă, regulă a agentului | UUID generat de server | `6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90` |
 | Rularea simulatorului (`run_id`) | Text ales de simulator, altul la fiecare rulare, cel mult 64 de caractere | `seara-agent-7f3a` |
 
 Două nume care se pot încurca: `event_id` este festivalul, iar `id` dintr-un eveniment de locație este UUID-ul acelui eveniment.
@@ -178,7 +178,7 @@ Produsul este un agent de operațiuni supravegheat de om. Contractul îi dă tre
 - Angajații apar doar ca numere pe post și pe rol. Niciun mesaj din contract nu numește un om, nici măcar printr-un id: o mutare se anulează numind comanda care a făcut-o.
 - Sunt date operaționale, deci nu trec prin pragul de 10. Cifrele despre vizitatori din același strat (`arriving_15m`, `notified`, cifrele din `evidence`) îl respectă.
 - Un tablou vechi nu se citește ca zero: după 60 de secunde reale fără unul nou, `status` este `no_data`.
-- `score` este scorul simulatorului, calculat din adevărul lui. Se arată ca atare și nu ajunge la agent.
+- `score` este scorul simulatorului, calculat din adevărul lui. Se arată ca atare și nu ajunge la agent. `score.live` și `score.baselines` (aceeași seară fără dispecer și doar cu dispecerul) au aceleași chei și sunt tăiate la același `as_of`, deci stau una lângă alta.
 - `run_id` numește rularea. Comenzile unei rulări nu se aplică în alta.
 
 **Comenzile.** Simulatorul nu primește conexiuni. Citește des `GET /v1/simulation/commands`, aplică fiecare comandă o singură dată, după `id`, și raportează cu `POST /v1/simulation/commands/{command_id}/result` dacă a aplicat-o (`applied`, cu `effect`) sau a refuzat-o (`refused`, cu `reason`). O comandă se aplică întreagă sau deloc.
@@ -198,10 +198,10 @@ Produsul este un agent de operațiuni supravegheat de om. Contractul îi dă tre
 
 Nivelul de autonomie îl hotărăște codul, după felul acțiunii, nu modelul. În modul `supervised`, și acțiunile `automatic` așteaptă acceptul. Codurile de refuz, ale simulatorului și ale limitelor din backend, sunt în schema `Refusal`; lista se poate lungi, deci un cod necunoscut se tratează ca un refuz obișnuit.
 
-**Hotărârile.** O hotărâre (`Decision`) spune ce a văzut agentul (`evidence`: fiecare cifră cu serviciul care a produs-o și momentul ei), ce a hotărât (`actions`), de ce (`summary`, `reasoning`) și ce a ieșit după 10 minute de pe ceasul evenimentului (`outcome`). Toate cifrele sunt produse de cod; modelul doar alege și explică.
+**Deciziile.** O decizie (`Decision`) spune ce a văzut agentul (`evidence`: fiecare cifră cu serviciul care a produs-o și momentul ei), ce a hotărât (`actions`), de ce (`summary`, `reasoning`) și ce a ieșit după 10 minute de pe ceasul evenimentului (`outcome`). Toate cifrele sunt produse de cod; modelul doar alege și explică.
 
-- Omul acceptă, respinge sau anulează o hotărâre întreagă (`accept`, `reject`, `undo`). Cele trei apeluri sunt idempotente, deci un buton apăsat de două ori nu trimite două comenzi.
-- O hotărâre se schimbă după ce apare. `revision` crește la fiecare schimbare; `GET .../agent/decisions?after_revision=` aduce doar ce s-a schimbat. Fluxul live trimite hotărârea întreagă la fiecare schimbare (`decision`).
+- Omul acceptă, respinge sau anulează o decizie întreagă (`accept`, `reject`, `undo`). Cele trei apeluri sunt idempotente, deci un buton apăsat de două ori nu trimite două comenzi.
+- O decizie se schimbă după ce apare. `revision` crește la fiecare schimbare; `GET .../agent/decisions?after_revision=` aduce doar ce s-a schimbat. Fluxul live trimite decizia întreagă la fiecare schimbare (`decision`).
 - `GET` și `PUT .../agent/mode`: `off`, `supervised`, `autonomous`. `status: paused` înseamnă că agentul ar trebui să meargă, dar s-a oprit singur; dispecerul lucrează mai departe.
 - Regulile organizatorului (`.../agent/policies`) sunt texte scurte. Le adaugă doar omul; chatul poate doar propune una (`policy_proposal`).
 - Chatul (`POST .../agent/chat`) doar citește: din el nu pleacă nicio comandă.

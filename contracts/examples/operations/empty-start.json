@@ -13,14 +13,19 @@
   "incidents": [],
   "staff_pool": [],
   "score": {
-    "coverage": 1,
-    "needs_open": 0,
-    "staff_shortfall": 0,
-    "uncovered_staff_minutes": 0,
-    "max_gate_wait_seconds": 0,
-    "incidents_open": 0,
-    "incidents_resolved": 0,
-    "incidents_failed": 0,
-    "moves": 0
+    "now": {
+      "coverage": 1,
+      "needs_open": 0,
+      "staff_shortfall": 0,
+      "incidents_open": 0
+    },
+    "live": {
+      "coverage_mean": 1,
+      "uncovered_staff_minutes": 0,
+      "max_gate_wait_seconds": 0,
+      "incidents_resolved": 0,
+      "incidents_failed": 0,
+      "moves": 0
+    }
   }
 }

@@ -293,67 +293,22 @@
     },
     "OperationsScore": {
       "type": "object",
-      "description": "Scorul simulatorului, de la începutul rulării. Este singurul lucru din tablou\ncalculat din adevărul simulării, pe care un sistem real nu l-ar avea: se arată\nca scor al simulatorului și nu ajunge la agent.\n",
+      "description": "Scorul simulatorului. Este singurul lucru din tablou calculat din adevărul\nsimulării, pe care un sistem real nu l-ar avea: se arată ca scor al\nsimulatorului, cu „Date simulate”, și nu ajunge la agent.\n\n`now` este starea din clipa tabloului. `live` adună de la începutul rulării.\n`baselines` sunt aceleași totaluri pentru aceeași seară rulată fără agent, tăiate\nde simulator la același `as_of`, ca rularea de acum să nu fie comparată cu o\nseară încheiată.\n",
       "required": [
-        "coverage",
-        "needs_open",
-        "staff_shortfall",
-        "uncovered_staff_minutes",
-        "max_gate_wait_seconds",
-        "incidents_open",
-        "incidents_resolved",
-        "incidents_failed",
-        "moves"
+        "now",
+        "live"
       ],
       "additionalProperties": false,
       "properties": {
-        "coverage": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1,
-          "description": "Partea de nevoi acoperite acum; 1 când nu lipsește nimeni."
+        "now": {
+          "$ref": "#/$defs/ScoreNow"
         },
-        "needs_open": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Câte locuri au acum mai puțini oameni decât le trebuie."
+        "live": {
+          "$ref": "#/$defs/ScoreTotals"
         },
-        "staff_shortfall": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Câți oameni lipsesc acum, fără cei aflați pe drum."
-        },
-        "uncovered_staff_minutes": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Minutele de pe ceasul evenimentului în care a lipsit câte un om, adunate."
-        },
-        "max_gate_wait_seconds": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Cea mai lungă așteptare la o poartă."
-        },
-        "incidents_open": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "incidents_resolved": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "incidents_failed": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "mean_response_seconds": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Timpul mediu până ajunge cineva la un incident. Lipsește până la primul răspuns."
-        },
-        "moves": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Câte mutări de angajați a hotărât dispecerul."
+        "baselines": {
+          "$ref": "#/$defs/ScoreBaselines",
+          "description": "Lipsește când scenariul nu are rulări de referință păstrate sau când\nrularea de acum nu mai poate fi comparată cu ele (alt scenariu, altă\nsămânță, altă populație).\n"
         }
       }
     },
@@ -488,6 +443,127 @@
           "items": {
             "$ref": "#/$defs/PostStaffByRole"
           }
+        }
+      }
+    },
+    "ScoreBaselines": {
+      "type": "object",
+      "description": "Aceeași seară, cu aceeași sămânță, rulată fără agent.",
+      "required": [
+        "no_dispatcher",
+        "dispatcher_only"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "no_dispatcher": {
+          "$ref": "#/$defs/ScoreTotals",
+          "description": "Fără dispecer și fără agent."
+        },
+        "dispatcher_only": {
+          "$ref": "#/$defs/ScoreTotals",
+          "description": "Doar cu dispecerul automat."
+        }
+      }
+    },
+    "ScoreNow": {
+      "type": "object",
+      "description": "Starea din clipa tabloului; nu se compară cu rulările de referință.",
+      "required": [
+        "coverage",
+        "needs_open",
+        "staff_shortfall",
+        "incidents_open"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Partea de nevoi acoperite acum; 1 când nu lipsește nimeni."
+        },
+        "needs_open": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câte locuri au acum mai puțini oameni decât le trebuie."
+        },
+        "staff_shortfall": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câți oameni lipsesc acum, fără cei aflați pe drum."
+        },
+        "incidents_open": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ScoreTotals": {
+      "type": "object",
+      "description": "Totaluri de la începutul rulării până la `as_of`. Aceleași chei pentru rularea\nde acum și pentru rulările de referință, ca să poată sta una lângă alta.\n",
+      "required": [
+        "coverage_mean",
+        "uncovered_staff_minutes",
+        "max_gate_wait_seconds",
+        "incidents_resolved",
+        "incidents_failed",
+        "moves"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "coverage_mean": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Media părții de nevoi acoperite, de la deschiderea porților."
+        },
+        "uncovered_staff_minutes": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutele de pe ceasul evenimentului în care a lipsit câte un om, adunate."
+        },
+        "max_gate_wait_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cea mai lungă așteptare la o poartă."
+        },
+        "gate_queue_person_minutes": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutele petrecute la cozile porților, adunate pe toți oamenii."
+        },
+        "incidents_resolved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "incidents_failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mean_response_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Timpul mediu până ajunge cineva la un incident. Lipsește până la primul răspuns."
+        },
+        "stand_served": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Oameni serviți la standuri."
+        },
+        "stand_abandoned": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Oameni care au renunțat la o coadă de la un stand."
+        },
+        "entered": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Oameni intrați în incintă."
+        },
+        "moves": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Câte mutări de angajați s-au făcut, ale dispecerului și prin comenzi."
         }
       }
     },

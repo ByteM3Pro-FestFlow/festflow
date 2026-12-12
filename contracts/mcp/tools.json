@@ -1692,67 +1692,22 @@
           },
           "OperationsScore": {
             "type": "object",
-            "description": "Scorul simulatorului, de la începutul rulării. Este singurul lucru din tablou\ncalculat din adevărul simulării, pe care un sistem real nu l-ar avea: se arată\nca scor al simulatorului și nu ajunge la agent.\n",
+            "description": "Scorul simulatorului. Este singurul lucru din tablou calculat din adevărul\nsimulării, pe care un sistem real nu l-ar avea: se arată ca scor al\nsimulatorului, cu „Date simulate”, și nu ajunge la agent.\n\n`now` este starea din clipa tabloului. `live` adună de la începutul rulării.\n`baselines` sunt aceleași totaluri pentru aceeași seară rulată fără agent, tăiate\nde simulator la același `as_of`, ca rularea de acum să nu fie comparată cu o\nseară încheiată.\n",
             "required": [
-              "coverage",
-              "needs_open",
-              "staff_shortfall",
-              "uncovered_staff_minutes",
-              "max_gate_wait_seconds",
-              "incidents_open",
-              "incidents_resolved",
-              "incidents_failed",
-              "moves"
+              "now",
+              "live"
             ],
             "additionalProperties": false,
             "properties": {
-              "coverage": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1,
-                "description": "Partea de nevoi acoperite acum; 1 când nu lipsește nimeni."
+              "now": {
+                "$ref": "#/$defs/ScoreNow"
               },
-              "needs_open": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Câte locuri au acum mai puțini oameni decât le trebuie."
+              "live": {
+                "$ref": "#/$defs/ScoreTotals"
               },
-              "staff_shortfall": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Câți oameni lipsesc acum, fără cei aflați pe drum."
-              },
-              "uncovered_staff_minutes": {
-                "type": "number",
-                "minimum": 0,
-                "description": "Minutele de pe ceasul evenimentului în care a lipsit câte un om, adunate."
-              },
-              "max_gate_wait_seconds": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Cea mai lungă așteptare la o poartă."
-              },
-              "incidents_open": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "incidents_resolved": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "incidents_failed": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "mean_response_seconds": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Timpul mediu până ajunge cineva la un incident. Lipsește până la primul răspuns."
-              },
-              "moves": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Câte mutări de angajați a hotărât dispecerul."
+              "baselines": {
+                "$ref": "#/$defs/ScoreBaselines",
+                "description": "Lipsește când scenariul nu are rulări de referință păstrate sau când\nrularea de acum nu mai poate fi comparată cu ele (alt scenariu, altă\nsămânță, altă populație).\n"
               }
             }
           },
@@ -1887,6 +1842,127 @@
                 "items": {
                   "$ref": "#/$defs/PostStaffByRole"
                 }
+              }
+            }
+          },
+          "ScoreBaselines": {
+            "type": "object",
+            "description": "Aceeași seară, cu aceeași sămânță, rulată fără agent.",
+            "required": [
+              "no_dispatcher",
+              "dispatcher_only"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "no_dispatcher": {
+                "$ref": "#/$defs/ScoreTotals",
+                "description": "Fără dispecer și fără agent."
+              },
+              "dispatcher_only": {
+                "$ref": "#/$defs/ScoreTotals",
+                "description": "Doar cu dispecerul automat."
+              }
+            }
+          },
+          "ScoreNow": {
+            "type": "object",
+            "description": "Starea din clipa tabloului; nu se compară cu rulările de referință.",
+            "required": [
+              "coverage",
+              "needs_open",
+              "staff_shortfall",
+              "incidents_open"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "coverage": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Partea de nevoi acoperite acum; 1 când nu lipsește nimeni."
+              },
+              "needs_open": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Câte locuri au acum mai puțini oameni decât le trebuie."
+              },
+              "staff_shortfall": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Câți oameni lipsesc acum, fără cei aflați pe drum."
+              },
+              "incidents_open": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "ScoreTotals": {
+            "type": "object",
+            "description": "Totaluri de la începutul rulării până la `as_of`. Aceleași chei pentru rularea\nde acum și pentru rulările de referință, ca să poată sta una lângă alta.\n",
+            "required": [
+              "coverage_mean",
+              "uncovered_staff_minutes",
+              "max_gate_wait_seconds",
+              "incidents_resolved",
+              "incidents_failed",
+              "moves"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "coverage_mean": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Media părții de nevoi acoperite, de la deschiderea porților."
+              },
+              "uncovered_staff_minutes": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Minutele de pe ceasul evenimentului în care a lipsit câte un om, adunate."
+              },
+              "max_gate_wait_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Cea mai lungă așteptare la o poartă."
+              },
+              "gate_queue_person_minutes": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Minutele petrecute la cozile porților, adunate pe toți oamenii."
+              },
+              "incidents_resolved": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "incidents_failed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mean_response_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Timpul mediu până ajunge cineva la un incident. Lipsește până la primul răspuns."
+              },
+              "stand_served": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Oameni serviți la standuri."
+              },
+              "stand_abandoned": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Oameni care au renunțat la o coadă de la un stand."
+              },
+              "entered": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Oameni intrați în incintă."
+              },
+              "moves": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Câte mutări de angajați s-au făcut, ale dispecerului și prin comenzi."
               }
             }
           },
@@ -2300,7 +2376,7 @@
           },
           "Evidence": {
             "type": "object",
-            "description": "O cifră pe care se sprijină o problemă sau o hotărâre: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate` și\npoate fi ascunsă; o cifră operațională vine ca `value`. Exact una dintre ele\neste prezentă.\n",
+            "description": "O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate` și\npoate fi ascunsă; o cifră operațională vine ca `value`. Exact una dintre ele\neste prezentă.\n",
             "required": [
               "metric",
               "label",
@@ -2437,7 +2513,7 @@
               },
               "evidence": {
                 "type": "array",
-                "description": "Cifrele din spatele problemei.",
+                "description": "Cifrele din spatele problemei, cea mai importantă prima.",
                 "items": {
                   "$ref": "#/$defs/Evidence"
                 }
@@ -2484,7 +2560,7 @@
     },
     {
       "name": "list_decisions",
-      "title": "Hotărârile agentului",
+      "title": "Deciziile agentului",
       "description": "Ce a hotărât agentul de operațiuni, cele mai noi primele: ce a văzut, ce a făcut sau a propus, de ce, în ce stare este fiecare acțiune (propusă, aplicată, refuzată, anulată) și ce a ieșit după 10 minute. Doar citire: de aici nu se acceptă și nu se anulează nimic.",
       "inputSchema": {
         "type": "object",
@@ -2495,13 +2571,13 @@
           },
           "status": {
             "$ref": "#/$defs/DecisionStatus",
-            "description": "Doar hotărârile cu această stare, de exemplu `proposed` pentru cele care așteaptă acceptul."
+            "description": "Doar deciziile cu această stare, de exemplu `proposed` pentru cele care așteaptă acceptul."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
             "maximum": 200,
-            "description": "Cel mult atâtea hotărâri. Implicit 50."
+            "description": "Cel mult atâtea decizii. Implicit 50."
           }
         },
         "additionalProperties": false,
@@ -2519,7 +2595,7 @@
               "expired",
               "noted"
             ],
-            "description": "Starea hotărârii, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `applied`, `undone`, `refused`,\n`failed`, `rejected`, `expired`. O hotărâre fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
+            "description": "Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `applied`, `undone`, `refused`,\n`failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
           },
           "Slug": {
             "type": "string",
@@ -2551,7 +2627,7 @@
           "revision": {
             "type": "integer",
             "minimum": 0,
-            "description": "Cel mai mare `revision` existent în clipa răspunsului; clientul îl trimite\nînapoi ca `after_revision`. Zero când nu există nicio hotărâre.\n"
+            "description": "Cel mai mare `revision` existent în clipa răspunsului; clientul îl trimite\nînapoi ca `after_revision`. Zero când nu există nicio decizie.\n"
           },
           "decisions": {
             "type": "array",
@@ -2563,7 +2639,7 @@
         },
         "$defs": {
           "Action": {
-            "description": "Ce i se cere lumii simulate. Câmpul `kind` alege forma. Fiecare fel are un\nsingur efect, ca să aibă un singur nivel de autonomie și o singură comandă\ninversă. Aceeași formă apare într-o comandă pentru simulator și într-o acțiune\na unei hotărâri.\n",
+            "description": "Ce i se cere lumii simulate. Câmpul `kind` alege forma. Fiecare fel are un\nsingur efect, ca să aibă un singur nivel de autonomie și o singură comandă\ninversă. Aceeași formă apare într-o comandă pentru simulator și într-o acțiune\na unei decizii.\n",
             "oneOf": [
               {
                 "$ref": "#/$defs/MoveStaffAction"
@@ -2705,7 +2781,7 @@
           },
           "Decision": {
             "type": "object",
-            "description": "O hotărâre a agentului: ce a văzut, ce a hotărât, de ce, ce s-a întâmplat cu\nacțiunile ei și ce a ieșit. Textele sunt în română. Cifrele din `evidence` și\ndin `outcome` sunt produse de cod; modelul doar alege și explică.\n\nNu conține nimic despre o persoană. Cifrele despre vizitatori sunt agregate și\nrespectă pragul de 10.\n",
+            "description": "O decizie a agentului: ce a văzut, ce a hotărât, de ce, ce s-a întâmplat cu\nacțiunile ei și ce a ieșit. Textele sunt în română. Cifrele din `evidence` și\ndin `outcome` sunt produse de cod; modelul doar alege și explică.\n\nNu conține nimic despre o persoană. Cifrele despre vizitatori sunt agregate și\nrespectă pragul de 10.\n",
             "required": [
               "id",
               "event_id",
@@ -2731,12 +2807,12 @@
               },
               "run_id": {
                 "type": "string",
-                "description": "Rularea simulatorului în care a fost luată hotărârea."
+                "description": "Rularea simulatorului în care a fost luată decizia."
               },
               "revision": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Crește la fiecare schimbare a oricărei hotărâri; cea schimbată ultima are\ncel mai mare `revision`. Vezi `listDecisions`.\n"
+                "description": "Crește la fiecare schimbare a oricărei decizii; cea schimbată ultima are\ncel mai mare `revision`. Vezi `listDecisions`.\n"
               },
               "kind": {
                 "$ref": "#/$defs/DecisionKind"
@@ -2746,7 +2822,7 @@
               },
               "mode": {
                 "$ref": "#/$defs/AgentMode",
-                "description": "Modul agentului în clipa hotărârii."
+                "description": "Modul agentului în clipa deciziei."
               },
               "trigger": {
                 "$ref": "#/$defs/DecisionTrigger"
@@ -2754,7 +2830,7 @@
               "summary": {
                 "type": "string",
                 "maxLength": 200,
-                "description": "Hotărârea într-un rând."
+                "description": "Decizia într-un rând."
               },
               "reasoning": {
                 "type": "string",
@@ -2764,18 +2840,18 @@
               "question": {
                 "type": "string",
                 "maxLength": 300,
-                "description": "Întrebarea pentru om. Prezent doar la `kind: question`."
+                "description": "Întrebarea pentru om. Prezent doar la `kind: question`. În v1 nu există un\napel de răspuns: omul răspunde în chat, iar un răspuns care este o regulă de\ndurată se întoarce de acolo ca `policy_proposal`.\n"
               },
               "evidence": {
                 "type": "array",
-                "description": "Cifrele pe care s-a sprijinit hotărârea, așa cum erau atunci.",
+                "description": "Cifrele pe care s-a sprijinit decizia, așa cum erau atunci, cea mai\nimportantă prima: panoul le arată pe primele trei pe card și pe toate în detalii.\n",
                 "items": {
                   "$ref": "#/$defs/Evidence"
                 }
               },
               "actions": {
                 "type": "array",
-                "description": "Acțiunile hotărârii, în ordinea aleasă de agent. Goală la `no_action` și `question`.",
+                "description": "Acțiunile deciziei, în ordinea aleasă de agent. Goală la `no_action` și `question`.",
                 "items": {
                   "$ref": "#/$defs/DecisionAction"
                 }
@@ -2789,11 +2865,11 @@
               },
               "decided_at": {
                 "$ref": "#/$defs/Timestamp",
-                "description": "Momentul hotărârii, pe ceasul evenimentului."
+                "description": "Momentul deciziei, pe ceasul evenimentului."
               },
               "created_at": {
                 "$ref": "#/$defs/Timestamp",
-                "description": "Momentul hotărârii, pe ceasul real."
+                "description": "Momentul deciziei, pe ceasul real."
               },
               "updated_at": {
                 "$ref": "#/$defs/Timestamp",
@@ -2887,7 +2963,7 @@
           },
           "DecisionOutcome": {
             "type": "object",
-            "description": "Ce a ieșit: aceleași cifre, măsurate din nou la 10 minute de pe ceasul\nevenimentului după aplicare. Lipsește până atunci și la hotărârile fără nicio\nacțiune aplicată.\n",
+            "description": "Ce a ieșit: aceleași cifre, măsurate din nou la 10 minute de pe ceasul\nevenimentului după aplicare. Lipsește până atunci și la deciziile fără nicio\nacțiune aplicată.\n",
             "required": [
               "measured_at",
               "figures"
@@ -2898,6 +2974,7 @@
               },
               "figures": {
                 "type": "array",
+                "description": "Cea mai importantă prima.",
                 "items": {
                   "$ref": "#/$defs/OutcomeFigure"
                 }
@@ -2917,11 +2994,11 @@
               "expired",
               "noted"
             ],
-            "description": "Starea hotărârii, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `applied`, `undone`, `refused`,\n`failed`, `rejected`, `expired`. O hotărâre fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
+            "description": "Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `applied`, `undone`, `refused`,\n`failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
           },
           "DecisionTrigger": {
             "type": "object",
-            "description": "Ce a pornit hotărârea.",
+            "description": "Ce a pornit decizia.",
             "required": [
               "kind"
             ],
@@ -2973,7 +3050,7 @@
           },
           "Evidence": {
             "type": "object",
-            "description": "O cifră pe care se sprijină o problemă sau o hotărâre: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate` și\npoate fi ascunsă; o cifră operațională vine ca `value`. Exact una dintre ele\neste prezentă.\n",
+            "description": "O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate` și\npoate fi ascunsă; o cifră operațională vine ca `value`. Exact una dintre ele\neste prezentă.\n",
             "required": [
               "metric",
               "label",
@@ -3148,6 +3225,14 @@
               },
               "after_estimate": {
                 "$ref": "#/$defs/Estimate"
+              },
+              "better": {
+                "type": "string",
+                "enum": [
+                  "lower",
+                  "higher"
+                ],
+                "description": "În ce sens este mai bine, stabilit de cod pentru fiecare `metric`. Lipsește\ncând o judecată nu are sens; atunci panoul arată doar înainte și după.\n"
               }
             }
           },
@@ -3513,8 +3598,8 @@
     },
     {
       "name": "get_decision",
-      "title": "O hotărâre a agentului",
-      "description": "O singură hotărâre a agentului, după id: declanșatorul, explicația, dovezile cu sursa și momentul fiecărei cifre, acțiunile cu starea lor și rezultatul măsurat.",
+      "title": "O decizie a agentului",
+      "description": "O singură decizie a agentului, după id: declanșatorul, explicația, dovezile cu sursa și momentul fiecărei cifre, acțiunile cu starea lor și rezultatul măsurat.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3524,7 +3609,7 @@
           },
           "decision_id": {
             "$ref": "#/$defs/Uuid",
-            "description": "Id-ul hotărârii, din `list_decisions`."
+            "description": "Id-ul deciziei, din `list_decisions`."
           }
         },
         "additionalProperties": false,
@@ -3547,7 +3632,7 @@
       },
       "outputSchema": {
         "type": "object",
-        "description": "O hotărâre a agentului: ce a văzut, ce a hotărât, de ce, ce s-a întâmplat cu\nacțiunile ei și ce a ieșit. Textele sunt în română. Cifrele din `evidence` și\ndin `outcome` sunt produse de cod; modelul doar alege și explică.\n\nNu conține nimic despre o persoană. Cifrele despre vizitatori sunt agregate și\nrespectă pragul de 10.\n",
+        "description": "O decizie a agentului: ce a văzut, ce a hotărât, de ce, ce s-a întâmplat cu\nacțiunile ei și ce a ieșit. Textele sunt în română. Cifrele din `evidence` și\ndin `outcome` sunt produse de cod; modelul doar alege și explică.\n\nNu conține nimic despre o persoană. Cifrele despre vizitatori sunt agregate și\nrespectă pragul de 10.\n",
         "required": [
           "id",
           "event_id",
@@ -3573,12 +3658,12 @@
           },
           "run_id": {
             "type": "string",
-            "description": "Rularea simulatorului în care a fost luată hotărârea."
+            "description": "Rularea simulatorului în care a fost luată decizia."
           },
           "revision": {
             "type": "integer",
             "minimum": 1,
-            "description": "Crește la fiecare schimbare a oricărei hotărâri; cea schimbată ultima are\ncel mai mare `revision`. Vezi `listDecisions`.\n"
+            "description": "Crește la fiecare schimbare a oricărei decizii; cea schimbată ultima are\ncel mai mare `revision`. Vezi `listDecisions`.\n"
           },
           "kind": {
             "$ref": "#/$defs/DecisionKind"
@@ -3588,7 +3673,7 @@
           },
           "mode": {
             "$ref": "#/$defs/AgentMode",
-            "description": "Modul agentului în clipa hotărârii."
+            "description": "Modul agentului în clipa deciziei."
           },
           "trigger": {
             "$ref": "#/$defs/DecisionTrigger"
@@ -3596,7 +3681,7 @@
           "summary": {
             "type": "string",
             "maxLength": 200,
-            "description": "Hotărârea într-un rând."
+            "description": "Decizia într-un rând."
           },
           "reasoning": {
             "type": "string",
@@ -3606,18 +3691,18 @@
           "question": {
             "type": "string",
             "maxLength": 300,
-            "description": "Întrebarea pentru om. Prezent doar la `kind: question`."
+            "description": "Întrebarea pentru om. Prezent doar la `kind: question`. În v1 nu există un\napel de răspuns: omul răspunde în chat, iar un răspuns care este o regulă de\ndurată se întoarce de acolo ca `policy_proposal`.\n"
           },
           "evidence": {
             "type": "array",
-            "description": "Cifrele pe care s-a sprijinit hotărârea, așa cum erau atunci.",
+            "description": "Cifrele pe care s-a sprijinit decizia, așa cum erau atunci, cea mai\nimportantă prima: panoul le arată pe primele trei pe card și pe toate în detalii.\n",
             "items": {
               "$ref": "#/$defs/Evidence"
             }
           },
           "actions": {
             "type": "array",
-            "description": "Acțiunile hotărârii, în ordinea aleasă de agent. Goală la `no_action` și `question`.",
+            "description": "Acțiunile deciziei, în ordinea aleasă de agent. Goală la `no_action` și `question`.",
             "items": {
               "$ref": "#/$defs/DecisionAction"
             }
@@ -3631,11 +3716,11 @@
           },
           "decided_at": {
             "$ref": "#/$defs/Timestamp",
-            "description": "Momentul hotărârii, pe ceasul evenimentului."
+            "description": "Momentul deciziei, pe ceasul evenimentului."
           },
           "created_at": {
             "$ref": "#/$defs/Timestamp",
-            "description": "Momentul hotărârii, pe ceasul real."
+            "description": "Momentul deciziei, pe ceasul real."
           },
           "updated_at": {
             "$ref": "#/$defs/Timestamp",
@@ -3647,7 +3732,7 @@
         },
         "$defs": {
           "Action": {
-            "description": "Ce i se cere lumii simulate. Câmpul `kind` alege forma. Fiecare fel are un\nsingur efect, ca să aibă un singur nivel de autonomie și o singură comandă\ninversă. Aceeași formă apare într-o comandă pentru simulator și într-o acțiune\na unei hotărâri.\n",
+            "description": "Ce i se cere lumii simulate. Câmpul `kind` alege forma. Fiecare fel are un\nsingur efect, ca să aibă un singur nivel de autonomie și o singură comandă\ninversă. Aceeași formă apare într-o comandă pentru simulator și într-o acțiune\na unei decizii.\n",
             "oneOf": [
               {
                 "$ref": "#/$defs/MoveStaffAction"
@@ -3870,7 +3955,7 @@
           },
           "DecisionOutcome": {
             "type": "object",
-            "description": "Ce a ieșit: aceleași cifre, măsurate din nou la 10 minute de pe ceasul\nevenimentului după aplicare. Lipsește până atunci și la hotărârile fără nicio\nacțiune aplicată.\n",
+            "description": "Ce a ieșit: aceleași cifre, măsurate din nou la 10 minute de pe ceasul\nevenimentului după aplicare. Lipsește până atunci și la deciziile fără nicio\nacțiune aplicată.\n",
             "required": [
               "measured_at",
               "figures"
@@ -3881,6 +3966,7 @@
               },
               "figures": {
                 "type": "array",
+                "description": "Cea mai importantă prima.",
                 "items": {
                   "$ref": "#/$defs/OutcomeFigure"
                 }
@@ -3900,11 +3986,11 @@
               "expired",
               "noted"
             ],
-            "description": "Starea hotărârii, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `applied`, `undone`, `refused`,\n`failed`, `rejected`, `expired`. O hotărâre fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
+            "description": "Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o\nare cel puțin o acțiune: `proposed`, `executing`, `applied`, `undone`, `refused`,\n`failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,\n`question`) are `noted`.\n"
           },
           "DecisionTrigger": {
             "type": "object",
-            "description": "Ce a pornit hotărârea.",
+            "description": "Ce a pornit decizia.",
             "required": [
               "kind"
             ],
@@ -3956,7 +4042,7 @@
           },
           "Evidence": {
             "type": "object",
-            "description": "O cifră pe care se sprijină o problemă sau o hotărâre: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate` și\npoate fi ascunsă; o cifră operațională vine ca `value`. Exact una dintre ele\neste prezentă.\n",
+            "description": "O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce\nserviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate` și\npoate fi ascunsă; o cifră operațională vine ca `value`. Exact una dintre ele\neste prezentă.\n",
             "required": [
               "metric",
               "label",
@@ -4131,6 +4217,14 @@
               },
               "after_estimate": {
                 "$ref": "#/$defs/Estimate"
+              },
+              "better": {
+                "type": "string",
+                "enum": [
+                  "lower",
+                  "higher"
+                ],
+                "description": "În ce sens este mai bine, stabilit de cod pentru fiecare `metric`. Lipsește\ncând o judecată nu are sens; atunci panoul arată doar înainte și după.\n"
               }
             }
           },

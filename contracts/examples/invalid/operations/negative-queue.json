@@ -261,15 +261,51 @@
     "j-nord-vest--j-nord-1"
   ],
   "score": {
-    "coverage": 0.92,
-    "needs_open": 2,
-    "staff_shortfall": 2,
-    "uncovered_staff_minutes": 12.5,
-    "max_gate_wait_seconds": 240,
-    "incidents_open": 1,
-    "incidents_resolved": 3,
-    "incidents_failed": 0,
-    "mean_response_seconds": 95,
-    "moves": 14
+    "now": {
+      "coverage": 0.92,
+      "needs_open": 2,
+      "staff_shortfall": 2,
+      "incidents_open": 1
+    },
+    "live": {
+      "coverage_mean": 0.95,
+      "uncovered_staff_minutes": 12.5,
+      "max_gate_wait_seconds": 240,
+      "gate_queue_person_minutes": 310.5,
+      "incidents_resolved": 3,
+      "incidents_failed": 0,
+      "mean_response_seconds": 95,
+      "stand_served": 2140,
+      "stand_abandoned": 61,
+      "entered": 3900,
+      "moves": 14
+    },
+    "baselines": {
+      "no_dispatcher": {
+        "coverage_mean": 0.71,
+        "uncovered_staff_minutes": 96,
+        "max_gate_wait_seconds": 780,
+        "gate_queue_person_minutes": 2210,
+        "incidents_resolved": 1,
+        "incidents_failed": 2,
+        "stand_served": 2020,
+        "stand_abandoned": 140,
+        "entered": 3650,
+        "moves": 0
+      },
+      "dispatcher_only": {
+        "coverage_mean": 0.9,
+        "uncovered_staff_minutes": 31,
+        "max_gate_wait_seconds": 420,
+        "gate_queue_person_minutes": 905,
+        "incidents_resolved": 3,
+        "incidents_failed": 0,
+        "mean_response_seconds": 130,
+        "stand_served": 2100,
+        "stand_abandoned": 88,
+        "entered": 3820,
+        "moves": 22
+      }
+    }
   }
 }

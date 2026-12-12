@@ -142,7 +142,7 @@
   input: {}
 
 - name: list_decisions
-  title: Hotărârile agentului
+  title: Deciziile agentului
   description: >-
     Ce a hotărât agentul de operațiuni, cele mai noi primele: ce a văzut, ce a făcut sau
     a propus, de ce, în ce stare este fiecare acțiune (propusă, aplicată, refuzată,
@@ -153,17 +153,17 @@
   input:
     status:
       $ref: '#/components/schemas/DecisionStatus'
-      description: Doar hotărârile cu această stare, de exemplu `proposed` pentru cele care așteaptă acceptul.
+      description: Doar deciziile cu această stare, de exemplu `proposed` pentru cele care așteaptă acceptul.
     limit:
       type: integer
       minimum: 1
       maximum: 200
-      description: Cel mult atâtea hotărâri. Implicit 50.
+      description: Cel mult atâtea decizii. Implicit 50.
 
 - name: get_decision
-  title: O hotărâre a agentului
+  title: O decizie a agentului
   description: >-
-    O singură hotărâre a agentului, după id: declanșatorul, explicația, dovezile cu
+    O singură decizie a agentului, după id: declanșatorul, explicația, dovezile cu
     sursa și momentul fiecărei cifre, acțiunile cu starea lor și rezultatul măsurat.
   rest: GET /v1/events/{event_id}/agent/decisions/{decision_id}
   output: Decision
@@ -171,4 +171,4 @@
   input:
     decision_id:
       $ref: '#/components/schemas/Uuid'
-      description: Id-ul hotărârii, din `list_decisions`.
+      description: Id-ul deciziei, din `list_decisions`.

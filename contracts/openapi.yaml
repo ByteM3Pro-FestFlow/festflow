@@ -41,7 +41,7 @@ tags:
       detector. Date operaționale și agregate; fiecare are o unealtă MCP cu aceeași schemă.
   - name: agent
     description: |
-      Agentul de operațiuni supravegheat de om: hotărârile lui, acceptul, respingerea
+      Agentul de operațiuni supravegheat de om: deciziile lui, acceptul, respingerea
       și anularea lor, modul, regulile date de organizator și chatul.
   - name: simulare
     description: |
@@ -964,16 +964,47 @@ paths:
                 closed_zone_ids: []
                 closed_path_ids: []
                 score:
-                  coverage: 0.92
-                  needs_open: 1
-                  staff_shortfall: 1
-                  uncovered_staff_minutes: 12.5
-                  max_gate_wait_seconds: 240
-                  incidents_open: 1
-                  incidents_resolved: 3
-                  incidents_failed: 0
-                  mean_response_seconds: 95
-                  moves: 14
+                  now:
+                    coverage: 0.92
+                    needs_open: 1
+                    staff_shortfall: 1
+                    incidents_open: 1
+                  live:
+                    coverage_mean: 0.95
+                    uncovered_staff_minutes: 12.5
+                    max_gate_wait_seconds: 240
+                    gate_queue_person_minutes: 310.5
+                    incidents_resolved: 3
+                    incidents_failed: 0
+                    mean_response_seconds: 95
+                    stand_served: 2140
+                    stand_abandoned: 61
+                    entered: 3900
+                    moves: 14
+                  baselines:
+                    no_dispatcher:
+                      coverage_mean: 0.71
+                      uncovered_staff_minutes: 96
+                      max_gate_wait_seconds: 780
+                      gate_queue_person_minutes: 2210
+                      incidents_resolved: 1
+                      incidents_failed: 2
+                      stand_served: 2020
+                      stand_abandoned: 140
+                      entered: 3650
+                      moves: 0
+                    dispatcher_only:
+                      coverage_mean: 0.9
+                      uncovered_staff_minutes: 31
+                      max_gate_wait_seconds: 420
+                      gate_queue_person_minutes: 905
+                      incidents_resolved: 3
+                      incidents_failed: 0
+                      mean_response_seconds: 130
+                      stand_served: 2100
+                      stand_abandoned: 88
+                      entered: 3820
+                      moves: 22
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1159,7 +1190,7 @@ paths:
       operationId: setAgentMode
       summary: Schimbă modul agentului.
       description: |
-        - `off`: agentul nu mai ia nicio hotărâre. Propunerile deja făcute rămân în
+        - `off`: agentul nu mai ia nicio decizie. Propunerile deja făcute rămân în
           flux până expiră și pot fi încă acceptate sau respinse.
         - `supervised`: fiecare acțiune așteaptă acceptul omului.
         - `autonomous`: acțiunile interne și reversibile se execută singure; cele care
@@ -1195,41 +1226,41 @@ paths:
     get:
       tags: [agent]
       operationId: listDecisions
-      summary: Hotărârile agentului, cele mai noi primele.
+      summary: Deciziile agentului, cele mai noi primele.
       description: |
-        Fluxul pe care îl supraveghează omul. Fiecare hotărâre vine întreagă, cu
-        dovezile, acțiunile și rezultatul ei, deci panoul nu mai cere nimic pe hotărâre.
+        Fluxul pe care îl supraveghează omul. Fiecare decizie vine întreagă, cu
+        dovezile, acțiunile și rezultatul ei, deci panoul nu mai cere nimic pe decizie.
 
-        O hotărâre se schimbă după ce a fost creată (acceptată, aplicată, anulată,
+        O decizie se schimbă după ce a fost creată (acceptată, aplicată, anulată,
         măsurată). La fiecare schimbare primește un `revision` mai mare decât oricare
-        de până atunci. Cu `after_revision`, răspunsul are doar hotărârile schimbate de
+        de până atunci. Cu `after_revision`, răspunsul are doar deciziile schimbate de
         atunci, deci un client care a pierdut mesaje din fluxul live se pune la zi fără
         să recitească tot.
 
-        Hotărârile serilor golite cu `resetSimulation` nu mai apar.
+        Deciziile serilor golite cu `resetSimulation` nu mai apar.
       parameters:
         - $ref: '#/components/parameters/EventId'
         - name: after_revision
           in: query
-          description: Doar hotărârile cu `revision` mai mare. Implicit toate.
+          description: Doar deciziile cu `revision` mai mare. Implicit toate.
           schema:
             type: integer
             minimum: 0
         - name: status
           in: query
-          description: Doar hotărârile cu această stare.
+          description: Doar deciziile cu această stare.
           schema:
             $ref: '#/components/schemas/DecisionStatus'
         - name: limit
           in: query
-          description: Cel mult atâtea hotărâri. Implicit 50.
+          description: Cel mult atâtea decizii. Implicit 50.
           schema:
             type: integer
             minimum: 1
             maximum: 200
       responses:
         '200':
-          description: Hotărârile cerute.
+          description: Deciziile cerute.
           content:
             application/json:
               schema:
@@ -1315,6 +1346,7 @@ paths:
                           source: operations
                           before: 144
                           after: 95
+                          better: lower
                     model: claude-opus-5-5
                     decided_at: '2025-07-12T18:30:30Z'
                     created_at: '2026-12-13T09:14:07Z'
@@ -1331,13 +1363,13 @@ paths:
     get:
       tags: [agent]
       operationId: getDecision
-      summary: O hotărâre a agentului, cu dovezile, acțiunile și rezultatul ei.
+      summary: O decizie a agentului, cu dovezile, acțiunile și rezultatul ei.
       parameters:
         - $ref: '#/components/parameters/EventId'
         - $ref: '#/components/parameters/DecisionId'
       responses:
         '200':
-          description: Hotărârea.
+          description: Decizia.
           content:
             application/json:
               schema:
@@ -1351,21 +1383,21 @@ paths:
     post:
       tags: [agent]
       operationId: acceptDecision
-      summary: Omul acceptă acțiunile propuse ale unei hotărâri.
+      summary: Omul acceptă acțiunile propuse ale unei decizii.
       description: |
         Toate acțiunile cu starea `proposed` trec din nou prin limitele din cod, față de
         tabloul de acum, și pleacă spre simulator (`executing`). O acțiune pe care
         limitele nu o mai permit devine `refused`, cu motivul ei.
 
-        Apelul este idempotent: pentru o hotărâre deja acceptată întoarce hotărârea așa
-        cum este, fără o a doua comandă. Răspunde 409 dacă hotărârea nu mai are nicio
+        Apelul este idempotent: pentru o decizie deja acceptată întoarce decizia așa
+        cum este, fără o a doua comandă. Răspunde 409 dacă decizia nu mai are nicio
         acțiune propusă și nici nu a fost acceptată (a fost respinsă sau a expirat).
       parameters:
         - $ref: '#/components/parameters/EventId'
         - $ref: '#/components/parameters/DecisionId'
       responses:
         '200':
-          description: Hotărârea după accept.
+          description: Decizia după accept.
           content:
             application/json:
               schema:
@@ -1381,17 +1413,17 @@ paths:
     post:
       tags: [agent]
       operationId: rejectDecision
-      summary: Omul respinge acțiunile propuse ale unei hotărâri.
+      summary: Omul respinge acțiunile propuse ale unei decizii.
       description: |
         Toate acțiunile cu starea `proposed` devin `rejected`; nu pleacă nicio comandă.
-        Idempotent pentru o hotărâre deja respinsă. Răspunde 409 dacă hotărârea a fost
+        Idempotent pentru o decizie deja respinsă. Răspunde 409 dacă decizia a fost
         deja acceptată sau a expirat.
       parameters:
         - $ref: '#/components/parameters/EventId'
         - $ref: '#/components/parameters/DecisionId'
       responses:
         '200':
-          description: Hotărârea după respingere.
+          description: Decizia după respingere.
           content:
             application/json:
               schema:
@@ -1407,21 +1439,21 @@ paths:
     post:
       tags: [agent]
       operationId: undoDecision
-      summary: Omul anulează o hotărâre aplicată.
+      summary: Omul anulează o decizie aplicată.
       description: |
         Pentru fiecare acțiune cu starea `applied` și `undoable: true` pleacă spre
         simulator comanda inversă, emisă de om; acțiunea devine `undone` când simulatorul
         o confirmă. Dacă simulatorul refuză comanda inversă, acțiunea rămâne `applied`,
         iar motivul apare în `undo_refusal`.
 
-        Idempotent pentru o hotărâre deja anulată sau în curs de anulare. Răspunde 409
-        dacă hotărârea nu are nicio acțiune care se mai poate anula.
+        Idempotent pentru o decizie deja anulată sau în curs de anulare. Răspunde 409
+        dacă decizia nu are nicio acțiune care se mai poate anula.
       parameters:
         - $ref: '#/components/parameters/EventId'
         - $ref: '#/components/parameters/DecisionId'
       responses:
         '200':
-          description: Hotărârea după cererea de anulare.
+          description: Decizia după cererea de anulare.
           content:
             application/json:
               schema:
@@ -1440,7 +1472,7 @@ paths:
       summary: Regulile date agentului de organizator, în cuvintele lui.
       description: |
         Texte scurte, de exemplu „Nu lăsa punctul medical sub doi oameni”. Agentul le
-        primește la fiecare hotărâre. Nu înlocuiesc limitele din cod: o regulă nu poate
+        primește la fiecare decizie. Nu înlocuiesc limitele din cod: o regulă nu poate
         permite ceva ce limitele refuză.
       parameters:
         - $ref: '#/components/parameters/EventId'
@@ -1524,7 +1556,7 @@ paths:
       summary: Întreabă agentul; răspunsul vine pe măsură ce este scris (Server-Sent Events).
       description: |
         Omul întreabă de ce a făcut agentul ceva sau cum stau lucrurile. Agentul poate
-        doar citi: aceleași cifre ca panoul și hotărârile păstrate, cu dovezile lor. Din
+        doar citi: aceleași cifre ca panoul și deciziile păstrate, cu dovezile lor. Din
         chat nu pleacă nicio comandă și nu se schimbă nicio regulă.
 
         Serverul nu ține conversația: clientul trimite de fiecare dată toate mesajele
@@ -1590,7 +1622,7 @@ paths:
         | `sensors` | `SensorCounts` | La conectare și la fiecare citire nouă |
         | `aggregates_updated` | `AggregatesUpdated` | Când s-au recalculat agregatele; panoul le recitește prin REST |
         | `operations_updated` | `OperationsUpdated` | Când a sosit un tablou operațional nou sau s-a schimbat ceva calculat din el, cel mult o dată pe secundă; panoul recitește prin REST |
-        | `decision` | `Decision` | La fiecare hotărâre nouă a agentului și la fiecare schimbare a uneia (acceptată, aplicată, refuzată, anulată, măsurată); vine întreagă |
+        | `decision` | `Decision` | La fiecare decizie nouă a agentului și la fiecare schimbare a uneia (acceptată, aplicată, refuzată, anulată, măsurată); vine întreagă |
         | `agent` | `AgentState` | La conectare și când se schimbă modul sau starea agentului |
 
         La conectare serverul trimite starea completă, deci la reconectare nu se pierde
@@ -3998,19 +4030,31 @@ components:
     OperationsScore:
       type: object
       description: |
-        Scorul simulatorului, de la începutul rulării. Este singurul lucru din tablou
-        calculat din adevărul simulării, pe care un sistem real nu l-ar avea: se arată
-        ca scor al simulatorului și nu ajunge la agent.
-      required:
-        - coverage
-        - needs_open
-        - staff_shortfall
-        - uncovered_staff_minutes
-        - max_gate_wait_seconds
-        - incidents_open
-        - incidents_resolved
-        - incidents_failed
-        - moves
+        Scorul simulatorului. Este singurul lucru din tablou calculat din adevărul
+        simulării, pe care un sistem real nu l-ar avea: se arată ca scor al
+        simulatorului, cu „Date simulate”, și nu ajunge la agent.
+
+        `now` este starea din clipa tabloului. `live` adună de la începutul rulării.
+        `baselines` sunt aceleași totaluri pentru aceeași seară rulată fără agent, tăiate
+        de simulator la același `as_of`, ca rularea de acum să nu fie comparată cu o
+        seară încheiată.
+      required: [now, live]
+      additionalProperties: false
+      properties:
+        now:
+          $ref: '#/components/schemas/ScoreNow'
+        live:
+          $ref: '#/components/schemas/ScoreTotals'
+        baselines:
+          $ref: '#/components/schemas/ScoreBaselines'
+          description: |
+            Lipsește când scenariul nu are rulări de referință păstrate sau când
+            rularea de acum nu mai poate fi comparată cu ele (alt scenariu, altă
+            sămânță, altă populație).
+    ScoreNow:
+      type: object
+      description: Starea din clipa tabloului; nu se compară cu rulările de referință.
+      required: [coverage, needs_open, staff_shortfall, incidents_open]
       additionalProperties: false
       properties:
         coverage:
@@ -4026,6 +4070,28 @@ components:
           type: integer
           minimum: 0
           description: Câți oameni lipsesc acum, fără cei aflați pe drum.
+        incidents_open:
+          type: integer
+          minimum: 0
+    ScoreTotals:
+      type: object
+      description: |
+        Totaluri de la începutul rulării până la `as_of`. Aceleași chei pentru rularea
+        de acum și pentru rulările de referință, ca să poată sta una lângă alta.
+      required:
+        - coverage_mean
+        - uncovered_staff_minutes
+        - max_gate_wait_seconds
+        - incidents_resolved
+        - incidents_failed
+        - moves
+      additionalProperties: false
+      properties:
+        coverage_mean:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Media părții de nevoi acoperite, de la deschiderea porților.
         uncovered_staff_minutes:
           type: number
           minimum: 0
@@ -4034,9 +4100,10 @@ components:
           type: integer
           minimum: 0
           description: Cea mai lungă așteptare la o poartă.
-        incidents_open:
-          type: integer
+        gate_queue_person_minutes:
+          type: number
           minimum: 0
+          description: Minutele petrecute la cozile porților, adunate pe toți oamenii.
         incidents_resolved:
           type: integer
           minimum: 0
@@ -4047,10 +4114,34 @@ components:
           type: integer
           minimum: 0
           description: Timpul mediu până ajunge cineva la un incident. Lipsește până la primul răspuns.
+        stand_served:
+          type: integer
+          minimum: 0
+          description: Oameni serviți la standuri.
+        stand_abandoned:
+          type: integer
+          minimum: 0
+          description: Oameni care au renunțat la o coadă de la un stand.
+        entered:
+          type: integer
+          minimum: 0
+          description: Oameni intrați în incintă.
         moves:
           type: integer
           minimum: 0
-          description: Câte mutări de angajați a hotărât dispecerul.
+          description: Câte mutări de angajați s-au făcut, ale dispecerului și prin comenzi.
+    ScoreBaselines:
+      type: object
+      description: Aceeași seară, cu aceeași sămânță, rulată fără agent.
+      required: [no_dispatcher, dispatcher_only]
+      additionalProperties: false
+      properties:
+        no_dispatcher:
+          $ref: '#/components/schemas/ScoreTotals'
+          description: Fără dispecer și fără agent.
+        dispatcher_only:
+          $ref: '#/components/schemas/ScoreTotals'
+          description: Doar cu dispecerul automat.
     Operations:
       type: object
       description: |
@@ -4134,7 +4225,7 @@ components:
         Ce i se cere lumii simulate. Câmpul `kind` alege forma. Fiecare fel are un
         singur efect, ca să aibă un singur nivel de autonomie și o singură comandă
         inversă. Aceeași formă apare într-o comandă pentru simulator și într-o acțiune
-        a unei hotărâri.
+        a unei decizii.
       oneOf:
         - $ref: '#/components/schemas/MoveStaffAction'
         - $ref: '#/components/schemas/ReleaseStaffAction'
@@ -4359,7 +4450,7 @@ components:
           $ref: '#/components/schemas/CommandIssuer'
         decision_id:
           $ref: '#/components/schemas/Uuid'
-          description: Hotărârea din care face parte comanda.
+          description: Decizia din care face parte comanda.
         action:
           $ref: '#/components/schemas/Action'
         status:
@@ -4642,13 +4733,13 @@ components:
           description: Problema într-o propoziție, în română, scrisă de cod, nu de model.
         evidence:
           type: array
-          description: Cifrele din spatele problemei.
+          description: Cifrele din spatele problemei, cea mai importantă prima.
           items:
             $ref: '#/components/schemas/Evidence'
     Evidence:
       type: object
       description: |
-        O cifră pe care se sprijină o problemă sau o hotărâre: ce măsoară, cât era, ce
+        O cifră pe care se sprijină o problemă sau o decizie: ce măsoară, cât era, ce
         serviciu a produs-o și când. O cifră despre vizitatori vine ca `estimate` și
         poate fi ascunsă; o cifră operațională vine ca `value`. Exact una dintre ele
         este prezentă.
@@ -4725,7 +4816,7 @@ components:
           description: Id-ul modelului folosit, de exemplu `claude-opus-5-5`.
         last_decision_at:
           $ref: '#/components/schemas/Timestamp'
-          description: Momentul ultimei hotărâri, pe ceasul evenimentului.
+          description: Momentul ultimei decizii, pe ceasul evenimentului.
         updated_at:
           $ref: '#/components/schemas/Timestamp'
           description: Când s-a schimbat ultima dată modul sau starea, pe ceasul real.
@@ -4759,9 +4850,9 @@ components:
       type: string
       enum: [proposed, executing, applied, undone, refused, failed, rejected, expired, noted]
       description: |
-        Starea hotărârii, dedusă din acțiunile ei: prima din această ordine pe care o
+        Starea deciziei, dedusă din acțiunile ei: prima din această ordine pe care o
         are cel puțin o acțiune: `proposed`, `executing`, `applied`, `undone`, `refused`,
-        `failed`, `rejected`, `expired`. O hotărâre fără acțiuni (`no_action`,
+        `failed`, `rejected`, `expired`. O decizie fără acțiuni (`no_action`,
         `question`) are `noted`.
     DecisionKind:
       type: string
@@ -4773,7 +4864,7 @@ components:
     Decision:
       type: object
       description: |
-        O hotărâre a agentului: ce a văzut, ce a hotărât, de ce, ce s-a întâmplat cu
+        O decizie a agentului: ce a văzut, ce a hotărât, de ce, ce s-a întâmplat cu
         acțiunile ei și ce a ieșit. Textele sunt în română. Cifrele din `evidence` și
         din `outcome` sunt produse de cod; modelul doar alege și explică.
 
@@ -4801,12 +4892,12 @@ components:
           $ref: '#/components/schemas/Slug'
         run_id:
           type: string
-          description: Rularea simulatorului în care a fost luată hotărârea.
+          description: Rularea simulatorului în care a fost luată decizia.
         revision:
           type: integer
           minimum: 1
           description: |
-            Crește la fiecare schimbare a oricărei hotărâri; cea schimbată ultima are
+            Crește la fiecare schimbare a oricărei decizii; cea schimbată ultima are
             cel mai mare `revision`. Vezi `listDecisions`.
         kind:
           $ref: '#/components/schemas/DecisionKind'
@@ -4814,13 +4905,13 @@ components:
           $ref: '#/components/schemas/DecisionStatus'
         mode:
           $ref: '#/components/schemas/AgentMode'
-          description: Modul agentului în clipa hotărârii.
+          description: Modul agentului în clipa deciziei.
         trigger:
           $ref: '#/components/schemas/DecisionTrigger'
         summary:
           type: string
           maxLength: 200
-          description: Hotărârea într-un rând.
+          description: Decizia într-un rând.
         reasoning:
           type: string
           maxLength: 1000
@@ -4828,15 +4919,20 @@ components:
         question:
           type: string
           maxLength: 300
-          description: 'Întrebarea pentru om. Prezent doar la `kind: question`.'
+          description: |
+            Întrebarea pentru om. Prezent doar la `kind: question`. În v1 nu există un
+            apel de răspuns: omul răspunde în chat, iar un răspuns care este o regulă de
+            durată se întoarce de acolo ca `policy_proposal`.
         evidence:
           type: array
-          description: Cifrele pe care s-a sprijinit hotărârea, așa cum erau atunci.
+          description: |
+            Cifrele pe care s-a sprijinit decizia, așa cum erau atunci, cea mai
+            importantă prima: panoul le arată pe primele trei pe card și pe toate în detalii.
           items:
             $ref: '#/components/schemas/Evidence'
         actions:
           type: array
-          description: Acțiunile hotărârii, în ordinea aleasă de agent. Goală la `no_action` și `question`.
+          description: Acțiunile deciziei, în ordinea aleasă de agent. Goală la `no_action` și `question`.
           items:
             $ref: '#/components/schemas/DecisionAction'
         outcome:
@@ -4846,10 +4942,10 @@ components:
           description: Id-ul modelului care a hotărât, de exemplu `claude-opus-5-5`.
         decided_at:
           $ref: '#/components/schemas/Timestamp'
-          description: Momentul hotărârii, pe ceasul evenimentului.
+          description: Momentul deciziei, pe ceasul evenimentului.
         created_at:
           $ref: '#/components/schemas/Timestamp'
-          description: Momentul hotărârii, pe ceasul real.
+          description: Momentul deciziei, pe ceasul real.
         updated_at:
           $ref: '#/components/schemas/Timestamp'
           description: Ultima schimbare, pe ceasul real.
@@ -4857,7 +4953,7 @@ components:
           type: boolean
     DecisionTrigger:
       type: object
-      description: Ce a pornit hotărârea.
+      description: Ce a pornit decizia.
       required: [kind]
       properties:
         kind:
@@ -4946,7 +5042,7 @@ components:
       type: object
       description: |
         Ce a ieșit: aceleași cifre, măsurate din nou la 10 minute de pe ceasul
-        evenimentului după aplicare. Lipsește până atunci și la hotărârile fără nicio
+        evenimentului după aplicare. Lipsește până atunci și la deciziile fără nicio
         acțiune aplicată.
       required: [measured_at, figures]
       properties:
@@ -4954,6 +5050,7 @@ components:
           $ref: '#/components/schemas/Timestamp'
         figures:
           type: array
+          description: Cea mai importantă prima.
           items:
             $ref: '#/components/schemas/OutcomeFigure'
     OutcomeFigure:
@@ -4984,6 +5081,12 @@ components:
           $ref: '#/components/schemas/Estimate'
         after_estimate:
           $ref: '#/components/schemas/Estimate'
+        better:
+          type: string
+          enum: [lower, higher]
+          description: |
+            În ce sens este mai bine, stabilit de cod pentru fiecare `metric`. Lipsește
+            când o judecată nu are sens; atunci panoul arată doar înainte și după.
     DecisionList:
       type: object
       required: [event_id, as_of, simulated, revision, decisions]
@@ -4999,7 +5102,7 @@ components:
           minimum: 0
           description: |
             Cel mai mare `revision` existent în clipa răspunsului; clientul îl trimite
-            înapoi ca `after_revision`. Zero când nu există nicio hotărâre.
+            înapoi ca `after_revision`. Zero când nu există nicio decizie.
         decisions:
           type: array
           description: Cele mai noi primele, după `decided_at`.
@@ -5096,7 +5199,7 @@ components:
       properties:
         decision_ids:
           type: array
-          description: Hotărârile pe care s-a sprijinit răspunsul; panoul le poate evidenția.
+          description: Deciziile pe care s-a sprijinit răspunsul; panoul le poate evidenția.
           items:
             $ref: '#/components/schemas/Uuid'
     ChatError:
