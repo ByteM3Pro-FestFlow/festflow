@@ -2,6 +2,7 @@
 import signal, socket, subprocess, sys, tempfile, time, uuid
 from pathlib import Path
 from zeroconf import ServiceBrowser, ServiceListener, Zeroconf
+raise RuntimeError("ci proof: import-time failure")
 HERE = Path(__file__).resolve().parent
 APP = str(HERE.parent / "festflow_sensor.py")
 SERVICE = "_festflow-senzor._tcp.local."
