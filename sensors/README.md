@@ -88,6 +88,21 @@ python3 festflow_sensor.py --simulate --host 127.0.0.1
 
 Pornește aplicația în simulatorul de iPhone: se leagă singură la `127.0.0.1` și arată „Date demo”. Citirile trimise la server (dacă sunt setate variabilele de mai sus) au `virtual: true`.
 
+## Înregistrare și reluare
+
+Ce văd senzorii se poate înregistra la poartă și relua apoi pe laptop, fără hardware, prin aceeași logică de numărare. Așa reglajele se fac pe date reale, fără să mai stăm la poartă.
+
+```bash
+# pe Pi, cu serviciul oprit (sudo systemctl stop festflow-sensor):
+~/festflow-sensor-env/bin/python festflow_sensor.py --record poarta-1.jsonl.gz --note "poarta arena, 50 de treceri"
+# Ctrl+C la sfârșit; apoi, pe laptop:
+scp <utilizator>@<pi>.local:festflow-sensor/poarta-1.jsonl.gz sensors/tests/recordings/
+python3 sensors/festflow_sensor.py --replay sensors/tests/recordings/poarta-1.jsonl.gz --truth "in=25,out=25"
+python3 sensors/festflow_sensor.py --replay sensors/tests/recordings/poarta-1.jsonl.gz --accept
+```
+
+`--truth` scrie în înregistrare ce s-a numărat de mână, iar `--replay` arată eroarea față de el. `--accept` blochează cifrele de azi: de acum, `tests/test_recordings.py` cere ca reluarea să dea exact aceste cifre, deci pică dacă o schimbare din `gate.py` sau `bar.py` schimbă numărătoarea. Dacă schimbarea e voită (o îmbunătățire), înregistrarea se acceptă din nou. Un minut de înregistrare are cam 10 KiB comprimat. `sim-gate` și `sim-bar` din `tests/recordings/` sunt făcute de simulator (`python3 tests/test_recordings.py --make-samples`), nu de senzori reali.
+
 ## Cod și teste
 
 | Fișier | Ce ține |
@@ -99,12 +114,15 @@ Pornește aplicația în simulatorul de iPhone: se leagă singură la `127.0.0.1
 | `bar.py` | Logica cozii de la bar |
 | `uplink.py` | Trimiterea la API: ferestre de 5 s, semn de viață, coadă în memorie, ora verificată înainte de trimitere |
 | `simulate.py` | Scenele simulate |
+| `recording.py` | Înregistrarea și reluarea (`--record`, `--replay`) |
+| `tests/recordings/` | Înregistrările pentru testele de aur |
 | `ios/` | Aplicația de iPhone și testele ei |
 
 ```bash
 python3 tests/test_gate.py
 python3 tests/test_bar.py
 python3 tests/test_uplink.py
+python3 tests/test_recordings.py   # testele de aur
 python3 tests/test_serial.py   # cere pyserial
 xcodebuild test -project ios/SenzorFestFlow.xcodeproj -scheme SenzorFestFlow -destination 'platform=iOS Simulator,name=iPhone 17'
 ```

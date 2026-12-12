@@ -9,6 +9,8 @@ Două moduri, alese din aplicația de iPhone sau cu --mode:
     python3 festflow_sensor.py              cu senzorii
     python3 festflow_sensor.py --simulate   fără senzori
     python3 festflow_sensor.py --check      testează cablajul și iese
+    python3 festflow_sensor.py --record f.jsonl.gz   înregistrează ce văd senzorii
+    python3 festflow_sensor.py --replay f.jsonl.gz   reia o înregistrare, fără senzori
 
 Aplicația citește GET /data. POST /set și POST /reset cer cheia din
 FESTFLOW_KEY în antetul X-Festflow-Key; fără cheie configurată, doar Pi-ul
@@ -21,6 +23,7 @@ import hmac
 import ipaddress
 import json
 import os
+import signal
 import socket
 import sys
 import threading
@@ -29,6 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import recording
 import simulate
 from bar import QueueTracker
 from drivers import LD2450, NO_TARGET_MM, Laser, log
@@ -64,6 +68,7 @@ class Unit:
         self.tof_mm = NO_TARGET_MM
         self.tof_t = -1e9
         self.targets: list[dict] = []            # ultimul cadru radar, pentru fila Senzori
+        self.recorder: recording.Recorder | None = None
 
     @property
     def counter(self):
@@ -88,11 +93,15 @@ class Unit:
             self.frames += 1
             self.last_frame = self.now()
             self.targets = targets
+            if self.recorder:
+                self.recorder.radar(targets)
             self.counter.on_radar(targets)
 
     def on_laser(self, mm: int) -> None:
         with self.lock:
             self.tof_mm, self.tof_t = mm, self.now()
+            if self.recorder:
+                self.recorder.laser(mm)
             self.counter.on_laser(mm)
 
     def tick(self) -> None:
@@ -119,6 +128,8 @@ class Unit:
                         self.cfg[k] = max(lo, min(hi, int(float(updates[k]))))
                     except (ValueError, OverflowError):
                         pass
+            if self.recorder:
+                self.recorder.cfg(self.cfg)
 
     def reset(self) -> None:
         with self.lock:
@@ -305,6 +316,31 @@ def run_check(port: str, baud: int, use_laser: bool) -> int:
     return 1 if problems else 0
 
 
+def parse_truth(text: str) -> dict:
+    """„in=25,out=24” -> {"in": 25, "out": 24}: ce s-a numărat de mână."""
+    truth = {}
+    for part in filter(None, (p.strip() for p in text.split(","))):
+        key, _, value = part.partition("=")
+        truth[key.strip()] = int(value)
+    return truth
+
+
+def run_replay(path: str, accept: bool, truth: str) -> int:
+    header, snapshot = recording.replay(path, Unit)
+    _, events = recording.read(path)
+    got = recording.counts(snapshot)
+    if truth:
+        header["truth"] = parse_truth(truth)
+    if accept:
+        header["expect"] = got
+    if accept or truth:
+        recording.rewrite_header(path, header)
+    print(recording.describe(path, header, events, got))
+    if accept:
+        print("Accepted: the golden tests now expect these numbers for this recording.")
+    return 0
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="FestFlow gate and bar-queue sensor (LD2450 + VL53L0X)")
     ap.add_argument("--mode", choices=MODES, help="gate or bar (default: the saved one)")
@@ -320,10 +356,17 @@ def main() -> None:
                     help="FestFlow API; readings are sent only if this and FESTFLOW_TOKEN are set")
     ap.add_argument("--sensor-id",
                     default=os.environ.get("FESTFLOW_SENSOR_ID", "senzor-poarta-arena"))
+    ap.add_argument("--record", metavar="FILE", help="also write what the sensors see to FILE (.jsonl or .jsonl.gz)")
+    ap.add_argument("--note", default="", help="with --record: a note for the recording header")
+    ap.add_argument("--replay", metavar="FILE", help="run a recording through the counting logic and exit")
+    ap.add_argument("--truth", default="", help='with --replay: hand counts, e.g. "in=25,out=24"')
+    ap.add_argument("--accept", action="store_true", help="with --replay: lock today's result as the golden test")
     args = ap.parse_args()
 
     if args.check:
         sys.exit(run_check(args.port, args.baud, not args.no_laser))
+    if args.replay:
+        sys.exit(run_replay(args.replay, args.accept, args.truth))
 
     settings_path = Path(args.settings)
     unit = Unit(load_settings(settings_path))
@@ -367,10 +410,14 @@ def main() -> None:
             except Exception as e:
                 log(f"Laser not available ({e}). Running radar-only.")
 
+    if args.record:
+        unit.recorder = recording.Recorder(args.record, unit.cfg, laser=unit.gate.laser_present, note=args.note)
+        log(f"Recording to {args.record}")
+
     def ticker():
         while True:
             unit.tick()
-            time.sleep(0.05)
+            time.sleep(recording.TICK_S)
 
     threading.Thread(target=ticker, daemon=True).start()
 
@@ -384,10 +431,16 @@ def main() -> None:
     server.daemon_threads = True
     shown = local_ip() if args.host == "0.0.0.0" else args.host
     log(f"Data for the app: http://{shown}:{args.http_port}/data")
+    def stop(*_):
+        raise KeyboardInterrupt            # systemctl stop: închidem curat înregistrarea
+    signal.signal(signal.SIGTERM, stop)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        if unit.recorder:
+            unit.recorder.close()
 
 
 if __name__ == "__main__":
