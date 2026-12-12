@@ -75,6 +75,18 @@ async def get_arrivals(
 
 
 @router.get(
+    "/events/{event_id}/approach-rings",
+    operation_id="getApproachRings",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_approach_rings(
+    event_id: schemas.Slug, engine: Engine, evening: date = None
+) -> schemas.ApproachRings:
+    return await forecast.get_approach_rings(engine, event_id, evening)
+
+
+@router.get(
     "/events/{event_id}/forecast",
     operation_id="getForecast",
     responses=errors(404),

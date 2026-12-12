@@ -36,6 +36,8 @@ Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziți
 }
 ```
 
+`hello` mai are două câmpuri despre conexiunea care îl primește, nu despre rulare: `"view_only": true` când conexiunea doar vede simularea și `"pin_control": true` când controlul vine din PIN-ul operatorului. Vezi „Doar vizualizare”, mai jos.
+
 `map.pois` sunt punctele de interes din hartă (standuri, toalete, activări ale partenerilor; vezi `map/README.md`): `x`, `y` în metri, `zone_id` este zona care le conține sau id-ul perimetrului pentru promenadă, iar `brand`, `legend` și `legend_section` lipsesc când nu au valoare. `map.poi_categories` dă cele opt categorii în ordinea de afișat (`toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`), cu eticheta și numărul de puncte al fiecăreia. Punctele sunt doar pentru afișare: oamenii din simulare nu merg încă la ele. Cine este în jurul unui punct se află cu `inspect` pe o regiune.
 
 `settings[].type` este `number`, `bool` sau `select` (atunci are `options: [{value, label}]`). `live: true` se poate schimba în timpul rulării (`set`); `live: false` se aplică doar la `restart`. `zone.type` este `stage`, `bar`, `stand` sau `attraction`. `node.kind` este `junction`, `gate` sau `entry`.
@@ -267,3 +269,14 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 ### `inspect` pentru personal
 
 Pe lângă câmpurile de mai sus, un om din personal are `pinned`, `need_id`, `challenge_id` (dacă răspunde la o provocare) și `shift` (`{"posts": [{"t": 0, "text": "…"}]}`, pe unde a fost mutat). Mai are `staff_state` (ca `staff[].state`), `home` (postul de bază, în forma lui `post` din `staffing`) și `eta_s`.
+
+## Doar vizualizare
+
+Pe domeniul public, camera de control este servită prin proxy-ul panoului, care pune `/public/` în fața fiecărei cereri (pagina la `/public/index.html`, socketul la `/public/ws`). O cerere publică primește mereu pagina și un socket, dar controlează simularea doar cu PIN-ul operatorului (`CONTROL_PIN` pe server, cookie-ul `festflow_pin` în browser):
+
+- Fără PIN valid, conexiunea este **doar vizualizare**: `hello.view_only` este `true`. Primește tot ce primește orice pagină (`hello`, cadre, `status`, `log`, `settings`) și poate trimite doar `inspect`, `watch`, `series` și `subscribe`. Orice altă comandă, inclusiv una adăugată mai târziu, primește răspunsul obișnuit `error`, cu mesajul „Doar vizualizare. Introdu PIN-ul operatorului pentru control.”, și nu schimbă nimic.
+- Cu PIN valid, conexiunea are control deplin, iar `hello.pin_control` este `true`: pagina arată „Ieși din control”, care șterge cookie-ul.
+- `/public/pin` este formularul de PIN; după un PIN corect se întoarce la pagină. Fără `CONTROL_PIN` pe server, conexiunile publice rămân doar vizualizare.
+- Conexiunile locale (fără `/public/`) au control deplin, fără PIN.
+
+Pagina în doar vizualizare arată insigna „Doar vizualizare” cu butonul „Control cu PIN” și ascunde comenzile care ar fi refuzate. `index.html?doar-harta=1` arată doar harta cu oamenii, legenda și ora, pentru un `<iframe>` în paginile site-ului.

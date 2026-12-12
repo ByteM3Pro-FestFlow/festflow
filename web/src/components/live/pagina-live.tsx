@@ -4,6 +4,7 @@ import NumberFlow from "@number-flow/react";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CircleCheck, CircleDashed, FastForward, FlaskConical, Pause, Play, Radio, Smartphone } from "lucide-react";
+import { DouaHarti } from "@/components/live/doua-harti";
 import { ContinuousTabs } from "@/components/continuous-tabs";
 import { Marca, Vederi } from "@/components/vederi";
 import { CENTRE } from "@/components/panou/harta";
@@ -355,6 +356,7 @@ function Live() {
 
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_27rem]">
           <div className="flex min-w-0 flex-col gap-2">
+            <DouaHarti>
             <HartaLive
             puncte={puncte}
             ocupare={ocupare}
@@ -370,6 +372,7 @@ function Live() {
             onSelectie={laSelectie}
             alegere={alegere}
           />
+            </DouaHarti>
             <p className="min-h-10 text-sm text-muted-foreground">
               {zonaAleasa ? (
                 <>
