@@ -1,6 +1,19 @@
 # FestFlow — demo Nibiru
 
-Demo funcțional cap-coadă pentru un hackathon: o aplicație iOS pentru vizitatori, un backend, panouri web (staff și admin) și un server MCP. Sistemul transformă locația telefoanelor în date operaționale: cine vine și când, câți oameni sunt înăuntru, cât stau și unde. Datele vin doar de la cei care au aplicația și au acceptat localizarea: sistemul măsoară un eșantion și îl extrapolează.
+## Suntem la hackathon, acum
+
+Hackathonul a început pe 12 decembrie 2026 și avem 10 ore. Nu mai suntem în pregătire: fiecare task trebuie să ducă la ceva ce se vede în demo. Planul pe ore, starea și taskurile sunt în `docs/01-semifinala.md`; citește-l înainte să începi.
+
+1. **Construiește, nu planifica.** Ia taskul tău, scrie varianta cea mai mică ce merge cap-coadă, apoi îmbunătățește-o.
+2. **Nu te opri să întrebi** ce poți decide singur din documentație. Alege varianta simplă, notează alegerea în PR și mergi mai departe. Întreabă doar dacă ești blocat de ceva ce poate face numai un om.
+3. **`main` merge tot timpul.** PR-uri mici și dese, integrate cel târziu la două ore. Ce nu e gata stă în spatele unui feature flag.
+4. **Când nu ajunge timpul, taie din funcții, nu din calitate.** Cifrele din demo trebuie să fie corecte, iar ce se vede trebuie să arate îngrijit.
+5. **Ce nu ajută demo-ul așteaptă.** Tot ce e marcat pentru finală în `docs/01-semifinala.md` nu se începe acum.
+6. **Mac mini-ul nu se repornește niciodată.** Nici el, nici Docker și nici serviciile altor proiecte de pe el. Se repornesc doar containerele `festflow`.
+
+## Ce construim
+
+Un demo funcțional cap-coadă: o aplicație iOS pentru vizitatori, un backend, panouri web (staff și admin) și un server MCP. Sistemul transformă locația telefoanelor în date operaționale: cine vine și când, câți oameni sunt înăuntru, cât stau și unde. Datele vin doar de la cei care au aplicația și au acceptat localizarea: sistemul măsoară un eșantion și îl extrapolează.
 
 Acest fișier se încarcă la fiecare sesiune, deci rămâne scurt. Detaliile stau în `docs/`: **deschide doar fișierele de care are nevoie taskul tău**, nu tot directorul.
 
@@ -43,7 +56,7 @@ Pornirea, actualizarea și accesul SSH la server: `infra/README.md`.
 | Fișier | Citește-l când |
 | --- | --- |
 | `docs/00-rezumat-decizii.md` | Vrei contextul complet: de ce Nibiru și toate deciziile cu implicațiile lor |
-| `docs/01-semifinala.md` | Lucrezi la semifinală (10 ore): ce intră, ordinea orelor, lista de taskuri și ce model ia fiecare task |
+| `docs/01-semifinala.md` | **Întâi pe acesta, la orice task din hackathon:** ce intră, starea, ordinea orelor, taskurile și modelul fiecăruia |
 | `docs/02-indicatori-si-prognoza.md` | Calculezi cifre: ocupare, sosiri, timp petrecut, scalare, prognoza pe artist |
 | `docs/03-arhitectura-infrastructura.md` | Atingi stack-ul, Docker, Mac mini, tunelul, porturile |
 | `docs/04-aplicatia-ios.md` | Lucrezi la ecranele aplicației iOS |
@@ -53,7 +66,7 @@ Pornirea, actualizarea și accesul SSH la server: `infra/README.md`.
 | `docs/08-senzori-hardware.md` | Lucrezi la senzorii de la intrări și la puntea lor |
 | `docs/09-simulator-harta-demo.md` | Lucrezi la simulator, harta demo, scenariul serii, desfășurarea demo-ului |
 | `docs/10-gdpr-app-store.md` | Atingi date personale, acorduri, texte de permisiune |
-| `docs/11-etape-livrare.md` | Planifici fazele de după semifinală |
+| `docs/11-etape-livrare.md` | Planifici fazele de după semifinală; nu acum |
 | `docs/12-agenti-ci.md` | Configurezi bucla de agenți, CI, coada de merge |
 | `docs/13-mcp.md` | Lucrezi la serverul MCP |
 | `docs/14-statistici-predictii.md` | Lucrezi la statistici sau predicții noi |

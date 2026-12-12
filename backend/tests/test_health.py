@@ -36,5 +36,11 @@ def test_failure_details_stay_out_of_the_response(client):
     assert response.json() == {"status": "error", "database": "error", "redis": "error"}
 
 
-def test_health_is_not_part_of_the_contract():
-    assert "/health" not in app.openapi()["paths"]
+def test_root_answers(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.json()["health"] == "/health"
+
+
+def test_operational_endpoints_are_not_part_of_the_contract():
+    assert not {"/", "/health"} & app.openapi()["paths"].keys()
