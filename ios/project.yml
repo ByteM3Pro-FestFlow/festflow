@@ -37,6 +37,10 @@ targets:
       # Harta comună, pusă în aplicație direct din locul ei, fără copie care să rămână în urmă.
       - path: ../map/demo-map.geojson
         buildPhase: resources
+      # Culorile și literele comune cu panoul, din același loc.
+      - path: ../design/generated/DesignTokens.swift
+      - path: ../design/fonts
+        buildPhase: resources
     dependencies:
       - package: LocationCore
       - package: SyncQueue
@@ -58,6 +62,12 @@ targets:
         CFBundleLocalizations: [ro]
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
+        UIAppFonts:
+          - PlusJakartaSans-SemiBold.ttf
+          - Inter-Regular.ttf
+          - Inter-Medium.ttf
+          - Inter-SemiBold.ttf
+          - JetBrainsMono-Medium.ttf
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         FFAPIBaseURL: $(API_BASE_URL)
         FFAPIToken: $(API_TOKEN)

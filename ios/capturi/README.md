@@ -9,4 +9,4 @@ Rezervă pentru prezentare, dacă aplicația nu poate fi arătată live. Făcute
 | `ecran-1` … `ecran-4` | Filele, câte una: biletul, programul, harta, „Festivalul tău” |
 | `poveste-1` … `poveste-9` | Cadrele poveștii, câte unul, în ordine |
 
-Capturile sunt făcute cu puțin înainte de ultimele retușuri, deci pot diferi de aplicație în detalii mici.
+Capturile sunt dinainte de stilul comun cu panoul (negru și roz, litere Plus Jakarta Sans și Inter), deci trebuie refăcute pe un Mac înainte de prezentare.

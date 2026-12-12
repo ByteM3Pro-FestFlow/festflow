@@ -34,7 +34,8 @@ struct FestFlowApp: App {
                 .environment(model)
                 .environment(permission)
                 .environment(\.locale, .romanian)
-                .tint(Theme.ticketed)
+                .font(.text(.body))
+                .tint(Theme.brand)
         }
     }
 }

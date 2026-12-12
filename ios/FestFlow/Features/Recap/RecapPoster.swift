@@ -9,13 +9,13 @@ struct RecapPoster: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(recap.eventName).poster(26, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.6)
+                Text(recap.eventName).poster(18, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
-                if isSampleData { Text("Date demo").font(.caption2.weight(.semibold)) }
+                if isSampleData { Text("Date simulate").font(.text(.caption2, .semibold)) }
             }
-            Rectangle().frame(height: 2).padding(.top, 8)
+            Rectangle().opacity(0.35).frame(height: 1).padding(.top, 8)
 
-            StackedPoster(lines: recap.profileLines, size: 72)
+            StackedPoster(lines: recap.profileLines, size: 44)
                 .foregroundStyle(palette.accent)
                 .padding(.top, 10)
 
@@ -24,14 +24,14 @@ struct RecapPoster: View {
             VStack(alignment: .leading, spacing: -4) {
                 ForEach(recap.artists.prefix(4)) { entry in
                     Text(entry.artist.name)
-                        .poster(44)
+                        .poster(28)
                         .lineLimit(1)
                         .minimumScaleFactor(0.4)
                 }
             }
 
             Spacer(minLength: 12)
-            Rectangle().frame(height: 2).padding(.bottom, 10)
+            Rectangle().opacity(0.35).frame(height: 1).padding(.bottom, 10)
             HStack(alignment: .top) {
                 figure(recap.timeInVenue.durationText, "în Nibiru")
                 Spacer()
@@ -44,7 +44,7 @@ struct RecapPoster: View {
         }
         .padding(20)
         .foregroundStyle(palette.foreground)
-        .background(palette.background)
+        .background(palette.fill)
         .dynamicTypeSize(.large)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
@@ -56,8 +56,8 @@ struct RecapPoster: View {
 
     private func figure(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value).poster(32, uppercase: false)
-            Text(label).font(.footnote.weight(.medium))
+            Text(value).poster(22)
+            Text(label).font(.text(.footnote, .medium))
         }
     }
 }
@@ -74,10 +74,10 @@ struct RecapShareButton: View {
             if let image {
                 ShareLink(item: image, preview: SharePreview(recap.eventName, image: image)) {
                     Label("Trimite afișul", systemImage: "square.and.arrow.up")
-                        .font(.headline)
-                        .foregroundStyle(StoryPalette.night.background)
+                        .font(.text(.headline, .semibold))
+                        .foregroundStyle(StoryPalette.rose.foreground)
                         .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(StoryPalette.night.foreground, in: .rect(cornerRadius: Theme.cornerRadius))
+                        .background(StoryPalette.rose.fill, in: .capsule)
                 }
             }
         }

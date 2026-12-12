@@ -1,34 +1,66 @@
 import SwiftUI
 
-/// Singurul loc cu valori de culoare. Tema întunecată este cea din docs/07;
-/// pe fundal deschis, violetul și turcoazul sunt închise cât să se citească.
+/// Culorile vin din design/tokens.json, aceleași ca în panou; aici se spune doar ce rol au în aplicație.
 nonisolated enum Theme {
-    static let background = Color(light: 0xF5F6F8, dark: 0x0B0D10)
-    static let surface = Color(light: 0xFCFCFD, dark: 0x14171C)
-    static let text = Color(light: 0x14171C, dark: 0xE8EAED)
-    static let secondaryText = Color(light: 0x565D69, dark: 0x9AA1AC)
-    static let line = Color(light: 0xDCDFE5, dark: 0x272C34)
+    static let background = Color(DesignTokens.background)
+    /// Pe temă deschisă fundalul e alb, deci suprafețele iau griul deschis ca să se vadă.
+    static let surface = Color(light: DesignTokens.surfaceRaised.light, dark: DesignTokens.surface.dark)
+    static let text = Color(DesignTokens.text)
+    static let secondaryText = Color(DesignTokens.textSecondary)
+    static let line = Color(DesignTokens.line)
+    /// Partea neumplută a unei bare.
+    static let track = Color(DesignTokens.text).opacity(0.1)
 
+    /// Acțiunea principală și elementul selectat.
+    static let brand = Color(DesignTokens.brand)
+    /// Aceeași culoare, cu degradeul fin de pe butoanele din panou. Și pe bilet.
+    static let brandFill = LinearGradient(
+        colors: [brand, Color(DesignTokens.brandEnd)], startPoint: .topLeading, endPoint: .bottomTrailing
+    )
     /// „Cu bilet”, aceeași semnificație ca în panou.
-    static let ticketed = Color(light: 0x5B48D0, dark: 0x8B7CF6)
+    static let ticketed = Color(DesignTokens.ticket)
     /// „Promenadă”, adică acces liber.
-    static let open = Color(light: 0x0F766E, dark: 0x2DD4BF)
-    /// Text și simboluri peste o suprafață plină violet sau turcoaz.
-    static let onAccent = Color(light: 0xFCFCFD, dark: 0x0B0D10)
-    /// Punctul „ești aici”: albastrul cunoscut din Hărți, ca să nu pară o zonă cu bilet.
+    static let open = Color(DesignTokens.promenade)
+    /// Text și simboluri peste o suprafață plină roz sau albastră.
+    static let onAccent = Color(DesignTokens.onBrand)
+    /// Punctul „ești aici”: albastrul cunoscut din Hărți, mai închis decât cel de promenadă.
     static let position = Color(light: 0x0A6CFF, dark: 0x4C9BFF)
-    static let error = Color(light: 0xB3261E, dark: 0xFF8A80)
+    static let error = Color(DesignTokens.error)
 
     /// Codul QR rămâne închis pe deschis în ambele teme, altfel cititoarele îl pot refuza.
-    static let codeBackground = Color(light: 0xFCFCFD, dark: 0xFCFCFD)
+    static let codeBackground = Color(light: 0xFFFFFF, dark: 0xFFFFFF)
 
-    static let cornerRadius: CGFloat = 8
+    static let cardRadius: CGFloat = DesignTokens.cardRadius
+    /// Butoane, câmpuri și blocuri dintr-un card.
+    static let cornerRadius: CGFloat = DesignTokens.controlRadius
     /// Marginea laterală a ecranelor, aceeași cu a titlului mare din iOS.
     static let gutter: CGFloat = 16
 }
 
+/// Fundalul ecranelor: negrul cald din panou, cu o lumină abia vizibilă în colțurile de sus.
+struct ScreenBackground: View {
+    var body: some View {
+        ZStack {
+            Theme.background
+            glow(DesignTokens.brand.dark, at: UnitPoint(x: 0.1, y: -0.04))
+            glow(DesignTokens.glow.dark, at: UnitPoint(x: 0.9, y: -0.02))
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    private func glow(_ hex: UInt32, at center: UnitPoint) -> some View {
+        EllipticalGradient(
+            colors: [Color(hex: hex).opacity(0.1), Color(hex: hex).opacity(0)],
+            center: center, startRadiusFraction: 0, endRadiusFraction: 0.45
+        )
+    }
+}
+
 extension Color {
     fileprivate nonisolated init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
+
+    fileprivate nonisolated init(_ token: (light: UInt32, dark: UInt32)) { self.init(light: token.light, dark: token.dark) }
 
     /// `nonisolated`, ca și închiderea de mai jos: SwiftUI rezolvă culorile și pe firul lui de randare,
     /// iar o închidere legată de MainActor ar opri aplicația acolo.
@@ -52,22 +84,31 @@ extension UIColor {
 /// Verdele, galbenul și roșul lipsesc intenționat: ele înseamnă doar încărcarea zonelor.
 struct StoryPalette: Hashable, Sendable {
     let background: Color
+    /// Unde ajunge degradeul fundalului, în colțul de jos.
+    let backgroundEnd: Color
     let foreground: Color
     let accent: Color
 
-    private nonisolated static let ink = Color(hex: 0x0B0D10)
-    private nonisolated static let paper = Color(hex: 0xF3EEE6)
-    private nonisolated static let violet = Color(hex: 0x8B7CF6)
-    private nonisolated static let deepViolet = Color(hex: 0x4527C9)
-    private nonisolated static let teal = Color(hex: 0x2DD4BF)
-    private nonisolated static let pink = Color(hex: 0xFF7AB6)
+    var fill: LinearGradient {
+        LinearGradient(colors: [background, backgroundEnd], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 
-    nonisolated static let night = StoryPalette(background: ink, foreground: paper, accent: violet)
-    nonisolated static let electric = StoryPalette(background: deepViolet, foreground: paper, accent: teal)
-    nonisolated static let sea = StoryPalette(background: teal, foreground: ink, accent: deepViolet)
-    nonisolated static let rose = StoryPalette(background: pink, foreground: ink, accent: deepViolet)
-    nonisolated static let sand = StoryPalette(background: paper, foreground: ink, accent: deepViolet)
-    nonisolated static let lilac = StoryPalette(background: violet, foreground: ink, accent: ink)
+    private nonisolated static let black = Color(hex: DesignTokens.background.dark)
+    private nonisolated static let ink = Color(hex: DesignTokens.onBrand.dark)
+    private nonisolated static let white = Color(hex: DesignTokens.background.light)
+    private nonisolated static let pink = Color(hex: DesignTokens.brand.dark)
+    private nonisolated static let magenta = Color(hex: DesignTokens.brand.light)
+    private nonisolated static let blue = Color(hex: DesignTokens.promenade.dark)
+    private nonisolated static let orchid = Color(hex: DesignTokens.brandEnd.dark)
+    private nonisolated static let lavender = Color(hex: DesignTokens.glow.dark)
+    private nonisolated static let indigo = Color(hex: DesignTokens.staff.light)
+
+    nonisolated static let night = StoryPalette(background: black, backgroundEnd: ink, foreground: white, accent: pink)
+    nonisolated static let electric = StoryPalette(background: indigo, backgroundEnd: magenta, foreground: white, accent: blue)
+    nonisolated static let sea = StoryPalette(background: blue, backgroundEnd: lavender, foreground: ink, accent: indigo)
+    nonisolated static let rose = StoryPalette(background: pink, backgroundEnd: orchid, foreground: ink, accent: magenta)
+    nonisolated static let sand = StoryPalette(background: white, backgroundEnd: white, foreground: ink, accent: magenta)
+    nonisolated static let lilac = StoryPalette(background: lavender, backgroundEnd: pink, foreground: ink, accent: ink)
 }
 
 extension EnvironmentValues {
@@ -91,29 +132,60 @@ private struct PosterScaling: ViewModifier {
     }
 }
 
-/// Litera de afiș: groasă, îngustă, cu majuscule. Pentru titluri, artiști și cifre mari; crește cu textul ales
+extension Font {
+    enum TextWeight: String {
+        case regular = "Inter-Regular"
+        case medium = "Inter-Medium"
+        case semibold = "Inter-SemiBold"
+    }
+
+    /// Litera de text a aplicației, la mărimile din iOS; crește cu textul ales în sistem.
+    static func text(_ style: TextStyle, _ weight: TextWeight = .regular) -> Font {
+        .custom(weight.rawValue, size: size(of: style), relativeTo: style)
+    }
+
+    /// Ore și coduri, cu cifre de lățime egală.
+    static func mono(_ style: TextStyle) -> Font { .custom("JetBrainsMono-Medium", size: size(of: style), relativeTo: style) }
+
+    private static func size(of style: TextStyle) -> CGFloat {
+        switch style {
+        case .title2: 22
+        case .title3: 20
+        case .callout: 16
+        case .subheadline: 15
+        case .footnote: 13
+        case .caption: 12
+        case .caption2: 11
+        default: 17
+        }
+    }
+
+    /// Mărime fixă: cine o folosește o scalează singur.
+    static func display(_ size: CGFloat) -> Font { .custom("PlusJakartaSans-SemiBold", fixedSize: size) }
+}
+
+/// Litera de titlu, Plus Jakarta Sans. Pentru titluri, artiști și cifre mari; crește cu textul ales
 /// în sistem, dar se oprește înainte să rupă cuvintele.
 private struct PosterType: ViewModifier {
     @ScaledMetric private var size: CGFloat
     @Environment(\.posterScale) private var scale
-    private let uppercase: Bool
 
-    init(size: CGFloat, relativeTo style: Font.TextStyle, uppercase: Bool) {
+    init(size: CGFloat, relativeTo style: Font.TextStyle) {
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
-        self.uppercase = uppercase
     }
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: size * scale, weight: .black).width(.compressed))
-            .textCase(uppercase ? .uppercase : nil)
+            .font(.display(size * scale))
+            // Literele mici rămân la spațierea lor, altfel cuvintele se lipesc.
+            .tracking(size < 20 ? 0 : size * scale * -0.025)
     }
 }
 
 extension View {
-    func poster(_ size: CGFloat, relativeTo style: Font.TextStyle = .title, uppercase: Bool = true) -> some View {
+    func poster(_ size: CGFloat, relativeTo style: Font.TextStyle = .title) -> some View {
         // Plafonul stă în afara modificatorului, altfel @ScaledMetric de dinăuntru nu l-ar vedea.
-        modifier(PosterType(size: size, relativeTo: style, uppercase: uppercase))
+        modifier(PosterType(size: size, relativeTo: style))
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
@@ -146,7 +218,7 @@ struct ScreenHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .poster(52, relativeTo: .largeTitle)
+                .poster(30, relativeTo: .largeTitle)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .foregroundStyle(Theme.text)
@@ -157,17 +229,18 @@ struct ScreenHeader: View {
     }
 }
 
-/// Acțiunea principală a unui ecran: negru pe deschis și invers. Violetul rămâne pentru „cu bilet”.
+/// Acțiunea principală a unui ecran, roz ca în panou.
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
-            .foregroundStyle(isEnabled ? Theme.background : Theme.secondaryText)
+            .font(.text(.headline, .semibold))
+            .foregroundStyle(isEnabled ? Theme.onAccent : Theme.secondaryText)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(isEnabled ? Theme.text : Theme.line, in: .rect(cornerRadius: Theme.cornerRadius))
+            .background(isEnabled ? AnyShapeStyle(Theme.brandFill) : AnyShapeStyle(Theme.line), in: .capsule)
+            .shadow(color: isEnabled ? Theme.brand.opacity(0.28) : .clear, radius: 9, y: 4)
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
@@ -175,15 +248,31 @@ struct PrimaryButtonStyle: ButtonStyle {
 /// Apare peste tot unde cifrele sau programul sunt inventate.
 struct SampleDataBadge: View {
     var body: some View {
-        Text("Date demo")
-            .font(.caption.weight(.semibold))
+        Text("Date simulate")
+            .font(.text(.caption, .medium))
             .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .overlay(Capsule().strokeBorder(Theme.secondaryText.opacity(0.5)))
+            .background(Theme.surface, in: .capsule)
+            .overlay(Capsule().strokeBorder(Theme.text.opacity(0.08)))
             .fixedSize()
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .accessibilityLabel("Date demonstrative, nu reale")
+            .accessibilityLabel("Date simulate, nu reale")
+    }
+}
+
+/// Bară subțire și rotunjită, ca în panou.
+struct ProportionBar: View {
+    /// Între 0 și 1.
+    let fraction: Double
+    let color: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            Capsule().fill(Theme.track)
+            Capsule().fill(color).frame(width: max(proxy.size.height, proxy.size.width * fraction))
+        }
+        .frame(height: 5)
     }
 }
 

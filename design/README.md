@@ -39,6 +39,7 @@ Sursa este `tokens.json`. Pagina `/design` din panou arată tot ce e în ea, cu 
 - **Raze de colț:** card 18, bloc din card 14, câmp 12.
 - **Barele sunt subțiri și rotunjite**, de 4 pixeli.
 - **Violetul deschis `glow` e doar lumină de fundal**, niciodată culoare pentru o cifră: seamănă prea mult cu rozul.
+- **Degradeul e rezervat** pentru butonul principal, bilet și cadrele poveștii de pe iPhone.
 - **Cifrele au lățime egală**, ca valorile live să nu miște textul.
 - **Aceleași cuvinte peste tot**, cele din lista `words`.
 

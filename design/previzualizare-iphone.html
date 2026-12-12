@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ro" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FestFlow pe iPhone, previzualizare</title>
+<link rel="stylesheet" href="generated/tokens.css">
+<style>
+/* Previzualizare a ecranelor din ios/, cu aceleași culori, fonturi, hartă și program. 1 px = 1 pt. */
+@font-face{font-family:D;src:url(fonts/PlusJakartaSans-SemiBold.ttf)}
+@font-face{font-family:T;font-weight:400;src:url(fonts/Inter-Regular.ttf)}
+@font-face{font-family:T;font-weight:500;src:url(fonts/Inter-Medium.ttf)}
+@font-face{font-family:T;font-weight:600;src:url(fonts/Inter-SemiBold.ttf)}
+@font-face{font-family:M;src:url(fonts/JetBrainsMono-Medium.ttf)}
+:root{--roz:#ffa0d1;--orh:#f3a6e4;--mag:#be185d;--alb:#bce7ff;--lav:#c1a5fc;--ind:#4c35b8;--neg:#07070a;--cer:#18101d;--deschis:#f8f6fa;
+ --plin:linear-gradient(135deg,var(--roz),var(--orh));--margine:#f5f5f814}
+*{box-sizing:border-box;margin:0}
+body{background:#1b1b21;color:#f5f5f8;font:400 17px T;padding:32px}
+body>h1{font:600 28px D;letter-spacing:-.025em}
+body>h2{font:600 20px D;margin:36px 0 16px}
+body>p{color:#a1a1aa;font-size:15px;line-height:22px;max-width:640px;margin-top:6px}
+.rand{display:flex;flex-wrap:wrap;gap:24px}
+figure{zoom:.8}
+figcaption{font-size:17px;color:#a1a1aa;margin-top:12px;text-align:center}
+.tel{position:relative;width:402px;height:874px;border-radius:52px;overflow:hidden;color:var(--ff-text);background:radial-gradient(45% 40% at 10% -4%,#ffa0d11a,transparent),radial-gradient(45% 40% at 90% -2%,#c1a5fc1a,transparent),var(--ff-background);outline:8px solid #000;box-shadow:0 0 0 9px #3f3f46}
+.tel::before{content:"";position:absolute;z-index:9;top:12px;left:50%;translate:-50%;width:122px;height:35px;border-radius:20px;background:#000}
+.ora{position:absolute;z-index:8;top:18px;left:52px;font:600 17px T}
+.ecran{position:absolute;inset:62px 0 0;display:flex;flex-direction:column}
+.g{padding-inline:16px}
+.p{font-family:D;font-weight:400;letter-spacing:-.025em}
+.mic{letter-spacing:0!important}
+.sub{color:var(--ff-text-secondary)}
+.cap{display:flex;align-items:baseline;justify-content:space-between;padding-top:12px}
+.cap b{font:400 30px D;letter-spacing:-.025em}
+.et{font:500 12px T;color:var(--ff-text-secondary);background:var(--ff-surface);border:1px solid var(--margine);border-radius:99px;padding:5px 10px}
+.bara{position:absolute;z-index:5;left:21px;right:21px;bottom:21px;height:62px;border-radius:31px;background:rgb(30 30 33/.82);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px #ffffff1f;display:flex;padding:4px}
+.bara div{flex:1;border-radius:28px;display:grid;place-content:center;justify-items:center;gap:2px;font:600 10px system-ui}
+.bara .on{background:#ffffff1c;color:var(--ff-brand)}
+svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.zile{display:flex;gap:6px}
+.zile div{flex:1;min-height:64px;border-radius:12px;background:var(--ff-surface);box-shadow:inset 0 0 0 1px var(--margine);display:flex;flex-direction:column;align-items:center;justify-content:center;font:400 12px D}
+.zile b{font:400 20px D;letter-spacing:-.025em}
+.zile .on{box-shadow:none;background:var(--plin);color:var(--ff-on-brand)}
+.conc{display:flex;align-items:center;gap:14px;padding:8px 0;border-top:1px solid var(--ff-line)}
+.conc span{min-width:48px;font:400 15px M;color:var(--ff-text-secondary)}
+.conc b{flex:1;font:400 21px D;letter-spacing:-.025em}
+.conc i{width:44px;height:44px;display:grid;place-content:center;color:var(--ff-text-secondary)}
+.conc.fav b,.conc.fav i{color:var(--ff-ticket)}
+.bar{height:5px;margin-top:7px;border-radius:9px;background:#f5f5f81a}
+.bar i{display:block;height:100%;border-radius:9px}
+.intre{display:flex;justify-content:space-between}
+.pov{position:absolute;inset:0;display:flex;flex-direction:column;padding:146px 22px 62px}
+.sus{position:absolute;z-index:4;top:70px;left:16px;right:16px}
+.seg{display:flex;gap:4px}.seg i{flex:1;height:3px;border-radius:2px;background:currentColor;opacity:.28}.seg .on{opacity:1}
+.sus .r{display:flex;justify-content:space-between;align-items:center;margin-top:6px;height:44px}
+.sus .et{color:inherit;background:none;border-color:color-mix(in srgb,currentColor 35%,transparent)}
+.t2{font:600 22px T}.t3{font:500 20px/26px T}.h{font:600 17px T}
+.umple{flex:1}
+</style>
+</head>
+<body>
+<h1>FestFlow pe iPhone</h1>
+<p>Previzualizare desenată în browser după ecranele din <code>ios/</code>. Pictogramele, harta Apple și bara de jos sunt aproximate; restul vine din aceleași fișiere ca aplicația.</p>
+<h2>Cele patru file</h2><div class="rand" id="file"></div>
+<h2>Povestea „Festivalul tău”</h2><div class="rand" id="poveste"></div>
+<script type="module">
+const I={"ticket":"<path d=\"M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M13 5v2\"/><path d=\"M13 17v2\"/><path d=\"M13 11v2\"/>","list-music":"<path d=\"M16 5H3\"/><path d=\"M11 12H3\"/><path d=\"M11 19H3\"/><path d=\"M21 16V5\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/>","map":"<path d=\"M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z\"/><path d=\"M15 5.764v15\"/><path d=\"M9 3.236v15\"/>","sparkles":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\"/><path d=\"M20 2v4\"/><path d=\"M22 4h-4\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/>","star":"<path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z\"/>","play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>","chevron-right":"<path d=\"m9 18 6-6-6-6\"/>","x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>","mic":"<path d=\"M12 19v3\"/><path d=\"M19 10v2a7 7 0 0 1-14 0v-2\"/><rect x=\"9\" y=\"2\" width=\"6\" height=\"13\" rx=\"3\"/>","beer":"<path d=\"M17 11h1a3 3 0 0 1 0 6h-1\"/><path d=\"M9 12v6\"/><path d=\"M13 12v6\"/><path d=\"M14 7.5c-1 0-1.44.5-3 .5s-2-.5-3-.5-1.72.5-2.5.5a2.5 2.5 0 0 1 0-5c.78 0 1.57.5 2.5.5S9.44 2 11 2s2 1.5 3 1.5 1.72-.5 2.5-.5a2.5 2.5 0 0 1 0 5c-.78 0-1.5-.5-2.5-.5\"/><path d=\"M5 8v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\"/>","shopping-bag":"<path d=\"M16 10a4 4 0 0 1-8 0\"/><path d=\"M3.103 6.034h17.794\"/><path d=\"M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/>","check":"<path d=\"M20 6 9 17l-5-5\"/>","minus":"<path d=\"M5 12h14\"/>","navigation-off":"<path d=\"m11.9 6.25 7.72-3.18a1 1 0 0 1 1.3 1.31l-3.17 7.71\"/><path d=\"m16.1 16.1-2.17 5.28a1 1 0 0 1-1.87-.04l-2.03-5.58a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8L7.9 7.9\"/><path d=\"m2 2 20 20\"/>","share":"<path d=\"M12 2v13\"/><path d=\"m16 6-4-4-4 4\"/><path d=\"M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8\"/>"};
+const ic=(n,s=24,x="")=>`<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" ${x}>${I[n]}</svg>`;
+const plin='fill="currentColor" style="fill:currentColor"';
+const [harta,program]=await Promise.all(["../map/demo-map.geojson","../ios/FestFlow/Resources/beach-please-2025.json"].map(u=>fetch(u).then(r=>r.json())));
+const pune=(unde,nume,h)=>document.getElementById(unde).insertAdjacentHTML("beforeend",`<figure><div class="tel">${h}</div><figcaption>${nume}</figcaption></figure>`);
+const cap=t=>`<div class="cap"><b>${t}</b><span class="et">Date simulate</span></div>`;
+const bara=k=>`<div class="bara">${[["ticket","Bilet"],["list-music","Program"],["map","Harta"],["sparkles","Festivalul tău"]].map(([i,t],n)=>`<div class="${n==k?"on":""}">${ic(i,24)}${t}</div>`).join("")}</div>`;
+const ecran=(k,h)=>`<div class="ora">11:44</div><div class="ecran">${h}</div>${bara(k)}`;
+const zile=(l,k)=>`<div class="zile">${l.map(([a,b],n)=>`<div class="${n==k?"on":""}">${a}<b>${b}</b></div>`).join("")}</div>`;
+const Z=[["Joi",10],["Vin",11],["Sâm",12],["Dum",13]];
+const rosu="var(--ff-ticket)",alb="var(--ff-promenade)";
+
+// Bilet
+pune("file","Bilet",ecran(0,`<div class="g" style="display:flex;flex-direction:column;gap:22px">${cap("Bilet")}
+<div style="background:var(--plin);color:var(--ff-on-brand);border-radius:18px">
+ <div style="padding:18px 20px"><div class="p" style="font-size:44px;line-height:47px">Beach,<br>Please!<br>2025</div><div class="intre h" style="margin-top:14px"><span>10–13 iulie</span><span>Costinești</span></div></div>
+ <div style="display:flex;align-items:center;gap:8px"><i style="width:22px;height:22px;border-radius:50%;background:var(--ff-background);margin-left:-11px"></i><i style="flex:1;height:4px;opacity:.45;background:radial-gradient(circle,currentColor 2px,transparent 2.3px) 0 0/8px 4px"></i><i style="width:22px;height:22px;border-radius:50%;background:var(--ff-background);margin-right:-11px"></i></div>
+ <div style="padding:20px;display:flex;align-items:flex-end;gap:16px"><svg width="148" height="148" viewBox="-1.4 -1.4 23.8 23.8" style="background:#fff;border-radius:12px"><path fill="#000" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM14 0h1v1h-1zM15 0h1v1h-1zM16 0h1v1h-1zM17 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM9 1h1v1h-1zM12 1h1v1h-1zM14 1h1v1h-1zM20 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM14 2h1v1h-1zM16 2h1v1h-1zM17 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM12 3h1v1h-1zM14 3h1v1h-1zM16 3h1v1h-1zM17 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM11 4h1v1h-1zM14 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM20 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM17 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM1 8h1v1h-1zM3 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM17 8h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM2 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM0 10h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM13 10h1v1h-1zM14 10h1v1h-1zM19 10h1v1h-1zM20 10h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM5 11h1v1h-1zM11 11h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM16 11h1v1h-1zM18 11h1v1h-1zM0 12h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM11 12h1v1h-1zM14 12h1v1h-1zM18 12h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM11 13h1v1h-1zM16 13h1v1h-1zM20 13h1v1h-1zM0 14h1v1h-1zM1 14h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM4 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM0 15h1v1h-1zM6 15h1v1h-1zM8 15h1v1h-1zM10 15h1v1h-1zM12 15h1v1h-1zM13 15h1v1h-1zM15 15h1v1h-1zM17 15h1v1h-1zM18 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM0 16h1v1h-1zM2 16h1v1h-1zM3 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM10 16h1v1h-1zM13 16h1v1h-1zM14 16h1v1h-1zM16 16h1v1h-1zM20 16h1v1h-1zM0 17h1v1h-1zM2 17h1v1h-1zM3 17h1v1h-1zM4 17h1v1h-1zM6 17h1v1h-1zM8 17h1v1h-1zM10 17h1v1h-1zM11 17h1v1h-1zM15 17h1v1h-1zM19 17h1v1h-1zM20 17h1v1h-1zM0 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM9 18h1v1h-1zM12 18h1v1h-1zM16 18h1v1h-1zM17 18h1v1h-1zM20 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM10 19h1v1h-1zM13 19h1v1h-1zM14 19h1v1h-1zM17 19h1v1h-1zM20 19h1v1h-1zM0 20h1v1h-1zM1 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM5 20h1v1h-1zM6 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1z"/></svg><div><div class="p" style="font-size:22px">Cu bilet</div><div style="font:600 13px ui-monospace,Consolas,monospace;margin-top:4px">FF-DEMO-2026</div></div></div>
+</div>
+<div style="display:flex;align-items:center"><div style="flex:1"><div class="h sub">Primul tău favorit</div><div class="p" style="font-size:28px">Cojo</div><div>seara de joi, 18:00</div></div><span class="sub">${ic("chevron-right")}</span></div>
+</div>`));
+
+// Program
+const fav=["cojo","young-thug"], s=program.evenings[0].slots.filter(x=>x.artist);
+const rand=x=>`<div class="conc ${fav.includes(x.artist_id)?"fav":""}"><span>${x.start}</span><b>${x.artist}</b><i>${ic("star",22,fav.includes(x.artist_id)?plin:"")}</i></div>`;
+pune("file","Program",ecran(1,`<div class="g">${cap("Program")}<div style="padding:14px 0">${zile([...Z,["Ai ales",5]],0)}</div>${s.filter(x=>x.start>="12").map(rand).join("")}<div class="h sub" style="padding:26px 0 8px">După miezul nopții</div>${s.filter(x=>x.start<"12").map(rand).join("")}</div>`));
+
+// Harta
+const P=harta.features.filter(f=>["perimeter","zone"].includes(f.properties.kind)).map(f=>({...f.properties,v:f.geometry.coordinates[0]}));
+const per=P.find(f=>f.kind=="perimeter").v, zone=P.filter(f=>f.kind=="zone");
+const X=per.map(p=>p[0]),Y=per.map(p=>p[1]),x0=Math.min(...X),y1=Math.max(...Y),k=Math.cos(y1*Math.PI/180),H=520;
+const sc=402/((Math.max(...X)-x0)*k*1.06),dy=(H-(y1-Math.min(...Y))*sc)/2;
+const pt=([a,b])=>[(a-x0)*k*sc+11,(y1-b)*sc+dy], cale=v=>"M"+v.map(p=>pt(p).map(n=>n.toFixed(1))).join("L")+"Z";
+const centru=v=>{let A=0,cx=0,cy=0;const q=v.map(pt);for(let i=0;i<q.length-1;i++){const c=q[i][0]*q[i+1][1]-q[i+1][0]*q[i][1];A+=c;cx+=(q[i][0]+q[i+1][0])*c;cy+=(q[i][1]+q[i+1][1])*c}return[cx/3/A,cy/3/A]};
+const m=sc/111320; // pixeli pe metru
+const C=zone.map(z=>[z.id,centru(z.v)]);
+const bloc=(id,c,sus)=>C.some(([o,q])=>o!=id&&(q[1]<c[1])==sus&&Math.abs(q[0]-c[0])<50*m&&Math.abs(q[1]-c[1])<68*m);
+const simbol={stage:"mic",bar:"beer",stand:"shopping-bag",attraction:"sparkles",promenade:"map"};
+const zh=zone.map((z,i)=>{const c=C[i][1],cul=z.requires_ticket?rosu:alb,loc=!bloc(z.id,c,false)?"jos":!bloc(z.id,c,true)?"sus":"";
+ return`<div style="position:absolute;left:${c[0]-10}px;top:${c[1]-10}px;width:20px;height:20px;border-radius:50%;background:${cul};color:var(--ff-on-brand);display:grid;place-content:center">${ic(simbol[z.zone_type],12)}</div>`+(loc?`<div class="p mic" style="position:absolute;width:68px;left:${c[0]-34}px;${loc=="jos"?`top:${c[1]+11}px`:`bottom:${H-c[1]+11}px`};text-align:center;font-size:12px;line-height:14px">${z.name}</div>`:"")}).join("");
+pune("file","Harta",ecran(2,`<div class="g" style="padding-bottom:8px">${cap("Harta")}</div>
+<div style="position:relative;height:${H}px;background:#15151b"><svg width="402" height="${H}" style="position:absolute"><path d="${cale(per)}" style="fill:${alb};fill-opacity:.08;stroke:${alb};stroke-opacity:.8" stroke-width="1.5" stroke-dasharray="5 5"/>${zone.map(z=>{const c=z.requires_ticket?rosu:alb;return`<path d="${cale(z.v)}" style="fill:${c};fill-opacity:.28;stroke:${c}" stroke-width="1.5"/>`}).join("")}</svg>${zh}</div>
+<div class="g" style="padding-top:14px"><div style="display:flex;gap:18px;font-size:16px;align-items:center">${[["Cu bilet",rosu],["Acces liber, promenadă",alb]].map(([t,c])=>`<span style="display:flex;gap:7px;align-items:center"><i style="width:10px;height:10px;border-radius:50%;background:${c}"></i>${t}</span>`).join("")}</div>
+<div style="border-top:1px solid var(--ff-line);margin:14px 0"></div><div style="display:flex;gap:14px;align-items:center"><span class="sub">${ic("navigation-off",22)}</span><div style="flex:1"><div class="h">Vezi unde ești pe hartă</div><div class="sub" style="font-size:16px">Pornește localizarea, în doi pași</div></div><span class="sub">${ic("chevron-right",16)}</span></div></div>`));
+
+// Festivalul tău
+const L=[["Nibiru Arena","20 h 8 min",1208,rosu],["Food Corner","1 h 38 min",98,alb],["Berăria Nibiru","1 h 25 min",85,alb],["Scena centrală","1 h 3 min",63,alb]];
+pune("file","Festivalul tău",ecran(3,`<div class="g" style="display:flex;flex-direction:column;gap:28px">${cap("Festivalul tău")}
+<div style="background:linear-gradient(135deg,var(--ind),var(--mag));color:var(--deschis);border-radius:18px;padding:20px"><div class="p" style="font-size:50px;line-height:54px">4 seri<br><span style="color:var(--alb)">18 artiști</span><br>30 de ore</div><div class="intre h" style="align-items:center;margin-top:22px">Pornește povestea<i style="width:52px;height:52px;border-radius:50%;background:var(--deschis);color:var(--ind);display:grid;place-content:center">${ic("play",20,plin)}</i></div></div>
+<div style="display:flex;flex-direction:column;gap:18px">${zile([["Toate",4],...Z],0)}<div class="intre" style="align-items:baseline"><span class="h">În Nibiru</span><span class="p" style="font-size:24px">30 h 31 min</span></div>${L.map(([n,d,v,c])=>`<div><div class="intre"><span>${n}</span><span class="sub" style="font:400 13px M">${d}</span></div><div class="bar"><i style="width:${Math.max(2,v/12.08)}%;background:${c}"></i></div></div>`).join("")}</div></div>`));
+
+// Povestea
+const N="var(--cer)",A="var(--deschis)",R="var(--roz)",M="var(--mag)",B="var(--alb)",V="var(--lav)";
+const fund={night:"linear-gradient(135deg,var(--neg),var(--cer))",electric:"linear-gradient(135deg,var(--ind),var(--mag))",sea:"linear-gradient(135deg,var(--alb),var(--lav))",rose:"var(--plin)",sand:"var(--deschis)",lilac:"linear-gradient(135deg,var(--lav),var(--roz))"};
+let nr=0;
+const cadru=(nume,[bg,fg],h,st="")=>{nr++;pune("poveste",nume,`<div style="position:absolute;inset:0;background:${bg};color:${fg}"><div class="sus"><div class="seg">${Array.from({length:9},(_,i)=>`<i class="${i<nr?"on":""}"></i>`).join("")}</div><div class="r"><span class="et">Date simulate</span>${ic("x",22)}</div></div><div class="pov" style="${st}">${h}</div></div>`)};
+const b=(s,t,x="")=>`<div class="p${s<20?" mic":""}" style="font-size:${s}px;${x}">${t}</div>`;
+cadru("Deschiderea",[fund.electric,A],`<div class="umple" style="margin:0 -22px;overflow:hidden">${[0,1,2,3,4,5].map(i=>`<div class="p" style="font-size:60px;line-height:65px;white-space:nowrap;margin-left:${i%2?-150:-40}px;${i==3?`color:${B}`:"opacity:.2"}">Beach, Please! 2025 &nbsp; Beach, Please!</div>`).join("")}</div>${b(52,"Ai fost acolo.")}<div class="t3" style="margin-top:10px">10–13 iulie, 4 seri și ce ai făcut în ele.</div>`);
+cadru("Timpul",[fund.rose,N],`<div class="t2">Ai stat în Nibiru</div>${b(152,"30","margin:-22px 0")}${b(26,"de ore și 31 de minute")}<div class="umple"></div><div style="display:flex;gap:8px;height:300px">${[["Joi 10","6 h 12 min",372],["Vin 11","6 h 33 min",393],["Sâm 12","10 h 53 min",653],["Dum 13","6 h 53 min",413]].map(([z,d,v])=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center"><span style="font:600 12px T;margin-bottom:6px;white-space:nowrap">${d}</span><i style="width:100%;height:${v/653*226}px;background:${v==653?M:N}"></i><span class="p mic" style="font-size:15px;height:42px;display:grid;place-content:center">${z}</span></div>`).join("")}</div><div class="t3" style="margin-top:18px">Cea mai lungă a fost seara de sâmbătă.</div>`);
+cadru("Artistul",[fund.night,A],`<div class="t2">Cel mai mult ai stat la</div><div class="umple" style="display:flex;flex-direction:column;justify-content:center">${[0,1,2].map(i=>`<div class="p" style="font-size:140px;line-height:140px;${i==1?`color:${R}`:"opacity:.14"}">Yeat</div>`).join("")}</div>${b(40,"1 h 48 min")}<div class="t3">la Main Stage, în intervalul concertului</div>`);
+cadru("Topul",[fund.sand,N],`${b(28,"Ai prins 18 artiști",`color:${M}`)}<div class="umple"></div>${[["Yeat","1 h 48 min",48],["A$AP Rocky","1 h 30 min",40],["Rick Ross","1 h 24 min",34],["Young Thug","1 h 21 min",30],["21 Savage","1 h 16 min",28],["Lil Baby","1 h 13 min",26],["NAV","1 h 11 min",24]].map(([n,d,s])=>`<div class="intre" style="border-top:1px solid #18101d33;padding:2px 0;align-items:baseline">${b(s,n)}<span style="font:600 16px T">${d}</span></div>`).join("")}<div class="umple"></div><div class="t3">Și încă 11, fiecare cel puțin 10 minute.</div>`);
+cadru("Favoriții",[fund.lilac,N],`<div class="t2">Din favoriții tăi ai prins</div>${b(92,"4 din 5")}<div class="umple"></div>${["A$AP Rocky","Cojo","INNA","Young Thug","Lil Baby"].map((n,i)=>`<div style="display:flex;gap:14px;align-items:center;${i==1?"opacity:.62":""}"><span style="width:28px">${ic(i==1?"minus":"check",24,'stroke-width="3.5"')}</span>${b(34,n)}</div>`).join("")}<div class="umple"></div><div class="t3">Restul rămân pe lista pentru data viitoare.</div>`);
+cadru("Zonele",[fund.night,A],`${b(28,"Unde ți-ai petrecut timpul","padding:0 22px 18px")}<div class="umple" style="display:flex;flex-direction:column">${[["Nibiru<br>Arena","20 h 8 min",1208,R],["Promenadă și alei","4 h 47 min",287,B],["Food Corner","1 h 38 min",98,V],["Alte 5 locuri","3 h 58 min",238,A]].map(([n,d,v,c],i)=>`<div class="intre" style="flex:${v} 0 0;min-height:0;background:${c};color:var(--cer);padding:${i?0:16}px 22px;align-items:${i?"center":"flex-end"}">${b(i?(i==2?17:22):44,n,i?"":"line-height:49px")}<span class="h">${d}</span></div>`).join("")}</div>`,"padding:146px 0 0");
+cadru("Noaptea",[fund.electric,A],`<div class="t2">Cel mai târziu ai plecat la</div>${b(104,"05:37",`color:${B}`)}<div class="t3">după seara de sâmbătă</div><div class="umple"></div><div style="display:flex;flex-direction:column;gap:14px">${[["Joi 10",20.77,26.97],["Vin 11",20.97,27.52],["Sâm 12",18.73,29.62],["Dum 13",20.35,27.23]].map(([z,a,e])=>`<div style="display:flex;gap:12px;align-items:center"><span class="p mic" style="font-size:15px;width:70px">${z}</span><div style="flex:1;height:28px;background:#ffffff2e;position:relative"><i style="position:absolute;height:100%;background:${B};left:${(a-18)/.12}%;width:${(e-a)/.12}%"></i><i style="position:absolute;left:50%;width:2px;height:100%;background:#fff"></i></div></div>`).join("")}<div class="intre" style="font:500 13px T;padding-left:82px"><span>18:00</span><span>00:00</span><span>06:00</span></div></div><div class="umple"></div><div class="t3">50% din timpul tău a fost după miezul nopții.</div>`);
+const inele=Array.from({length:8},(_,i)=>`<circle cx="201" cy="400" r="${400-i*50}" fill="none" stroke-width="17"/>`).join("");
+cadru("Profilul",[fund.sea,N],`<div class="t2">Profilul tău</div>${b(68,"Mereu<br>la scenă","line-height:76px;margin:14px 0")}<div class="t3" style="font-weight:600">69% din timpul tău în Nibiru a fost la o scenă.</div><svg width="402" height="400" style="position:absolute;left:0;bottom:0;overflow:visible;stroke:var(--ind)">${inele}</svg>`);
+const cif=(v,t)=>`<div>${b(22,v)}<div style="font:500 13px T">${t}</div></div>`;
+cadru("Afișul",[fund.night,A],`<div style="flex:1;background:${fund.electric};border-radius:18px;padding:20px;display:flex;flex-direction:column"><div class="intre" style="align-items:baseline">${b(18,"Beach, Please! 2025")}<span style="font:600 11px T">Date simulate</span></div><i style="height:1px;background:#f8f6fa59;margin:8px 0 10px"></i>${b(44,"Mereu<br>la scenă",`color:${B};line-height:49px`)}<div class="umple"></div>${b(28,"Yeat<br>A$AP Rocky<br>Rick Ross<br>Young Thug","line-height:33px")}<div class="umple"></div><i style="height:1px;background:#f8f6fa59;margin-bottom:10px"></i><div class="intre">${cif("30 h 31 min","în Nibiru")}${cif("18","artiști")}${cif("4","seri")}</div></div><div class="h" style="margin-top:22px;height:54px;border-radius:99px;background:${fund.rose};color:var(--cer);display:flex;gap:8px;align-items:center;justify-content:center">${ic("share",20)}Trimite afișul</div>`,"padding:150px 34px 50px");
+</script>
+</body></html>

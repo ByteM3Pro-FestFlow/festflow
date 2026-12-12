@@ -11,7 +11,7 @@ struct LineUpScreen: View {
                 .padding(.top, 12)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Theme.background)
+        .background { ScreenBackground() }
         .foregroundStyle(Theme.text)
         .task(id: model.ticket) { await model.loadEvent() }
     }
@@ -21,9 +21,9 @@ struct LineUpScreen: View {
         if model.ticket == nil {
             VStack(alignment: .leading, spacing: 20) {
                 Text("Cine cântă afli cu biletul.")
-                    .poster(72, relativeTo: .largeTitle)
+                    .poster(38, relativeTo: .largeTitle)
                 Text("Adaugă-l și îți alegi artiștii pe care nu vrei să-i ratezi.")
-                    .font(.title3)
+                    .font(.text(.title3))
                     .foregroundStyle(Theme.secondaryText)
                 Button("Adaugă biletul", action: showTicket)
                     .buttonStyle(PrimaryButtonStyle())
@@ -94,7 +94,7 @@ private struct NightList: View {
                 let late = night.performances.filter { $0.start >= midnight }
                 if !late.isEmpty {
                     Text("După miezul nopții")
-                        .font(.headline)
+                        .font(.text(.headline, .semibold))
                         .foregroundStyle(Theme.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 26)
@@ -103,7 +103,7 @@ private struct NightList: View {
                     ForEach(late) { PerformanceRow(performance: $0) }
                 }
                 Text("Programul anunțat pentru \(night.performances.first?.stage ?? "scenă").")
-                    .font(.footnote)
+                    .font(.text(.footnote))
                     .foregroundStyle(Theme.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 20)
@@ -121,12 +121,12 @@ private struct PerformanceRow: View {
         let isFavourite = model.isFavourite(performance.artist)
         HStack(spacing: 14) {
             Text(performance.start.clockText)
-                .font(.callout.monospacedDigit().weight(.medium))
+                .font(.mono(.subheadline))
                 .foregroundStyle(Theme.secondaryText)
                 .frame(minWidth: 48, alignment: .leading)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             Text(performance.artist.name)
-                .poster(38)
+                .poster(21)
                 .foregroundStyle(isFavourite ? Theme.ticketed : Theme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             FavouriteButton(artist: performance.artist)
@@ -143,9 +143,9 @@ private struct FavouritesList: View {
     var body: some View {
         if model.favouriteArtists.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Pe cine nu ratezi?").poster(64, relativeTo: .largeTitle)
+                Text("Pe cine nu ratezi?").poster(36, relativeTo: .largeTitle)
                 Text("Apasă steaua de lângă artiști, apoi pune-i în ordine aici.")
-                    .font(.title3)
+                    .font(.text(.title3))
                     .foregroundStyle(Theme.secondaryText)
                 Spacer()
             }
@@ -160,7 +160,7 @@ private struct FavouritesList: View {
                     }
                     .onMove(perform: model.moveFavourites)
                 } footer: { footer }
-                .listRowBackground(Theme.background)
+                .listRowBackground(Color.clear)
                 .listRowSeparatorTint(Theme.line)
             }
             .listStyle(.plain)
@@ -173,15 +173,15 @@ private struct FavouritesList: View {
     private func row(_ index: Int, _ artist: Artist) -> some View {
         HStack(spacing: 14) {
             Text("\(index + 1)")
-                .poster(52, relativeTo: .largeTitle)
+                .poster(28, relativeTo: .largeTitle)
                 .foregroundStyle(Theme.ticketed)
                 .frame(minWidth: 34, alignment: .leading)
                 .accessibilityLabel("Locul \(index + 1)")
             VStack(alignment: .leading, spacing: 0) {
-                Text(artist.name).poster(32)
+                Text(artist.name).poster(20)
                 if let set = event.nights.flatMap(\.performances).first(where: { $0.artist.id == artist.id }) {
                     Text("\(eveningName(of: set)), \(set.start.clockText)")
-                        .font(.callout.monospacedDigit())
+                        .font(.text(.callout).monospacedDigit())
                         .foregroundStyle(Theme.secondaryText)
                 }
             }
@@ -200,13 +200,13 @@ private struct FavouritesList: View {
     private var footer: some View {
         if model.favouritesSaveFailed {
             Button("Ordinea e salvată doar pe telefon. Trimite din nou") { model.retrySavingFavourites() }
-                .font(.callout)
+                .font(.text(.callout))
                 .foregroundStyle(Theme.error)
         } else {
             Text(model.isOffline
                 ? "Ordinea contează: adunată cu a celorlalți, arată la ce ore vine lumea. În versiunea demo rămâne pe telefon."
                 : "Ordinea contează: adunată cu a celorlalți, arată organizatorului la ce ore vine lumea.")
-                .font(.footnote)
+                .font(.text(.footnote))
                 .foregroundStyle(Theme.secondaryText)
         }
     }

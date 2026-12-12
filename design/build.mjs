@@ -23,6 +23,7 @@ const contrast = (a, b) => {
 const PERECHI = [
   ...["background", "surface", "surfaceRaised"].flatMap((f) => [["text", f, 4.5], ["textSecondary", f, 4.5]]),
   ["onBrand", "brand", 4.5],
+  ["onBrand", "brandEnd", 4.5],
   ...["brand", "ticket", "promenade", "staff", "forecast", "loadLow", "loadHigh", "loadFull", "error"].map((c) => [c, "surface", 3]),
 ];
 const slabe = ["dark", "light"].flatMap((tema) =>

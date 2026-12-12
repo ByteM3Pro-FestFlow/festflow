@@ -66,7 +66,7 @@ xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platf
 | `FestFlow/Services` | `FestivalService`, protocolul din spatele ecranelor, și `SampleFestivalService`, cu datele demo. |
 | `FestFlow/Features` | Cele patru ecrane. |
 | `FestFlow/Location` | Permisiunea de localizare, în doi pași. |
-| `FestFlow/Design/Theme.swift` | Toate culorile, litera de afiș și paletele poveștii. Nicio culoare nu se scrie în altă parte. |
+| `FestFlow/Design/Theme.swift` | Rolul fiecărei culori, literele și paletele poveștii. Valorile vin din `design/`, comune cu panoul. Nicio culoare nu se scrie în altă parte. |
 
 ### Datele demo
 
@@ -76,7 +76,7 @@ xcodebuild test -project FestFlow.xcodeproj -scheme FestFlow -destination 'platf
 
 ### Ce urmează
 
-- **Datele reale:** un nou tip care respectă `FestivalService`, peste clientul generat, pus în `FestFlowApp` în locul lui `SampleFestivalService`. Ecranele nu se schimbă; eticheta „Date demo” urmează `isSampleData`. Contractul dă timpul pe zone, nu și vizitele una câte una: artiștii prinși se calculează din vizitele păstrate pe telefon (taskul 13).
+- **Datele reale:** un nou tip care respectă `FestivalService`, peste clientul generat, pus în `FestFlowApp` în locul lui `SampleFestivalService`. Ecranele nu se schimbă; eticheta „Date simulate” urmează `isSampleData`. Contractul dă timpul pe zone, nu și vizitele una câte una: artiștii prinși se calculează din vizitele păstrate pe telefon (taskul 13).
 - **Localizarea (taskul 13):** vizitele și coada pe disc pornesc din `ZoneMap` și `EventStore`. Când trimite evenimente reale, `FeatureFlags.zoneTracking` devine `true` și dispare textul care spune că aplicația nu înregistrează nimic. Textele de permisiune descriu deja comportamentul complet.
 
 Proiectul folosește izolarea implicită pe `MainActor`. Închiderile chemate de sistem de pe alte fire, cum sunt culorile dinamice, trebuie scrise `nonisolated` sau `@Sendable`, altfel aplicația se oprește la rulare.

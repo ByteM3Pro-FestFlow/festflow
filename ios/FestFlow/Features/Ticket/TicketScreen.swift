@@ -18,7 +18,7 @@ struct TicketScreen: View {
             .padding(.vertical, 12)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Theme.background)
+        .background { ScreenBackground() }
         .foregroundStyle(Theme.text)
     }
 }
@@ -40,9 +40,9 @@ private struct TicketEntryView: View {
             scanArea
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Cod de pe bilet").font(.headline)
+                Text("Cod de pe bilet").font(.text(.headline, .semibold))
                 TextField("Codul de sub QR", text: $code)
-                    .font(.body.monospaced())
+                    .font(.mono(.body))
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
@@ -54,17 +54,17 @@ private struct TicketEntryView: View {
                     .background(Theme.surface, in: .rect(cornerRadius: Theme.cornerRadius))
                     .overlay {
                         RoundedRectangle(cornerRadius: Theme.cornerRadius)
-                            .strokeBorder(message == nil ? Theme.line : Theme.error)
+                            .strokeBorder(message == nil ? Theme.text.opacity(0.08) : Theme.error)
                     }
                     .accessibilityLabel("Cod de pe bilet")
 
                 if let message {
                     Label(message, systemImage: "exclamationmark.circle")
-                        .font(.callout)
+                        .font(.text(.callout))
                         .foregroundStyle(Theme.error)
                 } else if model.isOffline {
                     Text("Pentru demo, folosește \(SampleFestivalService.ticketCode).")
-                        .font(.callout)
+                        .font(.text(.callout))
                         .foregroundStyle(Theme.secondaryText)
                 }
 
@@ -98,7 +98,7 @@ private struct TicketEntryView: View {
                     Image(systemName: "qrcode.viewfinder")
                         .font(.system(size: 84, weight: .light))
                         .accessibilityHidden(true)
-                    StackedPoster(lines: ["Scanează", "biletul"], size: 92)
+                    StackedPoster(lines: ["Scanează", "biletul"], size: 50)
                 }
                 .scanTile()
             }
@@ -106,19 +106,19 @@ private struct TicketEntryView: View {
             .accessibilityLabel("Scanează biletul")
         case .cameraRefused:
             VStack(alignment: .leading, spacing: 14) {
-                Text("Camera e oprită").poster(52, relativeTo: .largeTitle)
-                Text("Pornește accesul la cameră din Setări sau scrie codul mai jos.").font(.body.weight(.medium))
+                Text("Camera e oprită").poster(34, relativeTo: .largeTitle)
+                Text("Pornește accesul la cameră din Setări sau scrie codul mai jos.").font(.text(.body, .medium))
                 Button("Deschide Setări") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
-                .font(.headline)
+                .font(.text(.headline, .semibold))
                 .frame(minHeight: 44)
             }
             .scanTile()
         case .unsupported:
             VStack(alignment: .leading, spacing: 14) {
-                Text("Scrie codul").poster(64, relativeTo: .largeTitle)
-                Text("Scanarea nu merge pe acest dispozitiv. Codul e sub QR-ul de pe bilet.").font(.body.weight(.medium))
+                Text("Scrie codul").poster(40, relativeTo: .largeTitle)
+                Text("Scanarea nu merge pe acest dispozitiv. Codul e sub QR-ul de pe bilet.").font(.text(.body, .medium))
             }
             .scanTile()
         }
@@ -157,7 +157,7 @@ extension View {
         foregroundStyle(Theme.onAccent)
             .padding(22)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.ticketed, in: .rect(cornerRadius: 14))
+            .background(Theme.brandFill, in: .rect(cornerRadius: Theme.cardRadius))
     }
 }
 
@@ -174,7 +174,7 @@ private struct RegisteredTicketView: View {
             pass
             if let problem = model.ticketProblem {
                 Label(problem, systemImage: "exclamationmark.circle")
-                    .font(.callout)
+                    .font(.text(.callout))
                     .foregroundStyle(Theme.error)
             }
             nextFavourite
@@ -186,14 +186,14 @@ private struct RegisteredTicketView: View {
     private var pass: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
-                StackedPoster(lines: ticket.eventName.split(separator: " ").map(String.init), size: 74)
+                StackedPoster(lines: ticket.eventName.split(separator: " ").map(String.init), size: 44)
                 if let event = model.event.value, let first = event.nights.first, let last = event.nights.last {
                     HStack {
                         Text(festivalDateRange(from: first.date, to: last.date))
                         Spacer()
                         Text(event.venue)
                     }
-                    .font(.headline)
+                    .font(.text(.headline, .semibold))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -206,11 +206,11 @@ private struct RegisteredTicketView: View {
                 QRCodeView(text: ticket.code)
                     .frame(width: 132, height: 132)
                     .padding(8)
-                    .background(Theme.codeBackground, in: .rect(cornerRadius: 6))
+                    .background(Theme.codeBackground, in: .rect(cornerRadius: Theme.cornerRadius))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Cu bilet").poster(34)
+                    Text("Cu bilet").poster(22)
                     Text(ticket.code)
-                        .font(.footnote.monospaced().weight(.semibold))
+                        .font(.mono(.footnote))
                         .textSelection(.enabled)
                 }
                 Spacer(minLength: 0)
@@ -218,7 +218,7 @@ private struct RegisteredTicketView: View {
             .padding(20)
         }
         .foregroundStyle(Theme.onAccent)
-        .background(Theme.ticketed, in: .rect(cornerRadius: 14))
+        .background(Theme.brandFill, in: .rect(cornerRadius: Theme.cardRadius))
     }
 
     /// Primul favorit după oră, nu după preferință: spune când trebuie să fii acolo. Fără favoriți, îndemnul de a alege.
@@ -229,10 +229,10 @@ private struct RegisteredTicketView: View {
             Button(action: showLineUp) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Primul tău favorit").font(.headline).foregroundStyle(Theme.secondaryText)
-                        Text(set.artist.name).poster(54, relativeTo: .largeTitle).multilineTextAlignment(.leading)
+                        Text("Primul tău favorit").font(.text(.headline, .semibold)).foregroundStyle(Theme.secondaryText)
+                        Text(set.artist.name).poster(28, relativeTo: .largeTitle).multilineTextAlignment(.leading)
                         Text("seara de \(night.date.weekdayName), \(set.start.clockText)")
-                            .font(.body.monospacedDigit())
+                            .font(.text(.body).monospacedDigit())
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
@@ -256,7 +256,7 @@ private struct RegisteredTicketView: View {
 
     private var removal: some View {
         Button("Elimină biletul de pe telefon", role: .destructive) { isConfirmingRemoval = true }
-            .font(.callout)
+            .font(.text(.callout))
             .foregroundStyle(Theme.secondaryText)
             .frame(maxWidth: .infinity, minHeight: 44)
             .confirmationDialog(

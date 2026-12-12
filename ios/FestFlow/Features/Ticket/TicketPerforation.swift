@@ -8,9 +8,9 @@ struct TicketPerforation: View {
         HStack(spacing: 8) {
             Circle().fill(Theme.background).frame(width: notch, height: notch).offset(x: -notch / 2)
             Line()
-                .stroke(style: StrokeStyle(lineWidth: 1.5, dash: [5, 6]))
+                .stroke(style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [0, 8]))
                 .opacity(0.45)
-                .frame(height: 1.5)
+                .frame(height: 4)
             Circle().fill(Theme.background).frame(width: notch, height: notch).offset(x: notch / 2)
         }
         .accessibilityHidden(true)

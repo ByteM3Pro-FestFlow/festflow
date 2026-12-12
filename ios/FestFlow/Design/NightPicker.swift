@@ -21,14 +21,15 @@ struct NightPicker<Selection: Hashable>: View {
                     withAnimation(.easeOut(duration: 0.2)) { selection = item.id }
                 } label: {
                     VStack(spacing: -2) {
-                        Text(item.top).poster(15, relativeTo: .caption)
-                        Text(item.bottom).poster(34, relativeTo: .title2)
+                        Text(item.top).poster(12, relativeTo: .caption)
+                        Text(item.bottom).poster(20, relativeTo: .title2)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .foregroundStyle(isSelected ? Theme.background : Theme.text)
+                    .foregroundStyle(isSelected ? Theme.onAccent : Theme.text)
                     .frame(maxWidth: .infinity, minHeight: 64)
-                    .background(isSelected ? Theme.text : Theme.surface, in: .rect(cornerRadius: Theme.cornerRadius))
+                    .background(isSelected ? AnyShapeStyle(Theme.brandFill) : AnyShapeStyle(Theme.surface), in: .rect(cornerRadius: Theme.cornerRadius))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.cornerRadius).strokeBorder(Theme.text.opacity(isSelected ? 0 : 0.08)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.spoken)

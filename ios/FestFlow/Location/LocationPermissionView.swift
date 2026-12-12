@@ -26,14 +26,14 @@ struct LocationPermissionView: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Ce pleacă de pe telefon")
-                            .font(.headline)
+                            .font(.text(.headline, .semibold))
                         Text("Zonele vizitate și poziții rare din incintă, iar cu bilet activ, în ziua evenimentului, și cât de aproape ești și ora estimată a sosirii. Toate fără numele tău. Organizatorul vede doar totaluri de grup, ca să știe de câți oameni are nevoie la baruri și la intrări.")
                             .foregroundStyle(Theme.secondaryText)
                     }
 
                     if !FeatureFlags.zoneTracking {
                         Text("Versiunea aceasta doar îți arată poziția pe hartă. Nu înregistrează și nu trimite locația.")
-                            .font(.callout.weight(.medium))
+                            .font(.text(.callout, .medium))
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
@@ -51,7 +51,7 @@ struct LocationPermissionView: View {
                 }
             }
         }
-        .tint(Theme.ticketed)
+        .tint(Theme.brand)
     }
 
     private func step(_ number: Int, _ title: String, _ detail: String, isDone: Bool) -> some View {
@@ -61,7 +61,7 @@ struct LocationPermissionView: View {
                 .foregroundStyle(isDone ? Theme.open : Theme.secondaryText)
                 .accessibilityLabel(isDone ? "Pasul \(number), acordat" : "Pasul \(number)")
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
+                Text(title).font(.text(.headline, .semibold))
                 Text(detail).foregroundStyle(Theme.secondaryText)
             }
         }
@@ -106,7 +106,7 @@ struct LocationPermissionView: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.callout)
+            .font(.text(.callout))
             .foregroundStyle(Theme.secondaryText)
             .multilineTextAlignment(.center)
     }

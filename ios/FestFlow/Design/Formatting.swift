@@ -41,9 +41,10 @@ extension Date {
         return text.prefix(1).uppercased(with: .romanian) + text.dropFirst()
     }
 
-    /// „sâm.”, fără punct: „SÂM”
+    /// „sâm.”, fără punct și cu majusculă: „Sâm”
     var weekdayCode: String {
-        festivalFormat(.dateTime.weekday(.abbreviated)).replacing(".", with: "")
+        let text = festivalFormat(.dateTime.weekday(.abbreviated)).replacing(".", with: "")
+        return text.prefix(1).uppercased(with: .romanian) + text.dropFirst()
     }
 
     /// „sâmbătă”

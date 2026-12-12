@@ -14,7 +14,7 @@ struct VenueMapScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.background)
+        .background { ScreenBackground() }
         .foregroundStyle(Theme.text)
         .task { await model.loadVenue() }
     }
@@ -65,12 +65,12 @@ private struct VenueContent: View {
         return HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(zone.name)
-                    .poster(44)
+                    .poster(24)
                     .foregroundStyle(zone.color)
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
                 Text("\(zone.requiresTicket ? "Cu bilet" : "Acces liber").\(visit ?? "")")
-                    .font(.callout)
+                    .font(.text(.callout))
                     .foregroundStyle(Theme.secondaryText)
             }
             .accessibilityElement(children: .combine)
@@ -199,8 +199,7 @@ private struct ZoneMarker: View {
 
     private var name: some View {
         Text(zone.name)
-            .font(.system(size: 13, weight: .heavy).width(.compressed))
-            .textCase(.uppercase)
+            .font(.display(12))
             .foregroundStyle(Theme.text)
             .multilineTextAlignment(.center)
             .lineLimit(2)
@@ -236,7 +235,7 @@ private struct MapLegend: View {
             entry("Cu bilet", Theme.ticketed)
             entry("Acces liber, promenadă", Theme.open)
         }
-        .font(.callout)
+        .font(.text(.callout))
         .accessibilityElement(children: .combine)
     }
 
@@ -261,9 +260,9 @@ private struct LocationStatusRow: View {
                     .font(.title3)
                     .foregroundStyle(permission.access.showsPosition ? Theme.open : Theme.secondaryText)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.body.weight(.semibold))
+                    Text(title).font(.text(.body, .semibold))
                     Text(detail)
-                        .font(.callout)
+                        .font(.text(.callout))
                         .foregroundStyle(Theme.secondaryText)
                 }
                 .multilineTextAlignment(.leading)

@@ -55,7 +55,7 @@ struct RecapStory: View {
         let palette = page.palette
         GeometryReader { proxy in
             ZStack {
-                palette.background.ignoresSafeArea()
+                palette.fill.ignoresSafeArea()
                 RecapPageView(page: page, recap: recap, isSampleData: isSampleData)
                     .id(page)
                     .transition(.opacity)
@@ -131,12 +131,12 @@ struct RecapStory: View {
 
             HStack {
                 if isSampleData {
-                    Text("Date demo")
-                        .font(.caption.weight(.semibold))
+                    Text("Date simulate")
+                        .font(.text(.caption, .semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .overlay(Capsule().strokeBorder(palette.foreground.opacity(0.6)))
-                        .accessibilityLabel("Date demonstrative, nu reale")
+                        .overlay(Capsule().strokeBorder(palette.foreground.opacity(0.35)))
+                        .accessibilityLabel("Date simulate, nu reale")
                 }
                 Spacer()
                 Button { dismiss() } label: {

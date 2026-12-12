@@ -36,7 +36,7 @@ struct TicketScannerView: View {
                     .ignoresSafeArea()
                     .overlay(alignment: .bottom) {
                         Text("Îndreaptă camera spre codul QR de pe bilet")
-                            .font(.callout.weight(.medium))
+                            .font(.text(.callout, .medium))
                             .foregroundStyle(Theme.text)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)

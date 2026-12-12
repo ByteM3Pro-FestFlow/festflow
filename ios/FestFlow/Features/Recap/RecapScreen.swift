@@ -15,7 +15,7 @@ struct RecapScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.background)
+        .background { ScreenBackground() }
         .foregroundStyle(Theme.text)
         .task {
             await model.loadVenue()
@@ -70,12 +70,12 @@ private struct StoryCover: View {
                         ? counted(hours, one: "oră", many: "ore")
                         : counted(Int(recap.timeInVenue / 60), one: "minut", many: "minute"))
                 }
-                .poster(92, relativeTo: .largeTitle)
+                .poster(50, relativeTo: .largeTitle)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
 
                 HStack {
-                    Text("Pornește povestea").font(.headline)
+                    Text("Pornește povestea").font(.text(.headline, .semibold))
                     Spacer()
                     Image(systemName: "play.fill")
                         .font(.title3)
@@ -88,7 +88,7 @@ private struct StoryCover: View {
             .foregroundStyle(palette.foreground)
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.background, in: .rect(cornerRadius: 14))
+            .background(palette.fill, in: .rect(cornerRadius: Theme.cardRadius))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -118,10 +118,10 @@ private struct NightBreakdown: View {
             )
 
             HStack(alignment: .firstTextBaseline) {
-                Text("În Nibiru").font(.headline)
+                Text("În Nibiru").font(.text(.headline, .semibold))
                 Spacer()
                 Text(total.durationText)
-                    .poster(40, uppercase: false)
+                    .poster(24)
                     .contentTransition(.numericText())
             }
             .accessibilityElement(children: .ignore)
@@ -148,13 +148,9 @@ private struct NightBreakdown: View {
             HStack {
                 Text(name)
                 Spacer()
-                Text(duration.durationText).monospacedDigit().foregroundStyle(Theme.secondaryText)
+                Text(duration.durationText).font(.mono(.footnote)).foregroundStyle(Theme.secondaryText)
             }
-            GeometryReader { proxy in
-                Rectangle().fill(Theme.line)
-                Rectangle().fill(color).frame(width: max(3, proxy.size.width * duration / longest))
-            }
-            .frame(height: 5)
+            ProportionBar(fraction: duration / longest, color: color)
         }
         .accessibilityElement(children: .ignore)
     }
