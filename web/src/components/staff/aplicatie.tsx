@@ -47,6 +47,8 @@ const SECTIUNI = [
 // arată: cu AGENT_UI nesetat, nimic din el nu ajunge să ruleze în browser.
 const PaginaAgent = dynamic(() => import("@/components/agent/pagina").then((m) => m.PaginaAgent), { ssr: false });
 const AsteaptaAccept = dynamic(() => import("@/components/agent/numar").then((m) => m.AsteaptaAccept), { ssr: false });
+// Numele accesibil al butonului „Agent” vine din `numar.tsx` (`NUME_AGENT`), prin aceste id-uri; scrise aici, nu
+// importate, ca modulul agentului să nu se încarce cu secțiunea oprită. Până se încarcă, numele este textul butonului.
 
 // Secțiunea din care adminul supraveghează agentul de operațiuni; există doar cu AGENT_UI=1 (web/src/lib/agent/flag.ts).
 const AGENT = { id: "agent", nume: "Agent", Icon: Bot } as const;
@@ -260,6 +262,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                 key={id}
                 type="button"
                 aria-current={peEcran === id ? "page" : undefined}
+                aria-labelledby={id === "agent" ? "agent-nume-lista" : undefined}
                 onClick={() => setSectiune(id)}
                 className={cn(
                   "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-left text-base outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -274,7 +277,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                     <span className="sr-only">{admin ? " cereri deschise" : " cereri fără răspuns"}</span>
                   </span>
                 )}
-                {id === "agent" && <AsteaptaAccept fel="lista" />}
+                {id === "agent" && <AsteaptaAccept fel="lista" nume={nume} />}
               </button>
             ))}
           </nav>
@@ -456,6 +459,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                 <button
                   type="button"
                   aria-current={sectiune === id ? "page" : undefined}
+                  aria-labelledby={id === "agent" ? "agent-nume-fila" : undefined}
                   onClick={() => {
                     setSectiune(id);
                     window.scrollTo({ top: 0 });
@@ -472,10 +476,9 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                         {deFacut}
                       </span>
                     )}
-                    {id === "agent" && <AsteaptaAccept fel="fila" />}
+                    {id === "agent" && <AsteaptaAccept fel="fila" nume={nume} />}
                   </span>
                   {nume}
-                  {id === "agent" && <AsteaptaAccept fel="nume" />}
                 </button>
               </li>
             ))}
