@@ -10,7 +10,8 @@ services:
   api:
     # iPhone-urile din aceeași rețea trimit la http://<nume-mac>.local:8000, deci API-ul ascultă
     # pe toate interfețele. !override înlocuiește lista din compose.yaml; fără el, Compose ar
-    # adăuga portul la cel de acolo și ar încerca să lege 8000 de două ori.
+    # adăuga portul la cel de acolo și ar încerca să lege 8000 de două ori. !override cere
+    # Docker Compose 2.24.4 sau mai nou (docker compose version).
     # Tot /v1 cere în continuare MCP_TOKEN, ca pe server.
     ports: !override
       - "8000:8000"
@@ -19,8 +20,8 @@ services:
   # Fără PIN ar rămâne închisă acolo, deci rezerva îl cere înainte să pornească ceva.
   simulator:
     environment:
-      CONTROL_PIN: ${CONTROL_PIN:?lipsește din infra/.env; infra/local.sh porneste îl pune singur}
+      CONTROL_PIN: ${CONTROL_PIN:?lipsește din infra/.env; adaugă în el o linie CONTROL_PIN=<6 cifre>}
 
   web:
     environment:
-      CONTROL_PIN: ${CONTROL_PIN:?lipsește din infra/.env; infra/local.sh porneste îl pune singur}
+      CONTROL_PIN: ${CONTROL_PIN:?lipsește din infra/.env; adaugă în el o linie CONTROL_PIN=<6 cifre>}
