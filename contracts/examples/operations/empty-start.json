@@ -4,7 +4,7 @@
   "as_of": "2025-07-12T14:00:00Z",
   "dispatcher": {
     "enabled": false,
-    "gate_target_wait_seconds": 180,
+    "gate_target_wait_seconds": 120,
     "gate_lane_rate_per_minute": 25,
     "gate_min_staff": 0,
     "gate_max_staff": 12

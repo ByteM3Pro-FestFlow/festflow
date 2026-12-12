@@ -4,7 +4,7 @@
   "as_of": "2025-07-12T21:30:00+03:00",
   "dispatcher": {
     "enabled": true,
-    "gate_target_wait_seconds": 180,
+    "gate_target_wait_seconds": 120,
     "gate_lane_rate_per_minute": 25,
     "gate_min_staff": 1,
     "gate_max_staff": 12
@@ -31,17 +31,6 @@
       "queue": 12,
       "wait_seconds": 7,
       "entries_5m": 40
-    },
-    {
-      "gate_id": "poarta-personal",
-      "name": "Intrarea personalului",
-      "open": true,
-      "lanes": 1,
-      "base_lanes": 1,
-      "staff": 0,
-      "queue": 0,
-      "wait_seconds": 0,
-      "entries_5m": 2
     },
     {
       "gate_id": "poarta-vest",

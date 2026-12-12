@@ -874,20 +874,11 @@ paths:
                 simulated: true
                 dispatcher:
                   enabled: true
-                  gate_target_wait_seconds: 180
+                  gate_target_wait_seconds: 120
                   gate_lane_rate_per_minute: 25
                   gate_min_staff: 1
                   gate_max_staff: 12
                 gates:
-                  - gate_id: poarta-vest
-                    name: Acces rapid Vest
-                    open: true
-                    lanes: 3
-                    base_lanes: 2
-                    staff: 1
-                    queue: 180
-                    wait_seconds: 144
-                    entries_5m: 310
                   - gate_id: poarta-est
                     name: Acces Est
                     open: true
@@ -897,6 +888,15 @@ paths:
                     queue: 12
                     wait_seconds: 7
                     entries_5m: 40
+                  - gate_id: poarta-vest
+                    name: Acces rapid Vest
+                    open: true
+                    lanes: 3
+                    base_lanes: 2
+                    staff: 1
+                    queue: 180
+                    wait_seconds: 144
+                    entries_5m: 310
                 posts:
                   - place:
                       kind: gate
@@ -1051,7 +1051,7 @@ paths:
                 arrivals_source: entry_share
                 operations_status: ok
                 operations_as_of: '2025-07-12T18:30:00Z'
-                target_wait_seconds: 180
+                target_wait_seconds: 120
                 lane_rate_per_minute: 25
                 min_staff: 1
                 max_staff: 12
@@ -1890,8 +1890,10 @@ paths:
 
         `run_id` numește rularea. Când sosește un tablou cu alt `run_id` decât cel
         păstrat, serverul îl ia drept rulare nouă: comenzile rulării vechi care nu au
-        rezultat expiră. Un tablou cu `as_of` mai vechi decât cel păstrat, din aceeași
-        rulare, este ignorat; răspunsul rămâne 204.
+        rezultat expiră. Un tablou cu `as_of` strict mai vechi decât cel păstrat, din
+        aceeași rulare, este ignorat; unul cu același `as_of` îl înlocuiește (simulatorul
+        retrimite tabloul imediat după o comandă, și cât ceasul stă). Răspunsul este
+        204 în toate cazurile.
       requestBody:
         required: true
         content:
@@ -1922,9 +1924,10 @@ paths:
         `sequence` crește mereu și nu o ia niciodată de la capăt, nici după golirea
         serii. Cu `after`, răspunsul are doar comenzile cu `sequence` mai mare.
 
-        O comandă fără rezultat după 30 de secunde reale (timpul cât simularea stă nu se
-        numără) devine `expired` și iese din listă. La fel toate comenzile fără rezultat,
-        la `resetSimulation` și la un tablou operațional cu alt `run_id`.
+        O comandă fără rezultat după 30 de secunde reale devine `expired` și iese din
+        listă. Simulatorul citește și aplică și cât ceasul stă, deci pauza nu oprește
+        acest termen. La fel expiră toate comenzile fără rezultat la `resetSimulation`
+        și la un tablou operațional cu alt `run_id`.
       parameters:
         - name: after
           in: query
@@ -1972,7 +1975,11 @@ paths:
       description: |
         `applied`: comanda a fost aplicată; `effect` spune ce s-a schimbat de fapt și ce
         era înainte, ca anularea să poată pune la loc. `refused`: simulatorul nu a
-        aplicat nimic din ea; `reason` spune de ce.
+        aplicat nimic din ea; `reason` spune de ce. O comandă care cere starea deja în
+        vigoare este `applied`, cu `previous_*` egal cu valoarea cerută.
+
+        Simulatorul aplică și cât ceasul stă, la ora simulată din acea clipă; efectul se
+        vede când ceasul pornește.
 
         Același rezultat trimis a doua oară primește tot 200 și nu schimbă nimic. Un
         rezultat diferit de cel păstrat primește 409. Un rezultat pentru o comandă deja
@@ -3782,7 +3789,9 @@ components:
           $ref: '#/components/schemas/DispatcherSettings'
         gates:
           type: array
-          description: Toate porțile din hartă, în ordinea `gate_id`.
+          description: |
+            Porțile pe care le rulează simulatorul, în ordinea `gate_id`. Intrarea
+            personalului nu are flux simulat și nu apare.
           items:
             $ref: '#/components/schemas/GateOperations'
         posts:
@@ -3974,7 +3983,7 @@ components:
         nimeni la timp sau a rămas fără nimeni la fața locului).
     Incident:
       type: object
-      required: [id, kind, label, place, state, opened_at, required, present, responding]
+      required: [id, kind, label, state, opened_at, required, present, responding]
       additionalProperties: false
       properties:
         id:
@@ -3987,6 +3996,7 @@ components:
           description: Numele de afișat, de exemplu „Urgență medicală la Nibiru Arena”.
         place:
           $ref: '#/components/schemas/Place'
+          description: Unde este. Lipsește la incidentele fără loc (`staff_shortage`).
         state:
           $ref: '#/components/schemas/IncidentState'
         opened_at:
@@ -4285,7 +4295,9 @@ components:
         dispecerul nu îi mută.
 
         Se aplică întreagă sau deloc: dacă nu sunt `count` oameni care pot pleca,
-        comanda este refuzată.
+        comanda este refuzată. Cine răspunde deja la un incident nu este luat niciodată.
+        Un rol pe care incidentul nu îl primește (de exemplu `gate` la unul medical) sau
+        un `poi` ca destinație este refuzat cu `unsupported_place`.
       required: [kind, role, count, to]
       additionalProperties: false
       properties:
@@ -4309,7 +4321,8 @@ components:
       description: |
         Eliberează angajații fixați de o comandă `move_staff`: dispecerul îi poate muta
         din nou, iar ei se întorc la postul de bază sau la patrulare când locul nu mai
-        are nevoie de ei. Este comanda inversă a lui `move_staff`.
+        are nevoie de ei. Este comanda inversă a lui `move_staff`. Cu dispecerul oprit,
+        se întorc pe loc la postul de bază, deci anularea se vede în ambele cazuri.
       required: [kind, command_id]
       additionalProperties: false
       properties:
@@ -4410,6 +4423,12 @@ components:
         unei porți sau lângă un stand, opțional cu o alternativă: altă poartă, altă zonă
         sau alt stand. O parte dintre ei își schimbă planul. Ajunge la vizitatori, deci
         cere mereu acceptul omului. Nu are comandă inversă.
+
+        La o poartă (doar intrările în complex) ajunge la cei de la coadă și la cei care
+        se îndreaptă spre ea în următoarele 30 de minute; la un stand, la cei din preajma
+        lui. Alternativa este o zonă, o poartă (doar pentru o țintă poartă) sau un stand
+        aflat într-o zonă; altfel refuzul este `unsupported_place`. Fără `suggest`,
+        telefoanele se numără în `effect.notified` și nimeni nu își schimbă planul.
       required: [kind, target, message]
       additionalProperties: false
       properties:
@@ -4525,7 +4544,10 @@ components:
         oameni care pot pleca), `unreachable` (locul nu poate fi atins, de exemplu aleea
         este închisă), `post_locked` (de la o poartă cu așteptarea peste țintă nu pleacă
         nimeni), `nothing_to_release` (comanda numită nu mai are oameni fixați),
-        `out_of_range` (valoarea nu este permisă), `finished` (seara s-a încheiat).
+        `out_of_range` (valoarea nu este permisă), `finished` (seara s-a încheiat),
+        `unsupported_action` (simulatorul nu cunoaște acest `kind`), `conflict` (lumea nu
+        permite asta acum: poarta este blocată de o defecțiune, zona propusă este închisă
+        sau plină), `invalid_command` (orice altceva respinge motorul; `message` spune de ce).
 
         Coduri ale limitelor din backend: `max_staff_per_move`, `min_staff_at_post`,
         `post_cooldown`, `notification_rate_limit`, `agent_off`, `stale_picture`.

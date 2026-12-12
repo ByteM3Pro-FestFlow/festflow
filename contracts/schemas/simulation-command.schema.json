@@ -189,7 +189,7 @@
     },
     "MoveStaffAction": {
       "type": "object",
-      "description": "Trimite `count` angajați cu rolul `role` la un loc: o poartă, o zonă, o alee sau\nlocul unui incident. Simulatorul alege oamenii care ajung cel mai repede. Cu\n`from`, îi ia doar de la acel post; fără el, doar dintre cei liberi\n(`StaffPool.free`). Cei trimiși rămân fixați acolo până la `release_staff`:\ndispecerul nu îi mută.\n\nSe aplică întreagă sau deloc: dacă nu sunt `count` oameni care pot pleca,\ncomanda este refuzată.\n",
+      "description": "Trimite `count` angajați cu rolul `role` la un loc: o poartă, o zonă, o alee sau\nlocul unui incident. Simulatorul alege oamenii care ajung cel mai repede. Cu\n`from`, îi ia doar de la acel post; fără el, doar dintre cei liberi\n(`StaffPool.free`). Cei trimiși rămân fixați acolo până la `release_staff`:\ndispecerul nu îi mută.\n\nSe aplică întreagă sau deloc: dacă nu sunt `count` oameni care pot pleca,\ncomanda este refuzată. Cine răspunde deja la un incident nu este luat niciodată.\nUn rol pe care incidentul nu îl primește (de exemplu `gate` la unul medical) sau\nun `poi` ca destinație este refuzat cu `unsupported_place`.\n",
       "required": [
         "kind",
         "role",
@@ -224,7 +224,7 @@
     },
     "NotifyVisitorsAction": {
       "type": "object",
-      "description": "Trimite o notificare celor care au aplicația și se află într-o zonă, la coada\nunei porți sau lângă un stand, opțional cu o alternativă: altă poartă, altă zonă\nsau alt stand. O parte dintre ei își schimbă planul. Ajunge la vizitatori, deci\ncere mereu acceptul omului. Nu are comandă inversă.\n",
+      "description": "Trimite o notificare celor care au aplicația și se află într-o zonă, la coada\nunei porți sau lângă un stand, opțional cu o alternativă: altă poartă, altă zonă\nsau alt stand. O parte dintre ei își schimbă planul. Ajunge la vizitatori, deci\ncere mereu acceptul omului. Nu are comandă inversă.\n\nLa o poartă (doar intrările în complex) ajunge la cei de la coadă și la cei care\nse îndreaptă spre ea în următoarele 30 de minute; la un stand, la cei din preajma\nlui. Alternativa este o zonă, o poartă (doar pentru o țintă poartă) sau un stand\naflat într-o zonă; altfel refuzul este `unsupported_place`. Fără `suggest`,\ntelefoanele se numără în `effect.notified` și nimeni nu își schimbă planul.\n",
       "required": [
         "kind",
         "target",
@@ -296,7 +296,7 @@
     },
     "Refusal": {
       "type": "object",
-      "description": "De ce a fost refuzată o comandă sau o acțiune. `code` este stabil, pentru\nprogram; `message` este pentru om, în română.\n\nCoduri ale simulatorului: `stale_run` (comanda este a altei rulări),\n`unknown_place` (locul nu există sau incidentul s-a încheiat), `unsupported_place`\n(felul locului nu se potrivește comenzii), `no_staff_available` (nu sunt destui\noameni care pot pleca), `unreachable` (locul nu poate fi atins, de exemplu aleea\neste închisă), `post_locked` (de la o poartă cu așteptarea peste țintă nu pleacă\nnimeni), `nothing_to_release` (comanda numită nu mai are oameni fixați),\n`out_of_range` (valoarea nu este permisă), `finished` (seara s-a încheiat).\n\nCoduri ale limitelor din backend: `max_staff_per_move`, `min_staff_at_post`,\n`post_cooldown`, `notification_rate_limit`, `agent_off`, `stale_picture`.\n\nLista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.\n",
+      "description": "De ce a fost refuzată o comandă sau o acțiune. `code` este stabil, pentru\nprogram; `message` este pentru om, în română.\n\nCoduri ale simulatorului: `stale_run` (comanda este a altei rulări),\n`unknown_place` (locul nu există sau incidentul s-a încheiat), `unsupported_place`\n(felul locului nu se potrivește comenzii), `no_staff_available` (nu sunt destui\noameni care pot pleca), `unreachable` (locul nu poate fi atins, de exemplu aleea\neste închisă), `post_locked` (de la o poartă cu așteptarea peste țintă nu pleacă\nnimeni), `nothing_to_release` (comanda numită nu mai are oameni fixați),\n`out_of_range` (valoarea nu este permisă), `finished` (seara s-a încheiat),\n`unsupported_action` (simulatorul nu cunoaște acest `kind`), `conflict` (lumea nu\npermite asta acum: poarta este blocată de o defecțiune, zona propusă este închisă\nsau plină), `invalid_command` (orice altceva respinge motorul; `message` spune de ce).\n\nCoduri ale limitelor din backend: `max_staff_per_move`, `min_staff_at_post`,\n`post_cooldown`, `notification_rate_limit`, `agent_off`, `stale_picture`.\n\nLista se poate lungi; un client tratează un cod necunoscut ca pe un refuz obișnuit.\n",
       "required": [
         "code",
         "message"
@@ -316,7 +316,7 @@
     },
     "ReleaseStaffAction": {
       "type": "object",
-      "description": "Eliberează angajații fixați de o comandă `move_staff`: dispecerul îi poate muta\ndin nou, iar ei se întorc la postul de bază sau la patrulare când locul nu mai\nare nevoie de ei. Este comanda inversă a lui `move_staff`.\n",
+      "description": "Eliberează angajații fixați de o comandă `move_staff`: dispecerul îi poate muta\ndin nou, iar ei se întorc la postul de bază sau la patrulare când locul nu mai\nare nevoie de ei. Este comanda inversă a lui `move_staff`. Cu dispecerul oprit,\nse întorc pe loc la postul de bază, deci anularea se vede în ambele cazuri.\n",
       "required": [
         "kind",
         "command_id"

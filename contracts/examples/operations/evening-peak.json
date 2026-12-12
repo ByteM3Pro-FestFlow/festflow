@@ -4,7 +4,7 @@
   "as_of": "2025-07-12T18:30:00Z",
   "dispatcher": {
     "enabled": true,
-    "gate_target_wait_seconds": 180,
+    "gate_target_wait_seconds": 120,
     "gate_lane_rate_per_minute": 25,
     "gate_min_staff": 1,
     "gate_max_staff": 12
@@ -31,17 +31,6 @@
       "queue": 12,
       "wait_seconds": 7,
       "entries_5m": 40
-    },
-    {
-      "gate_id": "poarta-personal",
-      "name": "Intrarea personalului",
-      "open": true,
-      "lanes": 1,
-      "base_lanes": 1,
-      "staff": 0,
-      "queue": 0,
-      "wait_seconds": 0,
-      "entries_5m": 2
     },
     {
       "gate_id": "poarta-vest",
@@ -223,6 +212,16 @@
       "required": 0,
       "present": 0,
       "responding": 0
+    },
+    {
+      "id": "incident-4",
+      "kind": "staff_shortage",
+      "label": "Personal redus: securitate",
+      "state": "open",
+      "opened_at": "2025-07-12T18:28:00Z",
+      "required": 3,
+      "present": 0,
+      "responding": 0
     }
   ],
   "staff_pool": [
@@ -266,7 +265,7 @@
       "coverage": 0.92,
       "needs_open": 2,
       "staff_shortfall": 2,
-      "incidents_open": 1
+      "incidents_open": 2
     },
     "live": {
       "coverage_mean": 0.95,
