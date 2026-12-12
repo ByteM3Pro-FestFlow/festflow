@@ -1,14 +1,32 @@
 import APIClient
 import OSLog
 import SwiftUI
+import SyncQueue
 
 @main
 struct FestFlowApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model: AppModel
     @State private var permission = LocationPermission()
+    /// Nil cât aplicația merge cu datele din ea: atunci nu se urmărește nimic.
+    @State private var engine: LocationEngine?
 
     init() {
-        _model = State(initialValue: AppModel(service: Self.service()))
+        let service = Self.service()
+        let model = AppModel(service: service)
+        _model = State(initialValue: model)
+        guard FeatureFlags.zoneTracking, let tracking = service as? any TrackingService else { return }
+        let folder = URL.applicationSupportDirectory.appending(path: "Localizare")
+        let engine = LocationEngine(
+            service: tracking,
+            store: FileEventStore(url: folder.appending(path: "coada.jsonl")),
+            stateURL: folder.appending(path: "stare.json"),
+            hasTicket: { model.ticket != nil },
+            onDelivery: { await model.reloadStatistics() }
+        )
+        // Pornește aici, nu la apariția ecranului: sistemul poate trezi aplicația în fundal, fără ecran.
+        engine.start()
+        _engine = State(initialValue: engine)
     }
 
     /// Cu token în configurare, datele vin de la server; fără el, din aplicație.
@@ -33,6 +51,9 @@ struct FestFlowApp: App {
             RootView()
                 .environment(model)
                 .environment(permission)
+                .environment(engine)
+                .onChange(of: scenePhase, initial: true) { _, phase in engine?.setForeground(phase == .active) }
+                .onChange(of: model.ticket) { engine?.reconsider() }
                 .environment(\.locale, .romanian)
                 .tint(Theme.ticketed)
         }

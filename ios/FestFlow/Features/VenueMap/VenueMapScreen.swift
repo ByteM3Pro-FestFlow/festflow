@@ -253,6 +253,7 @@ private struct MapLegend: View {
 private struct LocationStatusRow: View {
     let action: () -> Void
     @Environment(LocationPermission.self) private var permission
+    @Environment(LocationEngine.self) private var engine: LocationEngine?
 
     var body: some View {
         Button(action: action) {
@@ -279,7 +280,10 @@ private struct LocationStatusRow: View {
     }
 
     private var title: String {
-        switch permission.access {
+        if permission.access.showsPosition, let engine, engine.isInside {
+            return engine.zoneName.map { "Ești în \($0)" } ?? "Ești pe promenadă"
+        }
+        return switch permission.access {
         case .notAsked: "Vezi unde ești pe hartă"
         case .whileUsing: "Localizare: în timpul utilizării"
         case .always: "Localizare: întotdeauna"

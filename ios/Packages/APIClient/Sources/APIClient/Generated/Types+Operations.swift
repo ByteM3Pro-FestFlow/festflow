@@ -1720,6 +1720,216 @@ public enum Operations {
             }
         }
     }
+    /// Punctele de interes, ca GeoJSON.
+    ///
+    /// Elementele `poi` din harta evenimentului, neschimbate: standuri, toalete, baruri,
+    /// activări ale partenerilor, servicii. Sunt puncte, nu zone: nu au contur, nu sunt
+    /// geofence-uri și nu apar în evenimentele de locație. `zone_id` spune în ce zonă se
+    /// află fiecare, ca să fie legat de cifrele zonei. Ordinea este cea din hartă.
+    /// Un filtru care nu găsește nimic întoarce o listă goală.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/events/{event_id}/pois`.
+    /// - Remark: Generated from `#/paths//v1/events/{event_id}/pois/get(getPois)`.
+    public enum GetPois {
+        public static let id: Swift.String = "getPois"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/events/{event_id}/pois/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/events/{event_id}/pois/GET/path/event_id`.
+                public var eventId: Components.Parameters.EventId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - eventId:
+                public init(eventId: Components.Parameters.EventId) {
+                    self.eventId = eventId
+                }
+            }
+            public var path: Operations.GetPois.Input.Path
+            /// - Remark: Generated from `#/paths/v1/events/{event_id}/pois/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// Păstrează doar punctele din această categorie.
+                ///
+                /// - Remark: Generated from `#/paths/v1/events/{event_id}/pois/GET/query/category`.
+                public var category: Components.Parameters.PoiCategoryFilter?
+                /// Păstrează doar punctele din această zonă. Cu id-ul perimetrului, de exemplu
+                /// `perimetru`, întoarce punctele de pe promenadă.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/events/{event_id}/pois/GET/query/zone_id`.
+                public var zoneId: Components.Parameters.PoiZoneFilter?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - category: Păstrează doar punctele din această categorie.
+                ///   - zoneId: Păstrează doar punctele din această zonă. Cu id-ul perimetrului, de exemplu
+                public init(
+                    category: Components.Parameters.PoiCategoryFilter? = nil,
+                    zoneId: Components.Parameters.PoiZoneFilter? = nil
+                ) {
+                    self.category = category
+                    self.zoneId = zoneId
+                }
+            }
+            public var query: Operations.GetPois.Input.Query
+            /// - Remark: Generated from `#/paths/v1/events/{event_id}/pois/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetPois.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetPois.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetPois.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.GetPois.Input.Path,
+                query: Operations.GetPois.Input.Query = .init(),
+                headers: Operations.GetPois.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/events/{event_id}/pois/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/events/{event_id}/pois/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.PoiCollection)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.PoiCollection {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetPois.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetPois.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Un `FeatureCollection` cu puncte.
+            ///
+            /// - Remark: Generated from `#/paths//v1/events/{event_id}/pois/get(getPois)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetPois.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetPois.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Tokenul lipsește sau este greșit.
+            ///
+            /// - Remark: Generated from `#/paths//v1/events/{event_id}/pois/get(getPois)/responses/401`.
+            ///
+            /// HTTP response code: `401 unauthorized`.
+            case unauthorized(Components.Responses.Unauthorized)
+            /// The associated value of the enum case if `self` is `.unauthorized`.
+            ///
+            /// - Throws: An error if `self` is not `.unauthorized`.
+            /// - SeeAlso: `.unauthorized`.
+            public var unauthorized: Components.Responses.Unauthorized {
+                get throws {
+                    switch self {
+                    case let .unauthorized(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unauthorized",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Resursa nu există.
+            ///
+            /// - Remark: Generated from `#/paths//v1/events/{event_id}/pois/get(getPois)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
     /// Primește un lot de evenimente de locație.
     ///
     /// Idempotent după `id`-ul fiecărui eveniment: un eveniment retrimis este numărat
@@ -1866,6 +2076,144 @@ public enum Operations {
                     default:
                         try throwUnexpectedResponseStatus(
                             expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Ceasul evenimentului.
+    ///
+    /// Spune ce oră este în seara simulată și cum se trece din timp real în timpul
+    /// evenimentului: `event = anchor_event + (wall − anchor_wall) × speed` cât ceasul
+    /// merge, `anchor_event` cât stă. În modul `real`, cele două coincid.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/clock`.
+    /// - Remark: Generated from `#/paths//v1/clock/get(getClock)`.
+    public enum GetClock {
+        public static let id: Swift.String = "getClock"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/clock/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetClock.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetClock.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetClock.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            public init(headers: Operations.GetClock.Input.Headers = .init()) {
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/clock/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/clock/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.Clock)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.Clock {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetClock.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetClock.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Starea ceasului.
+            ///
+            /// - Remark: Generated from `#/paths//v1/clock/get(getClock)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetClock.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetClock.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Tokenul lipsește sau este greșit.
+            ///
+            /// - Remark: Generated from `#/paths//v1/clock/get(getClock)/responses/401`.
+            ///
+            /// HTTP response code: `401 unauthorized`.
+            case unauthorized(Components.Responses.Unauthorized)
+            /// The associated value of the enum case if `self` is `.unauthorized`.
+            ///
+            /// - Throws: An error if `self` is not `.unauthorized`.
+            /// - SeeAlso: `.unauthorized`.
+            public var unauthorized: Components.Responses.Unauthorized {
+                get throws {
+                    switch self {
+                    case let .unauthorized(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unauthorized",
                             response: self
                         )
                     }

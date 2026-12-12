@@ -143,6 +143,12 @@ final class AppModel {
         }
     }
 
+    /// Serverul a primit evenimente noi; până la primul răspuns, ecranul rămâne cum este.
+    func reloadStatistics() async {
+        guard statistics.value != nil else { return }
+        await loadStatistics()
+    }
+
     private func loadStatistics() async {
         if statistics.value == nil { statistics = .loading }
         do {
