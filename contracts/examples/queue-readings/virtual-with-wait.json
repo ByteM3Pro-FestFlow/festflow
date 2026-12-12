@@ -1,0 +1,9 @@
+{
+  "reading_id": "9a4e1c70-3b2d-4f6a-8c15-7d0e2b9f4a01",
+  "poi_id": "partener-ursus-cooler",
+  "measured_at": "2025-07-12T21:40:00Z",
+  "time_basis": "event",
+  "waiting": 12,
+  "wait_seconds": 540,
+  "virtual": true
+}

@@ -1,6 +1,6 @@
 # Contractele FestFlow, v1
 
-Tot ce schimbă două componente între ele este definit aici: API-ul, formatul evenimentelor de locație, citirile senzorilor și uneltele MCP. Acoperă doar varianta de semifinală din `docs/01-semifinala.md`.
+Tot ce schimbă două componente între ele este definit aici: API-ul, formatul evenimentelor de locație, citirile senzorilor, citirile de coadă și uneltele MCP. Acoperă doar varianta de semifinală din `docs/01-semifinala.md`.
 
 ## Fișiere
 
@@ -10,6 +10,7 @@ Tot ce schimbă două componente între ele este definit aici: API-ul, formatul 
 | `mcp/tools.src.yaml` | Cele șapte unelte MCP de citire: nume, descriere, parametri, schema întoarsă | Da |
 | `schemas/location-event.schema.json` | JSON Schema pentru un eveniment de locație | Nu, generat |
 | `schemas/sensor-reading.schema.json` | JSON Schema pentru o citire de senzor | Nu, generat |
+| `schemas/queue-reading.schema.json` | JSON Schema pentru o citire de coadă de la un stand | Nu, generat |
 | `mcp/tools.json` | Uneltele MCP cu `inputSchema` și `outputSchema` complete | Nu, generat |
 | `examples/` | Exemple valide de evenimente, citiri și loturi | Da |
 | `examples/invalid/` | Exemple care trebuie respinse; fiecare încalcă o singură regulă | Da |
@@ -62,7 +63,7 @@ Un singur token fix, trimis ca `Authorization: Bearer <token>` la fiecare apel, 
 
 | Ce | Formă | Exemple |
 | --- | --- | --- |
-| Telefon (`device_id`), eveniment de locație și citire de senzor (`id`) | UUID generat de client; serverul nu ține cont de majuscule și răspunde cu litere mici | `3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10` |
+| Telefon (`device_id`), eveniment de locație și citire de senzor (`id`), citire de coadă (`reading_id`) | UUID generat de client; serverul nu ține cont de majuscule și răspunde cu litere mici | `3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10` |
 | Eveniment, zonă, poartă, senzor, punct de interes, artist, concert | Text stabil: litere mici fără diacritice, cifre, cratime (`^[a-z0-9]+(-[a-z0-9]+)*$`, cel mult 64 de caractere) | `arena`, `sala-comedie`, `poarta-vest`, `senzor-poarta-vest`, `partener-red-bull`, `asap-rocky` |
 
 Două nume care se pot încurca: `event_id` este festivalul, iar `id` dintr-un eveniment de locație este UUID-ul acelui eveniment.
@@ -83,7 +84,7 @@ Id-urile zonelor, ale porților, ale senzorilor și ale punctelor de interes sun
 - Standurile, toaletele, barurile, activările partenerilor și serviciile sunt **puncte de interes**: 177 în harta demo, fiecare cu o categorie dintr-o listă închisă (`PoiCategory`: `toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`).
 - `GET /v1/events/{event_id}/pois` întoarce elementele `poi` din hartă, neschimbate, cu filtrele opționale `category` și `zone_id`. Proprietăți obligatorii: `kind` (`poi`), `id`, `name`, `category`, `zone_id`; opționale: `brand`, `legend`, `legend_section`, `footprint_m`. Geometria este un `Point`.
 - Punctele de interes nu sunt zone. Un stand are 3–6 m, sub eroarea GPS, deci nu este geofence: id-ul unui punct **nu apare niciodată** ca `zone_id` într-un `zone_enter` sau `zone_exit`, iar schema evenimentelor de locație nu se schimbă.
-- `zone_id` al unui punct este zona care îl conține sau perimetrul, deci id-ul unui element din `/zones`. Cifrele (ocupare, vizite, timp petrecut) sunt ale acelei zone; nu există cifre pe stand.
+- `zone_id` al unui punct este zona care îl conține sau perimetrul, deci id-ul unui element din `/zones`. Cifrele din telefoane (ocupare, vizite, timp petrecut) sunt ale acelei zone; nu există cifre din GPS pe stand. Singura cifră pe stand este coada numărată de senzorul lui de coadă (`GET /v1/events/{event_id}/queues`).
 - Id-ul unui punct de interes este unic în toată harta, nu doar între puncte.
 - `/zones` nu se schimbă și nu întoarce puncte: clienții generați îl decodează ca poligoane.
 
@@ -112,7 +113,7 @@ event = anchor_event                                    cât simularea e în pau
 Reguli:
 
 1. Simulatorul pornește seara cu `PUT /v1/simulation/clock` (`now`, `speed`, `running`) și îl apelează din nou la pauză sau la schimbarea vitezei.
-2. Fiecare eveniment de locație și fiecare citire de senzor spune pe ce ceas este, prin `time_basis`. Duratele din același mesaj (`eta_seconds`, `window_seconds`) sunt pe același ceas. Simulatorul trimite `event`. iPhone-urile reale și senzorul real trimit `wall`, iar serverul le așază pe ceasul evenimentului. Așa apar pe aceeași hartă și în aceeași seară cu telefoanele virtuale.
+2. Fiecare eveniment de locație, fiecare citire de senzor și fiecare citire de coadă spune pe ce ceas este, prin `time_basis`. Duratele din același mesaj (`eta_seconds`, `window_seconds`, `wait_seconds`) sunt pe același ceas. Simulatorul trimite `event`. iPhone-urile reale și senzorul real trimit `wall`, iar serverul le așază pe ceasul evenimentului. Așa apar pe aceeași hartă și în aceeași seară cu telefoanele virtuale.
 3. În răspunsuri, toate momentele (`as_of`, `starts_at`, `occurred_at`) și toate duratele sunt pe ceasul evenimentului. Excepțiile sunt numite explicit: `wall_now`, `anchor_wall`, `created_at`, `registered_at`, `updated_at`.
 4. Regulile de localizare (2 minute pentru o vizită, puncte la 1–2 minute) se aplică tot pe ceasul evenimentului.
 5. Fără simulare, ceasul este în modul `real`: viteza 1, iar cele două ceasuri coincid.
@@ -145,11 +146,12 @@ Reguli:
 - Ascuns nu înseamnă zero. Zero telefoane se arată ca zero.
 - Dacă una dintre părțile `ticket` și `promenade` este ascunsă, se ascunde și cealaltă; totalul rămâne.
 - Trecerile numărate de senzori nu vin din date personale și nu se ascund. Un senzor care tace are `status: no_data` și nicio cifră.
+- La fel cozile de la standuri: sunt numărători într-un punct, exacte și fără identitate, deci nu se ascund nici sub 10 oameni. O coadă fără citire în ultimele 5 minute de pe ceasul evenimentului are `status: no_data` și nu se arată ca liberă.
 - Două excepții, amândouă în afara MCP: statisticile unui telefon le cere doar telefonul respectiv (panoul le cere doar pentru marionete), iar punctele de pe harta live nu au identitate (`dot_id` este generat pe conexiune).
 
 **Câmpuri goale.** Un câmp fără valoare lipsește din răspuns. `null` nu apare nicăieri.
 
-**Date simulate.** Fiecare răspuns cu cifre are `simulated`. Telefoanele și citirile de senzor poartă `virtual`.
+**Date simulate.** Fiecare răspuns cu cifre are `simulated`. Telefoanele, citirile de senzor și citirile de coadă poartă `virtual`.
 
 ## Ingestie
 
@@ -157,6 +159,7 @@ Reguli:
 - Un răspuns 200 închide lotul: clientul șterge din coadă tot ce a trimis, inclusiv elementele din `rejected`. Un element care nu respectă schema ajunge în `rejected` și nu strică restul lotului.
 - 422 apare doar când lotul întreg nu poate fi citit; clientul îl aruncă. La 401, la 5xx și la o eroare de rețea, lotul rămâne în coadă și se retrimite.
 - Un telefon se înregistrează (`PUT /v1/devices/{device_id}`) înainte să trimită evenimente. Simulatorul își creează telefoanele dintr-un singur apel, `POST /v1/simulation/devices`.
+- `POST /v1/queue-readings` primește citirile senzorilor de coadă de la standuri, în loturi de cel mult 500, idempotent după `reading_id`, cu aceleași reguli. Un `poi_id` care nu este în hartă ajunge în `rejected`, cu motivul `unknown_poi`. `GET /v1/events/{event_id}/queues` întoarce coada de acum pe fiecare punct: `waiting`, `wait_seconds`, `level` (`free`, `moderate`, `busy`), `trend` (`falling`, `steady`, `rising`) și `status`. Regulile sunt în schema `PoiQueue`.
 - Tipurile de eveniment: `zone_enter`, `zone_exit`, `location` și `approach`. ETA-ul vine ca `approach`, prin aceeași coadă, și nu conține coordonate.
 - Senzorii, reali sau virtuali, numără toți oamenii care trec prin poartă, cu sau fără aplicație. Din raportul dintre ei și telefoane iese factorul de scalare (`ScalingFactor` din `openapi.yaml`). Cine trimite citiri trimite cel puțin una la 20 de secunde reale, chiar și cu zero treceri; după 60 de secunde de tăcere, senzorul apare cu `no_data`.
 
