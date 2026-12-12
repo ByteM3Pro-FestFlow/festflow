@@ -1269,7 +1269,8 @@ components:
           type: array
           description: |
             Distanțele față de locație, în metri, la care telefonul trimite un eveniment
-            `approach`. De exemplu `[50000, 15000, 3000]`.
+            `approach`: inelele din kilometru în kilometru de pe ultimii 5 km,
+            `[5000, 4000, 3000, 2000, 1000]`.
           items:
             type: integer
             minimum: 1
