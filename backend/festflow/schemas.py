@@ -568,3 +568,65 @@ class Puppet(Output):
 
 class PuppetList(Output):
     puppets: list[Puppet]
+
+
+# --- Prognoză (la sfârșitul fișierului, ca să nu se calce cu schimbările de la agregate) ---
+
+
+class CurvePoint(Output):
+    starts_at: Timestamp
+    ends_at: Timestamp
+    predicted: Estimate
+    corrected: Estimate
+    actual: Estimate = None
+
+
+class Arrivals(Output):
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    interval_minutes: int
+    next_15m: Estimate
+    next_30m: Estimate
+    next_60m: Estimate
+    intervals: list[CurvePoint]
+
+
+class PeakInterval(Output):
+    starts_at: Timestamp
+    ends_at: Timestamp
+    people: Estimate
+
+
+class ForecastPeaks(Output):
+    predicted: PeakInterval
+    corrected: PeakInterval
+    actual: PeakInterval = None
+
+
+class ArtistCard(Output):
+    performance_id: Slug
+    artist: Artist
+    stage_zone_id: Slug
+    starts_at: Timestamp
+    ends_at: Timestamp
+    status: Literal["upcoming", "live", "ended"]
+    chosen: Estimate
+    inside: Estimate
+    on_time: Estimate
+    late: Estimate
+    not_departed: Estimate
+    expected_at_start: Estimate
+    actual_at_start: Estimate = None
+
+
+class Forecast(Output):
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    interval_minutes: int
+    curve: list[CurvePoint]
+    peak: ForecastPeaks
+    artists: list[ArtistCard]

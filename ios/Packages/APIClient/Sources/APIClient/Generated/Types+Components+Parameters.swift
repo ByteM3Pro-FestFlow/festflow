@@ -23,5 +23,15 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/parameters/Evening`.
         public typealias Evening = Components.Schemas.EveningDate
+        /// Păstrează doar punctele din această categorie.
+        ///
+        /// - Remark: Generated from `#/components/parameters/PoiCategoryFilter`.
+        public typealias PoiCategoryFilter = Components.Schemas.PoiCategory
+        /// Păstrează doar punctele din această zonă. Cu id-ul perimetrului, de exemplu
+        /// `perimetru`, întoarce punctele de pe promenadă.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/parameters/PoiZoneFilter`.
+        public typealias PoiZoneFilter = Components.Schemas.Slug
     }
 }

@@ -3,6 +3,8 @@ import SwiftUI
 /// Explică la ce folosește localizarea și cere permisiunea, pas cu pas.
 struct LocationPermissionView: View {
     @Environment(LocationPermission.self) private var permission
+    /// Nil când aplicația nu urmărește nimic: fără server sau cu funcția oprită.
+    @Environment(LocationEngine.self) private var engine: LocationEngine?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -31,7 +33,7 @@ struct LocationPermissionView: View {
                             .foregroundStyle(Theme.secondaryText)
                     }
 
-                    if !FeatureFlags.zoneTracking {
+                    if engine == nil {
                         Text("Versiunea aceasta doar îți arată poziția pe hartă. Nu înregistrează și nu trimite locația.")
                             .font(.callout.weight(.medium))
                     }
