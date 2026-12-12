@@ -1,5 +1,6 @@
-# Verificările fiecărui domeniu, la orice PR și la orice push pe main.
-# Ce rulează și cum se rulează local: .github/README.md.
+# Verificările fiecărui domeniu, la orice PR și la orice push pe main. Rulează doar joburile
+# pe care schimbarea le poate strica (jobul `changes`). Ce rulează și cum se rulează local:
+# .github/README.md.
 name: CI
 
 on:
@@ -10,9 +11,11 @@ on:
 permissions:
   contents: read
 
+# Un PR nou împins oprește rularea veche a aceluiași PR; pe main fiecare push își termină
+# rularea, ca să se vadă ce commit a stricat ceva.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -20,10 +23,47 @@ defaults:
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
+  UV_VERSION: "0.13.15"
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      contracts-map: ${{ steps.areas.outputs.contracts-map }}
+      backend: ${{ steps.areas.outputs.backend }}
+      simulator: ${{ steps.areas.outputs.simulator }}
+      web: ${{ steps.areas.outputs.web }}
+      design: ${{ steps.areas.outputs.design }}
+      sensors: ${{ steps.areas.outputs.sensors }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Ce joburi trebuie să ruleze
+        id: areas
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            spec="$BASE_SHA...$HEAD_SHA"
+          elif [[ "$BEFORE" =~ ^0*$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            # Ramură nouă sau istorie rescrisă: nu se știe ce s-a schimbat, deci rulează tot.
+            spec=--all
+          else
+            spec="$BEFORE..$AFTER"
+          fi
+          bash .github/scripts/changed-areas.sh "$spec" >> "$GITHUB_OUTPUT"
+
   contracts-map:
     name: contracts-map
+    needs: changes
+    if: needs.changes.outputs.contracts-map == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -31,6 +71,7 @@ jobs:
       # setup-uv nu mai publică etichete de versiune majoră; se fixează pe commit, cum cere editorul.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: |
@@ -39,16 +80,20 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # Scriptul din contracts/ rulează `uv run scripts/build.py` (dependențe în script, fără
+      # fișier lock) și `npx` pe versiuni majore; se schimbă doar acolo.
       - name: Contractele (scheme, exemple, Redocly, client TypeScript)
         run: contracts/scripts/check.sh
       - name: Copia hărții din backend
         run: map/copiaza-in-backend.sh --check
       - name: Harta demo (festflow-sim map check)
         working-directory: simulator
-        run: uv run festflow-sim map check
+        run: uv run --locked festflow-sim map check
 
   backend:
     name: backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -68,44 +113,55 @@ jobs:
     env:
       # Testele nu pornesc Docker când primesc o bază goală, doar de test.
       TEST_POSTGRES_DSN: postgresql://postgres:test@127.0.0.1:5432/postgres
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Teste (pytest, cu PostgreSQL și PostGIS)
-        working-directory: backend
-        run: uv run pytest
+        run: uv run --locked pytest
 
   simulator:
     name: simulator
+    needs: changes
+    if: needs.changes.outputs.simulator == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
+        shell: bash
         working-directory: simulator
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: simulator/uv.lock
       - name: Lint (ruff check)
-        run: uv run ruff check .
+        run: uv run --locked ruff check .
       - name: Format (ruff format --check)
-        run: uv run ruff format --check .
+        run: uv run --locked ruff format --check .
       - name: Teste (pytest, inclusiv seara de aur)
-        run: uv run pytest
+        run: uv run --locked pytest
 
   web:
     name: web
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
+        shell: bash
         working-directory: web
     steps:
       - uses: actions/checkout@v7
@@ -119,8 +175,14 @@ jobs:
         run: npm ci
       - name: Lint (eslint)
         run: npm run lint
+      # `node --test` iese cu 0 și când tiparul nu găsește niciun fișier de test.
       - name: Teste (node --test)
-        run: npm test
+        run: |
+          npm test 2>&1 | tee "$RUNNER_TEMP/web-test.log"
+          if ! grep -E '^ℹ tests [1-9][0-9]*$' "$RUNNER_TEMP/web-test.log" >/dev/null; then
+            echo "::error::node --test nu a rulat niciun test"
+            exit 1
+          fi
       - name: Build (next build)
         run: npm run build
       # Informativ: pe main, la 13 decembrie 2026, clientul generat a rămas în urmă față de
@@ -133,6 +195,8 @@ jobs:
 
   design:
     name: design
+    needs: changes
+    if: needs.changes.outputs.design == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -145,23 +209,30 @@ jobs:
 
   sensors:
     name: sensors
+    needs: changes
+    if: needs.changes.outputs.sensors == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
+        shell: bash
         working-directory: sensors
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: sensors/requirements.txt
-      # Testele cer doar pyserial și zeroconf; driverul laserului este doar pentru Pi.
-      - name: Mediu cu pyserial și zeroconf
+      # requirements.txt nu fixează versiuni: le fixăm aici pe cele cu care testele au trecut
+      # (pyserial și zeroconf din prima rulare verde, driverul laserului cel rezolvat atunci).
+      - name: Pachetele din requirements.txt
         run: |
           uv venv
-          uv pip install 'pyserial>=3.5' zeroconf
+          printf '%s\n' 'pyserial==3.5' 'zeroconf==0.154.1' 'ifaddr==0.2.0' \
+            'adafruit-circuitpython-vl53l0x==3.6.19' > "$RUNNER_TEMP/sensors-constraints.txt"
+          uv pip install -r requirements.txt --constraint "$RUNNER_TEMP/sensors-constraints.txt"
       - name: Teste (fiecare tests/test_*.py, ca script)
         run: |
           failed=()

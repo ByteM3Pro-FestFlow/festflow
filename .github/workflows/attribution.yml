@@ -1,5 +1,9 @@
 # Regula „Agenții AI nu apar ca contribuitori” din CLAUDE.md: pică dacă un commit, titlul
 # sau descrierea PR-ului atribuie munca unui agent AI. Regulile: .github/scripts/check-attribution.sh.
+#
+# Rulează pe `pull_request`, deci cu fluxul și scriptul din PR: un PR care schimbă .github/
+# poate schimba și verificarea care îl judecă. `pull_request_target` ar folosi copia din
+# ramura implicită (main), dar acolo fluxul nu există încă (vezi .github/README.md).
 name: Atribuire
 
 on:
@@ -12,9 +16,11 @@ on:
 permissions:
   contents: read
 
+# Un PR nou împins oprește rularea veche a aceluiași PR; pe main fiecare push se verifică până
+# la capăt, altfel intervalul unei rulări oprite nu s-ar mai verifica niciodată.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -46,10 +52,10 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
         run: |
-          # Fără un `before` cunoscut (ramură nouă sau istorie rescrisă), se verifică doar vârful.
-          if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            range="$AFTER"
+          # Fără un `before` cunoscut (ramură nouă sau istorie rescrisă), se verifică toată
+          # istoria până la noul vârf.
+          if [[ "$BEFORE" =~ ^0*$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            bash .github/scripts/check-attribution.sh --history "$AFTER"
           else
-            range="$BEFORE..$AFTER"
+            bash .github/scripts/check-attribution.sh "$BEFORE..$AFTER"
           fi
-          bash .github/scripts/check-attribution.sh "$range"

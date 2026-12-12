@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from festflow import schemas
 from festflow.services import clock as event_clock
-from festflow.services import estimates, figures, sensors
+from festflow.services import estimates, figures, operations, sensors
 from festflow.services.clock import Clock
 from festflow.services.figures import Snapshot
 from festflow.services.visits import Phone, latest_event
@@ -40,9 +40,15 @@ class Frame:
     sensors: schemas.SensorCounts
     readings: tuple
     """Se schimbă la orice citire nouă de senzor."""
+    picture: operations.Picture | None = None
+    """Ultimul tablou operațional; lipsește înainte de primul."""
 
 
-def build_frame(snapshot: Snapshot, positions: dict[UUID, tuple[float, float]]) -> Frame:
+def build_frame(
+    snapshot: Snapshot,
+    positions: dict[UUID, tuple[float, float]],
+    picture: operations.Picture | None = None,
+) -> Frame:
     now = snapshot.clock.now
     dots = []
     whereabouts = {}
@@ -62,6 +68,7 @@ def build_frame(snapshot: Snapshot, positions: dict[UUID, tuple[float, float]]) 
         version=hash((visits, *(scale.factor for scale in snapshot.scaling))),
         sensors=sensors.counts(snapshot.event_id, snapshot.clock, night, night.opens_at, snapshot.gates),
         readings=sensors.version(snapshot.gates),
+        picture=picture,
     )
 
 
@@ -109,7 +116,11 @@ class LiveHub:
             if frame is None or time.monotonic() - taken_at >= TICK_SECONDS * 0.9:
                 async with self.engine.connect() as connection:
                     snapshot = await figures.load_snapshot(connection, event_id)
-                    frame = build_frame(snapshot, await load_positions(connection, snapshot.clock))
+                    frame = build_frame(
+                        snapshot,
+                        await load_positions(connection, snapshot.clock),
+                        await operations.latest(connection, event_id, snapshot.clock),
+                    )
                 # Vârsta se numără de la sfârșitul citirii. Altfel, o citire lungă ar fi deja veche
                 # când e gata, iar fiecare panou care așteaptă ar relua-o.
                 self.frames[event_id] = (time.monotonic(), frame)
@@ -255,6 +266,7 @@ async def _ticks(hub: LiveHub, event_id: str, queue: asyncio.Queue[str]) -> Asyn
     key = secrets.token_bytes(16)
     anchors = occupancy = before = counted = None
     aggregates_at, aggregates_of = 0.0, None
+    pictured = None
     while True:
         started = time.monotonic()
         frame = await hub.frame(event_id)
@@ -287,6 +299,16 @@ async def _ticks(hub: LiveHub, event_id: str, queue: asyncio.Queue[str]) -> Asyn
                     as_of=snapshot.clock.now,
                     topics=["dwell", "arrivals", "visitor_split", "forecast", "data_quality"],
                 ),
+            )
+        # Un tablou nou (sau unul care a trecut între la zi și vechi) se anunță o dată pe tură,
+        # deci cel mult o dată pe secundă oricâte sosesc; unul ignorat nu schimbă nimic.
+        if (picture := frame.picture) is None:
+            pictured = None
+        elif (shown := (picture.run_id, picture.as_of, picture.fresh, picture.body)) != pictured:
+            pictured = shown
+            yield _message(
+                "operations_updated",
+                schemas.OperationsUpdated(as_of=picture.as_of, topics=list(operations.TOPICS)),
             )
         # Până la următoarea citire, mesajele publicate pleacă imediat ce sosesc.
         deadline = started + TICK_SECONDS

@@ -2,77 +2,128 @@
 # Pică dacă un commit sau textul unui PR atribuie munca unui agent AI (regula din CLAUDE.md,
 # „Agenții AI nu apar ca contribuitori”).
 #
-#     .github/scripts/check-attribution.sh <bază>..<vârf>   # fiecare commit din interval
-#     .github/scripts/check-attribution.sh <commit>         # doar acel commit
+#     .github/scripts/check-attribution.sh <bază>..<vârf>      # fiecare commit din interval
+#     .github/scripts/check-attribution.sh <commit>            # doar acel commit
+#     .github/scripts/check-attribution.sh --history <commit>  # toată istoria până la el
 #     PR_TITLE=… PR_BODY=… .github/scripts/check-attribution.sh [interval]
 #
 # Titlul și descrierea PR-ului vin doar din variabilele de mediu PR_TITLE și PR_BODY; se
 # citesc ca text, nu se execută. Ieșire: 0 curat, 1 atribuire găsită, 2 argument greșit.
 #
+# Un „nume” este unul din NAMES, ca un cuvânt întreg: înainte și după el este marginea
+# liniei sau un caracter care nu e literă sau cifră („claude[bot]”, „claude-fable-5-2” da;
+# „Devinder”, „cursorul”, „Mclaude” nu). Literele cu diacritice contează ca litere. Într-o
+# adresă de email contează doar partea dinaintea lui @, plus domeniul anthropic.com.
+#
 # Ce pică:
-#   - o linie `Co-Authored-By:` sau `Signed-off-by:` (orice majuscule) care numește un agent,
-#     un model sau un furnizor;
-#   - `noreply@anthropic.com` oriunde; „generated with”, „generat cu”, „co-authored by”,
-#     „written by” sau „created by” urmat pe aceeași linie de un astfel de nume; linia
-#     „🤖 Generated with”;
-#   - autorul sau committer-ul unui commit cu un astfel de nume sau cu o adresă @anthropic.com.
-# Un nume de model pomenit ca subiect („Route complex tasks to Fable”) nu pică.
+#   - un trailer: o linie care, după spații, `>`, `*` sau `-`, este `<cheie>: <valoare>`, cu
+#     cheia terminată în `-by` (Co-Authored-By, Signed-off-by, Assisted-by, …), oricum scrisă,
+#     iar valoarea numește un agent sau are o adresă @anthropic.com;
+#   - o formulă de atribuire la începutul liniei (după semne, emoji, Markdown), urmată direct
+#     de un nume: „Generated with Claude Code”, „> Scris de Claude”, „🤖 Generated with [Claude]”;
+#   - `noreply@anthropic.com` oriunde, un link spre o sesiune de agent (claude.ai/code/session_,
+#     chatgpt.com/codex/tasks/), un subiect de commit care începe cu `aider:`;
+#   - autorul sau committer-ul unui commit cu un nume sau o adresă ca mai sus.
+# Un nume pomenit ca subiect („Route complex tasks to Fable”, „Mesajul este generat cu Claude
+# prin API”) nu pică.
 set -uo pipefail
 export LC_ALL=C
 
-NAMES='claude|anthropic|fable|opus|sonnet|haiku|mythos|chatgpt|openai|gpt-[0-9]|codex|copilot|cursor|gemini|devin|aider'
-# Numele începe un cuvânt: „ClaudeBot” și „copilot-swe-agent” pică, „Andrei” nu.
-NAME_RE="(^|[^[:alnum:]])($NAMES)"
-TRAILER_RE="^[[:space:]]*(co-authored-by|signed-off-by)[[:space:]]*:.*$NAME_RE"
-PHRASE_RE="(generated with|generat cu|co-authored by|written by|created by).*$NAME_RE"
-IDENTITY_RE="$NAME_RE|@anthropic\\.com"
+NAMES='claude|anthropic|fable|opus|sonnet|haiku|mythos|chatgpt|openai|gpt-[0-9][[:alnum:]._-]*|codex|copilot|cursor|gemini|devin|aider|claudecode|claudebot|windsurf|jules'
+# În localizarea C, octeții unei litere cu diacritice (UTF-8) sunt peste 0x7f: contează ca litere.
+HI=$'\x80'-$'\xff'
+EDGE="[^[:alnum:]$HI]"
+NAME_RE="(^|$EDGE)($NAMES)($EDGE|\$)"
+TRAILER_KEY='^[[:space:]>*-]*[a-z-]+-by[[:space:]]*:'
+# Valoarea poate începe lipită de două puncte: `Co-Authored-By:Claude`.
+TRAILER_RE="$TRAILER_KEY(.*$EDGE)?($NAMES)($EDGE|\$)"
+TRAILER_ANTHROPIC_RE="$TRAILER_KEY.*@anthropic\\.com($EDGE|\$)"
+S='[[:space:]]+'
+A='(ă|Ă|e)?'
+PHRASES="generated${S}(with|by)|made${S}with|created${S}(with|by)|written${S}by|authored${S}by|built${S}with|co-authored${S}by|generat${A}${S}(cu|de)|scris${A}${S}de|creat${A}${S}(cu|de)|realizat${A}${S}cu"
+PHRASE_RE="^[^[:alnum:]]*($PHRASES)[^[:alnum:]$HI]*($NAMES)($EDGE|\$)"
+SESSION_RE='claude\.ai/code/session_|chatgpt\.com/codex/tasks/'
+ANTHROPIC_EMAIL_RE='@anthropic\.com$'
 
 found=0
+text_found=0
 
-# Afișează fiecare linie din text care se potrivește regulii și ține minte că a găsit ceva.
-report() { # unde regulă text grep-opțiuni tipar
-  local where="$1" rule="$2" text="$3" flags="$4" pattern="$5" lines line
-  lines="$(printf '%s\n' "$text" | tr -d '\r' | grep "$flags" -- "$pattern")" || return 0
+# Fiecare linie, cu CR tratat ca sfârșit de linie (Windows și Mac vechi).
+lines_of() { printf '%s\n' "$1" | tr '\r' '\n'; }
+# Aceeași linie, cu domeniile adreselor de email scoase: `ana@opus-studio.ro` devine `ana@`.
+without_domains() { sed -E 's/@[[:alnum:]._-]+/@/g'; }
+
+# Afișează fiecare linie care se potrivește regulii și ține minte că a găsit ceva.
+report() { # unde regulă linii-filtrate grep-opțiuni tipar
+  local where="$1" rule="$2" text="$3" flags="$4" pattern="$5" hits line
+  hits="$(printf '%s\n' "$text" | grep "$flags" -- "$pattern")" || return 0
   found=1
+  case "$where" in commit*) ;; *) text_found=1 ;; esac
   while IFS= read -r line; do
     printf '%s: %s: %s\n' "$where" "$rule" "$line"
-  done <<<"$lines"
+  done <<<"$hits"
 }
 
 check_text() { # unde text
-  report "$1" "trailer cu agent" "$2" -iE "$TRAILER_RE"
-  report "$1" "adresă Anthropic" "$2" -iF "noreply@anthropic.com"
-  report "$1" "text de atribuire" "$2" -iE "$PHRASE_RE"
-  report "$1" "semnătură cu robot" "$2" -iF "🤖 generated with"
+  local lines
+  lines="$(lines_of "$2")"
+  report "$1" "trailer cu agent" "$(printf '%s\n' "$lines" | without_domains)" -iE "$TRAILER_RE"
+  report "$1" "trailer cu adresă Anthropic" "$lines" -iE "$TRAILER_ANTHROPIC_RE"
+  report "$1" "formulă de atribuire" "$lines" -iE "$PHRASE_RE"
+  report "$1" "adresă Anthropic" "$lines" -iF "noreply@anthropic.com"
+  report "$1" "link spre o sesiune de agent" "$lines" -iE "$SESSION_RE"
 }
 
 check_identity() { # unde rol nume email
-  if printf '%s\n%s\n' "$3" "$4" | grep -qiE -- "$IDENTITY_RE"; then
+  local local_part="${4%@*}"
+  if printf '%s\n%s\n' "$3" "$local_part" | grep -iE -- "$NAME_RE" >/dev/null ||
+    printf '%s\n' "$4" | grep -iE -- "$ANTHROPIC_EMAIL_RE" >/dev/null; then
     found=1
     printf '%s: %s numește un agent: %s <%s>\n' "$1" "$2" "$3" "$4"
   fi
 }
 
-if [ $# -gt 1 ]; then
-  echo "folosire: $0 [<bază>..<vârf> | <commit>]" >&2
+check_commit() { # sha
+  local sha="$1" where an ae cn ce message subject
+  where="commit $(git rev-parse --short "$sha")"
+  IFS=$'\x1f' read -r an ae cn ce < <(git log -1 --format='%an%x1f%ae%x1f%cn%x1f%ce' "$sha")
+  check_identity "$where" "autorul" "$an" "$ae"
+  check_identity "$where" "committer-ul" "$cn" "$ce"
+  message="$(git log -1 --format=%B "$sha")"
+  check_text "$where" "$message"
+  subject="$(lines_of "$message" | head -n 1)"
+  report "$where" "subiect scris de aider" "$subject" -iE '^[[:space:]]*aider:'
+}
+
+usage() {
+  echo "folosire: $0 [<bază>..<vârf> | <commit> | --history <commit>]" >&2
   exit 2
+}
+
+mode=""
+target=""
+case $# in
+  0) ;;
+  1) [ "$1" = "--history" ] && usage; target="$1"; mode=one ;;
+  2) [ "$1" = "--history" ] || usage; target="$2"; mode=history ;;
+  *) usage ;;
+esac
+if [ "$mode" = one ] && [[ "$target" == *..* ]]; then
+  mode=range
 fi
 
-if [ $# -eq 1 ]; then
-  case "$1" in
-    *..*) commits="$(git rev-list "$1" --)" || { echo "interval invalid: $1" >&2; exit 2; } ;;
-    *) commits="$(git rev-list --no-walk "$1" --)" || { echo "commit invalid: $1" >&2; exit 2; } ;;
+if [ -n "$mode" ]; then
+  case "$mode" in
+    range) commits="$(git rev-list "$target" --)" || { echo "interval invalid: $target" >&2; exit 2; } ;;
+    one) commits="$(git rev-list --no-walk "$target" --)" || { echo "commit invalid: $target" >&2; exit 2; } ;;
+    history) commits="$(git rev-list "$target" --)" || { echo "commit invalid: $target" >&2; exit 2; } ;;
   esac
   count=0
   for sha in $commits; do
     count=$((count + 1))
-    where="commit $(git rev-parse --short "$sha")"
-    IFS=$'\x1f' read -r an ae cn ce < <(git log -1 --format='%an%x1f%ae%x1f%cn%x1f%ce' "$sha")
-    check_identity "$where" "autorul" "$an" "$ae"
-    check_identity "$where" "committer-ul" "$cn" "$ce"
-    check_text "$where" "$(git log -1 --format=%B "$sha")"
+    check_commit "$sha"
   done
-  echo "verificate: $count commit-uri din $1"
+  echo "verificate: $count commit-uri ($mode $target)"
 fi
 
 if [ -n "${PR_TITLE:-}" ]; then
@@ -84,7 +135,13 @@ fi
 
 if [ "$found" -ne 0 ]; then
   echo 'Atribuire către un agent AI găsită (regula din CLAUDE.md, „Agenții AI nu apar ca contribuitori”).' >&2
-  echo "Scoate-o din commit (git commit --amend sau rebase pe ramura ta) ori din textul PR-ului." >&2
+  echo 'Într-un commit: scoate linia (git commit --amend sau rebase pe ramura ta, înainte de integrare).' >&2
+  if [ "$text_found" -ne 0 ]; then
+    echo 'Reformulează linia arătată din titlul sau descrierea PR-ului: scoate numele uneltei din' >&2
+    echo 'formula de atribuire („generated with”, „generat cu”, „scris de” și celelalte, la început' >&2
+    echo 'de linie) sau spune direct ce face codul, de exemplu „Clientul se generează din contract' >&2
+    echo 'cu openapi-typescript”. Un trailer „…-by:” cu un agent și linkurile spre sesiuni se scot.' >&2
+  fi
   exit 1
 fi
 echo "curat: nicio atribuire către un agent AI"
