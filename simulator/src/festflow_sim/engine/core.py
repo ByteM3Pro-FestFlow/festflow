@@ -121,6 +121,7 @@ class Agent:
         "post",
         "label",
         "device_id",
+        "external",
         "at_post",
         "pinned",
         "home",
@@ -162,6 +163,7 @@ class Agent:
         self.post = None
         self.label = None
         self.device_id = None
+        self.external = False  # a real phone from the API, shown as a puppet
         self.at_post = False
         # Staff only: fixed by the operator, where they belong, what they cover now.
         self.pinned = False
@@ -2212,10 +2214,40 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
             self._place_puppet(a, x, y)
             return {"id": a.id}
         if action == "remove":
+            if a.external:
+                raise CommandError("un telefon real dispare când puntea lui îl scoate din API")
             self._remove(a)
             self.log("info", "manual", f"{a.label} scoasă")
             return {"id": a.id}
         raise CommandError("acțiune necunoscută")
+
+    def adopt_puppet(self, device_id: str, label: str, x: float, y: float) -> int:
+        """A real phone the API lists as a puppet: on the map and movable like a puppet,
+        but only a marker. It has no simulated phone (no device to register, no fixes, no
+        events: the real phone reports for itself) and it is not a person. Like a scenario
+        puppet, it draws nothing from the generator that drives the crowd."""
+        state = self.rng.getstate()
+        a = self._new_agent(PUPPET)
+        a.external = True
+        a.app = False
+        a.device_id = device_id
+        a.label = (label or "Telefon real")[:64]
+        a.arrived_t = self.t
+        self.FLAGS[a.id] = F_PUPPET
+        self._place_puppet(a, x, y)
+        self.ONMAP[a.id] = True
+        self._set_state(a, LINGER)
+        self._note(a, "Telefon real, listat de API")
+        self.rng.setstate(state)
+        self.log("info", "manual", f"{a.label}: telefon real, pe hartă")
+        return a.id
+
+    def drop_puppet(self, agent_id: int) -> None:
+        """The API no longer lists the real phone."""
+        a = self.agents[agent_id]
+        if a.external and a.state != GONE:
+            self._remove(a)
+            self.log("info", "manual", f"{a.label}: telefonul real nu mai este în API")
 
     def _scenario_puppet(self, item: dict) -> None:
         """A puppet the scenario puts on the map from the start, in the middle of a zone
