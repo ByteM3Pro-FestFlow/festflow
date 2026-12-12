@@ -87,6 +87,9 @@ def _run(args) -> int:
     if args.publish and not token:
         print("error: --publish needs FESTFLOW_API_TOKEN", file=sys.stderr)
         return 2
+    if args.speed is not None and not 0.1 <= args.speed <= 3600:
+        print("error: --speed must be between 0.1 and 3600", file=sys.stderr)
+        return 2
     publisher = Publisher(
         url,
         token,
@@ -95,7 +98,7 @@ def _run(args) -> int:
         reset_remote=args.reset_api,
         wait_for_start=args.wait_for_start,
     )
-    return run(args.host, args.port, args.scenario, publisher)
+    return run(args.host, args.port, args.scenario, publisher, speed=args.speed, start=args.start)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -143,6 +146,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     golden_parser.add_argument(
         "--check", action="store_true", help="only verify that the files are up to date"
+    )
+    run_parser.add_argument(
+        "--start",
+        action="store_true",
+        help="start the evening at once, without a click in the control room",
+    )
+    run_parser.add_argument(
+        "--speed",
+        type=float,
+        help="starting speed, 0.1–3600 (default 72); the scenario's [[clock]] lines change it "
+        "later at their simulated hour",
     )
 
     args = parser.parse_args(argv)
