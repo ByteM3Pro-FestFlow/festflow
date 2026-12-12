@@ -77,6 +77,18 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/events/{event_id}/zones`.
     /// - Remark: Generated from `#/paths//v1/events/{event_id}/zones/get(getZones)`.
     func getZones(_ input: Operations.GetZones.Input) async throws -> Operations.GetZones.Output
+    /// Punctele de interes, ca GeoJSON.
+    ///
+    /// Elementele `poi` din harta evenimentului, neschimbate: standuri, toalete, baruri,
+    /// activări ale partenerilor, servicii. Sunt puncte, nu zone: nu au contur, nu sunt
+    /// geofence-uri și nu apar în evenimentele de locație. `zone_id` spune în ce zonă se
+    /// află fiecare, ca să fie legat de cifrele zonei. Ordinea este cea din hartă.
+    /// Un filtru care nu găsește nimic întoarce o listă goală.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/events/{event_id}/pois`.
+    /// - Remark: Generated from `#/paths//v1/events/{event_id}/pois/get(getPois)`.
+    func getPois(_ input: Operations.GetPois.Input) async throws -> Operations.GetPois.Output
     /// Primește un lot de evenimente de locație.
     ///
     /// Idempotent după `id`-ul fiecărui eveniment: un eveniment retrimis este numărat
@@ -97,6 +109,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/location-events`.
     /// - Remark: Generated from `#/paths//v1/location-events/post(ingestLocationEvents)`.
     func ingestLocationEvents(_ input: Operations.IngestLocationEvents.Input) async throws -> Operations.IngestLocationEvents.Output
+    /// Ceasul evenimentului.
+    ///
+    /// Spune ce oră este în seara simulată și cum se trece din timp real în timpul
+    /// evenimentului: `event = anchor_event + (wall − anchor_wall) × speed` cât ceasul
+    /// merge, `anchor_event` cât stă. În modul `real`, cele două coincid.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/clock`.
+    /// - Remark: Generated from `#/paths//v1/clock/get(getClock)`.
+    func getClock(_ input: Operations.GetClock.Input) async throws -> Operations.GetClock.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -245,6 +267,28 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Punctele de interes, ca GeoJSON.
+    ///
+    /// Elementele `poi` din harta evenimentului, neschimbate: standuri, toalete, baruri,
+    /// activări ale partenerilor, servicii. Sunt puncte, nu zone: nu au contur, nu sunt
+    /// geofence-uri și nu apar în evenimentele de locație. `zone_id` spune în ce zonă se
+    /// află fiecare, ca să fie legat de cifrele zonei. Ordinea este cea din hartă.
+    /// Un filtru care nu găsește nimic întoarce o listă goală.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/events/{event_id}/pois`.
+    /// - Remark: Generated from `#/paths//v1/events/{event_id}/pois/get(getPois)`.
+    public func getPois(
+        path: Operations.GetPois.Input.Path,
+        query: Operations.GetPois.Input.Query = .init(),
+        headers: Operations.GetPois.Input.Headers = .init()
+    ) async throws -> Operations.GetPois.Output {
+        try await getPois(Operations.GetPois.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
     /// Primește un lot de evenimente de locație.
     ///
     /// Idempotent după `id`-ul fiecărui eveniment: un eveniment retrimis este numărat
@@ -272,6 +316,18 @@ extension APIProtocol {
             headers: headers,
             body: body
         ))
+    }
+    /// Ceasul evenimentului.
+    ///
+    /// Spune ce oră este în seara simulată și cum se trece din timp real în timpul
+    /// evenimentului: `event = anchor_event + (wall − anchor_wall) × speed` cât ceasul
+    /// merge, `anchor_event` cât stă. În modul `real`, cele două coincid.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/clock`.
+    /// - Remark: Generated from `#/paths//v1/clock/get(getClock)`.
+    public func getClock(headers: Operations.GetClock.Input.Headers = .init()) async throws -> Operations.GetClock.Output {
+        try await getClock(Operations.GetClock.Input(headers: headers))
     }
 }
 
