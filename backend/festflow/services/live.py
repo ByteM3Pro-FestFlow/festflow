@@ -16,7 +16,7 @@ from festflow.services import clock as event_clock
 from festflow.services import estimates, figures
 from festflow.services.clock import Clock
 from festflow.services.figures import Snapshot
-from festflow.services.visits import latest_event
+from festflow.services.visits import Phone, latest_event
 
 TICK_SECONDS = 1.0
 # Panoul recitește prin REST cifrele mai grele, deci nu i se cere asta la fiecare secundă.
@@ -27,8 +27,34 @@ MAX_ACCURACY_M = 50
 
 @dataclass(frozen=True)
 class Frame:
+    """O citire, cu tot ce este la fel pentru toate panourile."""
+
     snapshot: Snapshot
-    positions: dict[UUID, tuple[float, float]]
+    dots: list[tuple[Phone, float, float]]
+    occupancy: schemas.Occupancy
+    whereabouts: dict[UUID, str]
+    """În ce zonă se află acum fiecare telefon; cele de pe promenadă lipsesc."""
+    version: int
+    """Se schimbă odată cu orice vizită, deci și cu timpul petrecut și seriile."""
+
+
+def build_frame(snapshot: Snapshot, positions: dict[UUID, tuple[float, float]]) -> Frame:
+    now = snapshot.clock.now
+    dots = []
+    whereabouts = {}
+    for phone in snapshot.phones:
+        here = {visit.zone_id for visit in phone.visits if visit.includes(now)}
+        if snapshot.perimeter_id in here and phone.device_id in positions:
+            dots.append((phone, *positions[phone.device_id]))
+        for zone_id in here - {snapshot.perimeter_id}:
+            whereabouts[phone.device_id] = zone_id
+    return Frame(
+        snapshot=snapshot,
+        dots=dots,
+        occupancy=figures.occupancy(snapshot),
+        whereabouts=whereabouts,
+        version=sum(hash((phone.device_id, phone.audience, *phone.visits)) for phone in snapshot.phones),
+    )
 
 
 async def load_positions(
@@ -73,50 +99,31 @@ class LiveHub:
         async with self.lock:
             taken_at, frame = self.frames.get(event_id, (0.0, None))
             if frame is None or time.monotonic() - taken_at >= TICK_SECONDS * 0.9:
-                taken_at = time.monotonic()
                 async with self.engine.connect() as connection:
                     snapshot = await figures.load_snapshot(connection, event_id)
-                    frame = Frame(snapshot, await load_positions(connection, snapshot.clock))
-                self.frames[event_id] = (taken_at, frame)
+                    frame = build_frame(snapshot, await load_positions(connection, snapshot.clock))
+                # Vârsta se numără de la sfârșitul citirii. Altfel, o citire lungă ar fi deja veche
+                # când e gata, iar fiecare panou care așteaptă ar relua-o.
+                self.frames[event_id] = (time.monotonic(), frame)
             return frame
 
 
 def live_positions(frame: Frame, key: bytes) -> schemas.LivePositions:
     """`key` este al conexiunii: același telefon are alt `dot_id` în alt panou sau după reconectare."""
-    snapshot = frame.snapshot
-    now = snapshot.clock.now
-    dots = []
-    for phone in snapshot.phones:
-        place = frame.positions.get(phone.device_id)
-        inside = any(
-            visit.zone_id == snapshot.perimeter_id and visit.includes(now)
-            for visit in phone.visits
+    dots = [
+        schemas.LiveDot.of(
+            dot_id=blake2s(phone.device_id.bytes, key=key, digest_size=8).hexdigest(),
+            lat=lat,
+            lon=lon,
+            audience=phone.audience,
+            virtual=phone.virtual,
+            puppet_device_id=phone.device_id if phone.puppet else None,
         )
-        if place is not None and inside:
-            dots.append(
-                schemas.LiveDot.of(
-                    dot_id=blake2s(phone.device_id.bytes, key=key, digest_size=8).hexdigest(),
-                    lat=place[0],
-                    lon=place[1],
-                    audience=phone.audience,
-                    virtual=phone.virtual,
-                    puppet_device_id=phone.device_id if phone.puppet else None,
-                )
-            )
+        for phone, lat, lon in frame.dots
+    ]
     # Ordinea din bază ar lega punctele între două conexiuni.
     dots.sort(key=lambda dot: dot.dot_id)
-    return schemas.LivePositions(as_of=now, dots=dots)
-
-
-def whereabouts(snapshot: Snapshot) -> dict[UUID, str]:
-    """În ce zonă se află acum fiecare telefon; cele de pe promenadă lipsesc."""
-    now = snapshot.clock.now
-    return {
-        phone.device_id: visit.zone_id
-        for phone in snapshot.phones
-        for visit in phone.visits
-        if visit.zone_id != snapshot.perimeter_id and visit.includes(now)
-    }
+    return schemas.LivePositions(as_of=frame.snapshot.clock.now, dots=dots)
 
 
 def zone_activity(
@@ -178,18 +185,19 @@ async def messages(hub: LiveHub, event_id: str) -> AsyncIterator[str]:
             anchors = snapshot.clock.anchors
             yield _message("clock", event_clock.describe(snapshot.clock))
         yield _message("positions", live_positions(frame, key))
-        figure = figures.occupancy(snapshot)
-        content = figure.model_dump(exclude={"as_of"})
+        content = frame.occupancy.model_copy(update={"as_of": None})
         if content != occupancy:
             occupancy = content
-            yield _message("occupancy", figure)
-        after = whereabouts(snapshot)
-        if before is not None and (activity := zone_activity(snapshot, before, after)):
+            yield _message("occupancy", frame.occupancy)
+        if before is not None and (
+            activity := zone_activity(snapshot, before, frame.whereabouts)
+        ):
             yield _message("zone_activity", activity)
-        before = after
-        # Duratele cresc cu ceasul, deci se recitesc cât timp acesta merge.
-        if started - aggregates_at >= AGGREGATES_SECONDS and snapshot.clock.now != aggregates_of:
-            aggregates_at, aggregates_of = started, snapshot.clock.now
+        before = frame.whereabouts
+        # Duratele cresc cu ceasul; cât stă, se recitesc doar dacă a sosit ceva nou.
+        state = (snapshot.clock.now, frame.version)
+        if started - aggregates_at >= AGGREGATES_SECONDS and state != aggregates_of:
+            aggregates_at, aggregates_of = started, state
             yield _message(
                 "aggregates_updated",
                 schemas.AggregatesUpdated(

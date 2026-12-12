@@ -13,7 +13,10 @@ from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from festflow import schemas
+from festflow.errors import ApiError
 from festflow.models import ClockAnchor
+
+YEARS = range(2000, 2101)
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,9 @@ async def get_clock(engine: AsyncEngine) -> schemas.Clock:
 
 
 async def set_clock(engine: AsyncEngine, update: schemas.ClockUpdate) -> schemas.Clock:
+    if update.now.year not in YEARS:
+        # Un ceas aproape de marginile calendarului ar strica, la primul calcul, toate citirile.
+        raise ApiError(422, "invalid", "Ora serii trebuie să fie între 2000 și 2100.")
     called_at = datetime.now(UTC)
     # Contractul trimite ancora în secunde întregi. Dacă s-ar păstra fracțiunea, un client care
     # calculează ora din răspuns ar greși cu până la `speed` secunde de eveniment.

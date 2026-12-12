@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from festflow import schemas
 from festflow.models import Device, LocationEvent, Sensor, SensorReading, Zone
+from festflow.services import evening_lock
 
 # Contractul cere un `id` în fiecare refuz, dar un element stricat poate să nu aibă unul.
 NO_ID = UUID(int=0)
@@ -53,6 +54,7 @@ async def ingest_location_events(engine: AsyncEngine, items: list[Any]) -> schem
             rejected.append(schemas.IngestRejection(id=_id_of(item), reason="invalid"))
 
     async with engine.begin() as connection:
+        await evening_lock.writing(connection)
         devices = set(
             await connection.scalars(
                 select(Device.id).where(Device.id.in_({event.device_id for event in events}))
@@ -98,6 +100,7 @@ async def ingest_sensor_readings(engine: AsyncEngine, items: list[Any]) -> schem
             rejected.append(schemas.IngestRejection(id=_id_of(item), reason="invalid"))
 
     async with engine.begin() as connection:
+        await evening_lock.writing(connection)
         sensors = set(await connection.scalars(select(Sensor.id)))
         rows: dict[UUID, dict[str, Any]] = {}
         duplicates = 0

@@ -4,6 +4,7 @@ import asyncio
 import json
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -71,6 +72,14 @@ def test_a_paused_clock_stands_still(api):
     assert (clock["running"], clock["now"], clock["anchor_event"]) == (
         False, "2025-07-12T20:00:00Z", "2025-07-12T20:00:00Z",
     )  # fmt: skip
+
+
+@pytest.mark.parametrize("now", ["9999-12-31T23:59:57Z", "1999-12-31T23:59:59Z"])
+def test_a_clock_at_the_edge_of_the_calendar_is_refused(api, now):
+    body = {"now": now, "speed": 3600, "running": True}
+    response = api.put("/v1/simulation/clock", json=body)
+    assert (response.status_code, response.json()["code"]) == (422, "invalid")
+    assert api.get("/v1/clock").json()["mode"] == "real"
 
 
 @pytest.mark.parametrize("speed", [0, -1, 3601, "72", None])
@@ -205,6 +214,25 @@ def test_reset_keeps_only_the_real_phones(api, database):
     assert database.execute("SELECT count(*) FROM tickets WHERE code LIKE 'FF-SIM-%'").fetchone() == (0,)
     assert database.execute("SELECT favorite_artist_ids FROM preferences").fetchall() == [(["nav"],)]
     assert api.get("/v1/clock").json()["mode"] == "real"
+
+
+def test_reset_while_everyone_writes(api, database):
+    phones = [virtual(has_ticket=True, favorite_artist_ids=["nav"]) for _ in range(200)]
+
+    def write(index):
+        if index % 4 == 0:
+            return api.post("/v1/simulation/reset").status_code == 204
+        if index % 4 == 1:
+            return provision(api, *phones[index:], *phones[:index]).status_code == 200
+        events = [
+            {"id": str(uuid4()), "device_id": phone["device_id"], "time_basis": "event", **enter("arena", "22:00")}
+            for phone in phones
+        ]
+        # Telefoanele șterse între timp se refuză; lotul nu eșuează.
+        return api.post("/v1/location-events", json={"events": events}).status_code == 200
+
+    with ThreadPoolExecutor(8) as pool:
+        assert all(pool.map(write, range(60)))
 
 
 # --- Citirile senzorilor ---
@@ -361,6 +389,39 @@ def test_several_panels_share_one_reading(night, monkeypatch):
 
     frames = night.api.portal.call(together)
     assert loads == 1 and all(frame is frames[0] for frame in frames)
+
+
+def test_a_slow_reading_is_still_shared(night, monkeypatch):
+    hub = night.api.app.state.live
+    original, loads = live.figures.load_snapshot, 0
+
+    async def slow(*arguments):
+        nonlocal loads
+        loads += 1
+        await asyncio.sleep(0.3)
+        return await original(*arguments)
+
+    monkeypatch.setattr(live.figures, "load_snapshot", slow)
+    monkeypatch.setattr(live, "TICK_SECONDS", 0.25)
+
+    async def together():
+        await asyncio.gather(*(hub.frame(EVENT) for _ in range(6)))
+
+    night.api.portal.call(together)
+    assert loads == 1
+
+
+def test_aggregates_are_announced_while_the_clock_is_paused(night, monkeypatch):
+    monkeypatch.setattr(live, "AGGREGATES_SECONDS", 0.0)
+    night.phone(*inside("beraria"))
+    stream = Stream(night.api, monkeypatch)
+    stream.until("aggregates_updated")
+    assert set(stream.names(4)) == {"positions"}
+    # O vizită încheiată demult nu schimbă ocuparea, dar schimbă timpul petrecut.
+    night.phone(enter(PERIMETER, "19:00"), enter("arena", "19:00"), leave("arena", "20:00"), leave(PERIMETER, "20:00"))
+    updated, passed = stream.until("aggregates_updated")
+    assert updated["topics"] == ["dwell", "visitor_split"]
+    assert "occupancy" not in passed
 
 
 def test_stream_over_http(night, seeded_database):

@@ -19,6 +19,7 @@ from festflow.models import (
     SensorReading,
     Ticket,
 )
+from festflow.services import evening_lock
 
 # Biletele emise pentru telefoanele virtuale; cele demo, `FF-DEMO-…`, au alt prefix.
 TICKET_PREFIX = "FF-SIM-"
@@ -33,6 +34,7 @@ async def provision_devices(
     # Aceeași ordine în orice lot: două apeluri simultane nu se blochează reciproc.
     ordered = [devices[device_id] for device_id in sorted(devices)]
     async with engine.begin() as connection:
+        await evening_lock.writing(connection)
         if await connection.scalar(select(Event.id).where(Event.id == event_id)) is None:
             raise not_found("Evenimentul")
         wanted = {artist for device in ordered for artist in device.favorite_artist_ids}
@@ -145,6 +147,7 @@ async def move_puppet(
 ) -> schemas.Puppet:
     place = {"lat": target.lat, "lon": target.lon}
     async with engine.begin() as connection:
+        await evening_lock.writing(connection)
         known = select(Device.id).where(Device.id == device_id, Device.puppet)
         if await connection.scalar(known) is None:
             raise not_found("Marioneta")
@@ -164,8 +167,7 @@ async def reset(engine: AsyncEngine) -> None:
     """Golește seara. Telefoanele reale își păstrează înregistrarea, biletul și preferințele."""
     virtual = select(Device.id).where(Device.virtual).scalar_subquery()
     async with engine.begin() as connection:
-        # Un lot care tocmai se scrie termină întâi; altfel ștergerea telefonului lui ar eșua.
-        await connection.execute(select(Device.id).where(Device.virtual).with_for_update())
+        await evening_lock.emptying(connection)
         for table in (LocationEvent, SensorReading, PuppetTarget, ClockAnchor):
             await connection.execute(delete(table))
         await connection.execute(delete(Preference).where(Preference.device_id.in_(virtual)))
