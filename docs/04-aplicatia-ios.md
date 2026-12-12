@@ -21,4 +21,6 @@ Date locale: SwiftData pentru bilete, conținut și coada de evenimente. Arhitec
 
 Pe ecranul cu harta, vizitatorul poate trece de la culorile după acces la „Aglomerație”: zonele se colorează de la verde la roșu după încărcare („Liber”, „Se umple”, „Aproape plin”, „Plin”), cu simbol și cuvânt lângă culoare, ca să știe unde poate merge mai repede. Cifrele sunt orientative, vin din ocuparea agregată a serverului și sunt marcate ca simulate; o zonă cu mai puțin de 10 telefoane rămâne gri. Detaliile sunt în `ios/README.md`, „Aglomerația pe hartă”.
 
+Pentru „anunță-mă când o activare care mă interesează e mai liberă” există doar regula, testată, în `LocationCore` (`InterestNudges`): zonă liberă care nu se umple, drum sub 6 minute, interval ales de vizitator, o întârziere proprie fiecărui telefon. Lista de activări cu „Mă interesează” și interval, păstrată doar pe telefon, și notificarea nu sunt încă în aplicație.
+
 Nu sunt construite: recomandările după vârstă sau gen (ar cere date personale noi, cu acord separat) și coordonarea de pe server a vizitatorilor trimiși spre aceeași zonă.

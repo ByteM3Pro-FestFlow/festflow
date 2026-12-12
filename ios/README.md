@@ -177,6 +177,15 @@ Deasupra hărții, comutatorul „Zone / Aglomerație” schimbă ce spun culori
 - Fără server (datele din aplicație, „FestFlow Demo”) comutatorul lipsește.
 - Pentru capturi în Simulator: `-FFTab map -FFColoring crowding`.
 
+### Activările care te interesează (doar regula, încă nelegată de ecrane)
+
+`InterestNudges`, în `LocationCore`, hotărăște când merită anunțat vizitatorul că o activare aleasă de el e mai liberă. Deocamdată există doar regula și testele ei; lista de activări cu „Mă interesează” și interval, păstrarea lor pe telefon, notificarea și legătura cu motorul de localizare nu sunt construite.
+
+- Anunță doar dacă: vizitatorul e în incintă, cu poziție cunoscută; ora serii e în intervalul ales (sau oricând, fără interval); zona activării e „Liber” și, din ultimele trei citiri, ultima nu e peste prima; mersul (linia dreaptă × 1,3, la 1,2 m/s) ține sub 6 minute.
+- Aglomerația unei activări este încărcarea zonei care o conține. Pe promenadă e necunoscută, deci nu se anunță niciodată.
+- Fiecare telefon așteaptă o întârziere proprie de 0–4 minute ale serii, scoasă din identificatorul lui și al activării, apoi verifică din nou. E doar o împrăștiere: coordonarea adevărată cere serverul și nu e construită.
+- Cel mult un anunț pe activare pe seară și unul la 10 minute ale serii, împreună cu activările din apropiere (`lastAnnouncement`).
+
 ### Activările din apropiere
 
 Lângă o activare a unui partener, telefonul arată o notificare locală: „Red Bull e la 40 m de tine”. Hotărăște singur, din pozițiile pe care le are deja; serverul nu află nimic (`docs/07-panouri-web-design.md`, „Varianta de demo: notificarea pleacă de pe telefon”).
