@@ -13,7 +13,7 @@ Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziți
 ```json
 {
   "type": "hello", "protocol": 1, "run_id": 3,
-  "clock": {"start_iso": "2025-07-12T14:00:00Z", "tz_offset_s": 10800, "end_t": 48600},
+  "clock": {"start_iso": "2025-07-12T14:00:00Z", "tz_offset_s": 10800, "closing_t": 46800, "end_t": 48600},
   "map": {
     "id": "harta-demo", "name": "…", "width_m": 574, "height_m": 462,
     "perimeter": {"id": "perimetru", "name": "…", "polygon": [[x, y], …]},
@@ -65,26 +65,34 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
   "mode": "auto",
   "totals": {"people": 6000, "approaching": 2100, "queued": 40, "inside": 2900, "departed": 800, "no_show": 160,
              "ticket_inside": 1700, "promenade_inside": 1200, "devices_inside": 1010, "staff": 24, "puppets": 1,
-             "walking": 700, "in_zones": 1900, "lingering": 300, "arrivals_5m": 120, "departures_5m": 14},
+             "walking": 700, "in_zones": 1900, "lingering": 300, "leaving": 40, "arrivals_5m": 120, "departures_5m": 14, "held": 0},
   "zones": [{"id": "arena", "people": 950, "devices": 330, "phone_devices": 318, "estimate": 909,
              "capacity": 30000, "closed": false, "pull": 1.0, "in_5m": 80, "out_5m": 3, "avg_dwell_s": 1840, "phone_false": 2}],
   "promenade": {"people": 1000, "devices": 350},
-  "gates": [{"id": "poarta-vest", "open": true, "queue": 25, "lanes": 3, "rate_per_min": 75,
+  "gates": [{"id": "poarta-vest", "open": true, "queue": 25, "lanes": 3, "base_lanes": 2, "staff": 1, "rate_per_min": 75,
              "in_total": 1800, "out_total": 300, "in_5m": 90, "out_5m": 10, "wait_s": 20}],
   "paths": [{"id": "j-sud--j-arena", "n": 14, "density": 0.04, "speed_factor": 1.0, "closed": false}],
   "now_playing": {"performance_id": "nav", "name": "NAV", "start_t": 15000, "end_t": 18900},
   "next_up": {"performance_id": "lil-tecca", "name": "Lil Tecca", "start_t": 19500, "end_t": 24000},
   "incidents": [{"id": 4, "kind": "network_outage", "label": "Rețea căzută", "until_t": 14000}],
-  "publisher": {"enabled": false, "online": true, "queued": 0, "sent_events": 0, "sent_readings": 0, "errors": 0, "target": ""},
+  "publisher": {"enabled": false, "online": true, "phones_offline": false, "queued": 0, "queued_events": 0, "sent_events": 0, "sent_readings": 0, "sent_devices": 0, "rejected": 0, "errors": 0, "last_error": "", "target": ""},
   "events": {"zone_enter": 5100, "zone_exit": 4300, "location": 61000, "approach": 3900, "sensor_readings": 480},
-  "consistency": {"ok": true, "checked_t": 13500.0, "checks": [{"id": "conservation", "label": "Oameni: sosiți = înăuntru + plecați", "ok": true, "detail": "6000 = 2100 + 40 + 2900 + 800 + 160"}]},
+  "phones": {"devices": 2100, "fixes": 410000, "fixes_ignored": 0},
+  "consistency": {"ok": true, "checked_t": 13500.0, "checks": [{"id": "conservation", "label": "Oameni: toți sunt undeva", "ok": true, "severity": "error", "detail": "6000 = 2100 pe drum + 40 la coadă + 2900 înăuntru + 800 plecați + 160 nu au venit"}]},
   "watch": null
 }
 ```
 
 - `zones[].people` este adevărul din simulare; `devices` sunt telefoanele cu aplicație aflate cu adevărat în zonă; `phone_devices` sunt telefoanele care au o vizită confirmată în zonă după regulile aplicației (2 minute, două puncte în afară); `estimate` este `phone_devices` împărțit la ponderea aplicației; `phone_false` sunt telefoanele confirmate în zonă fără să fie acolo.
 - `mode` este `auto` (scenariul aduce singur oameni și incidente) sau `manual` (sosirile și incidentele din scenariu sunt oprite; cei aflați deja pe hartă își continuă seara).
-- `watch` este răspunsul `inspect` pentru ținta urmărită (vezi `watch`), reîmprospătat la fiecare `status`.
+- `watch` este câmpul `data` al unui `inspect` pentru ținta urmărită (vezi `watch`), reîmprospătat la fiecare `status`.
+- Rularea pornește oprită (`clock.running: false`), cu viteza 72. `effective_speed` este viteza obținută de fapt; scade sub `speed` când motorul nu ține pasul.
+- `totals.held` sunt oamenii din scenariu a căror sosire este reținută în modul manual. `totals.queued` sunt cei de la cozile de la intrările în complex; cozile de la poarta Arenei țin de `inside`.
+- `gates[].lanes` este `base_lanes` (schimbat cu comanda `gate`) plus `staff`, personalul de poartă ajuns la post. `wait_s` este coada împărțită la debit.
+- `paths[].density` este în oameni pe metru pătrat, iar `speed_factor` este viteza de mers față de aleea liberă (între 0,1 și 1).
+- `consistency.checks[].severity` este `error` sau `warn`. Doar un `error` picat face `consistency.ok` fals; orice `error` picat este un defect al motorului. Verificările sunt descrise în `README.md`.
+- `incidents[]` au `id`, `kind`, `label` și, după caz, `until_t` și `zone` (indexul zonei evacuate).
+- `publisher.phones_offline` este adevărat cât ține o cădere de rețea simulată: evenimentele telefoanelor rămân în coadă (`queued_events`), citirile senzorilor pleacă.
 
 ### `inspect` (răspuns la comanda `inspect`)
 
@@ -98,9 +106,17 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 - **path**: rândul din `status.paths` plus `{"kind": "path", "from": "…", "to": "…", "type": "…", "width_m": 12, "length_m": 28.0, "sample": [id, …]}`
 - **region**: `{"kind": "region", "x": 300, "y": 200, "r": 40, "people": 85, "ticket": 60, "promenade": 25, "devices": 30, "staff": 1, "by_state": {…}, "by_zone": {"promenade": 80, "arena": 5}, "sample": [id, …]}`
 
+Precizări pentru `inspect`:
+
+- Un om care este încă pe drum (`state: 0`) sau a plecat (`state: 6`) are `pos: null` și `route: []`. Pe drum are în plus `arrive_t` și `gate_id`; plecat are `gone_t`.
+- `phone` există doar dacă `app` este adevărat. Personalul are `staff_role`, `at_post` și `post` (id-ul porții sau al zonei, `"promenade"` pentru un punct de pe alei, `null` pentru patrulă).
+- Cheile din `by_state` sunt `queued`, `walking`, `dwelling`, `lingering` și `leaving`; lipsesc cele cu zero.
+- Grupul are și `on_map`, `dest`, `profile`, `arrive_t`, `leave_t`, `gate_id`. Valul are și `queued` și `approaching`. Zona are și `staff_ids` și `queue` (coada de la poarta ei). Poarta are `staff_ids`, `zone_id` și `sensor` (`window_s`, `window_in`, `window_out`, `sent_in`, `sent_out`). Regiunea are și `puppets`.
+- Seriile din `inspect` au `t0: 60`, ca la `series`.
+
 ### `series` (răspuns la `series`)
 
-`{"type": "series", "req": 9, "step_s": 60, "t0": 0, "keys": ["inside", "ticket_inside", "promenade_inside", "arrivals", "departures", "queued", "approaching", "zone:arena", "phone:arena", …], "data": {"inside": [0, 3, 9, …], …}}`. Un punct pe minut simulat, de la începutul rulării. `zone:<id>` este numărul real de oameni din zonă, `phone:<id>` este `phone_devices`.
+`{"type": "series", "req": 9, "step_s": 60, "t0": 60, "keys": ["inside", "ticket_inside", "promenade_inside", "arrivals", "departures", "queued", "approaching", "zone:arena", "phone:arena", …], "data": {"inside": [0, 3, 9, …], …}}`. Un punct pe minut simulat; primul este la `t0`. `arrivals` și `departures` sunt pe minut; restul sunt valori de moment. `zone:<id>` este numărul real de oameni din zonă, `phone:<id>` este `phone_devices`. Pentru fiecare poartă există și `gate_in:<id>` și `gate_out:<id>` (cumulate) și `queue:<id>`.
 
 ### `log` (când apar intrări noi)
 
@@ -123,15 +139,15 @@ Fiecare comandă este JSON cu `cmd` și, opțional, `req` (un număr întors în
 | `clock` | `running?: bool`, `speed?: number` (0.1–3600) | Pornește, oprește, schimbă viteza |
 | `step` | `seconds: number` | Avansează simularea oprită cu atâtea secunde simulate |
 | `set` | `key`, `value` | Schimbă o setare cu `live: true` |
-| `restart` | `scenario?: string`, `settings?: {key: value}` | Pornește o rulare nouă; urmează un `hello` nou |
+| `restart` | `scenario?: string`, `settings?: {key: value}` | Pornește o rulare nouă, oprită, de la ora 17:00. Setările lipsă iau valorile scenariului. Toți cei conectați primesc un `hello` nou |
 | `mode` | `mode: "auto"` sau `"manual"` | Vezi `status.mode` |
-| `wave` | `count` (1–5000), `gate?: id` sau `at?: [x, y]`, `ticket_share?` (0–1), `app_share?` (0–1), `dest?: zone id`, `spread_s?` (pe cât timp se întind sosirile), `stay_min?`, `label?` | Adaugă un val de oameni la o poartă (intră prin coadă) sau direct într-un punct din incintă. `result: {"wave_id": 2}` |
+| `wave` | `count` (1–5000), `gate?: id` sau `at?: [x, y]`, `ticket_share?` (0–1), `app_share?` (0–1), `dest?: zone id`, `spread_s?` (pe cât timp se întind sosirile), `stay_min?`, `label?` | Adaugă un val de oameni la o poartă a complexului (intră prin coadă) sau direct în incintă: un `at` aflat într-o zonă îi pune în zonă, altul îi pune pe cea mai apropiată alee. `result: {"wave_id": 2}` |
 | `gate` | `id`, `open?: bool`, `lanes?: int` (1–40) | Închide, deschide sau schimbă numărul de culoare ale unei porți |
 | `zone` | `id`, `closed?: bool`, `capacity?: int`, `pull?: number` (0–5) | Închide o zonă (nimeni nu mai intră), îi schimbă capacitatea sau atracția |
 | `path` | `id`, `closed: bool` | Închide sau deschide o alee; rutele o ocolesc |
 | `incident` | `kind`: `network_outage` (`duration_s`), `artist_delay` (`performance_id`, `delay_s`), `evacuate` (`zone_id`), `arrival_delay` (`delay_s`, întârzie pe cei aflați pe drum), `clear` (`id`) | Injectează sau încheie un incident |
-| `direct` | `target`: `{"agents": [id]}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"region": {"x", "y", "r"}}` sau `{"all": true}`; `action`: `goto` (`zone: id` sau `at: [x, y]`), `leave`, `release` | Dirijează oameni: îi trimite într-o zonă sau într-un punct de pe promenadă, îi scoate din incintă sau îi lasă din nou să decidă singuri. `result: {"affected": 42}` |
-| `puppet` | `action`: `add` (`at: [x, y]`, `ticket?: bool`, `label?`), `move` (`id`, `at: [x, y]`), `remove` (`id`) | Marioneta: un telefon mutat cu mouse-ul. `move` se poate trimite des, în timpul tragerii. `result: {"id": 9001}` |
+| `direct` (doar vizitatori) | `target`: `{"agents": [id]}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"region": {"x", "y", "r"}}` sau `{"all": true}`; `action`: `goto` (`zone: id` sau `at: [x, y]`), `leave`, `release` | Dirijează oameni: îi trimite într-o zonă sau într-un punct de pe promenadă, îi scoate din incintă sau îi lasă din nou să decidă singuri. `result: {"affected": 42}` |
+| `puppet` | `action`: `add` (`at: [x, y]`, `ticket?: bool`, `label?`), `move` (`id`, `at: [x, y]`), `remove` (`id`) | Marioneta: un telefon mutat cu mouse-ul. `move` se poate trimite des, în timpul tragerii; primește `ok`, dar nu și un `status` nou. `result: {"id": 9001}` |
 | `staff` | `action`: `add` (`role`, `count?`, `gate?: id` sau `zone?: id` sau `at?: [x, y]`), `dispatch` (`ids: [id]`, `gate?` sau `zone?` sau `at?`), `remove` (`ids`) | Personal: adaugă, trimite la un post, scoate. Personalul de la o poartă îi dă culoare în plus |
 | `inspect` | `target`: `{"agent": id}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"gate": id}`, `{"path": id}` sau `{"region": {"x", "y", "r"}}` | Întoarce un `inspect` |
 | `watch` | `target` ca la `inspect`, sau `null` | Ținta apare în `status.watch` la fiecare `status` |

@@ -1490,6 +1490,9 @@ class Engine(PhoneMixin, ObserveMixin):
 
     def _close_site(self) -> None:
         self.log("info", "clock", "Complexul se închide; toată lumea pleacă")
+        for a in self.agents:
+            if a.kind == VISITOR and a.manual is not None and a.state != GONE:
+                self._release(a)
         for g in self.groups.values():
             if g.arrived and any(a.state not in (GONE, APPROACH) for a in g.members):
                 self._push(self.t + self.rng.uniform(0, 900), EV_DECIDE, g, g.seq)

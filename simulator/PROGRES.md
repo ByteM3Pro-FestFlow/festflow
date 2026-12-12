@@ -2,6 +2,56 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: motorul de simulare și camera de control
+
+**Stare:** merge cap-coadă, cu teste. O seară de 6.000 de oameni se simulează în 9 secunde, iar una de 15.000 în 22, deci motorul ține fără probleme viteza de 720×.
+
+Ce există acum:
+
+- **Motorul** (`src/festflow_sim/engine/`): sosiri după favoriți, cozi la porți, mers doar pe alei, grupuri care decid împreună, zone cu capacitate, aglomerație pe alei, personal, marionete, valuri adăugate de mână și incidente. Descrierea este în `README.md`.
+- **Telefoanele virtuale** aplică regulile aplicației pe poziții cu eroare GPS și produc evenimentele din contract (`zone_enter`, `zone_exit`, `location`, `approach`), validate în teste cu schemele din `contracts/schemas/`. Senzorii virtuali numără toate trecerile prin cele trei porți.
+- **Camera de control** (`uv run festflow-sim run`, apoi `http://127.0.0.1:8765`): harta live, setări, unelte de intervenție, inspecție și grafice. Protocolul este în `PROTOCOL.md`.
+- **Trimiterea la API** (`--publish`): înregistrează telefoanele, pune ceasul evenimentului, trimite loturi de cel mult 1.000 și ține o coadă până la confirmare. La o cădere de rețea simulată, evenimentele telefoanelor așteaptă și pleacă după aceea. Este testată doar cu un API fals, pentru că ingestia din backend nu există încă.
+- **Programul** zilei 3 de la Beach, Please! 2025 este în `data/lineup.toml`. Punctul din `docs/01-semifinala.md` cere toate cele patru zile, deci rămâne nebifat.
+- **Patru scenarii** în `scenarios/`: seara demo (6.000 de oameni, o rețea căzută la 21:30, A$AP Rocky întârziat cu 15 minute), o seară mică, una plină cu porți lente și un teren gol pentru lucru de mână.
+- **Teste:** 108 în total. Pe lângă cele 55 ale hărții: aceeași sămânță dă aceeași seară, indiferent de cum este tăiat timpul; o seară întreagă rămâne consistentă și se golește; oamenii rămân pe alei și nu depășesc viteza; regulile telefonului, verificate cu o marionetă; fiecare comandă; livrarea către API; seara de aur.
+
+### Ce arată simulatorul despre măsurătoare
+
+Numărul de telefoane cu vizită confirmată într-o zonă iese mai mic decât adevărul, iar diferența crește la zonele mici. În scenariul „Seară plină”, pe media a șapte momente între 21:00 și 01:10, estimarea din telefoane a ieșit cu 10 % sub adevăr în Nibiru Arena, cu 12–13 % la Hype Play și Muzeul Planetelor și cu 21–24 % la Berărie, Space Theatre și The Fool. Cauza este regula de 2 minute continue: la marginea unei zone de 40–60 m, o singură poziție căzută în afară repornește cronometrul. Imediat după un val de intrări, estimarea rămâne în urmă cu câteva minute. Backend-ul trebuie să țină cont de asta la ocuparea pe zone; camera de control arată diferența pe fiecare zonă.
+
+### Alegeri făcute
+
+| Alegere | De ce |
+| --- | --- |
+| Motor pe evenimente, fără pași de timp | Rezultatul nu depinde de viteza de redare, iar o seară întreagă se calculează în secunde |
+| Camera de control este separată de panoul de staff | Arată oameni individuali și adevărul din simulare; panoul de staff arată doar agregate, din ce ajunge la backend |
+| Pagina este JavaScript simplu, fără pas de build și fără nimic din internet | Merge și dacă internetul de la hackathon cade |
+| O singură dependență nouă, `websockets` | Același port servește pagina și fluxul live |
+| Telefonul ia o poziție la 15 secunde | Regula „două puncte consecutive în afară” are nevoie de puncte mai dese decât cele trimise la 1–2 minute |
+| Senzorii trimit ferestre de 5 minute, mai scurte la viteze mici | Contractul cere cel puțin o citire la 20 de secunde reale |
+| Cei 5 % care nu mai vin nu trimit niciun semnal | Corespunde stării „Neplecat” din prognoză |
+| Personalul nu trimite evenimente | Nu sunt vizitatori; ar strica cifrele |
+| Capacitățile, popularitatea artiștilor și duratele șederilor | Presupuneri pentru demo, ușor de schimbat din setări și din `data/lineup.toml` |
+
+### De hotărât sau de făcut de către echipă
+
+- **Backend:** când există ingestia, de rulat simulatorul cu `--publish` pe ea. Rămâne de făcut citirea țintelor marionetelor din `GET /v1/simulation/puppets`, ca marioneta să poată fi trasă și din panoul de staff.
+- **Backend:** `POST /v1/simulation/reset` nu este apelat la repornirea rulării, ca să nu șteargă datele altcuiva de pe serverul comun. De hotărât dacă repornirea din camera de control îl apelează.
+- **Contracte** (PR separat): în `contracts/`, „Scena centrală” este dată ca nume de scenă pentru `arena`, iar pe hartă este zona separată `scena-centrala`. Întrebarea din demo despre „Scena centrală” va primi cifra altei zone decât cea din panou.
+- **Harta:** aleea de sud trece la 5–9 m de The Fool, Arena și Hype Play, deci telefoanele celor care merg pe ea raportează uneori poziții în zone cu bilet. Camera de control le numără la „Fals”.
+
+### Găsit la a doua verificare a hărții
+
+Verificarea independentă a hărții refăcute a trecut, fără blocaje. Rămân de reparat: testul de dus-întors pică dacă ancora se mută (rotunjirea la 7 zecimale față de toleranța de 1 cm), testul de așezare acceptă o hartă deplasată cu 40 m, iar exemplele din `contracts/` pomenesc încă nume și id-uri din prima hartă. Imaginea hărții oficiale este acum în `.gitignore`.
+
+### Ce urmează
+
+1. Rularea pe backend-ul real, cu `--publish`, imediat ce există ingestia.
+2. Marioneta trasă din panoul de staff.
+3. Programul complet, pe patru zile, dacă backend-ul îl cere din același fișier.
+4. Reparațiile de la verificarea hărții.
+
 ## 12 decembrie 2026: harta mutată în `map/`
 
 **Stare:** gata. La cererea echipei, harta comună a ieșit din `simulator/` într-un director propriu la rădăcina repo-ului, ca celelalte componente să o poată folosi fără să intre în simulator.

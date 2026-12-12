@@ -56,6 +56,7 @@ class ControlRoom:
         self.scenario_id = scenario_id
         self.engine: Engine
         self._status_due = 0.0
+        self._clock_due = 0.0
         self._new_run(scenario_id, overrides)
 
     # ------------------------------------------------------------------ runs
@@ -292,6 +293,11 @@ class ControlRoom:
             if now >= self._status_due:
                 self._status_due = now + 1.0
                 await self.send_status()
+            if self.running and now >= self._clock_due:
+                # Keep the API's event clock anchored to ours, also when the engine
+                # cannot keep up with the requested speed.
+                self._clock_due = now + 10.0
+                self._push_clock()
 
     # ------------------------------------------------------------------ sockets
 
