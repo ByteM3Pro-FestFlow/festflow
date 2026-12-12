@@ -132,14 +132,14 @@ def picture(**changes):
             staffing("zone", "beraria", "Berăria Nibiru", security=2, medical=1),
         ],
         "incidents": [
-            incident("inc-medical", "medical"),
-            incident("inc-security", "security", "responding"),
-            incident("inc-surge", "gate_surge"),
-            incident("inc-crowd", "crowd"),
-            incident("inc-shortage", "staff_shortage"),
-            incident("inc-failure", "gate_failure", "working"),
-            incident("inc-resolved", "medical", "resolved"),
-            incident("inc-failed", "security", "failed"),
+            incident("incident-1", "medical"),
+            incident("incident-2", "security", "responding"),
+            incident("incident-3", "gate_surge"),
+            incident("incident-4", "crowd"),
+            incident("incident-5", "staff_shortage"),
+            incident("incident-6", "gate_failure", "working"),
+            incident("incident-7", "medical", "resolved"),
+            incident("incident-8", "security", "failed"),
         ],
         "staff_pool": [
             {"role": "gate", "total": 10, "free": 6, "pinned": 0},
@@ -174,13 +174,13 @@ def refused(action, past_actions=(), pic=PICTURE, fresh=True, now=NOW, limits=LI
         (("gate", "poarta-est"), "automatic"),
         (("zone", "beraria"), "automatic"),
         (("path", "poarta-vest--j-nord-vest"), "automatic"),
-        (("incident", "inc-medical"), "needs_acceptance"),
-        (("incident", "inc-security"), "needs_acceptance"),
-        (("incident", "inc-surge"), "automatic"),
-        (("incident", "inc-crowd"), "automatic"),
-        (("incident", "inc-shortage"), "automatic"),
-        (("incident", "inc-failure"), "automatic"),
-        (("incident", "inc-necunoscut"), "needs_acceptance"),
+        (("incident", "incident-1"), "needs_acceptance"),
+        (("incident", "incident-2"), "needs_acceptance"),
+        (("incident", "incident-3"), "automatic"),
+        (("incident", "incident-4"), "automatic"),
+        (("incident", "incident-5"), "automatic"),
+        (("incident", "incident-6"), "automatic"),
+        (("incident", "incident-99"), "needs_acceptance"),
     ],
 )
 def test_autonomy_of_move_staff(to, expected):
@@ -188,7 +188,7 @@ def test_autonomy_of_move_staff(to, expected):
 
 
 def test_autonomy_of_move_staff_to_an_incident_without_picture():
-    assert guardrails.autonomy(move(to=("incident", "inc-surge")), None) == "needs_acceptance"
+    assert guardrails.autonomy(move(to=("incident", "incident-3")), None) == "needs_acceptance"
 
 
 def test_autonomy_of_move_staff_to_a_gate_without_picture():
@@ -263,9 +263,9 @@ def test_g1_never_refuses_release_staff(pic):
     [
         move(to=("gate", "poarta-nord")),
         move(source=("gate", "poarta-nord"), to=("zone", "beraria")),
-        move(to=("incident", "inc-necunoscut")),
-        move(to=("incident", "inc-resolved"), role="medical"),
-        move(to=("incident", "inc-failed"), role="security"),
+        move(to=("incident", "incident-99")),
+        move(to=("incident", "incident-7"), role="medical"),
+        move(to=("incident", "incident-8"), role="security"),
         move(to=("poi", "toaleta-vest")),
         act("set_gate_lanes", gate_id="poarta-nord", lanes=3),
         act("set_gate_open", gate_id="poarta-nord", open=False),
@@ -273,7 +273,7 @@ def test_g1_never_refuses_release_staff(pic):
         act("set_stand_open", poi_id="toaleta-vest", open=False),
         notify(target=("poi", "toaleta-vest")),
         notify(target=("gate", "poarta-nord")),
-        notify(target=("incident", "inc-resolved")),
+        notify(target=("incident", "incident-7")),
         notify(suggest=("gate", "poarta-nord")),
     ],
 )
@@ -285,8 +285,8 @@ def test_g2_refuses_an_unknown_place(action):
     "action",
     [
         move(to=("gate", "poarta-est")),
-        move(to=("incident", "inc-surge")),
-        move(to=("incident", "inc-failure")),
+        move(to=("incident", "incident-3")),
+        move(to=("incident", "incident-6")),
         move(to=("zone", "zona-inexistenta")),
         move(to=("path", "nu-exista--nici-asta")),
         act("set_gate_lanes", gate_id="poarta-vest", lanes=3),
@@ -294,7 +294,7 @@ def test_g2_refuses_an_unknown_place(action):
         act("set_zone_closed", zone_id="zona-inexistenta", closed=True),
         act("set_path_closed", path_id="nu-exista--nici-asta", closed=True),
         notify(target=("zone", "zona-inexistenta"), suggest=("gate", "poarta-vest")),
-        notify(target=("incident", "inc-crowd"), suggest=("poi", "food-corner-bar")),
+        notify(target=("incident", "incident-4"), suggest=("poi", "food-corner-bar")),
     ],
 )
 def test_g2_passes_known_places_and_does_not_check_zones_or_paths(action):
@@ -1079,7 +1079,7 @@ NAMES = {
     ("gate", "poarta-est"): "Acces rapid Est",
     ("zone", "beraria"): "Berăria Nibiru",
     ("poi", "food-corner-bar"): "Food Corner",
-    ("incident", "inc-medical"): "Urgență medicală la Berăria Nibiru",
+    ("incident", "incident-1"): "Urgență medicală la Berăria Nibiru",
 }
 
 
@@ -1095,11 +1095,11 @@ NAMES = {
             "Trimite 1 angajat de pază din rezervă la Berăria Nibiru",
         ),
         (
-            move(count=2, role="medical", to=("incident", "inc-medical")),
+            move(count=2, role="medical", to=("incident", "incident-1")),
             "Trimite 2 angajați medicali din rezervă la Urgență medicală la Berăria Nibiru",
         ),
         (
-            move(count=1, role="medical", to=("incident", "inc-medical")),
+            move(count=1, role="medical", to=("incident", "incident-1")),
             "Trimite 1 angajat medical din rezervă la Urgență medicală la Berăria Nibiru",
         ),
         (
