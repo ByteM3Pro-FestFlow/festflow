@@ -1,0 +1,15 @@
+{
+  "id": "c0a2f3b8-94b5-46d7-8e35-e6f7a8b9c0d1",
+  "sequence": 25,
+  "event_id": "beach-please-2025",
+  "run_id": "seara-agent-7f3a",
+  "issuer": "agent",
+  "decision_id": "6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90",
+  "action": {
+    "kind": "set_path_closed",
+    "path_id": "j-sud--j-arena",
+    "closed": true
+  },
+  "status": "pending",
+  "created_at": "2026-12-13T09:14:07Z"
+}

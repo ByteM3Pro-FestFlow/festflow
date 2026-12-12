@@ -1,0 +1,9 @@
+{
+  "status": "applied",
+  "applied_at": "2025-07-12T21:42:00Z",
+  "effect": {
+    "notified": {
+      "hidden": true
+    }
+  }
+}
