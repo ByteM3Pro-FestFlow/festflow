@@ -43,27 +43,14 @@ if ! sudo -n systemctl restart festflow-sensor 2>/dev/null; then
   echo "Repornirea cere parola. O dată, pe Pi:  bash $PWD/install-service.sh  (după asta deploy-ul repornește singur)."
   exit 1
 fi
-for _ in $(seq 1 20); do
-  if DATA=$(curl -fsS --max-time 2 http://127.0.0.1:8080/data 2>/dev/null); then
-    echo "$DATA" | "$VENV/bin/python" -c "
-import json, sys
-d = json.load(sys.stdin)
-yes = lambda ok: 'da' if ok else 'NU'
-up = d.get('uplink')
-if up is None:
-    server = 'nu e configurat'
-elif up['ok'] is None:
-    server = 'încă nimic trimis'
-else:
-    server = 'da' if up['ok'] else 'NU, ' + up['error']
-print('Mod:', d['cfg']['mode'], '| Radar:', yes(d['radar']['ok']), d['radar']['fps'], 'cadre/s',
-      '| Laser:', yes(d['laser']['ok']), '| Server:', server)
-"
-    echo "Gata."
-    exit 0
-  fi
-  sleep 1
-done
+# Așteaptă serviciul, apoi până la 15 s primul răspuns al serverului (vezi deploy_status.py).
+if "$VENV/bin/python" deploy_status.py; then
+  echo "Gata."
+  exit 0
+else
+  CODE=$?
+  [ "$CODE" -eq 3 ] || exit "$CODE"          # 3: serviciul n-a răspuns; altceva: eroarea e deja afișată
+fi
 echo "Serviciul nu răspunde pe portul 8080. Ultimele linii din jurnal:"
 sudo journalctl -u festflow-sensor -n 30 --no-pager
 exit 1
