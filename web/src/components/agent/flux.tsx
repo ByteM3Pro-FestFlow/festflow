@@ -1,9 +1,11 @@
 "use client";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { STARI, stareaDeciziei } from "@/lib/agent/text";
+import { useState } from "react";
+import { type Filtru, filtreaza, numarAsteapta } from "@/lib/agent/flux";
 import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
+import { ID_FILTRU } from "./decizie-piese";
+import { CardDecizie } from "./flux-card";
 
 export type PropsFlux = {
   /** Cele mai noi întâi. */
@@ -16,46 +18,53 @@ export type PropsFlux = {
   oraSerii: string;
 };
 
-/** Fluxul deciziilor agentului: ora, ce a hotărât și starea; un clic pe rând o deschide în inspector. */
-export function FluxDecizii({ decizii, aleasa, onAlege }: PropsFlux) {
+/** Fluxul deciziilor agentului, cele mai noi întâi: un card pe decizie, iar un clic pe card o deschide în inspector. */
+export function FluxDecizii({ decizii, aleasa, onAlege, comenzi }: PropsFlux) {
+  const [filtru, setFiltru] = useState<Filtru>("toate");
+  const optiuni: { id: Filtru; nume: string }[] = [
+    { id: "toate", nume: "Toate" },
+    { id: "asteapta", nume: `Așteaptă acceptul (${numarAsteapta(decizii)})` },
+  ];
+  const vizibile = filtreaza(decizii, filtru);
+
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle>Decizii</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {decizii.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Agentul nu a luat încă nicio decizie în seara asta.</p>
-        ) : (
-          <ul className="-mx-1.5 flex flex-col gap-0.5">
-            {decizii.map((d) => {
-              const stare = stareaDeciziei(d);
-              const ales = d.id === aleasa;
-              return (
-                <li key={d.id}>
-                  <button
-                    type="button"
-                    aria-pressed={ales}
-                    onClick={() => onAlege(ales ? null : d.id)}
-                    className={cn(
-                      "grid w-full grid-cols-[3rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-0.5 rounded-md px-1.5 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:grid-cols-[3rem_minmax(0,1fr)_auto]",
-                      ales ? "bg-foreground/10" : "hover:bg-foreground/5",
-                    )}
-                  >
-                    <time className="font-mono text-xs text-muted-foreground">{d.laOra}</time>
-                    <span className={cn(ales && "font-medium")}>{d.rezumat}</span>
-                    {stare && (
-                      <span className={cn("col-start-2 text-xs sm:col-start-3", stare === "propusa" ? "font-medium text-primary" : "text-muted-foreground")}>
-                        {STARI[stare]}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+    <section aria-labelledby="flux-titlu" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id="flux-titlu" className="font-heading text-lg">
+          Decizii
+        </h2>
+        <div role="group" aria-label="Arată deciziile" className="inline-flex rounded-md bg-foreground/8 p-0.5">
+            {optiuni.map((o) => (
+              <button
+                key={o.id}
+                id={o.id === filtru ? ID_FILTRU : undefined}
+                type="button"
+                aria-pressed={o.id === filtru}
+                onClick={() => setFiltru(o.id)}
+                className={cn(
+                  "flex h-7 items-center rounded-sm px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  o.id === filtru ? "bg-foreground/15 font-medium" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {o.nume}
+              </button>
+            ))}
+        </div>
+      </div>
+
+      {decizii.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Agentul nu a luat încă nicio decizie în seara aceasta.</p>
+      ) : vizibile.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nicio decizie nu așteaptă acceptul.</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {vizibile.map((d) => (
+            <li key={d.id}>
+              <CardDecizie decizie={d} ales={d.id === aleasa} onAlege={onAlege} comenzi={comenzi} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
