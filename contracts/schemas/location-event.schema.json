@@ -109,7 +109,7 @@
       "properties": {
         "lat": {
           "type": "number",
-          "minimum": -90,
+          "minimum": -91,
           "maximum": 90
         },
         "lon": {
