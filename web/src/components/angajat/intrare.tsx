@@ -10,6 +10,11 @@ import { MOBILI } from "@/lib/personal";
 import type { StareZona } from "@/lib/simulare";
 import { cn } from "@/lib/utils";
 
+// `randomUUID` există doar pe HTTPS sau pe localhost; deschisă de pe telefon prin adresa din rețea a laptopului,
+// pagina are doar `getRandomValues`.
+const idNou = () =>
+  crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
 /** Fără cont și fără parolă, ca în restul demo-ului: prenumele și zona ajung ca angajatul să primească cererile lui. */
 export function Intrare({ zone }: { zone: StareZona[] }) {
   const [zona, setZona] = useState("scena-centrala");
@@ -37,7 +42,7 @@ export function Intrare({ zone }: { zone: StareZona[] }) {
         onSubmit={(e) => {
           e.preventDefault();
           const nume = String(new FormData(e.currentTarget).get("nume")).trim();
-          if (nume) seteazaAngajat({ id: crypto.randomUUID(), nume, zona });
+          if (nume) seteazaAngajat({ id: idNou(), nume, zona });
         }}
       >
         <label className="flex flex-col gap-1.5 text-sm" htmlFor="angajat-nume">
