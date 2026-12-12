@@ -83,7 +83,7 @@ def upgrade() -> None:
     sa.Column('simulated', sa.Boolean(), nullable=False),
     sa.CheckConstraint("kind IN ('action', 'no_action', 'question')", name=op.f('ck_agent_decisions_kind')),
     sa.CheckConstraint("mode IN ('off', 'supervised', 'autonomous')", name=op.f('ck_agent_decisions_mode')),
-    sa.CheckConstraint("status IN ('proposed', 'executing', 'applied', 'undone', 'refused', 'failed', 'rejected', 'expired', 'noted')", name=op.f('ck_agent_decisions_status')),
+    sa.CheckConstraint("status IN ('proposed', 'executing', 'undoing', 'applied', 'undone', 'refused', 'failed', 'rejected', 'expired', 'noted')", name=op.f('ck_agent_decisions_status')),
     sa.ForeignKeyConstraint(['event_id'], ['events.id'], name=op.f('fk_agent_decisions_event_id_events')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_agent_decisions')),
     sa.UniqueConstraint('revision', name=op.f('uq_agent_decisions_revision'))
@@ -111,7 +111,7 @@ def upgrade() -> None:
     sa.Column('undo_until', sa.DateTime(timezone=True), nullable=True),
     sa.Column('undone_at', sa.DateTime(timezone=True), nullable=True),
     sa.CheckConstraint("autonomy IN ('automatic', 'needs_acceptance')", name=op.f('ck_agent_decision_actions_autonomy')),
-    sa.CheckConstraint("status IN ('proposed', 'executing', 'applied', 'refused', 'failed', 'rejected', 'undone', 'expired')", name=op.f('ck_agent_decision_actions_status')),
+    sa.CheckConstraint("status IN ('proposed', 'executing', 'applied', 'undoing', 'undone', 'refused', 'failed', 'rejected', 'expired')", name=op.f('ck_agent_decision_actions_status')),
     sa.ForeignKeyConstraint(['decision_id'], ['agent_decisions.id'], name=op.f('fk_agent_decision_actions_decision_id_agent_decisions'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_agent_decision_actions')),
     sa.UniqueConstraint('decision_id', 'position', name=op.f('uq_agent_decision_actions_decision_id_position'))

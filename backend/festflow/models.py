@@ -346,8 +346,8 @@ class AgentDecision(Base):
     __table_args__ = (
         CheckConstraint("kind IN ('action', 'no_action', 'question')", name="kind"),
         CheckConstraint(
-            "status IN ('proposed', 'executing', 'applied', 'undone', 'refused', 'failed', "
-            "'rejected', 'expired', 'noted')",
+            "status IN ('proposed', 'executing', 'undoing', 'applied', 'undone', 'refused', "
+            "'failed', 'rejected', 'expired', 'noted')",
             name="status",
         ),
         CheckConstraint("mode IN ('off', 'supervised', 'autonomous')", name="mode"),
@@ -390,8 +390,8 @@ class AgentDecisionAction(Base):
     __table_args__ = (
         CheckConstraint("autonomy IN ('automatic', 'needs_acceptance')", name="autonomy"),
         CheckConstraint(
-            "status IN ('proposed', 'executing', 'applied', 'refused', 'failed', 'rejected', "
-            "'undone', 'expired')",
+            "status IN ('proposed', 'executing', 'applied', 'undoing', 'undone', 'refused', "
+            "'failed', 'rejected', 'expired')",
             name="status",
         ),
         UniqueConstraint("decision_id", "position"),

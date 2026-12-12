@@ -210,14 +210,14 @@ def test_decisions_accept_only_the_listed_values(database):
     for kind in ("action", "no_action", "question"):
         add(database, "agent_decisions", **decision(kind=kind))
     statuses = (
-        "proposed", "executing", "applied", "undone", "refused", "failed", "rejected", "expired",
-        "noted",
+        "proposed", "executing", "undoing", "applied", "undone", "refused", "failed", "rejected",
+        "expired", "noted",
     )  # fmt: skip
     for status in statuses:
         add(database, "agent_decisions", **decision(status=status))
     for mode in ("off", "supervised", "autonomous", None):
         add(database, "agent_decisions", **decision(mode=mode))
-    assert count(database, "agent_decisions") == 16
+    assert count(database, "agent_decisions") == 17
     # Fără alte valori: nicio dovadă, niciun rezultat, ore reale puse de bază.
     chosen = decision()
     add(database, "agent_decisions", **chosen)
@@ -243,13 +243,14 @@ def test_decision_actions_accept_only_the_listed_values(database):
 
     autonomies = ("automatic", "needs_acceptance")
     statuses = (
-        "proposed", "executing", "applied", "refused", "failed", "rejected", "undone", "expired",
+        "proposed", "executing", "applied", "undoing", "undone", "refused", "failed", "rejected",
+        "expired",
     )  # fmt: skip
     for position, autonomy in enumerate(autonomies):
         add(database, "agent_decision_actions", **step(owner, position, autonomy=autonomy))
     for position, status in enumerate(statuses, start=len(autonomies)):
         add(database, "agent_decision_actions", **step(owner, position, status=status))
-    assert count(database, "agent_decision_actions") == 10
+    assert count(database, "agent_decision_actions") == 11
     # O hotărâre nu are două acțiuni pe același loc.
     with pytest.raises(psycopg.errors.UniqueViolation) as stopped:
         add(database, "agent_decision_actions", **step(owner, 0))
