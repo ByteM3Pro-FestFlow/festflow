@@ -12,13 +12,15 @@ npm run build
 | Adresă | Ce este |
 | --- | --- |
 | `/` | Alegerea rolului |
-| `/admin` | Panoul, cu redistribuirea personalului, trimiterea angajaților la promovare și controlul simulării |
-| `/user` | Panoul angajatului, cu sondajul „Pot / Nu pot” |
+| `/admin` | Aplicația de staff, rolul admin: redistribuirea personalului, trimiterea angajaților la promovare și derularea simulării |
+| `/user` | Aceeași aplicație, rolul angajat: cererea adminului cu drumul până acolo și zona lui |
 | `/live` | Harta live din API: câți oameni sunt în fiecare zonă, sosirile și iPhone-urile echipei, trase pe hartă |
 
-Ca să testezi fluxul, deschide `/admin` și `/user` în două taburi ale aceluiași browser.
+Ca să testezi fluxul, deschide `/admin` într-o fereastră și `/user` în alta, pe același PC sau pe alt dispozitiv: cererea adminului apare la angajat în cel mult două secunde.
 
-Cifrele din `/admin` și `/user` vin de la API când serverul are o seară pornită (`docs/07-panouri-web-design.md`, „De unde vin cifrele”). Altfel, publicul vine din `src/lib/simulare.ts`, iar ceasul, personalul și cererile stau în `localStorage`, prin `src/lib/stare-demo.ts`; aceste două module se înlocuiesc cu clientul generat din `contracts/`.
+Scheletul aplicației de staff este `src/components/staff/aplicatie.tsx`, iar regulile de stil după ghidurile Apple sunt în `src/components/staff/hig.css` (`docs/07-panouri-web-design.md`, „Aplicația de staff după ghidurile Apple”).
+
+Cifrele din `/admin` și `/user` vin de la API când serverul are o seară pornită (`docs/07-panouri-web-design.md`, „De unde vin cifrele”). Altfel, publicul vine din `src/lib/simulare.ts`, iar ceasul stă în `localStorage`, prin `src/lib/stare-demo.ts`. Personalul și cererile trec prin același modul, dar se țin în memoria serverului Next.js (`src/app/api/echipa/route.ts`), ca să se vadă pe toate dispozitivele. Aceste module se înlocuiesc cu clientul generat din `contracts/`.
 
 ## Pagina live
 

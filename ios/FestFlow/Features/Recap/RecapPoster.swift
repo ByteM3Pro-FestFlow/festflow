@@ -4,14 +4,14 @@ import SwiftUI
 struct RecapPoster: View {
     let recap: FestivalRecap
     let isSampleData: Bool
-    private let palette = StoryPalette.electric
+    private let palette = StoryPalette.indigo
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(recap.eventName).poster(26, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
-                if isSampleData { Text("Date demo").font(.caption2.weight(.semibold)) }
+                if isSampleData { SampleDataBadge(onColor: true) }
             }
             Rectangle().frame(height: 2).padding(.top, Theme.Space.s)
 
@@ -73,13 +73,11 @@ struct RecapShareButton: View {
             Color.clear.frame(height: Theme.buttonHeight)
             if let image {
                 ShareLink(item: image, preview: SharePreview(recap.eventName, image: image)) {
-                    Label("Trimite afișul", systemImage: "square.and.arrow.up")
-                        .font(.headline)
-                        .foregroundStyle(StoryPalette.night.background)
-                        .frame(maxWidth: .infinity, minHeight: Theme.buttonHeight)
-                        .background(StoryPalette.night.foreground, in: .rect(cornerRadius: Theme.Radius.control))
+                    Label("Trimite afișul", systemImage: Symbol.share)
                 }
-                .buttonStyle(PressableStyle())
+                // Butonul principal al temei, pe cadrul închis al poveștii.
+                .buttonStyle(.primary)
+                .environment(\.colorScheme, .dark)
             }
         }
         .padding(.horizontal, 34)

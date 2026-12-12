@@ -44,6 +44,10 @@ def test_there_is_a_sensor_at_every_stand_people_queue_at():
     status = e.status()["sensors"]
     assert status["queue_sensors"] == len(hello) == len(status["rows"])
     assert status["sensors"] == status["queue_sensors"] + status["gate_sensors"]
+    # Every kind of the configuration has its sensors on the demo map, none is left out.
+    assert [k["id"] for k in status["kinds"]] == list(KINDS)
+    assert sum(k["sensors"] for k in status["kinds"]) == len(hello)
+    assert {s["category"] for s in hello} == set(KINDS)
 
 
 def test_queues_form_where_the_crowd_is(night):
@@ -119,6 +123,31 @@ def test_closing_a_stand_sends_its_line_away_and_more_servers_shorten_the_wait()
     assert int(e.q_abandoned[i]) == abandoned + waiting
     assert int(e.q_arrivals[i]) == arrivals  # nobody comes to a closed stand
     assert e.status()["sensors"]["rows"][i][7] == 0
+    assert failures(e) == []
+
+
+def test_a_shop_gets_visitors_serves_them_and_loses_some_when_the_wait_is_long():
+    e = make("seara-demo", queue_demand=3.0)
+    e.run_until(at("22:00"))
+    shops = [i for i, poi in enumerate(e.stands) if poi.category == "shop"]
+    assert len(shops) == sum(p.category == "shop" for p in e.world.map.pois) > 0
+    kind = next(k for k in e.status()["sensors"]["kinds"] if k["id"] == "shop")
+    assert (kind["label"], kind["mode"], kind["sensors"]) == ("Magazine", "queue", len(shops))
+    assert kind["served"] == int(e.q_served[shops].sum()) > 100
+    hello = e.hello()["map"]["queue_sensors"]
+    assert all(hello[i]["mode"] == "queue" and hello[i]["service_s"] == 60.0 for i in shops)
+
+    # With its two sellers the busiest shop keeps up; with one, before the headliner,
+    # the wait passes the patience and people walk away.
+    i = busiest(e, "shop")
+    assert int(e.q_served[i]) > 0 and int(e.q_abandoned[i]) == 0
+    e.command({"cmd": "stand", "id": f"senzor-{e.stands[i].id}", "servers": 1})
+    e.run_until(e.t + 3600)
+    assert float(e.q_max_wait[i]) > KINDS["shop"]["patience_s"]
+    assert int(e.q_abandoned[i]) > 0
+    row = e.status()["sensors"]["rows"][i]
+    assert row[1] == round(row[0] * KINDS["shop"]["service_s"] / 1)
+    assert int(e.q_arrivals[i]) == int(e.q_served[i]) + int(e.q_abandoned[i]) + int(e.q_len[i])
     assert failures(e) == []
 
 

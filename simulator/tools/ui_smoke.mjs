@@ -84,7 +84,7 @@ const conn = new Connection(url, {
 
 async function httpCheck() {
   const base = url.replace(/^ws/, "http").replace(/\/ws$/, "");
-  for (const p of ["/", "/app.js", "/style.css", "/protocol.js", "/store.js", "/sensors.js", "/standqueue.js"]) {
+  for (const p of ["/", "/app.js", "/style.css", "/protocol.js", "/store.js", "/sensors.js", "/standqueue.js", "/unitview.js", "/theme.js", "/tokens.css", "/fonts/Inter-Regular.ttf"]) {
     try {
       const r = await fetch(base + p);
       const ct = r.headers.get("content-type") || "";

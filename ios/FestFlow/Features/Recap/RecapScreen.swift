@@ -7,67 +7,86 @@ struct RecapScreen: View {
     @State private var playing: FestivalRecap?
 
     var body: some View {
-        Group {
-            switch model.venue {
-            case .failed(let message): LoadFailureView(message: message) { await model.loadVenue() }
-            // Aceeași ramură cât se încarcă și după: titlul stă pe loc, doar locul cifrelor se umple.
-            case .loading, .loaded: content(model.venue.value)
+        NavigationStack {
+            Group {
+                switch model.venue {
+                case .failed(let message): LoadFailureView(message: message) { await model.loadVenue() }
+                // Aceeași ramură cât se încarcă și după: titlul stă pe loc, doar locul cifrelor se umple.
+                case .loading, .loaded: content(model.venue.value)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .screenTitle("Festivalul tău", isSampleData: model.isSampleData)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.background)
-        .foregroundStyle(Theme.text)
         .task {
             await model.loadVenue()
             await model.loadEvent()
         }
     }
 
-    private func content(_ venue: AppModel.VenueData?) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                ScreenHeader(title: "Festivalul tău", isSampleData: model.isSampleData)
-                if case .failed(let message) = model.statistics {
-                    LoadFailureView(message: message) { await model.loadVenue() }
-                } else if let venue, let statistics = model.statistics.value {
-                    if let recap = model.recap {
+    @ViewBuilder private func content(_ venue: AppModel.VenueData?) -> some View {
+        if case .failed(let message) = model.statistics {
+            LoadFailureView(message: message) { await model.loadVenue() }
+        } else if let venue, let statistics = model.statistics.value {
+            if let recap = model.recap {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.Space.xl) {
                         StoryCover(recap: recap) { playing = recap }
                         #if DEBUG
-                            .onAppear {
-                                guard DebugStory.page != nil, !DebugStory.hasOpened else { return }
+                            .onChange(of: DebugStory.isReady(model), initial: true) { _, isReady in
+                                guard isReady, DebugStory.page != nil, !DebugStory.hasOpened else { return }
                                 DebugStory.hasOpened = true
-                                playing = recap
+                                playing = model.recap ?? recap
                             }
                         #endif
                         NightBreakdown(venue: venue, statistics: statistics)
-                    } else {
-                        Text("Încă nu ai timp înregistrat. Povestea începe după prima seară în Nibiru.")
-                            .foregroundStyle(Theme.secondaryText)
                     }
-                } else {
-                    RecapPlaceholder()
+                    .screenGutter()
+                    .padding(.vertical, Theme.Space.m)
                 }
+                .fullScreenCover(item: $playing) { recap in
+                    RecapStory(recap: recap, isSampleData: model.isSampleData)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                }
+            } else {
+                NoVisits()
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.vertical, Theme.Space.m)
-        }
-        .fullScreenCover(item: $playing) { recap in
-            RecapStory(recap: recap, isSampleData: model.isSampleData)
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        } else {
+            ScrollView { RecapPlaceholder().screenGutter().padding(.vertical, Theme.Space.m) }
         }
     }
 }
 
+/// Fără nicio vizită: de ce e gol și ce se poate face. Butonul apare doar cât localizarea nu e pornită.
+private struct NoVisits: View {
+    @Environment(LocationPermission.self) private var permission
+    @State private var isExplainingLocation = false
+
+    var body: some View {
+        EmptyStateView(
+            illustration: Illustration.chooseFestival,
+            title: "Încă nu ai timp înregistrat",
+            message: "Povestea începe după prima seară în Nibiru. Cu localizarea pornită, timpul din zone se numără singur."
+        ) {
+            if !permission.access.showsPosition {
+                Button("Pornește localizarea") { isExplainingLocation = true }.buttonStyle(.primary)
+            }
+        }
+        .sheet(isPresented: $isExplainingLocation) { LocationPermissionView() }
+    }
+}
+
+/// Cardul care pornește povestea: un singur buton, pe indigo, cu cele trei cifre ale festivalului pe litera de afiș.
 private struct StoryCover: View {
     let recap: FestivalRecap
     let play: () -> Void
-    private let palette = StoryPalette.electric
+    private let palette = StoryPalette.indigo
 
     var body: some View {
         let hours = Int(recap.timeInVenue / 3600)
         Button(action: play) {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: -12) {
+            VStack(alignment: .leading, spacing: Theme.Space.xl) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(counted(recap.nights.count, one: "seară", many: "seri"))
                     if !recap.artists.isEmpty {
                         Text(counted(recap.artists.count, one: "artist", many: "artiști")).foregroundStyle(palette.accent)
@@ -76,23 +95,22 @@ private struct StoryCover: View {
                         ? counted(hours, one: "oră", many: "ore")
                         : counted(Int(recap.timeInVenue / 60), one: "minut", many: "minute"))
                 }
-                .poster(92, relativeTo: .largeTitle)
+                .poster(.hero)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
 
                 HStack {
-                    Text("Pornește povestea").font(.headline)
+                    Text("Pornește povestea").textRole(.heading)
                     Spacer()
-                    Image(systemName: "play.fill")
-                        .font(.title3)
+                    Image(systemName: Symbol.play)
+                        .font(Theme.TextRole.body.font)
                         .foregroundStyle(palette.background)
-                        .frame(width: 52, height: 52)
+                        .frame(width: Theme.hitTarget, height: Theme.hitTarget)
                         .background(palette.foreground, in: .circle)
                 }
-                .padding(.top, Theme.Space.xl)
             }
             .foregroundStyle(palette.foreground)
-            .padding(20)
+            .padding(Theme.Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(palette.background, in: .rect(cornerRadius: Theme.Radius.card))
         }
@@ -102,33 +120,16 @@ private struct StoryCover: View {
     }
 }
 
-/// Ține locul copertei și al cifrelor cât se încarcă. Aceleași litere și aceleași rânduri ca ele, deci aceeași
-/// înălțime la orice mărime a textului: când sosesc datele, nimic nu sare.
+/// Ține locul cardului și al cifrelor cât se încarcă.
 private struct RecapPlaceholder: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: -12) {
-                    ForEach(0..<3, id: \.self) { _ in Text(verbatim: "00 de ore") }
-                }
-                .poster(92, relativeTo: .largeTitle)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                Text(verbatim: "Pornește povestea").font(.headline).padding(.top, Theme.Space.xl)
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: .rect(cornerRadius: Theme.Radius.card))
-
+        VStack(alignment: .leading, spacing: Theme.Space.xl) {
+            LoadingCover()
             VStack(spacing: Theme.Space.l) {
                 ForEach(0..<4, id: \.self) { _ in
-                    VStack(spacing: 7) {
-                        HStack {
-                            Text(verbatim: "Nibiru Arena")
-                            Spacer()
-                            Text(verbatim: "0 h 00 min")
-                        }
-                        Rectangle().fill(Theme.line).frame(height: 5)
+                    VStack(alignment: .leading, spacing: Theme.Space.s) {
+                        LoadingLine(width: 180)
+                        LoadingLine(height: 4)
                     }
                 }
             }
@@ -152,26 +153,37 @@ private struct NightBreakdown: View {
         let promenade = max(0, total - entries.reduce(0) { $0 + $1.duration })
         let longest = max(promenade, entries.first?.duration ?? 0)
 
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 0) {
             NightPicker(
-                items: [.init(id: nil, top: "Toate", bottom: "\(statistics.days.count)", spoken: "Toate serile")]
-                    + statistics.days.map {
-                        .init(id: Optional($0.id), top: $0.date.weekdayCode, bottom: $0.date.dayNumber, spoken: $0.date.longDayText)
-                    },
+                items: [
+                    .init(
+                        id: nil, top: "Toate", bottom: "\(statistics.days.count)", spoken: "Toate serile",
+                        isSummary: true)
+                ] + statistics.days.map {
+                    .init(id: Optional($0.id), top: $0.date.weekdayCode, bottom: $0.date.dayNumber, spoken: $0.date.longDayText)
+                },
                 selection: $dayID
             )
 
-            HStack(alignment: .firstTextBaseline) {
-                Text("În Nibiru").font(.headline)
-                Spacer()
+            VStack(alignment: .leading, spacing: 0) {
+                Text("În Nibiru").textRole(.body).foregroundStyle(Theme.secondaryText)
                 Text(total.durationText)
-                    .poster(40, uppercase: false)
+                    .textRole(.figure)
                     .contentTransition(.numericText())
             }
+            .padding(.top, Theme.Space.xl)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Timp în Nibiru, \(total.spokenDuration)")
 
-            VStack(spacing: Theme.Space.l) {
+            SectionTitle(text: "Pe zone") {
+                HStack(spacing: Theme.Space.m) {
+                    legend("Cu bilet", Theme.ticketed)
+                    legend("Promenadă", Theme.open)
+                }
+                .accessibilityElement(children: .combine)
+            }
+
+            VStack(spacing: Theme.Space.m) {
                 ForEach(entries, id: \.zoneID) { entry in
                     if let zone = venue.zone(entry.zoneID) {
                         row(zone.name, zone.color, entry.duration, longest: longest)
@@ -185,20 +197,25 @@ private struct NightBreakdown: View {
                 }
             }
         }
+        .motion(value: dayID)
+    }
+
+    /// Culoarea barelor, mereu cu cuvântul ei.
+    private func legend(_ text: String, _ color: Color) -> some View {
+        HStack(spacing: Theme.Space.xs) {
+            Circle().fill(color).frame(width: Theme.Space.s, height: Theme.Space.s)
+            Text(text).textRole(.label).foregroundStyle(Theme.secondaryText)
+        }
     }
 
     private func row(_ name: String, _ color: Color, _ duration: TimeInterval, longest: TimeInterval) -> some View {
-        VStack(spacing: 7) {
-            HStack {
-                Text(name)
-                Spacer()
-                Text(duration.durationText).monospacedDigit().foregroundStyle(Theme.secondaryText)
+        VStack(spacing: Theme.Space.s) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(name).textRole(.lead)
+                Spacer(minLength: Theme.Space.m)
+                Text(duration.durationText).textRole(.time).foregroundStyle(Theme.secondaryText)
             }
-            GeometryReader { proxy in
-                Rectangle().fill(Theme.line)
-                Rectangle().fill(color).frame(width: max(3, proxy.size.width * duration / longest))
-            }
-            .frame(height: 5)
+            ThinBar(fraction: longest > 0 ? duration / longest : 0, tint: color)
         }
         .accessibilityElement(children: .ignore)
     }

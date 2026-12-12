@@ -17,6 +17,8 @@ const PERSONAL = 4;
 /** Bitul care spune că omul are bilet. */
 const BILET = 1;
 const JURNAL = 60;
+/** Cât rămâne deschisă legătura după o citire a paginii de business, care întreabă la 5 secunde. */
+const PAUZA_CITIRE = 20_000;
 
 class Legatura {
   private ws: WebSocket | null = null;
@@ -28,6 +30,10 @@ class Legatura {
   /** Ce primește un panou care tocmai s-a deschis. */
   private ultimele = new Map<string, unknown>();
   private jurnal: unknown[] = [];
+  /** `hello.map.queue_sensors`, ținuți doar aici: fluxul spre browser rămâne mic, iar pagina de business îi citește cu `standuri()`. */
+  private senzoriCoada: unknown[] | null = null;
+  /** Când a citit ultima oară pagina de business; cât timp citește, legătura nu se închide între două citiri. */
+  private citit = 0;
 
   aboneaza(f: Ascultator) {
     clearTimeout(this.inchidere);
@@ -45,7 +51,27 @@ class Legatura {
 
   private inchideFaraPanouri() {
     clearTimeout(this.inchidere);
-    if (this.ascultatori.size === 0) this.inchidere = setTimeout(() => this.ascultatori.size === 0 && this.ws?.close(), 5000);
+    if (this.ascultatori.size > 0) return;
+    const peste = Math.max(5000, this.citit + PAUZA_CITIRE - Date.now());
+    this.inchidere = setTimeout(() => this.ascultatori.size === 0 && this.ws?.close(), peste);
+  }
+
+  /**
+   * Senzorii de coadă și ultima stare, din memoria legăturii: doar citire, nicio comandă. Fără legătură, o deschide și
+   * așteaptă puțin primul `hello` și primul `status`; `null` dacă simulatorul nu răspunde.
+   */
+  async standuri(): Promise<{ senzori: unknown[]; stare: Json } | null> {
+    this.citit = Date.now();
+    const acum = () => {
+      const stare = this.ultimele.get("status") as Json | undefined;
+      return this.senzoriCoada && stare ? { senzori: this.senzoriCoada, stare } : null;
+    };
+    if (!acum()) {
+      this.porneste();
+      for (let i = 0; i < 12 && !acum() && this.ws; i++) await new Promise((gata) => setTimeout(gata, 150));
+    }
+    this.inchideFaraPanouri();
+    return acum();
   }
 
   async comanda(comanda: Json): Promise<Json> {
@@ -86,6 +112,7 @@ class Legatura {
       if (this.ws !== ws) return;
       this.ws = null;
       this.ultimele.clear();
+      this.senzoriCoada = null;
       this.jurnal = [];
       for (const { gata, expira } of this.asteptate.values()) {
         clearTimeout(expira);
@@ -107,6 +134,7 @@ class Legatura {
     }
     if (m.type === "hello") {
       const harta = m.map as Json;
+      this.senzoriCoada = Array.isArray(harta.queue_sensors) ? harta.queue_sensors : [];
       // Harta o are deja panoul; din a simulatorului trebuie doar porțile, pentru trecerea de la metri la coordonate.
       m = { ...m, map: { gates: harta.gates } };
       this.jurnal = [];

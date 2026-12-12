@@ -13,7 +13,7 @@ export default function Page() {
     <main className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-6 p-4">
       <div>
         <h1 className="flex items-center gap-3 font-heading text-4xl">
-          <i aria-hidden className="grid size-11 shrink-0 place-items-center rounded-lg bg-linear-135 from-primary via-(--ff-glow) via-55% to-promenada text-xl font-bold text-primary-foreground not-italic shadow-[0_4px_18px_rgb(255_160_209/0.3)]">F</i>
+          <i aria-hidden className="grid size-11 shrink-0 place-items-center rounded-lg bg-linear-135 from-primary via-(--ff-glow) via-55% to-promenada text-xl font-bold text-primary-foreground not-italic shadow-[0_4px_18px] shadow-primary/30">F</i>
           FestFlow
         </h1>
         <p className="mt-3 text-base text-muted-foreground">Cum intri în panou?</p>
@@ -26,7 +26,7 @@ export default function Page() {
           <Legatura
             key={r.href}
             href={r.href}
-            className="lumina flex items-center gap-4 rounded-xl bg-card/80 p-5 shadow-[inset_0_1px_0_rgb(255_255_255/0.065),0_10px_34px_rgb(0_0_0/0.34)] ring-1 ring-foreground/8 transition outline-none hover:-translate-y-px hover:ring-foreground/20 focus-visible:ring-2 focus-visible:ring-ring"
+            className="lumina flex items-center gap-4 rounded-xl bg-card/80 p-5 inset-shadow-[0_1px_0] inset-shadow-foreground/6.5 shadow-[0_10px_34px] shadow-background/34 ring-1 ring-foreground/8 transition outline-none hover:-translate-y-px hover:ring-foreground/20 focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="flex-1">
               <span className="block font-heading text-lg">{r.nume}</span>

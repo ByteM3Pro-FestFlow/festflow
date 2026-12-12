@@ -451,12 +451,12 @@ export const HartaLive = memo(function HartaLive({
 
       if (c && s) {
         const { stare, personal, loc } = s;
-        // Personalul: pătrate, ca să nu se confunde cu vizitatorii.
+        // Angajații: pătrate, ca să nu se confunde cu vizitatorii, în culoarea lor din temă (`--ff-staff`).
         for (const [, mx, my] of personal) {
           const { x, y } = harta.project(loc.spreGrade([mx, my]));
           c.fillStyle = cul("background");
           c.fillRect(x - 5.5, y - 5.5, 11, 11);
-          c.fillStyle = cul("foreground");
+          c.fillStyle = cul("angajat");
           c.fillRect(x - 4, y - 4, 8, 8);
         }
         const inel = (mx: number, my: number, nume: string, puls: boolean) => {
@@ -810,7 +810,7 @@ export const HartaLive = memo(function HartaLive({
       {detalii && harta && !drum && (
         <dl
           aria-hidden
-          className="pointer-events-none absolute bottom-4 left-4 hidden w-70 grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg bg-card/88 p-3.5 text-xs shadow-[0_12px_32px_rgb(0_0_0/0.32)] ring-1 ring-foreground/15 backdrop-blur-[18px] sm:grid [&_dd]:text-right [&_dd]:font-mono [&_dt]:text-muted-foreground"
+          className="pointer-events-none absolute bottom-4 left-4 hidden w-70 grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg bg-card/88 p-3.5 text-xs shadow-[0_12px_32px] shadow-background/32 ring-1 ring-foreground/15 backdrop-blur-[18px] sm:grid [&_dd]:text-right [&_dd]:font-mono [&_dt]:text-muted-foreground"
         >
           <div className="col-span-full mb-0.5 flex items-center justify-between gap-2">
             <strong className="font-heading text-sm font-semibold">{detalii.name}</strong>
@@ -888,6 +888,11 @@ export const HartaLive = memo(function HartaLive({
       <span className="flex items-center gap-1.5">
         <i className="size-1.5 rounded-full bg-promenada" /> promenadă
       </span>
+      {sim && sim.personal.length > 0 && (
+        <span className="flex items-center gap-1.5">
+          <i className="size-2 bg-angajat" /> angajați
+        </span>
+      )}
       <span className="flex items-center gap-1.5">
         zonă goală
         <i className="h-1.5 w-14 rounded-full bg-linear-to-r from-lejer/15 to-lejer" />

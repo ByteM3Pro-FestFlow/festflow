@@ -10,25 +10,27 @@ struct CrowdingLegend: View {
     private static let rows: [[RelativeCrowdLevel]] = [[.free, .moderate, .busy], [.busiest, .nearlyFull, .full]]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
             ForEach(Self.rows, id: \.self) { row in
-                HStack(spacing: 12) {
+                HStack(spacing: Theme.Space.m) {
                     ForEach(row, id: \.self) { level in entry(level) }
                 }
             }
-            .font(.footnote.weight(.semibold))
+            .font(Theme.TextRole.label.font.weight(.semibold))
+            .foregroundStyle(Theme.text)
             .minimumScaleFactor(0.8)
             Text(caption)
-                .font(.footnote)
+                .textRole(.label)
                 .foregroundStyle(Theme.secondaryText)
         }
         .accessibilityElement(children: .combine)
     }
 
     private func entry(_ level: RelativeCrowdLevel) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: Theme.Space.xs) {
             Image(systemName: Optional(level).symbol)
-                .font(.system(size: symbolSize * 0.55, weight: .bold))
+                .font(Theme.TextRole.label.font.weight(.bold))
+                .imageScale(.small)
                 .foregroundStyle(Theme.onAccent)
                 .frame(width: symbolSize, height: symbolSize)
                 .background(Optional(level).color, in: .circle)

@@ -18,14 +18,14 @@ enum RecapPage: Hashable {
 
     var palette: StoryPalette {
         switch self {
-        case .opening: .electric
-        case .time: .rose
-        case .topArtist: .night
-        case .ranking: .sand
+        case .opening: .night
+        case .time: .pink
+        case .topArtist: .indigo
+        case .ranking: .paper
         case .favourites: .lilac
         case .zones: .night
-        case .night: .electric
-        case .profile: .sea
+        case .night: .indigo
+        case .profile: .sky
         case .summary: .night
         }
     }
@@ -176,21 +176,16 @@ struct RecapStory: View {
 
             HStack(spacing: 0) {
                 if isSampleData {
-                    Text("Date demo")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .overlay(Capsule().strokeBorder(palette.foreground.opacity(0.6)))
-                        .accessibilityLabel("Date demonstrative, nu reale")
+                    SampleDataBadge(onColor: true)
                 }
                 Spacer()
                 // Apăsarea lungă oprește și ea povestea, dar nimic de pe ecran nu spune asta: butonul e varianta ei
                 // vizibilă și arată dacă povestea stă. Apare doar cât cadrele trec singure.
                 if advancesAlone {
-                    Button { isPaused.toggle() } label: { barIcon(isPaused ? "play.fill" : "pause.fill") }
+                    Button { isPaused.toggle() } label: { barIcon(isPaused ? Symbol.play : Symbol.pause) }
                         .accessibilityLabel(isPaused ? "Continuă povestea" : "Pune povestea pe pauză")
                 }
-                Button { dismiss() } label: { barIcon("xmark") }
+                Button { dismiss() } label: { barIcon(Symbol.close) }
                     .accessibilityLabel("Închide povestea")
             }
         }
@@ -250,5 +245,10 @@ enum DebugStory {
     static var page: String? { UserDefaults.standard.string(forKey: "FFStory") }
     /// O singură dată pe pornire: după ce e închisă, povestea nu se redeschide la întoarcerea în filă.
     static var hasOpened = false
+
+    /// Povestea pornește abia după ce favoriții ceruți cu `-FFFavourites` sunt puși; altfel i-ar lipsi cadrul lor.
+    static func isReady(_ model: AppModel) -> Bool {
+        UserDefaults.standard.string(forKey: "FFFavourites") == nil || !model.favouriteArtists.isEmpty
+    }
 }
 #endif

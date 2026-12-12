@@ -6,6 +6,7 @@ import { $, $$, h, esc, fmt, pct, toast } from "./dom.js";
 import { fmtDuration } from "./protocol.js";
 import { CHALLENGE_COLOR, clockLeft } from "./map.js";
 import { roleIcon } from "./staff.js";
+import { T } from "./theme.js";
 
 export const CHALLENGE_STATE = {
   open: "Fără răspuns",
@@ -236,7 +237,7 @@ export class Dispatch {
     const t = app.state.status?.t ?? 0;
     const sorted = list.slice().sort((a, b) => (ACTIVE.has(b.state) - ACTIVE.has(a.state)) || (b.started_t ?? 0) - (a.started_t ?? 0));
     box.innerHTML = sorted.map((c) => {
-      const color = CHALLENGE_COLOR[c.state] ?? "#f5b031";
+      const color = CHALLENGE_COLOR[c.state] ?? T.warn;
       const active = ACTIVE.has(c.state);
       const left = c.deadline_t != null ? c.deadline_t - t : null;
       let when = "";

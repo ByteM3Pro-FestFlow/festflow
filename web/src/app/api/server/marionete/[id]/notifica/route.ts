@@ -1,4 +1,5 @@
 import { cereApi } from "@/lib/api/server";
+import { dinAltaParte } from "@/lib/api/origine";
 
 /**
  * Cere o notificare de activare pe un telefon al echipei. Serverul doar crește un contor al marionetei; puntea de
@@ -6,8 +7,7 @@ import { cereApi } from "@/lib/api/server";
  */
 export async function POST(cerere: Request, { params }: RouteContext<"/api/server/marionete/[id]/notifica">) {
   // Ca la mutare: fără asta, orice pagină deschisă în același browser ar putea trimite notificări.
-  const dinAltaParte = !["same-origin", null].includes(cerere.headers.get("sec-fetch-site"));
-  if (dinAltaParte || !cerere.headers.get("content-type")?.startsWith("application/json")) return new Response(null, { status: 403 });
+  if (dinAltaParte(cerere) || !cerere.headers.get("content-type")?.startsWith("application/json")) return new Response(null, { status: 403 });
   const { id } = await params;
   try {
     const r = await cereApi(`/v1/simulation/puppets/${encodeURIComponent(id)}/notify`, AbortSignal.timeout(4000), "");

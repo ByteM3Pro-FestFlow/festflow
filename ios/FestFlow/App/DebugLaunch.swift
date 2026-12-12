@@ -15,6 +15,7 @@ import Foundation
 /// - `-FFPurchaseState done|failed|buying`: starea în care pornește cumpărarea (citit în `PurchaseSheet.swift`).
 /// - `-FFStory <cadru>`: împreună cu `-FFTab recap`, deschide povestea la un cadru (citit în `RecapStory.swift`).
 /// - `-FFLocation YES`: împreună cu `-FFTab map`, deschide explicația de localizare (citit în `VenueMapScreen.swift`).
+/// - `-FFZone <id zonă>`: împreună cu `-FFTab map`, harta pornește cu zona aleasă (citit în `VenueMapScreen.swift`).
 /// - `-FFInterests <id activare>`: împreună cu `-FFTab map`, deschide lista de activări, cu aceasta marcată
 ///   „Mă interesează” și cu un interval de o oră, de la a doua oră a serii (citit în `ActivationInterestsView.swift`).
 /// - `-FFColoring crowding`: împreună cu `-FFTab map`, harta pornește colorată după aglomerație (tot acolo).

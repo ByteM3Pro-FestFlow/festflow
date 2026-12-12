@@ -104,7 +104,7 @@ export const GraficSeara = memo(function GraficSeara({ puncte, acum, artist }: {
             {masuratAcum !== null && (
               <>
                 <ReferenceDot x={acum} y={masuratAcum} r={8} fill="var(--bilet)" fillOpacity={0.22} stroke="none" />
-                <ReferenceDot x={acum} y={masuratAcum} r={3.6} fill="#fff" stroke="var(--bilet)" strokeWidth={2} />
+                <ReferenceDot x={acum} y={masuratAcum} r={3.6} fill="var(--foreground)" stroke="var(--bilet)" strokeWidth={2} />
               </>
             )}
           </ComposedChart>
