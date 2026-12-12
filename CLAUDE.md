@@ -89,7 +89,8 @@ Pipeline-ul de securitate respinge orice PR care încalcă regula.
 ### Ramuri
 
 - `main` conține mereu un demo care merge. Nu se face push direct pe `main`; totul intră prin PR.
-- Fiecare domeniu are o ramură de lucru: `feat/ios`, `feat/backend`, `feat/web`, `feat/simulator`, `feat/sensors`, `feat/infra`. Taskurile pornesc ramuri scurte din ramura domeniului lor și se întorc în ea prin PR.
+- Fiecare domeniu are o ramură de lucru: `feat/ios`, `feat/geofencing`, `feat/backend`, `feat/web`, `feat/simulator`, `feat/sensors`, `feat/infra`. Taskurile pornesc ramuri scurte din ramura domeniului lor și se întorc în ea prin PR.
+- `feat/geofencing` ține localizarea din `ios/`: `LocationCore`, `LocationEngine`, `SyncQueue`. Ecranele aplicației rămân pe `feat/ios`. Ambele scriu în `ios/` și în configurarea XcodeGen, deci se aduc des la zi din `main`.
 - Ramura domeniului se aduce la zi din `main` și intră în `main` prin PR des, în timpul hackathonului cel puțin o dată la două ore.
 - Contractele din `contracts/` nu au ramură de domeniu: fiecare schimbare de contract este un PR separat direct în `main`, unul singur deschis la un moment dat.
 
