@@ -1,0 +1,79 @@
+import Foundation
+import Testing
+@testable import SenzorFestFlow
+
+/// Răspunsuri `/data` produse de codul de pe Pi.
+private let gateJSON = #"""
+{"sim":true,"radar":{"ok":true,"fps":20.0,"fw":"","t":[{"x":900,"y":700,"s":100}]},"laser":{"ok":true,"mm":9999},"cfg":{"mode":"gate","gate_w":1100,"gate_swap":0,"hw":800,"len":4500,"spot":900,"hold":60,"svc":20},"uplink":{"ok":null,"queued":0,"sent":0,"error":"","sensor_id":"senzor-poarta-arena"},"gate":{"in":1,"out":0,"unknown":0,"total":1,"seq":1,"broken":false,"minutes":[0,0,0,0,0,0,0,0,0,1],"last":[{"at":"13:13:20","dir":"in"}],"targets":[{"x":1950,"y":700},{"x":900,"y":700}]}}
+"""#
+
+private let barJSON = #"""
+{"sim":true,"radar":{"ok":true,"fps":21.0,"fw":"","t":[{"x":50,"y":1500,"s":0}]},"laser":{"ok":true,"mm":500},"cfg":{"mode":"bar","gate_w":1100,"gate_swap":0,"hw":800,"len":4500,"spot":900,"hold":60,"svc":20},"uplink":null,"bar":{"q":2,"front":true,"served":0,"avg":0.0,"wait":39,"p":[{"id":"c","x":0,"y":500,"st":"c"},{"id":"r1","x":50,"y":1500,"st":"s"}]}}
+"""#
+
+@MainActor
+struct SensorDataTests {
+    @Test func decodesGate() throws {
+        let data = try SensorData.decode(Data(gateJSON.utf8))
+        #expect(data.cfg.mode == .gate)
+        #expect(data.cfg.gateW == 1100)
+        #expect(data.gate?.entries == 1)
+        #expect(data.gate?.last.first?.dir == .entry)
+        #expect(data.uplink?.sensorId == "senzor-poarta-arena")
+        #expect(data.uplink?.ok == nil)
+        #expect(data.bar == nil)
+        #expect(data.radar.targets == [SensorData.RawTarget(x: 900, y: 700, s: 100)])
+    }
+
+    @Test func decodesBar() throws {
+        let data = try SensorData.decode(Data(barJSON.utf8))
+        #expect(data.cfg.mode == .bar)
+        #expect(data.bar?.q == 2)
+        #expect(data.bar?.p.map(\.st) == [.counter, .standing])
+        #expect(data.gate == nil)
+        #expect(data.uplink == nil)
+    }
+
+    @Test(arguments: [
+        ("192.168.1.42", "http://192.168.1.42:8080/data"),
+        (" raspberrypi.local ", "http://raspberrypi.local:8080/data"),
+        ("http://10.0.0.5:9000/whatever", "http://10.0.0.5:9000/data"),
+    ])
+    func completesTheAddress(typed: String, expected: String) {
+        #expect(PiAddress.url(typed, path: "data")?.absoluteString == expected)
+    }
+
+    @Test func rejectsAnEmptyAddress() {
+        #expect(PiAddress.url("   ", path: "data") == nil)
+    }
+
+    @Test func sendsSettingsAsQuery() {
+        #expect(PiAddress.url("pi.local", path: "set", query: ["gate_w": "900"])?.absoluteString == "http://pi.local:8080/set?gate_w=900")
+    }
+
+    @Test func recordsLaserHistoryAndRadarTrail() throws {
+        let model = SensorModel()
+        let gate = try SensorData.decode(Data(gateJSON.utf8))
+        let bar = try SensorData.decode(Data(barJSON.utf8))
+        let start = Date(timeIntervalSince1970: 1_000)
+        model.record(gate, at: start)
+        #expect(model.laserHistory == [LaserSample(time: start, mm: nil)], "9999 means nothing in range")
+        model.record(bar, at: start.addingTimeInterval(1))
+        #expect(model.laserHistory.last?.mm == 500)
+        model.record(bar, at: start.addingTimeInterval(21))
+        #expect(model.laserHistory.count == 2, "samples older than 20 s are dropped")
+        for second in 22..<40 { model.record(gate, at: start.addingTimeInterval(Double(second))) }
+        #expect(model.radarTrail.count == SensorModel.trailFrames)
+        #expect(model.radarTrail.last == gate.radar.targets)
+    }
+
+    @Test func pinholeProjection() {
+        let cam = Pinhole(size: CGSize(width: 300, height: 260))
+        #expect(abs(cam.floor(x: 0, z: 2000).x - 150) < 0.001, "straight ahead is in the middle")
+        let edge = cam.floor(x: 3000 * tan(Pinhole.halfFieldOfView), z: 3000).x
+        #expect(abs(edge - 300) < 0.001, "the radar's 60° edge is the image edge")
+        #expect(cam.floor(x: 0, z: 1000).y > cam.floor(x: 0, z: 4000).y, "nearer floor is lower in the image")
+        #expect(cam.floor(x: 0, z: 1_000_000).y - cam.horizon < 1, "far away meets the horizon")
+        #expect(cam.length(1750, z: 1000) == 4 * cam.length(1750, z: 4000), "four times nearer, four times bigger")
+    }
+}

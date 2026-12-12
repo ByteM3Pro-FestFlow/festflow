@@ -17,11 +17,14 @@ Senzorii intră în sistem pe o cale proprie, direct în backend, și apar în p
 
 ## Hardware-ul
 
-Senzorul real este un Raspberry Pi cu doi senzori la aceeași poartă: unul ToF (timp de zbor) și unul radar. Puntea este un serviciu Python care rulează pe Pi și stă în `sensors/`: citește ambii senzori, produce citiri în formatul comun și le trimite la API.
+Senzorul real este un Raspberry Pi 4 cu un laser ToF VL53L0X și un radar HLK-LD2450. Pi-ul găzduiește senzorii și rulează codul Python din `sensors/`; cifrele se văd într-o aplicație de iPhone separată, din `sensors/ios/`. Montajul, cablajul și pornirea sunt în `sensors/README.md`. Are două moduri:
 
-- Cu doi senzori pe aceeași trecere, direcția poate veni din ordinea declanșării, iar cei doi se pot verifica unul pe altul.
-- Pi-ul face doar conexiuni de ieșire. Adresa API-ului și tokenul de acces vin din configurarea de pe Pi, nu din repo.
-- Modelele exacte și rolul fiecărui senzor (numărare, direcție, confirmare) se fixează odată cu puntea.
+- **Poartă.** Unitatea stă pe marginea trecerii și privește de-a curmezișul. Laserul numără fiecare om, radarul dă sensul. Citirile ajung la API.
+- **Coadă la bar.** Unitatea stă pe tejghea și privește în lungul cozii: radarul urmărește coada, laserul vede omul care comandă. Cifrele rămân în aplicația senzorului, pentru că nu au loc în contracte.
+
+Accelerometrul și giroscopul nu sunt necesare pentru numărare. Ar putea semnala doar că unitatea a fost lovită și nu mai e îndreptată corect.
+
+Pi-ul dă datele și primește reglajele pe portul 8080, doar în rețeaua locală; dinspre internet nu intră nimic. Adresa API-ului și tokenul vin din configurarea de pe Pi, nu din repo.
 
 ## Limite de știut
 
