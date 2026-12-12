@@ -8,8 +8,7 @@ import { ora } from "@/lib/program";
 import { cn } from "@/lib/utils";
 
 const procent = (x: number) => `${Math.round(x * 100)}%`;
-const angajati = (n: number) => (n === 1 ? "1 angajat" : `${n} angajați`);
-export const voluntari = (n: number) => (n === 1 ? "1 voluntar" : `${n} voluntari`);
+export const angajati = (n: number) => (n === 1 ? "1 angajat" : `${n} angajați`);
 
 /** Primele nume, ca o zonă cu mulți angajați să nu umple cardul. */
 const nume = (alesi: { nume: string }[]) =>
@@ -97,7 +96,7 @@ export function InAsteptare({
       </ul>
       <div className="mt-auto flex flex-wrap gap-2">
         <Button size="lg" className="h-11 px-4" disabled={n === 0} onClick={onConfirma}>
-          {n === 0 ? "Aștept răspunsuri" : `Trimite ${cerere.promovare ? voluntari(n) : angajati(n)}`}
+          {n === 0 ? "Aștept răspunsuri" : `Trimite ${angajati(n)}`}
         </Button>
         <Button size="lg" variant="ghost" className="h-11 px-4" onClick={onAnuleaza}>
           Anulează

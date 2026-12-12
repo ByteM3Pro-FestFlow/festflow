@@ -2,8 +2,8 @@ import { PROMENADA, type ZonaId } from "./harta";
 
 export type Personal = Record<ZonaId, number>;
 
-/** Voluntarii nu țin de o zonă: stau într-un grup comun, din care pleacă în misiuni. */
-export const VOLUNTARI = "voluntari";
+/** Angajații fără zonă fixă: din grupul lor se trimit oameni să promoveze o zonă. */
+export const MOBILI = "fara-zona";
 
 /** Cine e unde la început; provizoriu, staff-ul îl corectează din tabel. */
 export const PERSONAL_INITIAL: Personal = {
@@ -17,7 +17,7 @@ export const PERSONAL_INITIAL: Personal = {
   "space-theatre": 1,
   "food-corner": 8,
   [PROMENADA]: 25,
-  [VOLUNTARI]: 10,
+  [MOBILI]: 10,
 };
 
 type Zona = { id: ZonaId; nume: string; necesar: number; incarcare: number | null; incarcareOra: number | null };
