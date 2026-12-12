@@ -61,15 +61,15 @@ class Zone:
 class Gate:
     """An entrance: a point with a radius.
 
-    `zone_id` is the zone you enter through it; None for an entrance to the whole
-    site, which sits on the perimeter.
+    `zone_id` is what you enter through it: a zone, or the perimeter for an
+    entrance to the whole site. The gate sits on the edge of that area.
     """
 
     id: str
     name: str
     position: Point
     radius_m: float
-    zone_id: str | None = None
+    zone_id: str
 
 
 @dataclass(frozen=True)
@@ -256,7 +256,7 @@ def _from_source(raw: dict) -> DemoMap:
             name=g["name"],
             position=_point(g["position"]),
             radius_m=float(g["radius_m"]),
-            zone_id=g.get("zone"),
+            zone_id=g["zone"],
         )
         for g in raw["gates"]
     )

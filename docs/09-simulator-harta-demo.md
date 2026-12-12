@@ -33,7 +33,7 @@ Cum e gândită:
 - **Nouă zone.** Nibiru Arena, Scena centrală, Berăria, The Fool, Hype Play, Parcul de distracții, Muzeul Planetelor, Space Theatre și Food Corner. Standurile lipite din Food Corner și Fashion Street sunt o singură zonă.
 - **Două publicuri.** Arena și The Fool (sala de comedie) cer bilet; restul e acces liber. Un telefon fără bilet care intră în Arena e un caz de test, nu o eroare.
 - **Promenada.** Tot ce este în perimetru și nu ține de o zonă este promenadă cu acces liber.
-- **Trei senzori.** Câte unul la cele două intrări în complex (Nord-Vest și Sud-Est) și unul la poarta Arenei. La demo, unul dintre ei este cel real.
+- **Trei senzori.** Câte unul la cele două intrări în complex (Vest, dinspre calea ferată, și Est, dinspre mare) și unul la poarta Arenei. La demo, unul dintre ei este cel real.
 - **Perimetrul.** Linia întreruptă este geofence-ul: în afara ei, un vizitator fără bilet nu este urmărit deloc.
 - **Aleile.** Bulevardul de nord, bulevardul de est și axa centrală leagă cele două intrări; fiecare zonă se leagă de ele printr-o alee scurtă. Telefoanele virtuale merg doar pe alei, cu viteză de pieton și cu o eroare GPS adăugată de 5–15 m.
 

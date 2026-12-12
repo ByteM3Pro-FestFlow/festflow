@@ -31,8 +31,8 @@ Harta este reconstituită după harta oficială NIBIRU 2026 ([nibiru.net/harta](
 | Nibiru Arena | `arena` | A | scenă | **da** | 132 × 116 m | 30.000 |
 | Scena centrală | `scena-centrala` | B, Nibiru Central Stage | scenă | nu | 119 × 70 m | 5.000 |
 | Berăria Nibiru | `beraria` | C | bar | nu | 52 × 61 m | 1.000 |
-| The Fool | `the-fool` | D, sala de stand-up | scenă | **da** | 93 × 41 m | 800 |
-| Hype Play | `hype-play` | E | atracție | nu | 78 × 110 m | 1.500 |
+| The Fool | `sala-comedie` | D, sala de stand-up | scenă | **da** | 93 × 41 m | 800 |
+| Hype Play | `loc-joaca` | E | atracție | nu | 78 × 110 m | 1.500 |
 | Parcul de distracții | `parc-distractii` | F | atracție | nu | 94 × 53 m | 1.500 |
 | Muzeul Planetelor | `muzeul-planetelor` | G, cu Expo Reptile și The Bus | atracție | nu | 191 × 178 m | 3.000 |
 | Space Theatre | `space-theatre` | I, cu Piațeta Nibiru | atracție | nu | 59 × 42 m | 500 |
@@ -40,7 +40,7 @@ Harta este reconstituită după harta oficială NIBIRU 2026 ([nibiru.net/harta](
 
 Tot ce este în perimetru și nu ține de o zonă este promenadă cu acces liber; nu există o zonă „promenadă”.
 
-Porți, fiecare cu senzorul ei: `poarta-nord-vest` și `poarta-sud-est` (cele două „Acces rapid” de pe harta oficială, pe perimetru) și `poarta-arena`.
+Porți, fiecare cu senzorul ei: `poarta-vest` (accesul rapid dinspre calea ferată, în nord-vest), `poarta-est` (accesul rapid dinspre mare, în sud-est), amândouă pe perimetru, și `poarta-arena`.
 
 ### Formatul GeoJSON
 
@@ -50,7 +50,7 @@ Un singur `FeatureCollection`, cu coordonate `[lon, lat]`. Fiecare element are `
 | --- | --- | --- |
 | `perimeter` | Polygon | `name`, `area_m2`, `monitor_circle` (`center`, `radius_m`): cercul care cuprinde perimetrul, pentru geofence-urile circulare din iOS |
 | `zone` | Polygon | `name`, `zone_type` (`stage`, `bar`, `stand`, `attraction`), `requires_ticket`, `capacity`, `area_m2`, opțional `stage_name` |
-| `gate` | Point | `name`, `radius_m`, opțional `zone_id`: zona în care intri prin poartă; fără el, poarta este o intrare în complex, pe perimetru |
+| `gate` | Point | `name`, `radius_m`, `zone_id`: unde intri prin poartă, adică o zonă sau, pentru intrările în complex, perimetrul (`perimetru`) |
 | `sensor` | Point | `name`, `gate_id`, `virtual` |
 | `path_node` | Point | `node_kind` (`gate`, `junction`, `entry`), opțional `zone_id` |
 | `path` | LineString | `from`, `to` (id-uri de noduri), `path_type` (`promenade` = alee principală, `alley` = alee scurtă spre o zonă), `width_m`, `length_m` |
@@ -61,7 +61,7 @@ Zonele nu se suprapun: un punct cade în cel mult o zonă. Aleile trec printre z
 
 ### Mutarea hărții
 
-Ancora din `[anchor]` leagă un punct al hărții (accesul Nord-Vest) de locul lui real de pe glob, iar `bearing_deg = 20` rotește harta ca pe teren. Pentru un loc deschis de lângă hackathon se schimbă `lat`, `lon` și `bearing_deg`, apoi `uv run festflow-sim map build`. Testul care verifică așezarea peste Nibiru trebuie actualizat odată cu ancora.
+Ancora din `[anchor]` leagă un punct al hărții (accesul Vest) de locul lui real de pe glob, iar `bearing_deg = 20` rotește harta ca pe teren. Pentru un loc deschis de lângă hackathon se schimbă `lat`, `lon` și `bearing_deg`, apoi `uv run festflow-sim map build`. Testul care verifică așezarea peste Nibiru trebuie actualizat odată cu ancora.
 
 ### Reguli verificate
 

@@ -19,7 +19,7 @@ version = 2
 width_m = 574
 height_m = 462
 
-# Ancora leagă punctul `local_m` (accesul Nord-Vest) de locul lui real de pe glob.
+# Ancora leagă punctul `local_m` (accesul Vest) de locul lui real de pe glob.
 # bearing_deg = direcția busolei spre care arată axa y locală (0 = nord, 90 = est).
 # Pentru un loc deschis de lângă hackathon se schimbă lat, lon și bearing_deg.
 [anchor]
@@ -74,7 +74,7 @@ polygon = [[37, 388], [89, 388], [89, 327], [37, 327]]
 
 # D: sala de stand-up comedy, cu bilet separat.
 [[zones]]
-id = "the-fool"
+id = "sala-comedie"
 name = "The Fool"
 type = "stage"
 requires_ticket = true
@@ -83,7 +83,7 @@ polygon = [[363, 221], [456, 221], [456, 180], [363, 180]]
 
 # E: locul de joacă.
 [[zones]]
-id = "hype-play"
+id = "loc-joaca"
 name = "Hype Play"
 type = "attraction"
 requires_ticket = false
@@ -128,20 +128,24 @@ polygon = [[286, 343], [382, 355], [435, 326], [468, 289], [468, 280], [286, 280
 
 # --- Porți și senzori ---------------------------------------------------------
 # O poartă este un punct cu rază (geofence circular) și devine automat nod în
-# graful de alei, cu același id. Fără `zone`, poarta este o intrare în complex și
-# stă pe perimetru; cu `zone`, este intrarea în acea zonă.
+# graful de alei, cu același id. `zone` = unde intri prin ea: o zonă sau, pentru
+# intrările în complex, perimetrul. Poarta stă pe marginea acelei zone.
+# Accesul Vest este cel dinspre calea ferată (nord-vest), accesul Est cel dinspre
+# mare (sud-est).
 
 [[gates]]
-id = "poarta-nord-vest"
-name = "Acces rapid Nord-Vest"
+id = "poarta-vest"
+name = "Acces rapid Vest"
 position = [0, 432]
 radius_m = 20.0
+zone = "perimetru"
 
 [[gates]]
-id = "poarta-sud-est"
-name = "Acces rapid Sud-Est"
+id = "poarta-est"
+name = "Acces rapid Est"
 position = [533, 58]
 radius_m = 20.0
+zone = "perimetru"
 
 [[gates]]
 id = "poarta-arena"
@@ -153,15 +157,15 @@ zone = "arena"
 # Toți senzorii sunt virtuali până se știe la ce poartă stă cel real.
 
 [[sensors]]
-id = "senzor-poarta-nord-vest"
-name = "Senzor Acces rapid Nord-Vest"
-gate = "poarta-nord-vest"
+id = "senzor-poarta-vest"
+name = "Senzor Acces rapid Vest"
+gate = "poarta-vest"
 virtual = true
 
 [[sensors]]
-id = "senzor-poarta-sud-est"
-name = "Senzor Acces rapid Sud-Est"
-gate = "poarta-sud-est"
+id = "senzor-poarta-est"
+name = "Senzor Acces rapid Est"
+gate = "poarta-est"
 virtual = true
 
 [[sensors]]
@@ -193,8 +197,8 @@ nodes = [
   { id = "j-rond-gradini", kind = "junction", position = [301, 221] },
   { id = "j-sud", kind = "junction", position = [277, 175] },
   { id = "j-arena", kind = "junction", position = [305, 175] },
-  { id = "j-the-fool", kind = "junction", position = [397, 175] },
-  { id = "j-hype-play", kind = "junction", position = [426, 175] },
+  { id = "j-sala-comedie", kind = "junction", position = [397, 175] },
+  { id = "j-loc-joaca", kind = "junction", position = [426, 175] },
   { id = "in-beraria", kind = "entry", position = [89, 361], zone = "beraria" },
   { id = "in-parc-distractii", kind = "entry", position = [154, 397], zone = "parc-distractii" },
   { id = "in-scena-centrala", kind = "entry", position = [423, 379], zone = "scena-centrala" },
@@ -203,24 +207,24 @@ nodes = [
   { id = "in-muzeul-planetelor", kind = "entry", position = [118, 296], zone = "muzeul-planetelor" },
   { id = "in-muzeul-planetelor-est", kind = "entry", position = [229, 175], zone = "muzeul-planetelor" },
   { id = "in-space-theatre", kind = "entry", position = [355, 246], zone = "space-theatre" },
-  { id = "in-the-fool", kind = "entry", position = [397, 180], zone = "the-fool" },
-  { id = "in-hype-play", kind = "entry", position = [426, 168], zone = "hype-play" },
+  { id = "in-sala-comedie", kind = "entry", position = [397, 180], zone = "sala-comedie" },
+  { id = "in-loc-joaca", kind = "entry", position = [426, 168], zone = "loc-joaca" },
 ]
 
 paths = [
-  # Bulevardul de nord: de la accesul Nord-Vest la Scena centrală.
-  { from = "poarta-nord-vest", to = "j-nord-vest", type = "promenade", width_m = 14.0 },
+  # Bulevardul de nord: de la accesul Vest la Scena centrală.
+  { from = "poarta-vest", to = "j-nord-vest", type = "promenade", width_m = 14.0 },
   { from = "j-nord-vest", to = "j-nord-1", type = "promenade", width_m = 14.0 },
   { from = "j-nord-1", to = "j-parc-distractii", type = "promenade", width_m = 14.0 },
   { from = "j-parc-distractii", to = "j-nord-2", type = "promenade", width_m = 14.0 },
   { from = "j-nord-2", to = "j-scena-centrala", type = "promenade", width_m = 14.0 },
   { from = "j-scena-centrala", to = "j-nord-est", type = "promenade", width_m = 14.0 },
   { from = "j-nord-est", to = "j-est-1", type = "promenade", width_m = 14.0 },
-  # Bulevardul de est: de la Scena centrală la accesul Sud-Est.
+  # Bulevardul de est: de la Scena centrală la accesul Est.
   { from = "j-est-1", to = "j-food-corner-est", type = "promenade", width_m = 14.0 },
   { from = "j-food-corner-est", to = "j-est-2", type = "promenade", width_m = 14.0 },
   { from = "j-est-2", to = "j-est-3", type = "promenade", width_m = 14.0 },
-  { from = "j-est-3", to = "poarta-sud-est", type = "promenade", width_m = 14.0 },
+  { from = "j-est-3", to = "poarta-est", type = "promenade", width_m = 14.0 },
   # Axa centrală nord-sud, de la bulevardul de nord până deasupra Arenei.
   { from = "j-nord-2", to = "j-food-corner", type = "promenade", width_m = 14.0 },
   { from = "j-food-corner", to = "j-gradini", type = "promenade", width_m = 14.0 },
@@ -231,9 +235,9 @@ paths = [
   { from = "j-rond-vest", to = "j-food-corner", type = "promenade", width_m = 10.0 },
   # Aleea de sud, pe deasupra Arenei, până la bulevardul de est.
   { from = "j-sud", to = "j-arena", type = "promenade", width_m = 12.0 },
-  { from = "j-arena", to = "j-the-fool", type = "promenade", width_m = 12.0 },
-  { from = "j-the-fool", to = "j-hype-play", type = "promenade", width_m = 12.0 },
-  { from = "j-hype-play", to = "j-est-2", type = "promenade", width_m = 12.0 },
+  { from = "j-arena", to = "j-sala-comedie", type = "promenade", width_m = 12.0 },
+  { from = "j-sala-comedie", to = "j-loc-joaca", type = "promenade", width_m = 12.0 },
+  { from = "j-loc-joaca", to = "j-est-2", type = "promenade", width_m = 12.0 },
   # Aleile scurte spre zone.
   { from = "j-beraria", to = "in-beraria", type = "alley", width_m = 6.0 },
   { from = "j-parc-distractii", to = "in-parc-distractii", type = "alley", width_m = 6.0 },
@@ -245,6 +249,6 @@ paths = [
   { from = "j-gradini", to = "j-rond-gradini", type = "alley", width_m = 6.0 },
   { from = "j-rond-gradini", to = "in-space-theatre", type = "alley", width_m = 6.0 },
   { from = "j-arena", to = "poarta-arena", type = "alley", width_m = 12.0 },
-  { from = "j-the-fool", to = "in-the-fool", type = "alley", width_m = 6.0 },
-  { from = "j-hype-play", to = "in-hype-play", type = "alley", width_m = 6.0 },
+  { from = "j-sala-comedie", to = "in-sala-comedie", type = "alley", width_m = 6.0 },
+  { from = "j-loc-joaca", to = "in-loc-joaca", type = "alley", width_m = 6.0 },
 ]

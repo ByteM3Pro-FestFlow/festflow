@@ -9,10 +9,11 @@ Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 Ce s-a schimbat:
 
 - **Sursa.** Zonele, intrările și aleile au fost trasate peste harta oficială la rezoluție mare (`nibiru.net/harta`, 3840 × 2016 px) și trecute în metri în `data/demo-map.toml`. Scara, 0,296 m pe pixel, vine din distanța reală dintre cele două intrări.
-- **Așezarea pe glob.** Harta stă peste conturul real al complexului din OpenStreetMap, cu accesul Nord-Vest drept ancoră și o rotire de 20°. Acoperirea dintre conturul hărții și cel real este de 74 % (raport intersecție/reuniune): desenul oficial este stilizat și cu circa 13 % mai mare decât terenul (233.000 m² față de 205.000 m²).
+- **Așezarea pe glob.** Harta stă peste conturul real al complexului din OpenStreetMap, cu accesul Vest drept ancoră și o rotire de 20°. Acoperirea dintre conturul hărții și cel real este de 74 % (raport intersecție/reuniune): desenul oficial este stilizat și cu circa 13 % mai mare decât terenul (233.000 m² față de 205.000 m²).
 - **Zonele.** Nouă zone după legenda oficială: Nibiru Arena (A), Scena centrală (B), Berăria (C), The Fool (D), Hype Play (E), Parcul de distracții (F), Muzeul Planetelor (G), Space Theatre (I) și Food Corner. Tabelul este în `README.md`.
 - **Promenada nu mai este o zonă.** Pe harta oficială, promenada este tot complexul cu acces liber, nu o fâșie. Ce este în perimetru și în afara zonelor este promenadă. Tipul de zonă `promenade` a dispărut.
-- **Porțile.** Cele două intrări în complex stau pe perimetru și nu țin de nicio zonă (`zone_id` lipsește); poarta Arenei ține de `arena`.
+- **Porțile.** Cele două intrări în complex stau pe perimetru și au `zone_id: "perimetru"`; poarta Arenei ține de `arena`.
+- **Id-uri păstrate pentru contracte.** Contractele din `main` dau ca exemple id-uri din prima hartă. Unde există un corespondent, id-ul a rămas: `arena`, `sala-comedie` (The Fool), `loc-joaca` (Hype Play), `beraria`, `parc-distractii`, `poarta-vest`, `poarta-est`, `poarta-arena` și senzorii lor. Au dispărut `promenada`, `zona-mancare`, `terasa-baruri` și `targ`.
 - **Aleile.** Bulevardul de nord, bulevardul de est, axa centrală, aleea de vest și aleea de sud, plus alei scurte spre fiecare zonă: 32 de noduri, 33 de segmente.
 - **Regula de distanță.** Distanța minimă între zone a scăzut de la 15 m la 8 m, pentru că locațiile reale sunt apropiate. Cele mai strânse perechi: The Fool și Space Theatre (8 m), Arena și Muzeul Planetelor (9 m).
 - **Teste.** 55 de teste; cele legate de așezare verifică acum poziția relativă a zonelor de pe harta oficială, drumurile și rotirea de 20°.
@@ -33,7 +34,8 @@ Ce s-a schimbat:
 - La ce poartă stă senzorul real (se schimbă `virtual` la acel senzor).
 - Unde se ancorează harta la demo: pe locul real (acum) sau lângă hackathon.
 - Dacă zonele apropiate (The Fool, Space Theatre, Food Corner) trebuie unite: la 8–9 m distanță, eroarea GPS de 5–15 m va muta uneori un telefon în zona vecină, iar regulile de confirmare a vizitei trebuie să ducă greul.
-- Proprietățile din GeoJSON sunt de fapt un contract. Când apar contractele din `contracts/`, schema hărții ar trebui să ajungă acolo.
+- Pentru contracte (PR separat în `main`): tipul de zonă `promenade` nu mai este folosit de nicio zonă, iar exemplul `contracts/examples/location-events/batch.json` pomenește zona `terasa-baruri`, care nu mai există.
+- Aplicația iOS are date de probă cu o zonă `promenada`; când trece pe harta reală, promenada este perimetrul.
 
 ### De știut pentru motorul de simulare
 

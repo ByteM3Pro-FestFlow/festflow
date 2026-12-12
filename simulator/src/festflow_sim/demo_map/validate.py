@@ -135,7 +135,7 @@ def _check_gates_and_sensors(
     for gate in m.gates:
         if gate.radius_m <= 0:
             problems.append(f"gate {gate.id}: radius must be positive")
-        if gate.zone_id is None:
+        if gate.zone_id == m.perimeter_id:
             edge, where = perimeter.exterior, "the perimeter"
         elif gate.zone_id in polygons:
             edge, where = polygons[gate.zone_id].exterior, f"the edge of zone {gate.zone_id}"
@@ -228,7 +228,7 @@ def _check_graph(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -
                 problems.append(f"node {node_id}: not connected to the rest of the path graph")
 
     reachable = {n.zone_id for n in m.nodes if n.kind in ("entry", "gate") and adjacency[n.id]}
-    if not any(g.zone_id is None for g in m.gates):
+    if not any(g.zone_id == m.perimeter_id for g in m.gates):
         problems.append("map: no gate on the perimeter, so nobody can enter the site")
     for zone in m.zones:
         if zone.id not in reachable:
