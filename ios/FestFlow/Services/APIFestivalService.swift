@@ -282,12 +282,25 @@ final class APIFestivalService: FestivalService {
         )
     }
 
-    /// DE LEGAT AICI: cozile de la standuri. Operația nu este încă în `contracts/openapi.yaml` din `main`.
-    /// Când ajunge acolo: se adaugă în filtrul din `Tools/APIGenerator/openapi-generator-config.yaml`, se rulează
-    /// `scripts/generate-api.sh`, iar aici răspunsul se traduce câmp cu câmp în `QueueReading`
-    /// (`poi_id`, `waiting`, `wait_seconds`, `level`, `trend`; `status` proaspăt devine `isFresh`).
-    /// Restul (regula, lista, notificarea) citește deja `QueueReading` și nu se schimbă.
-    func activationQueues() async throws -> [QueueReading] { [] }
+    /// Cozile de la standuri (`getQueues`), pentru toate punctele de interes care au senzor de coadă.
+    /// Un server care nu are încă ruta răspunde 404: asta înseamnă „fără date despre cozi”, nu o eroare.
+    /// `status: no_data` devine o citire care nu e proaspătă, deci nu se folosește și nu se arată ca liberă.
+    func activationQueues() async throws -> [QueueReading] {
+        let eventID = try await fetchCurrentEvent().eventId
+        let response = try await call { try await self.client.getQueues(path: .init(eventId: eventID)) }
+        switch response {
+        case .ok(let ok):
+            return try ok.body.json.queues.compactMap { queue in
+                guard let level = QueueReading.Level(rawValue: queue.level.rawValue),
+                      let trend = QueueReading.Trend(rawValue: queue.trend.rawValue) else { return nil }
+                return QueueReading(
+                    poiID: queue.poiId, waiting: queue.waiting, waitSeconds: queue.waitSeconds, level: level,
+                    trend: trend, isFresh: queue.status == .ok)
+            }
+        case .unauthorized: throw FestivalServiceError.notAuthorized
+        case .notFound, .undocumented: return []
+        }
+    }
 
     // MARK: Statistici
 

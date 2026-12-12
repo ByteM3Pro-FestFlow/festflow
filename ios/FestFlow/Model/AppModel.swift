@@ -255,14 +255,14 @@ final class AppModel {
     /// Fără server nu există aglomerație, deci nici comutatorul ei de pe hartă.
     var showsCrowding: Bool { !service.isSampleData }
 
-    /// Recitește aglomerația. La o eroare rămâne ultimul răspuns: harta e orientativă, nu se golește la o sincopă.
+    /// Recitește aglomerația și cozile de la standuri. La o eroare de ocupare rămâne ultimul răspuns: harta e
+    /// orientativă, nu se golește la o sincopă. Cozile, în schimb, nu se țin după o eroare.
     func refreshCrowding() async {
         guard showsCrowding else { return }
         async let readings = try? service.activationQueues()
         if let fresh = try? await service.crowding() { crowding = fresh }
-        if let readings = await readings {
-            queues = Dictionary(readings.map { ($0.poiID, $0) }, uniquingKeysWith: { _, last in last })
-        }
+        // Fără răspuns despre cozi nu se știe nimic despre ele: regula și lista se întorc la încărcarea zonei.
+        queues = Dictionary((await readings ?? []).map { ($0.poiID, $0) }, uniquingKeysWith: { _, last in last })
     }
 
     /// SwiftUI anulează încărcarea când ecranul dispare; asta nu e o eroare de arătat.

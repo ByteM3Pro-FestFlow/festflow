@@ -57,6 +57,30 @@ struct APIFestivalServiceTests {
 
     @Test func sampleDataHasNoCrowding() async throws {
         #expect(try await SampleFestivalService().crowding() == nil)
+        #expect(try await SampleFestivalService().activationQueues().isEmpty)
+    }
+
+    @Test func queuesAreReadPerActivationAndNoDataIsNotFresh() async throws {
+        await server.answer("getQueues", with: """
+            {"event_id":"beach-please-2025","as_of":"2025-07-12T21:42:00Z","simulated":true,"queues":[
+              {"poi_id":"partener-essence","name":"Essence","category":"activation","zone_id":"perimetru","brand":"Essence",
+               "waiting":4,"wait_seconds":170,"level":"free","trend":"steady","measured_at":"2025-07-12T21:41:00Z","status":"ok"},
+              {"poi_id":"partener-lidl","name":"Lidl","category":"activation","zone_id":"muzeul-planetelor",
+               "waiting":14,"level":"busy","trend":"rising","measured_at":"2025-07-12T21:20:00Z","status":"no_data"}
+            ]}
+            """)
+        let queues = try await service.activationQueues()
+        #expect(queues == [
+            QueueReading(poiID: "partener-essence", waiting: 4, waitSeconds: 170, level: .free, trend: .steady, isFresh: true),
+            QueueReading(poiID: "partener-lidl", waiting: 14, level: .busy, trend: .rising, isFresh: false),
+        ])
+        #expect(await server.requests.last?.line == "GET /v1/events/beach-please-2025/queues")
+    }
+
+    @Test func serverWithoutQueuesMeansNoQueueData() async throws {
+        // Ruta nu există încă pe server: fără date, nu eroare.
+        await server.fail("/queues", status: 404)
+        #expect(try await service.activationQueues().isEmpty)
     }
 
 

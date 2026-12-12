@@ -1775,20 +1775,25 @@ extension Components {
         public struct IngestRejection: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IngestRejection/id`.
             public var id: Components.Schemas.Uuid
+            /// `unknown_poi` apare doar la citirile de coadă.
+            ///
             /// - Remark: Generated from `#/components/schemas/IngestRejection/reason`.
             @frozen public enum ReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case unknownDevice = "unknown_device"
                 case unknownZone = "unknown_zone"
                 case unknownSensor = "unknown_sensor"
+                case unknownPoi = "unknown_poi"
                 case invalid = "invalid"
             }
+            /// `unknown_poi` apare doar la citirile de coadă.
+            ///
             /// - Remark: Generated from `#/components/schemas/IngestRejection/reason`.
             public var reason: Components.Schemas.IngestRejection.ReasonPayload
             /// Creates a new `IngestRejection`.
             ///
             /// - Parameters:
             ///   - id:
-            ///   - reason:
+            ///   - reason: `unknown_poi` apare doar la citirile de coadă.
             public init(
                 id: Components.Schemas.Uuid,
                 reason: Components.Schemas.IngestRejection.ReasonPayload
@@ -1937,6 +1942,193 @@ extension Components {
                 case people
                 case load
                 case trend
+            }
+        }
+        /// `no_data`: serverul nu a primit nicio citire de la senzor în ultimele 60 de
+        /// secunde reale. Cât simularea este în pauză, starea nu se schimbă.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SensorStatus`.
+        @frozen public enum SensorStatus: String, Codable, Hashable, Sendable, CaseIterable {
+            case ok = "ok"
+            case noData = "no_data"
+        }
+        /// - Remark: Generated from `#/components/schemas/Queues`.
+        public struct Queues: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Queues/event_id`.
+            public var eventId: Components.Schemas.Slug
+            /// - Remark: Generated from `#/components/schemas/Queues/as_of`.
+            public var asOf: Components.Schemas.Timestamp
+            /// Adevărat dacă ceasul este simulat sau dacă cel puțin o coadă vine de la un senzor virtual.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Queues/simulated`.
+            public var simulated: Swift.Bool
+            /// Punctele de interes care au trimis cel puțin o citire în seara în curs, în
+            /// ordinea `poi_id`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Queues/queues`.
+            public var queues: [Components.Schemas.PoiQueue]
+            /// Creates a new `Queues`.
+            ///
+            /// - Parameters:
+            ///   - eventId:
+            ///   - asOf:
+            ///   - simulated: Adevărat dacă ceasul este simulat sau dacă cel puțin o coadă vine de la un senzor virtual.
+            ///   - queues: Punctele de interes care au trimis cel puțin o citire în seara în curs, în
+            public init(
+                eventId: Components.Schemas.Slug,
+                asOf: Components.Schemas.Timestamp,
+                simulated: Swift.Bool,
+                queues: [Components.Schemas.PoiQueue]
+            ) {
+                self.eventId = eventId
+                self.asOf = asOf
+                self.simulated = simulated
+                self.queues = queues
+            }
+            public enum CodingKeys: String, CodingKey {
+                case eventId = "event_id"
+                case asOf = "as_of"
+                case simulated
+                case queues
+            }
+        }
+        /// Coada de la un punct de interes, din ultima citire de până acum, pe ceasul
+        /// evenimentului. Este o numărătoare într-un punct, ca la senzorii de la porți:
+        /// exactă, fără identitate, deci nu se ascunde sub 10 oameni.
+        ///
+        /// Când `status` este `no_data`, `waiting`, `wait_seconds`, `level` și `trend` sunt
+        /// ultimele valori cunoscute, nu cele de acum: clientul scrie „fără date” și nu
+        /// arată coada ca liberă.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PoiQueue`.
+        public struct PoiQueue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/poi_id`.
+            public var poiId: Components.Schemas.Slug
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/category`.
+            public var category: Components.Schemas.PoiCategory
+            /// Zona care conține punctul sau perimetrul, ca în `/pois`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/zone_id`.
+            public var zoneId: Components.Schemas.Slug?
+            /// Partenerul, pentru activări.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/brand`.
+            public var brand: Swift.String?
+            /// Oameni la coadă la ultima citire.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/waiting`.
+            public var waiting: Swift.Int
+            /// Așteptarea estimată pentru cineva care se așază acum, din ultima citire.
+            /// Lipsește când citirea nu o are.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/wait_seconds`.
+            public var waitSeconds: Swift.Int?
+            /// Cât de aglomerat este. Din așteptarea estimată, când ultima citire o are:
+            /// sub 3 minute `free`, sub 8 minute `moderate`, altfel `busy`. Fără ea, din
+            /// `waiting`: 0–3 oameni `free`, 4–10 `moderate`, peste 10 `busy`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/level`.
+            @frozen public enum LevelPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case free = "free"
+                case moderate = "moderate"
+                case busy = "busy"
+            }
+            /// Cât de aglomerat este. Din așteptarea estimată, când ultima citire o are:
+            /// sub 3 minute `free`, sub 8 minute `moderate`, altfel `busy`. Fără ea, din
+            /// `waiting`: 0–3 oameni `free`, 4–10 `moderate`, peste 10 `busy`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/level`.
+            public var level: Components.Schemas.PoiQueue.LevelPayload
+            /// Încotro merge coada: `waiting` din ultima citire față de citirea cea mai
+            /// apropiată de momentul cu 5 minute mai devreme, pe ceasul evenimentului,
+            /// dintre cele cu cel mult 10 minute mai vechi decât ultima. O diferență de cel
+            /// mult un om este `steady`; la fel când nu există o citire mai veche.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/trend`.
+            @frozen public enum TrendPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case falling = "falling"
+                case steady = "steady"
+                case rising = "rising"
+            }
+            /// Încotro merge coada: `waiting` din ultima citire față de citirea cea mai
+            /// apropiată de momentul cu 5 minute mai devreme, pe ceasul evenimentului,
+            /// dintre cele cu cel mult 10 minute mai vechi decât ultima. O diferență de cel
+            /// mult un om este `steady`; la fel când nu există o citire mai veche.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/trend`.
+            public var trend: Components.Schemas.PoiQueue.TrendPayload
+            /// Momentul ultimei citiri, pe ceasul evenimentului.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/measured_at`.
+            public var measuredAt: Components.Schemas.Timestamp
+            /// `ok`: există o citire din ultimele 5 minute de pe ceasul evenimentului.
+            /// `no_data`: nu există, deci coada nu se cunoaște și nu se arată ca liberă.
+            /// Cât simularea este în pauză, starea nu se schimbă.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PoiQueue/status`.
+            public var status: Components.Schemas.SensorStatus
+            /// Creates a new `PoiQueue`.
+            ///
+            /// - Parameters:
+            ///   - poiId:
+            ///   - name:
+            ///   - category:
+            ///   - zoneId: Zona care conține punctul sau perimetrul, ca în `/pois`.
+            ///   - brand: Partenerul, pentru activări.
+            ///   - waiting: Oameni la coadă la ultima citire.
+            ///   - waitSeconds: Așteptarea estimată pentru cineva care se așază acum, din ultima citire.
+            ///   - level: Cât de aglomerat este. Din așteptarea estimată, când ultima citire o are:
+            ///   - trend: Încotro merge coada: `waiting` din ultima citire față de citirea cea mai
+            ///   - measuredAt: Momentul ultimei citiri, pe ceasul evenimentului.
+            ///   - status: `ok`: există o citire din ultimele 5 minute de pe ceasul evenimentului.
+            public init(
+                poiId: Components.Schemas.Slug,
+                name: Swift.String,
+                category: Components.Schemas.PoiCategory,
+                zoneId: Components.Schemas.Slug? = nil,
+                brand: Swift.String? = nil,
+                waiting: Swift.Int,
+                waitSeconds: Swift.Int? = nil,
+                level: Components.Schemas.PoiQueue.LevelPayload,
+                trend: Components.Schemas.PoiQueue.TrendPayload,
+                measuredAt: Components.Schemas.Timestamp,
+                status: Components.Schemas.SensorStatus
+            ) {
+                self.poiId = poiId
+                self.name = name
+                self.category = category
+                self.zoneId = zoneId
+                self.brand = brand
+                self.waiting = waiting
+                self.waitSeconds = waitSeconds
+                self.level = level
+                self.trend = trend
+                self.measuredAt = measuredAt
+                self.status = status
+            }
+            public enum CodingKeys: String, CodingKey {
+                case poiId = "poi_id"
+                case name
+                case category
+                case zoneId = "zone_id"
+                case brand
+                case waiting
+                case waitSeconds = "wait_seconds"
+                case level
+                case trend
+                case measuredAt = "measured_at"
+                case status
             }
         }
         /// - Remark: Generated from `#/components/schemas/Clock`.

@@ -1477,6 +1477,122 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Coada de acum la fiecare punct de interes care are senzor de coadă.
+    ///
+    /// Câte un element pentru fiecare punct de interes care a trimis cel puțin o citire
+    /// în seara în curs, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
+    /// listă; asta nu înseamnă că este liber.
+    ///
+    /// Sunt numărători într-un punct, ca la senzorii de la porți: exacte, fără
+    /// identitate. Nu vin din date personale, deci nu se ascund niciodată, nici sub 10
+    /// oameni. O coadă care tace are `status: no_data`; asta nu înseamnă coadă goală.
+    /// Nu are unealtă MCP în v1.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/events/{event_id}/queues`.
+    /// - Remark: Generated from `#/paths//v1/events/{event_id}/queues/get(getQueues)`.
+    public func getQueues(_ input: Operations.GetQueues.Input) async throws -> Operations.GetQueues.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.GetQueues.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/v1/events/{}/queues",
+                    parameters: [
+                        input.path.eventId
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.GetQueues.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Queues.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                case 401:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Unauthorized.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .unauthorized(.init(body: body))
+                case 404:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.NotFound.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .notFound(.init(body: body))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
     /// Ceasul evenimentului.
     ///
     /// Spune ce oră este în seara simulată și cum se trece din timp real în timpul
