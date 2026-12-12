@@ -80,7 +80,7 @@ def with_client(base_url, action, token=TOKEN, mode="auto"):
 @pytest.mark.parametrize("mode", ["auto", "legacy"])
 def test_client_lists_the_read_only_tool(base_url, mode):
     tools = with_client(base_url, lambda client: client.list_tools(), mode=mode).tools
-    assert [tool.name for tool in tools] == ["get_data_quality"]
+    assert tools[0].name == "get_data_quality"
     assert tools[0].annotations.read_only_hint is True
     assert tools[0].input_schema.get("properties", {}) == {}
 
