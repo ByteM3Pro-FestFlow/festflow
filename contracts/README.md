@@ -148,6 +148,7 @@ Reguli:
 - Trecerile numărate de senzori nu vin din date personale și nu se ascund. Un senzor care tace are `status: no_data` și nicio cifră.
 - La fel cozile de la standuri: sunt numărători într-un punct, exacte și fără identitate, deci nu se ascund nici sub 10 oameni. O coadă fără citire în ultimele 5 minute de pe ceasul evenimentului are `status: no_data` și nu se arată ca liberă.
 - Două excepții, amândouă în afara MCP: statisticile unui telefon le cere doar telefonul respectiv (panoul le cere doar pentru marionete), iar punctele de pe harta live nu au identitate (`dot_id` este generat pe conexiune).
+- Statisticile unui telefon au și vizitele lui din seara cerută (`visits`: zonă, început, sfârșit) și intervalul din perimetru (`stay`), pentru povestea „Festivalul tău” din aplicație. Sunt intervale pe zone, fără coordonate, derivate la citire din evenimentele telefonului, deci dispar odată cu ele. Nu apar în alt răspuns, în fluxul live sau în MCP, iar panoul nu le afișează nici pentru marionete.
 
 **Câmpuri goale.** Un câmp fără valoare lipsește din răspuns. `null` nu apare nicăieri.
 
