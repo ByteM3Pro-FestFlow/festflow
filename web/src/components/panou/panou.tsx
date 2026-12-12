@@ -27,6 +27,7 @@ import { GraficSeara } from "./grafic-seara";
 import { CENTRE } from "./harta";
 import { Nevoi } from "./nevoi";
 import { Silueta } from "./mici";
+import { Senzori } from "./senzori";
 import { ZoneDePromovat } from "./promovare";
 import { Sondaj } from "./sondaj";
 import { TabelZone } from "./tabel-zone";
@@ -238,6 +239,8 @@ export function Panou({ rol }: { rol: Rol }) {
         )}
 
         <Cifre {...situatieAcum} istoric={istoric} zone={zone} filtrat={artist !== null} />
+
+        <Senzori lista={server?.senzori ?? null} />
 
         {/* Pe telefon coloanele dispar, iar acțiunile trec înaintea hărții. */}
         <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.52fr)_minmax(0,0.98fr)] lg:items-start">
