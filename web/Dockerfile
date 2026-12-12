@@ -8,6 +8,7 @@ COPY web/scripts ./scripts
 RUN npm ci --no-audit --no-fund
 COPY map /app/map
 COPY design/generated/tokens.css /app/design/generated/tokens.css
+COPY design/tokens.json /app/design/tokens.json
 COPY web ./
 RUN npm run build
 
