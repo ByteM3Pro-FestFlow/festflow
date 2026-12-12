@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react";
 import { FlaskConical, Pause, Play, RotateCcw, Server, X } from "lucide-react";
 import { ContinuousTabs } from "@/components/continuous-tabs";
 import { HartaLive } from "@/components/live/harta-live";
+import { SeIntampla } from "@/components/live/pagina-live";
 import { Marca, Vederi } from "@/components/vederi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -277,6 +278,8 @@ export function Panou({ rol }: { rol: Rol }) {
             />
           </div>
           <div className="contents min-w-0 flex-col gap-4 lg:flex">
+            {/* Lângă hartă, ca sosirile să se vadă pe aceeași pagină cu graficul. */}
+            {legat && <SeIntampla momente={flux.momente} onAlege={setZonaAleasa} />}
             {admin && (
               <div className="order-first flex min-w-0 flex-col gap-4 lg:order-none">
                 <Nevoi
