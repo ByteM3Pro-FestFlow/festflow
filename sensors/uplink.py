@@ -30,6 +30,7 @@ BODY_MAX = 256 * 1024  # un IngestResult cu BATCH_MAX citiri respinse are ~100 K
 REASON_MAX = 40        # textul venit de la server intră limitat în eroare
 REASONS_SHOWN = 5
 ERROR_MAX = 200
+CRASH_RELOG_S = 300    # aceeași cădere din buclă se scrie din nou în jurnal cel mult o dată la atâtea secunde
 BODY_DEADLINE_S = 10   # tot răspunsul are atâtea secunde; pe lângă cele 5 s ale fiecărei citiri din rețea
 
 
@@ -62,8 +63,8 @@ def ingest_result(body: bytes, ids: list) -> dict | None:
 
 
 def clean(text: str) -> str:
-    """Un text venit din afară, fără nimic ce nu se poate tipări: rânduri noi, secvențe de
-    terminal sau caractere pe care `print` nu le poate scrie devin `?`."""
+    """Un text venit din afară, fără caractere netipăribile: rândurile noi, secvențele de
+    terminal și caracterele stricate (jumătăți de pereche Unicode) devin `?`."""
     return "".join(c if c.isprintable() else "?" for c in text)
 
 
@@ -287,7 +288,7 @@ class Uplink:
 
     def run(self) -> None:
         next_flush = self.now() + WINDOW_S
-        crash = ""
+        crash, crash_at = "", -1e9
         while True:
             try:
                 if self.now() >= next_flush:
@@ -295,11 +296,10 @@ class Uplink:
                     next_flush = self.now() + WINDOW_S
                 self.clock.correction()      # și când nu e nimic de trimis, ca aplicația să știe
                 self.send()
-                crash = ""                   # după o iterație reușită, aceeași cădere se scrie din nou
-            except Exception as e:           # bucla nu se oprește; o cădere repetată se scrie o singură dată
+            except Exception as e:           # bucla nu se oprește; o cădere repetată se scrie rar, nu la fiecare pas
                 text = f"{type(e).__name__}: {short(e)}"
-                if text != crash:
-                    crash = text
+                if text != crash or self.now() - crash_at >= CRASH_RELOG_S:
+                    crash, crash_at = text, self.now()
                     try:
                         log(f"Trimiterea s-a împiedicat: {crash}")
                     except Exception:

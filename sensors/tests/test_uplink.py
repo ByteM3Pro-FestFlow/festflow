@@ -318,25 +318,27 @@ check(up4.error == "citiri respinse de server: " + "b" * 40 + " (3)", "reasons t
 
 # Un server care trimite răspunsul câte un octet nu ține send() blocat: corpul are un termen total.
 reply[0] = None; ids = fill(1) or [r["id"] for r in up4.queue]; sent = up4.sent
-uplink.BODY_DEADLINE_S, drip[0] = 1.0, 0.25
+deadline = uplink.BODY_DEADLINE_S; uplink.BODY_DEADLINE_S, drip[0] = 1.0, 0.25
 started = time.monotonic(); up4.send(); took = time.monotonic() - started
-drip[0] = 0.0
+drip[0] = 0.0; uplink.BODY_DEADLINE_S = deadline
 check(took < 4 and [r["id"] for r in up4.queue] == ids and up4.sent == sent and up4.ok is False and up4.error != "",
       f"a dripping answer is given up after the body deadline ({took:.1f} s) and the batch is kept")
 up4.send()
 check(not up4.queue and up4.ok is True, "and the next normal answer delivers it")
 
-# După o iterație reușită, aceeași cădere din run() se scrie din nou.
+# O cădere care se repetă în run() se scrie din nou abia după 5 minute, cu tipul ei, nu la fiecare pas:
+# o adresă de API greșită ar umple altfel jurnalul.
 now7 = [0.0]
 up7 = Uplink(url, "t", "senzor-poarta-arena", False, lambda: True,
              clock=lambda: now7[0], wall=lambda: 1781000000.0, clock_synced=lambda: True)
 calls7, sleeps7 = [], []
 def flaky7():
     calls7.append(1)
-    if len(calls7) in (1, 2, 4): raise RuntimeError("cădere de test")
+    if len(calls7) % 2: raise RuntimeError("cădere de test")      # cade o dată la două iterații
 def fake_sleep7(s):
     sleeps7.append(s); now7[0] += s
-    if len(sleeps7) >= 5: raise Stop()
+    if len(sleeps7) == 60: now7[0] += 300
+    if len(sleeps7) >= 62: raise Stop()
 up7.send, up7.sleep = flaky7, fake_sleep7
 del logs[:]
 try:
@@ -344,7 +346,27 @@ try:
 except Stop:
     pass
 check(sum("cădere de test" in m for m in logs) == 2 and all("RuntimeError" in m for m in logs),
-      f"a failure in run() is logged again after a good iteration, with its type ({logs})")
+      f"a failure that keeps coming back in run() is logged once, then again after 5 minutes, with its type ({len(logs)} lines)")
+# Nici un jurnal care cade nu oprește bucla.
+uplink.log = broken_log
+calls7.clear(); sleeps7.clear()
+try:
+    up7.run(); how = "returned"
+except Stop:
+    how = "stopped"
+except Exception as e:
+    how = repr(e)
+uplink.log = logs.append
+check(how == "stopped" and len(sleeps7) == 62, f"a failing log does not stop run() ({how})")
+# Și textul unei excepții ajunge curățat în stare.
+up8 = Uplink("http://127.0.0.1:1", "t", "senzor-poarta-arena", False, lambda: True,
+             clock=lambda: 0.0, wall=lambda: 1781000000.0, clock_synced=lambda: True)
+def bad_clock(): raise RuntimeError("linia 1\nlinia 2\x1b[31m \ud800")
+up8.clock.correction = bad_clock
+with up8.lock: up8.queue.append(up8._reading("in", 1, 5))
+del logs[:]; up8.send()
+check(up8.status()["ok"] is False and up8.status()["error"] == "linia 1?linia 2?[31m ?" and logs and logs[0].isprintable(),
+      f"the text of an exception is cleaned too ({up8.status()['error']!r})")
 reply[0] = None
 uplink.log = real_log
 server.shutdown()
