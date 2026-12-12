@@ -1077,9 +1077,9 @@ paths:
                     open: true
                     arriving_15m:
                       hidden: false
-                      people: 170
-                      devices: 34
-                    arrival_share: 0.09
+                      people: 208
+                      devices: 42
+                    arrival_share: 0.11
                     entries_5m: 40
                     queue: 12
                     wait_seconds: 7
@@ -1097,9 +1097,9 @@ paths:
                     open: true
                     arriving_15m:
                       hidden: false
-                      people: 1650
-                      devices: 330
-                    arrival_share: 0.91
+                      people: 1612
+                      devices: 322
+                    arrival_share: 0.89
                     entries_5m: 310
                     queue: 180
                     wait_seconds: 144
@@ -1160,8 +1160,8 @@ paths:
                         unit: people
                         estimate:
                           hidden: false
-                          people: 1650
-                          devices: 330
+                          people: 1612
+                          devices: 322
                         source: gate_staffing
                         as_of: '2025-07-12T18:30:00Z'
                       - metric: gate.gap
@@ -1309,7 +1309,7 @@ paths:
                         name: Acces rapid Vest
                     summary: Mut 2 angajați de la Poarta Arenei la Acces rapid Vest.
                     reasoning: >-
-                      În 15 minute ajung aproximativ 1.650 de oameni la Acces rapid Vest, iar
+                      În 15 minute ajung aproximativ 1.600 de oameni la Acces rapid Vest, iar
                       poarta are un angajat din trei. Poarta Arenei are doi în plus și nicio coadă.
                     evidence:
                       - metric: gate.arriving_15m
@@ -1321,8 +1321,8 @@ paths:
                           name: Acces rapid Vest
                         estimate:
                           hidden: false
-                          people: 1650
-                          devices: 330
+                          people: 1612
+                          devices: 322
                         source: gate_staffing
                         as_of: '2025-07-12T18:30:00Z'
                       - metric: gate.gap
