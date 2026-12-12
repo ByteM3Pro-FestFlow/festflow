@@ -201,9 +201,11 @@ async function citeste(semnal: AbortSignal, trimite: (m: Mesaj) => void) {
   }
 }
 
-export function useLive(): StareLive {
+/** `activ` fals: fără server, panoul nu mai încearcă fluxul. */
+export function useLive(activ = true): StareLive {
   const [stare, trimite] = useReducer(reduce, GOALA);
   useEffect(() => {
+    if (!activ) return;
     const oprire = new AbortController();
     (async () => {
       while (!oprire.signal.aborted) {
@@ -214,7 +216,7 @@ export function useLive(): StareLive {
       }
     })();
     return () => oprire.abort();
-  }, []);
+  }, [activ]);
   return stare;
 }
 
@@ -234,7 +236,7 @@ export function useOra(ceas: Ceas | null) {
 export const oraLocala = (ms: number) =>
   new Date(ms).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Bucharest" });
 
-export function useMarionete() {
+export function useMarionete(activ = true) {
   const [lista, setLista] = useState<Marioneta[]>([]);
   const reia = useCallback(async () => {
     try {
@@ -245,13 +247,14 @@ export function useMarionete() {
     }
   }, []);
   useEffect(() => {
+    if (!activ) return;
     const prima = setTimeout(reia, 0);
     const id = setInterval(reia, 1500);
     return () => {
       clearTimeout(prima);
       clearInterval(id);
     };
-  }, [reia]);
+  }, [reia, activ]);
 
   /** Spune dacă mutarea a ajuns la server. */
   const muta = useCallback(async (id: string, [lon, lat]: Punct) => {
