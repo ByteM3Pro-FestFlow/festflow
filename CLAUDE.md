@@ -36,6 +36,8 @@ Acest fișier se încarcă la fiecare sesiune, deci rămâne scurt. Detaliile st
 
 `ios/`, `backend/`, `web/`, `contracts/`, `simulator/`, `sensors/`, `infra/`, `docs/`. Fiecare director de cod are propriul `CLAUDE.md` scurt, care se încarcă doar când lucrezi acolo și spune ce fișiere din `docs/` contează.
 
+`map/` ține harta demo comună, pe care o citesc toate componentele: fișierul de folosit este `map/demo-map.geojson`, iar formatul și zonele sunt în `map/README.md`.
+
 ## Adrese
 
 Serverul este Mac mini-ul; totul trece prin tunelul Cloudflare `festflow`. Clienții iau adresa din configurare, nu o scriu direct în cod, ca demo-ul să poată rula și local.

@@ -8,3 +8,4 @@ Citește: `docs/09-simulator-harta-demo.md` (harta, cele trei feluri de telefoan
 - Telefoanele merg doar pe alei, cu viteză de pieton și eroare GPS de 5–15 m.
 - Scenariul fix al serii este și testul de aur din CI; schimbările lui cer actualizarea valorilor așteptate.
 - Motorul de simulare este task complex (Fable).
+- Harta demo comună stă în `map/`, la rădăcina repo-ului: sursa în `map/demo-map.toml`, exportul în `map/demo-map.geojson`. Se editează doar sursa, apoi `uv run festflow-sim map build`. Formatul este în `map/README.md`, starea în `PROGRES.md`.
