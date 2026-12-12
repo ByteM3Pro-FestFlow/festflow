@@ -3,6 +3,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Map as HartaGL } from "maplibre-gl";
 import { Beer, BriefcaseMedical, FerrisWheel, Handshake, Info, ShoppingBag, Toilet, Utensils } from "lucide-react";
+import { INTRARE, type Inele, LATIME_INEL, PRAGURI, cerc } from "@/lib/inele";
 import { CADRU, type CategoriePunct, PERIMETRU, PORTI, PUNCTE_INTERES, type Punct, ZONE, elemente } from "@/lib/harta";
 
 /** Harta oficială e rotită față de nord; așa zonele stau drepte pe ecran. */
@@ -75,6 +76,87 @@ export function incadreaza(harta: HartaGL, duration = 0) {
     center: harta.unproject([(x0 + x1) / 2, (y0 + y1) / 2]),
     zoom: harta.getZoom() + Math.log2(Math.min((w - 2 * margine) / (x1 - x0), (h - 2 * margine) / (y1 - y0))),
     duration,
+  });
+}
+
+/** Drumul: inelul de 5 km încape în cadru, cu puțin loc în jur. */
+export function incadreazaDrum(harta: HartaGL, duration = 0) {
+  const { clientWidth: w, clientHeight: h } = harta.getContainer();
+  if (!w || !h) return;
+  // Pe un ecran îngust, inelul de 5 km ar ajunge sub comutatorul din colț, deci coboară puțin.
+  const sus = w < 640 ? 56 : 0;
+  harta.easeTo({
+    center: INTRARE,
+    zoom: Math.log2(Math.min(w, h - sus) / (2.12 * PRAGURI[0] * PX_PE_METRU)),
+    offset: [0, sus / 2],
+    duration,
+  });
+}
+
+/** Straturile drumului; se văd doar cât harta arată drumul. */
+export const STRATURI_DRUM = ["inele", "inele-linie", "intrare"];
+/** Straturile incintei care, micșorate la 5 km, ar fi doar o pată. */
+export const STRATURI_DOAR_INCINTA = ["zone-halou", "porti"];
+
+/** Benzile dintre cercuri. Cu cât sunt mai mulți oameni pe un inel, cu atât banda lui e mai intensă. */
+export function benziInele(inele: Inele["rings"]) {
+  const oameni = (prag: number) => {
+    const e = inele.find((r) => r.distance_m === prag)?.on_the_way;
+    // Un grup ascuns are între 1 și 9 telefoane: se vede slab, dar nu ca un inel gol.
+    return !e ? 0 : e.hidden ? -1 : (e.people ?? 0);
+  };
+  const maxim = Math.max(1, ...PRAGURI.map(oameni));
+  return {
+    type: "FeatureCollection" as const,
+    features: PRAGURI.map((prag) => ({
+      type: "Feature" as const,
+      properties: { prag, tarie: oameni(prag) < 0 ? 0.12 : oameni(prag) / maxim },
+      geometry: {
+        type: "Polygon" as const,
+        coordinates: [cerc(prag), ...(prag > LATIME_INEL ? [cerc(prag - LATIME_INEL).reverse()] : [])],
+      },
+    })),
+  };
+}
+
+/** Cercurile sunt geometrie pe hartă, deci au metri reali la orice zoom. */
+export function adaugaInele(harta: HartaGL) {
+  harta.addSource("inele", { type: "geojson", data: benziInele([]) });
+  harta.addSource("inele-cercuri", {
+    type: "geojson",
+    data: {
+      type: "FeatureCollection",
+      features: PRAGURI.map((prag) => ({ type: "Feature", properties: { prag }, geometry: { type: "LineString", coordinates: cerc(prag) } })),
+    },
+  });
+  harta.addSource("intrare", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: INTRARE } } });
+  const ascuns = { visibility: "none" } as const;
+  harta.addLayer(
+    {
+      id: "inele",
+      type: "fill",
+      source: "inele",
+      layout: ascuns,
+      paint: { "fill-color": culoare("bilet"), "fill-opacity": ["interpolate", ["linear"], ["get", "tarie"], 0, 0.02, 1, 0.42] },
+    },
+    "perimetru",
+  );
+  harta.addLayer(
+    {
+      id: "inele-linie",
+      type: "line",
+      source: "inele-cercuri",
+      layout: ascuns,
+      paint: { "line-color": culoare("foreground"), "line-opacity": 0.32, "line-width": 1.2, "line-dasharray": [3, 4] },
+    },
+    "perimetru",
+  );
+  harta.addLayer({
+    id: "intrare",
+    type: "circle",
+    source: "intrare",
+    layout: ascuns,
+    paint: { "circle-radius": 4, "circle-color": culoare("foreground"), "circle-stroke-color": culoare("background"), "circle-stroke-width": 2 },
   });
 }
 
