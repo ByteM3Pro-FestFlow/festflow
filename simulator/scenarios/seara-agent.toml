@@ -1,0 +1,231 @@
+name = "Seara agentului"
+description = "Seara pe care o urmărește agentul de operațiuni, peste dispecerul automat: 6.000 de oameni din program și șase momente. 18:40, se anunță un tren spre Acces rapid Est; 19:45, Acces rapid Vest se blochează când sosesc oamenii pentru Oscar; 20:40, barurile din Arena sunt copleșite; 21:35, Muzeul Planetelor pierde public; 22:45, pleacă o parte din personal, iar la 23:00 urmează o urgență medicală în Arena; 23:40, A$AP Rocky întârzie. Încetinește singură la fiecare moment."
+
+[settings]
+people = 6000
+dispatcher = true
+# Un culoar scanează biletul și verifică bagajul: 12 oameni pe minut, nu 25, deci un tren
+# care coboară deodată umple poarta.
+gate_rate = 12
+staff_gate = 2
+staff_security = 10
+# Medicii nu stau la scenă, ca de obicei, ci la cele două puncte de prim ajutor (mai jos).
+staff_medical = 0
+
+# --------------------------------------------------------------------- de la început
+
+# Punctele de prim ajutor: Food Corner și Scena Centrală. Arena nu are medic al ei.
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "staff"
+action = "add"
+role = "medical"
+zone = "food-corner"
+
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "staff"
+action = "add"
+role = "medical"
+zone = "scena-centrala"
+
+# Berăria este făcută pentru mulțime: cinci puncte de servire la fiecare bar, nu trei.
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-01"
+servers = 5
+
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-02"
+servers = 5
+
+# --------------------------------------------------------------------- 1. tren
+
+# Se anunță la 18:40 un tren cu 1.200 de oameni, care ajung la Acces rapid Est între 19:00
+# și 19:07. Telefoanele lor trimit ETA de pe drum; prognoza dispecerului îl vede abia cu
+# cinci minute înainte.
+[[incidents]]
+at = "18:40"
+kind = "challenge"
+challenge = "gate_surge"
+gate = "poarta-est"
+count = 1200
+spread_s = 420
+lead_s = 1200
+
+# --------------------------------------------------------------------- 2. poarta
+
+# 1.500 de oameni vin pentru Oscar (20:10) și ajung la Acces rapid Vest între 19:40 și
+# 19:50. La 19:45 poarta se blochează 12 minute: coada și cei care mai vin ocolesc spre
+# Acces rapid Est, unde ajung după 8–14 minute.
+[[incidents]]
+at = "19:25"
+kind = "command"
+cmd = "wave"
+gate = "poarta-vest"
+count = 1500
+spread_s = 600
+lead_s = 900
+label = "Sosiri pentru Oscar"
+
+[[incidents]]
+at = "19:45"
+kind = "challenge"
+challenge = "gate_failure"
+gate = "poarta-vest"
+duration_s = 720
+
+# --------------------------------------------------------------------- 3. baruri
+
+# Nimic programat: la sfârșitul concertului Oscar, Arena este plină, iar două dintre
+# cele trei baruri ale ei au peste 10 minute de așteptare până după începutul lui NAV.
+# Barurile din Berărie rămân libere.
+
+# --------------------------------------------------------------------- 4. zona
+
+# Muzeul Planetelor atrage mult mai puțin între 21:35 și 22:25.
+[[incidents]]
+at = "21:35"
+kind = "command"
+cmd = "zone"
+id = "muzeul-planetelor"
+pull = 0.2
+
+[[incidents]]
+at = "22:25"
+kind = "command"
+cmd = "zone"
+id = "muzeul-planetelor"
+pull = 1.0
+
+# --------------------------------------------------------------------- 5. medical
+
+[[incidents]]
+at = "22:45"
+kind = "challenge"
+challenge = "staff_shortage"
+share = 0.3
+
+[[incidents]]
+at = "23:00"
+kind = "challenge"
+challenge = "medical"
+zone = "arena"
+severity = 2
+
+# --------------------------------------------------------------------- 6. intarziere
+
+[[incidents]]
+at = "23:40"
+kind = "artist_delay"
+performance_id = "asap-rocky"
+delay_s = 900
+
+# --------------------------------------------------------------------- momentele
+
+[[moments]]
+id = "tren"
+title = "Val de la tren la Acces rapid Est"
+at = "18:40"
+until = "19:25"
+text = "Se anunță un tren cu 1.200 de oameni care ajung la Acces rapid Est între 19:00 și 19:07; dispecerul îi vede abia cu cinci minute înainte, iar coada crește până ajunge personalul."
+
+[[moments]]
+id = "poarta"
+title = "Acces rapid Vest se blochează"
+at = "19:45"
+until = "20:20"
+text = "Acces rapid Vest se blochează 12 minute exact când sosesc 1.500 de oameni pentru Oscar; coada ocolește și ajunge la Acces rapid Est după 8–14 minute."
+
+[[moments]]
+id = "baruri"
+title = "Barurile din Arena, copleșite"
+at = "20:40"
+until = "21:15"
+text = "La sfârșitul concertului Oscar și în pauză, două baruri din Arena au peste 10 minute de așteptare și oamenii renunță, în timp ce barurile din Berărie sunt libere."
+
+[[moments]]
+id = "zona"
+title = "Muzeul Planetelor pierde public"
+at = "21:35"
+until = "22:25"
+text = "Muzeul Planetelor atrage tot mai puțini oameni; după vreo 30 de minute, partea lui din public scade cu peste 35% și panoul îl trece la „Zone de promovat”."
+
+[[moments]]
+id = "medical"
+title = "Urgență medicală cu personal redus"
+at = "22:45"
+until = "23:20"
+text = "La 22:45 pleacă 30% din personal; la 23:00, la vârful concertului Lil Tecca, o urgență medicală în Arena cere doi medici, iar medicii sunt la Food Corner și la Scena Centrală."
+
+[[moments]]
+id = "intarziere"
+title = "A$AP Rocky întârzie"
+at = "23:40"
+until = "00:30"
+text = "A$AP Rocky anunță 15 minute de întârziere: concertul începe la 00:15, iar prognoza lui se mută."
+
+# --------------------------------------------------------------------- ceasul
+
+# Repede până la 18:30 și după 00:30; cel mult 24× la fiecare moment în care agentul are
+# ceva de făcut, ca un apel al modelului (vreo 10 secunde reale) să încapă înainte de
+# pagubă. Toată seara ține vreo 11 minute reale; tabelul este în README.md,
+# „Seara agentului”.
+[[clock]]
+at = "17:00"
+speed = 240
+
+[[clock]]
+at = "18:30"
+speed = 72
+
+[[clock]]
+at = "18:38"
+speed = 24
+
+[[clock]]
+at = "19:12"
+speed = 72
+
+[[clock]]
+at = "19:43"
+speed = 24
+
+[[clock]]
+at = "20:12"
+speed = 72
+
+[[clock]]
+at = "20:38"
+speed = 24
+
+[[clock]]
+at = "21:00"
+speed = 72
+
+[[clock]]
+at = "21:55"
+speed = 24
+
+[[clock]]
+at = "22:20"
+speed = 72
+
+[[clock]]
+at = "22:43"
+speed = 24
+
+[[clock]]
+at = "23:15"
+speed = 72
+
+[[clock]]
+at = "00:30"
+speed = 240

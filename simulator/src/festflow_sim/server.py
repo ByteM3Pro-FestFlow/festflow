@@ -143,6 +143,7 @@ class ControlRoom:
         message["scenarios"] = [
             {"id": s.id, "name": s.name, "description": s.description} for s in list_scenarios()
         ]
+        message["moments"] = [dict(m) for m in self.engine.scenario.moments]
         return message
 
     def status(self, client: Client | None = None) -> dict:

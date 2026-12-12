@@ -2,6 +2,26 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: seara agentului, scenariul `seara-agent` (parte din #134)
+
+**Stare:** gata, cu teste. Motorul, scorul, celelalte scenarii, seara de aur și reperele existente sunt neatinse. `seara-demo` a rămas cum era; momentul cerut de #134 stă acum în `seara-agent`, seara pe care rulează demo-ul.
+
+- **Seara:** 6.000 de oameni din program, dispecerul pornit și șase momente, cu orele în `[[moments]]` și în descriere: `tren` 18:40–19:25, `poarta` 19:45–20:20, `baruri` 20:40–21:15, `zona` 21:35–22:25, `medical` 22:45–23:20, `intarziere` 23:40–00:30. Tabelul, viteza și comparația sunt în `README.md`, „Seara agentului”.
+- **Momentele în date:** `Scenario.moments` (`id`, `title`, `text`, `start_t`, `end_t`), verificate la încărcare cu mesaje în română, și `hello.moments` (`PROTOCOL.md`). Pagina nu s-a schimbat.
+- **Ceasul:** 10 minute și 49 de secunde reale pentru toată seara; la momentele 1, 2, 3 și 5 agentul are 80, 67,5, 50 și 75 de secunde reale la 24× de la primul semn.
+- **Cifrele, fără dispecer / dispecerul singur / răspunsul scris de mână:** Acces rapid Est la tren 1.098 / 177 / 22 s cea mai lungă așteptare și 11.653 / 2.278 / 261 de oameni × minute; la poarta blocată 1.150 / 316 / 16 s și 15.446 / 3.339 / 85; renunțați la barurile din Arena 220 / 173 / 14, cu Berăria sub un minut; Muzeul Planetelor „de promovat” de la 22:11 / 22:05 / 22:07; urgența medicală pierdută / primul medic după 162 s / 0 s. Toată seara: 4.194 / 500,5 / 436,5 minute în care a lipsit câte un om, 3 / 1 / 1 provocări pierdute, 29.323 / 7.103 / 1.694 de oameni × minute la porți.
+- **Ce diferă de punctul de plecare al tichetului:**
+  - Culoarele trec 12 oameni pe minut, nu 25. La 25 pe minut, o poartă cu 4 culoare ține 100 de oameni pe minut, iar un tren de 900 de oameni în 7 minute nu face coadă; ar fi trebuit valuri de 2.000–2.500 de oameni, care umpleau Berăria.
+  - Trenul are 1.200 de oameni (nu 900); la 1.000 de oameni, așteptarea cu dispecerul era la limita țintei de 120 s.
+  - Momentul 2 are nevoie de oameni care sosesc: sosirile obișnuite la Vest sunt 10–15 pe minut. Scenariul adaugă un val de 1.500 de oameni pentru Oscar, la Vest, între 19:40 și 19:50 (o comandă `wave` programată, anunțată la 19:25).
+  - Barurile: nu e nevoie de robinete stricate. Cu 8.700 de oameni, două baruri din Arena trec singure de 10 minute la sfârșitul concertului Oscar și în pauză. Momentul începe la 20:40, nu la 20:45, și ține până la 21:15. Barurile din Berărie au 5 puncte de servire, nu 3 (comenzi `stand` la 17:00), ca să rămână libere și cu valurile.
+  - Muzeul Planetelor pierde atracția între 21:35 și 22:25, nu 21:30–22:30, ca între momente să rămână 20 de minute.
+  - Medicii: `staff_medical = 0` și doi medici adăugați la 17:00 la Food Corner și la Scena Centrală. Cu `staff_medical`, primul medic stă mereu în Arena și răspunde în 0 s, deci momentul 5 nu ar avea ce arăta.
+  - Sămânța este cea implicită (12).
+- **Răspunsul scris de mână** (`tests/test_seara_agent.py`): la 18:41 și la 19:46, cei 8 oameni de poartă sau de securitate cei mai apropiați de Est, fără să lase o poartă deschisă sub minim, plus 4 culoare la Est; eliberați și culoarele înapoi la 2 la 19:25 și 20:20. La 20:41, 5 puncte de servire la fiecare bar din Arena cu cel puțin 10 minute de așteptare. La 22:46, medicul rămas cel mai aproape de Arena, trimis acolo și eliberat la 22:55, ca dispecerul să-l poată trimite. Nu este agentul, ci reperul a ce poate face o comandă la timp.
+- **Teste:** `tests/test_seara_agent.py` (structura, ceasul, încărcarea momentelor, fiecare moment în cele trei moduri, ordinea modurilor, consistența, eliberarea personalului, aceeași seară de două ori). Reperele `baselines/seara-agent.on.json` și `.off.json`.
+- **De știut:** culoarele deschise cu `gate lanes` nu cer personal în motor, deci la porți o parte din câștig vine din culoare. Fără ele, doar cu cei 8 oameni, câștigul rămâne clar, dar mai mic: la tren 63 s și 702 oameni × minute, la poarta blocată 57 s și 551 (dispecerul singur: 177 s și 2.278, 316 s și 3.339). Momentul 4 nu are încă un răspuns: trebuie comanda de notificare.
+
 ## 13 decembrie 2026: scorul unei seri, fără camera de control (#239, pasul S5a)
 
 **Stare:** gata, cu teste. Motorul, scenariile, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră a serii nu s-a schimbat.

@@ -30,6 +30,7 @@ Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziți
               "zone_id": "arena", "start_t": 25200, "end_t": 30600, "popularity": 1.0}],
   "scenarios": [{"id": "seara-demo", "name": "Seara demo", "description": "…"}],
   "scenario": "seara-demo",
+  "moments": [{"id": "tren", "title": "Val de la tren la Acces rapid Est", "text": "…", "start_t": 6000, "end_t": 8700}],
   "settings": [{"key": "walk_speed", "label": "Viteza de mers", "group": "Mișcare", "type": "number",
                 "min": 0.5, "max": 2.0, "step": 0.05, "unit": "m/s", "live": true, "value": 1.15, "help": "…"}],
   "staff_roles": [{"id": "poarta", "name": "Poartă"}, {"id": "securitate", "name": "Securitate"}, {"id": "medical", "name": "Medical"}]
@@ -37,6 +38,8 @@ Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziți
 ```
 
 `hello` mai are două câmpuri despre conexiunea care îl primește, nu despre rulare: `"view_only": true` când conexiunea doar vede simularea și `"pin_control": true` când controlul vine din PIN-ul operatorului. Vezi „Doar vizualizare”, mai jos.
+
+`moments` sunt momentele de urmărit ale scenariului rulat, din `[[moments]]` (vezi `README.md`, „Seara agentului”), în ordinea orelor: `id`, `title` și `text` (o propoziție: la ce să te uiți), `start_t` (când apare primul semn) și `end_t` (când s-a încheiat), în secunde simulate. Un scenariu fără momente trimite o listă goală. Câmpul este opțional: un motor mai vechi nu îl trimite, iar o pagină care nu îl cunoaște îl ignoră.
 
 `map.pois` sunt punctele de interes din hartă (standuri, toalete, activări ale partenerilor; vezi `map/README.md`): `x`, `y` în metri, `zone_id` este zona care le conține sau id-ul perimetrului pentru promenadă, iar `brand`, `legend` și `legend_section` lipsesc când nu au valoare. `map.poi_categories` dă cele opt categorii în ordinea de afișat (`toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`), cu eticheta și numărul de puncte al fiecăreia. Punctele sunt doar pentru afișare: oamenii din simulare nu merg încă la ele. Cine este în jurul unui punct se află cu `inspect` pe o regiune.
 

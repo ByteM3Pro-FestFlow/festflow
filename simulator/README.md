@@ -64,6 +64,53 @@ Ce se întâmplă, cu timpul real numărat de la pornire, la viteza implicită:
 
 Cu `--speed N`, seara merge cu N× până la prima schimbare din scenariu (20:00); de acolo urmează orele din tabel. Pentru o repetiție rapidă, `--speed 360` ajunge la 20:00 în vreo 30 de secunde. Orice schimbare de viteză, din scenariu sau din pagină, ajunge și la API (`PUT /v1/simulation/clock`), ca ceasul serii să rămână același peste tot. „Repornește” începe din nou seara, oprită, la 17:00.
 
+## Seara agentului
+
+Scenariul `seara-agent` este seara pe care se arată agentul de operațiuni. Dispecerul automat merge tot timpul: el reacționează la ce vede acum (cozi, sosirile din următoarele cinci minute). Agentul lucrează peste el și câștigă prin anticipare, cu 15–30 de minute înainte și peste domenii. Seara are șase momente în care reflexele dispecerului ajung târziu, fiecare vizibil pe hartă și măsurabil în scor. `seara-demo` a rămas neschimbată.
+
+```bash
+uv run festflow-sim run --scenario seara-agent --start --port 8766
+FESTFLOW_API_URL=… FESTFLOW_API_TOKEN=… uv run festflow-sim run --scenario seara-agent --publish --reset-api --start
+uv run festflow-sim score --scenario seara-agent --dispatcher on
+```
+
+Nu da `--speed`: scenariul își pune singur viteza de la 17:00 și încetinește la 24× la fiecare moment în care agentul are ceva de făcut, ca un apel al modelului (vreo 10 secunde reale, adică 4 minute simulate la 24×) să încapă între primul semn și pagubă. Toată seara ține 10 minute și 49 de secunde reale.
+
+Setările: 6.000 de oameni din program, dispecerul pornit, 2 oameni de poartă la fiecare poartă, 10 de securitate, culoare de 12 treceri pe minut (scanarea biletului și verificarea bagajului; implicit sunt 25), doi medici la punctele de prim ajutor din Food Corner și Scena Centrală, nu în Arena, și cinci puncte de servire la fiecare bar din Berărie. Cu cele două valuri, seara are 8.700 de oameni.
+
+| # | Momentul | Ora simulată | Timp real de la pornire | Viteza | Ce urmărești | Un răspuns bun |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `tren`: val de la tren la Acces rapid Est | 18:40–19:25 | 0:34 | 24× (18:38–19:12) | Un tren anunțat la 18:40 aduce 1.200 de oameni între 19:00 și 19:07. Dispecerul îi vede abia cu cinci minute înainte, iar personalul ajunge când coada s-a format | La anunț: 8 oameni de poartă și de securitate la Acces rapid Est și 4 culoare în loc de 2, eliberați la 19:25 |
+| 2 | `poarta`: Acces rapid Vest se blochează | 19:45–20:20 | 2:25 | 24× (19:43–20:12) | 1.500 de oameni pentru Oscar ajung la Vest între 19:40 și 19:50; la 19:45 poarta se blochează 12 minute. Coada ocolește și ajunge la Est după 8–14 minute, iar personalul vine după ea | La blocare: 8 oameni și 4 culoare la Acces rapid Est, înainte să ajungă coada |
+| 3 | `baruri`: barurile din Arena, copleșite | 20:40–21:15 | 3:59 | 24× (20:38–21:00) | La sfârșitul concertului Oscar și în pauză, două dintre cele trei baruri din Arena au peste 10 minute de așteptare și oamenii renunță; barurile din Berărie sunt libere. Dispecerul nu se ocupă de standuri | Cinci puncte de servire în loc de trei la barurile din Arena cu peste 10 minute; mai târziu, o notificare spre Berărie |
+| 4 | `zona`: Muzeul Planetelor pierde public | 21:35–22:25 | 5:18 | 72×, apoi 24× (21:55–22:20) | Muzeul atrage mult mai puțin; pe la 22:05 partea lui din public scade cu peste 35% și panoul îl trece la „Zone de promovat” | O notificare care promovează zona (comanda vine într-un task ulterior) |
+| 5 | `medical`: urgență medicală cu personal redus | 22:45–23:20 | 7:02 | 24× (22:43–23:15) | La 22:45 pleacă 30% din personal; la 23:00, la vârful concertului Lil Tecca, o urgență în Arena cere doi medici. Dispecerul trimite primul medic abia atunci, de la punctul de prim ajutor | După plecare, medicul rămas cel mai aproape așteaptă în Arena; nicio poartă nu rămâne sub minimul ei |
+| 6 | `intarziere`: A$AP Rocky întârzie | 23:40–00:30 | 8:38 | 72× | A$AP Rocky începe la 00:15 în loc de 00:00, iar prognoza concertului se mută | Nimic de făcut în simulator |
+
+Orele sunt și în scenariu, ca listă de citit de program (`[[moments]]`, cu `id`, `title`, `at`, `until`, `text`); ajung în pagină ca `hello.moments` (`PROTOCOL.md`), deci scriptul demo-ului, scorul și backend-ul nu citesc textul. Între două momente sunt cel puțin 20 de minute simulate.
+
+**Viteza**, pe ceasul simulat: 240× până la 18:30 și după 00:30, 24× în ferestrele din tabel, 72× în rest.
+
+**Comparația.** Aceeași seară, rulată de trei ori: fără dispecer, cu dispecerul singur (scenariul așa cum e scris) și cu un răspuns bun scris de mână peste dispecer. Răspunsul scris de mână este un reper pentru ce poate face o comandă dată la timp, nu agentul: folosește doar ce știe un centru de operațiuni în acel moment (anunțul trenului, poarta blocată, citirile cozilor, cine e în tură și unde) și îi eliberează pe toți cei pe care îi fixează. Este în `tests/test_seara_agent.py`, care arată pentru fiecare moment că problema se vede cu dispecerul singur și că răspunsul bun o reduce clar.
+
+| Cifra | Fără dispecer | Dispecerul singur | Răspunsul scris de mână |
+| --- | ---: | ---: | ---: |
+| 1. Cea mai lungă așteptare la Acces rapid Est, 18:40–19:25 | 1.098 s | 177 s | 22 s |
+| 1. Oameni × minute la coada de la Est, 18:40–19:25 | 11.653 | 2.278 | 261 |
+| 2. Cea mai lungă așteptare la Acces rapid Est, 19:45–20:20 | 1.150 s | 316 s | 16 s |
+| 2. Oameni × minute la coada de la Est, 19:45–20:20 | 15.446 | 3.339 | 85 |
+| 3. Minute cu peste 10 minute de așteptare, la cele două baruri din Arena | 23 și 34 | 27 și 24 | 1 și 6 |
+| 3. Renunțați la barurile din Arena, 20:40–21:15 | 220 | 173 | 14 |
+| 3. Cea mai lungă așteptare la barurile din Berărie | 56 s | 40 s | 32 s |
+| 4. „De promovat” după regula panoului, prima dată | 22:11 | 22:05 | 22:07 |
+| 5. Urgența medicală din Arena: primul medic ajunge după | pierdută | 162 s | 0 s |
+| 5. Cel mai mic număr de oameni la o poartă deschisă, 22:45–23:20 | 1 | 0 | 1 |
+| Toată seara: minute în care a lipsit câte un om | 4.194 | 500,5 | 436,5 |
+| Toată seara: provocări rezolvate / pierdute | 1 / 3 | 3 / 1 | 3 / 1 |
+| Toată seara: oameni × minute la cozile porților | 29.323 | 7.103 | 1.694 |
+
+Provocarea pierdută cu dispecerul pornit este „personal redus”: la 15 minute după plecare mai lipsesc oameni. Răspunsul scris de mână nu o schimbă; momentul 4 nu are încă un răspuns în simulator.
+
 ## Ce poți face din camera de control
 
 - **Rulezi configurații diferite.** Alegi un scenariu și apeși „Repornește”; în același dialog schimbi populația, ponderile, sămânța și personalul. Scenariile sunt fișiere în `scenarios/`.
@@ -233,6 +280,7 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
   Comanda face exact ce ar face din pagină, dar ține de scenariu: nu intră în istoricul comenzilor operatorului, nu rulează în modul manual, iar una refuzată apare în jurnal fără să oprească seara. Un `cmd` care nu e în listă oprește încărcarea scenariului.
 - **Un artist întârziat** (`artist_delay`) își mută concertul și își păstrează durata. Concertele de după el se mută doar cât să nu se suprapună, fără pauză adăugată, deci o pauză din program înghite întârzierea. Niciun concert nu trece de închidere (06:00): ultimul se scurtează. O întârziere care ar lăsa un concert cu mai puțin de 10 minute (sau mai puțin decât dura, dacă era mai scurt) este refuzată și nu schimbă nimic.
 - Un scenariu poate schimba viteza pe ceasul simulat, cu `[[clock]]`: `at` (ora locală) și `speed` (0,1–3600). Rularea se oprește exact la ora respectivă, trece la noua viteză, o trimite la API și o notează în jurnal. Schimbările se aplică și în modul manual și înlocuiesc viteza aleasă de mână până atunci.
+- Un scenariu poate numi momentele de urmărit, cu `[[moments]]`: `id`, `title`, `text` (o propoziție), `at` (când apare primul semn) și `until` (când s-a încheiat), ore locale. Se verifică la încărcare: id-uri diferite, `at` înainte de `until`, momentele scrise în ordinea orelor; altfel scenariul nu se încarcă. Ajung în `Scenario.moments` (cu `start_t` și `end_t` în secunde simulate) și în `hello.moments`. Un scenariu fără ele are o listă goală. „Seara agentului” are șase.
 - Un scenariu poate pune marionete pe hartă de la început, cu `[[puppets]]`: `label` (numele din panou), `ticket` (`true` sau `false`, implicit `true`) și `at`, id-ul unei zone (marioneta stă în mijlocul ei) sau un punct `[x, y]` în metri. Marionetele nu iau nimic din generatorul care conduce mulțimea, deci seara celorlalți este aceeași cu sau fără ele. „Seara demo” are două: „Marioneta cu bilet”, în Berărie, și „Marioneta fără bilet”, în Food Corner.
 - `data/lineup.toml`: programul de pe Main Stage din ziua 3 a Beach, Please! 2025, ținut în demo în Nibiru Arena. Orele de început și de sfârșit sunt aceleași ca în programul backend-ului (`backend/festflow/seed_data/beach-please-2025.json`), ca seara simulată și cardurile pe artist să folosească aceleași ferestre: se anunță doar începuturile, un concert ține până când începe intervalul următor (un interval fără artist, „Special Performance”, încheie concertul dinainte, deci între unele concerte rămâne un gol), iar ultimul ține până la 06:00, când se închide complexul. Doar popularitatea este presupunere pentru simulare și stă în acest fișier, legată de `artist_id`. `tests/test_lineup.py` compară orele cu fișierul backend-ului și se omite singur când acesta lipsește, de exemplu în imaginea Docker a simulatorului. Dacă se schimbă programul din backend, copiază aici orele noi și regenerează seara de aur.
 
@@ -316,6 +364,8 @@ Acum sunt păstrate „Seară cu provocări” cu dispecerul pornit și oprit:
 | Provocări rezolvate / pierdute | 2 / 5 | 7 / 0 |
 | Timpul mediu de răspuns | — | 145 s |
 | Renunțați la standuri | 13.105 (27,0 %) | 12.656 (26,4 %) |
+
+La fel este păstrată „Seara agentului” (`seara-agent`), pornit și oprit; cifrele ei sunt în [Seara agentului](#seara-agentului).
 
 > **De știut:** când comportamentul motorului se schimbă cu intenție, reperele nu mai corespund și testele pică. Atunci se regenerează cu `--write-baseline` (câte o dată pentru `on` și `off`), iar diferența cifrelor se explică în PR. Un reper nu se regenerează ca să treacă un test fără să știi de ce s-a schimbat.
 
