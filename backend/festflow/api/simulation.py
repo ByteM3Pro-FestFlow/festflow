@@ -1,0 +1,56 @@
+from festflow import schemas
+from festflow.api import Engine, errors, v1_router
+from festflow.services import clock, simulation
+
+router = v1_router("simulare")
+
+
+@router.put(
+    "/simulation/clock",
+    operation_id="setSimulationClock",
+    responses=errors(422),
+    response_model_exclude_none=True,
+)
+async def set_simulation_clock(body: schemas.ClockUpdate, engine: Engine) -> schemas.Clock:
+    return await clock.set_clock(engine, body)
+
+
+@router.post(
+    "/simulation/devices",
+    operation_id="provisionVirtualDevices",
+    responses=errors(404, 422),
+    response_model_exclude_none=True,
+)
+async def provision_virtual_devices(
+    body: schemas.VirtualDeviceBatch, engine: Engine
+) -> schemas.ProvisionResult:
+    return await simulation.provision_devices(engine, body)
+
+
+@router.get(
+    "/simulation/puppets",
+    operation_id="listPuppets",
+    responses=errors(),
+    response_model_exclude_none=True,
+)
+async def list_puppets(engine: Engine) -> schemas.PuppetList:
+    return await simulation.list_puppets(engine)
+
+
+@router.post(
+    "/simulation/puppets/{device_id}/move",
+    operation_id="movePuppet",
+    responses=errors(404, 422),
+    response_model_exclude_none=True,
+)
+async def move_puppet(
+    device_id: schemas.Uuid, body: schemas.Coordinates, engine: Engine
+) -> schemas.Puppet:
+    return await simulation.move_puppet(engine, device_id, body)
+
+
+@router.post(
+    "/simulation/reset", operation_id="resetSimulation", status_code=204, responses=errors()
+)
+async def reset_simulation(engine: Engine) -> None:
+    await simulation.reset(engine)

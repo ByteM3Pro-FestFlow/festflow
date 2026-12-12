@@ -9,8 +9,9 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from festflow import config, errors, mcp_server
-from festflow.api import aggregates, content, devices, ingestion
+from festflow.api import aggregates, content, devices, ingestion, live, simulation
 from festflow.health import router as health_router
+from festflow.services.live import LiveHub
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Altfel, o eroare de bază de date ar scrie în loguri telefoane și coordonate.
         hide_parameters=True,
     )
+    app.state.live = LiveHub(app.state.engine)
     app.state.redis = Redis.from_url(config.REDIS_URL)
     async with mcp_server.running(app):
         yield
@@ -69,7 +71,7 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(health_router)
-    for module in (devices, content, ingestion, aggregates):
+    for module in (devices, content, ingestion, aggregates, live, simulation):
         app.include_router(module.router)
     app.add_api_route("/", root, include_in_schema=False)
     mcp_server.install(app)
