@@ -1,0 +1,6 @@
+name = "Seară mică"
+description = "800 de oameni, fără incidente. Pornește repede, bună pentru probe."
+
+[settings]
+people = 800
+staff_security = 4

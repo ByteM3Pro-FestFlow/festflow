@@ -1,0 +1,266 @@
+# Protocolul camerei de control a simulatorului
+
+Simulatorul pornește un singur server local (`uv run festflow-sim run`, implicit `http://127.0.0.1:8765`). Același port servește pagina (`/`, fișierele din `src/festflow_sim/ui/`) și un WebSocket (`/ws`). Pagina nu încarcă nimic din internet.
+
+Coordonatele sunt în metri, în sistemul local al hărții (`x` spre dreapta, `y` în sus, originea în colțul de sud-vest). Timpul `t` este în secunde simulate de la `clock.start_iso`. Id-urile zonelor, porților, nodurilor și aleilor sunt cele din `map/demo-map.toml`.
+
+## De la server
+
+Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziții.
+
+### `hello` (o dată, la conectare și după fiecare `restart`)
+
+```json
+{
+  "type": "hello", "protocol": 1, "run_id": 3,
+  "clock": {"start_iso": "2025-07-12T14:00:00Z", "tz_offset_s": 10800, "closing_t": 46800, "end_t": 48600},
+  "map": {
+    "id": "harta-demo", "name": "…", "width_m": 574, "height_m": 462,
+    "perimeter": {"id": "perimetru", "name": "…", "polygon": [[x, y], …]},
+    "zones": [{"index": 0, "id": "arena", "name": "Nibiru Arena", "type": "stage",
+               "requires_ticket": true, "capacity": 30000, "polygon": [[x, y], …], "centroid": [x, y]}],
+    "gates": [{"id": "poarta-vest", "name": "…", "x": 0, "y": 432, "zone_id": "perimetru", "sensor_id": "senzor-poarta-vest"}],
+    "nodes": [{"id": "j-arena", "kind": "junction", "x": 305, "y": 175}],
+    "paths": [{"id": "j-sud--j-arena", "from": "j-sud", "to": "j-arena", "type": "promenade", "width_m": 12, "length_m": 28.0}],
+    "pois": [{"id": "partener-red-bull", "name": "Red Bull", "category": "activation", "x": 150.7, "y": 350.8,
+              "zone_id": "perimetru", "brand": "Red Bull", "legend": "U", "legend_section": "Parteneri"}],
+    "poi_categories": [{"id": "food", "label": "Mâncare", "count": 53}]
+  },
+  "lineup": [{"performance_id": "asap-rocky", "artist_id": "asap-rocky", "name": "A$AP Rocky",
+              "zone_id": "arena", "start_t": 25200, "end_t": 30600, "popularity": 1.0}],
+  "scenarios": [{"id": "seara-demo", "name": "Seara demo", "description": "…"}],
+  "scenario": "seara-demo",
+  "settings": [{"key": "walk_speed", "label": "Viteza de mers", "group": "Mișcare", "type": "number",
+                "min": 0.5, "max": 2.0, "step": 0.05, "unit": "m/s", "live": true, "value": 1.15, "help": "…"}],
+  "staff_roles": [{"id": "poarta", "name": "Poartă"}, {"id": "securitate", "name": "Securitate"}, {"id": "medical", "name": "Medical"}]
+}
+```
+
+`map.pois` sunt punctele de interes din hartă (standuri, toalete, activări ale partenerilor; vezi `map/README.md`): `x`, `y` în metri, `zone_id` este zona care le conține sau id-ul perimetrului pentru promenadă, iar `brand`, `legend` și `legend_section` lipsesc când nu au valoare. `map.poi_categories` dă cele opt categorii în ordinea de afișat (`toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`), cu eticheta și numărul de puncte al fiecăreia. Punctele sunt doar pentru afișare: oamenii din simulare nu merg încă la ele. Cine este în jurul unui punct se află cu `inspect` pe o regiune.
+
+`settings[].type` este `number`, `bool` sau `select` (atunci are `options: [{value, label}]`). `live: true` se poate schimba în timpul rulării (`set`); `live: false` se aplică doar la `restart`. `zone.type` este `stage`, `bar`, `stand` sau `attraction`. `node.kind` este `junction`, `gate` sau `entry`.
+
+### Cadrul binar de poziții (implicit de 10 ori pe secundă)
+
+Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă sau în incintă.
+
+| Offset | Tip | Ce este |
+| --- | --- | --- |
+| 0 | `u8` | `1` (fel de cadru) |
+| 1 | `u8` | versiune, `1` |
+| 2 | `u16` | steaguri de cadru: bitul 0 = conține și pozițiile raportate de telefon |
+| 4 | `u32` | `n`, numărul de oameni |
+| 8 | `f64` | `t` |
+| 16 | `u32[n]` | id-urile |
+| 16 + 4n | `i16[2n]` | `x, y` reale, în decimetri |
+| 16 + 8n | `u8[4n]` | `flags, state, zone, dest` pentru fiecare |
+| 16 + 12n | `i16[2n]` | doar cu bitul 0: `x, y` raportate de telefon, în decimetri; `x = -32768` dacă nu există |
+
+- `flags`: bit 0 are bilet; bit 1 are aplicația; bit 2 personal; bit 3 marionetă; bit 4 telefonul crede altă zonă decât cea reală; bit 5 dirijat manual.
+- `state`: `1` la coadă la o poartă, `2` merge, `3` stă într-o zonă, `4` zăbovește pe promenadă, `5` pleacă spre ieșire.
+- `zone`: indexul zonei reale (`hello.map.zones[].index`), `255` dacă e pe promenadă sau afară.
+- `dest`: indexul zonei spre care merge, `254` ieșire, `253` un punct de pe promenadă, `255` fără țintă.
+
+### `status` (o dată pe secundă reală și imediat după orice comandă)
+
+```json
+{
+  "type": "status", "run_id": 3, "t": 13500.0,
+  "clock": {"running": true, "speed": 72, "effective_speed": 71.6, "iso": "2025-07-12T17:45:00Z", "local": "20:45", "finished": false},
+  "mode": "auto",
+  "totals": {"people": 6000, "approaching": 2100, "queued": 40, "inside": 2900, "departed": 800, "no_show": 160,
+             "ticket_inside": 1700, "promenade_inside": 1200, "devices_inside": 1010, "staff": 24, "puppets": 1,
+             "walking": 700, "in_zones": 1900, "lingering": 300, "leaving": 40, "arrivals_5m": 120, "departures_5m": 14, "held": 0},
+  "zones": [{"id": "arena", "people": 950, "devices": 330, "phone_devices": 318, "estimate": 909,
+             "capacity": 30000, "closed": false, "pull": 1.0, "in_5m": 80, "out_5m": 3, "avg_dwell_s": 1840, "phone_false": 2}],
+  "promenade": {"people": 1000, "devices": 350},
+  "gates": [{"id": "poarta-vest", "open": true, "queue": 25, "lanes": 3, "base_lanes": 2, "staff": 1, "rate_per_min": 75,
+             "in_total": 1800, "out_total": 300, "in_5m": 90, "out_5m": 10, "wait_s": 20}],
+  "paths": [{"id": "j-sud--j-arena", "n": 14, "density": 0.04, "speed_factor": 1.0, "closed": false}],
+  "now_playing": {"performance_id": "nav", "name": "NAV", "start_t": 15000, "end_t": 18900},
+  "next_up": {"performance_id": "lil-tecca", "name": "Lil Tecca", "start_t": 19500, "end_t": 24000},
+  "incidents": [{"id": 4, "kind": "network_outage", "label": "Rețea căzută", "until_t": 14000}],
+  "publisher": {"enabled": false, "online": true, "phones_offline": false, "queued": 0, "queued_events": 0, "sent_events": 0, "sent_readings": 0, "sent_devices": 0, "rejected": 0, "errors": 0, "last_error": "", "target": ""},
+  "events": {"zone_enter": 5100, "zone_exit": 4300, "location": 61000, "approach": 3900, "sensor_readings": 480},
+  "phones": {"devices": 2100, "fixes": 410000, "fixes_ignored": 0, "offline_queued": 0},
+  "consistency": {"ok": true, "checked_t": 13500.0, "checks": [{"id": "conservation", "label": "Oameni: toți sunt undeva", "ok": true, "severity": "error", "detail": "6000 = 2100 pe drum + 40 la coadă + 2900 înăuntru + 800 plecați + 160 nu au venit"}]},
+  "watch": null
+}
+```
+
+- `zones[].people` este adevărul din simulare; `devices` sunt telefoanele cu aplicație aflate cu adevărat în zonă; `phone_devices` sunt telefoanele care au o vizită confirmată în zonă după regulile aplicației (2 minute, două puncte în afară); `estimate` este `phone_devices` împărțit la ponderea aplicației; `phone_false` sunt telefoanele confirmate în zonă fără să fie acolo.
+- `mode` este `auto` (scenariul aduce singur oameni și incidente) sau `manual` (sosirile și incidentele din scenariu sunt oprite; cei aflați deja pe hartă își continuă seara).
+- `watch` este câmpul `data` al unui `inspect` pentru ținta urmărită (vezi `watch`), reîmprospătat la fiecare `status`.
+- Rularea pornește oprită (`clock.running: false`), cu viteza 72. `effective_speed` este viteza obținută de fapt; scade sub `speed` când motorul nu ține pasul.
+- `totals.held` sunt oamenii din scenariu a căror sosire este reținută în modul manual. `totals.queued` sunt cei de la cozile de la intrările în complex; cozile de la poarta Arenei țin de `inside`.
+- `gates[].lanes` este `base_lanes` (schimbat cu comanda `gate`) plus `staff`, personalul de poartă ajuns la post. `wait_s` este coada împărțită la debit.
+- `paths[].density` este în oameni pe metru pătrat, iar `speed_factor` este viteza de mers față de aleea liberă (între 0,1 și 1).
+- `consistency.checks[].severity` este `error` sau `warn`. Doar un `error` picat face `consistency.ok` fals; orice `error` picat este un defect al motorului. Verificările sunt descrise în `README.md`.
+- `incidents[]` au `id`, `kind`, `label` și, după caz, `until_t` și `zone` (indexul zonei evacuate).
+- `publisher.phones_offline` este adevărat cât ține o cădere de rețea simulată: evenimentele telefoanelor așteaptă în coada offline (`phones.offline_queued`, cuprinsă și în `publisher.queued_events`) și pleacă, în ordine, când rețeaua revine. Citirile senzorilor pleacă tot timpul.
+- `in_5m`, `out_5m`, `arrivals_5m` și `departures_5m` acoperă ultimele cinci minute simulate întregi plus minutul în curs.
+- Marionetele sunt telefoane, nu oameni: intră la `zones[].devices`, `phone_devices` și `phone_false`, dar nu la `people`.
+- Senzorul de la poarta Arenei numără și personalul care trece; cei de la intrările în complex numără doar vizitatori, pentru că personalul nu iese din incintă.
+
+### `inspect` (răspuns la comanda `inspect`)
+
+`{"type": "inspect", "req": 7, "target": {…}, "data": {…}}`; `data` depinde de țintă:
+
+- **agent**: `{"kind": "agent", "id": 812, "role": "visitor"|"staff"|"puppet", "staff_role": "securitate", "label": "…", "ticket": true, "app": true, "device_id": "uuid", "group_id": 301, "group_size": 3, "wave_id": null, "state": 3, "state_label": "stă în zonă", "zone_id": "arena", "dest": "arena"|"exit"|"promenade"|null, "pos": [x, y], "reported": [x, y]|null, "gps_error_m": 7.2, "accuracy_m": 9, "speed_mps": 1.1, "profile": "punctual"|"late"|"night_owl"|"early_leaver", "favorites": [{"artist_id": "nav", "name": "NAV", "start_t": 15000}], "arrived_t": 9000, "leave_t": 31000, "next_decision_t": 14200, "activity": "La Nibiru Arena pentru NAV, până la 22:25", "route": [[x, y], …], "phone": {"zone_id": "arena", "candidate_zone_id": null, "candidate_since_t": null, "in_perimeter": true, "events_sent": 41}, "visits": [{"zone_id": "beraria", "enter_t": 9500, "exit_t": 11000}], "history": [{"t": 9000, "text": "A intrat pe la Acces rapid Vest"}], "manual": false}`
+- **group**: `{"kind": "group", "id": 301, "size": 3, "ticket": true, "members": [id, …], "activity": "…", "favorites": […], "centroid": [x, y], "spread_m": 12.0, "wave_id": null}`
+- **wave**: `{"kind": "wave", "id": 2, "label": "Val manual 2", "created_t": 12000, "count": 300, "inside": 260, "departed": 0, "members_sample": [id, …], "by_zone": {"arena": 120, "promenade": 140}}`
+- **zone**: rândul din `status.zones` plus `{"kind": "zone", "name": "…", "type": "…", "requires_ticket": true, "ticket_people": 900, "promenade_people": 50, "staff": 2, "by_state": {"walking": 30, "dwelling": 920}, "top_next": [{"dest": "beraria", "n": 12}], "sample": [id, …], "visits_total": 2400, "series": {"step_s": 60, "t0": 0, "people": […], "phone_devices": […]}}`
+- **gate**: rândul din `status.gates` plus `{"kind": "gate", "name": "…", "sensor_id": "…", "staff": [id, …], "queue_sample": [id, …], "series": {"step_s": 60, "t0": 0, "in": […], "out": […], "queue": […]}}`
+- **path**: rândul din `status.paths` plus `{"kind": "path", "from": "…", "to": "…", "type": "…", "width_m": 12, "length_m": 28.0, "sample": [id, …]}`
+- **region**: `{"kind": "region", "x": 300, "y": 200, "r": 40, "people": 85, "ticket": 60, "promenade": 25, "devices": 30, "staff": 1, "by_state": {…}, "by_zone": {"promenade": 80, "arena": 5}, "sample": [id, …]}`
+
+Precizări pentru `inspect`:
+
+- Un om care este încă pe drum (`state: 0`) sau a plecat (`state: 6`) are `pos: null` și `route: []`. Pe drum are în plus `arrive_t` și `gate_id`; plecat are `gone_t`.
+- `phone` există doar dacă `app` este adevărat. Personalul are `staff_role`, `at_post` și `post` (id-ul porții sau al zonei, `"promenade"` pentru un punct de pe alei, `null` pentru patrulă).
+- Cheile din `by_state` sunt `queued`, `walking`, `dwelling`, `lingering` și `leaving`; lipsesc cele cu zero.
+- Grupul are și `on_map`, `dest`, `profile`, `arrive_t`, `leave_t`, `gate_id`. Valul are și `queued` și `approaching`. Zona are și `staff_ids` și `queue` (coada de la poarta ei). Poarta are `staff_ids`, `zone_id` și `sensor` (`window_s`, `window_in`, `window_out`, `sent_in`, `sent_out`). Regiunea are și `puppets`.
+- Seriile din `inspect` au `t0: 60`, ca la `series`.
+
+### `series` (răspuns la `series`)
+
+`{"type": "series", "req": 9, "step_s": 60, "t0": 60, "keys": ["inside", "ticket_inside", "promenade_inside", "arrivals", "departures", "queued", "approaching", "zone:arena", "phone:arena", …], "data": {"inside": [0, 3, 9, …], …}}`. Un punct pe minut simulat; primul este la `t0`. `arrivals` și `departures` sunt pe minut; restul sunt valori de moment. `zone:<id>` este numărul real de oameni din zonă, `phone:<id>` este `phone_devices`. Pentru fiecare poartă există și `gate_in:<id>` și `gate_out:<id>` (cumulate) și `queue:<id>`.
+
+### `log` (când apar intrări noi)
+
+`{"type": "log", "entries": [{"seq": 41, "t": 12000, "level": "info"|"warn"|"error", "kind": "wave"|"gate"|"zone"|"path"|"incident"|"clock"|"settings"|"consistency"|"staff"|"manual"|"lineup"|"publisher", "text": "Val de 300 de oameni la Acces rapid Vest"}]}`. La conectare vin ultimele 200.
+
+### `settings` (după orice `set`)
+
+`{"type": "settings", "values": {"walk_speed": 1.2, …}}`
+
+### `error`
+
+`{"type": "error", "req": 7, "message": "…"}`: comanda nu a fost aplicată.
+
+## De la pagină
+
+Fiecare comandă este JSON cu `cmd` și, opțional, `req` (un număr întors în răspuns). O comandă reușită fără răspuns propriu primește `{"type": "ok", "req": 7, "result": {…}}` și un `status` nou. O comandă refuzată primește `error` și nu schimbă nimic, nici măcar câmpurile ei valide.
+
+| `cmd` | Câmpuri | Ce face |
+| --- | --- | --- |
+| `clock` | `running?: bool`, `speed?: number` (0.1–3600) | Pornește, oprește, schimbă viteza |
+| `step` | `seconds: number` | Avansează simularea oprită cu atâtea secunde simulate |
+| `set` | `key`, `value` | Schimbă o setare cu `live: true` |
+| `restart` | `scenario?: string`, `settings?: {key: value}` | Pornește o rulare nouă, oprită, de la ora 17:00. Setările lipsă iau valorile scenariului. Toți cei conectați primesc un `hello` nou |
+| `mode` | `mode: "auto"` sau `"manual"` | Vezi `status.mode` |
+| `wave` | `count` (1–5000), `gate?: id` sau `at?: [x, y]`, `ticket_share?` (0–1), `app_share?` (0–1), `dest?: zone id`, `spread_s?` (pe cât timp se întind sosirile), `stay_min?`, `label?` | Adaugă un val de oameni la o poartă a complexului (intră prin coadă) sau direct în incintă: un `at` aflat într-o zonă îi pune în zonă, altul îi pune pe cea mai apropiată alee. `result: {"wave_id": 2}` |
+| `gate` | `id`, `open?: bool`, `lanes?: int` (1–40) | Închide, deschide sau schimbă numărul de culoare de bază ale unei porți. La o intrare închisă, coada pleacă spre cealaltă intrare; la poarta Arenei închisă nu mai stă nimeni la coadă |
+| `zone` | `id`, `closed?: bool`, `capacity?: int`, `pull?: number` (0–5) | Închide o zonă (nimeni nu mai intră), îi schimbă capacitatea sau atracția. Cine găsește zona plină sau închisă își schimbă planul, nu așteaptă |
+| `path` | `id`, `closed: bool` | Închide sau deschide o alee; rutele o ocolesc |
+| `incident` | `kind`: `network_outage` (`duration_s`), `artist_delay` (`performance_id`, `delay_s`), `evacuate` (`zone_id`), `arrival_delay` (`delay_s`, întârzie pe cei aflați pe drum), `clear` (`id`) | Injectează sau încheie un incident |
+| `direct` (doar vizitatori) | `target`: `{"agents": [id]}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"region": {"x", "y", "r"}}` sau `{"all": true}`; `action`: `goto` (`zone: id` sau `at: [x, y]`), `leave`, `release` | Dirijează oameni: îi trimite într-o zonă sau într-un punct de pe promenadă, îi scoate din incintă (pe la o poartă deschisă; dacă toate sunt închise, așteaptă la poarta lor) sau îi lasă din nou să decidă singuri. `result: {"affected": 42}` |
+| `puppet` | `action`: `add` (`at: [x, y]`, `ticket?: bool`, `label?`), `move` (`id`, `at: [x, y]`), `remove` (`id`) | Marioneta: un telefon mutat cu mouse-ul. `move` se poate trimite des, în timpul tragerii; primește `ok`, dar nu și un `status` nou. `result: {"id": 9001}` |
+| `staff` | `action`: `add` (`role`, `count?`, `gate?: id` sau `zone?: id` sau `at?: [x, y]`), `dispatch` (`ids: [id]`, `gate?` sau `zone?` sau `at?`), `remove` (`ids`) | Personal: adaugă, trimite la un post, scoate. Personalul de la o poartă îi dă culoare în plus |
+| `inspect` | `target`: `{"agent": id}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"gate": id}`, `{"path": id}` sau `{"region": {"x", "y", "r"}}` | Întoarce un `inspect` |
+| `watch` | `target` ca la `inspect`, sau `null` | Ținta apare în `status.watch` la fiecare `status` |
+| `series` | `keys?: [string]` | Întoarce un `series` (fără `keys`: toate) |
+| `subscribe` | `fps?: number` (1–30), `reported?: bool` | Ritmul cadrelor și dacă includ pozițiile raportate de telefon |
+
+## Dispecerul automat și provocările
+
+Simulatorul poate muta singur personalul acolo unde este nevoie. Operatorul îi dă provocări (o urgență medicală, un val la o poartă, personal mai puțin), iar dispecerul găsește răspunsul: cine merge unde, de unde îl ia și ce rămâne descoperit. Tot ce urmează se adaugă la mesajele de mai sus; un câmp care lipsește înseamnă că motorul nu are încă funcția.
+
+### Pornire și reguli
+
+- Dispecerul se pornește și se oprește cu setarea `dispatcher` (`set`, `type: "bool"`, `live: true`). Pragurile lui sunt tot setări, în grupul „Dispecer”, deci apar singure în lista de setări.
+- Personalul trimis de mână (`staff dispatch`) rămâne fixat (`pinned`): dispecerul nu îl mută până la `staff release`.
+- Comenzi noi:
+
+| `cmd` | Câmpuri | Ce face |
+| --- | --- | --- |
+| `challenge` | `kind` și câmpurile din `hello.challenges[]` pentru acel fel | Pornește o provocare. `result: {"challenge_id": 3}` |
+| `challenge_clear` | `id` | Închide de mână o provocare deschisă: starea devine `resolved`, cu `text: "închisă de operator"`, iar cei care răspundeau se întorc la posturile lor. Nu intră în `score.challenges_resolved` și nici în `avg_response_s`, ci în `score.challenges_cleared`. O poartă blocată se redeschide. O provocare deja încheiată primește `error` |
+| `staff` | `action: "release"`, `ids: [id]` | Scoate fixarea: dispecerul poate muta din nou acei oameni |
+
+### `hello.challenges`
+
+Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi formularele fără să le știe dinainte:
+
+```json
+"challenges": [
+  {"kind": "medical", "label": "Urgență medicală", "description": "…",
+   "fields": [
+     {"key": "place", "label": "Unde", "type": "place", "required": true},
+     {"key": "severity", "label": "Gravitate", "type": "number", "min": 1, "max": 3, "step": 1, "default": 1}
+   ]}
+]
+```
+
+`fields[].type` este `number` (cu `min`, `max`, `step`, `default`, opțional `unit`), `bool`, `select` (cu `options: [{value, label}]`), `zone` (id de zonă), `gate` (id de poartă; cu `site_only: true` se acceptă doar intrările în complex, nu Poarta Arenei) sau `place`. Un câmp `place` se trimite ca unul dintre `zone: id`, `gate: id` sau `at: [x, y]`, alese de operator pe hartă, la fel ca la `staff add`. Celelalte câmpuri se trimit cu cheia lor: `{"cmd": "challenge", "kind": "medical", "zone": "arena", "severity": 2}`.
+
+### `status.staffing`
+
+```json
+"staffing": {
+  "auto": true,
+  "staff": [{"id": 812, "role": "poarta", "label": "Poartă 3", "state": "post", "pinned": false,
+             "post": {"kind": "gate", "id": "poarta-vest", "at": [0, 432]}, "task": "La post: Acces rapid Vest",
+             "need_id": "gate:poarta-vest", "challenge_id": null, "eta_s": null}],
+  "needs": [{"id": "gate:poarta-vest", "kind": "gate", "ref": "poarta-vest", "label": "Coadă la Acces rapid Vest",
+             "required": 4, "present": 2, "en_route": 1, "shortfall": 1, "severity": 0.7, "since_t": 12000,
+             "detail": "coadă 180, așteptare 4 min", "x": 0, "y": 432}],
+  "decisions": [{"seq": 14, "t": 12030, "text": "Trimit Poartă 5 de la Poarta Arenei la Acces rapid Vest: coadă de 4 min",
+                 "staff_ids": [815], "need_id": "gate:poarta-vest"}],
+  "score": {"coverage": 0.92, "needs_open": 1, "staff_shortfall": 1, "challenges_open": 1, "challenges_resolved": 3,
+            "challenges_failed": 0, "challenges_cleared": 0, "moves": 14,
+            "avg_response_s": 95, "max_gate_wait_s": 240, "uncovered_staff_minutes": 12.5}
+}
+```
+
+- `staff[].state` este `post` (la post), `moving` (în drum spre post), `patrol` (patrulează), `responding` (în drum spre o provocare) sau `working` (lucrează la o provocare). `post.kind` este `gate`, `zone`, `point` sau `patrol`; `post.id` lipsește la `point` și `patrol`. `post.at` este locul postului pe hartă (poarta, centrul zonei sau punctul de pe alee) și lipsește doar la `patrol`. `challenge_id` este provocarea la care răspunde omul, altfel `null`. `need_id` este nevoia pe care o acoperă, dacă există. Pozițiile vin din cadrul binar, după `id`.
+- `needs[]` sunt locurile unde este nevoie de personal acum, ordonate după `severity` (0–1). Câți oameni cere fiecare (`required`) se recalculează la 30 de secunde simulate; câți sunt acolo și câți sunt pe drum (`present`, `en_route`, `shortfall`) se numără în clipa mesajului, deci se potrivesc mereu cu `gates[].staff` și cu `staff[]`. La fel `score.coverage`, `needs_open` și `staff_shortfall`. `kind` este `gate`, `zone`, `path`, `medical` sau `security`; `ref` este id-ul porții, al zonei sau al aleii, ori `challenge:<id>`. `shortfall` este `required − present − en_route`, niciodată sub zero. `x`, `y` dau locul nevoii pe hartă: poarta, centrul zonei, mijlocul aleii sau locul provocării.
+- `decisions[]` sunt ultimele hotărâri ale dispecerului, cele mai noi la sfârșit; apar și în jurnal, cu `kind: "dispatcher"`.
+- `score.coverage` este partea de nevoi acoperite (1 când nu lipsește nimeni). `uncovered_staff_minutes` adună, de la începutul rulării, minutele simulate în care a lipsit câte un om.
+
+### `status.challenges`
+
+```json
+"challenges": [{"id": 3, "kind": "medical", "label": "Urgență medicală la Nibiru Arena", "state": "responding",
+                "x": 300, "y": 110, "zone_id": "arena", "started_t": 12000, "deadline_t": 12240,
+                "required": 2, "present": 0, "responders": [840, 841], "response_s": null,
+                "resolved_t": null, "progress": 0.0, "text": "2 medici pe drum, primul ajunge în 70 s"}]
+```
+
+`state` este `open` (nimeni trimis), `responding` (personal pe drum), `working` (personalul a ajuns și lucrează; `progress` urcă de la 0 la 1), `resolved` sau `failed`. Regulile după care se pierde un incident (`medical`, `security`):
+
+- la `deadline_t` nu este nimeni la fața locului și nici nu a fost: „nimeni nu a ajuns la timp”;
+- cineva a lucrat la el, dar a rămas fără nimeni la fața locului (omul a fost scos, trimis în altă parte sau a ieșit din tură): starea revine la `responding` sau `open`, `deadline_t` devine clipa aceea plus termenul din setări, iar dacă până atunci nu ajunge nimeni, incidentul este pierdut cu textul „abandonată: … min fără nimeni la fața locului”. Dacă ajunge cineva, lucrul continuă de unde a rămas;
+- la sfârșitul rulării (`clock.end_t`), orice provocare încă deschisă se încheie ca `failed`, cu textul „seara s-a încheiat înainte să fie rezolvată”, și intră în `challenges_failed`. O poartă blocată se redeschide atunci și se judecă după regula ei. `x`, `y` dau locul de pe hartă; `zone_id` și `gate_id` apar după caz. Provocările încheiate rămân în listă zece minute simulate. Intrările din jurnal au `kind: "challenge"`.
+
+### Precizări, după implementare
+
+- **Setările dispecerului** (toate `live`, grupul „Dispecer”): `dispatcher`, `disp_gate_wait_s`, `disp_gate_min`, `disp_people_per_guard`, `disp_path_density`, `disp_min_stay_s`, `disp_medical_deadline_s`, `disp_security_deadline_s`, `disp_fail_wait_s`. Schimbarea oricăreia face dispecerul să se uite la nevoi pe loc, nu la următorul ciclu de 30 de secunde.
+- **`score`** are în plus `staff_shortfall` (câți oameni lipsesc acum, fără cei aflați pe drum), `moves` (câte mutări a hotărât dispecerul) și `challenges_cleared` (provocări închise de mână). `needs_open` numără nevoile la care `required > present`. `avg_response_s` este `null` până răspunde cineva la o provocare.
+- **`needs[]`** conține doar nevoile cu `required > 0`. Nevoile unei porți țin cont și de sosirile așteptate în următoarele cinci minute; atunci eticheta este „Val așteptat la …”.
+- **`staff[].task`** este „Patrulează” pentru cei fără post.
+- **Câmpurile provocărilor:**
+
+| `kind` | Câmpuri | Cine răspunde | Reușită |
+| --- | --- | --- | --- |
+| `medical` | `place`, `severity` (1–3, atâția medici) | Doar personal `medical` | Medicii stau la fața locului 4 minute pentru fiecare grad de gravitate; cu mai puțini medici durează mai mult. Pierdută dacă nu ajunge nimeni până la `deadline_t` |
+| `security` | `place`, `guards` (1–6) | Doar `securitate` | 5 minute de lucru cu toți cei ceruți; la fel ca mai sus |
+| `gate_surge` | `gate` (o intrare în complex), `count`, `spread_s` | Personalul trimis la acea poartă | Toți intră și așteptarea nu a trecut de `disp_fail_wait_s` |
+| `crowd` | `zone`, `count` | Securitatea trimisă în zonă | Zona are câți oameni de securitate cere, în cel mult 15 minute |
+| `staff_shortage` | `share` (0,05–1), `role` (`any`, `poarta`, `securitate`, `medical`) | — | La cel mult 15 minute după plecare, nicio nevoie nu mai are lipsă |
+| `gate_failure` | `gate` (o intrare în complex), `duration_s` | — | Poarta se redeschide singură; reușită dacă așteptarea la intrările rămase nu a trecut de `disp_fail_wait_s` |
+
+- La `medical` și `security` cu `gate`, incidentul este lângă poartă, pe aleea ei, și are `gate_id`. `required` și `present` sunt oamenii ceruți și cei ajunși. La `gate_surge` și `crowd`, `required`, `present` și `responders` sunt ale porții sau ale zonei; la `staff_shortage` sunt totalurile tuturor nevoilor; la `gate_failure`, ale celorlalte porți.
+- Personalul care răspunde la un incident merge de 1,8 ori mai repede decât de obicei.
+- Un om din personal trimis de mână la locul unui incident (aceeași zonă, aceeași poartă sau la cel mult 20 m pe aceeași alee) intră la `responders` când ajunge, dacă are rolul potrivit și dacă incidentul nu are deja câți oameni cere (`required`); cei în plus rămân acolo ca personal obișnuit.
+- **Un om acoperă un singur lucru.** Cine răspunde la un incident de lângă o poartă nu este numărat și ca un culoar al porții (`gates[].staff`); redevine culoar când incidentul se încheie, dacă a rămas la poartă.
+- **Mai multe incidente deodată:** fiecare primește primul om înainte ca vreunul să primească al doilea. Un incident nou, la care nu răspunde nimeni, poate lua un om de la un incident care are cel puțin doi.
+- **Incident pe o alee închisă:** nu este trimis nimeni, iar `text` spune „aleea este închisă: nimeni nu poate ajunge”. Dacă aleea se închide cât cineva este pe drum, omul este chemat înapoi.
+- **Porțile:** `required` este numărul de culoare în plus de care e nevoie pentru ca așteptarea celor de la coadă să nu treacă de `disp_gate_wait_s`. Cât așteptarea este peste țintă, dispecerul nu ia pe nimeni de la poarta aceea, nici pentru un incident.
+- **`series`** are în plus cheile `coverage`, `needs_open` și `staff_shortfall`.
+- **`consistency`** are în plus verificarea `staffing`.
+- **Scenarii:** o provocare se programează ca incident, cu `kind = "challenge"`, `challenge = "<fel>"` și câmpurile ei; un punct de pe hartă se scrie `point = [x, y]`, pentru că `at` este ora.
+
+### `inspect` pentru personal
+
+Pe lângă câmpurile de mai sus, un om din personal are `pinned`, `need_id`, `challenge_id` (dacă răspunde la o provocare) și `shift` (`{"posts": [{"t": 0, "text": "…"}]}`, pe unde a fost mutat). Mai are `staff_state` (ca `staff[].state`), `home` (postul de bază, în forma lui `post` din `staffing`) și `eta_s`.
