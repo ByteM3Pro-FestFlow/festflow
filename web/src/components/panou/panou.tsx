@@ -3,7 +3,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { MotionConfig } from "motion/react";
 import { FlaskConical, Pause, Play, RotateCcw, Server, X } from "lucide-react";
-import { HartaSimularii } from "@/components/live/doua-harti";
 import { ContinuousTabs } from "@/components/continuous-tabs";
 import { HartaLive } from "@/components/live/harta-live";
 import { SeIntampla } from "@/components/live/pagina-live";
@@ -233,7 +232,6 @@ export function Panou({ rol }: { rol: Rol }) {
           </div>
         </header>
       <main className="mx-auto flex max-w-[1460px] flex-col gap-4 p-4 pb-9 lg:px-5.5 lg:pt-4.5">
-        {!local && <HartaSimularii />}
         {sursa === "cauta" ? (
           <p className="py-16 text-center text-sm text-muted-foreground">Se caută serverul…</p>
         ) : (

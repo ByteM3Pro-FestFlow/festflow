@@ -172,11 +172,12 @@ export function HartaLive({
       );
   }, [harta, ocupare, ales]);
 
-  // O categorie aleasă se vede toată, chiar dacă pictogramele se suprapun.
   useEffect(() => {
     if (!harta) return;
     harta.setFilter("puncte", categorie && categorie !== "toate" ? ["==", ["get", "categorie"], categorie] : null);
-    harta.setLayoutProperty("puncte", "icon-allow-overlap", true);
+    // Toate la un loc s-ar călca unele pe altele: cele care nu încap apar pe măsură ce mărești harta.
+    // O singură categorie aleasă se vede toată, chiar dacă pictogramele se suprapun.
+    harta.setLayoutProperty("puncte", "icon-allow-overlap", categorie !== "toate");
     harta.setLayoutProperty("puncte", "visibility", categorie && !drum ? "visible" : "none");
   }, [harta, categorie, drum]);
 
