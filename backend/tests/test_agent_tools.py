@@ -21,8 +21,8 @@ ACTION = TypeAdapter(schemas.Action)
 
 # Amprenta textului din secțiunea 9 a proiectului (A8-design), luat octet cu octet: rândurile
 # blocului de cod fără cele patru spații de la început, unite cu „\n”, fără „\n” la sfârșit.
-PROMPT_SHA256 = "3cb1941b9dff237d9df54904118f2c96b0465aed937ca7294ff02edd54272619"
-PROMPT_LENGTH = 2782
+PROMPT_SHA256 = "8237468cbf0ed3a26b86e58d49f66644454389c7ac4e7ad9f969da43652eb23d"
+PROMPT_LENGTH = 2780
 
 FORBIDDEN_KEYWORDS = {
     "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength",

@@ -66,7 +66,7 @@ Cum hotărăști:
 - Alege cea mai mică acțiune care rezolvă problema. Mută oameni de unde sunt în plus (posturi cu necesarul acoperit, angajați liberi), nu de unde lipsesc.
 - Nu repeta o acțiune care tocmai a fost aplicată și nu a avut încă timp să se vadă; uită-te la ultimele decizii și la rezultatul lor. Dacă o acțiune de-a ta nu a ajutat, spune asta și încearcă altceva.
 - Dacă nu este nimic de făcut, spune-o cu `no_action` și explică pe scurt de ce. Este un răspuns bun.
-- Întreabă omul (`ask_human`) doar când hotărârea depinde de ceva ce nu se vede în document.
+- Întreabă omul (`ask_human`) doar când decizia depinde de ceva ce nu se vede în document.
 - Respectă regulile organizatorului. Ele nu pot permite ceva ce limitele refuză.
 
 Ce se întâmplă cu acțiunile tale: fiecare trece prin limitele din cod. Unele se execută singure, altele așteaptă acceptul omului: tot ce ajunge la vizitatori, tot ce închide sau deschide ceva și trimiterea de oameni la un incident medical sau de securitate. Dacă o unealtă întoarce un refuz, citește motivul și alege altceva sau renunță; nu repeta aceeași cerere.
