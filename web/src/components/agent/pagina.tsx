@@ -43,7 +43,7 @@ export function PaginaAgent() {
   return (
     <div
       ref={pagina}
-      className="flex flex-col gap-4 [--bara-sus:calc(3.25rem+1px)] lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start"
+      className="flex flex-col gap-4 [--bara-sus:calc(3.25rem+1px)] lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-3"
     >
       {tablou.simulat && (
         <p className="flex items-center gap-1.5 text-xs font-medium lg:col-span-2 lg:row-start-1">
@@ -52,7 +52,7 @@ export function PaginaAgent() {
           <span className="font-normal text-muted-foreground">· decizii de probă, seara la {tablou.oraSerii}</span>
         </p>
       )}
-      {/* Lipită sub bara de instrumente; fundalul și cei 0,75rem de sus și de jos acoperă ce trece pe dedesubt. */}
+      {/* Lipită sub bara de instrumente; fundalul și cei 0,75rem de sus și de jos (cât golul grilei) acoperă ce trece pe dedesubt. */}
       <div
         ref={bara}
         className="min-w-0 lg:sticky lg:top-(--bara-sus) lg:z-20 lg:col-span-2 lg:row-start-2 lg:-my-3 lg:bg-background lg:py-3"
