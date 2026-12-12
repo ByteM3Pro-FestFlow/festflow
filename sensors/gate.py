@@ -2,8 +2,9 @@
 
 Unitatea stă pe marginea trecerii și privește de-a curmezișul ei. Un om care
 trece întrerupe raza laserului (o trecere) și se mișcă pe axa x a radarului
-(sensul). Fără laser, radarul numără singur: o trecere când o țintă taie linia
-din fața unității.
+(sensul). Fără laser, radarul numără singur: o trecere când o țintă ajunge de
+pe o parte a liniei din fața unității pe cealaltă, departe de linie de ambele
+părți și repede, ca un om care merge, nu ca unul care stă lângă unitate.
 """
 from __future__ import annotations
 
@@ -17,7 +18,8 @@ from drivers import NO_TARGET_MM, log
 BREAK_MIN_S = 0.06    # raza trebuie întreruptă cel puțin atât (o singură citire e zgomot)
 BREAK_OFF_S = 0.2     # ...și liberă atât ca trecerea să se încheie
 DECIDE_S = 0.3        # cât mai așteptăm radarul înainte să hotărâm sensul
-CENTER_MM = 150       # banda moartă din jurul liniei de numărare
+RADAR_SIDE_MM = 400   # doar radar: cât de departe de linie trebuie să ajungă omul, de fiecare parte,
+RADAR_CROSS_S = 3.0   # ...și în cât timp; cine stă lângă unitate și se mișcă puțin nu e numărat
 MATCH_MM = 700        # o țintă atât de aproape de o urmă este același om
 TRACK_DROP_S = 0.8    # urmă nevăzută atât timp = dispărută
 DIR_WINDOW_S = 1.5    # din câtă mișcare deducem sensul
@@ -91,7 +93,7 @@ class GateCounter:
                 self._advance(self.tracks[i], targets[j], now)
             for j, c in enumerate(targets):
                 if j not in used_targets:
-                    track = {"x": c["x"], "y": c["y"], "t": now, "side": 0, "hist": deque()}
+                    track = {"x": c["x"], "y": c["y"], "t": now, "side": 0, "side_t": -1e9, "hist": deque()}
                     self.tracks.append(track)
                     self._advance(track, c, now)
 
@@ -100,11 +102,11 @@ class GateCounter:
         track["hist"].append((now, target["x"]))
         while now - track["hist"][0][0] > DIR_WINDOW_S + 1.0:
             track["hist"].popleft()
-        side = 1 if target["x"] > CENTER_MM else -1 if target["x"] < -CENTER_MM else 0
+        side = 1 if target["x"] > RADAR_SIDE_MM else -1 if target["x"] < -RADAR_SIDE_MM else 0
         if not side:
             return
-        crossed = track["side"] and track["side"] != side
-        track["side"] = side
+        crossed = track["side"] and track["side"] != side and now - track["side_t"] <= RADAR_CROSS_S
+        track["side"], track["side_t"] = side, now
         if crossed and self._in_passage(track["y"]) and not self._laser_fresh(now):
             self._count(self._sense(side))           # doar radar: linia din față
 

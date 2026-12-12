@@ -11,7 +11,7 @@ Simulatorul intră prin aceeași ingestie ca telefoanele reale, iar senzorii pri
 | Componentă | Tehnologii | De ce |
 | --- | --- | --- |
 | Aplicație iOS | Swift, SwiftUI, SwiftData, Core Location, MapKit, VisionKit; logica în pachete Swift separate (`LocationCore`, `SyncQueue`, `APIClient`); proiect generat cu XcodeGen sau Tuist | Control complet asupra localizării în fundal; module testabile fără interfață; fără conflicte de merge în proiectul Xcode |
-| Simulator de flotă | Un program Swift de linie de comandă care rulează pe Linux, în Docker, și folosește același `LocationCore` ca aplicația | Telefoanele virtuale execută exact logica de pe iPhone, nu o copie rescrisă |
+| Simulator de flotă | La semifinală, Python, în Docker, cu același format de evenimente ca telefoanele (`simulator/`); după, un program Swift de linie de comandă care folosește același `LocationCore` ca aplicația | Telefoanele virtuale execută exact logica de pe iPhone, nu o copie rescrisă |
 | Contracte | OpenAPI pentru API, JSON Schema pentru evenimentele de locație și pentru citirile senzorilor; clienți generați cu `swift-openapi-generator` și `openapi-typescript` | O singură sursă de adevăr între iOS, simulator, backend și web |
 | Backend | Python, FastAPI, SQLAlchemy cu Alembic, pytest; SDK-ul oficial MCP pentru Python | Rapid de scris și de testat; specificația OpenAPI se exportă din cod și se compară în CI cu cea din `contracts/` |
 | Date | PostgreSQL cu PostGIS; Redis | Interogări geografice direct în baza de date; stare live rapidă |
@@ -35,11 +35,11 @@ Nu trebuie deschis niciun port de intrare pe router. Tunelul Cloudflare face doa
 | PostgreSQL cu PostGIS | 5432 | Nu |
 | Redis | 6379 | Nu |
 | Stocare imagini | 9000 | Nu; imaginile se servesc prin API |
-| Simulator | Niciunul | Nu; vorbește cu API-ul în rețeaua Docker |
+| Simulator, cu camera de control | 8765 | Nu, niciodată: cine ajunge la el conduce demo-ul. Vorbește cu API-ul în rețeaua Docker, iar panoul îl conduce prin `ws://simulator:8765/ws` |
 | Punte senzori | Niciunul de intrare | Nu; trimite citirile la `api.andreinita.com` |
 | SSH | 4444 | Rămâne cum este azi |
 
-Serverul este pregătit; pașii și comenzile sunt în `infra/README.md`. Ce e nevoie de la tine când începe implementarea:
+Tot sistemul pornește cu `docker compose up` din `infra/`: PostgreSQL, Redis, migrarea cu datele demo, API-ul, simulatorul și panoul. Pașii și comenzile sunt în `infra/README.md`. Ce e nevoie de la tine când începe implementarea:
 
 - [x] Domeniul `andreinita.com` adăugat în contul tău Cloudflare, cu DNS-ul administrat acolo
 - [x] Un tunel cu două rute: `festflow.andreinita.com` spre portul 3000 și `api.andreinita.com` spre portul 8000

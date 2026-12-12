@@ -14,10 +14,45 @@ npm run build
 | `/` | Alegerea rolului |
 | `/admin` | Panoul, cu redistribuirea personalului, trimiterea angajaților la promovare și controlul simulării |
 | `/user` | Panoul angajatului, cu sondajul „Pot / Nu pot” |
+| `/live` | Harta live din API: câți oameni sunt în fiecare zonă, sosirile și iPhone-urile echipei, trase pe hartă |
 
 Ca să testezi fluxul, deschide `/admin` și `/user` în două taburi ale aceluiași browser.
 
-Deocamdată nu există API în spate. Publicul vine din `src/lib/simulare.ts`, iar ceasul, personalul și cererile stau în `localStorage`, prin `src/lib/stare-demo.ts`; aceste două module se înlocuiesc cu clientul generat din `contracts/`.
+Cifrele din `/admin` și `/user` vin de la API când serverul are o seară pornită (`docs/07-panouri-web-design.md`, „De unde vin cifrele”). Altfel, publicul vine din `src/lib/simulare.ts`, iar ceasul, personalul și cererile stau în `localStorage`, prin `src/lib/stare-demo.ts`; aceste două module se înlocuiesc cu clientul generat din `contracts/`.
+
+## Pagina live
+
+`/live` arată doar date din API, niciodată simularea din browser. Adresa și tokenul stau în `web/.env.local`, ca la `/admin`:
+
+```bash
+API_URL=http://127.0.0.1:8000
+API_TOKEN=...
+```
+
+Față de `/admin`, browserul mai are două rute: `/api/server/marionete`, cu timpul fiecărei marionete pe zone, și mutarea unei marionete, singura scriere permisă din browser.
+
+- Sosirile vin din mesajul `zone_activity`; regulile lor sunt în `docs/07-panouri-web-design.md`.
+- iPhone-urile apar când rulează puntea din `ios/scripts/iphone-bridge.py`. Se trag pe hartă sau se mută din lista „Mută în…”.
+- Cele trei puncte de control de pe cardul fiecărui telefon (mutat, spus de telefon, confirmat de server) sunt aceleași ca în aplicație, sub hartă.
+- Dacă rulezi seara a doua oară, pornește simulatorul cu `--publish --reset-api`, altfel se amestecă cele două rulări.
+
+### Controlul simulării
+
+Aceeași pagină conduce și simulatorul din `simulator/`: coloana din dreapta are „Urmărire” și „Control”. Harta rămâne una singură și arată ce vine de la API; din simulator se adaugă doar personalul, cozile, ce e închis și provocările.
+
+| Filă | Ce face |
+| --- | --- |
+| Public | Scenariu sau manual, valuri de oameni, rețea căzută, trafic, artist întârziat |
+| Locuri | Zona, intrarea sau aleea aleasă pe hartă: închidere, capacitate, atracție, culoare, evacuare, dirijarea oamenilor |
+| Personal | Dispecerul automat, nevoile neacoperite, trimiterea unui om pe hartă |
+| Provocări | Formulare construite din ce anunță simulatorul (`hello.challenges`) |
+| Setări | Scenariul, repornirea serii, toate setările simulatorului și jurnalul |
+
+- Serverul Next.js ține o singură legătură cu simulatorul (`SIM_URL`, implicit `ws://127.0.0.1:8765/ws`) pentru toate panourile; browserul trece prin `/api/server/simulator`.
+- Cu `CONTROL_PIN` setat, comenzile cer PIN-ul; privitul rămâne liber. Fără el, oricine deschide pagina poate conduce simularea.
+- Comenzile care arată oameni unul câte unul (`inspect`, `watch`) nu trec prin panou.
+- Setările și provocările nu sunt scrise în panou: vin de la simulator, deci una nouă apare singură.
+- Fără simulator, pagina arată în continuare telefoanele și senzorii.
 
 ## Harta
 

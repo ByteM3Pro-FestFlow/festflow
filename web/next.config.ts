@@ -2,7 +2,8 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Serverul de sine stătător pe care îl copiază web/Dockerfile.
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

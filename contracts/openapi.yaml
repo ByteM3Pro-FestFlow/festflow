@@ -1269,7 +1269,8 @@ components:
           type: array
           description: |
             Distanțele față de locație, în metri, la care telefonul trimite un eveniment
-            `approach`. De exemplu `[50000, 15000, 3000]`.
+            `approach`: inelele din kilometru în kilometru de pe ultimii 5 km,
+            `[5000, 4000, 3000, 2000, 1000]`.
           items:
             type: integer
             minimum: 1
@@ -2059,6 +2060,9 @@ components:
           înmulțite cu factorul `ticket`); eșantionul sunt intrările în perimetru ale
           telefoanelor fără bilet.
 
+        Intrarea personalului (`access: staff`) nu intră în niciun reper: cine trece pe
+        acolo nu este vizitator.
+
         Când porțile respective nu au nicio citire sau eșantionul este gol, `basis`
         este `none` și factorul este 1.
       required: [audience, factor, basis, sample_entries]
@@ -2129,6 +2133,13 @@ components:
         zone_id:
           $ref: '#/components/schemas/Slug'
           description: Zona în care se intră prin poartă.
+        access:
+          type: string
+          enum: [public, staff]
+          description: |
+            `staff` pentru intrarea personalului, pe care vizitatorii și simulatorul nu o
+            folosesc. Diferența dintre `total_in` și `total_out` spune câți oameni au
+            rămas înăuntru pe acolo. Lipsește sau este `public` la celelalte.
         location:
           $ref: '#/components/schemas/Coordinates'
         virtual:

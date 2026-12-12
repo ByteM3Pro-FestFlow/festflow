@@ -26,6 +26,10 @@ nonisolated struct SensorData: Decodable, Equatable, Sendable {
     struct Laser: Decodable, Equatable, Sendable {
         let ok: Bool
         let mm: Int
+        /// Lipsește la un Pi mai vechi; `false` când unitatea rulează doar cu radarul.
+        let present: Bool?
+
+        var mounted: Bool { present ?? true }
     }
 
     struct Config: Decodable, Equatable, Sendable {
@@ -37,6 +41,8 @@ nonisolated struct SensorData: Decodable, Equatable, Sendable {
         let ok: Bool?
         let queued, sent: Int
         let error, sensorId: String
+        /// De unde știe Pi-ul ora: "ntp", "server", sau "" cât timp ceasul nu e sigur.
+        let clock: String?
     }
 
     enum Direction: String, Decodable, Sendable {

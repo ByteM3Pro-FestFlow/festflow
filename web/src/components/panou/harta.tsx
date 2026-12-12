@@ -28,11 +28,11 @@ const mijloc = (contur: Punct[]): Punct => {
   const ys = contur.map((p) => p[1]);
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
 };
-const CENTRE = new Map(ZONE_HARTA.map((z) => [z.id, mijloc(z.contur)]));
+export const CENTRE = new Map(ZONE_HARTA.map((z) => [z.id, mijloc(z.contur)]));
 /** Câți pixeli are un metru la zoom 0, la latitudinea complexului. */
 const PX_PE_METRU = 512 / (40_075_017 * Math.cos((CADRU[1] * Math.PI) / 180));
-const culoare = (nume: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${nume}`).trim();
-const procent = (x: number) => `${Math.round(x * 100)}%`;
+export const culoare = (nume: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${nume}`).trim();
+export const procent = (x: number) => `${Math.round(x * 100)}%`;
 
 /** În ordinea importanței: când nu încap toate pe hartă, primele rămân. */
 const CATEGORII: { id: CategoriePunct; nume: string; Icon: typeof Toilet }[] = [
@@ -76,7 +76,7 @@ const poligon = (id: string, contur: Punct[]) => ({
 });
 
 /** Complexul umple cadrul. `fitBounds` ar lăsa margini mari, pentru că harta e rotită. */
-function incadreaza(harta: HartaGL, duration = 0) {
+export function incadreaza(harta: HartaGL, duration = 0) {
   const { clientWidth: w, clientHeight: h } = harta.getContainer();
   const margine = w < 500 ? 8 : 20;
   const px = PERIMETRU.geometry.coordinates[0].map((p) => harta.project(p));
@@ -90,7 +90,7 @@ function incadreaza(harta: HartaGL, duration = 0) {
   });
 }
 
-async function creeazaHarta(container: HTMLElement) {
+export async function creeazaHarta(container: HTMLElement) {
   const { Map, setWorkerUrl } = await import("maplibre-gl");
   setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
   return new Map({
@@ -122,7 +122,7 @@ async function creeazaHarta(container: HTMLElement) {
             type: "FeatureCollection",
             features: elemente("path").map((a) => ({
               type: "Feature",
-              properties: { metri: a.properties.width_m },
+              properties: { metri: a.properties.width_m, id: a.properties.id },
               geometry: { type: "LineString", coordinates: a.geometry.coordinates },
             })),
           },

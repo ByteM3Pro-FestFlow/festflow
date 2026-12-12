@@ -27,7 +27,7 @@ def test_event(api):
         "name": "Costinești",
         "location": {"lat": 43.9643267, "lon": 28.643635},
     }
-    assert event["approach_thresholds_m"] == [50000, 15000, 3000]
+    assert event["approach_thresholds_m"] == [5000, 4000, 3000, 2000, 1000]
     assert event["simulated"] is True
 
 

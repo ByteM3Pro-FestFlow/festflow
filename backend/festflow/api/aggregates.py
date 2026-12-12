@@ -45,3 +45,15 @@ async def get_visitor_split(
     event_id: schemas.Slug, engine: Engine, evening: date = None
 ) -> schemas.VisitorSplit:
     return await figures.get_visitor_split(engine, event_id, evening)
+
+
+@router.get(
+    "/events/{event_id}/sensors",
+    operation_id="getSensorCounts",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_sensor_counts(
+    event_id: schemas.Slug, engine: Engine, evening: date = None
+) -> schemas.SensorCounts:
+    return await figures.get_sensor_counts(engine, event_id, evening)

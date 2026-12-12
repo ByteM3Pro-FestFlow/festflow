@@ -119,6 +119,24 @@
     background-size: 18px 18px;
 }
 
+/* Sosirea într-o zonă (docs/07): se ridică puțin, stă și se stinge. */
+@utility animate-sosire {
+  animation: sosire 1.8s ease-out both;
+  @media (prefers-reduced-motion: reduce) {
+    animation-name: sosire-pe-loc;
+  }
+}
+@keyframes sosire {
+  from { opacity: 0; transform: translate(-50%, 0); }
+  10% { opacity: 1; }
+  85% { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, -1.375rem); }
+}
+@keyframes sosire-pe-loc {
+  from, 90% { opacity: 1; transform: translate(-50%, -0.5rem); }
+  to { opacity: 0; transform: translate(-50%, -0.5rem); }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -7,7 +7,7 @@ Wants=network-online.target
 User=@USER@
 WorkingDirectory=@DIR@
 ExecStart=@PY@ @DIR@/festflow_sensor.py
-# Aici stau FESTFLOW_API_URL, FESTFLOW_TOKEN și FESTFLOW_SENSOR_ID; fișierul rămâne pe Pi.
+# Aici stau FESTFLOW_API_URL, FESTFLOW_TOKEN, FESTFLOW_SENSOR_ID și FESTFLOW_KEY; fișierul rămâne pe Pi.
 EnvironmentFile=-/etc/festflow-sensor.env
 Environment=PYTHONUNBUFFERED=1
 Restart=on-failure

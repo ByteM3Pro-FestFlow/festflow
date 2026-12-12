@@ -64,10 +64,19 @@ def test_device_id_must_be_a_uuid(api):
     assert api.put("/v1/devices/telefon-1", json={"virtual": False}).status_code == 422
 
 
-def test_a_puppet_declared_real_is_no_longer_a_puppet(api, database, device):
-    database.execute("UPDATE devices SET virtual = true, puppet = true WHERE id = %s", [device])
+def test_a_puppet_declared_real_stays_a_simulated_puppet(api, database, device):
+    database.execute("UPDATE devices SET virtual = true, puppet = true, label = 'iPhone 1' WHERE id = %s", [device])
     assert api.put(f"/v1/devices/{device}", json={"virtual": True}).json()["puppet"] is True
-    assert api.put(f"/v1/devices/{device}", json={"virtual": False}).json()["puppet"] is False
+    # Aplicația de pe telefon se declară reală; puntea îl mută în continuare.
+    body = api.put(f"/v1/devices/{device}", json={"virtual": False}).json()
+    assert (body["puppet"], body["virtual"], body["label"]) == (True, True, "iPhone 1")
+
+
+def test_a_real_phone_can_change_its_registration(api, database, device):
+    body = api.put(f"/v1/devices/{device}", json={"virtual": True, "label": "test"}).json()
+    assert (body["puppet"], body["virtual"], body["label"]) == (False, True, "test")
+    body = api.put(f"/v1/devices/{device}", json={"virtual": False}).json()
+    assert (body["puppet"], body["virtual"], body.get("label")) == (False, False, None)
 
 
 @pytest.mark.parametrize("code", ["FF-DEMO-2026", "FF-DEMO-0001", "FF-DEMO-0100"])

@@ -12,7 +12,7 @@ DT = 0.05
 class GateCrowd:
     """Oameni care traversează poarta în ambele sensuri."""
 
-    def __init__(self, cfg: dict):
+    def __init__(self, cfg: dict, now: float | None = None):
         self.cfg = cfg
         self.walkers: list[dict] = []
         self.next_arrive = 0.0
@@ -39,10 +39,10 @@ class BarQueue:
 
     GAP = 650                                   # mm between people in the queue
 
-    def __init__(self, cfg: dict):
+    def __init__(self, cfg: dict, now: float | None = None):
         self.cfg = cfg
         self.people: list[dict] = []
-        now = time.monotonic()
+        now = time.monotonic() if now is None else now
         for k in range(4):
             y = cfg["spot"] * 0.6 if k == 0 else cfg["spot"] + 250 + (k - 1) * self.GAP
             self.people.append(self._new_person(y, now, standing=True))
