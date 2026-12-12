@@ -75,15 +75,15 @@ async def has_location_events(engine: AsyncEngine) -> bool | None:
 
 
 async def get_data_quality(engine: AsyncEngine, redis: Redis) -> DataQuality:
-    # Prospețimea, eșantionul și scalarea vin cu taskurile 11 și 16, după schema `DataQuality`
-    # din contract. Până atunci se spune doar dacă a sosit ceva.
+    # Prospețimea, eșantionul și scalarea vin cu taskul 16, după schema `DataQuality` din contract.
+    # Până atunci se spune doar dacă a sosit ceva.
     status, has_events = await asyncio.gather(
         get_system_status(engine, redis), has_location_events(engine)
     )
     if has_events is None:
         message = "Baza de date nu poate fi citită, deci nu se știe dacă există date despre vizitatori."
     elif has_events:
-        message = "Există evenimente de locație, dar cifrele nu se calculează încă din ele."
+        message = "Există evenimente de locație, dar uneltele MCP nu dau încă cifre din ele."
     else:
         message = "Nu există încă date despre vizitatori, nici reale, nici simulate."
     return DataQuality(

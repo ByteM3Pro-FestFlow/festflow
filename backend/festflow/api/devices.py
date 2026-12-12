@@ -1,6 +1,8 @@
+from datetime import date
+
 from festflow import schemas
 from festflow.api import Engine, errors, v1_router
-from festflow.services import devices
+from festflow.services import devices, figures
 
 router = v1_router("dispozitive")
 
@@ -51,3 +53,15 @@ async def set_preferences(
     device_id: schemas.Uuid, event_id: schemas.Slug, body: schemas.PreferencesUpdate, engine: Engine
 ) -> schemas.Preferences:
     return await devices.set_preferences(engine, device_id, event_id, body.favorite_artist_ids)
+
+
+@router.get(
+    "/devices/{device_id}/events/{event_id}/stats",
+    operation_id="getVisitorStats",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_visitor_stats(
+    device_id: schemas.Uuid, event_id: schemas.Slug, engine: Engine, evening: date = None
+) -> schemas.VisitorStats:
+    return await figures.get_visitor_stats(engine, device_id, event_id, evening)

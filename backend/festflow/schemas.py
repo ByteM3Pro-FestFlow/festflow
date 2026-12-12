@@ -81,6 +81,9 @@ Accuracy = Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_n
 
 TimeBasis = Literal["wall", "event"]
 ZoneType = Literal["promenade", "stage", "bar", "stand", "attraction"]
+Audience = Literal["ticket", "promenade"]
+AudienceScope = Literal["all", "ticket", "promenade"]
+Counted = Annotated[int, Field(ge=0)]
 
 
 def _without_null_defaults(schema: dict[str, Any]) -> None:
@@ -165,6 +168,32 @@ class Preferences(Output):
     event_id: Slug
     favorite_artist_ids: list[Slug]
     updated_at: Timestamp = None
+
+
+class VisitorZoneTime(Output):
+    zone_id: Slug
+    name: str
+    zone_type: ZoneType
+    seconds: Counted
+    visits: Counted
+
+
+class VisitorTypeTime(Output):
+    zone_type: ZoneType
+    seconds: Counted
+
+
+class VisitorStats(Output):
+    device_id: Uuid
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    in_venue: bool
+    current_zone_id: Slug = None
+    total_seconds: Counted
+    zones: list[VisitorZoneTime]
+    by_type: list[VisitorTypeTime]
 
 
 # --- Conținut ---
@@ -313,3 +342,76 @@ class IngestResult(Output):
     accepted: Annotated[int, Field(ge=0)]
     duplicates: Annotated[int, Field(ge=0)]
     rejected: list[IngestRejection]
+
+
+# --- Agregate ---
+
+
+class Estimate(Output):
+    hidden: bool
+    people: Counted = None
+    devices: Counted = None
+
+
+class AudienceBreakdown(Output):
+    total: Estimate
+    ticket: Estimate
+    promenade: Estimate
+
+
+class ZoneOccupancy(Output):
+    zone_id: Slug
+    name: str
+    zone_type: ZoneType
+    requires_ticket: bool
+    stage_name: str = None
+    capacity: Counted = None
+    people: AudienceBreakdown
+    load: Annotated[float, Field(ge=0)] = None
+    trend: Literal["up", "down", "flat"] = None
+
+
+class Occupancy(Output):
+    event_id: Slug
+    as_of: Timestamp
+    simulated: bool
+    inside: AudienceBreakdown
+    departed_last_hour: Estimate
+    zones: list[ZoneOccupancy]
+
+
+class ZoneDwell(Output):
+    zone_id: Slug
+    name: str
+    zone_type: ZoneType
+    stage_name: str = None
+    hidden: bool
+    visits: Counted = None
+    devices: Counted = None
+    avg_seconds: Counted = None
+    median_seconds: Counted = None
+
+
+class Dwell(Output):
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    audience: AudienceScope
+    zones: list[ZoneDwell]
+
+
+class SplitInterval(Output):
+    starts_at: Timestamp
+    ends_at: Timestamp
+    people: AudienceBreakdown
+
+
+class VisitorSplit(Output):
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    interval_minutes: int
+    now: AudienceBreakdown
+    series: list[SplitInterval]
