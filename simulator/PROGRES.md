@@ -2,15 +2,24 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: harta mutată în `map/`
+
+**Stare:** gata. La cererea echipei, harta comună a ieșit din `simulator/` într-un director propriu la rădăcina repo-ului, ca celelalte componente să o poată folosi fără să intre în simulator.
+
+- `map/demo-map.geojson` este fișierul de folosit; lângă el stau sursa (`demo-map.toml`), desenul (`demo-map.svg`) și documentația (`map/README.md`: zonele, formatul, cine o folosește și cum, regulile, cum se schimbă).
+- Unealta `festflow-sim map build` și testele au rămas în `simulator/` și scriu în `map/`. Variabila `FESTFLOW_MAP_DIR` schimbă locul, de exemplu în Docker.
+- Conținutul hărții nu s-a schimbat: fișierele generate sunt identice octet cu octet.
+- De reparat într-un PR de contracte: `contracts/README.md` (rândul despre zone) și `contracts/openapi.yaml` (descrierea `ZoneProperties`) pomenesc încă vechea cale, `simulator/data/demo-map.geojson`.
+
 ## 12 decembrie 2026: harta refăcută după harta oficială
 
 **Stare:** gata, cu teste. Prima variantă a hărții (mai jos) era inventată după descrierea din documentație și nu semăna cu locul real. Echipa a adus harta oficială NIBIRU 2026, iar harta demo a fost refăcută după ea.
 
 Ce s-a schimbat:
 
-- **Sursa.** Zonele, intrările și aleile au fost trasate peste harta oficială la rezoluție mare (`nibiru.net/harta`, 3840 × 2016 px) și trecute în metri în `data/demo-map.toml`. Scara, 0,296 m pe pixel, vine din distanța reală dintre cele două intrări.
+- **Sursa.** Zonele, intrările și aleile au fost trasate peste harta oficială la rezoluție mare (`nibiru.net/harta`, 3840 × 2016 px) și trecute în metri în `map/demo-map.toml`. Scara, 0,296 m pe pixel, vine din distanța reală dintre cele două intrări.
 - **Așezarea pe glob.** Harta stă peste conturul real al complexului din OpenStreetMap, cu accesul Vest drept ancoră și o rotire de 20°. Acoperirea dintre conturul hărții și cel real este de 74 % (raport intersecție/reuniune): desenul oficial este stilizat și cu circa 13 % mai mare decât terenul (233.000 m² față de 205.000 m²).
-- **Zonele.** Nouă zone după legenda oficială: Nibiru Arena (A), Scena centrală (B), Berăria (C), The Fool (D), Hype Play (E), Parcul de distracții (F), Muzeul Planetelor (G), Space Theatre (I) și Food Corner. Tabelul este în `README.md`.
+- **Zonele.** Nouă zone după legenda oficială: Nibiru Arena (A), Scena centrală (B), Berăria (C), The Fool (D), Hype Play (E), Parcul de distracții (F), Muzeul Planetelor (G), Space Theatre (I) și Food Corner. Tabelul este în `map/README.md`.
 - **Promenada nu mai este o zonă.** Pe harta oficială, promenada este tot complexul cu acces liber, nu o fâșie. Ce este în perimetru și în afara zonelor este promenadă. Tipul de zonă `promenade` a dispărut.
 - **Porțile.** Cele două intrări în complex stau pe perimetru și au `zone_id: "perimetru"`; poarta Arenei ține de `arena`.
 - **Id-uri păstrate pentru contracte.** Contractele din `main` dau ca exemple id-uri din prima hartă. Unde există un corespondent, id-ul a rămas: `arena`, `sala-comedie` (The Fool), `loc-joaca` (Hype Play), `beraria`, `parc-distractii`, `poarta-vest`, `poarta-est`, `poarta-arena` și senzorii lor. Au dispărut `promenada`, `zona-mancare`, `terasa-baruri` și `targ`.
@@ -20,7 +29,7 @@ Ce s-a schimbat:
 
 ### Întrebări lămurite cu echipa
 
-**Fiecare componentă își pune propria logică peste hartă? Și aspectul?** Da. Harta este doar date comune, iar logica și aspectul rămân ale fiecărei componente: aplicația iOS află zona și aplică regulile de vizită, backend-ul calculează vizite și ocupare, panoul colorează și filtrează, simulatorul plimbă telefoanele pe alei. Fișierul nu conține culori sau stiluri. Singura logică repetată este „în ce zonă cade un punct”, care trebuie să dea același răspuns peste tot. Tabelul complet este în `README.md`, secțiunea „Cine folosește harta și cum”.
+**Fiecare componentă își pune propria logică peste hartă? Și aspectul?** Da. Harta este doar date comune, iar logica și aspectul rămân ale fiecărei componente: aplicația iOS află zona și aplică regulile de vizită, backend-ul calculează vizite și ocupare, panoul colorează și filtrează, simulatorul plimbă telefoanele pe alei. Fișierul nu conține culori sau stiluri. Singura logică repetată este „în ce zonă cade un punct”, care trebuie să dea același răspuns peste tot. Tabelul complet este în `map/README.md`, secțiunea „Cine folosește harta și cum”.
 
 **De ce nu arăta prima hartă ca Nibiru?** Fusese inventată după descrierea din documentație, fără planul oficial. Echipa a adus harta oficială (`simulator/harta_nibiru.jfif`, 764 × 401 px, prea mică pentru legendă), iar varianta la rezoluție mare a fost luată de pe `nibiru.net/harta`.
 

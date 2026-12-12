@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 from .demo_map import MapError, dumps, load_source, to_geojson, to_svg, validate
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+# The shared map lives in `map/` at the root of the repo, outside the simulator, so
+# that every component can read it. FESTFLOW_MAP_DIR points elsewhere, e.g. in Docker.
+MAP_DIR = Path(os.environ.get("FESTFLOW_MAP_DIR") or Path(__file__).resolve().parents[3] / "map")
 SOURCE_NAME = "demo-map.toml"
 
 
@@ -56,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         ("check", "validate the source and verify the generated files are up to date"),
     ):
         sub = map_commands.add_parser(name, help=help_text)
-        sub.add_argument("--source", type=Path, default=DATA_DIR / SOURCE_NAME)
+        sub.add_argument("--source", type=Path, default=MAP_DIR / SOURCE_NAME)
 
     args = parser.parse_args(argv)
     try:

@@ -25,7 +25,7 @@ Pentru al treilea fel, iPhone-ul trebuie pornit din Xcode, de pe un Mac cu macOS
 
 Demo-ul folosește o hartă proprie, reconstituită după harta oficială NIBIRU 2026 ([nibiru.net/harta](https://nibiru.net/harta)): aceleași locații, aceleași două intrări și aceleași alei principale, simplificate în zone destul de mari pentru GPS. Nu este planul oficial, dar echipa Nibiru își recunoaște complexul în ea.
 
-![Harta demo · 9 zone, 3 senzori, la scară](../simulator/data/demo-map.svg)
+![Harta demo · 9 zone, 3 senzori, la scară](../map/demo-map.svg)
 
 Cum e gândită:
 
