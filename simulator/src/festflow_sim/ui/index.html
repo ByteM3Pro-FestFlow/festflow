@@ -137,6 +137,7 @@
         <button data-tab="dispatch" id="tab-dispatch" class="hidden">Dispecer</button>
         <button data-tab="zones">Zone</button>
         <button data-tab="gates">Porți</button>
+        <button data-tab="sensors">Senzori <span id="sensors-count" class="tab-n"></span></button>
         <button data-tab="charts">Grafice</button>
         <button data-tab="log">Jurnal</button>
         <button data-tab="system" id="tab-system">Sistem</button>
@@ -147,6 +148,7 @@
         <div class="tab" data-tab="dispatch"><div id="dispatch-body"></div></div>
         <div class="tab" data-tab="zones"><table class="tbl" id="zones-table"></table><div class="note">Real = adevărul din simulare. Tel = telefoane cu vizită confirmată. Est. = estimarea, Tel ÷ ponderea aplicației; dedesubt, eroarea (Est − Real) ÷ Real. 5 min = intrări / ieșiri, dedesubt șederea medie. Fals = telefoane confirmate în zonă fără să fie acolo.</div></div>
         <div class="tab" data-tab="gates"><table class="tbl" id="gates-table"></table></div>
+        <div class="tab" data-tab="sensors"><div id="sensors-panel"></div></div>
         <div class="tab" data-tab="charts">
           <div class="chart-block"><div class="chart-title">Oameni înăuntru, bilet și promenadă</div><canvas class="chart" id="chart-inside"></canvas></div>
           <div class="chart-block"><div class="chart-title">Sosiri și plecări</div><canvas class="chart" id="chart-flow"></canvas></div>

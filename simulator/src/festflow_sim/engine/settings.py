@@ -33,6 +33,7 @@ def _b(key, label, group, default, live=True, help=""):
 
 P, M, A, G, T = "Populație", "Mișcare", "Atracție", "Porți", "Telefoane"
 D = "Dispecer"
+S = "Senzori și cozi"
 
 SPECS = [
     _n(
@@ -279,6 +280,18 @@ SPECS = [
         30,
         "s",
         help="Dacă așteptarea la o intrare trece de ea, provocarea de la poartă este pierdută.",
+    ),
+    _n(
+        "queue_demand",
+        "Cerere la standuri",
+        S,
+        1.0,
+        0,
+        3,
+        0.1,
+        "×",
+        help="Cât de des merg oamenii la baruri, mâncare, toalete, activări și atracții. "
+        "La 0 nu se mai formează cozi.",
     ),
 ]
 

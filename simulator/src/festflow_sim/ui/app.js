@@ -11,6 +11,7 @@ import { Dispatch, CHALLENGE_STATE } from "./dispatch.js";
 import { ContextMenu, Tooltip } from "./menu.js";
 import { pref, setPref } from "./prefs.js";
 import { PoiList, poiCategories, poiIcon, poiStyle, categoryLabel } from "./poi.js";
+import { SensorsPanel } from "./sensors.js";
 import { $, $$, h, esc, fmt, toast, debounce, typing } from "./dom.js";
 
 const SPEEDS = [1, 10, 30, 72, 180, 720];
@@ -28,7 +29,7 @@ const LAYER_LABEL = {
 };
 
 const DEFAULT_LAYERS = { dots: true, reported: false, density: true, heat: true, pois: true, labels: true, queues: true, route: true, manual: true };
-const TABS = ["inspect", "staff", "dispatch", "zones", "gates", "charts", "log", "system"];
+const TABS = ["inspect", "staff", "dispatch", "zones", "gates", "sensors", "charts", "log", "system"];
 
 const app = {
   state: createState(),
@@ -693,6 +694,8 @@ function onStatus() {
   app.panels.renderIncidents();
   if (app.tab === "zones") app.panels.renderZones();
   if (app.tab === "gates") app.panels.renderGates();
+  if (app.tab === "sensors") app.sensorsPanel.render();
+  else if ($("#sensors-count") && st.sensors) $("#sensors-count").textContent = fmt(st.sensors.sensors);
   if (app.tab === "system") app.panels.renderSystem();
   const wd = watchData(st.watch);
   if (wd && app.sel) app.setSelData(wd);
@@ -1203,6 +1206,7 @@ function setTab(name) {
   $$(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name));
   if (name === "zones") app.panels.renderZones();
   if (name === "gates") app.panels.renderGates();
+  if (name === "sensors") app.sensorsPanel.render();
   if (name === "system") app.panels.renderSystem();
   if (name === "log") app.panels.renderLog(true);
   if (name === "staff") {
@@ -1744,6 +1748,7 @@ function init() {
   app.staffPanel = new StaffPanel(app, $("#staff-panel"));
   app.dispatch = new Dispatch(app);
   app.poiList = new PoiList(app, $("#poi-panel"));
+  app.sensorsPanel = new SensorsPanel(app, $("#sensors-panel"));
   app.menu = new ContextMenu($("#center"));
   app.tip = new Tooltip($("#center"));
   buildTopbar();
