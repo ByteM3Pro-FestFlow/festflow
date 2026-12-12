@@ -478,6 +478,30 @@ class ScalingFactor(Output):
 SensorStatus = Literal["ok", "no_data"]
 
 
+class SampleSize(Output):
+    active_devices: Count
+    devices_inside: Count
+
+
+class SensorHealth(Output):
+    sensor_id: Slug
+    status: SensorStatus
+    virtual: bool
+    last_reading_at: Timestamp = None
+
+
+class DataQuality(Output):
+    event_id: Slug
+    as_of: Timestamp
+    simulated: bool
+    min_group_size: int
+    last_event_at: Timestamp = None
+    freshness_seconds: Counted = None
+    sample: SampleSize
+    scaling: list[ScalingFactor]
+    sensors: list[SensorHealth]
+
+
 class PoiQueue(Output):
     poi_id: Slug
     name: str
