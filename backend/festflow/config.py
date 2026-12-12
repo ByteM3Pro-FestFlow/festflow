@@ -10,6 +10,9 @@ IS_LOCAL = os.environ.get("FESTFLOW_ENV") == "local"
 # Numele public al API-ului, acceptat de MCP în antetul Host.
 API_PUBLIC_HOST = os.environ.get("API_PUBLIC_HOST", "api.andreinita.com")
 
+# Paginile care pot apela API-ul direct din browser: panoul public și cel pornit pe laptop.
+WEB_ORIGINS = ["https://festflow.andreinita.com", "http://localhost:3000", "http://127.0.0.1:3000"]
+
 # Tokenul fix cu care Claude apelează /mcp. Nu se scrie în repo și nici în loguri.
 MCP_TOKEN = os.environ.get("MCP_TOKEN", "").strip()
 

@@ -267,6 +267,7 @@ dev = [
     { name = "httpx" },
     { name = "httpx2" },
     { name = "pytest" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -287,6 +288,7 @@ dev = [
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "httpx2", specifier = ">=2.18.0" },
     { name = "pytest", specifier = ">=9.2.0" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
 ]
 
 [[package]]

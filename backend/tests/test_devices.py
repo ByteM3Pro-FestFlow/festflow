@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -44,11 +45,17 @@ def test_registering_twice_updates_the_same_device(api):
         {"virtual": False, "label": None},
         {"virtual": False, "label": "x" * 65},
         {"virtual": False, "label": "a\x00b"},
+        {"virtual": False, "label": "\ud800"},
         {"virtual": False, "extra": 1},
     ],
 )
 def test_invalid_registration(api, body):
-    response = api.put(f"/v1/devices/{uuid4()}", json=body)
+    # json.dumps scrie și jumătățile de pereche Unicode, pe care clientul de test le refuză.
+    response = api.put(
+        f"/v1/devices/{uuid4()}",
+        content=json.dumps(body),
+        headers={"Content-Type": "application/json"},
+    )
     assert response.status_code == 422
     assert response.json()["code"] == "invalid"
 

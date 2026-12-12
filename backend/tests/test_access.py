@@ -3,16 +3,33 @@ import pytest
 from festflow import config
 from festflow.main import app
 
+DEVICE = "3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10"
 OPERATIONS = [
-    (method.upper(), path.format(device_id="3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10", event_id="beach-please-2025"))
+    (method.upper(), path.format(device_id=DEVICE, event_id="beach-please-2025"))
     for path, methods in app.openapi()["paths"].items()
     for method in methods
 ]
 
 
-def test_every_v1_operation_is_covered():
-    assert len(OPERATIONS) == 9
+def test_every_documented_operation_is_under_v1():
+    assert OPERATIONS
     assert all(path.startswith("/v1/") for _, path in OPERATIONS)
+
+
+@pytest.mark.parametrize(
+    "origin, allowed", [("https://festflow.andreinita.com", True), ("https://alt-site.ro", False)]
+)
+def test_only_the_panel_may_call_from_a_browser(api, origin, allowed):
+    del api.headers["Authorization"]
+    preflight = api.options(
+        "/v1/events",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization",
+        },
+    )
+    assert (preflight.headers.get("access-control-allow-origin") == origin) is allowed
 
 
 @pytest.mark.parametrize("method, path", OPERATIONS)

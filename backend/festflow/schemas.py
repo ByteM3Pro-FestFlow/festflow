@@ -55,8 +55,8 @@ def _fits_database(value: int) -> int:
 
 
 def _storable_text(value: str) -> str:
-    # PostgreSQL nu poate păstra caracterul nul.
-    if "\x00" in value:
+    # PostgreSQL nu poate păstra caracterul nul și nici jumătăți de pereche Unicode.
+    if "\x00" in value or any("\ud800" <= character <= "\udfff" for character in value):
         raise ValueError("conține un caracter nepermis")
     return value
 

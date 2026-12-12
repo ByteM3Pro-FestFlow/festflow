@@ -144,7 +144,7 @@ def seed(connection: Connection) -> dict[str, int]:
             }
         ],
     )
-    # Ce a dispărut din fișiere dispare și de aici. O zonă cu evenimente de locație nu se poate
+    # Serile, zonele și concertele dispărute din fișiere dispar și de aici. O zonă cu evenimente de locație nu se poate
     # șterge: comanda se oprește fără să schimbe nimic, iar simularea trebuie întâi resetată.
     connection.execute(delete(Performance).where(Performance.event_id == event_id))
     connection.execute(

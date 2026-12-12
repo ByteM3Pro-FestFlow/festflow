@@ -94,13 +94,16 @@ def test_duplicate_inside_one_batch_ignores_letter_case(send, database):
 
 
 def test_simultaneous_retries_do_not_block_each_other(send, database):
-    batch = [point() for _ in range(1000)]
-    batches = [batch, batch[::-1]] * 3
-    with ThreadPoolExecutor(len(batches)) as pool:
-        results = list(pool.map(lambda events: send(*events), batches))
-    assert sum(result["accepted"] for result in results) == 1000
-    assert sum(result["duplicates"] for result in results) == 5000
-    assert count(database) == 1000
+    # Un blocaj reciproc depinde de noroc, deci se încearcă de mai multe ori.
+    for _ in range(10):
+        database.execute("DELETE FROM location_events")
+        batch = [point() for _ in range(1000)]
+        batches = [batch, batch[::-1]] * 3
+        with ThreadPoolExecutor(len(batches)) as pool:
+            results = list(pool.map(lambda events: send(*events), batches))
+        assert sum(result["accepted"] for result in results) == 1000
+        assert sum(result["duplicates"] for result in results) == 5000
+        assert count(database) == 1000
 
 
 @pytest.mark.parametrize(
@@ -211,6 +214,10 @@ def test_events_cannot_be_changed(send, database):
     send(event())
     with pytest.raises(psycopg.errors.RaiseException, match="doar adăugat"):
         database.execute("UPDATE location_events SET zone_id = 'beraria'")
+
+
+def test_database_errors_hide_the_sent_values(api):
+    assert api.app.state.engine.sync_engine.hide_parameters
 
 
 def test_data_quality_notices_the_first_event(api, send):

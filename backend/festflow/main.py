@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -16,7 +17,12 @@ log = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.engine = create_async_engine(config.DATABASE_URL, pool_pre_ping=True)
+    app.state.engine = create_async_engine(
+        config.DATABASE_URL,
+        pool_pre_ping=True,
+        # Altfel, o eroare de bază de date ar scrie în loguri telefoane și coordonate.
+        hide_parameters=True,
+    )
     app.state.redis = Redis.from_url(config.REDIS_URL)
     async with mcp_server.running(app):
         yield
@@ -56,6 +62,12 @@ def create_app() -> FastAPI:
         redirect_slashes=False,
     )
     errors.install(app)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=config.WEB_ORIGINS,
+        allow_methods=["GET", "POST", "PUT"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
     app.include_router(health_router)
     for module in (devices, content, ingestion):
         app.include_router(module.router)
