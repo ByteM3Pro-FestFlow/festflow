@@ -134,7 +134,7 @@ struct RecapStory: View {
         clock.reset()
         if byVisitor { turns += 1 }
         // Cu numele modulului: într-un `View`, `motion` simplu e modificatorul `motion(_:value:)`.
-        withAnimation(FestFlow.motion(Theme.Motion.standard, reduced: reduceMotion)) { index = next }
+        withAnimation(Theme.Motion.resolved(Theme.Motion.standard, reduced: reduceMotion)) { index = next }
     }
 
     private func touchLayer(width: CGFloat) -> some View {

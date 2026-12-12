@@ -33,8 +33,11 @@ Ecranele nu își scriu propriile culori, colțuri, litere sau desene. O direcț
 | Unde | Ce ține |
 | --- | --- |
 | `FestFlow/Design/Theme.swift` | Culorile pe temă deschisă și închisă, colțurile (`Theme.Radius`), distanțele (`Theme.Space`), litera de afiș (`Theme.Poster`) și paletele poveștii |
+| `FestFlow/Design/Motion.swift` | Mișcarea și vibrațiile: durate și arcuri (`Theme.Motion`), vibrațiile după sensul lor (`Theme.Haptic`), intrarea elementelor, starea apăsată, conținutul care se încarcă, tranzițiile |
 | `FestFlow/Design/Components.swift` | Piesele comune: card, butoane, etichete, preț, stare goală, coperta de festival |
 | `FestFlow/Assets.xcassets/Illustrations` | Desenele, ca SVG: copertele festivalurilor (`cover-…`, 800 × 500) și desenele stărilor goale (`spot-…`, 480 × 320, fundal transparent) |
+
+Mișcarea urmează ghidurile Apple (Human Interface Guidelines): are un rost, e scurtă, nu ține omul în loc și nu e singurul fel în care se transmite ceva. Cu „Reducere mișcare” pornit, piesele din `Motion.swift` trec singure pe o estompare scurtă, deci ecranele nu verifică setarea. Un ecran nu scrie durate, arcuri sau vibrații proprii.
 
 Un desen se înlocuiește punând alt SVG cu același nume. Numele desenelor de stare sunt în `Illustration` (`Components.swift`); ale copertelor, în `festivals.json`. Dacă un desen lipsește, în locul lui apare o suprafață colorată, deci aplicația merge și cu desenele pe jumătate schimbate. Desenele folosesc aceleași culori ca `StoryPalette`; verdele, galbenul și roșul rămân doar pentru încărcarea zonelor. Catalogul de imagini acceptă doar SVG simplu: forme, trasee și degradeuri, fără text, filtre, măști sau CSS.
 

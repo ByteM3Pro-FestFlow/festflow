@@ -19,7 +19,7 @@ struct NightPicker<Selection: Hashable>: View {
             ForEach(items) { item in
                 let isSelected = item.id == selection
                 Button {
-                    withAnimation(FestFlow.motion(reduced: reduceMotion)) { selection = item.id }
+                    withAnimation(Theme.Motion.resolved(reduced: reduceMotion)) { selection = item.id }
                 } label: {
                     VStack(spacing: -2) {
                         Text(item.top).poster(15, relativeTo: .caption)

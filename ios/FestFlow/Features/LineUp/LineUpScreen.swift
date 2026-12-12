@@ -184,7 +184,7 @@ private struct LineUpContent: View {
     /// Steaua e apăsată des, deci răspunsul e scurt: simbolul se umple sau se golește, numele își schimbă culoarea,
     /// iar în lista de favoriți rândul iese din listă.
     private func toggle(_ artist: Artist) {
-        withAnimation(FestFlow.motion(Theme.Motion.quick, reduced: reduceMotion)) { model.toggleFavourite(artist) }
+        withAnimation(Theme.Motion.resolved(Theme.Motion.quick, reduced: reduceMotion)) { model.toggleFavourite(artist) }
         starTaps += 1
     }
 
@@ -375,7 +375,7 @@ private struct FavouritesList: View {
 
     /// `destination` are sensul din `onMove`: locul dinaintea căruia ajunge favoritul, numărat înainte de mutare.
     private func moveByOne(_ index: Int, to destination: Int) {
-        withAnimation(FestFlow.motion(reduced: reduceMotion)) { move(IndexSet(integer: index), destination) }
+        withAnimation(Theme.Motion.resolved(reduced: reduceMotion)) { move(IndexSet(integer: index), destination) }
     }
 
     /// Seara din program, nu ziua de pe calendar: un concert de la 00:20 ține de seara dinainte.

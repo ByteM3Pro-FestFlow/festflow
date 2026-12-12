@@ -235,8 +235,11 @@ struct LoadFailureView: View {
         } description: {
             Text(message)
         } actions: {
-            Button("Încearcă din nou") { Task { await retry() } }
-                .buttonStyle(.bordered)
+            Button { Task { await retry() } } label: {
+                // Înălțimea stă în etichetă, ca toată suprafața de 44 pt să răspundă la atingere.
+                Text("Încearcă din nou").frame(minHeight: 44)
+            }
+            .buttonStyle(.bordered)
         }
     }
 }

@@ -174,7 +174,7 @@ struct PurchaseSheet: View {
         Task {
             do {
                 try await model.purchaseTicket(offer, for: festival)
-                withAnimation(FestFlow.motion(reduced: reduceMotion)) { purchased = model.ticket }
+                withAnimation(Theme.Motion.resolved(reduced: reduceMotion)) { purchased = model.ticket }
                 AccessibilityNotification.Announcement("Comanda e confirmată. Ai bilet la \(festival.name).").post()
             } catch {
                 failure = error.localizedDescription
@@ -420,7 +420,7 @@ private struct PurchaseDoneView: View {
         }
         .onAppear {
             guard !hasArrived else { return }
-            withAnimation(FestFlow.motion(Theme.Motion.emphasized, reduced: reduceMotion)) { hasArrived = true }
+            withAnimation(Theme.Motion.resolved(Theme.Motion.emphasized, reduced: reduceMotion)) { hasArrived = true }
         }
     }
 

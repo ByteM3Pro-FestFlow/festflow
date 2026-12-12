@@ -33,6 +33,14 @@ extension Theme {
         static let pressedScale: CGFloat = 0.97
         /// Cât se estompează un buton sau un card apăsat.
         static let pressedOpacity: Double = 0.8
+        /// Cât se estompează un card care nu poate fi apăsat acum.
+        static let disabledOpacity: Double = 0.5
+
+        /// Animația potrivită pentru setarea „Reducere mișcare”, pentru schimbările pornite din cod:
+        /// `withAnimation(Theme.Motion.resolved(reduced: reduceMotion)) { … }`.
+        static func resolved(_ animation: Animation = standard, reduced: Bool) -> Animation {
+            reduced ? self.reduced : animation
+        }
 
         /// Pulsul unui conținut care încă se încarcă.
         static let pulse = Animation.easeInOut(duration: 0.9).repeatForever(autoreverses: true)
@@ -52,14 +60,10 @@ extension Theme {
     }
 }
 
-/// Animația potrivită pentru setarea „Reducere mișcare”. Pentru schimbările pornite din cod:
-/// `withAnimation(motion(.standard, reduced: reduceMotion)) { … }`.
-nonisolated func motion(_ animation: Animation = Theme.Motion.standard, reduced: Bool) -> Animation {
-    reduced ? Theme.Motion.reduced : animation
-}
-
 extension View {
     /// Animă schimbările care țin de `value`, cu estompare în loc de mișcare când omul a cerut mai puțină.
+    /// Nu se pune în jurul conținutului care sosește la pornire: ar anima și așezarea lui în pagină,
+    /// cu text care se rearanjează sub ochi. Acolo se folosește `appears(order:)` pe elemente.
     func motion<Value: Equatable>(_ animation: Animation = Theme.Motion.standard, value: Value) -> some View {
         modifier(MotionModifier(animation: animation, value: value))
     }
@@ -87,7 +91,7 @@ private struct MotionModifier<Value: Equatable>: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.animation(motion(animation, reduced: reduceMotion), value: value)
+        content.animation(Theme.Motion.resolved(animation, reduced: reduceMotion), value: value)
     }
 }
 
@@ -103,7 +107,7 @@ private struct Appearing: ViewModifier {
             .onAppear {
                 guard !isVisible else { return }
                 let delay = Double(min(order, Theme.Motion.staggerLimit)) * Theme.Motion.stagger
-                withAnimation(motion(Theme.Motion.entrance, reduced: reduceMotion).delay(delay)) { isVisible = true }
+                withAnimation(Theme.Motion.resolved(Theme.Motion.entrance, reduced: reduceMotion).delay(delay)) { isVisible = true }
             }
     }
 }
@@ -139,10 +143,14 @@ private struct Pressed: ViewModifier {
 
 /// Un card sau un rând întreg care se apasă: aceeași stare apăsată ca la butoane, fără alt decor.
 struct PressableStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(.rect)
             .pressed(configuration.isPressed)
+            // Un card care nu răspunde trebuie să și arate așa.
+            .opacity(isEnabled ? 1 : Theme.Motion.disabledOpacity)
     }
 }
 

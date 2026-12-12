@@ -12,6 +12,9 @@ import Foundation
 /// - `-FFFavourites <id artist>,<id artist>`: îi pune la favoriți, în această ordine.
 /// - `-FFFestival <id festival>`: fila „Festivaluri” deschide direct pagina festivalului.
 /// - `-FFPurchase YES`: împreună cu `-FFFestival`, deschide direct cumpărarea.
+/// - `-FFPurchaseState done|failed|buying`: starea în care pornește cumpărarea (citit în `PurchaseSheet.swift`).
+/// - `-FFStory <cadru>`: împreună cu `-FFTab recap`, deschide povestea la un cadru (citit în `RecapStory.swift`).
+/// - `-FFLocation YES`: împreună cu `-FFTab map`, deschide explicația de localizare (citit în `VenueMapScreen.swift`).
 enum DebugLaunch {
     private static var arguments: UserDefaults { .standard }
 
