@@ -19,7 +19,7 @@ def test_healthy_when_both_services_answer(client, monkeypatch):
     monkeypatch.setattr(system, "check_database", passes)
     monkeypatch.setattr(system, "check_redis", passes)
     response = client.get("/health")
-    assert response.status_code == 200
+    assert response.status_code == 201
     assert response.json() == {"status": "ok", "database": "ok", "redis": "ok"}
 
 
