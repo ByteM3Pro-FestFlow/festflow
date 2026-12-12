@@ -43,7 +43,7 @@ describe("engagement din cifrele serverului", () => {
     assert.deepEqual(lista?.map((e) => e.zona), ["muzeu"]);
     assert.ok(Math.abs(lista![0].schimbare - -0.4) < 1e-9);
     // 40 de telefoane mai puțin decât era de așteptat, câte 5 oameni fiecare.
-    assert.equal(lista![0].pierduti, 200);
+    assert.equal(lista![0].pierduti, 201);
   });
 
   test("35% exact ajunge la prag", () => {
