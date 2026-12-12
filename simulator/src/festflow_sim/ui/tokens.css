@@ -5,6 +5,7 @@
   --ff-surface-raised: #18181f;
   --ff-line: #22222a;
   --ff-control: #3a3a45;
+  --ff-outline: #666674;
   --ff-text: #f5f5f8;
   --ff-text-secondary: #a0a0b4;
   --ff-brand: #ffa0d1;
@@ -20,10 +21,21 @@
   --ff-error: #f2666e;
   --ff-corrected: #9b78f5;
   --ff-glow: #c1a5fc;
+  --ff-position: #4c9bff;
   --ff-radius-card: 18px;
   --ff-radius-inner: 14px;
   --ff-radius-control: 12px;
   --ff-radius-small: 8px;
+  --ff-space-xs: 4px;
+  --ff-space-s: 8px;
+  --ff-space-m: 12px;
+  --ff-space-l: 16px;
+  --ff-space-xl: 24px;
+  --ff-space-xxl: 32px;
+  --ff-duration-quick: 0.18s;
+  --ff-duration-standard: 0.3s;
+  --ff-duration-emphasized: 0.55s;
+  --ff-duration-reduced: 0.2s;
   --ff-figure-size: 1.6875rem;
   --ff-figure-line: 1.875rem;
   --ff-figure-weight: 600;
@@ -57,13 +69,14 @@
   --ff-surface-raised: #f3f1f6;
   --ff-line: #e9e7ee;
   --ff-control: #b4b2c0;
+  --ff-outline: #8c8a9a;
   --ff-text: #171620;
   --ff-text-secondary: #616075;
   --ff-brand: #be185d;
   --ff-brand-end: #b3206f;
   --ff-on-brand: #ffffff;
   --ff-ticket: #be185d;
-  --ff-promenade: #0b7fab;
+  --ff-promenade: #0a759e;
   --ff-staff: #4c35b8;
   --ff-forecast: #6b7280;
   --ff-load-low: #0a7d1d;
@@ -72,4 +85,5 @@
   --ff-error: #b3261e;
   --ff-corrected: #4c35b8;
   --ff-glow: #c1a5fc;
+  --ff-position: #0a6cff;
 }
