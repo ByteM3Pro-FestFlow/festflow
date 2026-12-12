@@ -12,6 +12,7 @@
     "status",
     "created_at"
   ],
+  "additionalProperties": false,
   "properties": {
     "id": {
       "$ref": "#/$defs/Uuid",
@@ -27,6 +28,8 @@
     },
     "run_id": {
       "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
       "description": "Rularea pentru care a fost emisă comanda, din tabloul operațional de atunci.\nSimulatorul refuză o comandă a altei rulări, cu `stale_run`. Lipsește dacă\nserverul nu primise încă niciun tablou; o comandă fără `run_id` se aplică.\n"
     },
     "issuer": {
@@ -177,7 +180,7 @@
         "refused",
         "expired"
       ],
-      "description": "`pending`: așteaptă simulatorul; `applied`: aplicată; `refused`: simulatorul nu\na aplicat nimic din ea; `expired`: nu a primit rezultat la timp sau seara a fost\ngolită ori repornită.\n"
+      "description": "`pending`: așteaptă simulatorul; `applied`: aplicată; `refused`: simulatorul nu\na aplicat nimic din ea; `expired`: nu a primit rezultat la timp sau a sosit un\ntablou operațional al altei rulări. Golirea serii nu le expiră, le șterge.\n"
     },
     "MoveStaffAction": {
       "type": "object",
@@ -216,7 +219,7 @@
     },
     "NotifiedCount": {
       "type": "object",
-      "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește.\n",
+      "description": "Câte telefoane au primit notificarea (`notify_visitors`). Este o cifră despre\nvizitatori, cu regula din `Count`: între 1 și 9, `hidden` este adevărat și\n`value` lipsește. Backend-ul nu se bazează pe simulator: un rezultat cu `value`\nîntre 1 și 9, sau cu `value` alături de `hidden` adevărat, este păstrat ca\n`hidden: true`, fără valoare, deci cifra nu ajunge nici în panou, nici în MCP.\n",
       "required": [
         "hidden"
       ],
