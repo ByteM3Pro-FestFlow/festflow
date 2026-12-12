@@ -27,8 +27,8 @@ EVENING_STARTS = time(18)
 EVENING_ENDS = time(6)
 # Main Stage este în Arena, ca în aplicația iOS.
 MAIN_STAGE_ZONE = "arena"
-# docs/05-localizare-geofencing.md: 50, 15 și 3 km.
-APPROACH_THRESHOLDS_M = [50_000, 15_000, 3_000]
+# La fiecare kilometru, de la 5 km la 1 km de complex.
+APPROACH_THRESHOLDS_M = [5_000, 4_000, 3_000, 2_000, 1_000]
 # FF-DEMO-2026 este codul afișat în aplicația iOS; celelalte sunt cele promise de contract.
 TICKET_CODES = ["FF-DEMO-2026", *(f"FF-DEMO-{number:04d}" for number in range(1, 101))]
 
@@ -110,8 +110,9 @@ def zone_rows(event_id: str, demo_map: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def sensor_rows(event_id: str, demo_map: dict[str, Any]) -> list[dict[str, Any]]:
+    """Senzorii, cu zona și felul accesului luate de la poarta lor."""
     gates = {
-        feature["properties"]["id"]: feature["properties"]["zone_id"]
+        feature["properties"]["id"]: feature["properties"]
         for feature in demo_map["features"]
         if feature["properties"]["kind"] == "gate"
     }
@@ -122,7 +123,8 @@ def sensor_rows(event_id: str, demo_map: dict[str, Any]) -> list[dict[str, Any]]
             "map_order": order,
             "name": feature["properties"]["name"],
             "gate_id": feature["properties"]["gate_id"],
-            "zone_id": gates[feature["properties"]["gate_id"]],
+            "zone_id": gates[feature["properties"]["gate_id"]]["zone_id"],
+            "access": gates[feature["properties"]["gate_id"]].get("access", "public"),
             "location": func.ST_GeomFromGeoJSON(json.dumps(feature["geometry"])),
             "virtual": feature["properties"]["virtual"],
         }

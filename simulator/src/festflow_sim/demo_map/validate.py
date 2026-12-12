@@ -241,7 +241,7 @@ def _check_graph(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -
                 problems.append(f"node {node_id}: not connected to the rest of the path graph")
 
     reachable = {n.zone_id for n in m.nodes if n.kind in ("entry", "gate") and adjacency[n.id]}
-    if not any(g.zone_id == m.perimeter_id for g in m.gates):
+    if not any(g.zone_id == m.perimeter_id and not g.staff_only for g in m.gates):
         problems.append("map: no gate on the perimeter, so nobody can enter the site")
     for zone in m.zones:
         if zone.id not in reachable:

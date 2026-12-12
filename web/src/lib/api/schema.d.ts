@@ -1169,6 +1169,9 @@ export interface components {
          *       înmulțite cu factorul `ticket`); eșantionul sunt intrările în perimetru ale
          *       telefoanelor fără bilet.
          *
+         *     Intrarea personalului (`access: staff`) nu intră în niciun reper: cine trece pe
+         *     acolo nu este vizitator.
+         *
          *     Când porțile respective nu au nicio citire sau eșantionul este gol, `basis`
          *     este `none` și factorul este 1.
          */
@@ -1212,6 +1215,13 @@ export interface components {
             gate_id: components["schemas"]["Slug"];
             /** @description Zona în care se intră prin poartă. */
             zone_id?: components["schemas"]["Slug"];
+            /**
+             * @description `staff` pentru intrarea personalului, pe care vizitatorii și simulatorul nu o
+             *     folosesc. Diferența dintre `total_in` și `total_out` spune câți oameni au
+             *     rămas înăuntru pe acolo. Lipsește sau este `public` la celelalte.
+             * @enum {string}
+             */
+            access?: "public" | "staff";
             location: components["schemas"]["Coordinates"];
             /** @description Din ultima citire primită; până atunci, din hartă. */
             virtual: boolean;

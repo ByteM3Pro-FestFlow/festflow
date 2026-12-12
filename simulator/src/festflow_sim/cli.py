@@ -1,6 +1,6 @@
-"""Command line: `festflow-sim map build` and `festflow-sim map check`.
+"""Command line: `festflow-sim map build|check` and `festflow-sim run`.
 
-`build` writes, next to the source: demo-map.geojson, demo-map.svg, pois.json, pois.csv.
+`map build` writes, next to the source: demo-map.geojson, demo-map.svg, pois.json, pois.csv.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ import os
 import sys
 from pathlib import Path
 
+from .cli_paths import MAP_DIR, SOURCE_NAME
 from .demo_map import (
     MapError,
     dumps,
@@ -20,11 +21,6 @@ from .demo_map import (
     to_svg,
     validate,
 )
-
-# The shared map lives in `map/` at the root of the repo, outside the simulator, so
-# that every component can read it. FESTFLOW_MAP_DIR points elsewhere, e.g. in Docker.
-MAP_DIR = Path(os.environ.get("FESTFLOW_MAP_DIR") or Path(__file__).resolve().parents[3] / "map")
-SOURCE_NAME = "demo-map.toml"
 
 
 def _outputs(source: Path) -> dict[Path, str]:
@@ -64,6 +60,28 @@ def _map_check(source: Path) -> int:
     return 1 if stale else 0
 
 
+def _run(args) -> int:
+    # Imported here so that the map commands work without the server's dependencies.
+    from .engine import load_lineup
+    from .publisher import Publisher
+    from .server import run
+
+    url = os.environ.get("FESTFLOW_API_URL", "http://127.0.0.1:8000") if args.publish else ""
+    token = os.environ.get("FESTFLOW_API_TOKEN", "")
+    if args.publish and not token:
+        print("error: --publish needs FESTFLOW_API_TOKEN", file=sys.stderr)
+        return 2
+    publisher = Publisher(
+        url,
+        token,
+        load_lineup().event_id,
+        args.events_out,
+        reset_remote=args.reset_api,
+        wait_for_start=args.wait_for_start,
+    )
+    return run(args.host, args.port, args.scenario, publisher)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="festflow-sim")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -76,7 +94,34 @@ def main(argv: list[str] | None = None) -> int:
         sub = map_commands.add_parser(name, help=help_text)
         sub.add_argument("--source", type=Path, default=MAP_DIR / SOURCE_NAME)
 
+    run_parser = commands.add_parser("run", help="start the simulation and its control room")
+    run_parser.add_argument("--host", default="127.0.0.1")
+    run_parser.add_argument("--port", type=int, default=8765)
+    run_parser.add_argument("--scenario", default="seara-demo")
+    run_parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="send events to the API at FESTFLOW_API_URL, with the token in FESTFLOW_API_TOKEN",
+    )
+    run_parser.add_argument(
+        "--reset-api",
+        action="store_true",
+        help="with --publish: ask the API to empty the evening whenever a run (re)starts; "
+        "this deletes the simulated data of everyone using that API",
+    )
+    run_parser.add_argument(
+        "--wait-for-start",
+        action="store_true",
+        help="with --publish: leave the API untouched until the first start, step or restart "
+        "command, so that restarting this process alone never empties the evening",
+    )
+    run_parser.add_argument(
+        "--events-out", type=Path, help="also append every event to this JSON Lines file"
+    )
+
     args = parser.parse_args(argv)
+    if args.command == "run":
+        return _run(args)
     try:
         if args.map_command == "build":
             return _map_build(args.source)

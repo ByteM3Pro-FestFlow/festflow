@@ -4,6 +4,7 @@ struct SettingsView: View {
     let model: SensorModel
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
+    @State private var key = ""
     @State private var confirmReset = false
 
     var body: some View {
@@ -19,6 +20,55 @@ struct SettingsView: View {
                     Text("Adresa Raspberry Pi")
                 } footer: {
                     Text(model.data != nil && !model.isLost ? "Conectat." : "Pi-ul nu răspunde la această adresă.")
+                }
+
+                Section {
+                    if model.found.isEmpty {
+                        Label("Caut senzori în rețea…", systemImage: "antenna.radiowaves.left.and.right")
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    ForEach(model.found) { pi in
+                        Button {
+                            model.address = pi.address
+                            address = pi.address
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(pi.sensorId.isEmpty ? pi.name : pi.sensorId)
+                                        .foregroundStyle(Theme.text)
+                                    Text(pi.address)
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.secondaryText)
+                                }
+                                Spacer()
+                                if pi.address == model.address {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Theme.open)
+                                }
+                            }
+                        }
+                        .accessibilityLabel("\(pi.sensorId), \(pi.address)\(pi.address == model.address ? ", ales" : "")")
+                    }
+                } header: {
+                    Text("Găsite în rețea")
+                } footer: {
+                    Text("Aplicația se leagă singură la senzorul găsit când adresa de mai sus nu răspunde.")
+                }
+
+                Section {
+                    SecureField("xxxx-xxxx-xxxx", text: $key)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: key) { model.key = key }
+                } header: {
+                    Text("Cheia pentru reglaje")
+                } footer: {
+                    if model.keyRejected {
+                        Text("Pi-ul a refuzat schimbarea: cheia lipsește sau e greșită.")
+                            .foregroundStyle(Theme.error)
+                    } else {
+                        Text("Fără ea poți doar citi. Pe Pi: sudo grep FESTFLOW_KEY /etc/festflow-sensor.env")
+                    }
                 }
 
                 if let config = model.data?.cfg {
@@ -43,7 +93,10 @@ struct SettingsView: View {
                 Button("Resetează", role: .destructive) { Task { await model.reset() } }
             }
         }
-        .onAppear { address = model.address }
+        .onAppear {
+            address = model.address
+            key = model.key
+        }
     }
 
     private func gate(_ config: SensorData.Config) -> some View {

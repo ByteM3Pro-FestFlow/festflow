@@ -71,7 +71,7 @@ Pentru un drum, nu un salt, există `simulate location route`, cu puncte interme
 
 Demo-ul folosește o hartă proprie, reconstituită după harta oficială NIBIRU 2026 ([nibiru.net/harta](https://nibiru.net/harta)): aceleași locații, aceleași două intrări și aceleași alei principale, simplificate în zone destul de mari pentru GPS. Nu este planul oficial, dar echipa Nibiru își recunoaște complexul în ea.
 
-![Harta demo · 9 zone, 177 de puncte de interes, 3 senzori, la scară](../map/demo-map.svg)
+![Harta demo · 9 zone, 177 de puncte de interes, 4 senzori, la scară](../map/demo-map.svg)
 
 Cum e gândită:
 
@@ -80,7 +80,7 @@ Cum e gândită:
 - **Puncte de interes.** Standurile, toaletele, barurile și activările partenerilor de pe harta oficială, 177 în total, sunt puncte, nu zone: un stand de 5 m este sub ce poate deosebi GPS-ul. Se arată pe hartă și se leagă de zona în care se află, dar nu produc vizite; lista, categoriile și ce se poate măsura corect la ele sunt în `map/README.md`.
 - **Două publicuri.** Arena și The Fool (sala de comedie) cer bilet; restul e acces liber. Un telefon fără bilet care intră în Arena e un caz de test, nu o eroare.
 - **Promenada.** Tot ce este în perimetru și nu ține de o zonă este promenadă cu acces liber.
-- **Trei senzori.** Câte unul la cele două intrări în complex (Vest, dinspre calea ferată, și Est, dinspre mare) și unul la poarta Arenei. La demo, unul dintre ei este cel real.
+- **Patru senzori.** Câte unul la cele două intrări în complex (Vest, dinspre calea ferată, și Est, dinspre mare) și unul la poarta Arenei, toți trei virtuali, plus cel real, la **intrarea personalului**, în spatele Arenei. Nicio alee nu duce la ea, deci simulatorul nu trimite pe nimeni acolo: cifra ei vine numai de la oamenii care trec prin fața senzorului, ca juriul să vadă că funcționează. Nu intră în factorul de scalare.
 - **Perimetrul.** Linia întreruptă este geofence-ul: în afara ei, un vizitator fără bilet nu este urmărit deloc.
 - **Aleile.** Bulevardul de nord, bulevardul de est și axa centrală leagă cele două intrări; fiecare zonă se leagă de ele printr-o alee scurtă. Telefoanele virtuale merg doar pe alei, cu viteză de pieton și cu o eroare GPS adăugată de 5–15 m.
 

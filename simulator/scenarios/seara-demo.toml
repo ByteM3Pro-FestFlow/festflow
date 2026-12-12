@@ -1,0 +1,16 @@
+name = "Seara demo"
+description = "Seara de 12 iulie, 6.000 de oameni, cu o rețea căzută și un artist întârziat."
+
+[settings]
+people = 6000
+
+[[incidents]]
+at = "21:30"
+kind = "network_outage"
+duration_s = 900
+
+[[incidents]]
+at = "23:40"
+kind = "artist_delay"
+performance_id = "asap-rocky"
+delay_s = 900

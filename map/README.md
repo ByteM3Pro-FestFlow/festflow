@@ -31,7 +31,7 @@ Harta este reconstituită după harta oficială NIBIRU 2026 ([nibiru.net/harta](
 
 Tot ce este în perimetru și nu ține de o zonă este promenadă cu acces liber; nu există o zonă „promenadă”.
 
-Porți, fiecare cu senzorul ei: `poarta-vest` (accesul rapid dinspre calea ferată, în nord-vest), `poarta-est` (accesul rapid dinspre mare, în sud-est), amândouă pe perimetru, și `poarta-arena`.
+Porți, fiecare cu senzorul ei: `poarta-vest` (accesul rapid dinspre calea ferată, în nord-vest), `poarta-est` (accesul rapid dinspre mare, în sud-est), amândouă pe perimetru, și `poarta-arena`. A patra, `poarta-personal`, este intrarea personalului, în spatele Arenei: are `access: "staff"`, nicio alee nu duce la ea, iar simulatorul o ignoră, deci senzorul ei, singurul real, numără doar oameni adevărați.
 
 ## Puncte de interes
 
