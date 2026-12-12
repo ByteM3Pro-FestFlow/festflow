@@ -2,6 +2,8 @@
 
 Fiecare task trece prin aceeași buclă: implementare, verificare independentă, reparare dacă e cazul, verificare din nou, apoi CI și coada de merge. Ramura `main` rămâne verde tot timpul, iar agenții pot lucra în paralel și nesupravegheat fără să se calce.
 
+**La hackathon, acum:** rulează varianta scurtă. Implementare cu teste, un singur verificator cu context curat, apoi merge imediat ce CI-ul existent este verde. Coada de merge, arbitrul și pipeline-ul de noapte nu există încă și nu se construiesc acum. Verificarea cifrelor nu se sare niciodată.
+
 &#91;embedded content: bucla unui task · 4 pași, o decizie, o buclă de reparare\]
 
 Un CI roșu trimite PR-ul tot la reparare, prin aceeași buclă.

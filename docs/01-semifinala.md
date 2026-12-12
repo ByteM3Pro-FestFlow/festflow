@@ -1,6 +1,8 @@
-# Planul pentru semifinală: 10 ore
+# Planul pentru semifinală: 10 ore, în desfășurare
 
-În 10 ore nu se construiește tot planul. Se construiește un singur fir cap-coadă care se vede: telefoane care se mișcă pe hartă, cifre care se schimbă live, o prognoză a orelor de vârf care se confirmă pe parcurs și Claude care răspunde cu aceleași cifre. Restul fișierelor din `docs/` rămân planul pentru finală și după.
+Hackathonul a început pe 12 decembrie 2026. Orele din acest plan se numără de la start.
+
+În 10 ore nu se construiește tot planul. Se construiește un singur fir cap-coadă care se vede: telefoane care se mișcă pe hartă, cifre care se schimbă live, o prognoză a orelor de vârf care se confirmă pe parcurs și Claude care răspunde cu aceleași cifre. Restul fișierelor din `docs/` descriu produsul complet: ia din ele detaliile de care ai nevoie, dar construiește doar varianta de semifinală de mai jos.
 
 ## Ce intră și ce se amână
 
@@ -19,19 +21,23 @@
 
 Cea mai mare tăietură este simulatorul: la semifinală, telefoanele virtuale nu rulează același cod ca iPhone-ul, ci produc același format de evenimente. Este suficient pentru demo și elimină riscul de a porni Swift pe Linux sub presiune.
 
-## Baza din seara asta
+## Baza: ce e gata și ce se termină acum
 
-În seara asta merită făcut tot ce blochează, nu ce se construiește: conturi, certificate, DNS, permisiuni. Înainte de orice, verifică dacă regulamentul permite cod scris dinaintea startului; dacă nu, rămân doar punctele de infrastructură.
+Punctele nebifate blochează restul, deci se fac primele, în paralel. Contractele au prioritate: ingestia, simulatorul, panoul și aplicația depind de ele.
 
-- [ ] Repo cu structura de directoare și contractele: formatul evenimentelor, endpoint-urile, schemele uneltelor MCP
+- [x] Repo cu structura de directoare și ramurile de domeniu
+- [x] Docker Compose pe Mac mini: un API care răspunde, PostgreSQL cu PostGIS, Redis, o pagină web provizorie
+- [x] Tunelul Cloudflare cu cele două adrese: `https://api.andreinita.com` și `https://festflow.andreinita.com`
+- [ ] **Contractele:** formatul evenimentelor, endpoint-urile, schemele uneltelor MCP
 - [ ] Harta demo ca GeoJSON: zone, alei, porți, senzori
 - [ ] Programul Beach, Please! 2025 de pe Main Stage ca fișier de date
-- [ ] Docker Compose pe Mac mini: un API care răspunde, PostgreSQL cu PostGIS, Redis, o pagină web goală
-- [ ] Tunelul Cloudflare cu cele două adrese, verificat de pe un telefon cu date mobile
-- [ ] Proiectul web cu Tailwind, shadcn/ui, variabilele de temă și scheletul de dashboard instalate
+- [ ] Proiectul web cu Tailwind, shadcn/ui, variabilele de temă și scheletul de dashboard
 - [ ] Proiectul Xcode gol, instalat pe ambele iPhone-uri, cu permisiunea de localizare „Întotdeauna” acordată
 - [ ] Un server MCP cu o singură unealtă, adăugat în Claude și apelat o dată
 - [ ] CI minim, verde
+- [ ] Cele două adrese verificate de pe un telefon cu date mobile
+
+Cine termină un punct îl bifează aici, în același PR.
 
 ## Cele 10 ore
 
@@ -43,6 +49,8 @@ Cea mai mare tăietură este simulatorul: la semifinală, telefoanele virtuale n
 | Orele 6–8 | Corecția cu ETA, cardurile pe artist, uneltele MCP, contorul de senzor | Prognoza se mișcă atunci când telefoanele întârzie; Claude răspunde cu cifra din panou |
 | Orele 8–9 | Scenariul de demo, căderea de rețea, eticheta „date simulate”, finisaje vizuale | Demo-ul rulează cap-coadă fără intervenții |
 | Orele 9–10 | Cod înghețat, două repetiții, înregistrare video de rezervă | Nimic nou nu mai intră după ora 9 |
+
+Ce se taie primul, dacă rămânem în urmă: senzorul real, apoi ETA de pe iPhone, apoi uneltele MCP în afară de ocupare și prognoză. Nu se taie harta live, cifrele corecte, prognoza care se confirmă și repetițiile.
 
 Regula care ține planul în picioare: la fiecare două ore, `main` conține un demo care merge. Dacă un interval întârzie, se taie din ce urmează, nu din ultima oră de repetiții.
 
@@ -60,11 +68,11 @@ Tot ce are o specificație clară și stă într-un singur director merge la Opu
 | Nr. | Task | Model | Când |
 | --- | --- | --- | --- |
 | 1 | Planificare, împărțirea în taskuri, arbitraj | Fable | Tot timpul |
-| 2 | Contractele: formatul evenimentelor, endpoint-urile, schemele MCP | Fable | Seara asta |
-| 3 | Structura repo-ului, Docker Compose, CI minim | Opus 5.5 | Seara asta |
-| 4 | Harta demo ca GeoJSON și programul ca fișier de date | Opus 5.5 | Seara asta |
-| 5 | Proiectul web cu temă, componente și scheletul de dashboard | Opus 5.5 | Seara asta |
-| 6 | Proiectul Xcode gol și serverul MCP cu o unealtă | Opus 5.5 | Seara asta |
+| 2 | Contractele: formatul evenimentelor, endpoint-urile, schemele MCP | Fable | Acum |
+| 3 | Structura repo-ului, Docker Compose, CI minim | Opus 5.5 | Acum |
+| 4 | Harta demo ca GeoJSON și programul ca fișier de date | Opus 5.5 | Acum |
+| 5 | Proiectul web cu temă, componente și scheletul de dashboard | Opus 5.5 | Acum |
+| 6 | Proiectul Xcode gol și serverul MCP cu o unealtă | Opus 5.5 | Acum |
 | 7 | Motorul de simulare: mers pe alei, timp accelerat, comportament după favoriți, abateri | Fable | Orele 0–4 |
 | 8 | Ingestia și modelul de date | Opus 5.5 | Orele 0–2 |
 | 9 | Harta live în panou: zone colorate, puncte care alunecă | Opus 5.5 | Orele 0–2 |

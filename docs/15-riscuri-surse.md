@@ -15,8 +15,6 @@ Cele mai mari riscuri sunt adopția și precizia, nu codul.
 
 Întrebări la care am nevoie de răspunsul tău:
 
-- [ ] Regulamentul hackathonului permite cod scris înainte de start?
-- [ ] În ce repo lucrăm și cine pornește agenții?
 - [ ] Unde ancorăm harta demo: pe coasta de lângă Costinești sau peste un loc deschis de lângă hackathon?
 
 ## Surse

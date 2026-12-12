@@ -1,0 +1,17 @@
+# Conectorul tunelului Cloudflare `festflow`, ca serviciu al utilizatorului.
+# Pe Mac mini stă în ~/.config/systemd/user/. Tokenul stă doar pe server, în
+# ~/.config/cloudflared/festflow.token (0600); fără el, serviciul nu pornește.
+[Unit]
+Description=Cloudflare tunnel connector for FestFlow
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=%h/.config/cloudflared/festflow.token
+
+[Service]
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run --token-file %h/.config/cloudflared/festflow.token
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
