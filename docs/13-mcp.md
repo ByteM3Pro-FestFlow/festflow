@@ -62,4 +62,4 @@ Revizia curentă a specificației, 2026-07-28, are un nucleu fără stare ([anun
 
 În CI apare un pipeline nou: schemele uneltelor se compară cu un instantaneu salvat, iar fiecare unealtă este apelată pe evenimentul simulat de aur și răspunsul se verifică față de valorile cunoscute. Uneltele de citire vin odată cu faza 4, cele de acțiune în faza 6.
 
-Ca echipa Nibiru să-l poată adăuga în Claude, serverul trebuie să fie public pe HTTPS. În demo trece prin același tunel ca restul API-ului.
+Ca echipa Nibiru să-l poată adăuga în Claude, serverul trebuie să fie public pe HTTPS. În demo trece prin același tunel ca restul API-ului, la `https://api.andreinita.com/mcp`.
