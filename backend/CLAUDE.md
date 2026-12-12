@@ -5,7 +5,7 @@ Citește: `docs/06-backend.md` (model de date, endpoint-uri, procesare). Pentru 
 - Python, FastAPI, SQLAlchemy cu Alembic, pytest, PostgreSQL cu PostGIS, Redis.
 - Rulează pe portul 8000, public la `https://api.andreinita.com`. `DATABASE_URL` și `REDIS_URL` vin din `infra/compose.yaml`.
 - `GET /health` verifică baza de date și Redis; este operațional, în afara contractului.
-- `/mcp` cere antetul `Authorization: Bearer <MCP_TOKEN>`. Fără `MCP_TOKEN`, MCP rămâne oprit; fără token merge doar local, cu `uv run uvicorn` și `FESTFLOW_ENV=local`; prin Compose cere mereu tokenul. Uneltele stau în `festflow/mcp_server.py`, iar logica lor în `festflow/services/`.
+- `/mcp` cere antetul `Authorization: Bearer <MCP_TOKEN>`. Fără `MCP_TOKEN`, MCP rămâne oprit; fără token merge doar local, cu `uv run uvicorn` și `FESTFLOW_ENV=local`; prin Compose cere mereu tokenul. Uneltele stau în `festflow/mcp_server.py`, iar logica lor în `festflow/services/`. Numele, textele și schemele lor vin din `festflow/mcp_tools.json`, o copie a `contracts/mcp/tools.json`: când se schimbă contractul, copiază-l din nou.
 - `/v1` cere același token (contractul are unul singur): fără `MCP_TOKEN`, toate apelurile primesc 401, iar pe laptop merg cu `FESTFLOW_ENV=local`.
 - Rutele stau în `festflow/api/`, logica în `festflow/services/`, modelele din contract în `festflow/schemas.py`, tabelele în `festflow/models.py`.
 - Schema bazei de date: `uv run alembic upgrade head`. După o schimbare în `models.py`: `uv run alembic revision --autogenerate -m "..."`, apoi citește migrarea generată.
