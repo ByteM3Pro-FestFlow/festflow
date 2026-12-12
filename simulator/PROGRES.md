@@ -12,6 +12,7 @@ Ce face acum simulatorul:
 - **Mută singur personalul**, când setarea `dispatcher` este pornită. Regulile sunt în `README.md`: rolul potrivit și drumul cel mai scurt, niciun post lăsat sub nevoia lui, timp minim la post, cei trimiși de mână rămân pe loc. Fiecare mutare apare în jurnal cu motivul ei.
 - **Primește provocări** din pagină sau din scenariu: urgență medicală, incident de securitate, val la o poartă, mulțime spre o zonă, personal redus, poartă blocată. Fiecare se încheie cu „rezolvată” sau „pierdută”.
 - **Scenariul „Seară cu provocări”** (`scenarios/seara-provocari.toml`) pornește dispecerul și îi dă șapte provocări la ore fixe.
+- **Harta detaliată ajunge în camera de control:** `hello.map.pois` trimite cele 177 de puncte de interes, iar `hello.map.poi_categories` cele opt categorii cu numărul fiecăreia. Sunt doar pentru afișare; oamenii din simulare nu merg încă la ele. Ramura este adusă la zi cu `main`, deci are și schema hărții și listele de puncte.
 
 ### Cât ajută dispecerul
 
