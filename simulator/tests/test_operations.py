@@ -159,6 +159,7 @@ class Evening:
     engine_states: dict = field(default_factory=dict)
     at_2300: dict = field(default_factory=dict)
     patterns: set = field(default_factory=set)
+    sizes_checked: set = field(default_factory=set)
     last: dict = field(default_factory=dict)
 
 
@@ -310,6 +311,27 @@ def evening() -> Evening:
                 and people[zone["id"]] in numbers(incident.get("text", ""))
             ):
                 out.ground_truth.append((where, incident["id"], incident["text"]))
+        # Nothing about visitors not yet arrived: no forecast at a gate, and no wave's or
+        # crowd's size (taken from the engine's challenges, not from the strings).
+        for post in p["posts"]:
+            if "așteptate" in post.get("detail", ""):
+                out.ground_truth.append((where, "forecast", post["detail"]))
+        sizes = {
+            f"incident-{ch.id}": len(ch.extra["members"])
+            for ch in e.challenges.values()
+            if ch.kind in ("gate_surge", "crowd")
+        }
+        for incident in p["incidents"]:
+            if incident["id"] in sizes:
+                said = numbers(incident["label"]) | numbers(incident.get("text", ""))
+                if sizes[incident["id"]] in said:
+                    out.ground_truth.append((where, incident["id"], incident["label"]))
+                out.sizes_checked.add(incident["id"])
+        for post in p["posts"]:
+            if post["place"]["id"] in sizes and sizes[post["place"]["id"]] in numbers(
+                post.get("label", "") + post["place"].get("name", "")
+            ):
+                out.ground_truth.append((where, post["place"]["id"], post.get("label")))
         for post in p["posts"]:
             if len(post.get("label", "")) > 120 or len(post.get("detail", "")) > 200:
                 out.bounds.append((where, post))
@@ -485,6 +507,10 @@ def test_no_row_describes_one_person(evening):
 
 def test_no_ground_truth_about_visitors(evening):
     assert evening.ground_truth == []
+    assert len(evening.sizes_checked) == 2  # the evening's wave and crowd were checked
+    assert any(p.startswith("coadă N, așteptare N min") for p in evening.patterns)
+    assert not any("așteptate" in p for p in evening.patterns)
+    assert {"Val la Acces rapid Vest", "Mulțime spre Scena centrală"} <= evening.patterns
     # A wave's and a crowd's progress is the share of their members who arrived: not sent.
     for pattern in evening.patterns:
         assert not re.search(r"au intrat N din N|N din N au ajuns|au intrat doar", pattern)

@@ -12,10 +12,11 @@ to the log when one fails.
 
 What is deliberately left out: anything the simulation knows about visitors that a real
 operations centre would not, such as how many people are in a zone (the engine's text of
-a zone need says it) or how many of a wave or a crowd have arrived (the engine's text and
-progress of those incidents say it). Staff appear only as numbers per place and role, and
-someone standing at an unnamed point or on patrol only in `staff_pool`. The one exception,
-named as such by the contract, is `score`.
+a zone need says it), how many of a wave or a crowd have arrived (the engine's text and
+progress of those incidents say it), how many the scenario sends (their labels) and the
+dispatcher's forecast of who is on the way (its text of a gate need). Staff appear only
+as numbers per place and role, and someone standing at an unnamed point or on patrol only
+in `staff_pool`. The one exception, named as such by the contract, is `score`.
 """
 
 from __future__ import annotations
@@ -162,7 +163,20 @@ def _open_needs(staffing: dict, active: set[str]) -> dict[tuple[str, str], dict]
     return needs
 
 
-def _posts(engine, staffing: dict, needs: dict, names: dict, labels: dict[str, str]) -> list[dict]:
+def gate_detail(gate: dict) -> str:
+    """The figures behind a gate's need, from the gate's own row (`GateOperations`): only
+    counts at the gate, like a sensor's. Built here, not cut from the engine's text, which
+    also carries the dispatcher's forecast of who is on the way (the simulation's knowledge
+    of visitors not yet arrived)."""
+    return (
+        f"coadă {gate['queue']}, așteptare {gate['wait_seconds'] / 60:.1f} min, "
+        f"intrări {gate['entries_5m']} în 5 min"
+    )
+
+
+def _posts(
+    engine, staffing: dict, needs: dict, names: dict, labels: dict[str, str], gates: dict
+) -> list[dict]:
     groups: dict[tuple[str, str], list[dict]] = {key: [] for key in needs}
     for member in staffing["staff"]:
         key = place_of(member)
@@ -201,13 +215,13 @@ def _posts(engine, staffing: dict, needs: dict, names: dict, labels: dict[str, s
             "staff": by_role,
         }
         if need:
-            row["label"] = clip(need["label"], LABEL_MAX)
+            row["label"] = clip(labels.get(place_id, need["label"]), LABEL_MAX)
             row["since"] = engine.iso(need["since_t"])
             # Only at a gate: queue, wait and entries are counts at a point, like a sensor.
             # A zone's text says how many visitors are in it, which is the simulation's
             # ground truth; an alley's, how dense the crowd on it is.
-            if kind == "gate" and need["detail"]:
-                row["detail"] = clip(need["detail"], DETAIL_MAX)
+            if kind == "gate" and place_id in gates:
+                row["detail"] = clip(gate_detail(gates[place_id]), DETAIL_MAX)
         rows.append(row)
     rows.sort(key=lambda r: (-r["severity"], PLACE_ORDER[r["place"]["kind"]], r["place"]["id"]))
     return rows
@@ -226,6 +240,17 @@ def _incident_place(engine, item: dict, names: dict) -> dict | None:
     if post is not None and post[0] == "point":  # on the promenade: the alley it lies on
         return _place("path", engine.world.edges[post[1]].id, names)
     return None
+
+
+def incident_label(item: dict, names: dict) -> str:
+    """The engine's label, except for a wave and a crowd: theirs ends with how many
+    visitors the scenario sends („: 900 oameni”), which no operations centre knows. Those
+    are said with the place only, built here from the map's names."""
+    if item["kind"] == "gate_surge" and "gate_id" in item:
+        return f"Val la {names.get(('gate', item['gate_id']), item['gate_id'])}"
+    if item["kind"] == "crowd" and "zone_id" in item:
+        return f"Mulțime spre {names.get(('zone', item['zone_id']), item['zone_id'])}"
+    return item["label"]
 
 
 def _incident_text(item: dict, gates: dict[str, dict]) -> str:
@@ -262,7 +287,7 @@ def _incidents(engine, challenges: list[dict], names: dict, gates: dict) -> list
         row = {
             "id": f"incident-{item['id']}",
             "kind": item["kind"],
-            "label": clip(item["label"], LABEL_MAX),
+            "label": clip(incident_label(item, names), LABEL_MAX),
             "state": item["state"],
             "opened_at": engine.iso(item["started_t"]),
             "required": int(item["required"]),
@@ -406,10 +431,11 @@ def build_picture(engine, *, event_id: str, run_id: str, baselines: dict | None 
         }
         for g in gate_rows
     ]
-    labels = {f"incident-{c['id']}": c["label"] for c in challenges}  # an incident's name
+    labels = {f"incident-{c['id']}": incident_label(c, names) for c in challenges}
     active = {f"incident-{c['id']}" for c in challenges if c["state"] in ACTIVE}
     needs = _open_needs(staffing, active)
-    posts = _posts(engine, staffing, needs, names, labels)
+    by_gate = {g["gate_id"]: g for g in gates}
+    posts = _posts(engine, staffing, needs, names, labels, by_gate)
     required = {n["id"]: n["required"] for n in needs.values()}
     sensors = engine.stands_hello()
     rows = engine.queues_status()["rows"]
@@ -426,7 +452,7 @@ def build_picture(engine, *, event_id: str, run_id: str, baselines: dict | None 
         },
         "gates": gates,
         "posts": posts,
-        "incidents": _incidents(engine, challenges, names, {g["gate_id"]: g for g in gates}),
+        "incidents": _incidents(engine, challenges, names, by_gate),
         "staff_pool": _staff_pool(staffing["staff"], required),
         "stands": [
             {
