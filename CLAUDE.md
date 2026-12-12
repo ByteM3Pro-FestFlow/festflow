@@ -15,7 +15,7 @@ Hackathonul a început pe 12 decembrie 2026. Nu mai suntem în pregătire: fieca
 
 Un agent AI de operațiuni pentru un festival, supravegheat de un om. Agentul vede toate datele sistemului, hotărăște ce e de făcut (unde lipsesc angajați, ce poartă va fi depășită, ce bar are coadă, unde e nevoie de oameni la un incident), execută singur mutările interne care se pot anula și le propune pe celelalte. Organizatorul urmărește fluxul de decizii, le acceptă pe cele sensibile dintr-o apăsare, poate anula o acțiune aplicată, cât anularea mai este posibilă, și poate opri agentul.
 
-Agentul, pagina de supraveghere, legătura simulatorului cu backendul și zonele de apropiere se construiesc acum și nu sunt încă în `main`; starea este în `docs/01-semifinala.md`. Ce exista deja rămâne și primește un rol în jurul agentului:
+Pagina de supraveghere este în `main` pe date de probă, în spatele flagului `AGENT_UI`. Agentul din backend, legătura simulatorului cu backendul și zonele de apropiere se construiesc acum și nu sunt încă în `main`; starea este în `docs/01-semifinala.md`. Ce exista deja rămâne și primește un rol în jurul agentului:
 
 | Piesă | Rolul ei după pivot |
 | --- | --- |
