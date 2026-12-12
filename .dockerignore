@@ -5,8 +5,9 @@
 !map/demo-map.toml
 !simulator
 !web
-# Culorile comune, importate de web/src/app/globals.css.
+# Culorile comune, importate de web/src/app/globals.css, și sursa lor, citită de pagina /design.
 !design/generated/tokens.css
+!design/tokens.json
 
 **/.DS_Store
 **/.env*
