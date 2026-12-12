@@ -6,76 +6,113 @@ struct VenueMapScreen: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        NavigationStack {
-            Group {
-                switch model.venue {
-                case .loading: ProgressView("Se încarcă harta")
-                case .failed(let message): LoadFailureView(message: message) { await model.loadVenue() }
-                case .loaded(let venue): VenueContent(venue: venue)
-                }
+        Group {
+            switch model.venue {
+            case .loading: ProgressView("Se încarcă harta")
+            case .failed(let message): LoadFailureView(message: message) { await model.loadVenue() }
+            case .loaded(let venue): VenueContent(venue: venue)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.background)
-            .foregroundStyle(Theme.text)
-            .navigationTitle("Harta")
-            .navigationBarTitleDisplayMode(.inline)
-            .sampleDataToolbar(model.isSampleData)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background)
+        .foregroundStyle(Theme.text)
         .task { await model.loadVenue() }
     }
 }
 
 private struct VenueContent: View {
     let venue: AppModel.VenueData
+    @Environment(AppModel.self) private var model
     @Environment(LocationPermission.self) private var permission
     @State private var selectedZoneID: VenueZone.ID?
     @State private var isExplainingLocation = false
 
     var body: some View {
         VStack(spacing: 0) {
-            VenueMap(zones: venue.zones, selectedZoneID: $selectedZoneID, showsPosition: permission.access.showsPosition)
-                .frame(minHeight: 220)
-                .containerRelativeFrame(.vertical) { height, _ in height * 0.42 }
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    MapLegend()
-                    LocationStatusRow { isExplainingLocation = true }
-                    MyStatistics(venue: venue, selectedZoneID: $selectedZoneID)
-                }
+            ScreenHeader(title: "Harta", isSampleData: model.isSampleData)
                 .padding(.horizontal, Theme.gutter)
-                .padding(.vertical, 16)
-            }
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+            VenueMap(
+                layout: venue.layout, selectedZoneID: $selectedZoneID, showsPosition: permission.access.showsPosition
+            )
+            panel
         }
         .sheet(isPresented: $isExplainingLocation) { LocationPermissionView() }
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let zone = selectedZoneID.flatMap(venue.zone) {
+                selected(zone)
+            } else {
+                MapLegend()
+            }
+            Rectangle().fill(Theme.line).frame(height: 1)
+            LocationStatusRow { isExplainingLocation = true }
+        }
+        .padding(.horizontal, Theme.gutter)
+        .padding(.vertical, 14)
+        .background(Theme.background)
+    }
+
+    private func selected(_ zone: VenueZone) -> some View {
+        let time = venue.statistics.timePerZone().first { $0.zoneID == zone.id }?.duration
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(zone.name)
+                    .poster(44)
+                    .foregroundStyle(zone.color)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                Text("\(zone.requiresTicket ? "Cu bilet" : "Acces liber"). \(time.map { "Ai stat aici \($0.durationText)." } ?? "Încă n-ai fost aici.")")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button { selectedZoneID = nil } label: {
+                Image(systemName: "xmark").font(.body.weight(.bold)).frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Închide zona")
+        }
     }
 }
 
 // MARK: - Harta
 
 private struct VenueMap: View {
-    let zones: [VenueZone]
+    let layout: VenueLayout
     @Binding var selectedZoneID: VenueZone.ID?
     let showsPosition: Bool
     @State private var camera: MapCameraPosition
+    private let placements: [VenueZone.ID: ZoneMarker.NamePlacement]
 
-    init(zones: [VenueZone], selectedZoneID: Binding<VenueZone.ID?>, showsPosition: Bool) {
-        self.zones = zones
+    init(layout: VenueLayout, selectedZoneID: Binding<VenueZone.ID?>, showsPosition: Bool) {
+        self.layout = layout
+        placements = Self.placements(of: layout.zones)
         self.showsPosition = showsPosition
         _selectedZoneID = selectedZoneID
-        _camera = State(initialValue: Self.overview(of: zones))
+        _camera = State(initialValue: Self.overview(of: layout))
     }
 
     var body: some View {
         Map(position: $camera) {
-            ForEach(zones) { zone in
+            // Promenada: tot ce e în perimetru și nu e zonă.
+            if let perimeter = layout.perimeter {
+                MapPolygon(coordinates: perimeter.vertices.map(CLLocationCoordinate2D.init))
+                    .foregroundStyle(Theme.open.opacity(0.08))
+                    .stroke(Theme.open.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+            }
+            ForEach(layout.zones) { zone in
                 MapPolygon(coordinates: zone.zone.polygon.vertices.map(CLLocationCoordinate2D.init))
                     .foregroundStyle(zone.color.opacity(zone.id == selectedZoneID ? 0.55 : 0.28))
                     .stroke(zone.color, lineWidth: zone.id == selectedZoneID ? 3 : 1.5)
                 if let label = zone.zone.polygon.labelPoint {
                     Annotation(zone.name, coordinate: CLLocationCoordinate2D(label), anchor: .center) {
                         Button { selectedZoneID = selectedZoneID == zone.id ? nil : zone.id } label: {
-                            ZoneMarker(zone: zone)
+                            ZoneMarker(zone: zone, placement: placements[zone.id] ?? .below)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(zone.name), \(zone.accessText)")
@@ -92,15 +129,38 @@ private struct VenueMap: View {
             if showsPosition { MapUserLocationButton() }
         }
         .onChange(of: selectedZoneID) { _, id in
-            let target = zones.filter { $0.id == id }
             withAnimation(.easeOut(duration: 0.4)) {
-                camera = Self.overview(of: target.isEmpty ? zones : target, margin: target.isEmpty ? 1.15 : 2.6)
+                camera = if let zone = layout.zones.first(where: { $0.id == id }) {
+                    Self.region(around: zone.zone.polygon.vertices, margin: 3)
+                } else {
+                    Self.overview(of: layout)
+                }
             }
         }
     }
 
-    private static func overview(of zones: [VenueZone], margin: Double = 1.15) -> MapCameraPosition {
-        let points = zones.flatMap(\.zone.polygon.vertices).map { MKMapPoint(CLLocationCoordinate2D($0)) }
+    /// Numele stă sub simbol; dacă acolo e simbolul altei zone, trece deasupra, iar dacă nici acolo nu are loc,
+    /// apare doar la apăsare.
+    private static func placements(of zones: [VenueZone]) -> [VenueZone.ID: ZoneMarker.NamePlacement] {
+        let centers = zones.compactMap { zone in zone.zone.polygon.labelPoint.map { (zone.id, $0) } }
+        func isBlocked(_ id: VenueZone.ID, _ center: GeoPoint, above: Bool) -> Bool {
+            centers.contains { otherID, other in
+                let aside = center.distance(to: GeoPoint(latitude: center.latitude, longitude: other.longitude))
+                let along = center.distance(to: GeoPoint(latitude: other.latitude, longitude: center.longitude))
+                return otherID != id && (other.latitude > center.latitude) == above && aside < 50 && along < 68
+            }
+        }
+        return Dictionary(uniqueKeysWithValues: centers.map { id, center in
+            (id, !isBlocked(id, center, above: false) ? .below : !isBlocked(id, center, above: true) ? .above : .hidden)
+        })
+    }
+
+    private static func overview(of layout: VenueLayout) -> MapCameraPosition {
+        region(around: layout.perimeter?.vertices ?? layout.zones.flatMap(\.zone.polygon.vertices), margin: 1.06)
+    }
+
+    private static func region(around vertices: [GeoPoint], margin: Double) -> MapCameraPosition {
+        let points = vertices.map { MKMapPoint(CLLocationCoordinate2D($0)) }
         guard let first = points.first else { return .automatic }
         let rect = points.reduce(MKMapRect(origin: first, size: .init())) {
             $0.union(MKMapRect(origin: $1, size: .init()))
@@ -112,33 +172,36 @@ private struct VenueMap: View {
 /// Simbolul și numele zonei, pe harta însăși. Textul nu crește cu setarea de text mare, ca să nu iasă
 /// din poligon; VoiceOver citește numele și accesul.
 private struct ZoneMarker: View {
+    enum NamePlacement { case below, above, hidden }
+
     let zone: VenueZone
+    let placement: NamePlacement
 
     var body: some View {
-        // O zonă îngustă, ca promenada, nu are loc pentru nume sub simbol.
-        let layout = isNarrow ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 1))
-        layout {
-            Image(systemName: zone.symbol)
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: 20, height: 20)
-                .background(zone.color, in: .circle)
-            Text(zone.name)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Theme.text)
-                .multilineTextAlignment(.center)
-                .lineLimit(isNarrow ? 1 : 2)
-                .frame(maxWidth: isNarrow ? nil : 56)
-        }
-        .fixedSize()
-        .contentShape(.rect)
+        // Simbolul rămâne fix în centrul zonei, oriunde ar sta numele.
+        let isAbove = placement == .above
+        Image(systemName: zone.symbol)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(Theme.onAccent)
+            .frame(width: 20, height: 20)
+            .background(zone.color, in: .circle)
+            .overlay(alignment: isAbove ? .bottom : .top) {
+                // Pornește de pe simbol și îl ocolește cu înălțimea lui.
+                if placement != .hidden { name.offset(y: isAbove ? -21 : 21) }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(.rect)
     }
 
-    private var isNarrow: Bool {
-        let vertices = zone.zone.polygon.vertices
-        guard let south = vertices.min(by: { $0.latitude < $1.latitude }),
-              let north = vertices.max(by: { $0.latitude < $1.latitude }) else { return false }
-        return south.distance(to: GeoPoint(latitude: north.latitude, longitude: south.longitude)) < 60
+    private var name: some View {
+        Text(zone.name)
+            .font(.system(size: 13, weight: .heavy).width(.compressed))
+            .textCase(.uppercase)
+            .foregroundStyle(Theme.text)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .frame(width: 68)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -167,7 +230,7 @@ private struct MapLegend: View {
     var body: some View {
         HStack(spacing: 18) {
             entry("Cu bilet", Theme.ticketed)
-            entry("Acces liber", Theme.open)
+            entry("Acces liber, promenadă", Theme.open)
         }
         .font(.callout)
         .accessibilityElement(children: .combine)
@@ -205,8 +268,8 @@ private struct LocationStatusRow: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.secondaryText)
             }
-            .padding(16)
-            .background(Theme.surface, in: .rect(cornerRadius: Theme.cornerRadius))
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
     }

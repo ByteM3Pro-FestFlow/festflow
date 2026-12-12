@@ -31,7 +31,7 @@ struct FestFlowApp: App {
 }
 
 struct RootView: View {
-    enum Tab { case ticket, lineUp, map }
+    enum Tab { case ticket, lineUp, map, recap }
 
     @State private var tab = Tab.ticket
 
@@ -46,6 +46,10 @@ struct RootView: View {
             VenueMapScreen()
                 .tabItem { Label("Harta", systemImage: "map") }
                 .tag(Tab.map)
+            RecapScreen()
+                .tabItem { Label("Festivalul tău", systemImage: "sparkles.rectangle.stack") }
+                .tag(Tab.recap)
         }
+        .posterScaled()
     }
 }
