@@ -5,7 +5,16 @@ from festflow.main import app
 
 DEVICE = "3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10"
 OPERATIONS = [
-    (method.upper(), path.format(device_id=DEVICE, event_id="beach-please-2025"))
+    (
+        method.upper(),
+        path.format(
+            device_id=DEVICE,
+            event_id="beach-please-2025",
+            command_id=DEVICE,
+            decision_id=DEVICE,
+            policy_id=DEVICE,
+        ),
+    )
     for path, methods in app.openapi()["paths"].items()
     for method in methods
 ]

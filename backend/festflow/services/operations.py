@@ -43,7 +43,7 @@ from festflow import config, schemas
 from festflow.errors import ApiError
 from festflow.models import OperationsSnapshot, Sensor, Zone
 from festflow.services import clock as event_clock
-from festflow.services import evening_lock, figures, queues, sensors
+from festflow.services import commands, evening_lock, figures, queues, sensors
 from festflow.services.clock import Clock
 
 OPERATIONS_STALE_SECONDS = config.OPERATIONS_STALE_SECONDS  # setare, din config
@@ -222,4 +222,10 @@ async def store(engine: AsyncEngine, update: schemas.OperationsUpdate) -> bool:
         await evening_lock.writing(connection)
         await figures.require_event(connection, update.event_id)
         await _require_known_places(connection, update)
-        return (await connection.execute(statement)).first() is not None
+        stored = (await connection.execute(statement)).first() is not None
+        if stored:
+            # La fiecare tablou păstrat, nu doar la o rulare nouă: rândul tabloului rămâne blocat
+            # până la sfârșitul tranzacției, deci cel păstrat ultimul expiră comenzile oricărei
+            # alte rulări, chiar și pe cele puse în coadă în paralel cu rularea veche.
+            await commands.expire_other_runs(connection, update.event_id, update.run_id)
+        return stored
