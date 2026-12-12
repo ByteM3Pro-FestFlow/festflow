@@ -6,7 +6,8 @@ import { $, h, esc, fmt, pct } from "./dom.js";
 import { fmtDuration } from "./protocol.js";
 import { Chart } from "./charts.js";
 import { roleIcon } from "./staff.js";
-import { poiIcon, poiGlyph, categoryLabel } from "./poi.js";
+import { poiIcon, categoryLabel } from "./poi.js";
+import { STIL } from "./stil.js";
 
 const KIND_LABEL = {
   agent: "Persoană", group: "Grup", wave: "Val", zone: "Zonă", gate: "Poartă", path: "Alee", region: "Regiune", poi: "Punct de interes",
@@ -490,7 +491,7 @@ export class Inspector {
     const p = app.state.map?.poiById.get(sel.id);
     if (!p) return `<div class="empty">Punctul nu mai este pe hartă.</div>`;
     const zone = p.zone_id && p.zone_id !== app.state.map.perimeterId ? this.zoneLink(p.zone_id) : `<span class="dim">promenadă</span>`;
-    let out = `<div class="poi-head">${poiIcon(p.category, 26, poiGlyph(p))}<div><b>${esc(categoryLabel(app, p.category))}</b>${p.brand ? `<div class="dim">${esc(p.brand)}</div>` : ""}</div></div>`;
+    let out = `<div class="poi-head">${poiIcon(p.category, 26)}<div><b>${esc(categoryLabel(app, p.category))}</b>${p.brand ? `<div class="dim">${esc(p.brand)}</div>` : ""}</div></div>`;
     out += this.kv([
       ["Zona", zone, "txt"],
       p.legend != null && ["Semn pe hartă", `<b>${esc(p.legend)}</b>${p.legend_section ? ` <span class="dim">· ${esc(p.legend_section)}</span>` : ""}`, "txt"],
@@ -537,14 +538,14 @@ export class Inspector {
     const common = { t0: s.t0 ?? 0, step: s.step_s ?? 60, clock: app.state.hello?.clock, markers: app.lineupMarkers(), nowT: app.state.status?.t };
     if (sel.kind === "zone") {
       this.chart.set({ ...common, series: [
-        { label: "Real", color: "#d8e0ea", data: s.people },
-        { label: "Telefoane", color: "#2fc6e8", data: s.phone_devices },
+        { label: "Real", color: STIL.text, data: s.people },
+        { label: "Telefoane", color: STIL.promenade, data: s.phone_devices },
       ] });
     } else {
       this.chart.set({ ...common, series: [
-        { label: "Intrări", color: "#4fd18b", data: s.in },
-        { label: "Ieșiri", color: "#9887ef", data: s.out },
-        { label: "Coadă", color: "#f5b031", data: s.queue },
+        { label: "Intrări", color: STIL.promenade, data: s.in },
+        { label: "Ieșiri", color: STIL.staff, data: s.out },
+        { label: "Coadă", color: STIL.high, data: s.queue },
       ] });
     }
   }

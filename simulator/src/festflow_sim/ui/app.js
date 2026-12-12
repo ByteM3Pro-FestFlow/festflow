@@ -10,7 +10,7 @@ import { StaffDirectory, StaffPanel, roleStyle, roleIcon, STAFF_STATE } from "./
 import { Dispatch, CHALLENGE_STATE } from "./dispatch.js";
 import { ContextMenu, Tooltip } from "./menu.js";
 import { pref, setPref } from "./prefs.js";
-import { PoiList, poiCategories, poiIcon, poiStyle, categoryLabel } from "./poi.js";
+import { PoiList, poiCategories, poiIcon, categoryLabel } from "./poi.js";
 import { $, $$, h, esc, fmt, toast, debounce, typing } from "./dom.js";
 
 const SPEEDS = [1, 10, 30, 72, 180, 720];
@@ -468,13 +468,6 @@ const app = {
       }
     }
     if (hit.kind === "poi") return this.selectPoi(hit.id);
-    if (hit.kind === "poicluster") {
-      // a count badge: zoom in on it until its points separate
-      const [wx, wy] = this.view.toWorld(hit.sx, hit.sy);
-      this.view.centerOn(wx, wy);
-      this.view.cam.s = Math.max(this.view.cam.s * 1.8, 3.2);
-      return;
-    }
     // select (and the fall-through of the other tools)
     if (hit.kind === "none") {
       if (ev?.shiftKey) return;
@@ -1318,7 +1311,7 @@ function renderLegend(now) {
       rows.push(`<div class="lg-sep" title="Click pe o categorie: o arăți sau o ascunzi">Puncte de interes</div><div class="lg-inline poi-chips">${cats.map((c) => `<button class="lg-poi ${app.poiHidden.has(c.id) ? "off" : ""}" data-poi-cat="${esc(c.id)}" title="${esc(c.label)}: ${fmt(c.count)}">${poiIcon(c.id, 16)}${esc(c.label)} <b>${fmt(c.count)}</b></button>`).join("")}</div>`);
     }
     const bits = [];
-    if (app.layers.heat) bits.push(`<span><i class="sq" style="background:rgba(245,176,49,.45)"></i>zonă &lt;50%</span><span><i class="sq" style="background:rgba(255,140,60,.6)"></i>50–85%</span><span><i class="sq" style="background:rgba(255,84,104,.7)"></i>&gt;85%</span>`);
+    if (app.layers.heat) bits.push(`<span><i class="sq" style="background:var(--ok)"></i>zonă sub 80%</span><span><i class="sq" style="background:var(--warn)"></i>peste 80%</span><span><i class="sq" style="background:var(--bad)"></i>peste capacitate</span>`);
     bits.push(`<span><i class="gate"></i>poartă: nr. = coadă</span>`);
     if (app.layers.density) bits.push(`<span><i class="ln"></i>alee aglomerată</span>`);
     rows.push(`<div class="lg-inline small">${bits.join("")}</div>`);
@@ -1376,11 +1369,11 @@ function describeHit(hit) {
         accent: roleStyle(role).color,
       };
     }
-    if (flags & FLAG.PUPPET) return { title: `Marionetă #${hit.id}`, lines: [`telefon mutat cu mouse-ul, ${zn}`, "Unealta Marionetă: trage ca s-o muți"], accent: "#ff5fa2" };
+    if (flags & FLAG.PUPPET) return { title: `Marionetă #${hit.id}`, lines: [`telefon mutat cu mouse-ul, ${zn}`, "Unealta Marionetă: trage ca s-o muți"], accent: "var(--accent)" };
     return {
       title: `Vizitator #${hit.id} · ${flags & FLAG.TICKET ? "cu bilet" : "promenadă"}${flags & FLAG.APP ? " · aplicație" : ""}`,
       lines: [`${STATE_LABELS[f.attrs[4 * i + 1]] ?? ""}, ${zn}${dn}`, flags & FLAG.MISMATCH ? "telefonul crede că e în altă zonă" : "", flags & FLAG.MANUAL ? "dirijat manual" : ""],
-      accent: flags & FLAG.TICKET ? "#f5b031" : "#2fc6e8",
+      accent: flags & FLAG.TICKET ? "var(--ticket)" : "var(--promenade)",
     };
   }
   if (hit.kind === "gate") {
@@ -1392,7 +1385,7 @@ function describeHit(hit) {
         `${row.open === false ? "ÎNCHISĂ" : "deschisă"} · coadă ${fmt(row.queue)} · așteptare ${fmtWait(row.wait_s)}`,
         `${fmt(row.lanes)} culoare${row.staff ? ` (${fmt(row.staff)} de la personal)` : ""} · ${fmt(row.in_5m)} intrări în 5 min`,
       ] : [],
-      accent: row?.open === false ? "#ff5468" : "#4fd18b",
+      accent: row?.open === false ? "var(--bad)" : "var(--ok)",
     };
   }
   if (hit.kind === "zone") {
@@ -1412,7 +1405,7 @@ function describeHit(hit) {
     return {
       title: `Alee ${hit.id.replace("--", " – ")}`,
       lines: row ? [`${fmt(row.n)} oameni · ${fmt(row.density, 2)} pers./m²${row.closed ? " · ÎNCHISĂ" : ""}`, row.speed_factor != null && row.speed_factor < 0.95 ? `se merge cu ${Math.round(row.speed_factor * 100)}% din viteză` : ""] : [],
-      accent: row?.closed ? "#ff5468" : null,
+      accent: row?.closed ? "var(--bad)" : null,
     };
   }
   if (hit.kind === "poi") {
@@ -1421,12 +1414,8 @@ function describeHit(hit) {
     return {
       title: `${p.name}${p.legend ? ` (${p.legend})` : ""}`,
       lines: [[categoryLabel(app, p.category), p.brand && p.brand !== p.name ? p.brand : "", app.poiZoneName(p)].filter(Boolean).join(" · "), app.tool === "select" ? "Click: detalii și cine e în jur · Click dreapta: acțiuni" : ""],
-      accent: poiStyle(p.category).color,
+      accent: "var(--dim)",
     };
-  }
-  if (hit.kind === "poicluster") {
-    const parts = [...hit.counts.entries()].map(([c, n]) => `${n} ${categoryLabel(app, c).toLowerCase()}`);
-    return { title: `${hit.ids.length} puncte de interes`, lines: [parts.join(", "), "Click: apropie harta"] };
   }
   if (hit.kind === "challenge") {
     const c = (st?.challenges ?? []).find((x) => x.id === hit.id);
@@ -1478,9 +1467,6 @@ function openContextMenu(hit, x, y) {
     const at = { at: [p.x, p.y] };
     title = p.name;
     items.push({ label: "Detalii și cine e în jur", run: () => app.selectPoi(p.id) }, { sep: true }, ...placeItems(at, at));
-  } else if (hit.kind === "poicluster") {
-    title = `${hit.ids.length} puncte de interes`;
-    items.push({ label: "Apropie harta aici", run: () => app.onMapClick(hit) });
   } else if (hit.kind === "challenge") {
     const c = (st?.challenges ?? []).find((q) => q.id === hit.id);
     title = c?.label ?? "Provocare";
