@@ -97,8 +97,11 @@ def _check_zones(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -
                     f"minimum is {rules.min_perimeter_margin_m:g} m"
                 )
         width = _min_width(poly)
-        eroded = poly.buffer(-rules.min_zone_width_m / 2.0)
-        if width < rules.min_zone_width_m - _TOLERANCE_M or eroded.geom_type != "Polygon":
+        # A zone must hold a disc of the minimum width and must not pinch into pieces
+        # when shrunk by half of it; a tolerance keeps exactly-wide zones valid.
+        eroded = poly.buffer(-(rules.min_zone_width_m / 2.0 - _TOLERANCE_M))
+        too_thin = eroded.is_empty or eroded.geom_type != "Polygon"
+        if width < rules.min_zone_width_m - _TOLERANCE_M or too_thin:
             problems.append(
                 f"zone {zone.id}: narrower than {rules.min_zone_width_m:g} m "
                 f"(narrowest side {width:.1f} m)"
@@ -138,21 +141,37 @@ def _check_gates_and_sensors(m: DemoMap, polygons: dict[str, Polygon]) -> list[s
             problems.append(
                 f"gate {gate.id}: {distance:.1f} m away from the edge of zone {gate.zone_id}"
             )
+    gates = {g.id: g for g in m.gates}
     for sensor in m.sensors:
         if sensor.gate_id not in gate_ids:
             problems.append(f"sensor {sensor.id}: unknown gate {sensor.gate_id!r}")
+            continue
+        gate = gates[sensor.gate_id]
+        distance = ShapelyPoint(sensor.position).distance(ShapelyPoint(gate.position))
+        if distance > gate.radius_m + _TOLERANCE_M:
+            problems.append(
+                f"sensor {sensor.id}: {distance:.1f} m away from gate {gate.id}, "
+                f"outside its {gate.radius_m:g} m radius"
+            )
     return problems
 
 
 def _check_graph(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) -> list[str]:
     problems = []
     nodes = {n.id: n for n in m.nodes}
+    gates = {g.id: g for g in m.gates}
     promenade = [polygons[z.id].buffer(_TOLERANCE_M) for z in m.zones if z.type == "promenade"]
 
     for node in m.nodes:
         point = ShapelyPoint(node.position)
         if node.kind not in NODE_KINDS:
             problems.append(f"node {node.id}: unknown kind {node.kind!r}")
+        elif node.kind == "gate":
+            gate = gates.get(node.id)
+            if gate is None:
+                problems.append(f"node {node.id}: a gate node must have the id of a gate")
+            elif gate.position != node.position or gate.zone_id != node.zone_id:
+                problems.append(f"node {node.id}: does not match the gate with the same id")
         elif node.kind == "junction":
             if not any(p.covers(point) for p in promenade):
                 problems.append(f"node {node.id}: a junction must lie on the promenade")

@@ -198,6 +198,18 @@ def normalise_ring(points) -> Ring:
     return result
 
 
+def _bool(value, what: str) -> bool:
+    if not isinstance(value, bool):
+        raise MapError(f"{what} must be true or false, not {value!r}")
+    return value
+
+
+def _text(value, what: str) -> str:
+    if not isinstance(value, str):
+        raise MapError(f"{what} must be a string, not {value!r}")
+    return value
+
+
 def _point(value) -> Point:
     x, y = value
     return (float(x), float(y))
@@ -206,11 +218,11 @@ def _point(value) -> Point:
 def load_source(path: Path | str) -> DemoMap:
     """Read the map source (TOML, metres). Structural errors raise MapError;
     geometric rules are checked separately by `validate`."""
-    with open(path, "rb") as handle:
-        raw = tomllib.load(handle)
     try:
+        with open(path, "rb") as handle:
+            raw = tomllib.load(handle)
         return _from_source(raw)
-    except (KeyError, TypeError, ValueError) as error:
+    except (OSError, KeyError, TypeError, ValueError) as error:
         if isinstance(error, MapError):
             raise
         raise MapError(f"{path}: {type(error).__name__}: {error}") from error
@@ -224,10 +236,10 @@ def _from_source(raw: dict) -> DemoMap:
 
     zones = tuple(
         Zone(
-            id=z["id"],
+            id=_text(z["id"], "zone id"),
             name=z["name"],
             type=z["type"],
-            requires_ticket=bool(z["requires_ticket"]),
+            requires_ticket=_bool(z["requires_ticket"], f"zone {z['id']}: requires_ticket"),
             capacity=int(z["capacity"]),
             polygon=normalise_ring(z["polygon"]),
             stage_name=z.get("stage_name"),
@@ -236,7 +248,7 @@ def _from_source(raw: dict) -> DemoMap:
     )
     gates = tuple(
         Gate(
-            id=g["id"],
+            id=_text(g["id"], "gate id"),
             name=g["name"],
             position=_point(g["position"]),
             radius_m=float(g["radius_m"]),
@@ -255,24 +267,34 @@ def _from_source(raw: dict) -> DemoMap:
             raise MapError(f"sensor {s['id']!r}: unknown gate {s['gate']!r}")
         sensors.append(
             Sensor(
-                id=s["id"],
+                id=_text(s["id"], "sensor id"),
                 name=s["name"],
                 gate_id=s["gate"],
-                virtual=bool(s["virtual"]),
+                virtual=_bool(s["virtual"], f"sensor {s['id']}: virtual"),
                 position=position,
             )
         )
     nodes = [Node(id=g.id, kind="gate", position=g.position, zone_id=g.zone_id) for g in gates]
     nodes += [
-        Node(id=n["id"], kind=n["kind"], position=_point(n["position"]), zone_id=n.get("zone"))
+        Node(
+            id=_text(n["id"], "node id"),
+            kind=n["kind"],
+            position=_point(n["position"]),
+            zone_id=n.get("zone"),
+        )
         for n in graph["nodes"]
     ]
     paths = tuple(
-        PathEdge(from_id=p["from"], to_id=p["to"], type=p["type"], width_m=float(p["width_m"]))
+        PathEdge(
+            from_id=_text(p["from"], "path from"),
+            to_id=_text(p["to"], "path to"),
+            type=p["type"],
+            width_m=float(p["width_m"]),
+        )
         for p in graph["paths"]
     )
     return DemoMap(
-        id=meta["id"],
+        id=_text(meta["id"], "map id"),
         name=meta["name"],
         version=int(meta["version"]),
         width_m=float(meta["width_m"]),
@@ -283,7 +305,7 @@ def _from_source(raw: dict) -> DemoMap:
             bearing_deg=float(anchor.get("bearing_deg", 0.0)),
             local_m=_point(anchor["local_m"]),
         ),
-        perimeter_id=perimeter["id"],
+        perimeter_id=_text(perimeter["id"], "perimeter id"),
         perimeter_name=perimeter["name"],
         perimeter=normalise_ring(perimeter["polygon"]),
         zones=zones,
@@ -291,5 +313,5 @@ def _from_source(raw: dict) -> DemoMap:
         sensors=tuple(sensors),
         nodes=tuple(nodes),
         paths=paths,
-        rules=Rules(**raw.get("rules", {})),
+        rules=Rules(**{k: float(v) for k, v in raw.get("rules", {}).items()}),
     )

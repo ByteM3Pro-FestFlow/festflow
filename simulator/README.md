@@ -42,7 +42,7 @@ Porți, fiecare cu senzorul ei: `poarta-vest` și `poarta-est` (capetele promena
 
 ### Formatul GeoJSON
 
-Un singur `FeatureCollection`, cu coordonate `[lon, lat]`. Fiecare element are `id` și `properties.kind`:
+Un singur `FeatureCollection`, cu coordonate `[lon, lat]`. Fiecare element are `properties.kind` și `properties.id`. Id-urile sunt unice în cadrul unui `kind`: o poartă apare și ca `gate`, și ca `path_node`, cu același id.
 
 | `kind` | Geometrie | Proprietăți |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ Un singur `FeatureCollection`, cu coordonate `[lon, lat]`. Fiecare element are `
 | `path_node` | Point | `node_kind` (`gate`, `junction`, `entry`), opțional `zone_id` |
 | `path` | LineString | `from`, `to` (id-uri de noduri), `path_type` (`promenade`, `alley`), `width_m`, `length_m` |
 
-Membrul `festflow` de la rădăcină ține `map_id`, `version`, `simulated: true`, `size_m` și ancora. Cu ancora, orice client poate trece înapoi în metri; în Python: `festflow_sim.demo_map.from_geojson`.
+Membrul `festflow` de la rădăcină ține `map_id`, `map_name`, `version`, `simulated: true`, `size_m` și ancora. Cu ancora, orice client poate trece înapoi în metri; în Python: `festflow_sim.demo_map.from_geojson`.
 
 Zonele nu se suprapun: un punct cade în cel mult o zonă. Între promenadă și celelalte zone rămâne o fâșie de 18 m care nu aparține niciunei zone; aleile o traversează.
 
@@ -69,4 +69,4 @@ Ancora din `[anchor]` leagă centrul hărții de un punct de pe glob. Implicit e
 - zonele nu se suprapun și stau la cel puțin 15 m una de alta (eroarea GPS simulată este de 5–15 m);
 - zonele stau în perimetru, la cel puțin 10 m de el; doar promenada îl atinge, la porți;
 - fiecare zonă se leagă de promenadă printr-o alee, iar graful de alei este conex;
-- aleile nu trec prin alte zone; porțile stau pe marginea zonei lor; fiecare senzor ține de o poartă.
+- aleile nu trec prin alte zone; porțile stau pe marginea zonei lor; fiecare senzor stă în raza porții lui.

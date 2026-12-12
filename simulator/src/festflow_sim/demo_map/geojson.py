@@ -44,7 +44,6 @@ def _polygon(anchor: Anchor, ring: Ring) -> dict:
 def _feature(geometry: dict, **properties) -> dict:
     return {
         "type": "Feature",
-        "id": properties["id"],
         "properties": {k: v for k, v in properties.items() if v is not None},
         "geometry": geometry,
     }
@@ -130,8 +129,7 @@ def to_geojson(m: DemoMap) -> dict:
             )
         )
 
-    corners = [(0.0, 0.0), (m.width_m, 0.0), (m.width_m, m.height_m), (0.0, m.height_m)]
-    lon_lat = [_position(a, p) for p in list(m.perimeter) + corners]
+    lon_lat = [_position(a, p) for p in m.perimeter]  # every feature lies inside the perimeter
     return {
         "type": "FeatureCollection",
         "name": m.id,

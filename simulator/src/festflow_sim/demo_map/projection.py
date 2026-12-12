@@ -1,8 +1,8 @@
 """Local metres <-> WGS84.
 
 A local tangent-plane approximation around the anchor, using the WGS84 radii of
-curvature at the anchor latitude. Over a site under 1 km the error is well below
-a centimetre, far under GPS noise.
+curvature at the anchor latitude. Over a site under 1 km the error stays within
+a couple of centimetres, far under GPS noise.
 """
 
 from __future__ import annotations

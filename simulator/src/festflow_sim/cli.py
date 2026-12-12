@@ -14,6 +14,8 @@ SOURCE_NAME = "demo-map.toml"
 
 def _outputs(source: Path) -> dict[Path, str]:
     """Generated files and their expected content. Raises MapError if the map breaks a rule."""
+    if source.suffix != ".toml":
+        raise MapError(f"{source}: the map source must be a .toml file")
     demo_map = load_source(source)
     problems = validate(demo_map)
     if problems:

@@ -251,16 +251,87 @@ def test_validate_rejects_a_path_through_another_zone_and_unknown_references(dem
     assert "zone id 'promenada' is used 2 times" in _problems(duplicate)
 
 
+def test_validate_rejects_thin_non_convex_zones(demo_map):
+    # An L of two 30 m arms: its bounding rectangle is wide, the zone itself is not.
+    l_shape = ((408, 190), (518, 190), (518, 220), (438, 220), (438, 288), (408, 288))
+    assert "zone beraria: narrower than 40 m" in _problems(
+        _with_zone(demo_map, "beraria", polygon=l_shape)
+    )
+
+
+def _with_node(demo_map, node_id, **changes):
+    nodes = tuple(replace(n, **changes) if n.id == node_id else n for n in demo_map.nodes)
+    return replace(demo_map, nodes=nodes)
+
+
+def test_validate_rejects_misplaced_nodes_gates_and_sensors(demo_map):
+    off_axis = _with_node(demo_map, "j-beraria", position=(463, 180))
+    assert "node j-beraria: a junction must lie on the promenade" in _problems(off_axis)
+    assert "path j-terasa-baruri--j-beraria: a promenade path must stay on the promenade" in (
+        _problems(off_axis)
+    )
+
+    fake_gate = _with_node(demo_map, "in-beraria", kind="gate", position=(463, 181))
+    assert "node in-beraria: a gate node must have the id of a gate" in _problems(fake_gate)
+
+    moved_gate_node = _with_node(demo_map, "poarta-arena", position=(260, 200))
+    assert "node poarta-arena: does not match the gate with the same id" in _problems(
+        moved_gate_node
+    )
+
+    gates = tuple(
+        replace(g, position=(260, 230)) if g.id == "poarta-arena" else g for g in demo_map.gates
+    )
+    assert "gate poarta-arena: 40.0 m away from the edge of zone arena" in _problems(
+        replace(demo_map, gates=gates)
+    )
+
+    sensors = (replace(demo_map.sensors[0], position=(100, 150)),) + demo_map.sensors[1:]
+    assert "sensor senzor-poarta-vest: 100.0 m away from gate poarta-vest" in _problems(
+        replace(demo_map, sensors=sensors)
+    )
+
+    outside = _with_node(demo_map, "in-targ", position=(570, -20))
+    assert "path j-targ--in-targ: leaves the perimeter" in _problems(outside)
+
+
+def test_validate_rejects_bad_metadata(demo_map):
+    assert "perimeter: bounding box" in _problems(replace(demo_map, width_m=700.0))
+    assert "anchor: latitude 143.0 out of range" in _problems(
+        replace(demo_map, anchor=replace(demo_map.anchor, lat=143.0))
+    )
+    assert "anchor: bearing 360.0 must be in [0, 360)" in _problems(
+        replace(demo_map, anchor=replace(demo_map.anchor, bearing_deg=360.0))
+    )
+    assert "zone id 'Berăria Mare' is not a lowercase-dash slug" in _problems(
+        _with_zone(demo_map, "beraria", id="Berăria Mare")
+    )
+    assert "zone beraria: unknown type 'pub'" in _problems(
+        _with_zone(demo_map, "beraria", type="pub")
+    )
+    assert "zone beraria: capacity must be positive" in _problems(
+        _with_zone(demo_map, "beraria", capacity=0)
+    )
+    bow_tie = ((408, 190), (518, 288), (518, 190), (408, 288))
+    assert "zone beraria: polygon is not valid" in _problems(
+        _with_zone(demo_map, "beraria", polygon=bow_tie)
+    )
+    dangling = demo_map.paths + (replace(demo_map.paths[-1], to_id="in-nicaieri"),)
+    assert "path j-zona-mancare--in-nicaieri: unknown node" in _problems(
+        replace(demo_map, paths=dangling)
+    )
+
+
 # --- Projection ---------------------------------------------------------------
 
 
-def _haversine_m(lon1, lat1, lon2, lat2) -> float:
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    a = (
-        math.sin((phi2 - phi1) / 2) ** 2
-        + math.cos(phi1) * math.cos(phi2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
-    )
-    return 2 * 6371008.8 * math.asin(math.sqrt(a))
+def _metres_per_degree(lat_deg: float) -> tuple[float, float]:
+    """Length of one degree of longitude and of latitude on WGS84, from the standard
+    series expansion: independent of the radii of curvature used by the projection."""
+    phi = math.radians(lat_deg)
+    per_lat = 111132.92 - 559.82 * math.cos(2 * phi) + 1.175 * math.cos(4 * phi)
+    per_lon = 111412.84 * math.cos(phi) - 93.5 * math.cos(3 * phi) + 0.118 * math.cos(5 * phi)
+    return per_lon, per_lat
 
 
 def test_anchor_maps_to_itself(demo_map):
@@ -269,15 +340,16 @@ def test_anchor_maps_to_itself(demo_map):
 
 
 def test_distances_survive_the_projection(demo_map):
-    # Independent check on a sphere; it differs from the ellipsoid by under 0.3 %.
+    per_lon, per_lat = _metres_per_degree(demo_map.anchor.lat)
     west = to_wgs84(demo_map.anchor, (0, 150))
     east = to_wgs84(demo_map.anchor, (650, 150))
     south = to_wgs84(demo_map.anchor, (325, 0))
     north = to_wgs84(demo_map.anchor, (325, 300))
-    assert _haversine_m(*west, *east) == pytest.approx(650, rel=3e-3)
-    assert _haversine_m(*south, *north) == pytest.approx(300, rel=3e-3)
-    assert east[0] > west[0]  # x grows towards east
-    assert north[1] > south[1]  # y grows towards north
+    # x grows towards east, y towards north, and metres stay metres to within 2 cm.
+    assert (east[0] - west[0]) * per_lon == pytest.approx(650, abs=0.02)
+    assert (north[1] - south[1]) * per_lat == pytest.approx(300, abs=0.02)
+    assert east[1] == west[1]
+    assert north[0] == south[0]
 
 
 def test_bearing_turns_the_map_clockwise():
@@ -313,10 +385,10 @@ def test_geojson_structure(demo_map, collection):
         "path_node": len(demo_map.nodes),
         "path": len(demo_map.paths),
     }
-    ids = [(f["properties"]["kind"], f["id"]) for f in collection["features"]]
+    ids = [(f["properties"]["kind"], f["properties"]["id"]) for f in collection["features"]]
     assert len(ids) == len(set(ids))
     for feature in collection["features"]:
-        assert feature["id"] == feature["properties"]["id"]
+        assert "id" not in feature  # gates are also path nodes: ids are unique per kind only
         assert None not in feature["properties"].values()
 
     min_lon, min_lat, max_lon, max_lat = collection["bbox"]
@@ -347,7 +419,7 @@ def test_geojson_default_anchor_sits_on_the_nibiru_site(collection):
 
 def test_geojson_zone_properties(collection):
     zones = {
-        f["id"]: f["properties"]
+        f["properties"]["id"]: f["properties"]
         for f in collection["features"]
         if f["properties"]["kind"] == "zone"
     }
@@ -365,6 +437,86 @@ def test_geojson_zone_properties(collection):
     assert "stage_name" not in zones["beraria"]
 
 
+def _features(collection, kind):
+    return {
+        f["properties"]["id"]: f for f in collection["features"] if f["properties"]["kind"] == kind
+    }
+
+
+def test_geojson_gates_sensors_and_paths(demo_map, collection):
+    anchor = demo_map.anchor
+
+    def metres(position):
+        return to_local(anchor, *position)
+
+    gates = _features(collection, "gate")
+    assert {g: f["properties"]["radius_m"] for g, f in gates.items()} == {
+        "poarta-vest": 22.0,
+        "poarta-est": 22.0,
+        "poarta-arena": 20.0,
+    }
+    assert metres(gates["poarta-vest"]["geometry"]["coordinates"]) == pytest.approx(
+        (0, 150), abs=0.02
+    )
+    assert metres(gates["poarta-est"]["geometry"]["coordinates"]) == pytest.approx(
+        (650, 150), abs=0.02
+    )
+    assert metres(gates["poarta-arena"]["geometry"]["coordinates"]) == pytest.approx(
+        (260, 190), abs=0.02
+    )
+    for sensor in _features(collection, "sensor").values():
+        gate = gates[sensor["properties"]["gate_id"]]
+        assert sensor["geometry"]["coordinates"] == gate["geometry"]["coordinates"]
+        assert sensor["properties"]["virtual"] is True
+
+    nodes = _features(collection, "path_node")
+    paths = _features(collection, "path")
+    for path in paths.values():
+        start, end = path["geometry"]["coordinates"]
+        assert start == nodes[path["properties"]["from"]]["geometry"]["coordinates"]
+        assert end == nodes[path["properties"]["to"]]["geometry"]["coordinates"]
+        assert path["properties"]["length_m"] == pytest.approx(
+            math.dist(metres(start), metres(end)), abs=0.02
+        )
+    assert paths["j-arena--poarta-arena"]["properties"] == {
+        "kind": "path",
+        "id": "j-arena--poarta-arena",
+        "path_type": "alley",
+        "width_m": 12.0,
+        "length_m": 40.0,
+        "from": "j-arena",
+        "to": "poarta-arena",
+    }
+
+
+def test_geojson_perimeter_circle_and_bbox(demo_map, collection):
+    (perimeter,) = _features(collection, "perimeter").values()
+    circle = perimeter["properties"]["monitor_circle"]
+    centre = to_local(demo_map.anchor, *circle["center"])
+    furthest = max(math.dist(centre, p) for p in demo_map.perimeter)
+    assert furthest <= circle["radius_m"] < furthest + 1.5  # covers the perimeter, tightly
+    ring = perimeter["geometry"]["coordinates"][0]
+    assert collection["bbox"] == [
+        min(p[0] for p in ring),
+        min(p[1] for p in ring),
+        max(p[0] for p in ring),
+        max(p[1] for p in ring),
+    ]
+
+
+def test_svg_draws_north_at_the_top(demo_map):
+    svg = to_svg(demo_map)
+    arena = svg.index(">Arena<")
+    promenade = svg.index(">Promenada ")
+    playground = svg.index(">Locul de joacă<")
+
+    def y_of(position: int) -> float:
+        start = svg.rindex(' y="', 0, position) + 4
+        return float(svg[start : svg.index('"', start)])
+
+    assert y_of(arena) < y_of(promenade) < y_of(playground)
+
+
 def test_geojson_round_trip_to_metres(demo_map, collection):
     restored = from_geojson(json.loads(dumps(collection)))
     assert validate(restored) == []
@@ -379,6 +531,11 @@ def test_geojson_round_trip_to_metres(demo_map, collection):
         assert math.dist(original.position, back.position) < 0.02
     for original, back in zip(demo_map.perimeter, restored.perimeter, strict=True):
         assert math.dist(original, back) < 0.02
+    for original, back in zip(demo_map.gates, restored.gates, strict=True):
+        assert replace(back, position=original.position) == original
+        assert math.dist(original.position, back.position) < 0.02
+    for original, back in zip(demo_map.sensors, restored.sensors, strict=True):
+        assert math.dist(original.position, back.position) < 0.02
     assert [(s.id, s.gate_id, s.virtual) for s in restored.sensors] == [
         (s.id, s.gate_id, s.virtual) for s in demo_map.sensors
     ]
@@ -416,8 +573,40 @@ def test_cli_build_and_check(tmp_path: Path, capsys):
         "polygon = [[390, 190], [518, 190], [518, 288], [390, 288]]",
     )
     source.write_text(broken, encoding="utf-8")
+    before = (tmp_path / "demo-map.geojson").read_bytes()
     assert main(["map", "build", "--source", str(source)]) == 1
     assert "zones arena and beraria are 2.0 m apart" in capsys.readouterr().err
+    assert (tmp_path / "demo-map.geojson").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            lambda text: text.replace("requires_ticket = true", 'requires_ticket = "false"', 1),
+            "requires_ticket must be true or false",
+        ),
+        (lambda text: text.replace('id = "beraria"', "id = 5"), "zone id must be a string"),
+        (lambda text: text.replace("[graph]", "[graph"), "TOMLDecodeError"),
+        (lambda text: text.replace('zone = "arena"', ""), "KeyError: 'zone'"),
+    ],
+)
+def test_cli_reports_a_malformed_source(tmp_path: Path, capsys, change, message):
+    source = tmp_path / "demo-map.toml"
+    source.write_text(change(SOURCE.read_text(encoding="utf-8")), encoding="utf-8")
+    assert main(["map", "build", "--source", str(source)]) == 1
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "demo-map.geojson").exists()
+
+
+def test_cli_refuses_a_missing_or_non_toml_source(tmp_path: Path, capsys):
+    assert main(["map", "build", "--source", str(tmp_path / "missing.toml")]) == 1
+    assert "FileNotFoundError" in capsys.readouterr().err
+    other = tmp_path / "demo-map.geojson"
+    other.write_text("{}", encoding="utf-8")
+    assert main(["map", "build", "--source", str(other)]) == 1
+    assert "must be a .toml file" in capsys.readouterr().err
+    assert other.read_text(encoding="utf-8") == "{}"
 
 
 def test_point_in_ring_handles_concave_shapes():
