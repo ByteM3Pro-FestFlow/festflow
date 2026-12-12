@@ -1,0 +1,147 @@
+import Foundation
+import SwiftUI
+
+enum LoadState<Value> {
+    case loading
+    case loaded(Value)
+    case failed(String)
+
+    var value: Value? {
+        if case .loaded(let value) = self { value } else { nil }
+    }
+}
+
+/// Starea comună a ecranelor. Biletul și favoriții rămân pe telefon între porniri.
+@Observable
+final class AppModel {
+    private(set) var ticket: Ticket?
+    private(set) var event: LoadState<FestivalEvent> = .loading
+    private(set) var venue: LoadState<VenueData> = .loading
+    /// Artiștii favoriți, în ordinea preferinței.
+    private(set) var favouriteIDs: [Artist.ID] = []
+    /// Adevărat când ultima ordine nu a ajuns la server; rămâne salvată pe telefon.
+    private(set) var favouritesSaveFailed = false
+
+    struct VenueData {
+        let zones: [VenueZone]
+        let statistics: VisitorStatistics
+
+        func zone(_ id: VenueZone.ID) -> VenueZone? { zones.first { $0.id == id } }
+    }
+
+    var isSampleData: Bool { service.isSampleData }
+
+    @ObservationIgnored private let service: any FestivalService
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+
+    private enum Key {
+        static let ticket = "ticket"
+        static let favourites = "favouriteArtistIDs"
+    }
+
+    init(service: any FestivalService, defaults: UserDefaults = .standard) {
+        self.service = service
+        self.defaults = defaults
+        ticket = defaults.data(forKey: Key.ticket).flatMap { try? JSONDecoder().decode(Ticket.self, from: $0) }
+        favouriteIDs = defaults.stringArray(forKey: Key.favourites) ?? []
+    }
+
+    // MARK: Bilet
+
+    func registerTicket(code: String) async throws {
+        let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newTicket = try await service.registerTicket(code: code)
+        if newTicket.eventID != ticket?.eventID { storeFavourites([]) }
+        ticket = newTicket
+        defaults.set(try? JSONEncoder().encode(newTicket), forKey: Key.ticket)
+        event = .loading
+        await loadEvent()
+    }
+
+    func removeTicket() {
+        saveTask?.cancel()
+        ticket = nil
+        event = .loading
+        favouritesSaveFailed = false
+        defaults.removeObject(forKey: Key.ticket)
+        storeFavourites([])
+    }
+
+    // MARK: Încărcare
+
+    func loadEvent() async {
+        guard let eventID = ticket?.eventID else { return }
+        do {
+            let loaded = try await service.event(id: eventID)
+            guard ticket?.eventID == eventID else { return }
+            event = .loaded(loaded)
+        } catch {
+            if event.value == nil { event = .failed(error.localizedDescription) }
+        }
+    }
+
+    func loadVenue() async {
+        do {
+            async let zones = service.venueZones()
+            async let statistics = service.statistics()
+            venue = .loaded(VenueData(zones: try await zones, statistics: try await statistics))
+        } catch {
+            if venue.value == nil { venue = .failed(error.localizedDescription) }
+        }
+    }
+
+    // MARK: Favoriți
+
+    var favouriteArtists: [Artist] {
+        let byID = Dictionary(uniqueKeysWithValues: (event.value?.artists ?? []).map { ($0.id, $0) })
+        return favouriteIDs.compactMap { byID[$0] }
+    }
+
+    func isFavourite(_ artist: Artist) -> Bool { favouriteIDs.contains(artist.id) }
+
+    func toggleFavourite(_ artist: Artist) {
+        if isFavourite(artist) {
+            updateFavourites(favouriteIDs.filter { $0 != artist.id })
+        } else {
+            updateFavourites(favouriteIDs + [artist.id])
+        }
+    }
+
+    func moveFavourites(from source: IndexSet, to destination: Int) {
+        var ids = favouriteArtists.map(\.id)
+        ids.move(fromOffsets: source, toOffset: destination)
+        updateFavourites(ids)
+    }
+
+    func retrySavingFavourites() { scheduleSave() }
+
+    private func updateFavourites(_ ids: [Artist.ID]) {
+        storeFavourites(ids)
+        scheduleSave()
+    }
+
+    private func storeFavourites(_ ids: [Artist.ID]) {
+        favouriteIDs = ids
+        defaults.set(ids, forKey: Key.favourites)
+    }
+
+    /// Așteaptă puțin, ca o reordonare din mai multe mișcări să plece o singură dată.
+    private func scheduleSave() {
+        saveTask?.cancel()
+        guard let eventID = ticket?.eventID else { return }
+        let ids = favouriteIDs
+        saveTask = Task { [service] in
+            do {
+                try await Task.sleep(for: .milliseconds(400))
+                try await service.saveFavourites(ids, eventID: eventID)
+                if !Task.isCancelled { favouritesSaveFailed = false }
+            } catch {
+                if !Task.isCancelled { favouritesSaveFailed = true }
+            }
+        }
+    }
+
+    /// Pentru teste: așteaptă salvarea pornită de ultima modificare.
+    func waitForPendingSave() async { await saveTask?.value }
+}
