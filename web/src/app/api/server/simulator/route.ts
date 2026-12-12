@@ -1,13 +1,21 @@
 import { type NextRequest } from "next/server";
 import { COMENZI, arePin, pinBun, simulator } from "@/lib/api/simulator";
 
-/** Starea simulatorului, ca flux: ceas, zone, porți, personal, provocări, setări și jurnal. */
+/** Ce primește harta când cere doar oamenii: pozițiile lor și porțile, pentru trecerea de la metri la coordonate. */
+const PENTRU_HARTA = new Set(["legatura", "hello", "oameni", "semn"]);
+
+/**
+ * Starea simulatorului, ca flux: ceas, zone, porți, personal, provocări, setări și jurnal. Cu `?oameni`, fluxul duce
+ * în schimb pozițiile tuturor oamenilor din simulare, pentru hartă. Citirea nu cere PIN; comenzile, da.
+ */
 export async function GET(cerere: NextRequest) {
+  const doarOameni = cerere.nextUrl.searchParams.has("oameni");
   let opreste = () => {};
   const flux = new ReadableStream({
     start(control) {
       const text = new TextEncoder();
       const scrie = (nume: string, date: unknown) => {
+        if (doarOameni ? !PENTRU_HARTA.has(nume) : nume === "oameni") return;
         try {
           control.enqueue(text.encode(`event: ${nume}\ndata: ${JSON.stringify(date)}\n\n`));
         } catch {

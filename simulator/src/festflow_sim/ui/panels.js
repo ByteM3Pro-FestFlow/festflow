@@ -252,6 +252,7 @@ export class Panels {
         <div class="k">În coadă</div><div class="v ${p.queued > 1000 ? "warn" : ""}">${fmt(p.queued)}${p.queued_events != null ? ` <span class="dim">(${fmt(p.queued_events)} evenimente)</span>` : ""}</div>
         <div class="k">Evenimente trimise</div><div class="v">${fmt(p.sent_events)}</div>
         <div class="k">Citiri trimise</div><div class="v">${fmt(p.sent_readings)}</div>
+        ${p.sent_queue_readings != null ? `<div class="k">Citiri de coadă trimise</div><div class="v">${fmt(p.sent_queue_readings)}</div>` : ""}
         ${p.sent_devices != null ? `<div class="k">Dispozitive trimise</div><div class="v">${fmt(p.sent_devices)}</div>` : ""}
         ${p.rejected != null ? `<div class="k">Respinse</div><div class="v ${p.rejected > 0 ? "warn" : ""}">${fmt(p.rejected)}</div>` : ""}
         <div class="k">Erori</div><div class="v ${p.errors > 0 ? "bad" : ""}">${fmt(p.errors)}</div>
