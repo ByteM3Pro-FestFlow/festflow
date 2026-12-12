@@ -8,6 +8,7 @@ Pi-ului nu e sigur (vezi Clock).
 from __future__ import annotations
 
 import email.utils
+import http.client
 import json
 import subprocess
 import threading
@@ -15,7 +16,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from collections import deque
+from collections import Counter, deque
 
 from drivers import log
 
@@ -25,6 +26,27 @@ BATCH_MAX = 1000
 CLOCK_RETRY_S = 5     # cât timp ceasul nu e sigur, îl reverificăm des
 CLOCK_RECHECK_S = 60  # după aceea, rar
 USER_AGENT = "festflow-sensor/1"
+BODY_MAX = 256 * 1024  # un IngestResult cu BATCH_MAX citiri respinse are ~100 KiB; mai mult nu e de la API
+
+
+def ingest_result(body: bytes) -> dict | None:
+    """Răspunsul 200 ca IngestResult din contract, sau None dacă nu e unul."""
+    if len(body) > BODY_MAX:
+        return None
+    try:
+        result = json.loads(body)
+    except (ValueError, RecursionError):     # nici JSON, nici UTF-8, sau imbricat fără capăt
+        return None
+    if not isinstance(result, dict):
+        return None
+    if not all(type(result.get(k)) is int and result[k] >= 0 for k in ("accepted", "duplicates")):
+        return None
+    rejected = result.get("rejected")
+    if not isinstance(rejected, list) or not all(
+            isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("reason"), str) and r["reason"]
+            for r in rejected):
+        return None
+    return result
 
 
 def ntp_synced() -> bool:
@@ -163,22 +185,39 @@ class Uplink:
             self.url, data=json.dumps({"readings": readings}).encode(), method="POST",
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.token}",
                      "User-Agent": USER_AGENT})
-        done, error = False, ""
+        done, error, stored = False, "", len(batch)
         try:
             with urllib.request.urlopen(request, timeout=5) as response:
-                done = response.status == 200
+                if response.status == 200:
+                    result = ingest_result(response.read(BODY_MAX + 1))
+                    if result is None:           # alt răspuns (pagina unui portal Wi-Fi): lotul rămâne
+                        error = "răspuns neașteptat de la server"
+                    else:                        # lotul e închis, și citirile respinse nu se retrimit
+                        done, stored = True, result["accepted"] + result["duplicates"]
+                        error = self._rejection(result["rejected"])
         except urllib.error.HTTPError as e:
             done = e.code == 422                 # lotul nu poate fi citit: se aruncă
             error = f"HTTP {e.code}"
         except OSError as e:
             error = str(getattr(e, "reason", e))
+        except http.client.HTTPException:        # răspuns tăiat sau stricat; lotul rămâne
+            error = "răspuns neașteptat de la server"
         with self.lock:
             if done:
                 ids = {r["id"] for r in batch}
                 while self.queue and self.queue[0]["id"] in ids:
                     self.queue.popleft()
-                self.sent += len(batch)
+                self.sent += stored
         self._result(done and not error, error)
+
+    def _rejection(self, rejected: list) -> str:
+        """Textul de eroare pentru citirile respinse definitiv; gol dacă nu e niciuna."""
+        reasons = Counter(r["reason"] for r in rejected)
+        if not reasons:
+            return ""
+        if "unknown_sensor" in reasons:          # tot ce trimite unitatea va fi respins
+            return f"senzor necunoscut pe server: {self.sensor_id}"
+        return "citiri respinse de server: " + ", ".join(f"{why} ({n})" for why, n in sorted(reasons.items()))
 
     def _result(self, ok: bool, error: str) -> None:
         with self.lock:
