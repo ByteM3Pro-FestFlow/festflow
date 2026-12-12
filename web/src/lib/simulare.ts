@@ -1,6 +1,6 @@
-// Date simulate pentru schița panoului, până există contractele și API-ul.
+// Simularea din browser: rezerva panoului cât timp serverul nu are o seară pornită.
 // Toate cifrele ies din aceleași telefoane virtuale, deci se potrivesc între ele.
-import { PORTI, PROMENADA, type Punct, ZONE, type ZonaId } from "./harta";
+import { PORTI, PROMENADA, type Punct, ZONE, type Zona, type ZonaId } from "./harta";
 import { ARTISTI, SEARA_MIN } from "./program";
 import { type Etapa, itinerar, pozitie } from "./trasee";
 
@@ -181,7 +181,7 @@ export function cifre(lista: Telefon[], t: number) {
 
 export type PunctCurba = {
   min: number;
-  prezis: number;
+  prezis: number | null;
   corectat: number | null;
   masurat: number | null;
 };
@@ -211,11 +211,31 @@ export function curbe(lista: Telefon[], t: number): PunctCurba[] {
     }));
 }
 
-export function stareArtist(artist: number, t: number) {
+/** O cifră despre oameni: `null` când e ascunsă fiindcă grupul e prea mic, `undefined` când sursa nu o dă. */
+export type Cifra = number | null | undefined;
+
+export type CardArtist = {
+  id: string;
+  nume: string;
+  start: number;
+  final: number;
+  total: Cifra;
+  inauntru: Cifra;
+  laTimp: Cifra;
+  intarzie: Cifra;
+  neplecati: Cifra;
+  plecati: Cifra;
+};
+
+export function stareArtist(artist: number, t: number): CardArtist {
   const fani = telefoaneleFanilor(artist);
-  const { start } = ARTISTI[artist];
+  const { id, nume, start, final } = ARTISTI[artist];
   const peDrum = fani.filter((p) => p.porneste <= t && t < p.soseste);
   return {
+    id,
+    nume,
+    start,
+    final,
     total: oameni(fani.length),
     inauntru: oameni(numara(fani, (p) => inauntru(p, t))),
     laTimp: oameni(numara(peDrum, (p) => p.soseste <= start)),
@@ -239,7 +259,19 @@ function prognozaZone(lista: Telefon[], t: number, s: number) {
   return asteptati;
 }
 
-export function stareZone(lista: Telefon[], t: number) {
+export type StareZona = Zona & {
+  oameni: Cifra;
+  incarcare: number | null;
+  incarcareOra: number | null;
+  timpMediu: number | null;
+  /** Diferența în oameni față de acum 30 de minute sau, de pe server, doar direcția față de acum 15. */
+  tendinta: number | "up" | "down" | "flat" | null;
+  treceri: number | null;
+  /** `null` când nu se știe câți oameni sunt: zona nu cere și nu cedează angajați. */
+  necesar: number | null;
+};
+
+export function stareZone(lista: Telefon[], t: number): StareZona[] {
   const pesteOra = prognozaZone(lista, t, Math.min(SEARA_MIN, t + 60));
   const acum = new Map<ZonaId, number>();
   const inainte = new Map<ZonaId, number>();
@@ -279,12 +311,14 @@ export function stareZone(lista: Telefon[], t: number) {
   });
 }
 
+export type StarePoarta = (typeof PORTI)[number] & { intrari: Cifra };
+
 /** Câți oameni au intrat pe fiecare poartă în ultimele 30 de minute. */
-export function starePorti(lista: Telefon[], t: number) {
+export function starePorti(lista: Telefon[], t: number): StarePoarta[] {
   const recent = (la: number) => la > t - 30 && la <= t;
   return PORTI.map((g) => ({
     ...g,
-    intrari30: oameni(
+    intrari: oameni(
       lista.reduce(
         (n, p) =>
           n +
@@ -298,5 +332,6 @@ export function starePorti(lista: Telefon[], t: number) {
 }
 
 const numar = new Intl.NumberFormat("ro-RO");
-/** Grupurile sub 10 persoane nu se arată niciodată exact. */
-export const afiseaza = (n: number) => (n < 10 ? "sub 10" : numar.format(n));
+/** Grupurile mici nu se arată niciodată exact; ascuns nu înseamnă zero, deci zero se vede ca zero. */
+export const afiseaza = (n: Cifra) =>
+  n === undefined ? "–" : n === null ? "prea puțini" : n > 0 && n < 10 ? "sub 10" : numar.format(n);

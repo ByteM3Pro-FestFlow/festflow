@@ -15,3 +15,15 @@ async def ingest_location_events(
     batch: schemas.LocationEventBatch, engine: Engine
 ) -> schemas.IngestResult:
     return await ingestion.ingest_location_events(engine, batch.events)
+
+
+@router.post(
+    "/sensor-readings",
+    operation_id="ingestSensorReadings",
+    responses=errors(422),
+    response_model_exclude_none=True,
+)
+async def ingest_sensor_readings(
+    batch: schemas.SensorReadingBatch, engine: Engine
+) -> schemas.IngestResult:
+    return await ingestion.ingest_sensor_readings(engine, batch.readings)
