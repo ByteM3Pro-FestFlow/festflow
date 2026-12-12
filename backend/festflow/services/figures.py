@@ -14,7 +14,7 @@ from festflow import schemas
 from festflow.errors import not_found
 from festflow.models import Device, Evening, Event, Zone
 from festflow.services import clock as event_clock
-from festflow.services import estimates, sensors
+from festflow.services import estimates, queues, sensors
 from festflow.services.clock import Clock
 from festflow.services.sensors import Gate
 from festflow.services.visits import Phone, Visit, load_phones
@@ -294,6 +294,19 @@ async def get_sensor_counts(
         night = await _evening(connection, event_id, evening, clock.now)
         gates = await sensors.load_gates(connection, event_id, clock)
     return sensors.counts(event_id, clock, night, night.opens_at, gates)
+
+
+async def get_queues(engine: AsyncEngine, event_id: str) -> schemas.Queues:
+    """Cozile de la standuri, din seara în curs."""
+    async with engine.connect() as connection:
+        await require_event(connection, event_id)
+        perimeter_id, zones = await _zones(connection, event_id)
+        clock = await event_clock.current(connection)
+        night = await _evening(connection, event_id, None, clock.now)
+        readings = await queues.load(connection, clock, night.opens_at)
+    # Zona unui punct de interes este o zonă sau perimetrul.
+    places = {perimeter_id, *(zone.id for zone in zones)}
+    return queues.current(event_id, clock, places, readings)
 
 
 async def get_visitor_stats(

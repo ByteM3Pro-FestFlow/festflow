@@ -59,6 +59,16 @@ async def get_sensor_counts(
     return await figures.get_sensor_counts(engine, event_id, evening)
 
 
+@router.get(
+    "/events/{event_id}/queues",
+    operation_id="getQueues",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_queues(event_id: schemas.Slug, engine: Engine) -> schemas.Queues:
+    return await figures.get_queues(engine, event_id)
+
+
 # --- Prognoză ---
 
 

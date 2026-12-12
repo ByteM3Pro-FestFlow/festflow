@@ -480,6 +480,15 @@ final class LocationEngine: NSObject {
     /// Seara de acum, pentru lista de activări: id-ul și orele între care se alege intervalul.
     var tonight: TrackingPlan.Evening? { evening }
 
+    /// Ultima poziție văzută de motor, altfel ultima pe care o știe sistemul. Doar de citit, pentru notificarea
+    /// de demo; regulile obișnuite nu trec pe aici.
+    var lastKnownPosition: GeoPoint? {
+        lastPoint ?? manager.location.map { GeoPoint(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+    }
+
+    /// Centrul incintei, cât planul de urmărire e cunoscut.
+    var venueCenter: GeoPoint? { saved.plan?.venue.circle.center }
+
     /// Doar cu bilet, și doar pe drumul spre incintă: după ce telefonul a fost înăuntru, în seara aceea nu mai
     /// pleacă niciun prag, nici la plecarea acasă.
     private func approach(

@@ -126,6 +126,7 @@ API_BASE_URL=https://api.andreinita.com API_TOKEN=... scripts/iphone-bridge.py -
 - Aplicația trimite singură evenimentele, dacă localizarea este permisă. `--send-events` le trimite în locul ei și se folosește doar cu o versiune fără urmărire, altfel ar sosi de două ori.
 - Biletul se înregistrează în aplicație. `--ticket` dă unul telefonului care nu are.
 - Al doilea telefon: încă o punte, cu `--label "iPhone 2"`.
+- **Notificarea de demo, la cerere:** marioneta din `GET /v1/simulation/puppets` are un contor `notify_sequence`, care crește când operatorul apasă butonul de notificare din panou. Puntea ține minte prima valoare văzută, fără să facă nimic, iar la fiecare creștere trimite telefonului, o singură dată, notificarea Darwin `com.andreinita.festflow.demo.activare` (prin cablu: `xcrun devicectl device notification post --device <udid> --name <nume>`; în Simulator: `xcrun simctl spawn <udid> notifyutil -p <nume>`). Un server mai vechi nu trimite câmpul și atunci nu se întâmplă nimic; după golirea serii contorul pornește iar de la 0. La semnal, aplicația arată notificarea locală despre activarea cea mai apropiată de unde e telefonul acum („Red Bull e la 1,2 km de tine”), oricât de departe ar fi, cu aceeași apăsare care deschide harta și același rând sub hartă când notificările nu sunt permise. Semnalul nu trece prin regula activărilor din apropiere, deci nu consumă limitele ei (o dată pe seară, una la 10 minute). Merge cât aplicația rulează, în față sau în fundal cu localizarea pornită, și stă în spatele `FeatureFlags.demoNotification`.
 - Ctrl+C redă telefonului locația adevărată. Dacă puntea a fost oprită forțat: `xcrun devicectl device simulate location clear --device <udid>`.
 
 Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coadă în Simulator; pe un iPhone fizic încă nu.
@@ -166,14 +167,16 @@ Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coa
 
 ### Aglomerația pe hartă
 
-Deasupra hărții, comutatorul „Zone / Aglomerație” schimbă ce spun culorile: accesul (cu bilet sau liber) ori cât de plină este fiecare zonă.
+Deasupra hărții, comutatorul „Zone / Aglomerație” schimbă ce spun culorile: accesul (cu bilet sau liber) ori cât de aglomerată este fiecare zonă față de celelalte, adică unde ar ajunge vizitatorul mai repede.
 
 - **Datele** vin de la `GET /v1/events/{event_id}/occupancy` (`getOccupancy`), prin `FestivalService.crowding()`: pe zonă, oamenii estimați și încărcarea (oameni împărțiți la capacitate). Sunt doar totaluri de grup; telefonul nu trimite nimic în plus.
-- **Treptele** sunt în `LocationCore` (`CrowdLevel`): „Liber” sub 50 %, „Se umple” până la 80 %, „Aproape plin” până la 100 %, „Plin” peste. Pragurile de 80 % și 100 % sunt cele din panoul web (`web/src/lib/incarcare.ts`); cel de 50 % există doar în aplicație.
+- **Treptele hărții compară zonele între ele** (`RelativeCrowdLevel.levels(of:)` din `LocationCore`, lângă `CrowdLevel`). Capacitățile hărții demo sunt mari față de publicul serii (arena are 30.000 de locuri pentru 6.000 de oameni simulați), deci cu praguri fixe aproape totul ar rămâne „Liber” toată seara. Partea unei zone este încărcarea ei împărțită la cea mai mare încărcare de acum: sub o treime „Liber” (verde), sub două treimi „Moderat” (galben), altfel „Aglomerat” (portocaliu), iar zona cu cea mai mare încărcare este „Cea mai aglomerată acum”. Cât cea mai mare încărcare e sub 5 %, toate zonele sunt „Liber”.
+- **Avertismentele absolute câștigă:** de la 80 % din capacitate „Aproape plin” (roșu), de la 100 % „Plin” (roșu închis), ca în panoul web (`web/src/lib/incarcare.ts`).
 - **Niciodată doar culoare:** fiecare zonă are pe hartă simbolul și cuvântul treptei, legenda le repetă, iar rândul zonei alese spune și oamenii estimați, când serverul îi arată.
-- **Sub 10 telefoane** serverul ascunde cifra: zona rămâne gri, cu „Prea puțini ca să arătăm”. La fel o zonă fără capacitate.
+- **Sub 10 telefoane** serverul ascunde cifra, deci în zonă nu e aproape nimeni: zona apare în cel mai deschis verde, cu „Liber, aproape nimeni”, fără nicio cifră. Doar o zonă fără capacitate sau despre care serverul nu spune nimic rămâne gri, cu „Fără date”.
+- **Anunțul „Mă interesează”** folosește în continuare treptele absolute (`CrowdLevel`: „Liber” sub 50 %, „Se umple” până la 80 %) și `CrowdSignal`; comparația între zone este doar pentru hartă.
 - **Reîmprospătare:** la 15 secunde cât fila Harta este pe ecran și aplicația în față, și imediat la întoarcere. La o eroare rămâne ultimul răspuns.
-- Legenda spune „orientativ” și, pentru o seară simulată, „date simulate”.
+- Legenda spune „Comparat cu cea mai aglomerată zonă de acum · orientativ” și, pentru o seară simulată, „· date simulate”.
 - Fără server (datele din aplicație, „FestFlow Demo”) comutatorul lipsește.
 - Pentru capturi în Simulator: `-FFTab map -FFColoring crowding`.
 
