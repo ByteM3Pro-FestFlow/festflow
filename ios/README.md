@@ -123,7 +123,7 @@ Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coa
 
 | Treaptă | Când | Ce pornește |
 | --- | --- | --- |
-| Departe | Bilet și permisiunea „Întotdeauna” | Schimbările mari de poziție; la 50, 15 și 3 km pleacă distanța și ora sosirii după Apple Maps |
+| Departe | Bilet și permisiunea „Întotdeauna” | Schimbările mari de poziție; la fiecare kilometru de la 5 la 1 km pleacă distanța și ora sosirii după Apple Maps |
 | Aproape | Permisiunea „Întotdeauna” | Cercul din jurul incintei (`CLMonitor`), care trezește aplicația și din fundal |
 | În incintă sau cu aplicația deschisă | Orice permisiune, cu localizare precisă | Poziții continue, din care `VisitTracker` scoate intrările, ieșirile și câte un punct pe minut al serii |
 

@@ -155,12 +155,15 @@ def _unique(values: list[str]) -> list[str]:
     return values
 
 
+FavoriteArtists = Annotated[
+    list[Slug],
+    Field(max_length=50, json_schema_extra={"uniqueItems": True}),
+    AfterValidator(_unique),
+]
+
+
 class PreferencesUpdate(Input):
-    favorite_artist_ids: Annotated[
-        list[Slug],
-        Field(max_length=50, json_schema_extra={"uniqueItems": True}),
-        AfterValidator(_unique),
-    ]
+    favorite_artist_ids: FavoriteArtists
 
 
 class Preferences(Output):
@@ -333,6 +336,25 @@ class LocationEventBatch(Input):
     ]
 
 
+class SensorReading(Input):
+    id: Uuid
+    sensor_id: Slug
+    measured_at: Timestamp
+    time_basis: TimeBasis
+    window_seconds: Annotated[
+        int, Field(ge=1), AfterValidator(_fits_database), BeforeValidator(_number)
+    ]
+    count: Natural
+    direction: Literal["in", "out", "unknown"]
+    virtual: Annotated[bool, Field(strict=True)]
+
+
+class SensorReadingBatch(Input):
+    readings: Annotated[
+        list[SkipValidation[SensorReading]], Field(min_length=1, max_length=MAX_BATCH)
+    ]
+
+
 class IngestRejection(Output):
     id: Uuid
     reason: Literal["unknown_device", "unknown_zone", "unknown_sensor", "invalid"]
@@ -415,3 +437,134 @@ class VisitorSplit(Output):
     interval_minutes: int
     now: AudienceBreakdown
     series: list[SplitInterval]
+
+
+# --- Senzori și scalare ---
+
+
+class Count(Output):
+    hidden: bool
+    value: Counted = None
+
+
+class ScalingFactor(Output):
+    audience: Audience
+    factor: Annotated[float, Field(ge=1)]
+    basis: Literal["sensors", "none"]
+    reference_count: Counted = None
+    sample_entries: Count
+
+
+SensorStatus = Literal["ok", "no_data"]
+
+
+class SensorCount(Output):
+    sensor_id: Slug
+    name: str
+    gate_id: Slug
+    zone_id: Slug = None
+    access: Literal["public", "staff"] = None
+    location: Coordinates
+    virtual: bool
+    status: SensorStatus
+    last_reading_at: Timestamp = None
+    total: Counted = None
+    total_in: Counted = None
+    total_out: Counted = None
+    last_5m: Counted = None
+
+
+class SensorCounts(Output):
+    event_id: Slug
+    evening: date
+    as_of: Timestamp
+    simulated: bool
+    sensors: list[SensorCount]
+
+
+# --- Live și ceas ---
+
+
+class Clock(Output):
+    mode: Literal["real", "simulated"]
+    running: bool
+    speed: Annotated[float, Field(gt=0)]
+    now: Timestamp
+    wall_now: Timestamp
+    anchor_event: Timestamp
+    anchor_wall: Timestamp
+
+
+class ClockUpdate(Input):
+    now: Timestamp
+    speed: Annotated[float, Field(gt=0, le=3600, allow_inf_nan=False), BeforeValidator(_number)]
+    running: Annotated[bool, Field(strict=True)]
+
+
+class LiveDot(Output):
+    dot_id: str
+    lat: float
+    lon: float
+    audience: Audience
+    virtual: bool
+    puppet_device_id: Uuid = None
+
+
+class LivePositions(Output):
+    as_of: Timestamp
+    dots: list[LiveDot]
+
+
+class ZoneChange(Output):
+    zone_id: Slug
+    entered: Count
+    left: Count
+
+
+class PuppetMove(Output):
+    device_id: Uuid
+    label: str = None
+    from_zone_id: Slug = None
+    to_zone_id: Slug = None
+
+
+class ZoneActivity(Output):
+    as_of: Timestamp
+    zones: list[ZoneChange]
+    puppets: list[PuppetMove]
+
+
+class AggregatesUpdated(Output):
+    as_of: Timestamp
+    topics: list[Literal["dwell", "arrivals", "visitor_split", "forecast", "data_quality"]]
+
+
+# --- Simulare ---
+
+
+class VirtualDevice(Input):
+    device_id: Uuid
+    label: Annotated[PlainText, Field(max_length=64)] = None
+    puppet: Annotated[bool, Field(strict=True)] = None
+    has_ticket: Annotated[bool, Field(strict=True)]
+    favorite_artist_ids: FavoriteArtists
+
+
+class VirtualDeviceBatch(Input):
+    event_id: Slug
+    devices: Annotated[list[VirtualDevice], Field(min_length=1, max_length=5000)]
+
+
+class ProvisionResult(Output):
+    devices: Counted
+
+
+class Puppet(Output):
+    device_id: Uuid
+    label: str = None
+    target: Coordinates = None
+    sequence: Counted
+
+
+class PuppetList(Output):
+    puppets: list[Puppet]

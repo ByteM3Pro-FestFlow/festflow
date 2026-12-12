@@ -23,9 +23,9 @@ function Incarcare({ zona: { incarcare: valoare, capacitate } }: { zona: StareZo
     <div className="flex flex-col gap-1">
       <span className="flex items-center gap-1.5 text-xs">
         <n.Icon aria-hidden className={cn("size-3.5", n.text)} /> {n.nume}
-        <span className="ml-auto font-mono tabular-nums">{Math.round(valoare * 100)}%</span>
+        <span className="ml-auto">{Math.round(valoare * 100)}%</span>
       </span>
-      <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+      <span className="h-1 overflow-hidden rounded-full bg-foreground/8" aria-hidden>
         <span
           className={cn("block h-full rounded-full transition-[width] duration-700", n.bara)}
           style={{ width: `${Math.min(100, valoare * 100)}%`, opacity: 0.35 + 0.65 * intensitate(valoare) }}
@@ -80,22 +80,22 @@ export function TabelZone({
           <TableBody>
             {zone.map((z) => {
               return (
-                <TableRow key={z.id} data-state={z.id === ales ? "selected" : undefined} className="h-13">
+                <TableRow key={z.id} data-state={z.id === ales ? "selected" : undefined} className="h-11">
                   <TableCell className="font-medium">{z.nume}</TableCell>
-                  <TableCell className="text-right font-mono text-base tabular-nums">{afiseaza(z.oameni)}</TableCell>
+                  <TableCell className="text-right text-sm font-medium">{afiseaza(z.oameni)}</TableCell>
                   {!filtrat && (
                     <TableCell>
                       <Incarcare zona={z} />
                     </TableCell>
                   )}
-                  <TableCell className="text-right font-mono tabular-nums">
+                  <TableCell className="text-right">
                     {tendinta(z.tendinta)}
                   </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">
+                  <TableCell className="text-right">
                     {z.timpMediu === null ? "–" : `${z.timpMediu} min`}
                   </TableCell>
                   {!filtrat && (
-                    <TableCell className="text-right font-mono tabular-nums">
+                    <TableCell className="text-right">
                       {editabil ? (
                       <input
                         id={`personal-${z.id}`}
@@ -106,7 +106,7 @@ export function TabelZone({
                         max={999}
                         value={personal[z.id]}
                         onChange={(e) => onPersonal(z.id, Math.min(999, Math.max(0, Math.trunc(Number(e.target.value)))))}
-                        className="h-11 w-16 rounded-md border border-input bg-background px-2 text-right text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="h-11 w-16 rounded-md border border-foreground/8 bg-foreground/3 px-2 text-right text-[16px] lg:h-8.5 lg:w-14 lg:text-sm outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/25"
                       />
                       ) : (
                         <span className="text-base">{personal[z.id]}</span>
@@ -115,7 +115,7 @@ export function TabelZone({
                     </TableCell>
                   )}
                   {!filtrat && (
-                    <TableCell className="text-right font-mono tabular-nums">
+                    <TableCell className="text-right">
                       {z.treceri === null ? (
                         <span className="font-sans text-muted-foreground">{z.senzor ? "fără date" : "fără senzor"}</span>
                       ) : (

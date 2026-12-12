@@ -67,6 +67,20 @@ def turns_back(t):
     if t < 2.6: return (-200 - (t - 1.3) * 1000, 700)
 u = unit(laser=False); play(u, 4, [turns_back], laser=False)
 check(counts(u) == (0, 0, 0), f"radar only: turning back before the line -> {counts(u)}")
+import math
+def sways(t):                                   # stă la 40 cm de unitate și se mișcă, ca la masă
+    return (150 + 400 * math.sin(2 * math.pi * t / 6), 400)
+u = unit(laser=False); play(u, 20, [sways], laser=False)
+check(counts(u) == (0, 0, 0), f"radar only: someone swaying next to the unit is not counted -> {counts(u)}")
+u = unit(laser=False); play(u, 25, [walk(-700, 700, y=600, speed=60)], laser=False)
+check(counts(u) == (0, 0, 0), f"radar only: drifting slowly across (6 cm/s) is not a pass -> {counts(u)}")
+u = unit(laser=False); play(u, 8, [walk(-1500, 1500, speed=400)], laser=False)
+check(counts(u) == (1, 0, 0), f"radar only: a slow walker (0.4 m/s) still counts -> {counts(u)}")
+def waits_then_walks(t):
+    if t < 5: return (-700, 700)
+    if t < 7.4: return (-700 + (t - 5) * 1000, 700)
+u = unit(laser=False); play(u, 9, [waits_then_walks], laser=False)
+check(counts(u) == (1, 0, 0), f"radar only: standing a while, then walking across counts once -> {counts(u)}")
 u = unit(); now[0] += 1; u.on_laser(9999); u.on_laser(500); now[0] += 0.05; u.on_laser(9999)
 for _ in range(20): now[0] += 0.05; u.on_laser(9999); u.tick()
 check(counts(u) == (0, 0, 0), f"a single noisy laser reading is ignored -> {counts(u)}")

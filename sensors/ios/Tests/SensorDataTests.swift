@@ -25,6 +25,66 @@ struct SensorDataTests {
         #expect(data.radar.targets == [SensorData.RawTarget(x: 900, y: 700, s: 100)])
     }
 
+    @Test func decodesTheClockState() throws {
+        let unsynced = gateJSON.replacingOccurrences(of: #""sensor_id":"senzor-poarta-arena"}"#,
+                                                     with: #""sensor_id":"senzor-poarta-arena","clock":""}"#)
+        #expect(try SensorData.decode(Data(unsynced.utf8)).uplink?.clock == "")
+        #expect(try SensorData.decode(Data(gateJSON.utf8)).uplink?.clock == nil, "an older Pi without the field still decodes")
+    }
+
+    @Test func decodesARadarOnlyUnit() throws {
+        let radarOnly = gateJSON.replacingOccurrences(of: #""laser":{"ok":true,"mm":9999}"#,
+                                                      with: #""laser":{"ok":false,"mm":9999,"present":false}"#)
+        #expect(try SensorData.decode(Data(radarOnly.utf8)).laser.mounted == false)
+        #expect(try SensorData.decode(Data(gateJSON.utf8)).laser.mounted, "an older Pi without the field has a laser")
+    }
+
+    @Test func readsTheAnnouncedPi() {
+        let pi = FoundPi.from(name: "FestFlow senzor-poarta-arena (bytem3pro)",
+                              txt: ["addr": "192.168.83.246", "port": "8080", "id": "senzor-poarta-arena", "host": "bytem3pro.local"])
+        #expect(pi?.address == "192.168.83.246:8080")
+        #expect(pi?.sensorId == "senzor-poarta-arena")
+        #expect(pi?.host == "bytem3pro.local")
+        #expect(FoundPi.from(name: "x", txt: ["host": "bytem3pro.local"])?.address == "bytem3pro.local:8080",
+                "without an address, the .local name and the default port")
+        #expect(FoundPi.from(name: "x", txt: ["id": "senzor-poarta-vest"]) == nil, "nothing to connect to")
+        #expect(PiAddress.url(pi!.address, path: "data")?.absoluteString == "http://192.168.83.246:8080/data")
+    }
+
+    @Test func connectsByItselfToAFoundPi() {
+        let model = SensorModel()
+        model.address = "nowhere.invalid"
+        let arena = FoundPi(name: "FestFlow senzor-poarta-arena (bytem3pro)", sensorId: "senzor-poarta-arena", address: "192.168.83.246:8080")
+        model.discovered([arena])
+        #expect(model.address == arena.address, "not connected yet: it takes the Pi it found")
+        let gate = try! SensorData.decode(Data(gateJSON.utf8))
+        model.record(gate)
+        let other = FoundPi(name: "FestFlow senzor-poarta-vest (alt-pi)", sensorId: "senzor-poarta-vest", address: "192.168.83.250:8080")
+        model.discovered([other])
+        #expect(model.address == arena.address, "connected and working: it stays")
+        #expect(model.found == [other])
+    }
+
+    /// Pe telefon, „bytem3pro.local” a mers, apoi a tăcut; anunțul sosise deja, deci nu se mai schimba nimic.
+    @Test func switchesToTheAnnouncedAddressWhenThePiStopsAnswering() {
+        let model = SensorModel()
+        model.address = "bytem3pro.local"
+        model.record(try! SensorData.decode(Data(gateJSON.utf8)))
+        let vest = FoundPi(name: "FestFlow senzor-poarta-vest (alt-pi)", sensorId: "senzor-poarta-vest",
+                           address: "192.168.83.250:8080", host: "alt-pi.local")
+        let arena = FoundPi(name: "FestFlow senzor-poarta-arena (bytem3pro)", sensorId: "senzor-poarta-arena",
+                            address: "192.168.83.246:8080", host: "bytem3pro.local")
+        model.discovered([vest, arena])
+        #expect(model.address == "bytem3pro.local", "the name works: it stays")
+        model.missed()
+        #expect(model.address == "bytem3pro.local", "one broken stream is not lost yet: it reconnects")
+        #expect(!model.isLost)
+        model.missed()
+        #expect(model.address == arena.address, "lost: the same Pi, at the address it announced, not the first one found")
+        model.missed(); model.missed()
+        #expect(model.address == arena.address, "the announced address is silent too: it does not jump to another gate")
+    }
+
     @Test func decodesBar() throws {
         let data = try SensorData.decode(Data(barJSON.utf8))
         #expect(data.cfg.mode == .bar)
@@ -49,6 +109,17 @@ struct SensorDataTests {
 
     @Test func sendsSettingsAsQuery() {
         #expect(PiAddress.url("pi.local", path: "set", query: ["gate_w": "900"])?.absoluteString == "http://pi.local:8080/set?gate_w=900")
+    }
+
+    @Test func changesArePostsWithTheKey() throws {
+        let url = try #require(PiAddress.url("pi.local", path: "reset"))
+        let change = SensorModel.urlRequest(url, change: true, key: " k7p2-x9qm-4hdt ")
+        #expect(change.httpMethod == "POST")
+        #expect(change.value(forHTTPHeaderField: "X-Festflow-Key") == "k7p2-x9qm-4hdt")
+        let read = SensorModel.urlRequest(url, change: false, key: "k7p2-x9qm-4hdt")
+        #expect(read.httpMethod == "GET")
+        #expect(read.value(forHTTPHeaderField: "X-Festflow-Key") == nil, "the key is not sent with every /data poll")
+        #expect(SensorModel.urlRequest(url, change: true, key: "  ").value(forHTTPHeaderField: "X-Festflow-Key") == nil)
     }
 
     @Test func recordsLaserHistoryAndRadarTrail() throws {

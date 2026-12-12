@@ -14,7 +14,7 @@ Hackathonul a început pe 12 decembrie 2026. Orele din acest plan se numără de
 | Backend | Ingestie, vizite, ocupare pe zonă, timp petrecut, bilet sau promenadă, preferințe; acces cu un token fix | Conturi, bilete semnate |
 | Panou | O singură pagină: harta live, contoare pe zone, cele trei curbe ale serii, cardurile pe artist, marioneta și iPhone-ul real trase pe hartă, sosirile care se văd pe zone, fără identitate. Două roluri: adminul vede redistribuirea personalului și trimite angajați să promoveze zonele care pierd public, angajatul răspunde la sondaj | Autentificare reală, modulele de configurare din admin, rapoartele |
 | MCP | Șase unelte de citire: ocupare, timp pe zonă, sosiri, ore de vârf și prognoza pe artist, bilet sau promenadă, calitatea datelor | Paritatea completă, uneltele de acțiune |
-| Aplicația iOS | Trei ecrane: scanarea biletului, programul cu alegerea artiștilor, harta cu statisticile mele; trimite evenimente reale și ETA, cu o coadă offline simplă | Notificări automate când scade engagement-ul la o activare, atracții cu galerie, setări, coadă offline robustă |
+| Aplicația iOS | Trei ecrane: scanarea biletului, programul cu alegerea artiștilor, harta cu statisticile mele; trimite evenimente reale și ETA, cu o coadă offline simplă; pe iPhone-urile conectate, notificări despre activările din apropiere | Notificări automate, trimise de server, când scade engagement-ul la o activare, atracții cu galerie, setări, coadă offline robustă |
 | Predicție | Ore de vârf din preferințe, corectate live cu ETA; un card pe artist | Calibrare pe date reale, intervale de încredere |
 | Senzor | Un endpoint care primește treceri și un contor în panou; senzori virtuali din simulator, cel real dacă e gata | Puntea, direcția, calibrarea |
 | Agenți și CI | Agenți Fable pe taskurile complexe și agenți Opus 5.5 pe rest, pe directoare separate, cu verificare încrucișată și CI cu lint, teste și scenariul de aur | Coada de merge, arbitrul, pipeline-ul de noapte |
@@ -89,7 +89,9 @@ Tot ce are o specificație clară și stă într-un singur director merge la Opu
 | 20 | Puntea care mută iPhone-ul real acolo unde îl tragi pe hartă (`docs/09-simulator-harta-demo.md`) | Opus 5.5 | Orele 4–8 |
 | 21 | Mesajul live cu sosirile pe zone, fără identitate: contractul și calculul din backend (`docs/07-panouri-web-design.md`) | Fable | Orele 4–8 |
 | 22 | În panou: iPhone-ul tras pe hartă, numărul pe fiecare zonă și sosirile care se văd | Opus 5.5 | Orele 6–8 |
+| 23 | Inelele de distanță pe hartă, din kilometru în kilometru de la 5 la 1 km: cât de aproape de intrare sunt cei aflați pe drum, în panou și în aplicație (`docs/05-localizare-geofencing.md`) | Fable | După taskul 14 |
+| 24 | În aplicație, pe iPhone-urile conectate: notificare despre activările din apropierea vizitatorului (`docs/07-panouri-web-design.md`) | Fable | După taskul 13 |
 
-Opt taskuri merg la Fable și paisprezece la Opus 5.5. Taskurile 7, 11 și 14 sunt în lanț și formează drumul critic, deci pornesc primele și nu așteaptă după nimic altceva.
+Zece taskuri merg la Fable și paisprezece la Opus 5.5. Taskurile 7, 11 și 14 sunt în lanț și formează drumul critic, deci pornesc primele și nu așteaptă după nimic altceva.
 
 Verificarea se face încrucișat: taskurile Opus sunt verificate de alt agent Opus, iar taskurile Fable și tot ce ține de cifre sunt verificate de un agent Fable cu context curat.

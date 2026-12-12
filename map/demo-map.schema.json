@@ -210,7 +210,11 @@
             "id": { "$ref": "#/$defs/Slug" },
             "name": { "type": "string", "minLength": 1 },
             "radius_m": { "$ref": "#/$defs/PositiveNumber" },
-            "zone_id": { "$ref": "#/$defs/Slug" }
+            "zone_id": { "$ref": "#/$defs/Slug" },
+            "access": {
+              "description": "Prezent doar la intrarea personalului. Nicio alee nu duce la ea și vizitatorii nu o folosesc.",
+              "const": "staff"
+            }
           }
         }
       }

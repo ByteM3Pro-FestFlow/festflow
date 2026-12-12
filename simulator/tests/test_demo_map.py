@@ -64,7 +64,7 @@ def test_map_respects_every_rule(demo_map):
     assert validate(demo_map) == []
 
 
-def test_nine_zones_three_sensors(demo_map):
+def test_nine_zones_four_sensors(demo_map):
     assert [z.id for z in demo_map.zones] == [
         "arena",
         "scena-centrala",
@@ -76,7 +76,7 @@ def test_nine_zones_three_sensors(demo_map):
         "space-theatre",
         "food-corner",
     ]
-    assert len(demo_map.sensors) == 3
+    assert len(demo_map.sensors) == 4
 
 
 def test_site_size(demo_map):
@@ -121,21 +121,30 @@ def test_two_site_entrances_and_the_arena_gate_each_with_a_sensor(demo_map):
         "poarta-vest",
         "poarta-est",
         "poarta-arena",
+        "poarta-personal",
     }
     assert demo_map.gate("poarta-vest").zone_id == "perimetru"
     assert demo_map.gate("poarta-est").zone_id == "perimetru"
     assert demo_map.gate("poarta-arena").zone_id == "arena"
     for sensor in demo_map.sensors:
         assert sensor.position == demo_map.gate(sensor.gate_id).position
-        assert sensor.virtual is True
+        # The real sensor of the demo stands at the staff entrance.
+        assert sensor.virtual is (sensor.gate_id != "poarta-personal")
 
     perimeter = Polygon(demo_map.perimeter)
-    for gate_id in ("poarta-vest", "poarta-est"):
+    for gate_id in ("poarta-vest", "poarta-est", "poarta-personal"):
         point = ShapelyPoint(demo_map.gate(gate_id).position)
         assert perimeter.exterior.distance(point) == pytest.approx(0, abs=1e-9)
     # North-west entrance on the west edge near the top, south-east one on the east edge.
     assert demo_map.gate("poarta-vest").position == (0, 432)
     assert demo_map.gate("poarta-est").position == (533, 58)
+
+
+def test_no_path_leads_to_the_staff_entrance(demo_map):
+    assert [g.id for g in demo_map.gates if g.staff_only] == ["poarta-personal"]
+    assert "poarta-personal" not in {n.id for n in demo_map.nodes}
+    ends = {end for p in demo_map.paths for end in (p.from_id, p.to_id)}
+    assert "poarta-personal" not in ends
 
 
 # --- Paths --------------------------------------------------------------------
@@ -690,8 +699,8 @@ def test_geojson_structure(demo_map, collection):
     assert {k: kinds.count(k) for k in set(kinds)} == {
         "perimeter": 1,
         "zone": 9,
-        "gate": 3,
-        "sensor": 3,
+        "gate": 4,
+        "sensor": 4,
         "path_node": len(demo_map.nodes),
         "path": len(demo_map.paths),
         "poi": len(demo_map.pois),
@@ -755,6 +764,13 @@ def test_geojson_gates_sensors_and_paths(demo_map, collection):
         "poarta-vest": 20.0,
         "poarta-est": 20.0,
         "poarta-arena": 20.0,
+        "poarta-personal": 20.0,
+    }
+    assert {g: f["properties"].get("access") for g, f in gates.items()} == {
+        "poarta-vest": None,
+        "poarta-est": None,
+        "poarta-arena": None,
+        "poarta-personal": "staff",
     }
     assert gates["poarta-vest"]["properties"]["zone_id"] == "perimetru"
     assert gates["poarta-est"]["properties"]["zone_id"] == "perimetru"
@@ -770,7 +786,7 @@ def test_geojson_gates_sensors_and_paths(demo_map, collection):
     for sensor in _features(collection, "sensor").values():
         gate = gates[sensor["properties"]["gate_id"]]
         assert sensor["geometry"]["coordinates"] == gate["geometry"]["coordinates"]
-        assert sensor["properties"]["virtual"] is True
+        assert sensor["properties"]["virtual"] is (gate["properties"]["id"] != "poarta-personal")
 
     nodes = _features(collection, "path_node")
     paths = _features(collection, "path")
@@ -877,7 +893,7 @@ def test_svg_draws_the_top_of_the_official_map_at_the_top(demo_map):
 
 def test_svg_shows_the_points_of_interest_and_lists_them(demo_map):
     svg = to_svg(demo_map)
-    assert "Harta demo · 9 zone, 177 de puncte de interes, 3 senzori, la scară" in svg
+    assert "Harta demo · 9 zone, 177 de puncte de interes, 4 senzori, la scară" in svg
     for line in ("Red Bull ×3", "Toaletă ×3", "Bar ×21", "5 To Go ×3", "KFC", "Roata panoramică"):
         assert f">{line}<" in svg
     for label in ("toaletă (3)", "mâncare (53)", "activare de partener (23)", "medical (5)"):

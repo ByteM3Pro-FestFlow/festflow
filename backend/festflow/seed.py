@@ -17,7 +17,7 @@ from sqlalchemy import Connection, create_engine, delete, func
 from sqlalchemy.dialects.postgresql import insert
 
 from festflow import config
-from festflow.models import Artist, Base, Evening, Event, Performance, Ticket, Zone
+from festflow.models import Artist, Base, Evening, Event, Performance, Sensor, Ticket, Zone
 
 DATA = Path(__file__).parent / "seed_data"
 
@@ -27,8 +27,8 @@ EVENING_STARTS = time(18)
 EVENING_ENDS = time(6)
 # Main Stage este în Arena, ca în aplicația iOS.
 MAIN_STAGE_ZONE = "arena"
-# docs/05-localizare-geofencing.md: 50, 15 și 3 km.
-APPROACH_THRESHOLDS_M = [50_000, 15_000, 3_000]
+# La fiecare kilometru, de la 5 km la 1 km de complex.
+APPROACH_THRESHOLDS_M = [5_000, 4_000, 3_000, 2_000, 1_000]
 # FF-DEMO-2026 este codul afișat în aplicația iOS; celelalte sunt cele promise de contract.
 TICKET_CODES = ["FF-DEMO-2026", *(f"FF-DEMO-{number:04d}" for number in range(1, 101))]
 
@@ -109,6 +109,30 @@ def zone_rows(event_id: str, demo_map: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def sensor_rows(event_id: str, demo_map: dict[str, Any]) -> list[dict[str, Any]]:
+    """Senzorii, cu zona și felul accesului luate de la poarta lor."""
+    gates = {
+        feature["properties"]["id"]: feature["properties"]
+        for feature in demo_map["features"]
+        if feature["properties"]["kind"] == "gate"
+    }
+    return [
+        {
+            "id": feature["properties"]["id"],
+            "event_id": event_id,
+            "map_order": order,
+            "name": feature["properties"]["name"],
+            "gate_id": feature["properties"]["gate_id"],
+            "zone_id": gates[feature["properties"]["gate_id"]]["zone_id"],
+            "access": gates[feature["properties"]["gate_id"]].get("access", "public"),
+            "location": func.ST_GeomFromGeoJSON(json.dumps(feature["geometry"])),
+            "virtual": feature["properties"]["virtual"],
+        }
+        for order, feature in enumerate(demo_map["features"])
+        if feature["properties"]["kind"] == "sensor"
+    ]
+
+
 def _upsert(connection: Connection, table: type[Base], rows: list[dict[str, Any]]) -> None:
     statement = insert(table).values(rows)
     key = [column.name for column in table.__table__.primary_key]
@@ -122,6 +146,7 @@ def seed(connection: Connection) -> dict[str, int]:
     event_id = program["event_id"]
     evenings = evening_rows(program)
     zones = zone_rows(event_id, demo_map)
+    sensors = sensor_rows(event_id, demo_map)
     artists = artist_rows(program)
     performances = performance_rows(program)
     [perimeter] = [zone for zone in zones if zone["kind"] == "perimeter"]
@@ -154,10 +179,16 @@ def seed(connection: Connection) -> dict[str, int]:
         )
     )
     connection.execute(
+        delete(Sensor).where(
+            Sensor.event_id == event_id, Sensor.id.not_in([sensor["id"] for sensor in sensors])
+        )
+    )
+    connection.execute(
         delete(Zone).where(Zone.event_id == event_id, Zone.id.not_in([zone["id"] for zone in zones]))
     )
     _upsert(connection, Evening, evenings)
     _upsert(connection, Zone, zones)
+    _upsert(connection, Sensor, sensors)
     _upsert(connection, Artist, artists)
     _upsert(connection, Performance, performances)
     tickets = [{"code": code, "event_id": event_id} for code in TICKET_CODES]
@@ -165,6 +196,7 @@ def seed(connection: Connection) -> dict[str, int]:
     return {
         "seri": len(evenings),
         "zone": len(zones),
+        "senzori": len(sensors),
         "artiști": len(artists),
         "concerte": len(performances),
         "bilete": len(tickets),

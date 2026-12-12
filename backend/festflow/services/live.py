@@ -1,0 +1,220 @@
+"""Fluxul live al panoului: ceasul, punctele, ocuparea, sosirile și contoarele porților, o dată
+pe secundă reală."""
+
+import asyncio
+import secrets
+import time
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from hashlib import blake2s
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+from festflow import schemas
+from festflow.services import clock as event_clock
+from festflow.services import estimates, figures, sensors
+from festflow.services.clock import Clock
+from festflow.services.figures import Snapshot
+from festflow.services.visits import Phone, latest_event
+
+TICK_SECONDS = 1.0
+# Panoul recitește prin REST cifrele mai grele, deci nu i se cere asta la fiecare secundă.
+AGGREGATES_SECONDS = 5.0
+# Un punct mai imprecis nu se folosește la poziție (contracts/openapi.yaml, `Position`).
+MAX_ACCURACY_M = 50
+
+
+@dataclass(frozen=True)
+class Frame:
+    """O citire, cu tot ce este la fel pentru toate panourile."""
+
+    snapshot: Snapshot
+    dots: list[tuple[Phone, float, float]]
+    occupancy: schemas.Occupancy
+    whereabouts: dict[UUID, str]
+    """În ce zonă se află acum fiecare telefon; cele de pe promenadă lipsesc."""
+    version: int
+    """Se schimbă odată cu orice vizită sau factor, deci și cu timpul petrecut și seriile."""
+    sensors: schemas.SensorCounts
+    readings: tuple
+    """Se schimbă la orice citire nouă de senzor."""
+
+
+def build_frame(snapshot: Snapshot, positions: dict[UUID, tuple[float, float]]) -> Frame:
+    now = snapshot.clock.now
+    dots = []
+    whereabouts = {}
+    for phone in snapshot.phones:
+        here = {visit.zone_id for visit in phone.visits if visit.includes(now)}
+        if snapshot.perimeter_id in here and phone.device_id in positions:
+            dots.append((phone, *positions[phone.device_id]))
+        for zone_id in here - {snapshot.perimeter_id}:
+            whereabouts[phone.device_id] = zone_id
+    visits = sum(hash((phone.device_id, phone.audience, *phone.visits)) for phone in snapshot.phones)
+    night = snapshot.night
+    return Frame(
+        snapshot=snapshot,
+        dots=dots,
+        occupancy=figures.occupancy(snapshot),
+        whereabouts=whereabouts,
+        version=hash((visits, *(scale.factor for scale in snapshot.scaling))),
+        sensors=sensors.counts(snapshot.event_id, snapshot.clock, night, night.opens_at, snapshot.gates),
+        readings=sensors.version(snapshot.gates),
+    )
+
+
+async def load_positions(
+    connection: AsyncConnection, clock: Clock
+) -> dict[UUID, tuple[float, float]]:
+    """Ultima poziție destul de precisă a fiecărui telefon, ca `(lat, lon)`."""
+    latest = latest_event(
+        clock,
+        "position",
+        where=lambda event: event.position.is_not(None) & (event.accuracy_m <= MAX_ACCURACY_M),
+    ).subquery()
+    rows = await connection.execute(
+        select(
+            latest.c.device_id,
+            latest.c.time_basis,
+            latest.c.occurred_at,
+            func.ST_Y(latest.c.position).label("lat"),
+            func.ST_X(latest.c.position).label("lon"),
+        )
+    )
+    found = {}
+    for row in rows:
+        at = clock.to_event(row.occurred_at, row.time_basis)
+        if at <= clock.now and (row.device_id not in found or at > found[row.device_id][0]):
+            found[row.device_id] = (at, (row.lat, row.lon))
+    return {device_id: place for device_id, (_, place) in found.items()}
+
+
+class LiveHub:
+    """Citește baza cel mult o dată pe secundă, oricâte panouri ar fi deschise."""
+
+    def __init__(self, engine: AsyncEngine) -> None:
+        self.engine = engine
+        self.lock = asyncio.Lock()
+        self.frames: dict[str, tuple[float, Frame]] = {}
+
+    async def require_event(self, event_id: str) -> None:
+        async with self.engine.connect() as connection:
+            await figures.require_event(connection, event_id)
+
+    async def frame(self, event_id: str) -> Frame:
+        async with self.lock:
+            taken_at, frame = self.frames.get(event_id, (0.0, None))
+            if frame is None or time.monotonic() - taken_at >= TICK_SECONDS * 0.9:
+                async with self.engine.connect() as connection:
+                    snapshot = await figures.load_snapshot(connection, event_id)
+                    frame = build_frame(snapshot, await load_positions(connection, snapshot.clock))
+                # Vârsta se numără de la sfârșitul citirii. Altfel, o citire lungă ar fi deja veche
+                # când e gata, iar fiecare panou care așteaptă ar relua-o.
+                self.frames[event_id] = (time.monotonic(), frame)
+            return frame
+
+
+def live_positions(frame: Frame, key: bytes) -> schemas.LivePositions:
+    """`key` este al conexiunii: același telefon are alt `dot_id` în alt panou sau după reconectare."""
+    dots = [
+        schemas.LiveDot.of(
+            dot_id=blake2s(phone.device_id.bytes, key=key, digest_size=8).hexdigest(),
+            lat=lat,
+            lon=lon,
+            audience=phone.audience,
+            virtual=phone.virtual,
+            puppet_device_id=phone.device_id if phone.puppet else None,
+        )
+        for phone, lat, lon in frame.dots
+    ]
+    # Ordinea din bază ar lega punctele între două conexiuni.
+    dots.sort(key=lambda dot: dot.dot_id)
+    return schemas.LivePositions(as_of=frame.snapshot.clock.now, dots=dots)
+
+
+def zone_activity(
+    snapshot: Snapshot, before: dict[UUID, str], after: dict[UUID, str]
+) -> schemas.ZoneActivity | None:
+    """Cine și-a schimbat zona între două momente, ca numere; `None` dacă nimeni."""
+    moved = {
+        device_id
+        for device_id in before.keys() | after.keys()
+        if before.get(device_id) != after.get(device_id)
+    }
+    if not moved:
+        return None
+    entered: dict[str, int] = {}
+    left: dict[str, int] = {}
+    for device_id in moved:
+        if zone_id := after.get(device_id):
+            entered[zone_id] = entered.get(zone_id, 0) + 1
+        if zone_id := before.get(device_id):
+            left[zone_id] = left.get(zone_id, 0) + 1
+    return schemas.ZoneActivity(
+        as_of=snapshot.clock.now,
+        zones=[
+            schemas.ZoneChange(
+                zone_id=zone.id,
+                entered=estimates.small_count(entered.get(zone.id, 0)),
+                left=estimates.small_count(left.get(zone.id, 0)),
+            )
+            for zone in snapshot.zones
+            if zone.id in entered or zone.id in left
+        ],
+        puppets=[
+            schemas.PuppetMove.of(
+                device_id=phone.device_id,
+                label=phone.label,
+                from_zone_id=before.get(phone.device_id),
+                to_zone_id=after.get(phone.device_id),
+            )
+            for phone in snapshot.phones
+            if phone.puppet and phone.device_id in moved
+        ],
+    )
+
+
+def _message(name: str, data: schemas.Output) -> str:
+    return f"event: {name}\ndata: {data.model_dump_json(exclude_none=True)}\n\n"
+
+
+async def messages(hub: LiveHub, event_id: str) -> AsyncIterator[str]:
+    """Mesajele unei conexiuni: întâi starea completă, apoi doar ce se schimbă."""
+    key = secrets.token_bytes(16)
+    anchors = occupancy = before = counted = None
+    aggregates_at, aggregates_of = 0.0, None
+    while True:
+        started = time.monotonic()
+        frame = await hub.frame(event_id)
+        snapshot = frame.snapshot
+        if snapshot.clock.anchors != anchors:
+            anchors = snapshot.clock.anchors
+            yield _message("clock", event_clock.describe(snapshot.clock))
+        yield _message("positions", live_positions(frame, key))
+        content = frame.occupancy.model_copy(update={"as_of": None})
+        if content != occupancy:
+            occupancy = content
+            yield _message("occupancy", frame.occupancy)
+        if before is not None and (
+            activity := zone_activity(snapshot, before, frame.whereabouts)
+        ):
+            yield _message("zone_activity", activity)
+        before = frame.whereabouts
+        # O citire nouă se anunță chiar dacă nu schimbă nicio cifră; o stare schimbată, la fel.
+        heard = (frame.readings, frame.sensors.model_copy(update={"as_of": None}))
+        if heard != counted:
+            counted = heard
+            yield _message("sensors", frame.sensors)
+        # Duratele cresc cu ceasul; cât stă, se recitesc doar dacă a sosit ceva nou.
+        state = (snapshot.clock.now, frame.version)
+        if started - aggregates_at >= AGGREGATES_SECONDS and state != aggregates_of:
+            aggregates_at, aggregates_of = started, state
+            yield _message(
+                "aggregates_updated",
+                schemas.AggregatesUpdated(
+                    as_of=snapshot.clock.now, topics=["dwell", "visitor_split"]
+                ),
+            )
+        await asyncio.sleep(max(0.0, TICK_SECONDS - (time.monotonic() - started)))

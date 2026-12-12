@@ -17,14 +17,14 @@ Regulile:
 """
 
 from bisect import bisect_left
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from itertools import groupby
 from operator import attrgetter
 from uuid import UUID
 
-from sqlalchemy import case, exists, func, select
+from sqlalchemy import ColumnElement, Row, Select, Text, case, column, exists, select, true, values
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.orm import aliased
 
@@ -175,10 +175,47 @@ def derive(
 
 @dataclass(frozen=True)
 class Phone:
+    device_id: UUID
     audience: schemas.Audience
     virtual: bool
+    puppet: bool
+    label: str | None
     visits: list[Visit]
     departures: list[datetime]
+
+
+def until(clock: Clock, event: type[LocationEvent]) -> ColumnElement[bool]:
+    """Evenimentele de până acum, fiecare pe ceasul lui.
+
+    Un telefon cu ceasul înainte trimite momente din viitor; nu spun nimic despre acum.
+    """
+    return event.occurred_at <= case(
+        (event.time_basis == "wall", clock.wall_now), else_=clock.now
+    )
+
+
+def latest_event(clock: Clock, *columns: str, where: Callable[..., ColumnElement[bool]]) -> Select:
+    """Ultimul eveniment al fiecărui telefon care îndeplinește condiția, separat pe fiecare ceas."""
+    bases = values(column("time_basis", Text), name="bases").data([("wall",), ("event",)])
+    event = aliased(LocationEvent)
+    latest = (
+        select(event.occurred_at, *(getattr(event, name) for name in columns))
+        .where(
+            event.device_id == Device.id,
+            event.time_basis == bases.c.time_basis,
+            until(clock, event),
+            where(event),
+        )
+        .order_by(event.occurred_at.desc())
+        .limit(1)
+        .lateral("latest")
+    )
+    return (
+        select(Device.id.label("device_id"), bases.c.time_basis, latest)
+        .select_from(Device)
+        .join(bases, true())
+        .join(latest, true())
+    )
 
 
 async def _merge_clocks(
@@ -231,10 +268,6 @@ async def load_phones(
         .scalar_subquery()
     )
     has_ticket = exists().where(Ticket.device_id == Device.id, Ticket.event_id == event_id)
-    # Un telefon cu ceasul înainte trimite momente din viitor; nu spun nimic despre acum.
-    until_now = LocationEvent.occurred_at <= case(
-        (LocationEvent.time_basis == "wall", clock.wall_now), else_=clock.now
-    )
     crossings = (
         select(
             LocationEvent.device_id,
@@ -244,33 +277,28 @@ async def load_phones(
             LocationEvent.zone_id,
             previous_signal.label("previous_signal"),
             Device.virtual,
+            Device.puppet,
+            Device.label,
             has_ticket.label("has_ticket"),
         )
         .join(Zone, Zone.id == LocationEvent.zone_id)
         .join(Device, Device.id == LocationEvent.device_id)
-        .where(Zone.event_id == event_id, until_now)
+        .where(Zone.event_id == event_id, until(clock, LocationEvent))
     )
-    last_signals = (
-        select(
-            LocationEvent.device_id,
-            LocationEvent.time_basis,
-            func.max(LocationEvent.occurred_at).label("occurred_at"),
-        )
-        .where(LocationEvent.type != "approach", until_now)
-        .group_by(LocationEvent.device_id, LocationEvent.time_basis)
-    )
+    # `approach` vine de pe drum, deci nu arată că omul mai este înăuntru.
+    last_signals = latest_event(clock, where=lambda event: event.type != "approach")
     if device_id is not None:
         crossings = crossings.where(LocationEvent.device_id == device_id)
-        last_signals = last_signals.where(LocationEvent.device_id == device_id)
+        last_signals = last_signals.where(Device.id == device_id)
 
     by_device: dict[UUID, list[Crossing]] = {}
-    owners: dict[UUID, tuple[schemas.Audience, bool]] = {}
+    owners: dict[UUID, Row] = {}
     for row in await connection.execute(crossings):
         at = clock.to_event(row.occurred_at, row.time_basis)
         if at > clock.now:
             continue
         previous = row.previous_signal and clock.to_event(row.previous_signal, row.time_basis)
-        owners[row.device_id] = ("ticket" if row.has_ticket else "promenade", row.virtual)
+        owners[row.device_id] = row
         by_device.setdefault(row.device_id, []).append(
             Crossing(at, row.zone_id, row.type == "zone_enter", previous)
         )
@@ -283,7 +311,19 @@ async def load_phones(
         last_signal[row.device_id] = max(seen, last_signal.get(row.device_id, seen))
     if mixed := mixed & by_device.keys():
         await _merge_clocks(connection, clock, {device: by_device[device] for device in mixed})
-    return [
-        Phone(*owners[device], *derive(items, perimeter_id, clock.now, last_signal.get(device)))
-        for device, items in by_device.items()
-    ]
+    phones = []
+    for device, items in by_device.items():
+        owner = owners[device]
+        derived, departures = derive(items, perimeter_id, clock.now, last_signal.get(device))
+        phones.append(
+            Phone(
+                device_id=device,
+                audience="ticket" if owner.has_ticket else "promenade",
+                virtual=owner.virtual,
+                puppet=owner.puppet,
+                label=owner.label,
+                visits=derived,
+                departures=departures,
+            )
+        )
+    return phones
