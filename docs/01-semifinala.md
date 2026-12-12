@@ -89,7 +89,7 @@ Tot ce are o specificație clară și stă într-un singur director merge la Opu
 | 20 | Puntea care mută iPhone-ul real acolo unde îl tragi pe hartă (`docs/09-simulator-harta-demo.md`) | Opus 5.5 | Orele 4–8 |
 | 21 | Mesajul live cu sosirile pe zone, fără identitate: contractul și calculul din backend (`docs/07-panouri-web-design.md`) | Fable | Orele 4–8 |
 | 22 | În panou: iPhone-ul tras pe hartă, numărul pe fiecare zonă și sosirile care se văd | Opus 5.5 | Orele 6–8 |
-| 23 | Inelele de distanță pe hartă: cât de aproape de intrare sunt cei aflați pe drum, în panou și în aplicație (`docs/05-localizare-geofencing.md`) | Fable | După taskul 14 |
+| 23 | Inelele de distanță pe hartă, din kilometru în kilometru de la 5 la 1 km: cât de aproape de intrare sunt cei aflați pe drum, în panou și în aplicație (`docs/05-localizare-geofencing.md`) | Fable | După taskul 14 |
 | 24 | În aplicație, pe iPhone-urile conectate: notificare despre activările din apropierea vizitatorului (`docs/07-panouri-web-design.md`) | Fable | După taskul 13 |
 
 Zece taskuri merg la Fable și paisprezece la Opus 5.5. Taskurile 7, 11 și 14 sunt în lanț și formează drumul critic, deci pornesc primele și nu așteaptă după nimic altceva.
