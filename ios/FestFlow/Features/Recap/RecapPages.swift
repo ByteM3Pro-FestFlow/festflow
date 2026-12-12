@@ -528,6 +528,20 @@ private struct NightPage: View {
                 Text("după seara de \(latest.night.date.weekdayName)")
                     .font(.title3.weight(.medium))
                     .entering(isShown, order: 2)
+            } else if let ongoing = recap.ongoingStay {
+                // Încă înăuntru: nu există o plecare de povestit, doar de când este aici.
+                Text("Ești aici de la")
+                    .font(.title2.weight(.semibold))
+                    .entering(isShown)
+                Text(ongoing.arrival.clockText)
+                    .poster(170, relativeTo: .largeTitle)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .foregroundStyle(RecapPage.night.palette.accent)
+                    .entering(isShown, order: 1)
+                Text("din seara de \(ongoing.night.date.weekdayName)")
+                    .font(.title3.weight(.medium))
+                    .entering(isShown, order: 2)
             }
             Spacer(minLength: 24)
             nights

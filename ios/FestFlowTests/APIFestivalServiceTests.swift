@@ -406,8 +406,9 @@ struct APIFestivalServiceTests {
         #expect(recap.timeAfterMidnight == 3600)
         #expect(recap.afterMidnightPercent == 25)
         #expect(recap.profile == .balanced)
-        // Vizitatorul este încă înăuntru, deci povestea nu spune că a plecat.
+        // Vizitatorul este încă înăuntru, deci povestea nu spune că a plecat, ci de când este aici.
         #expect(recap.latestDeparture == nil)
+        #expect(recap.ongoingStay?.arrival.clockText == "21:00")
     }
 
     @Test func theStoryTellsTheDepartureOnceTheVisitorHasLeft() async throws {
@@ -416,6 +417,7 @@ struct APIFestivalServiceTests {
         await model.loadVenue()
         let recap = try #require(model.recap)
         #expect(recap.latestDeparture?.departure.clockText == "00:40")
+        #expect(recap.ongoingStay == nil)
         #expect(recap.artists.map(\.artist.id) == ["nav", "asap-rocky"])
         // A$AP Rocky: 00:00–00:30 la scenă.
         #expect(recap.artists.map(\.duration) == [4200, 1800])

@@ -102,6 +102,16 @@ struct FestivalRecap: Identifiable, Hashable, Sendable {
             .max { $0.departure.timeIntervalSince($0.night.date) < $1.departure.timeIntervalSince($1.night.date) }
     }
 
+    /// Seara din care vizitatorul nu a plecat încă, cu ora la care a sosit.
+    var ongoingStay: (night: VisitorStatistics.Day, arrival: Date)? {
+        nights.lazy
+            .compactMap { night -> (night: VisitorStatistics.Day, arrival: Date)? in
+                guard let stay = night.stay, stay.isOngoing else { return nil }
+                return (night, stay.arrival)
+            }
+            .last
+    }
+
     /// Cât din timpul petrecut în Nibiru a fost la o scenă, în procente întregi.
     var stagePercent: Int {
         timeInVenue > 0 ? Int((stageTime / timeInVenue * 100).rounded()) : 0
