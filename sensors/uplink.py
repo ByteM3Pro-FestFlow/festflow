@@ -30,6 +30,7 @@ BODY_MAX = 256 * 1024  # un IngestResult cu BATCH_MAX citiri respinse are ~100 K
 REASON_MAX = 40        # textul venit de la server intră limitat în eroare
 REASONS_SHOWN = 5
 ERROR_MAX = 200
+BODY_DEADLINE_S = 10   # tot răspunsul are atâtea secunde; pe lângă cele 5 s ale fiecărei citiri din rețea
 
 
 def ingest_result(body: bytes, ids: list) -> dict | None:
@@ -60,9 +61,33 @@ def ingest_result(body: bytes, ids: list) -> dict | None:
     return result
 
 
+def clean(text: str) -> str:
+    """Un text venit din afară, fără nimic ce nu se poate tipări: rânduri noi, secvențe de
+    terminal sau caractere pe care `print` nu le poate scrie devin `?`."""
+    return "".join(c if c.isprintable() else "?" for c in text)
+
+
 def short(e: Exception) -> str:
     """Un text scurt despre o excepție neprevăzută."""
-    return (str(e) or type(e).__name__)[:ERROR_MAX]
+    return clean(str(e) or type(e).__name__)[:ERROR_MAX]
+
+
+def read_body(response, now=time.monotonic) -> bytes:
+    """Corpul răspunsului, cel mult BODY_MAX + 1 octeți, citit în cel mult BODY_DEADLINE_S.
+
+    Fiecare citire din rețea are limita ei de timp, dar un server care trimite câte un octet
+    ar ține altfel trimiterea blocată oricât.
+    """
+    deadline, parts, size = now() + BODY_DEADLINE_S, [], 0
+    while size <= BODY_MAX:
+        if now() > deadline:
+            raise TimeoutError("răspunsul serverului vine prea încet")
+        part = response.read1(min(65536, BODY_MAX + 1 - size))
+        if not part:
+            break
+        parts.append(part)
+        size += len(part)
+    return b"".join(parts)
 
 
 def ntp_synced() -> bool:
@@ -212,7 +237,7 @@ class Uplink:
                 if response.status != 200:       # 201, 204: nu e răspunsul din contract; lotul rămâne
                     error = f"HTTP {response.status}"
                 else:
-                    result = ingest_result(response.read(BODY_MAX + 1), [r["id"] for r in batch])
+                    result = ingest_result(read_body(response), [r["id"] for r in batch])
                     if result is None:           # alt răspuns (pagina unui portal Wi-Fi): lotul rămâne
                         error = "răspuns neașteptat de la server"
                     else:                        # lotul e închis, și citirile respinse nu se retrimit
@@ -237,22 +262,28 @@ class Uplink:
 
     def _rejection(self, rejected: list) -> str:
         """Textul de eroare pentru citirile respinse definitiv; gol dacă nu e niciuna."""
-        reasons = Counter(r["reason"] for r in rejected)
-        if not reasons:
+        if not rejected:
             return ""
-        if "unknown_sensor" in reasons:          # tot ce trimite unitatea va fi respins
+        if any(r["reason"] == "unknown_sensor" for r in rejected):   # tot ce trimite unitatea va fi respins
             return f"senzor necunoscut pe server: {self.sensor_id}"
-        shown = [f"{why[:REASON_MAX]} ({n})" for why, n in sorted(reasons.items())[:REASONS_SHOWN]]
+        # Motivele se numără așa cum se văd: curățate și tăiate.
+        reasons = Counter(clean(r["reason"])[:REASON_MAX] for r in rejected)
+        shown = [f"{why} ({n})" for why, n in sorted(reasons.items())[:REASONS_SHOWN]]
         if len(reasons) > REASONS_SHOWN:
             shown.append("…")
         text = "citiri respinse de server: " + ", ".join(shown)
         return text if len(text) <= ERROR_MAX else text[:ERROR_MAX - 1] + "…"
 
     def _result(self, ok: bool, error: str) -> None:
+        error = clean(error)[:ERROR_MAX]
         with self.lock:
-            if error and error != self.error:
+            changed = bool(error) and error != self.error
+            self.ok, self.error = ok, error      # starea întâi: jurnalul nu o poate strica
+        if changed:
+            try:
                 log(f"Trimitere eșuată: {error}")
-            self.ok, self.error = ok, error
+            except Exception:                    # un jurnal care nu se poate scrie nu oprește trimiterea
+                pass
 
     def run(self) -> None:
         next_flush = self.now() + WINDOW_S
@@ -264,10 +295,15 @@ class Uplink:
                     next_flush = self.now() + WINDOW_S
                 self.clock.correction()      # și când nu e nimic de trimis, ca aplicația să știe
                 self.send()
-            except Exception as e:           # bucla nu se oprește; aceeași cădere se scrie o singură dată
-                if short(e) != crash:
-                    crash = short(e)
-                    log(f"Trimiterea s-a împiedicat: {crash}")
+                crash = ""                   # după o iterație reușită, aceeași cădere se scrie din nou
+            except Exception as e:           # bucla nu se oprește; o cădere repetată se scrie o singură dată
+                text = f"{type(e).__name__}: {short(e)}"
+                if text != crash:
+                    crash = text
+                    try:
+                        log(f"Trimiterea s-a împiedicat: {crash}")
+                    except Exception:
+                        pass
             self.sleep(1)
 
     def status(self) -> dict:

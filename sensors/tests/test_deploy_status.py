@@ -85,6 +85,18 @@ if deploy_status:
     with contextlib.redirect_stdout(out):
         code = deploy_status.main("u", fetch=lambda url: polls.append(1), sleep=sleep, now=lambda: clock[0])
     check(code == 3 and out.getvalue() == "" and len(polls) == 20, "a service that never answers: exit 3 after 20 tries")
+    # Un răspuns /data tăiat la mijloc (serviciul moare în timp ce răspunde) nu e o cădere: se mai încearcă.
+    cut = socket.socket(); cut.bind(("127.0.0.1", 0)); cut.listen(1)
+    def serve_cut():
+        conn, _ = cut.accept(); conn.recv(4096)
+        conn.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{"cfg"'); conn.close()
+    threading.Thread(target=serve_cut, daemon=True).start()
+    try:
+        got, crashed = deploy_status.fetch(f"http://127.0.0.1:{cut.getsockname()[1]}/data"), ""
+    except Exception as e:
+        got, crashed = "x", repr(e)
+    cut.close()
+    check(got is None and not crashed, f"a /data answer cut mid-body counts as no answer {crashed}")
 else:
     check(False, "deploy_status.py can be imported")
 api.shutdown()

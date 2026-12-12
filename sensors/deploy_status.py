@@ -6,6 +6,7 @@ Iese cu 3 dacă serviciul nu răspunde deloc; atunci deploy.sh arată jurnalul.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import sys
 import time
@@ -21,7 +22,7 @@ def fetch(url: str) -> dict | None:
     try:
         with urllib.request.urlopen(url, timeout=2) as response:
             data = json.load(response)
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):   # și un răspuns tăiat la mijloc
         return None
     return data if isinstance(data, dict) else None
 

@@ -18,6 +18,7 @@ during_post = [None]    # apelată cât timp cererea e la server, înainte de r�
 garbage = [b""]         # dacă nu e gol: se trimite în locul unui răspuns HTTP
 short = [0]             # câți octeți de la coada răspunsului nu se mai trimit (răspuns tăiat)
 location = [""]         # dacă nu e gol: un 302 spre această adresă
+drip = [0.0]            # dacă nu e zero: corpul răspunsului pleacă octet cu octet, cu atâtea secunde între ei
 def ingest(readings):
     return json.dumps({"accepted": len(readings), "duplicates": 0, "rejected": []}).encode()
 class Fake(BaseHTTPRequestHandler):
@@ -37,7 +38,13 @@ class Fake(BaseHTTPRequestHandler):
             self.send_response(302); self.send_header("Location", location[0]); self.send_header("Content-Length", "0")
             self.end_headers(); return
         out = (reply[0] or ingest)(body["readings"]) if status[0] in (200, 201) else b"" if status[0] == 204 else b"{}"
-        self.send_response(status[0]); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out[:len(out) - short[0]])
+        self.send_response(status[0]); self.send_header("Content-Length", str(len(out))); self.end_headers()
+        if drip[0]:
+            try:
+                for i in range(len(out)): self.wfile.write(out[i:i + 1]); self.wfile.flush(); time.sleep(drip[0])
+            except OSError: pass
+            return
+        self.wfile.write(out[:len(out) - short[0]])
 server = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -273,6 +280,71 @@ check(not up4.queue and len(up4.error) <= 200 and up4.error.endswith("…") and 
       "the whole error stays within 200 characters")
 fill(3); reply[0] = reasons(lambda i: "unknown_sensor" if i == 1 else "z" * 1000); up4.send()
 check(up4.error == "senzor necunoscut pe server: senzor-poarta-arena", "the unknown_sensor message is unchanged")
+
+# Textul venit de la server nu poate strica nici jurnalul, nici starea: un jurnal care refuză
+# caracterele pe care `print` nu le poate scrie (ca drivers.log pe Pi) nu trebuie să vadă niciunul.
+def strict_log(m):
+    m.encode("utf-8"); logs.append(m)
+uplink.log = strict_log
+reply[0] = None; fill(1); up4.send()
+check(up4.ok is True and up4.error == "", "(setup) the unit is ok before the hostile answers")
+for name, reason in (("a lone surrogate", "\ud800"), ("a newline and an escape", "a\nFAKE 12:00:00 Trimitere reușită\x1b[31m")):
+    fill(2); sent = up4.sent; reply[0] = reasons(lambda i, reason=reason: reason); del logs[:]
+    try:
+        up4.send(); crashed = ""
+    except Exception as e:
+        crashed = repr(e)
+    err = up4.status()["error"]
+    check(not crashed and not up4.queue and up4.sent == sent and up4.status()["ok"] is False
+          and err.startswith("citiri respinse de server: ") and err.isprintable() and len(logs) == 1 and logs[0].isprintable(),
+          f"a reason with {name} is shown as a rejection, with nothing unprintable in the status or the log {crashed}")
+# Chiar dacă jurnalul însuși cade, starea spune adevărul și send() nu aruncă nimic.
+def broken_log(m): raise OSError("jurnal stricat")
+uplink.log = broken_log
+reply[0] = None; fill(1); up4.send()
+fill(1); reply[0] = rejecting("invalid")
+try:
+    up4.send(); crashed = ""
+except Exception as e:
+    crashed = repr(e)
+check(not crashed and up4.status()["ok"] is False and up4.status()["error"] == "citiri respinse de server: invalid (1)",
+      f"a failing log does not hide the rejection {crashed}")
+uplink.log = logs.append
+reply[0] = None; fill(1); up4.send()
+
+# Motivele care arată la fel după tăiere se numără împreună.
+fill(3); reply[0] = reasons(lambda i: "b" * 40 + str(i)); up4.send()
+check(up4.error == "citiri respinse de server: " + "b" * 40 + " (3)", "reasons that look the same once cut are counted together")
+
+# Un server care trimite răspunsul câte un octet nu ține send() blocat: corpul are un termen total.
+reply[0] = None; ids = fill(1) or [r["id"] for r in up4.queue]; sent = up4.sent
+uplink.BODY_DEADLINE_S, drip[0] = 1.0, 0.25
+started = time.monotonic(); up4.send(); took = time.monotonic() - started
+drip[0] = 0.0
+check(took < 4 and [r["id"] for r in up4.queue] == ids and up4.sent == sent and up4.ok is False and up4.error != "",
+      f"a dripping answer is given up after the body deadline ({took:.1f} s) and the batch is kept")
+up4.send()
+check(not up4.queue and up4.ok is True, "and the next normal answer delivers it")
+
+# După o iterație reușită, aceeași cădere din run() se scrie din nou.
+now7 = [0.0]
+up7 = Uplink(url, "t", "senzor-poarta-arena", False, lambda: True,
+             clock=lambda: now7[0], wall=lambda: 1781000000.0, clock_synced=lambda: True)
+calls7, sleeps7 = [], []
+def flaky7():
+    calls7.append(1)
+    if len(calls7) in (1, 2, 4): raise RuntimeError("cădere de test")
+def fake_sleep7(s):
+    sleeps7.append(s); now7[0] += s
+    if len(sleeps7) >= 5: raise Stop()
+up7.send, up7.sleep = flaky7, fake_sleep7
+del logs[:]
+try:
+    up7.run()
+except Stop:
+    pass
+check(sum("cădere de test" in m for m in logs) == 2 and all("RuntimeError" in m for m in logs),
+      f"a failure in run() is logged again after a good iteration, with its type ({logs})")
 reply[0] = None
 uplink.log = real_log
 server.shutdown()
