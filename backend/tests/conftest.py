@@ -117,3 +117,23 @@ def api(database, seeded_database, monkeypatch):
     monkeypatch.setattr(config, "API_TOKEN", TOKEN)
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
         yield client
+
+
+@pytest.fixture(autouse=True)
+def no_model_network(monkeypatch):
+    """Niciun test nu ajunge la API-ul modelului și niciunul nu are o cheie.
+
+    Un test care construiește `AnthropicModel` fără să-i dea un client fals pică: clientul
+    adevărat al SDK-ului nu se poate construi. `anthropic` se importă aici, în timpul testelor;
+    că `festflow.main` nu îl importă se verifică într-un proces separat.
+    """
+    import anthropic
+
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+
+    def forbidden(*arguments, **keywords):
+        pytest.fail("Un test a construit clientul adevărat al modelului", pytrace=False)
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", forbidden)
+    monkeypatch.setattr(anthropic, "Anthropic", forbidden)
