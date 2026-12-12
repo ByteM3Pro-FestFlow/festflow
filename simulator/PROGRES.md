@@ -2,6 +2,15 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: testul de determinism (#238, pasul S0a)
+
+**Stare:** gata. Motorul, scenariile, seara de aur și `PROTOCOL.md` sunt neatinse; s-a adăugat doar un modul care citește motorul.
+
+- **Amprenta stării:** `engine/digest.py`, `state_digest(engine)`: un sha256 a tot ce hotărăște cum continuă seara. Citește `vars(engine)` cu un canonicalizator, deci un câmp nou intră singur; ce rămâne pe dinafară stă în `EXCLUDED`, cu motivul (intrările statice, jurnalul, bufferele de ieșire și generatoarele de id-uri, cache-ul verificărilor). Un tip necunoscut ridică eroare. `state_summary` dă amprenta pe secțiuni (oameni, grupuri, porți, zone, personal, provocări, standuri, telefoane, evenimente programate, generatoare, setări, senzori, mers automat), ca un test să spună unde diferă două seri.
+- **Amprenta fluxului:** `StreamDigest`, un sha256 pentru fiecare flux trimis (dispozitive, evenimente, citiri de la porți, citiri de coadă), același la orice ritm de golire.
+- **Teste:** `tests/test_determinism.py`, pe „Seară cu provocări”, cu lista de comenzi din `tests/data/determinism-script.json` (fiecare comandă, incident și provocare). Seara este aceeași rulată de două ori, tăiată în mii de bucăți, privită în fiecare minut, cu și fără evenimente, golită la 30 s și la 3.000 s, cu altă fereastră a senzorilor și în alte două procese, cu `PYTHONHASHSEED` diferit. Comenzile refuzate nu lasă urme. Serile întregi („Seară cu provocări”, „Seara demo”, „Seară mică”) dau aceeași amprentă de două ori, fără verificări de consistență picate.
+- **Ce nu s-a găsit:** niciun defect de determinism. S-a găsit o abatere mică, dar nu de determinism: după închiderea unei intrări, unele grupuri apar de două ori în lista sosirilor așteptate, iar dispecerul numără cu până la 5 % prea mulți oameni pe drum spre cealaltă intrare (descrisă în PR, nereparată aici).
+
 ## 12 decembrie 2026: camera de control pe tema comună (#194)
 
 **Stare:** gata. Motorul, scenariul, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră nu s-a schimbat.
