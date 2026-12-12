@@ -477,3 +477,41 @@ def test_golden_evening():
             json.dumps(figures, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
     assert figures == json.loads(GOLDEN.read_text(encoding="utf-8"))
+
+
+# ---- the control room behind the panel's proxy (/simulare) ----
+
+
+def test_local_requests_need_no_pin():
+    from festflow_sim.server import route
+
+    assert route("/ws", None, "4242") == ("ws", "")
+    assert route("/", None, "4242") == ("file", "index.html")
+    assert route("/app.js?v=1", None, "") == ("file", "app.js")
+
+
+def test_public_requests_need_the_operator_pin():
+    from festflow_sim.server import route
+
+    good = "altceva=1; festflow_pin=4242"
+    assert route("/public/ws", good, "4242") == ("ws", "")
+    assert route("/public/index.html", good, "4242") == ("file", "index.html")
+    assert route("/public/ws", None, "4242") == ("refuse", "")
+    assert route("/public/ws", "festflow_pin=0000", "4242") == ("refuse", "")
+    assert route("/public/index.html", None, "4242")[0] == "pin"
+    assert route("/public/style.css", "festflow_pin=424", "4242")[0] == "pin"
+
+
+def test_without_a_configured_pin_nothing_public_is_served():
+    from festflow_sim.server import route
+
+    assert route("/public/ws", "festflow_pin=", "") == ("refuse", "")
+    assert route("/public/index.html", "festflow_pin=", "")[0] == "pin"
+
+
+def test_a_public_path_cannot_reach_the_local_socket():
+    from festflow_sim.server import route
+
+    # The proxy always adds /public/; whatever follows is a file name, never the open socket.
+    assert route("/public/../ws", None, "4242")[0] == "pin"
+    assert route("/public/..%2Fws", "festflow_pin=4242", "4242") == ("file", "..%2Fws")

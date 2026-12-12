@@ -10,6 +10,8 @@ struct FestFlowApp: App {
     @State private var permission = LocationPermission()
     /// Nil cât aplicația merge cu datele din ea: atunci nu se urmărește nimic.
     @State private var engine: LocationEngine?
+    /// Nil când nu se urmărește nimic: fără poziții nu există activări din apropiere de anunțat.
+    @State private var notifier: ActivationNotifier?
 
     init() {
         guard !FeatureFlags.isDemoApp else {
@@ -20,13 +22,17 @@ struct FestFlowApp: App {
         let model = AppModel(service: service)
         _model = State(initialValue: model)
         guard FeatureFlags.zoneTracking, let tracking = service as? any TrackingService else { return }
+        let notifier = FeatureFlags.nearbyActivations ? ActivationNotifier() : nil
+        _notifier = State(initialValue: notifier)
         let folder = URL.applicationSupportDirectory.appending(path: "Localizare")
         let engine = LocationEngine(
             service: tracking,
             store: FileEventStore(url: folder.appending(path: "coada.jsonl")),
             stateURL: folder.appending(path: "stare.json"),
             hasTicket: { model.ticket != nil },
-            onDelivery: { await model.reloadStatistics() }
+            onDelivery: { await model.reloadStatistics() },
+            activations: notifier?.activations ?? [],
+            onNearby: { notifier?.announce($0) }
         )
         // Pornește aici, nu la apariția ecranului: sistemul poate trezi aplicația în fundal, fără ecran.
         engine.start()
@@ -60,7 +66,11 @@ struct FestFlowApp: App {
                 .environment(model)
                 .environment(permission)
                 .environment(engine)
-                .onChange(of: scenePhase, initial: true) { _, phase in engine?.setForeground(phase == .active) }
+                .environment(notifier)
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    engine?.setForeground(phase == .active)
+                    if phase == .active { Task { await notifier?.refresh() } }
+                }
                 .onChange(of: model.ticket) { engine?.reconsider() }
                 .environment(\.locale, .romanian)
                 .tint(Theme.ticketed)
@@ -72,6 +82,7 @@ struct RootView: View {
     enum Tab { case ticket, lineUp, map, recap }
 
     @State private var tab = Tab.ticket
+    @Environment(ActivationNotifier.self) private var notifier: ActivationNotifier?
 
     var body: some View {
         TabView(selection: $tab) {
@@ -89,5 +100,9 @@ struct RootView: View {
                 .tag(Tab.recap)
         }
         .posterScaled()
+        // O notificare apăsată deschide harta, cu activarea marcată; și când apăsarea a pornit aplicația.
+        .onChange(of: notifier?.openings ?? 0, initial: true) { _, openings in
+            if openings > 0 { tab = .map }
+        }
     }
 }

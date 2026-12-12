@@ -86,7 +86,7 @@ Textul spune ce găsește participantul acolo și nu promite recompense. Pentru 
 
 **Cerință:** pe iPhone-urile conectate, vizitatorul primește în aplicație o notificare despre activările din apropierea lui.
 
-La semifinală, notificarea nu vine de la server. Aplicația are deja punctele de interes (`GET /v1/events/{event_id}/pois`, categoria `activation`, 23 pe harta demo) și poziția telefonului, deci hotărăște singură:
+La semifinală, notificarea nu vine de la server. Aplicația are deja punctele de interes (categoria `activation`, 23 pe harta demo) și poziția telefonului, deci hotărăște singură. Cât serverul nu servește `GET /v1/events/{event_id}/pois`, activările se citesc din harta comună pusă în aplicație, `map/demo-map.geojson`:
 
 1. Vizitatorul este în incintă, cu poziție precisă, și se află la cel mult 60 m de o activare.
 2. Aplicația arată o notificare locală, de exemplu „Red Bull e la 40 m de tine”. La apăsare se deschide harta, cu activarea marcată.
@@ -97,6 +97,7 @@ Reguli:
 - **Acord separat.** Permisiunea de notificări se cere distinct de localizare, cu explicația ei, iar aplicația merge la fel și fără ea (`docs/10-gdpr-app-store.md`).
 - **Nimic nu pleacă de pe telefon** în plus: serverul nu află cui i s-a arătat notificarea.
 - **În demo:** tragi „iPhone 1” lângă o activare pe harta din panou, iar notificarea apare pe telefon. Pragurile se măsoară pe ceasul evenimentului, ca la vizite.
+- **Cum e construită:** distanța din text se rotunjește la 10 m. Fără permisiunea de notificări, activarea apare doar marcată pe hartă. Detaliile sunt în `ios/README.md`, „Activările din apropiere”.
 - Textul spune ce găsește vizitatorul acolo și nu promite recompense.
 
 Varianta completă, de mai sus, rămâne pentru finală: acolo serverul alege momentul, după engagement, și trimite prin serviciul Apple.
