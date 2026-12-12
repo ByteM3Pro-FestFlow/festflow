@@ -8,6 +8,7 @@ Pi-ului nu e sigur (vezi Clock).
 from __future__ import annotations
 
 import email.utils
+import http.client
 import json
 import subprocess
 import threading
@@ -15,7 +16,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from collections import deque
+from collections import Counter, deque
 
 from drivers import log
 
@@ -25,6 +26,69 @@ BATCH_MAX = 1000
 CLOCK_RETRY_S = 5     # cât timp ceasul nu e sigur, îl reverificăm des
 CLOCK_RECHECK_S = 60  # după aceea, rar
 USER_AGENT = "festflow-sensor/1"
+BODY_MAX = 256 * 1024  # un IngestResult cu BATCH_MAX citiri respinse are ~100 KiB; mai mult nu e de la API
+REASON_MAX = 40        # textul venit de la server intră limitat în eroare
+REASONS_SHOWN = 5
+ERROR_MAX = 200
+CRASH_RELOG_S = 300    # aceeași cădere din buclă se scrie din nou în jurnal cel mult o dată la atâtea secunde
+BODY_DEADLINE_S = 10   # tot răspunsul are atâtea secunde; pe lângă cele 5 s ale fiecărei citiri din rețea
+
+
+def ingest_result(body: bytes, ids: list) -> dict | None:
+    """Răspunsul 200 ca IngestResult pentru lotul cu aceste id-uri, sau None dacă nu e unul.
+
+    Un rezultat care nu socotește exact citirile trimise (număr greșit, id străin sau
+    repetat) nu e o confirmare: nu știm ce s-a scris, deci lotul rămâne.
+    """
+    if len(body) > BODY_MAX:
+        return None
+    try:
+        result = json.loads(body)
+    except (ValueError, RecursionError):     # nici JSON, nici UTF-8, sau imbricat fără capăt
+        return None
+    if not isinstance(result, dict):
+        return None
+    if not all(type(result.get(k)) is int and result[k] >= 0 for k in ("accepted", "duplicates")):
+        return None
+    rejected = result.get("rejected")
+    if not isinstance(rejected, list) or not all(
+            isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("reason"), str) and r["reason"]
+            for r in rejected):
+        return None
+    refused = [r["id"] for r in rejected]
+    if (result["accepted"] + result["duplicates"] + len(refused) != len(ids)
+            or len(set(refused)) != len(refused) or not set(refused) <= set(ids)):
+        return None
+    return result
+
+
+def clean(text: str) -> str:
+    """Un text venit din afară, fără caractere netipăribile: rândurile noi, secvențele de
+    terminal și caracterele stricate (jumătăți de pereche Unicode) devin `?`."""
+    return "".join(c if c.isprintable() else "?" for c in text)
+
+
+def short(e: Exception) -> str:
+    """Un text scurt despre o excepție neprevăzută."""
+    return clean(str(e) or type(e).__name__)[:ERROR_MAX]
+
+
+def read_body(response, now=time.monotonic) -> bytes:
+    """Corpul răspunsului, cel mult BODY_MAX + 1 octeți, citit în cel mult BODY_DEADLINE_S.
+
+    Fiecare citire din rețea are limita ei de timp, dar un server care trimite câte un octet
+    ar ține altfel trimiterea blocată oricât.
+    """
+    deadline, parts, size = now() + BODY_DEADLINE_S, [], 0
+    while size <= BODY_MAX:
+        if now() > deadline:
+            raise TimeoutError("răspunsul serverului vine prea încet")
+        part = response.read1(min(65536, BODY_MAX + 1 - size))
+        if not part:
+            break
+        parts.append(part)
+        size += len(part)
+    return b"".join(parts)
 
 
 def ntp_synced() -> bool:
@@ -90,6 +154,7 @@ class Uplink:
         self.error = ""
         self.sent = 0
         self.clock = Clock(self._server_time, clock_synced, wall, clock)
+        self.sleep = time.sleep
 
     def record(self, direction: str) -> None:
         with self.lock:
@@ -153,48 +218,93 @@ class Uplink:
             batch = list(self.queue)[:BATCH_MAX]
         if not batch:
             return
-        offset = self.clock.correction()
+        try:
+            offset = self.clock.correction()
+        except Exception as e:                   # nici aici nu iese o excepție din send()
+            self._result(False, short(e))
+            return
         if offset is None:
             self._result(False, "ceasul Pi-ului nu e sincronizat")
             return
-        mono, wall = self.now(), self.wall()
-        readings = [self._wire(r, offset, mono, wall) for r in batch]
-        request = urllib.request.Request(
-            self.url, data=json.dumps({"readings": readings}).encode(), method="POST",
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.token}",
-                     "User-Agent": USER_AGENT})
-        done, error = False, ""
+        done, error, stored = False, "", len(batch)
         try:
+            mono, wall = self.now(), self.wall()
+            readings = [self._wire(r, offset, mono, wall) for r in batch]
+            request = urllib.request.Request(
+                self.url, data=json.dumps({"readings": readings}).encode(), method="POST",
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.token}",
+                         "User-Agent": USER_AGENT})
             with urllib.request.urlopen(request, timeout=5) as response:
-                done = response.status == 200
+                if response.status != 200:       # 201, 204: nu e răspunsul din contract; lotul rămâne
+                    error = f"HTTP {response.status}"
+                else:
+                    result = ingest_result(read_body(response), [r["id"] for r in batch])
+                    if result is None:           # alt răspuns (pagina unui portal Wi-Fi): lotul rămâne
+                        error = "răspuns neașteptat de la server"
+                    else:                        # lotul e închis, și citirile respinse nu se retrimit
+                        done, stored = True, result["accepted"] + result["duplicates"]
+                        error = self._rejection(result["rejected"])
         except urllib.error.HTTPError as e:
             done = e.code == 422                 # lotul nu poate fi citit: se aruncă
             error = f"HTTP {e.code}"
         except OSError as e:
             error = str(getattr(e, "reason", e))
+        except http.client.HTTPException:        # răspuns tăiat sau stricat; lotul rămâne
+            error = "răspuns neașteptat de la server"
+        except Exception as e:                   # orice altceva (o redirecționare stricată): lotul rămâne
+            error = short(e)
         with self.lock:
             if done:
                 ids = {r["id"] for r in batch}
                 while self.queue and self.queue[0]["id"] in ids:
                     self.queue.popleft()
-                self.sent += len(batch)
+                self.sent += stored
         self._result(done and not error, error)
 
+    def _rejection(self, rejected: list) -> str:
+        """Textul de eroare pentru citirile respinse definitiv; gol dacă nu e niciuna."""
+        if not rejected:
+            return ""
+        if any(r["reason"] == "unknown_sensor" for r in rejected):   # tot ce trimite unitatea va fi respins
+            return f"senzor necunoscut pe server: {self.sensor_id}"
+        # Motivele se numără așa cum se văd: curățate și tăiate.
+        reasons = Counter(clean(r["reason"])[:REASON_MAX] for r in rejected)
+        shown = [f"{why} ({n})" for why, n in sorted(reasons.items())[:REASONS_SHOWN]]
+        if len(reasons) > REASONS_SHOWN:
+            shown.append("…")
+        text = "citiri respinse de server: " + ", ".join(shown)
+        return text if len(text) <= ERROR_MAX else text[:ERROR_MAX - 1] + "…"
+
     def _result(self, ok: bool, error: str) -> None:
+        error = clean(error)[:ERROR_MAX]
         with self.lock:
-            if error and error != self.error:
+            changed = bool(error) and error != self.error
+            self.ok, self.error = ok, error      # starea întâi: jurnalul nu o poate strica
+        if changed:
+            try:
                 log(f"Trimitere eșuată: {error}")
-            self.ok, self.error = ok, error
+            except Exception:                    # un jurnal care nu se poate scrie nu oprește trimiterea
+                pass
 
     def run(self) -> None:
         next_flush = self.now() + WINDOW_S
+        crash, crash_at = "", -1e9
         while True:
-            if self.now() >= next_flush:
-                self.flush()
-                next_flush = self.now() + WINDOW_S
-            self.clock.correction()      # și când nu e nimic de trimis, ca aplicația să știe
-            self.send()
-            time.sleep(1)
+            try:
+                if self.now() >= next_flush:
+                    self.flush()
+                    next_flush = self.now() + WINDOW_S
+                self.clock.correction()      # și când nu e nimic de trimis, ca aplicația să știe
+                self.send()
+            except Exception as e:           # bucla nu se oprește; o cădere repetată se scrie rar, nu la fiecare pas
+                text = f"{type(e).__name__}: {short(e)}"
+                if text != crash or self.now() - crash_at >= CRASH_RELOG_S:
+                    crash, crash_at = text, self.now()
+                    try:
+                        log(f"Trimiterea s-a împiedicat: {crash}")
+                    except Exception:
+                        pass
+            self.sleep(1)
 
     def status(self) -> dict:
         with self.lock:
