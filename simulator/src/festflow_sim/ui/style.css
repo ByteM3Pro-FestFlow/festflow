@@ -599,3 +599,13 @@ body.map-only .map-clock:empty { display: none; }
 @media (max-width: 480px) {
   body.map-only .legend { font-size: 12px; padding: 5px 8px 6px; max-width: min(230px, calc(100% - 16px)); }
 }
+
+/* Fila „Senzori”: senzorii de coadă și cei de la porți */
+.sens-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 8px; }
+.sens-chips { margin-bottom: 8px; }
+.sens-chips .chip b { font-family: var(--mono); color: var(--dim); font-weight: 600; }
+.sens-kinds { margin-bottom: 10px; }
+.sens-kinds th, .sens-rows th { cursor: default; }
+.sens-sel { border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 9px; margin-bottom: 8px; font-size: 13px; line-height: 1.45; }
+.sens-acts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+#sensors-panel .note { margin-top: 8px; }

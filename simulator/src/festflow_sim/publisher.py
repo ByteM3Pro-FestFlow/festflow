@@ -25,6 +25,8 @@ DEVICE_BATCH = 5000
 DROP_STATUSES = {422}  # the contract: only an unreadable batch is thrown away
 PUPPET_POLL_S = 0.2  # a drag in the panel reaches the engine well within a second
 PUPPET_TIMEOUT_S = 2.0
+# The team's real iPhones are puppets too, registered by the Mac bridge under these labels.
+REAL_PHONE_LABEL = "iPhone"
 
 
 class _NewRun(Exception):
@@ -66,6 +68,12 @@ class Publisher:
         self._puppets: set[str] = set()  # device ids of this run's puppets
         self._puppet_seq: dict[str, int] = {}  # the last `sequence` seen of each
         self._moves: list[dict] = []  # new targets, not yet taken by the engine
+        self._ever: set[str] = set()  # every puppet this process registered, in any run
+        # The real phones the API lists now, device_id -> {"label", "lat", "lon"}; None
+        # until the first answer.
+        self._real: dict[str, dict] | None = None
+        self._real_out: dict[str, tuple[float, float]] = {}  # targets to post, newest only
+        self._real_posted: dict[str, deque] = {}  # targets we posted: not moves when read
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._stop = False
@@ -100,6 +108,7 @@ class Publisher:
             self.events.extend(events)
             self.readings.extend(readings)
             self._puppets.update(d["device_id"] for d in devices if d.get("puppet"))
+            self._ever.update(self._puppets)
         if devices or events or readings:
             self._wake.set()
 
@@ -167,14 +176,44 @@ class Publisher:
             moves, self._moves = self._moves, []
         return moves
 
+    def real_phones(self) -> dict[str, dict] | None:
+        """The real phones the API lists now: `{device_id: {"label", "lat", "lon"}}`, with
+        `lat` and `lon` None until one was moved. None before the API's first answer."""
+        with self._lock:
+            return None if self._real is None else {k: dict(v) for k, v in self._real.items()}
+
+    def move_real_phone(self, device_id: str, lat: float, lon: float) -> None:
+        """The operator moved a real phone in the control room: tell the API, which the
+        bridge follows. Only the newest target of each phone is sent."""
+        if not self.enabled or self.waiting:
+            return
+        with self._lock:
+            self._real_out[device_id] = (lat, lon)
+            self._real_posted.setdefault(device_id, deque(maxlen=64)).append((lat, lon))
+
+    def _post_real_moves(self) -> None:
+        with self._lock:
+            out, self._real_out = self._real_out, {}
+        for device_id, (lat, lon) in out.items():
+            try:
+                self._call(
+                    "POST",
+                    f"/v1/simulation/puppets/{device_id}/move",
+                    {"lat": lat, "lon": lon},
+                    timeout=PUPPET_TIMEOUT_S,
+                )
+            except Exception as error:  # the next drag sends a newer target anyway
+                self.errors += 1
+                self.last_error = f"mutarea telefonului real: {str(error)[:150]}"
+
     def _poll_puppets(self) -> None:
         while not self._stop:
             time.sleep(PUPPET_POLL_S)
             with self._lock:
                 generation = self._generation
-                watching = bool(self._puppets)
-            if self.waiting or not watching:
+            if self.waiting:
                 continue
+            self._post_real_moves()
             try:
                 listed = self._call("GET", "/v1/simulation/puppets", None, timeout=PUPPET_TIMEOUT_S)
             except Exception:  # the delivery thread reports the API's state
@@ -190,16 +229,35 @@ class Publisher:
         with self._lock:
             if generation != self._generation:
                 return
+            real: dict[str, dict] = {}
             for puppet in puppets:
                 device_id = puppet.get("device_id") if isinstance(puppet, dict) else None
                 sequence = puppet.get("sequence") if device_id else None
-                if device_id not in self._puppets or not isinstance(sequence, int):
+                if not isinstance(device_id, str) or not isinstance(sequence, int):
                     continue
+                target = puppet.get("target") or {}
+                has_target = "lat" in target and "lon" in target
+                ours = device_id in self._puppets
+                if not ours:
+                    # A real phone: never one this process registered, in any of its runs.
+                    label = str(puppet.get("label") or "")
+                    if device_id in self._ever or not label.startswith(REAL_PHONE_LABEL):
+                        continue
+                    real[device_id] = {
+                        "label": label,
+                        "lat": float(target["lat"]) if has_target else None,
+                        "lon": float(target["lon"]) if has_target else None,
+                    }
                 last = self._puppet_seq.get(device_id)
                 self._puppet_seq[device_id] = sequence
-                target = puppet.get("target") or {}
-                if last is None or sequence <= last or "lat" not in target or "lon" not in target:
+                if last is None or sequence <= last or not has_target:
                     continue
+                if not ours and any(
+                    abs(float(target["lat"]) - lat) < 1e-6
+                    and abs(float(target["lon"]) - lon) < 1e-6
+                    for lat, lon in self._real_posted.get(device_id, ())
+                ):
+                    continue  # the target the control room itself sent, read back
                 self._moves.append(
                     {
                         "device_id": device_id,
@@ -209,6 +267,7 @@ class Publisher:
                     }
                 )
                 self.puppet_moves += 1
+            self._real = real
 
     # ------------------------------------------------------------------ sending
 

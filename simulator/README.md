@@ -74,7 +74,8 @@ Cu `--speed N`, seara merge cu N× până la prima schimbare din scenariu (20:00
 - **Muți personalul.** Personalul ajuns la o poartă îi dă culoare în plus, deci coada scade.
 - **Pornești dispecerul automat și îi dai provocări:** o urgență medicală, un val la o poartă, personal mai puțin. El mută personalul și spune de ce; tu vezi ce a rămas descoperit.
 - **Injectezi incidente:** rețea căzută, artist întârziat, evacuarea unei zone, trafic care îi întârzie pe cei aflați pe drum.
-- **Vezi harta detaliată:** cele 177 de puncte de interes din `map/` (standuri, toalete, activări ale partenerilor) ajung în pagină odată cu harta. Oamenii din simulare nu merg încă la ele.
+- **Vezi harta detaliată:** cele 177 de puncte de interes din `map/` (standuri, toalete, activări ale partenerilor) ajung în pagină odată cu harta. Oamenii din simulare nu merg la ele; cozile de la standuri se calculează din mulțimea din jurul lor.
+- **Urmărești senzorii din toată incinta,** în fila „Senzori”: cozile de la baruri, standurile de mâncare și toalete, interesul pentru activările partenerilor și pentru atracții, intrările și ieșirile numărate la porți. Un stand se poate închide, iar numărul celor serviți deodată se poate schimba; un clic pe rând îl arată pe hartă.
 - **Inspectezi orice:** un om (starea, planul, favoriții, drumul, ce crede telefonul lui, istoricul), un grup, un val, o zonă, o poartă, o alee sau o regiune desenată cu Shift și tragere.
 
 Protocolul dintre pagină și motor este în [`PROTOCOL.md`](PROTOCOL.md).
@@ -89,6 +90,7 @@ Codul este în `src/festflow_sim/engine/`.
 | `core.py` | Seara: sosiri, cozi la porți, mers, decizii, personal, marionete, incidente, comenzi |
 | `phones.py` | Ce ar raporta telefoanele: poziții cu eroare, regulile de vizită, evenimentele din contract |
 | `observe.py` | Ce citește camera de control: cadre, stare, inspecție, serii și verificările de consistență |
+| `queues.py` | Senzorii de coadă: câte unul la fiecare stand la care se stă la rând sau lumea se oprește |
 | `settings.py`, `scenario.py` | Setările cu limitele lor; scenariile și programul |
 
 Câteva lucruri de știut:
@@ -131,6 +133,33 @@ Fiecare mutare apare în jurnal cu motivul ei, de exemplu „Trimit Securitate 4
 
 **Scorul** arată cât de bine merge: partea de nevoi acoperite, minutele în care a lipsit câte un om, cea mai lungă așteptare la o poartă, provocările rezolvate și pierdute, timpul mediu de răspuns.
 
+### Senzorii din incintă
+
+Unitatea reală din `sensors/` are două moduri, iar simulatorul le are pe amândouă, ca senzori virtuali:
+
+| Mod | Unde | Ce numără | Ajunge la API |
+| --- | --- | --- | --- |
+| Poartă | La fiecare poartă din hartă (3 pe harta demo) | Trecerile, cu sensul lor: intrări și ieșiri | Da, ca citiri (`POST /v1/sensor-readings`) |
+| Coadă | La fiecare bar, stand de mâncare, grup de toalete, activare și atracție (123 pe harta demo) | Oamenii de la rând, cei serviți, cei care au renunțat și așteptarea estimată | Nu încă: contractul nu are o citire de coadă |
+
+Un senzor nou nu se declară nicăieri: orice punct de interes din `map/` cu una dintre cele cinci categorii primește unul, cu id-ul `senzor-<id-ul punctului>`. O hartă cu sute de standuri are sute de senzori.
+
+Cum se formează o coadă (codul este în `engine/queues.py`):
+
+1. La fiecare 30 de secunde simulate, fiecare vizitator din incintă este numărat la cel mai apropiat stand din fiecare categorie, dacă are unul în rază (45 m la baruri și mâncare, 120 m la toalete, 40 m la activări, 50 m la atracții).
+2. Sosirile standului se trag din acești oameni: câți sunt, cât de des merge un om la un asemenea stand (0,9 băuturi pe oră, 0,45 mese, 0,35 drumuri la toaletă, 0,5 opriri la o activare, 0,3 la o atracție), profilul orei (mâncarea are vârf la 19–21, băuturile după 23, activările la începutul serii), atracția proprie a standului și setarea „Cerere la standuri”.
+3. Standul servește câțiva oameni deodată, fiecare într-un timp fix (un bar: 3 oameni, 40 de secunde fiecare). Așteptarea afișată este coada × timpul de servire ÷ câți sunt serviți deodată, ca la unitatea reală.
+4. Cine găsește o așteptare mai lungă decât răbdarea lui (10 minute la un bar) de cele mai multe ori renunță: la o așteptare dublă, mai rămâne unul din patru.
+5. După ora închiderii nu mai vine nimeni, iar cozile se golesc. Un stand închis de operator sau aflat într-o zonă închisă își pierde coada.
+
+Pentru activări și atracții, cifra de urmărit este interesul: câți oameni s-au oprit în ultimele 30 de minute, lângă câți se află în apropiere.
+
+De știut:
+
+- **Cozile sunt un strat peste seară.** Oamenii de pe hartă nu merg la stand și nu stau la rând; cozile doar se trag din mulțimea din jur. De aceea au generatorul lor de numere: aceeași sămânță dă aceeași seară cu sau fără ele, iar seara de aur nu se schimbă.
+- **Cifrele sunt presupuneri pentru simulare,** nu măsurători: ritmurile, timpii de servire și răbdarea sunt alese ca să dea cozi credibile pe harta demo, cu 6.000 de oameni. În „Seară plină” (15.000) barurile de lângă Arena sunt copleșite și mulți renunță.
+- **Nu se trimit la API.** Până când contractul primește o citire de coadă (issue #29), cifrele se văd doar în camera de control.
+
 ### Verificările de consistență
 
 La fiecare secundă reală, motorul își compară evidențele între ele și cu geometria. Rezultatul apare în colțul paginii; orice verificare picată este un defect al motorului și intră și în jurnal.
@@ -149,6 +178,7 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 | `liveness` | Fiecare om de pe hartă are un pas următor programat |
 | `clock` | Niciun eveniment nu a rămas în urma ceasului |
 | `staffing` | Personalul fiecărei porți și stewarzii fiecărei alei = oamenii aflați la acele posturi; fiecare om care răspunde la o provocare ține de una încă deschisă și nu este numărat și ca un culoar; nicio provocare nu are mai mulți oameni decât cere |
+| `stand_queues` | La fiecare stand, cei veniți = cei serviți + cei care au renunțat + cei de la coadă |
 | `capacity` | Avertisment: nicio zonă peste capacitate |
 
 ## Scenarii și program
