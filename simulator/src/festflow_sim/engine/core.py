@@ -32,6 +32,7 @@ from . import settings as settings_mod
 from .dispatch import DispatchMixin
 from .observe import ObserveMixin
 from .phones import PhoneMixin
+from .queues import QueueMixin
 from .scenario import CLOSING_LOCAL_HOUR, END_T, START_LOCAL_HOUR, Lineup, Scenario
 from .world import INF, World
 
@@ -58,7 +59,8 @@ NO_ZONE, DEST_EXIT, DEST_POINT, DEST_NONE = 255, 254, 253, 255
     EV_END,
     EV_DISPATCH,
     EV_CHALLENGE,
-) = range(16)
+    EV_QUEUES,
+) = range(17)
 
 CLOSING_T = float(((CLOSING_LOCAL_HOUR + 24) - START_LOCAL_HOUR) * 3600)
 GROUP_SIZES = (1, 2, 3, 4, 5, 6)
@@ -260,7 +262,7 @@ def travel_seconds(distance_m: float) -> float:
     return 300.0 + near / 5.5 + mid / 12.5 + far / 19.5
 
 
-class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
+class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin):
     # The last five kilometres, one ring per kilometre (docs/05-localizare-geofencing.md).
     APPROACH_THRESHOLDS_M = (5000, 4000, 3000, 2000, 1000)
 
@@ -353,6 +355,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
         self._init_phones()
         self._init_observe()
         self._init_dispatch()
+        self._init_queues()
 
         self._refresh_routes()
         self._push(30.0, EV_REFRESH, None, 0)
@@ -2333,6 +2336,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
         EV_END: _on_end,
         EV_DISPATCH: DispatchMixin._on_dispatch,
         EV_CHALLENGE: DispatchMixin._on_challenge,
+        EV_QUEUES: QueueMixin._on_queues,
     }
 
 
