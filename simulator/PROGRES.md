@@ -22,7 +22,7 @@ Ce face acum simulatorul:
 | Urgență medicală de gravitate 2 la Berărie, cu medicii în zonele cu scenă | Pierdută: nimeni nu ajunge în 6 minute | Rezolvată în 11 min 42 s; primul medic ajunge după 3 min 25 s, iar amândoi se întorc apoi la posturile lor |
 | „Seară cu provocări”, toată seara | 2 rezolvate, 5 pierdute; 2.352 de minute-om descoperite | 7 rezolvate, 0 pierdute; răspuns mediu 136 s; 104 minute-om descoperite; 89 de mutări |
 | „Seara demo”, fără provocări | 1.535 de minute-om descoperite | 40 de minute-om descoperite, cu 34 de mutări în toată seara |
-| „Seară plină”, 15.000 de oameni, porți lente | 7.646 de minute-om descoperite; cea mai lungă așteptare 25 min 41 s | 939 de minute-om descoperite; cea mai lungă așteptare 21 min 35 s: personalul nu ajunge pentru porți atât de lente |
+| „Seară plină”, 15.000 de oameni, porți lente | 7.696 de minute-om descoperite; cea mai lungă așteptare 25 min 41 s | 975 de minute-om descoperite; cea mai lungă așteptare 21 min 35 s: personalul nu ajunge pentru porți atât de lente |
 
 Un „minut-om descoperit” este un minut simulat în care a lipsit un om dintr-un loc unde era nevoie de el.
 
@@ -38,6 +38,25 @@ Un „minut-om descoperit” este un minut simulat în care a lipsit un om dintr
 | Un om de securitate la 600 de vizitatori, minimum un om la fiecare poartă deschisă | Presupuneri pentru demo, schimbabile din setările „Dispecer” |
 | O provocare închisă de mână apare ca rezolvată, dar nu intră în scor | Scorul judecă doar ce a rezolvat sau a pierdut dispecerul |
 | Un steward pe o alee blocată mărește viteza de mers cu un sfert | Efectul trebuie să existe, ca mutarea să conteze, dar să rămână modest |
+
+### Verificarea independentă a dispecerului
+
+O verificare cu context curat a trecut dispecerul prin reproduceri și prin comenzi la întâmplare. Evidențele au rezistat; a găsit însă opt defecte de comportament, toate reparate și acoperite de teste:
+
+| Defect | Reparația |
+| --- | --- |
+| Un incident părăsit de cel care lucra la el rămânea deschis pentru totdeauna | Starea se recalculează după ce omul chiar a plecat; incidentul primește un termen nou din acea clipă și este pierdut dacă nu vine nimeni |
+| La două urgențe deodată, una primea toți medicii și cealaltă niciunul | Fiecare incident primește primul om înainte ca vreunul să îl primească pe al doilea; unul nou, fără nimeni, poate lua un om de la unul cu cel puțin doi |
+| Dispecerul lua personal de la o poartă cu coada peste țintă | Culoarele se calculează ca așteptarea celor de la coadă să nu treacă de țintă, iar de la o poartă peste țintă nu pleacă nimeni |
+| Un medic era trimis la un incident de pe o alee închisă și se învârtea pe loc | O țintă de pe o alee închisă este de neatins: nu se trimite nimeni, textul provocării o spune, iar cine era pe drum este chemat înapoi |
+| Nevoile și scorul din pagină rămâneau în urmă cu până la 30 de secunde | Câți oameni sunt la fiecare nevoie se numără în clipa mesajului |
+| „Poartă blocată” accepta Poarta Arenei, dar judeca doar intrările în complex | Se acceptă doar intrările în complex |
+| Personalul adăugat de mână putea umple un incident peste cât cerea | Se leagă cel mult câți cere incidentul; ceilalți rămân personal obișnuit |
+| Un om de securitate putea fi numărat și ca un culoar al porții, și ca răspuns la un incident | Un om acoperă un singur lucru; verificarea `staffing` o controlează |
+
+Tot atunci: un val așteptat la o poartă cântărește acum cât unul sosit, deci nu mai pierde personalul în fața unei nevoi mai mici; la sfârșitul serii, provocările rămase deschise se încheie ca pierdute; repornirea din pagină cu dispecerul pornit are test.
+
+Rămas cum este, cu bună știință: o acoperire obișnuită (poartă, zonă, alee) nu ia oameni de la altă acoperire obișnuită, oricât de gravă ar fi. Dacă tot personalul este deja la posturi unde e nevoie de el, o coadă nouă la o poartă așteaptă până se eliberează cineva. Doar incidentele pot împrumuta.
 
 ### Limite de știut
 

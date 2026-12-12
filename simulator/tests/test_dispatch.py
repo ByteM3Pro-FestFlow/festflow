@@ -782,3 +782,312 @@ def test_random_challenges_and_commands_keep_everything_consistent():
         assert all(n >= 0 for n in e.edge_stewards)
     assert refused < 350  # most of the commands really ran
     json.dumps(e.status())
+
+
+# ---------------------------------------------------------------------- review findings
+
+
+def working_medical(e, severity: int = 3):
+    """An emergency in Food Corner with one medic, sent by hand, already at work."""
+    medic = staff(e, "medical")[0]
+    cid = e.command(
+        {"cmd": "challenge", "kind": "medical", "zone": "food-corner", "severity": severity}
+    )["challenge_id"]
+    e.command({"cmd": "staff", "action": "dispatch", "ids": [medic.id], "zone": "food-corner"})
+    while field(e, cid)["state"] != "working":
+        e.advance(10)
+    return cid, medic
+
+
+@pytest.mark.parametrize("how", ["remove", "dispatch", "shortage"])
+def test_an_abandoned_incident_fails_after_a_new_deadline(how):
+    e = sandbox(False)
+    cid, medic = working_medical(e)
+    e.advance(40)
+    if how == "remove":
+        e.command({"cmd": "staff", "action": "remove", "ids": [medic.id]})
+    elif how == "dispatch":
+        e.command({"cmd": "staff", "action": "dispatch", "ids": [medic.id], "zone": "beraria"})
+    else:
+        e.command({"cmd": "challenge", "kind": "staff_shortage", "share": 1, "role": "medical"})
+    left_t = e.t
+    now = field(e, cid)
+    assert (now["state"], now["responders"], now["resolved_t"]) == ("open", [], None)
+    assert 0 < now["progress"] < 1
+    assert now["deadline_t"] == left_t + 360  # a new deadline, from the moment it was left
+    e.advance(30)
+    assert "a rămas fără nimeni" in field(e, cid)["text"]
+    e.run_until(left_t + 359)
+    assert field(e, cid)["state"] == "open"
+    e.run_until(left_t + 361)
+    done = field(e, cid)
+    assert (done["state"], done["resolved_t"]) == ("failed", left_t + 360)
+    assert done["text"] == "abandonată: 6 min fără nimeni la fața locului"
+    assert done["response_s"] is not None and failures(e) == []
+
+
+def test_an_abandoned_incident_is_picked_up_again_by_the_dispatcher():
+    e = sandbox(True, staff_medical=2)
+    cid = e.command({"cmd": "challenge", "kind": "medical", "zone": "food-corner", "severity": 1})[
+        "challenge_id"
+    ]
+    while field(e, cid)["state"] != "working":
+        e.advance(10)
+    first = field(e, cid)["responders"]
+    e.command({"cmd": "staff", "action": "remove", "ids": first})
+    e.advance(30)
+    again = field(e, cid)
+    assert again["state"] == "responding" and again["responders"] not in ([], first)
+    last = again
+    while last["resolved_t"] is None:
+        e.advance(30)
+        last = field(e, cid)
+    assert last["state"] == "resolved" and last["responders"] != first
+    assert e.staffing_status()["score"]["challenges_failed"] == 0
+
+
+def test_two_emergencies_share_the_medics():
+    e = sandbox(True, staff_medical=3)
+    one = e.command({"cmd": "challenge", "kind": "medical", "zone": "beraria", "severity": 3})[
+        "challenge_id"
+    ]
+    two = e.command({"cmd": "challenge", "kind": "medical", "zone": "loc-joaca", "severity": 3})[
+        "challenge_id"
+    ]
+    sizes = sorted(len(field(e, cid)["responders"]) for cid in (one, two))
+    assert sizes == [1, 2]  # each gets its first medic before either gets a second
+    ended: dict[int, dict] = {}
+    for _ in range(200):
+        e.advance(30)
+        ended.update({c["id"]: c for c in e.challenges_status() if c["resolved_t"] is not None})
+        assert failures(e) == []
+    assert {cid: ended[cid]["state"] for cid in (one, two)} == {one: "resolved", two: "resolved"}
+    assert all(ended[cid]["response_s"] is not None for cid in (one, two))
+    # Whoever finishes at the first one goes on to help at the second.
+    assert len(set(ended[one]["responders"]) | set(ended[two]["responders"])) == 3
+
+
+def test_a_gate_over_its_target_wait_keeps_its_staff():
+    e = sandbox(True, staff_gate=0, staff_medical=0, staff_security=10)
+    gate = e.gates[WORLD.gate_index["poarta-vest"]]
+    index = gate.info.index
+    target = e.s["disp_gate_wait_s"]
+    e.command({"cmd": "wave", "count": 2500, "gate": "poarta-vest", "spread_s": 0})
+    park(e, 3000, "muzeul-planetelor")  # a lesser need that also wants five guards
+    e.command({"cmd": "challenge", "kind": "security", "zone": "arena", "guards": 2})
+    assigned, over, taken = 0, 0, []
+    for _ in range(80):
+        wait = len(gate.queue) / e._rate_per_min(gate) * 60
+        before = sum(1 for a in e.staff_list if a.post == ("gate", index))
+        e.advance(30)
+        now = sum(1 for a in e.staff_list if a.post == ("gate", index))
+        assigned = max(assigned, now)
+        if wait > target:
+            over += 1
+            if now < before:
+                taken.append((e.t, round(wait), before, now))
+        assert failures(e) == []
+    assert over > 10 and taken == []  # nobody left while the queue was over the target
+    assert assigned >= 8
+    # Lanes are sized for the queue: whoever is queuing is served within the target.
+    need = e._compute_needs()["gate:poarta-vest"]
+    lanes = gate.lanes + need.required
+    assert len(gate.queue) / (lanes * e.s["gate_rate"]) * 60 <= target + 1e-6 or need.required == 12
+    e.advance(3600)
+    assert not gate.queue and e.zone_staff[WORLD.zone_index["muzeul-planetelor"]] == 5
+
+
+def test_the_wait_settles_at_the_target_not_above_it():
+    e = sandbox(True, staff_gate=1, staff_medical=0, staff_security=12)
+    gate = e.gates[WORLD.gate_index["poarta-vest"]]
+    e.command({"cmd": "wave", "count": 4000, "gate": "poarta-vest", "spread_s": 1800})
+    e.advance(900)  # everyone needed has had time to walk over
+    waits = []
+    for _ in range(25):
+        e.advance(30)
+        waits.append(len(gate.queue) / e._rate_per_min(gate) * 60)
+    assert max(waits) <= e.s["disp_gate_wait_s"] + 15
+
+
+def test_nobody_is_sent_to_an_incident_on_a_closed_alley():
+    e = sandbox(True)
+    alley = "j-nord-2--j-scena-centrala"
+    e.command({"cmd": "path", "id": alley, "closed": True})
+    cid = e.command({"cmd": "challenge", "kind": "medical", "at": [342, 376]})["challenge_id"]
+    e.advance(30)
+    now = field(e, cid)
+    assert (now["state"], now["responders"]) == ("open", [])
+    assert now["text"] == "aleea este închisă: nimeni nu poate ajunge"
+    e.advance(400)
+    assert field(e, cid)["state"] == "failed"
+    assert e.staffing_status()["score"]["moves"] == 0
+    assert not any("Nu găsește drum" in text for a in e.staff_list for _, text in a.history)
+
+    # The alley closes while the medic is on the way: called back, not left circling.
+    e = sandbox(True)
+    cid = e.command({"cmd": "challenge", "kind": "medical", "at": [342, 376]})["challenge_id"]
+    medic = e.agents[field(e, cid)["responders"][0]]
+    e.advance(20)
+    e.command({"cmd": "path", "id": alley, "closed": True})
+    e.advance(30)
+    assert medic.challenge is None and medic.post == medic.home
+    assert "nu mai poate ajunge" in e.decisions[-1]["text"]
+    e.advance(900)
+    assert medic.at_post and failures(e) == []
+
+
+def test_status_counts_staff_as_they_are_now_and_reading_it_changes_nothing():
+    e = sandbox(False)
+    e.advance(7)  # between two dispatcher cycles
+    ids = e.command(
+        {"cmd": "staff", "action": "add", "role": "poarta", "count": 3, "gate": "poarta-est"}
+    )["ids"]
+    assert len(ids) == 3
+    status = e.status()
+    gate_row = next(g for g in status["gates"] if g["id"] == "poarta-est")
+    need_row = next(n for n in status["staffing"]["needs"] if n["id"] == "gate:poarta-est")
+    assert gate_row["staff"] == need_row["present"] == 5
+    park(e, 1300, "muzeul-planetelor")
+    e.advance(31)
+    e.command(
+        {
+            "cmd": "staff",
+            "action": "add",
+            "role": "securitate",
+            "count": 2,
+            "zone": "muzeul-planetelor",
+        }
+    )
+    staffing = e.staffing_status()
+    required = sum(n["required"] for n in staffing["needs"])
+    covered = sum(min(n["present"], n["required"]) for n in staffing["needs"])
+    score = staffing["score"]
+    assert score["coverage"] == pytest.approx(covered / required, abs=1e-3)
+    assert score["staff_shortfall"] == required - covered == 1
+
+    def play(poll: bool):
+        engine = make("seara-provocari", people=1200)
+        while engine.t < 5 * 3600:
+            engine.advance(47)
+            if poll:
+                engine.status()
+                engine.staffing_status()
+        return engine
+
+    quiet, polled = play(False), play(True)
+    assert digest(quiet) == digest(polled) and quiet.decisions == polled.decisions
+
+
+def test_gate_failure_is_for_site_gates_only():
+    e = sandbox(True)
+    with pytest.raises(CommandError):
+        e.command({"cmd": "challenge", "kind": "gate_failure", "gate": "poarta-arena"})
+    assert e.gates[WORLD.gate_index["poarta-arena"]].open and e.challenges == {}
+    for spec in e.hello()["challenges"]:
+        for f in spec["fields"]:
+            if f["type"] == "gate":
+                assert f["site_only"] is True and spec["kind"] in ("gate_surge", "gate_failure")
+
+
+def test_hand_added_staff_do_not_overfill_an_incident():
+    e = sandbox(False, staff_medical=0)
+    cid = e.command({"cmd": "challenge", "kind": "medical", "at": [300, 376]})["challenge_id"]
+    ids = e.command(
+        {"cmd": "staff", "action": "add", "role": "medical", "count": 3, "at": [300, 376]}
+    )["ids"]
+    now = field(e, cid)
+    assert now["state"] == "working" and len(now["responders"]) == now["required"] == 1
+    extra = [e.agents[i] for i in ids if i not in now["responders"]]
+    assert len(extra) == 2 and all(a.challenge is None and a.at_post for a in extra)
+    assert failures(e) == []
+    e.advance(600)
+    assert field(e, cid)["state"] == "resolved"
+
+
+def test_a_guard_answering_an_incident_at_a_gate_is_not_a_lane_meanwhile():
+    e = sandbox(False, disp_security_deadline_s=1800)  # sent by hand, so walking, not hurrying
+    gate = e.gates[WORLD.gate_index["poarta-est"]]
+    guard = staff(e, "securitate")[0]
+    cid = e.command({"cmd": "challenge", "kind": "security", "gate": "poarta-est", "guards": 1})[
+        "challenge_id"
+    ]
+    e.command({"cmd": "staff", "action": "dispatch", "ids": [guard.id], "gate": "poarta-est"})
+    while not guard.at_post:
+        e.advance(10)
+    now = field(e, cid)
+    assert now["state"] == "working" and now["responders"] == [guard.id]
+    assert gate.staff == 2 and not guard.lane  # one person covers one thing
+    row = next(n for n in e.staffing_status()["needs"] if n["id"] == "gate:poarta-est")
+    assert row["present"] == 2
+    assert failures(e) == []
+    e.advance(600)
+    assert field(e, cid)["state"] == "resolved"
+    assert gate.staff == 3 and guard.lane and guard.need == "gate:poarta-est"  # a lane again
+    assert guard.pinned and failures(e) == []
+    guard.lane = False  # and the check notices a ledger that says otherwise
+    assert [f[0] for f in failures(e)] == ["staffing"]
+
+
+def test_open_challenges_fail_when_the_evening_ends():
+    e = sandbox(False)
+    e.run_until(e.end_t - 120)
+    medical = e.command({"cmd": "challenge", "kind": "medical", "zone": "arena"})["challenge_id"]
+    blocked = e.command(
+        {"cmd": "challenge", "kind": "gate_failure", "gate": "poarta-est", "duration_s": 3600}
+    )["challenge_id"]
+    assert field(e, medical)["deadline_t"] > e.end_t
+    e.run_until(e.end_t)
+    ended = field(e, medical)
+    assert (ended["state"], ended["resolved_t"]) == ("failed", e.end_t)
+    assert ended["text"] == "seara s-a încheiat înainte să fie rezolvată"
+    assert field(e, blocked)["state"] == "resolved"
+    assert e.gates[WORLD.gate_index["poarta-est"]].open
+    score = e.staffing_status()["score"]
+    assert (score["challenges_failed"], score["challenges_resolved"], score["challenges_open"]) == (
+        1,
+        1,
+        0,
+    )
+    assert failures(e) == []
+
+
+def test_restart_through_the_server_with_the_dispatcher_running():
+    from festflow_sim.publisher import Publisher
+    from festflow_sim.server import Client, ControlRoom
+
+    room = ControlRoom("seara-provocari", Publisher())
+    client = Client(None)
+    room.handle(client, {"cmd": "clock", "running": True, "speed": 3600})
+    room.advance(0.05)  # the loop advances the run...
+    assert room.engine.t > 0
+    room.engine.run_until(3.5 * 3600)  # ...and the rest is driven directly, free of wall time
+    cid = room.handle(
+        client, {"cmd": "challenge", "kind": "medical", "zone": "beraria", "severity": 2}
+    )[0]["result"]["challenge_id"]
+    before = room.status(client)
+    assert before["staffing"]["auto"] and before["staffing"]["decisions"]
+    assert [c["id"] for c in before["challenges"]][-1] == cid
+    old = room.engine
+
+    hello = room.handle(client, {"cmd": "restart"})[1]["_broadcast"]
+    assert hello["run_id"] == 2 and hello["challenges"]
+    assert next(s for s in hello["settings"] if s["key"] == "dispatcher")["value"] is True
+    fresh = room.status(client)
+    assert room.engine is not old and room.engine.t == 0 and not room.running
+    assert fresh["challenges"] == [] and fresh["staffing"]["decisions"] == []
+    assert fresh["staffing"]["auto"] is True
+    assert fresh["staffing"]["score"]["moves"] == 0
+    assert fresh["consistency"]["ok"]
+    # The new run behaves like any first run of the same scenario.
+    again = ControlRoom("seara-provocari", Publisher())
+    for r in (room, again):
+        r.handle(client, {"cmd": "clock", "running": True, "speed": 3600})
+        r.engine.run_until(4 * 3600)
+    assert digest(room.engine) == digest(again.engine)
+    assert room.engine.decisions == again.engine.decisions
+
+    hello = room.handle(client, {"cmd": "restart", "settings": {"dispatcher": False}})[1][
+        "_broadcast"
+    ]
+    assert next(s for s in hello["settings"] if s["key"] == "dispatcher")["value"] is False
+    assert room.status(client)["staffing"]["auto"] is False

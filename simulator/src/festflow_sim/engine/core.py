@@ -128,6 +128,7 @@ class Agent:
         "challenge",
         "shift",
         "moved_t",
+        "lane",
     )
 
     def __init__(self, aid: int, kind: int):
@@ -169,6 +170,7 @@ class Agent:
         self.challenge = None
         self.shift: list = []
         self.moved_t = -INF
+        self.lane = False  # counted right now as an extra lane of a gate
 
 
 class Group:
@@ -1485,8 +1487,9 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
         an alley its steward, a challenge one pair of hands."""
         if a.at_post:
             self._staff_leaving(a)
-            if a.post and a.post[0] == "gate":
+            if a.lane:
                 self.gates[a.post[1]].staff -= 1
+                a.lane = False
             a.at_post = False
             self._staff_left(a)
         a.at_post = False
@@ -1539,11 +1542,17 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
         if not a.at_post:
             self._staff_arriving(a)
             a.at_post = True
-            if a.post[0] == "gate":
-                gate = self.gates[a.post[1]]
-                gate.staff += 1
-                self._kick(gate)
+            self._lane_on(a)
             self._staff_at_post(a)
+
+    def _lane_on(self, a: Agent) -> None:
+        """Someone standing at a gate post gives the gate a lane, unless they are there
+        to answer an incident: one person covers one thing."""
+        if a.at_post and a.post and a.post[0] == "gate" and a.challenge is None and not a.lane:
+            gate = self.gates[a.post[1]]
+            gate.staff += 1
+            a.lane = True
+            self._kick(gate)
 
     def _on_staff(self, a: Agent, epoch: int) -> None:
         if epoch == a.epoch and a.state != GONE:
@@ -1559,6 +1568,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin):
         """The evening is over: an outage still running ends, so nothing stays unsent."""
         for incident_id in [i for i, x in self.incidents.items() if x["kind"] == "network_outage"]:
             self._clear_incident(incident_id)
+        self._challenges_end()
 
     def _on_minute(self, _obj, _arg) -> None:
         self._record_minute()

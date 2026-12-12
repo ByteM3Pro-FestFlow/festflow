@@ -77,7 +77,13 @@ CHALLENGE_SPECS = [
         "description": "Mulți oameni sosesc deodată la o intrare. Reușită: toți intră "
         "fără ca așteptarea să treacă de limită.",
         "fields": [
-            {"key": "gate", "label": "Poarta", "type": "gate", "required": True},
+            {
+                "key": "gate",
+                "label": "Poarta (intrare în complex)",
+                "type": "gate",
+                "required": True,
+                "site_only": True,
+            },
             {
                 "key": "count",
                 "label": "Oameni",
@@ -151,7 +157,13 @@ CHALLENGE_SPECS = [
         "label": "Poartă blocată",
         "description": "O poartă se închide un timp. Reușită: celelalte intrări fac față.",
         "fields": [
-            {"key": "gate", "label": "Poarta", "type": "gate", "required": True},
+            {
+                "key": "gate",
+                "label": "Poarta (intrare în complex)",
+                "type": "gate",
+                "required": True,
+                "site_only": True,
+            },
             {
                 "key": "duration_s",
                 "label": "Durata",
@@ -183,6 +195,7 @@ class Need:
         "present",
         "en_route",
         "challenge",
+        "locked",
     )
 
     def __init__(
@@ -213,6 +226,7 @@ class Need:
         self.since_t = 0.0
         self.present = 0
         self.en_route = 0
+        self.locked = False  # a gate over its target wait: nobody may be taken from it
 
 
 class Challenge:
@@ -241,6 +255,7 @@ class Challenge:
         "progress",
         "text",
         "extra",
+        "dl_epoch",
     )
 
     def __init__(self, cid: int, kind: str, label: str, t: float):
@@ -267,6 +282,7 @@ class Challenge:
         self.progress = 0.0
         self.text = ""
         self.extra: dict = {}
+        self.dl_epoch = 0  # bumped whenever the deadline that counts changes
 
 
 def _events():
@@ -365,6 +381,7 @@ class DispatchMixin:
         if ch is not None and a.id in ch.responders:
             ch.responders.discard(a.id)
             self._ch_reschedule(ch)
+            self._ch_refresh(ch)
 
     def _staff_off(self, a) -> None:
         """Off shift: the person leaves the map for good."""
@@ -382,7 +399,9 @@ class DispatchMixin:
         """Just before `at_post` turns true."""
         if a.challenge is None:
             ch = self._challenge_at(a)
-            if ch is not None:  # sent there by hand: it counts as an answer
+            # Sent there by hand: it counts as an answer, up to the number asked for. Anyone
+            # beyond that stays at the post as ordinary staff.
+            if ch is not None and len(ch.responders) < ch.required:
                 a.challenge = ch.id
                 a.need = f"challenge:{ch.id}"
                 ch.responders.add(a.id)
@@ -406,6 +425,9 @@ class DispatchMixin:
                     f"{ch.label}: {a.label} a ajuns după {int(ch.response_s)} s",
                 )
             ch.state = "working"
+            if ch.extra.pop("abandoned", False):
+                ch.dl_epoch += 1  # someone is back: the abandonment clock stops
+                ch.deadline_t = ch.extra["first_deadline_t"]
             self._ch_reschedule(ch)
 
     def _staff_leaving(self, a) -> None:
@@ -421,8 +443,7 @@ class DispatchMixin:
         ch = self.challenges.get(a.challenge) if a.challenge is not None else None
         if ch is not None and ch.state in ACTIVE:
             self._ch_reschedule(ch)
-            if self._ch_present(ch) == 0:
-                ch.state = "responding" if ch.responders else "open"
+            self._ch_refresh(ch)
 
     def _staff_ref(self, a) -> int:
         w = self.world
@@ -440,7 +461,18 @@ class DispatchMixin:
             return w.zone_entries[post[1]]
         return [w.edge_u[post[1]], w.edge_v[post[1]]]
 
+    def _post_edge(self, post) -> int:
+        """The alley a post stands on, -1 for a post inside a zone."""
+        if post[0] == "gate":
+            return self.gates[post[1]].info.edge
+        return post[1] if post[0] == "point" else -1
+
     def _walk_seconds(self, a, post) -> float:
+        """Walking time to a post, infinite if there is no way. A post on a closed alley
+        can only be reached by someone already on that alley, exactly as in `_plan`."""
+        edge = self._post_edge(post)
+        if edge >= 0 and self.edge_closed[edge] and a.edge != edge:
+            return INF
         ref = self._staff_ref(a)
         metres = min(float(self._dist[ref, n]) for n in self._post_nodes(post))
         return metres / max(0.3, self._speed(a))
@@ -493,8 +525,9 @@ class DispatchMixin:
                 continue
 
             def staff_for(limit: float, expected: float, queue=queue, gate=gate) -> int:
-                backlog = max(0.0, queue - expected * limit / 60.0)
-                needed = expected * 1.1 + backlog / 5.0  # clear the excess in five minutes
+                # Enough lanes to keep up with the arrivals and to serve whoever is
+                # queuing now within the target wait: queue / rate <= limit.
+                needed = max(expected * 1.1, queue * 60.0 / limit)
                 lanes = math.ceil(needed / s["gate_rate"] - 1e-9)
                 return min(MAX_GATE_STAFF, max(floor, lanes - gate.lanes))
 
@@ -502,7 +535,10 @@ class DispatchMixin:
             # Keep people a little longer than strictly needed, so a dip does not send
             # them away just before the next group arrives.
             hold = max(required, staff_for(target / 2.0, arrivals * 1.25))
-            severity = 0.2 + 0.7 * min(1.0, wait / (3.0 * target))
+            # How bad it is, or is about to be: the wait now, or the wait in five minutes
+            # if the people expected keep coming and nobody is added.
+            coming = max(0.0, queue + (arrivals - rate) * FORECAST_S / 60.0) / rate * 60.0
+            severity = 0.2 + 0.7 * min(1.0, max(wait, coming) / (3.0 * target))
             label = (
                 f"Coadă la {gate.info.name}"
                 if wait > target / 2
@@ -526,6 +562,7 @@ class DispatchMixin:
                 severity,
                 detail,
             )
+            needs[f"gate:{gate.info.id}"].locked = wait > target
 
         per_guard = float(s["disp_people_per_guard"])
         evacuating = {i["zone"] for i in self.incidents.values() if i["kind"] == "evacuate"}
@@ -671,6 +708,19 @@ class DispatchMixin:
     def _rebalance(self, needs: dict[str, Need]) -> None:
         t = self.t
         min_stay = float(self.s["disp_min_stay_s"])
+
+        # A responder who can no longer get there (an alley closed on the way) is called back.
+        for a in self.staff_list:
+            if (
+                a.challenge is not None
+                and not a.pinned
+                and not a.at_post
+                and not math.isfinite(self._walk_seconds(a, a.post))
+            ):
+                ch = self.challenges[a.challenge]
+                self._staff_unlink(a)
+                self._send_home(a, f"nu mai poate ajunge la „{ch.label}”")
+
         staff = [a for a in self.staff_list if not a.pinned and a.challenge is None]
 
         def spare(a) -> bool:
@@ -680,7 +730,7 @@ class DispatchMixin:
             own = needs.get(a.need)
             if own is None or own.hold == 0:
                 return True
-            if not a.at_post or t - a.moved_t < min_stay:
+            if own.locked or not a.at_post or t - a.moved_t < min_stay:
                 return False
             return own.present + own.en_route > own.hold
 
@@ -692,50 +742,109 @@ class DispatchMixin:
                 else:
                     own.en_route -= 1
 
-        for need in sorted(needs.values(), key=lambda n: (-n.severity, n.id)):
-            short = need.required - need.present - need.en_route
-            while short > 0:
-                # Only people who fit the role and can actually walk there.
-                fit = [
+        def send_one(need: Need) -> bool:
+            """Send the best available person to this need; False if there is nobody."""
+            # Only people who fit the role and can actually walk there.
+            fit = [
+                a
+                for a in staff
+                if a.role in need.roles
+                and a.challenge is None
+                and a.need != need.id
+                and math.isfinite(self._walk_seconds(a, need.post))
+            ]
+            pool = [a for a in fit if spare(a)]
+            if not pool and need.challenge is not None:
+                # An emergency may borrow from a clearly less pressing cover, but never
+                # from a gate whose queue is already over the target wait.
+                pool = [
                     a
-                    for a in staff
-                    if a.role in need.roles
-                    and a.need != need.id
-                    and math.isfinite(self._walk_seconds(a, need.post))
+                    for a in fit
+                    if a.need in needs
+                    and needs[a.need].challenge is None
+                    and not needs[a.need].locked
+                    and needs[a.need].severity + 0.3 < need.severity
                 ]
-                pool = [a for a in fit if spare(a)]
-                if not pool and need.challenge is not None:
-                    # An emergency may borrow from a clearly less pressing cover.
-                    pool = [
-                        a
-                        for a in fit
-                        if a.need in needs
-                        and needs[a.need].challenge is None
-                        and needs[a.need].severity + 0.3 < need.severity
-                    ]
-                if not pool:
-                    break
-                best = min(
-                    pool,
-                    key=lambda a: (
-                        need.roles.index(a.role),
-                        self._walk_seconds(a, need.post),
-                        a.id,
-                    ),
-                )
-                came_from = self._post_name(best.post)
-                take(best)
-                text = f"Trimit {best.label} ({came_from}) la {need.label}" + (
-                    f": {need.detail}" if need.detail else ""
-                )
-                self._decide(text, [best.id], need.id)
-                self._staff_assign(
-                    best, need.post, need.id, challenge=need.challenge, auto=True, text=text
-                )
-                if need.challenge is not None and need.challenge.state == "open":
-                    need.challenge.state = "responding"
-                need.en_route += 1
-                short -= 1
+            if not pool:
+                return False
+            best = min(
+                pool,
+                key=lambda a: (
+                    need.roles.index(a.role),
+                    self._walk_seconds(a, need.post),
+                    a.id,
+                ),
+            )
+            came_from = self._post_name(best.post)
+            take(best)
+            text = f"Trimit {best.label} ({came_from}) la {need.label}" + (
+                f": {need.detail}" if need.detail else ""
+            )
+            self._decide(text, [best.id], need.id)
+            self._staff_assign(
+                best, need.post, need.id, challenge=need.challenge, auto=True, text=text
+            )
+            if need.challenge is not None and need.challenge.state == "open":
+                need.challenge.state = "responding"
+            need.en_route += 1
+            return True
+
+        def short(need: Need) -> int:
+            return need.required - need.present - need.en_route
+
+        def share_one(need: Need) -> bool:
+            """An incident with nobody at all takes one person from an incident that has
+            two or more, preferring someone still on the way."""
+            donors = [
+                n
+                for n in incidents
+                if n is not need and n.present + n.en_route >= 2 and set(n.roles) & set(need.roles)
+            ]
+            if not donors:
+                return False
+            donor = max(donors, key=lambda n: (n.present + n.en_route, -n.challenge.id))
+            movable = [
+                a
+                for a in self.staff_list
+                if a.challenge == donor.challenge.id
+                and not a.pinned
+                and a.role in need.roles
+                and math.isfinite(self._walk_seconds(a, need.post))
+            ]
+            if not movable:
+                return False
+            best = min(movable, key=lambda a: (a.at_post, self._walk_seconds(a, need.post), a.id))
+            take(best)
+            text = (
+                f"Mut {best.label} de la „{donor.label}” la „{need.label}”: "
+                "acolo nu răspunde încă nimeni"
+            )
+            self._decide(text, [best.id], need.id)
+            self._staff_assign(
+                best, need.post, need.id, challenge=need.challenge, auto=True, text=text
+            )
+            if need.challenge.state == "open":
+                need.challenge.state = "responding"
+            need.en_route += 1
+            return True
+
+        ordered = sorted(needs.values(), key=lambda n: (-n.severity, n.id))
+        # Incidents first, one person each per round: an incident is lost only when nobody
+        # comes, so every one gets its first responder before any gets a second.
+        incidents = [n for n in ordered if n.challenge is not None]
+        progress = True
+        while progress:
+            progress = False
+            for need in incidents:
+                if short(need) > 0 and send_one(need):
+                    progress = True
+        for need in incidents:
+            if need.present + need.en_route == 0 and need.required > 0:
+                share_one(need)
+        for need in ordered:
+            if need.challenge is None:
+                while short(need) > 0 and send_one(need):
+                    pass
 
         # Whoever covers a need that is gone, or is clearly in excess, goes back home.
         for a in staff:
@@ -748,7 +857,10 @@ class DispatchMixin:
                 if a.at_post and t - a.moved_t < min_stay:
                     continue
             elif (
-                not a.at_post or t - a.moved_t < min_stay or own.present + own.en_route <= own.hold
+                own.locked
+                or not a.at_post
+                or t - a.moved_t < min_stay
+                or own.present + own.en_route <= own.hold
             ):
                 continue
             take(a)
@@ -792,6 +904,22 @@ class DispatchMixin:
     def _ch_present(self, ch: Challenge) -> int:
         return sum(1 for sid in ch.responders if self.agents[sid].at_post)
 
+    def _ch_refresh(self, ch: Challenge) -> None:
+        """Set the state of an incident from who is there and who is coming. One that was
+        being worked on and is left with nobody on the spot gets a new deadline, counted
+        from that moment: it must not stay open for ever."""
+        if ch.kind not in STAFFED or ch.state not in ACTIVE:
+            return
+        if self._ch_present(ch):
+            ch.state = "working"
+            return
+        ch.state = "responding" if ch.responders else "open"
+        if ch.response_s is not None and not ch.extra.get("abandoned"):
+            ch.extra["abandoned"] = True
+            ch.dl_epoch += 1
+            ch.deadline_t = self.t + ch.extra["deadline_s"]
+            self._push(ch.deadline_t, _events()[1], ch.id, ("deadline", ch.dl_epoch))
+
     def _ch_sync(self, ch: Challenge) -> None:
         """Bring the work done up to now, at the rate of whoever was on the spot."""
         if ch.kind in STAFFED and ch.state in ACTIVE:
@@ -817,8 +945,15 @@ class DispatchMixin:
         if ch is None or ch.state not in ACTIVE:
             return
         if what == "deadline":
+            if epoch != ch.dl_epoch or self._ch_present(ch):
+                return
             if ch.response_s is None:
                 self._ch_close(ch, "failed", "nimeni nu a ajuns la timp")
+            else:
+                minutes = int(round(ch.extra["deadline_s"] / 60))
+                self._ch_close(
+                    ch, "failed", f"abandonată: {minutes} min fără nimeni la fața locului"
+                )
         elif what == "done":
             if epoch != ch.epoch:
                 return
@@ -863,9 +998,23 @@ class DispatchMixin:
             a.challenge = None
             if a.pinned:
                 a.need = self._post_need(a, a.post)
+                self._lane_on(a)  # at a gate post they count as a lane again
             else:
                 self._send_home(a, f"s-a încheiat „{ch.label}”")
         ch.responders = set()
+
+    def _challenges_end(self) -> None:
+        """The evening is over. Whatever is still open was not resolved in time: it ends
+        as failed, and counts as such. A failed gate reopens and is judged as usual."""
+        for cid in sorted(self.challenges):
+            ch = self.challenges[cid]
+            if ch.state not in ACTIVE:
+                continue
+            if ch.kind == "gate_failure":
+                self._gate_set_open(self.gates[ch.gate], True)
+                self._ch_finish_gate(ch)
+            else:
+                self._ch_close(ch, "failed", "seara s-a încheiat înainte să fie rezolvată")
 
     def _ch_finish_gate(self, ch: Challenge) -> None:
         limit = float(self.s["disp_fail_wait_s"])
@@ -894,6 +1043,14 @@ class DispatchMixin:
                     ch.text = f"{on_way} pe drum, primul ajunge în {min(etas)} s"
                 else:
                     ch.text = "nimeni trimis încă"
+                edge = self._post_edge(ch.post)
+                if not ch.present and edge >= 0 and self.edge_closed[edge]:
+                    ch.text = "aleea este închisă: nimeni nu poate ajunge"
+                elif not ch.present and extra.get("abandoned"):
+                    ch.text += (
+                        f"; a rămas fără nimeni, pierdută la {self.local(ch.deadline_t)} "
+                        "dacă nu vine cineva"
+                    )
             elif ch.kind == "gate_surge":
                 gate = self.gates[ch.gate]
                 need = needs.get(f"gate:{gate.info.id}")
@@ -1027,6 +1184,7 @@ class DispatchMixin:
             ch.label = f"{title} la {where}" if where != "promenadă" else f"{title} pe promenadă"
             ch.required, ch.roles, ch.work_s = required, roles, work
             ch.deadline_t = t + deadline
+            ch.extra.update(deadline_s=deadline, first_deadline_t=ch.deadline_t)
             ch.text = "nimeni trimis încă"
             self._push(ch.deadline_t, _events()[1], ch.id, ("deadline", 0))
         elif kind == "gate_surge":
@@ -1058,6 +1216,8 @@ class DispatchMixin:
             ch.deadline_t = t + spread + 1800.0
         elif kind == "gate_failure":
             gate = self._gate(c.get("gate"))
+            if gate.info.zone >= 0:  # judged by the wait at the other site gates
+                raise CommandError("doar o intrare în complex se poate bloca așa, nu Arena")
             if not gate.open:
                 raise CommandError(f"{gate.info.name} este deja închisă")
             duration = _number(c, "duration_s", 60, 7200, 900)
@@ -1206,33 +1366,46 @@ class DispatchMixin:
                     "eta_s": self._staff_eta(a),
                 }
             )
-        needs = [
-            {
-                "id": n.id,
-                "kind": n.kind,
-                "ref": n.ref,
-                "label": n.label,
-                "required": n.required,
-                "present": n.present,
-                "en_route": n.en_route,
-                "shortfall": max(0, n.required - n.present - n.en_route),
-                "severity": round(n.severity, 2),
-                "since_t": round(n.since_t, 1),
-                "detail": n.detail,
-                "x": xy[0],
-                "y": xy[1],
-            }
-            for n, xy in (
-                (
-                    n,
-                    [round(float(n.challenge.x), 1), round(float(n.challenge.y), 1)]
-                    if n.challenge is not None
-                    else self._post_xy(n.post),
-                )
-                for n in sorted(self.needs.values(), key=lambda n: (-n.severity, n.id))
-                if n.required
+        # Who is where is counted now, not at the last cycle, so the figures always agree
+        # with the rest of the status. Nothing here moves anyone or draws random numbers.
+        present: dict[str, int] = {}
+        en_route: dict[str, int] = {}
+        for a in self.staff_list:
+            if a.need:
+                counts = present if a.at_post else en_route
+                counts[a.need] = counts.get(a.need, 0) + 1
+        ordered = sorted(self.needs.values(), key=lambda n: (-n.severity, n.id))
+        needs = []
+        required_all = covered_all = open_now = 0
+        for n in ordered:
+            here, coming = present.get(n.id, 0), en_route.get(n.id, 0)
+            required_all += n.required
+            covered_all += min(here, n.required)
+            open_now += n.required > here
+            if not n.required:
+                continue
+            xy = (
+                [round(float(n.challenge.x), 1), round(float(n.challenge.y), 1)]
+                if n.challenge is not None
+                else self._post_xy(n.post)
             )
-        ]
+            needs.append(
+                {
+                    "id": n.id,
+                    "kind": n.kind,
+                    "ref": n.ref,
+                    "label": n.label,
+                    "required": n.required,
+                    "present": here,
+                    "en_route": coming,
+                    "shortfall": max(0, n.required - here - coming),
+                    "severity": round(n.severity, 2),
+                    "since_t": round(n.since_t, 1),
+                    "detail": n.detail,
+                    "x": xy[0],
+                    "y": xy[1],
+                }
+            )
         active = sum(1 for ch in self.challenges.values() if ch.state in ACTIVE)
         return {
             "auto": bool(self.s["dispatcher"]),
@@ -1240,9 +1413,9 @@ class DispatchMixin:
             "needs": needs,
             "decisions": self.decisions[-20:],
             "score": {
-                "coverage": round(score["coverage"], 3),
-                "needs_open": score["needs_open"],
-                "staff_shortfall": score["shortfall"],
+                "coverage": round(covered_all / required_all, 3) if required_all else 1.0,
+                "needs_open": open_now,
+                "staff_shortfall": required_all - covered_all,
                 "challenges_open": active,
                 "challenges_resolved": score["challenges_resolved"],
                 "challenges_failed": score["challenges_failed"],
@@ -1311,7 +1484,12 @@ class DispatchMixin:
             if a.state == GONE:
                 problems.append(f"#{a.id} plecat, dar în evidență")
                 continue
-            if a.at_post and a.post and a.post[0] == "gate":
+            # One person covers one thing: at a gate post they are a lane, unless they
+            # are answering an incident there.
+            is_lane = bool(a.at_post and a.post and a.post[0] == "gate" and a.challenge is None)
+            if is_lane != a.lane:
+                problems.append(f"#{a.id}: culoar {a.lane}, la poartă fără incident {is_lane}")
+            if a.lane:
                 at_gate[a.post[1]] += 1
             if a.at_post and a.need and a.need.startswith("path:") and a.post[0] == "point":
                 stewards[a.post[1]] += 1
@@ -1319,6 +1497,8 @@ class DispatchMixin:
                 ch = self.challenges.get(a.challenge)
                 if ch is None or ch.state not in ACTIVE or a.id not in ch.responders:
                     problems.append(f"#{a.id} răspunde la o provocare încheiată")
+                elif a.need != f"challenge:{ch.id}":
+                    problems.append(f"#{a.id} răspunde la o provocare, dar acoperă {a.need}")
         for gi, gate in enumerate(self.gates):
             if gate.staff != at_gate[gi]:
                 problems.append(f"{gate.info.id}: {gate.staff} în evidență, {at_gate[gi]} la post")
@@ -1326,6 +1506,8 @@ class DispatchMixin:
             problems.append("stewarzii de pe alei nu se potrivesc")
         on_map = {a.id for a in self.staff_list}
         for ch in self.challenges.values():
+            if ch.kind in STAFFED and len(ch.responders) > ch.required:
+                problems.append(f"provocarea {ch.id}: {len(ch.responders)} din {ch.required}")
             for sid in ch.responders:
                 if sid not in on_map or self.agents[sid].challenge != ch.id:
                     problems.append(f"provocarea {ch.id}: #{sid} nu mai răspunde")

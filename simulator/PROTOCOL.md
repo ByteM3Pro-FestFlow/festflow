@@ -192,7 +192,7 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 ]
 ```
 
-`fields[].type` este `number` (cu `min`, `max`, `step`, `default`, opțional `unit`), `bool`, `select` (cu `options: [{value, label}]`), `zone` (id de zonă), `gate` (id de poartă) sau `place`. Un câmp `place` se trimite ca unul dintre `zone: id`, `gate: id` sau `at: [x, y]`, alese de operator pe hartă, la fel ca la `staff add`. Celelalte câmpuri se trimit cu cheia lor: `{"cmd": "challenge", "kind": "medical", "zone": "arena", "severity": 2}`.
+`fields[].type` este `number` (cu `min`, `max`, `step`, `default`, opțional `unit`), `bool`, `select` (cu `options: [{value, label}]`), `zone` (id de zonă), `gate` (id de poartă; cu `site_only: true` se acceptă doar intrările în complex, nu Poarta Arenei) sau `place`. Un câmp `place` se trimite ca unul dintre `zone: id`, `gate: id` sau `at: [x, y]`, alese de operator pe hartă, la fel ca la `staff add`. Celelalte câmpuri se trimit cu cheia lor: `{"cmd": "challenge", "kind": "medical", "zone": "arena", "severity": 2}`.
 
 ### `status.staffing`
 
@@ -214,7 +214,7 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 ```
 
 - `staff[].state` este `post` (la post), `moving` (în drum spre post), `patrol` (patrulează), `responding` (în drum spre o provocare) sau `working` (lucrează la o provocare). `post.kind` este `gate`, `zone`, `point` sau `patrol`; `post.id` lipsește la `point` și `patrol`. `post.at` este locul postului pe hartă (poarta, centrul zonei sau punctul de pe alee) și lipsește doar la `patrol`. `challenge_id` este provocarea la care răspunde omul, altfel `null`. `need_id` este nevoia pe care o acoperă, dacă există. Pozițiile vin din cadrul binar, după `id`.
-- `needs[]` sunt locurile unde este nevoie de personal acum, ordonate după `severity` (0–1). `kind` este `gate`, `zone`, `path`, `medical` sau `security`; `ref` este id-ul porții, al zonei sau al aleii, ori `challenge:<id>`. `shortfall` este `required − present − en_route`, niciodată sub zero. `x`, `y` dau locul nevoii pe hartă: poarta, centrul zonei, mijlocul aleii sau locul provocării.
+- `needs[]` sunt locurile unde este nevoie de personal acum, ordonate după `severity` (0–1). Câți oameni cere fiecare (`required`) se recalculează la 30 de secunde simulate; câți sunt acolo și câți sunt pe drum (`present`, `en_route`, `shortfall`) se numără în clipa mesajului, deci se potrivesc mereu cu `gates[].staff` și cu `staff[]`. La fel `score.coverage`, `needs_open` și `staff_shortfall`. `kind` este `gate`, `zone`, `path`, `medical` sau `security`; `ref` este id-ul porții, al zonei sau al aleii, ori `challenge:<id>`. `shortfall` este `required − present − en_route`, niciodată sub zero. `x`, `y` dau locul nevoii pe hartă: poarta, centrul zonei, mijlocul aleii sau locul provocării.
 - `decisions[]` sunt ultimele hotărâri ale dispecerului, cele mai noi la sfârșit; apar și în jurnal, cu `kind: "dispatcher"`.
 - `score.coverage` este partea de nevoi acoperite (1 când nu lipsește nimeni). `uncovered_staff_minutes` adună, de la începutul rulării, minutele simulate în care a lipsit câte un om.
 
@@ -227,7 +227,11 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
                 "resolved_t": null, "progress": 0.0, "text": "2 medici pe drum, primul ajunge în 70 s"}]
 ```
 
-`state` este `open` (nimeni trimis), `responding` (personal pe drum), `working` (personalul a ajuns și lucrează; `progress` urcă de la 0 la 1), `resolved` sau `failed` (termenul `deadline_t` a trecut fără răspuns). `x`, `y` dau locul de pe hartă; `zone_id` și `gate_id` apar după caz. Provocările încheiate rămân în listă zece minute simulate. Intrările din jurnal au `kind: "challenge"`.
+`state` este `open` (nimeni trimis), `responding` (personal pe drum), `working` (personalul a ajuns și lucrează; `progress` urcă de la 0 la 1), `resolved` sau `failed`. Regulile după care se pierde un incident (`medical`, `security`):
+
+- la `deadline_t` nu este nimeni la fața locului și nici nu a fost: „nimeni nu a ajuns la timp”;
+- cineva a lucrat la el, dar a rămas fără nimeni la fața locului (omul a fost scos, trimis în altă parte sau a ieșit din tură): starea revine la `responding` sau `open`, `deadline_t` devine clipa aceea plus termenul din setări, iar dacă până atunci nu ajunge nimeni, incidentul este pierdut cu textul „abandonată: … min fără nimeni la fața locului”. Dacă ajunge cineva, lucrul continuă de unde a rămas;
+- la sfârșitul rulării (`clock.end_t`), orice provocare încă deschisă se încheie ca `failed`, cu textul „seara s-a încheiat înainte să fie rezolvată”, și intră în `challenges_failed`. O poartă blocată se redeschide atunci și se judecă după regula ei. `x`, `y` dau locul de pe hartă; `zone_id` și `gate_id` apar după caz. Provocările încheiate rămân în listă zece minute simulate. Intrările din jurnal au `kind: "challenge"`.
 
 ### Precizări, după implementare
 
@@ -244,11 +248,15 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 | `gate_surge` | `gate` (o intrare în complex), `count`, `spread_s` | Personalul trimis la acea poartă | Toți intră și așteptarea nu a trecut de `disp_fail_wait_s` |
 | `crowd` | `zone`, `count` | Securitatea trimisă în zonă | Zona are câți oameni de securitate cere, în cel mult 15 minute |
 | `staff_shortage` | `share` (0,05–1), `role` (`any`, `poarta`, `securitate`, `medical`) | — | La cel mult 15 minute după plecare, nicio nevoie nu mai are lipsă |
-| `gate_failure` | `gate`, `duration_s` | — | Poarta se redeschide singură; reușită dacă așteptarea la intrările rămase nu a trecut de `disp_fail_wait_s` |
+| `gate_failure` | `gate` (o intrare în complex), `duration_s` | — | Poarta se redeschide singură; reușită dacă așteptarea la intrările rămase nu a trecut de `disp_fail_wait_s` |
 
 - La `medical` și `security` cu `gate`, incidentul este lângă poartă, pe aleea ei, și are `gate_id`. `required` și `present` sunt oamenii ceruți și cei ajunși. La `gate_surge` și `crowd`, `required`, `present` și `responders` sunt ale porții sau ale zonei; la `staff_shortage` sunt totalurile tuturor nevoilor; la `gate_failure`, ale celorlalte porți.
 - Personalul care răspunde la un incident merge de 1,8 ori mai repede decât de obicei.
-- Un om din personal trimis de mână la locul unui incident (aceeași zonă, aceeași poartă sau la cel mult 20 m pe aceeași alee) intră la `responders` când ajunge, dacă are rolul potrivit.
+- Un om din personal trimis de mână la locul unui incident (aceeași zonă, aceeași poartă sau la cel mult 20 m pe aceeași alee) intră la `responders` când ajunge, dacă are rolul potrivit și dacă incidentul nu are deja câți oameni cere (`required`); cei în plus rămân acolo ca personal obișnuit.
+- **Un om acoperă un singur lucru.** Cine răspunde la un incident de lângă o poartă nu este numărat și ca un culoar al porții (`gates[].staff`); redevine culoar când incidentul se încheie, dacă a rămas la poartă.
+- **Mai multe incidente deodată:** fiecare primește primul om înainte ca vreunul să primească al doilea. Un incident nou, la care nu răspunde nimeni, poate lua un om de la un incident care are cel puțin doi.
+- **Incident pe o alee închisă:** nu este trimis nimeni, iar `text` spune „aleea este închisă: nimeni nu poate ajunge”. Dacă aleea se închide cât cineva este pe drum, omul este chemat înapoi.
+- **Porțile:** `required` este numărul de culoare în plus de care e nevoie pentru ca așteptarea celor de la coadă să nu treacă de `disp_gate_wait_s`. Cât așteptarea este peste țintă, dispecerul nu ia pe nimeni de la poarta aceea, nici pentru un incident.
 - **`series`** are în plus cheile `coverage`, `needs_open` și `staff_shortfall`.
 - **`consistency`** are în plus verificarea `staffing`.
 - **Scenarii:** o provocare se programează ca incident, cu `kind = "challenge"`, `challenge = "<fel>"` și câmpurile ei; un punct de pe hartă se scrie `point = [x, y]`, pentru că `at` este ora.
