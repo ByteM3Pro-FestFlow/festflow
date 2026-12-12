@@ -8,7 +8,7 @@ Din `simulator/`, cu [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv sync                          # instalează dependențele
-uv run festflow-sim map build    # validează sursa și regenerează GeoJSON-ul și desenul
+uv run festflow-sim map build    # validează sursa și regenerează GeoJSON-ul, desenul și listele de puncte de interes
 uv run festflow-sim map check    # validează și verifică dacă fișierele generate sunt la zi
 uv run pytest                    # testele
 uv run ruff check . && uv run ruff format --check .

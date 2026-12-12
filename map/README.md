@@ -2,7 +2,7 @@
 
 Harta comună a demo-ului: zonele, perimetrul, porțile, senzorii, aleile și punctele de interes ale complexului (standuri, toalete, activări ale partenerilor). O folosesc aplicația iOS, backend-ul, panourile web și simulatorul. Stă aici, în afara oricărei componente, ca fiecare să o poată citi direct.
 
-**Fișierul de folosit este `demo-map.geojson`.** Celelalte două sunt sursa lui și un desen de verificare.
+**Fișierul de folosit este `demo-map.geojson`.** Celelalte sunt sursa lui, un desen de verificare, schema lui și liste gata de folosit. Cum îl citește fiecare componentă: [Ghid de integrare](#ghid-de-integrare).
 
 ![Harta demo](demo-map.svg)
 
@@ -11,6 +11,9 @@ Harta comună a demo-ului: zonele, perimetrul, porțile, senzorii, aleile și pu
 | `demo-map.geojson` | **Harta de folosit**: exportul în WGS84, pentru aplicație, backend, panouri și simulator. Generat. |
 | `demo-map.toml` | Sursa, în metri. Singurul fișier care se editează de mână. |
 | `demo-map.svg` | Desenul la scară, pentru verificare și documentație. Generat. |
+| `demo-map.schema.json` | JSON Schema a fișierului GeoJSON, cu fiecare `kind`. Se editează de mână; un test o verifică pe export. |
+| `pois.json`, `pois.csv` | Punctele de interes ca listă plată, cu `lat`, `lon` și metri. Generate. |
+| `copiaza-in-backend.sh` | Aduce la zi copia hărții din `backend/festflow/seed_data/`. |
 
 Harta este reconstituită după harta oficială NIBIRU 2026 ([nibiru.net/harta](https://nibiru.net/harta)) și așezată peste locul real de lângă Costinești: un complex de circa 575 × 460 m, 9 zone, două intrări în complex și poarta Arenei, fiecare cu senzorul ei, perimetrul ca geofence, aleile principale și 177 de puncte de interes: standurile, toaletele, barurile și activările partenerilor, prea mici pentru a fi zone. Nu este planul oficial.
 
@@ -96,7 +99,7 @@ position = [150.7, 350.8]
 | MCP | Răspunde la „unde este standul Red Bull?” sau „ce standuri sunt în Food Corner?” |
 | Simulatorul | Deocamdată nu le folosește: telefoanele virtuale merg spre zone. Mai târziu pot deveni opriri pe drum |
 
-Starea la 12 decembrie 2026: punctele de interes există doar în fișierele din acest director. `GET /v1/events/{event_id}/zones` întoarce numai elementele `perimeter` și `zone`, deci aplicația și panoul nu le primesc încă; este nevoie de o schimbare în `contracts/`, descrisă în `simulator/PROGRES.md`.
+Starea la 12 decembrie 2026: punctele de interes există doar în fișierele din acest director. `GET /v1/events/{event_id}/zones` întoarce numai elementele `perimeter` și `zone` și rămâne așa; punctele vor veni printr-un endpoint separat, `GET /v1/events/{event_id}/pois`, propus în `contracts/` printr-un PR separat. Până îl implementează backend-ul, aplicația și panoul le pot citi direct din fișier. Rețetele sunt în [Ghid de integrare](#ghid-de-integrare).
 
 ### Ce nu este pe hartă și ce a fost ajustat
 
@@ -349,11 +352,276 @@ De reținut:
 - **Aleile nu trec prin API**, conform `contracts/README.md`. Le folosește simulatorul; panoul le desenează ca fundal, citite direct din fișier.
 - **O singură logică se repetă: în ce zonă cade un punct.** O au aplicația (`LocationCore`), simulatorul (`DemoMap.zone_at`) și, eventual, backend-ul, iar răspunsurile trebuie să coincidă. Harta ajută prin faptul că zonele nu se suprapun, dar un punct aflat exact pe o margine poate fi judecat diferit. Planul complet scapă de repetare rulând în simulator codul de localizare al aplicației; la semifinală sunt implementări separate.
 
-Starea la 12 decembrie 2026: aplicația iOS desenează încă zone de probă scrise în cod, după prima schemă a hărții, și trebuie trecută pe zonele din API. Backend-ul servește zonele prin API, iar panoul citește deocamdată fișierul direct. Punctele de interes au propria secțiune, mai sus.
+Starea la 12 decembrie 2026: aplicația iOS ia zonele din API (`APIFestivalService`) sau, cu datele de probă, din copia hărții pusă în aplicație (`SampleFestivalService`). Backend-ul servește zonele prin API, iar panoul citește deocamdată fișierul direct. Punctele de interes au propria secțiune, mai sus.
+
+## Ghid de integrare
+
+Rețete scurte, câte una pentru fiecare componentă, ca să poată folosi harta și punctele de interes în câteva minute. Codul de mai jos a fost rulat pe fișierele din acest director (Python și TypeScript); la Swift, numele câmpurilor au fost verificate față de fișier.
+
+### Ce fișier să citești
+
+| Fișier | Pentru ce | Cum rămâne la zi |
+| --- | --- | --- |
+| `demo-map.geojson` | Sursa geometriei pentru toți: zone, perimetru, porți, senzori, alei, puncte de interes | `map build` îl generează din `demo-map.toml` |
+| `demo-map.schema.json` | JSON Schema (draft 2020-12) a întregului fișier: fiecare `kind`, proprietățile obligatorii, `zone_type`, categoriile, forma id-urilor | Un test din `simulator/` validează exportul cu ea și o leagă de listele din cod |
+| `pois.json` | Punctele de interes ca listă plată: `id`, `name`, `category`, `brand`, `legend`, `legend_section`, `zone_id`, `lat`, `lon`, `x_m`, `y_m`, `footprint_m` | Generat de `map build`; `map check` pică dacă e vechi |
+| `pois.csv` | Aceleași coloane, pentru o foaie de calcul sau un import rapid; `footprint_m` este scris ca JSON (`[17.0, 30.0]`) | La fel |
+| `copiaza-in-backend.sh` | Aduce la zi copia din `backend/festflow/seed_data/` | Se rulează după orice `map build` |
+
+`lat` și `lon` din `pois.json` și `pois.csv` sunt exact coordonatele din GeoJSON; `x_m` și `y_m` sunt același punct în metri, în sistemul local al hărții. Câmpurile opționale lipsesc din JSON când nu au valoare și sunt celule goale în CSV. Geometria rămâne în GeoJSON: cele două liste sunt doar comode.
+
+### Categoriile
+
+| Categorie | Câte | Ce înseamnă | Pictogramă propusă (SF Symbols) |
+| --- | --- | --- | --- |
+| `toilet` | 3 | Grupuri de toalete | `toilet` |
+| `food` | 53 | Standuri de mâncare | `fork.knife` |
+| `drink` | 31 | Baruri și cafenele | `cup.and.saucer` |
+| `shop` | 29 | Magazine și standuri de comercianți | `bag` |
+| `activation` | 23 | Activări ale partenerilor, inclusiv Red Bull | `star.circle` |
+| `attraction` | 13 | Experiențe, terenuri de sport, locuri cu muzică, mai mici decât o zonă | `sparkles` |
+| `service` | 20 | Top-up, ATM, MAI, lockere, bilete, help desk, garanție, VIP | `info.circle` |
+| `medical` | 5 | Spital și puncte medicale | `cross.case` |
+
+Lista este închisă: un client poate face `switch` pe `category` fără ramura „altceva”. O categorie nouă înseamnă o schimbare în `demo_map/model.py`, în `demo-map.schema.json` și în `contracts/` (`PoiCategory`), iar testele cer ca primele două să coincidă.
+
+### Limita care nu se poate ocoli
+
+Un stand are 3–6 m, iar GPS-ul greșește cu 5–15 m. **Un stand nu poate fi geofence.** Punctele de interes dau locul și contextul (ce e acolo, în ce zonă, ce e cel mai aproape), iar zonele dau cifrele măsurabile: vizite, ocupare, timp petrecut. Nicio componentă nu afișează „vizitatori la standul X” scos din GPS. Pentru un partener, cifra corectă este a zonei din `zone_id` sau, mai târziu, un trafic în apropiere pe un grup de puncte, într-o rază de cel puțin 25–30 m (vezi „Ce poate și ce nu poate spune GPS-ul despre un stand”).
+
+### Backend
+
+1. **Ce încarci.** Elementele cu `kind: "poi"` din `seed_data/demo-map.geojson`, după perimetru și zone (`zone_id` trimite la ele). Porțile, senzorii și aleile rămân ca acum.
+2. **Tabelul propus**, în stilul modelului `Zone` din `festflow/models.py` (se adaugă printr-o migrare Alembic):
+
+   ```python
+   CATEGORIES = ("toilet", "food", "drink", "shop", "activation", "attraction", "service", "medical")
+
+
+   class Poi(Base):
+       """Punctele de interes din harta demo. Nu sunt zone: nu apar în evenimente."""
+
+       __tablename__ = "pois"
+       __table_args__ = (CheckConstraint(f"category IN {CATEGORIES}", name="category"),)
+
+       id: Mapped[str] = mapped_column(primary_key=True)
+       event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), index=True)
+       map_order: Mapped[int]
+       name: Mapped[str]
+       category: Mapped[str]
+       zone_id: Mapped[str] = mapped_column(ForeignKey("zones.id"), index=True)
+       brand: Mapped[str | None]
+       legend: Mapped[str | None]
+       legend_section: Mapped[str | None]
+       footprint_m: Mapped[list[float] | None] = mapped_column(JSONB(none_as_null=True))
+       geometry: Mapped[Any] = mapped_column(Geometry("POINT", 4326))
+   ```
+
+3. **Rândurile pentru seed**, alături de `zone_rows` din `festflow/seed.py`:
+
+   ```python
+   def poi_rows(event_id: str, demo_map: dict[str, Any]) -> list[dict[str, Any]]:
+       """Punctele de interes, în ordinea din fișier; după `zone_rows`, ca `zone_id` să existe."""
+       optional = ("brand", "legend", "legend_section", "footprint_m")
+       return [
+           {
+               "id": feature["properties"]["id"],
+               "event_id": event_id,
+               "map_order": order,
+               "name": feature["properties"]["name"],
+               "category": feature["properties"]["category"],
+               "zone_id": feature["properties"]["zone_id"],
+               "geometry": func.ST_GeomFromGeoJSON(json.dumps(feature["geometry"])),
+               **{name: feature["properties"].get(name) for name in optional},
+           }
+           for order, feature in enumerate(demo_map["features"])
+           if feature["properties"]["kind"] == "poi"
+       ]
+   ```
+
+   Pe harta de azi întoarce 177 de rânduri, iar fiecare `zone_id` este un id din `zone_rows`.
+4. **Endpoint-ul** este `GET /v1/events/{event_id}/pois` (`getPois`, eticheta `continut`), cu filtrele opționale `category` și `zone_id`, din PR-ul de contract care adaugă punctele de interes. Răspunsul este un `PoiCollection`: elementele `poi` din hartă, neschimbate, ca la `/zones`. Se citesc la fel ca zonele, cu `ST_AsGeoJSON(geometry, 15, 0)`, ordonate după `map_order` și cu `response_model_exclude_none=True`. Un eveniment necunoscut dă 404; un filtru care nu găsește nimic dă o listă goală.
+5. **Copia hărții.** Backend-ul nu vede `map/` în imagine, deci ține o copie identică, verificată de `tests/test_content.py`. După orice schimbare a hărții, din rădăcina repo-ului:
+
+   ```bash
+   map/copiaza-in-backend.sh            # copiază
+   map/copiaza-in-backend.sh --check    # doar verifică (ieșire 1 dacă diferă)
+   ```
+
+   Este același lucru cu `cp map/demo-map.geojson backend/festflow/seed_data/demo-map.geojson`.
+
+### Aplicația iOS
+
+Copia din aplicație vine direct din `map/demo-map.geojson`: `ios/project.yml` o pune ca resursă, deci nu există o a doua copie care să rămână în urmă. `SampleFestivalService` o citește deja cu `keyDecodingStrategy = .convertFromSnakeCase` și păstrează doar `perimeter` și `zone`; punctele de interes se citesc din același fișier, cu un decodor separat:
+
+```swift
+enum PoiCategory: String, Decodable, CaseIterable {
+    case toilet, food, drink, shop, activation, attraction, service, medical
+}
+
+struct PoiFile: Decodable {
+    struct Feature: Decodable {
+        struct Properties: Decodable {
+            let kind: String
+            let id: String
+            let name: String?
+            let category: PoiCategory?     // doar la `poi`
+            let zoneId: String?            // zone_id
+            let brand: String?
+            let legend: String?
+            let legendSection: String?     // legend_section
+            let footprintM: [Double]?      // footprint_m: [lățime, adâncime]
+        }
+
+        struct Geometry: Decodable {
+            /// [lon, lat] pentru puncte; nil pentru poligoane și linii.
+            let coordinates: [Double]?
+
+            private enum CodingKeys: CodingKey { case coordinates }
+
+            init(from decoder: any Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                coordinates = try? container.decode([Double].self, forKey: .coordinates)
+            }
+        }
+
+        let properties: Properties
+        let geometry: Geometry
+    }
+
+    let features: [Feature]
+
+    /// Doar punctele de interes.
+    var pois: [Feature] { features.filter { $0.properties.kind == "poi" } }
+}
+
+// Toaletele, cu poziția gata de pus pe hartă:
+// file.pois.filter { $0.properties.category == .toilet }.compactMap { poi in
+//     poi.geometry.coordinates.map { CLLocationCoordinate2D(latitude: $0[1], longitude: $0[0]) }
+// }
+```
+
+Când backend-ul are endpoint-ul, clientul generat din contract dă `Components.Schemas.PoiFeature`, iar aplicația ia punctele de la `getPois`, ca la zone. Punctele nu devin geofence-uri și nu produc evenimente; cea mai apropiată toaletă se calculează local, din poziția curentă.
+
+### Panoul web
+
+`web/src/lib/harta.ts` citește deja fișierul și filtrează după `kind`, deci punctele nu strică nimic. Pentru a le folosi, tipul de adăugat în uniunea `Element` (aceleași nume ca în fișier):
+
+```ts
+export type PoiCategory =
+  | "toilet" | "food" | "drink" | "shop" | "activation" | "attraction" | "service" | "medical";
+
+export type Poi = {
+  type: "Feature";
+  properties: {
+    kind: "poi";
+    id: string;
+    name: string;
+    category: PoiCategory;
+    zone_id: string; // o zonă sau "perimetru"
+    brand?: string;
+    legend?: string;
+    legend_section?: string;
+    footprint_m?: [number, number];
+  };
+  geometry: { type: "Point"; coordinates: [number, number] }; // [lon, lat]
+};
+```
+
+Filtrele, cu `elemente` din `harta.ts` după ce `Poi` intră în uniune (sau cu un `filter` pe `features`, ca mai jos):
+
+```ts
+const puncte = harta.features.filter((f): f is Poi => f.properties.kind === "poi");
+const toalete = puncte.filter((p) => p.properties.category === "toilet"); // 3
+const redBull = puncte.filter((p) => p.properties.brand === "Red Bull"); // 3
+const dinFoodCorner = puncte.filter((p) => p.properties.zone_id === "food-corner"); // 57
+const peCategorii = Object.groupBy(puncte, (p) => p.properties.category);
+```
+
+Desenul după categorie, în MapLibre: o sursă `geojson` cu `puncte` și un strat `circle` sau `symbol` care alege culoarea sau pictograma cu `match`. Culorile vin din fișierul de variabile al panoului, ca restul hărții:
+
+```ts
+sources: { puncte: { type: "geojson", data: { type: "FeatureCollection", features: puncte } } },
+layers: [{
+  id: "puncte",
+  type: "circle",
+  source: "puncte",
+  paint: {
+    "circle-radius": 4,
+    "circle-color": [
+      "match", ["get", "category"],
+      "toilet", culoare("poi-toaleta"),
+      "food", culoare("poi-mancare"),
+      "activation", culoare("poi-partener"),
+      culoare("poi-altele"),
+    ],
+  },
+}],
+```
+
+La clic pe o zonă, lista punctelor ei este filtrul pe `zone_id`. Când backend-ul are endpoint-ul, tipurile vin din clientul generat (`components["schemas"]["PoiFeature"]`).
+
+### MCP
+
+O unealtă de citire, de exemplu `get_pois`, întoarce exact schema endpoint-ului, ca celelalte: `PoiCollection`, cu aceleași filtre opționale `category` și `zone_id`. La „Unde este standul Red Bull?” modelul cere activările și caută marca în răspuns:
+
+```json
+{
+  "type": "FeatureCollection",
+  "features": [
+    {"type": "Feature", "properties": {"kind": "poi", "id": "partener-red-bull", "name": "Red Bull", "category": "activation", "zone_id": "perimetru", "brand": "Red Bull", "legend": "U", "legend_section": "Parteneri"}, "geometry": {"type": "Point", "coordinates": [28.6425495, 43.9657594]}},
+    {"type": "Feature", "properties": {"kind": "poi", "id": "partener-red-bull-2", "name": "Red Bull", "category": "activation", "zone_id": "perimetru", "brand": "Red Bull", "legend": "U", "legend_section": "Parteneri"}, "geometry": {"type": "Point", "coordinates": [28.6431255, 43.9641761]}},
+    {"type": "Feature", "properties": {"kind": "poi", "id": "partener-red-bull-3", "name": "Red Bull", "category": "activation", "zone_id": "perimetru", "brand": "Red Bull", "legend": "U", "legend_section": "Parteneri"}, "geometry": {"type": "Point", "coordinates": [28.6462538, 43.9637474]}}
+  ]
+}
+```
+
+Unealta nu are cifre. La „câți oameni sunt la Red Bull?” răspunsul corect este cifra zonei din `zone_id` (aici promenada, deci nu spune nimic despre stand), cu limita de mai sus spusă explicit.
+
+### Simulatorul
+
+Telefoanele virtuale merg doar pe alei, iar punctele de interes nu sunt noduri ale grafului. Ca să ducă un telefon la un punct, motorul caută aleea cea mai apropiată, merge pe graf până la ea și face ultimii metri în linie dreaptă:
+
+```python
+import math
+
+from festflow_sim.cli import MAP_DIR
+from festflow_sim.demo_map import load_source
+
+m = load_source(MAP_DIR / "demo-map.toml")
+
+
+def closest_on_segment(p, a, b):
+    """Cel mai apropiat punct de p de pe segmentul ab și distanța până la el."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)
+    t = max(0.0, min(1.0, t))
+    q = (a[0] + t * dx, a[1] + t * dy)
+    return q, math.dist(p, q)
+
+
+def nearest_alley(poi_id):
+    """Aleea cea mai apropiată de un punct de interes: muchia, punctul de pe ea, distanța."""
+    p = m.poi(poi_id).position
+    best = None
+    for edge in m.paths:
+        a, b = m.node(edge.from_id).position, m.node(edge.to_id).position
+        q, d = closest_on_segment(p, a, b)
+        if best is None or d < best[2]:
+            best = (edge, q, d)
+    return best
+
+
+edge, stop, distance = nearest_alley("partener-red-bull-3")
+# j-food-corner-est--j-est-2, oprirea la (482.0, 242.4), 24.5 m până la stand
+```
+
+Pe harta de azi, punctele sunt în medie la 30 m de cea mai apropiată alee, iar cele mai îndepărtate (spitalul, al doilea punct de garanție, barurile din Arena) la 65–84 m. Pentru un punct dintr-o zonă (`zone_id` diferit de `perimetru`), drumul trece prin nodul de intrare al zonei (`path_node` cu `node_kind: "entry"` și același `zone_id`), apoi prin interior. Simulatorul nu trimite evenimente pentru puncte: telefonul de la stand produce doar evenimentele zonei în care se află.
+
 
 ## Formatul GeoJSON
 
-Un singur `FeatureCollection`, cu coordonate `[lon, lat]`. Fiecare element are `properties.kind` și `properties.id`. Id-urile sunt unice în cadrul unui `kind`: o poartă apare și ca `gate`, și ca `path_node`, cu același id. Id-ul unui punct de interes este unic în toată harta.
+Un singur `FeatureCollection`, cu coordonate `[lon, lat]`, descris complet de `demo-map.schema.json` (JSON Schema, draft 2020-12). Fiecare element are `properties.kind` și `properties.id`. Id-urile sunt unice în cadrul unui `kind`: o poartă apare și ca `gate`, și ca `path_node`, cu același id. Id-ul unui punct de interes este unic în toată harta.
 
 | `kind` | Geometrie | Proprietăți |
 | --- | --- | --- |
@@ -388,15 +656,16 @@ Ancora din `[anchor]` leagă un punct al hărții (accesul Vest) de locul lui re
 
 ## Cum se schimbă harta
 
-Se editează doar `demo-map.toml`, apoi se regenerează celelalte două fișiere cu unealta din `simulator/`:
+Se editează doar `demo-map.toml`, apoi se regenerează fișierele generate cu unealta din `simulator/`:
 
 ```bash
 cd simulator
-uv run festflow-sim map build    # validează sursa și rescrie demo-map.geojson și demo-map.svg
+uv run festflow-sim map build    # validează sursa și rescrie demo-map.geojson, demo-map.svg, pois.json și pois.csv
 uv run festflow-sim map check    # verifică regulile și dacă fișierele generate sunt la zi
-uv run pytest                    # testele hărții
+uv run pytest                    # testele hărții, inclusiv schema
+../map/copiaza-in-backend.sh     # aduce la zi copia din backend
 ```
 
-Un punct de interes nou este un tabel `[[pois]]` nou la sfârșitul sursei; rândul lui se adaugă și în lista de mai sus, iar un test verifică dacă lista corespunde hărții. O schimbare de id, de tip de zonă sau de proprietate atinge și contractele din `contracts/`, care citează id-urile de aici. Jurnalul schimbărilor și alegerile făcute sunt în `simulator/PROGRES.md`.
+Un punct de interes nou este un tabel `[[pois]]` nou la sfârșitul sursei; rândul lui se adaugă și în lista de mai sus, iar un test verifică dacă lista corespunde hărții. O schimbare de id, de tip de zonă sau de proprietate atinge și `demo-map.schema.json` (testele pică altfel) și contractele din `contracts/`, care citează id-urile de aici. Jurnalul schimbărilor și alegerile făcute sunt în `simulator/PROGRES.md`.
 
 În Docker, simulatorul și backend-ul nu văd rădăcina repo-ului: directorul `map/` trebuie copiat sau montat în imagine. Simulatorul îl caută la calea din variabila `FESTFLOW_MAP_DIR`.

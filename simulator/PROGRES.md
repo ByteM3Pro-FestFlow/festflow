@@ -2,6 +2,17 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: harta detaliată în `main`, cu schemă și liste pentru celelalte echipe
+
+**Stare:** gata, cu teste. Harta cu punctele de interes intră în `main` fără motorul de simulare, iar celelalte echipe primesc tot ce le trebuie ca să o folosească fără să intre în simulator.
+
+- **`map/demo-map.schema.json`:** JSON Schema (draft 2020-12) pentru tot fișierul GeoJSON: fiecare `kind`, proprietățile obligatorii și opționale, `zone_type`, categoriile, forma id-urilor. Este închisă (`additionalProperties: false`), deci o proprietate nouă în hartă cere și o schimbare în schemă. Testele validează exportul cu ea, verifică opt exporturi stricate care trebuie respinse și cer ca listele din schemă să fie cele din `demo_map/model.py`. Dependență nouă doar pentru teste: `jsonschema`.
+- **`map/pois.json` și `map/pois.csv`:** punctele de interes ca listă plată (`id`, `name`, `category`, `brand`, `legend`, `legend_section`, `zone_id`, `lat`, `lon`, `x_m`, `y_m`, `footprint_m`), generate de `map build` din aceeași hartă. `map check` pică dacă sunt vechi sau lipsesc. `lat` și `lon` sunt exact coordonatele din GeoJSON.
+- **`map/copiaza-in-backend.sh`:** aduce la zi copia din `backend/festflow/seed_data/`; cu `--check` doar verifică.
+- **`map/README.md`, „Ghid de integrare”:** câte o rețetă pentru backend, iOS, web, MCP și simulator, cu codul rulat pe fișierele reale, tabelul categoriilor și limita: un stand de 5 m nu poate fi geofence.
+- **Teste:** 93 în total, cu 13 mai multe.
+- **Alegeri:** coloana `footprint_m` păstrează numele din GeoJSON (cererea spunea `footprint`), iar `legend_section` a intrat în liste, pentru că același semn apare în mai multe secțiuni ale legendei. În CSV, `footprint_m` este scris ca JSON, `[17.0, 30.0]`. Fișierul CSV este UTF-8 fără BOM; Excel pe Windows îl deschide corect doar prin „Import”.
+
 ## 12 decembrie 2026: harta detaliată, cu puncte de interes
 
 **Stare:** gata, cu teste. Echipa a cerut pe hartă „toate zonele de activare, toaletele, standul Red Bull și standurile celorlalți comercianți”. Tot ce apare pe harta oficială și lipsea din harta demo a intrat ca puncte de interes: 177.
@@ -16,7 +27,7 @@ Ce s-a adăugat:
 - **Partenerii:** toate cele 22 de litere din legendă, 24 de puncte.
 - **Reguli noi în validare:** id unic în toată harta, categorie cunoscută, punctul stă în perimetru și la cel puțin 1 m de marginea oricărei zone, `zone_id` corespunde poziției, două puncte stau la cel puțin 2 m unul de altul, iar toaletele și standurile stau la cel mult 40 m de o alee sau de o zonă.
 - **Nimic din ce exista nu s-a schimbat:** cele 9 zone, 3 porți, 3 senzori, perimetrul, cele 32 de noduri, cele 33 de segmente și ancora sunt aceleași. În GeoJSON, rândurile vechi sunt identice; s-au schimbat doar versiunea hărții (2 → 3) și virgula de după ultimul segment.
-- **Teste:** 25 noi: numărul pe categorii, fiecare semn din legendă, Red Bull și toaletele, id-urile, `zone_id` față de geometrie, fiecare regulă nouă, exportul și dus-întorsul prin GeoJSON, desenul și lista din `map/README.md`, care trebuie să corespundă hărții.
+- **Teste:** 80 în total, cu 25 mai multe: numărul pe categorii, fiecare semn din legendă, Red Bull și toaletele, id-urile, `zone_id` față de geometrie, fiecare regulă nouă, exportul și dus-întorsul prin GeoJSON, desenul și lista din `map/README.md`, care trebuie să corespundă hărții.
 
 ### Cum au fost citite și verificate pozițiile
 
