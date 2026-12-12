@@ -1,0 +1,94 @@
+# Programul de pe Main Stage, Beach, Please! 2025, ziua 3 (12 iulie), ținut în demo în
+# Nibiru Arena. Orele de început sunt cele anunțate; orele de sfârșit și popularitatea
+# sunt presupunerile noastre pentru simulare, nu date reale de audiență.
+# Orele sunt locale (Europe/Bucharest); după miezul nopții țin tot de seara de 12 iulie.
+
+event_id = "beach-please-2025"
+evening = "2025-07-12"
+timezone = "Europe/Bucharest"
+utc_offset_hours = 3
+stage_zone_id = "arena"
+
+[[performances]]
+artist_id = "badd-g"
+name = "Badd G"
+start = "18:00"
+end = "18:25"
+popularity = 0.10
+
+[[performances]]
+artist_id = "candyboii"
+name = "Candyboii"
+start = "18:30"
+end = "19:00"
+popularity = 0.12
+
+[[performances]]
+artist_id = "killa-fonic"
+name = "Killa Fonic"
+start = "19:05"
+end = "20:05"
+popularity = 0.30
+
+[[performances]]
+artist_id = "oscar"
+name = "Oscar"
+start = "20:10"
+end = "21:05"
+popularity = 0.35
+
+[[performances]]
+artist_id = "nav"
+name = "NAV"
+start = "21:10"
+end = "22:20"
+popularity = 0.55
+
+[[performances]]
+artist_id = "lil-tecca"
+name = "Lil Tecca"
+start = "22:25"
+end = "23:30"
+popularity = 0.60
+
+[[performances]]
+artist_id = "asap-rocky"
+name = "A$AP Rocky"
+start = "00:00"
+end = "01:20"
+popularity = 1.00
+
+[[performances]]
+artist_id = "lil-baby"
+name = "Lil Baby"
+start = "01:30"
+end = "02:35"
+popularity = 0.80
+
+[[performances]]
+artist_id = "albert-nbn"
+name = "Albert NBN"
+start = "02:45"
+end = "03:15"
+popularity = 0.25
+
+[[performances]]
+artist_id = "nle-choppa"
+name = "NLE Choppa"
+start = "03:20"
+end = "04:00"
+popularity = 0.35
+
+[[performances]]
+artist_id = "lil-pump"
+name = "Lil Pump"
+start = "04:05"
+end = "04:55"
+popularity = 0.40
+
+[[performances]]
+artist_id = "ian"
+name = "IAN"
+start = "05:00"
+end = "05:45"
+popularity = 0.20

@@ -16,6 +16,7 @@ Decizii deja luate și ce implică:
 | MCP pentru client | Echipa Nibiru întreabă din propriul Claude tot ce se vede în panouri. |
 | Backend pe Mac mini M4 cu Omarchy Linux (ARM) | Imagini Docker arm64 și un tunel HTTPS public, prin care ajung la server telefoanele și Claude. |
 | Agenți complet autonomi | Niciun PR nu așteaptă aprobare umană. Siguranța vine din verificare independentă, teste de aur și revenire automată. |
+| Notificări automate pentru activări | Când scade engagement-ul la o activare, participanții care au acceptat notificări sunt invitați acolo, fără confirmarea adminului. Adminul scrie textul dinainte și poate opri trimiterea. |
 | Vizitatorul nu primește recompense | Beneficiul lui rămâne în aplicație: statistici personale și informații despre aglomerație. |
 | Stack-ul propus este acceptat | FastAPI, PostgreSQL cu PostGIS, Redis, Next.js, SwiftUI. |
 

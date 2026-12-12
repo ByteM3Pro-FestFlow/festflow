@@ -1,0 +1,7 @@
+name = "Teren gol"
+description = "Niciun om în scenariu: totul se adaugă de mână, cu valuri, marionete și personal."
+
+[settings]
+people = 0
+staff_security = 0
+staff_medical = 0

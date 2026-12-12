@@ -3,12 +3,16 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import type { Map as HartaGL } from "maplibre-gl";
-import { DoorOpen, Maximize, Minus, Plus } from "lucide-react";
+import {
+  Beer, BriefcaseMedical, DoorOpen, FerrisWheel, Handshake, Info, Maximize, Minus, Plus, ShoppingBag, Toilet, Utensils,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { CADRU, PERIMETRU, PORTI, type Punct, ZONE, type ZonaId, elemente } from "@/lib/harta";
-import { nivel } from "@/lib/incarcare";
-import { type Telefon, SCALARE, afiseaza, puncteHarta, type starePorti, type stareZone } from "@/lib/simulare";
+import {
+  CADRU, type CategoriePunct, PERIMETRU, PORTI, PUNCTE_INTERES, type Punct, ZONE, type ZonaId, elemente,
+} from "@/lib/harta";
+import { intensitate, nivel } from "@/lib/incarcare";
+import { type PunctHarta, type StarePoarta, type StareZona, SCALARE, afiseaza } from "@/lib/simulare";
 import { minutAcum } from "@/lib/stare-demo";
 import { cn } from "@/lib/utils";
 
@@ -24,11 +28,46 @@ const mijloc = (contur: Punct[]): Punct => {
   const ys = contur.map((p) => p[1]);
   return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
 };
-const CENTRE = new Map(ZONE_HARTA.map((z) => [z.id, mijloc(z.contur)]));
+export const CENTRE = new Map(ZONE_HARTA.map((z) => [z.id, mijloc(z.contur)]));
 /** Câți pixeli are un metru la zoom 0, la latitudinea complexului. */
 const PX_PE_METRU = 512 / (40_075_017 * Math.cos((CADRU[1] * Math.PI) / 180));
-const culoare = (nume: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${nume}`).trim();
-const procent = (x: number) => `${Math.round(x * 100)}%`;
+export const culoare = (nume: string) => getComputedStyle(document.documentElement).getPropertyValue(`--${nume}`).trim();
+export const procent = (x: number) => `${Math.round(x * 100)}%`;
+
+/** În ordinea importanței: când nu încap toate pe hartă, primele rămân. */
+const CATEGORII: { id: CategoriePunct; nume: string; Icon: typeof Toilet }[] = [
+  { id: "medical", nume: "Medical", Icon: BriefcaseMedical },
+  { id: "toilet", nume: "Toalete", Icon: Toilet },
+  { id: "activation", nume: "Activări", Icon: Handshake },
+  { id: "attraction", nume: "Experiențe", Icon: FerrisWheel },
+  { id: "service", nume: "Servicii", Icon: Info },
+  { id: "drink", nume: "Băuturi", Icon: Beer },
+  { id: "food", nume: "Mâncare", Icon: Utensils },
+  { id: "shop", nume: "Magazine", Icon: ShoppingBag },
+];
+const cate = (c: CategoriePunct) => PUNCTE_INTERES.filter((p) => p.categorie === c).length;
+
+/** Pictograma din butonul categoriei, desenată pe un fond închis, ca imagine pentru hartă. */
+async function pictograma(svg: SVGElement) {
+  const copie = svg.cloneNode(true) as SVGElement;
+  copie.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  copie.setAttribute("stroke", culoare("foreground"));
+  copie.setAttribute("width", "26");
+  copie.setAttribute("height", "26");
+  const img = new Image();
+  img.src = `data:image/svg+xml,${encodeURIComponent(copie.outerHTML)}`;
+  await img.decode();
+  const c = Object.assign(document.createElement("canvas"), { width: 40, height: 40 }).getContext("2d")!;
+  c.beginPath();
+  c.roundRect(1, 1, 38, 38, 10);
+  c.fillStyle = culoare("background");
+  c.fill();
+  c.strokeStyle = culoare("input");
+  c.lineWidth = 2;
+  c.stroke();
+  c.drawImage(img, 7, 7, 26, 26);
+  return c.getImageData(0, 0, 40, 40);
+}
 
 const poligon = (id: string, contur: Punct[]) => ({
   type: "Feature" as const,
@@ -37,7 +76,7 @@ const poligon = (id: string, contur: Punct[]) => ({
 });
 
 /** Complexul umple cadrul. `fitBounds` ar lăsa margini mari, pentru că harta e rotită. */
-function incadreaza(harta: HartaGL, duration = 0) {
+export function incadreaza(harta: HartaGL, duration = 0) {
   const { clientWidth: w, clientHeight: h } = harta.getContainer();
   const margine = w < 500 ? 8 : 20;
   const px = PERIMETRU.geometry.coordinates[0].map((p) => harta.project(p));
@@ -51,7 +90,7 @@ function incadreaza(harta: HartaGL, duration = 0) {
   });
 }
 
-async function creeazaHarta(container: HTMLElement) {
+export async function creeazaHarta(container: HTMLElement) {
   const { Map, setWorkerUrl } = await import("maplibre-gl");
   setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
   return new Map({
@@ -95,6 +134,17 @@ async function creeazaHarta(container: HTMLElement) {
             features: PORTI.map((g) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: g.pct } })),
           },
         },
+        puncte: {
+          type: "geojson",
+          data: {
+            type: "FeatureCollection",
+            features: PUNCTE_INTERES.map((p) => ({
+              type: "Feature",
+              properties: { id: p.id, categorie: p.categorie, ordine: CATEGORII.findIndex((c) => c.id === p.categorie) },
+              geometry: { type: "Point", coordinates: p.pct },
+            })),
+          },
+        },
         zone: {
           type: "geojson",
           promoteId: "id",
@@ -130,7 +180,8 @@ async function creeazaHarta(container: HTMLElement) {
           source: "zone",
           paint: {
             "fill-color": ["to-color", ["feature-state", "culoare"], culoare("prezis")],
-            "fill-opacity": ["case", ["boolean", ["feature-state", "ales"], false], 0.45, 0.2],
+            // Cu cât zona e mai plină, cu atât umplerea e mai intensă.
+            "fill-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.06, 1, 0.6],
           },
         },
         {
@@ -138,8 +189,23 @@ async function creeazaHarta(container: HTMLElement) {
           type: "line",
           source: "zone",
           paint: {
-            "line-color": ["to-color", ["feature-state", "culoare"], culoare("prezis")],
+            "line-color": [
+              "case", ["boolean", ["feature-state", "ales"], false], culoare("foreground"),
+              ["to-color", ["feature-state", "culoare"], culoare("prezis")],
+            ],
             "line-width": ["case", ["boolean", ["feature-state", "ales"], false], 3, 1.5],
+            "line-opacity": ["interpolate", ["linear"], ["number", ["feature-state", "intensitate"], 0], 0, 0.5, 1, 1],
+          },
+        },
+        {
+          id: "puncte",
+          type: "symbol",
+          source: "puncte",
+          layout: {
+            "icon-image": ["get", "categorie"],
+            "icon-size": ["interpolate", ["linear"], ["zoom"], 14.5, 0.6, 16, 0.8, 18, 1.2],
+            // Cele care nu încap se ascund și apar pe măsură ce mărești harta.
+            "symbol-sort-key": ["get", "ordine"],
           },
         },
         {
@@ -149,8 +215,8 @@ async function creeazaHarta(container: HTMLElement) {
           paint: {
             "circle-radius": 5,
             "circle-color": culoare("background"),
-            "circle-stroke-color": culoare("foreground"),
-            "circle-stroke-width": 2.5,
+            "circle-stroke-color": culoare("muted-foreground"),
+            "circle-stroke-width": 2,
           },
         },
       ],
@@ -159,7 +225,7 @@ async function creeazaHarta(container: HTMLElement) {
 }
 
 /** Punctele se desenează pe un canvas peste hartă, ca să alunece la fiecare cadru. */
-function deseneaza(canvas: HTMLCanvasElement, harta: HartaGL, lista: Telefon[], minut: number) {
+function deseneaza(canvas: HTMLCanvasElement, harta: HartaGL, lista: PunctHarta[]) {
   const { clientWidth: w, clientHeight: h } = canvas;
   const dpr = window.devicePixelRatio || 1;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -171,31 +237,37 @@ function deseneaza(canvas: HTMLCanvasElement, harta: HartaGL, lista: Telefon[], 
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, w, h);
   const raza = Math.min(3.5, 1.2 + w / 1000 + Math.max(0, harta.getZoom() - 16.5));
-  const puncte = puncteHarta(lista, minut);
-  for (const bilet of [false, true]) {
-    c.fillStyle = culoare(bilet ? "bilet" : "promenada");
+  const puncte = lista.map((p) => ({ ...harta.project(p.pct), bilet: p.bilet }));
+  const umple = (nume: string, r: number, lista: typeof puncte) => {
+    c.fillStyle = culoare(nume);
     c.beginPath();
-    for (const p of puncte) {
-      if (p.bilet !== bilet) continue;
-      const { x, y } = harta.project(p.pct);
-      c.moveTo(x + raza, y);
-      c.arc(x, y, raza, 0, 2 * Math.PI);
+    for (const { x, y } of lista) {
+      c.moveTo(x + r, y);
+      c.arc(x, y, r, 0, 2 * Math.PI);
     }
     c.fill();
-  }
+  };
+  // Conturul închis ține punctele vizibile și peste zonele colorate intens.
+  umple("background", raza + 1, puncte);
+  umple("promenada", raza, puncte.filter((p) => !p.bilet));
+  umple("bilet", raza, puncte.filter((p) => p.bilet));
 }
 
 export function Harta({
   zone,
   porti,
-  telefoane,
+  puncte,
+  server,
   filtrat,
   ales,
   onAlege,
 }: {
-  zone: ReturnType<typeof stareZone>;
-  porti: ReturnType<typeof starePorti>;
-  telefoane: Telefon[];
+  zone: StareZona[];
+  porti: StarePoarta[];
+  /** Pozițiile telefoanelor la minutul dat din seară. */
+  puncte: (minut: number) => PunctHarta[];
+  /** Cifrele vin de pe server: punctele alunecă singure, iar intrările sunt numărate de senzori. */
+  server: boolean;
   /** Doar fanii unui artist: încărcarea zonelor nu are sens, deci zonele rămân neutre. */
   filtrat: boolean;
   ales: ZonaId | null;
@@ -208,6 +280,9 @@ export function Harta({
   const aseazaEtichete = useRef(() => {});
   const [harta, setHarta] = useState<HartaGL | null>(null);
   const [eroare, setEroare] = useState(false);
+  const [categorie, setCategorie] = useState<CategoriePunct | null>(null);
+  const [punct, setPunct] = useState<(typeof PUNCTE_INTERES)[number] | null>(null);
+  const butoane = useRef(new Map<CategoriePunct, HTMLElement>());
   const alegeZona = useRef(onAlege);
   useEffect(() => {
     alegeZona.current = onAlege;
@@ -247,11 +322,20 @@ export function Harta({
           aseaza();
         });
         noua.on("click", "zone", (e) => {
+          if (noua.queryRenderedFeatures(e.point, { layers: ["puncte"] }).length > 0) return;
           const id = e.features?.[0]?.id;
           if (id !== undefined) alegeZona.current(String(id));
         });
-        noua.on("load", () => {
-          if (inchis) return;
+        noua.on("click", (e) => {
+          const id = noua.queryRenderedFeatures(e.point, { layers: ["puncte"] })[0]?.properties.id;
+          setPunct(PUNCTE_INTERES.find((p) => p.id === id) ?? null);
+        });
+        noua.on("load", async () => {
+          for (const [id, buton] of butoane.current) {
+            const imagine = await pictograma(buton.querySelector("svg")!);
+            if (inchis) return;
+            noua.addImage(id, imagine, { pixelRatio: 2 });
+          }
           incadreaza(noua);
           aseaza();
           setHarta(noua);
@@ -273,10 +357,14 @@ export function Harta({
   useEffect(() => {
     if (!harta) return;
     for (const z of zone) {
-      if (z.incarcare === null) continue;
+      if (z.capacitate === null) continue;
       harta.setFeatureState(
         { source: "zone", id: z.id },
-        { culoare: culoare(filtrat ? "prezis" : nivel(z.incarcare).culoare), ales: z.id === ales },
+        {
+          culoare: culoare(filtrat || z.incarcare === null ? "prezis" : nivel(z.incarcare).culoare),
+          intensitate: filtrat ? 0.25 : intensitate(z.incarcare ?? 0),
+          ales: z.id === ales,
+        },
       );
     }
   }, [harta, zone, filtrat, ales]);
@@ -291,8 +379,8 @@ export function Harta({
     const pas = () => {
       const m = minutAcum();
       const minut = putinaMiscare.matches ? Math.floor(m) : m;
-      if (canvas.current && (redeseneaza || minut !== ultim)) {
-        deseneaza(canvas.current, harta, telefoane, minut);
+      if (canvas.current && (redeseneaza || server || minut !== ultim)) {
+        deseneaza(canvas.current, harta, puncte(minut));
         ultim = minut;
         redeseneaza = false;
       }
@@ -306,7 +394,14 @@ export function Harta({
       harta.off("move", laMiscare);
       harta.off("resize", laMiscare);
     };
-  }, [harta, telefoane]);
+  }, [harta, puncte, server]);
+
+  // O categorie aleasă se vede toată, chiar dacă pictogramele se suprapun.
+  useEffect(() => {
+    if (!harta) return;
+    harta.setFilter("puncte", categorie ? ["==", ["get", "categorie"], categorie] : null);
+    harta.setLayoutProperty("puncte", "icon-allow-overlap", categorie !== null);
+  }, [harta, categorie]);
 
   const detalii = zone.find((z) => z.id === ales);
 
@@ -323,10 +418,25 @@ export function Harta({
               <i className="size-2 rounded-full bg-promenada" /> fără bilet
             </span>
           )}
-          <span>1 punct = {SCALARE} de oameni</span>
+          <span>{server ? "1 punct = 1 telefon" : `1 punct = ${SCALARE} de oameni`}</span>
           <span className="flex items-center gap-1.5">
-            <DoorOpen aria-hidden className="size-3.5 text-foreground" /> intrări în ultimele 30 min
+            <DoorOpen aria-hidden className="size-3.5" /> {server ? "treceri numărate în ultimele 5 min" : "intrări în ultimele 30 min"}
           </span>
+          {!filtrat && (
+            <span className="flex flex-wrap items-center gap-x-3">
+              <span className="flex items-center gap-1.5">
+                zonă goală
+                <i className="h-2.5 w-14 rounded-sm bg-linear-to-r from-lejer/10 to-lejer ring-1 ring-border" />
+                mai plină
+              </span>
+              <span className="flex items-center gap-1.5">
+                <i className="size-2.5 rounded-sm bg-aproape-plin" /> peste 80%
+              </span>
+              <span className="flex items-center gap-1.5">
+                <i className="size-2.5 rounded-sm bg-plin" /> peste capacitate
+              </span>
+            </span>
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -338,8 +448,8 @@ export function Harta({
           <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0 size-full" />
           <div className={cn("pointer-events-none absolute inset-0", !harta && "invisible")}>
             {zone.map((z) => {
-              if (z.incarcare === null) return null;
-              const n = nivel(z.incarcare);
+              if (z.capacitate === null) return null;
+              const n = z.incarcare === null ? null : nivel(z.incarcare);
               return (
                 <button
                   key={z.id}
@@ -349,7 +459,7 @@ export function Harta({
                   }}
                   type="button"
                   aria-pressed={z.id === ales}
-                  aria-label={`${z.nume}, oameni acum: ${afiseaza(z.oameni)}${filtrat ? "" : `, ${procent(z.incarcare)} plină`}`}
+                  aria-label={`${z.nume}, oameni acum: ${afiseaza(z.oameni)}${filtrat || z.incarcare === null ? "" : `, ${procent(z.incarcare)} plină`}`}
                   onClick={() => onAlege(z.id)}
                   className={cn(
                     "pointer-events-auto absolute top-0 left-0 rounded-md bg-background/80 px-1 py-0.5 text-center text-xs leading-tight whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:px-2 @lg:py-1",
@@ -358,7 +468,7 @@ export function Harta({
                 >
                   <span className="hidden font-medium @lg:block">{z.nume}</span>
                   <span className="flex items-center justify-center gap-1 font-mono tabular-nums">
-                    {filtrat ? (
+                    {filtrat || !n || z.incarcare === null ? (
                       afiseaza(z.oameni)
                     ) : (
                       <>
@@ -379,11 +489,11 @@ export function Harta({
                   if (el) etichetePorti.current.set(g.id, el);
                   else etichetePorti.current.delete(g.id);
                 }}
-                className="absolute top-0 left-0 flex items-center gap-1 rounded-md bg-foreground px-1 py-0.5 text-xs leading-tight whitespace-nowrap text-background @lg:px-1.5"
+                className="absolute top-0 left-0 flex items-center gap-1 rounded-md bg-background/80 px-1 py-0.5 text-xs leading-tight whitespace-nowrap text-muted-foreground @lg:px-1.5"
               >
                 <DoorOpen aria-hidden className="size-3.5 shrink-0" />
-                <span className="sr-only font-medium @lg:not-sr-only">{g.nume}</span>
-                <span className="font-mono tabular-nums">{afiseaza(g.intrari30)}</span>
+                <span className="sr-only @lg:not-sr-only">{g.nume}</span>
+                <span className="font-mono tabular-nums">{afiseaza(g.intrari)}</span>
               </li>
             ))}
           </ul>
@@ -393,9 +503,35 @@ export function Harta({
             </p>
           )}
         </div>
+        <div role="group" aria-label="Puncte de interes" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+          {CATEGORII.map((c) => (
+            <Button
+              key={c.id}
+              ref={(el) => {
+                if (el) butoane.current.set(c.id, el);
+                else butoane.current.delete(c.id);
+              }}
+              variant={categorie === c.id ? "default" : "secondary"}
+              className="h-11 shrink-0 gap-1.5 px-2.5 sm:h-9"
+              aria-pressed={categorie === c.id}
+              onClick={() => {
+                setCategorie(categorie === c.id ? null : c.id);
+                setPunct(null);
+              }}
+            >
+              <c.Icon aria-hidden /> {c.nume} <span className="font-mono tabular-nums opacity-70">{cate(c.id)}</span>
+            </Button>
+          ))}
+        </div>
         <div className="flex items-start gap-3">
           <p role="status" className="min-h-10 flex-1 text-sm text-muted-foreground">
-            {detalii ? (
+            {punct ? (
+              <>
+                <strong className="font-medium text-foreground">{punct.nume}</strong>,{" "}
+                {CATEGORII.find((c) => c.id === punct.categorie)?.nume.toLowerCase()},{" "}
+                {ZONE.find((z) => z.id === punct.zona)?.nume}.
+              </>
+            ) : detalii ? (
               <>
                 <strong className="font-medium text-foreground">{detalii.nume}</strong>,{" "}
                 {detalii.bilet ? "cu bilet" : "acces liber"}. Oameni acum: {afiseaza(detalii.oameni)}
@@ -404,7 +540,7 @@ export function Harta({
                 {detalii.timpMediu !== null && ` Timp mediu petrecut: ${detalii.timpMediu} min.`}
               </>
             ) : (
-              "Apasă pe o zonă pentru detalii."
+              "Apasă pe o zonă sau pe o pictogramă pentru detalii."
             )}{" "}
             Hartă demo, nu planul oficial.
           </p>

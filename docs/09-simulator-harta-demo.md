@@ -17,20 +17,67 @@ Swift rulează și pe Linux, deci simulatorul de flotă pornește mii de instan�
 | --- | --- | --- | --- |
 | Flotă virtuală | Telefoane virtuale conduse de un scenariu: sosesc, își aleg destinațiile după preferințe, stau, pleacă | Sute sau mii | Volumul: ocupare, sosiri, plecări, prognoze |
 | Telefon „marionetă” | Un telefon virtual pe care îl tragi cu mouse-ul pe hartă, direct în panou | 1–3 | Cauză și efect, pe loc: îl muți de la bar la scenă, cronometrul unei zone se oprește și pornește al celeilalte |
-| iPhone real cu locație simulată | Aplicația adevărată, pe un iPhone ținut în mână, cu un traseu GPX redat din Xcode | 1–2 | Că aplicația reală face același lucru: statisticile personale se schimbă pe ecranul telefonului |
+| iPhone real cu locație controlată | Aplicația adevărată, pe un iPhone ținut în mână; noi alegem pe hartă unde crede telefonul că este | 1–2 | Că aplicația reală face același lucru: statisticile personale se schimbă pe ecranul telefonului |
 
-Pentru al treilea fel, iPhone-ul trebuie pornit din Xcode, de pe un Mac cu macOS; Xcode îi dă telefonului coordonatele din fișierul GPX în locul GPS-ului.
+## Cum controlăm unde crede iPhone-ul că este
+
+**Cerință:** în demo, cineva din echipă trage „iPhone 1” pe harta din panou, iar telefonul din mână se comportă ca și cum ar fi ajuns acolo: punctul lui albastru se mută, intră în zonă, cronometrul pornește și panoul îl numără. Juriul vede pe ecranul telefonului și pe panou același lucru, în același timp.
+
+### Soluția aleasă: telefonul este mutat din afara aplicației
+
+De pe un Mac, Xcode poate fixa locația unui iPhone la nivel de sistem. Aplicația nu știe că este mutată, deci rulează exact codul adevărat: Core Location, zonele, coada offline, trimiterea.
+
+```
+panou: tragi „iPhone 1”  →  API: ținta marionetei  →  puntea de pe Mac  →  iPhone  →  evenimente  →  panou
+```
+
+1. Panoul trimite ținta cu `POST /v1/simulation/puppets/{device_id}/move`, ca la orice marionetă.
+2. O punte mică, pornită pe Mac-ul la care este legat telefonul, citește `GET /v1/simulation/puppets` și, când `sequence` crește, mută telefonul:
+
+   ```bash
+   xcrun devicectl device simulate location coordinate --device <udid> --latitude 43.9651 --longitude 28.6421
+   ```
+
+3. Aplicația primește noua poziție de la iOS și trimite evenimentele prin ingestia obișnuită.
+4. La oprire, puntea rulează `simulate location clear`, altfel telefonul rămâne cu locația falsă.
+
+Pentru un drum, nu un salt, există `simulate location route`, cu puncte intermediare și viteză. Comenzile sunt cele din Xcode 27.2. **Încă nu au fost încercate pe telefoanele noastre**; acesta este primul pas al taskului.
+
+| Cale | Când o folosim | Ce îi lipsește |
+| --- | --- | --- |
+| Puntea cu `devicectl` | Varianta principală | Cere un Mac împerecheat cu telefonul și conexiunea păstrată tot timpul |
+| Sursă de locație în aplicație: citește aceeași țintă de la server, în locul GPS-ului | Rezervă, dacă legătura cu Mac-ul cade sau telefonul pleacă din mână în mână | Nu trece prin Core Location. Stă doar în aplicația demo, în spatele unui feature flag |
+| Traseu GPX pornit din Xcode | Ultima rezervă, cu traseul pregătit dinainte | Nu se poate schimba pe loc |
+
+### Reguli
+
+- **Datele lui sunt simulate.** Un iPhone cu locația controlată se înregistrează cu `virtual: true`, deși telefonul este fizic, și ca marionetă, prin `POST /v1/simulation/devices`, cu o etichetă de tipul „iPhone 1”. Dacă se declară `virtual: false`, serverul nu îl mai tratează ca marionetă.
+- **O marionetă are un singur conducător.** Simulatorul mută doar marionetele create de el, iar puntea, doar iPhone-urile ei. Altfel același telefon ar trimite evenimente din două locuri.
+- **După golirea serii** (`POST /v1/simulation/reset`), telefonul se înregistrează din nou, cu tot cu bilet, fiindcă telefoanele virtuale se șterg.
+- **Regulile de vizită se aplică pe ceasul evenimentului.** Intrarea se confirmă după 2 minute în zonă, deci întârzierea pe care o vede juriul depinde de viteza serii:
+
+  | Viteza serii | Confirmarea unei intrări durează | O vizită se închide după o tăcere de 30 de minute, adică |
+  | --- | --- | --- |
+  | 1× | 2 minute | 30 de minute |
+  | 10× | 12 secunde | 3 minute |
+  | 72× | sub 2 secunde | 25 de secunde |
+
+  Pentru momentul cu iPhone-ul, 10× este un compromis bun. La 72×, telefonul trebuie să trimită un punct la cel mult 10 secunde reale, altfel este socotit plecat.
+- **Reacția este imediată, cifra vine după confirmare.** Punctul de pe hartă se mută îndată ce sosește noua poziție; contorul zonei se schimbă când intrarea este confirmată.
+
+**Gata înseamnă:** tragi „iPhone 1” din Berărie în Arena, la 10×, și în cel mult 15 secunde telefonul arată Arena, panoul anunță sosirea, iar timpul din Berărie s-a oprit.
 
 ## Harta
 
 Demo-ul folosește o hartă proprie, reconstituită după harta oficială NIBIRU 2026 ([nibiru.net/harta](https://nibiru.net/harta)): aceleași locații, aceleași două intrări și aceleași alei principale, simplificate în zone destul de mari pentru GPS. Nu este planul oficial, dar echipa Nibiru își recunoaște complexul în ea.
 
-![Harta demo · 9 zone, 3 senzori, la scară](../map/demo-map.svg)
+![Harta demo · 9 zone, 177 de puncte de interes, 3 senzori, la scară](../map/demo-map.svg)
 
 Cum e gândită:
 
 - **La scară, pe locul real.** Complexul are cam 575 pe 460 m și este așezat peste conturul real de lângă Costinești, rotit cu 20° față de nord, ca pe harta oficială. Cea mai mică zonă, The Fool, are 41 m lățime, deci toate sunt peste pragul de 30–40 m cerut de GPS.
 - **Nouă zone.** Nibiru Arena, Scena centrală, Berăria, The Fool, Hype Play, Parcul de distracții, Muzeul Planetelor, Space Theatre și Food Corner. Standurile lipite din Food Corner și Fashion Street sunt o singură zonă.
+- **Puncte de interes.** Standurile, toaletele, barurile și activările partenerilor de pe harta oficială, 177 în total, sunt puncte, nu zone: un stand de 5 m este sub ce poate deosebi GPS-ul. Se arată pe hartă și se leagă de zona în care se află, dar nu produc vizite; lista, categoriile și ce se poate măsura corect la ele sunt în `map/README.md`.
 - **Două publicuri.** Arena și The Fool (sala de comedie) cer bilet; restul e acces liber. Un telefon fără bilet care intră în Arena e un caz de test, nu o eroare.
 - **Promenada.** Tot ce este în perimetru și nu ține de o zonă este promenadă cu acces liber.
 - **Trei senzori.** Câte unul la cele două intrări în complex (Vest, dinspre calea ferată, și Est, dinspre mare) și unul la poarta Arenei. La demo, unul dintre ei este cel real.
@@ -52,7 +99,7 @@ Fiecare vizitator virtual decide singur unde merge: la scenă când cântă un a
 1. Pornește seara simulată. Panoul arată valul de sosiri din ETA înainte ca telefoanele să ajungă la porți.
 2. La intrare, senzorul real numără când trece cineva prin fața lui; senzorii virtuali acoperă restul porților.
 3. Muți un telefon marionetă dintr-o zonă în alta și timpul petrecut se schimbă pe loc.
-4. Cele două iPhone-uri reale parcurg trasee GPX diferite, unul cu bilet și unul doar pe promenadă, și își arată statisticile pe ecran.
+4. Tragi pe hartă cele două iPhone-uri reale, unul cu bilet și unul doar pe promenadă. Panoul arată sosirea fiecăruia în zonă, iar telefoanele își schimbă statisticile pe ecran.
 5. Tai rețeaua telefoanelor virtuale. Când revine, panoul se completează retroactiv din cozile offline.
 6. Întrebi Claude, prin MCP, câți oameni sunt la Scena centrală și cât stau în medie. Răspunsul are aceeași cifră ca panoul.
 

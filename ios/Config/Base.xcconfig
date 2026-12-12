@@ -4,6 +4,10 @@
 // $() desparte cele două bare, altfel xcconfig le citește ca început de comentariu.
 API_BASE_URL = https:/$()/api.andreinita.com
 
+// Tokenul API-ului. Gol înseamnă că aplicația merge cu datele demo din ea, fără server.
+// Se pune doar în Local.xcconfig, niciodată aici.
+API_TOKEN =
+
 APP_BUNDLE_ID = com.andreinita.festflow
 DEVELOPMENT_TEAM = J5RN35943X
 

@@ -8,7 +8,7 @@ import { ora } from "@/lib/program";
 import { cn } from "@/lib/utils";
 
 const procent = (x: number) => `${Math.round(x * 100)}%`;
-const angajati = (n: number) => (n === 1 ? "1 angajat" : `${n} angajați`);
+export const angajati = (n: number) => (n === 1 ? "1 angajat" : `${n} angajați`);
 
 /** Primele nume, ca o zonă cu mulți angajați să nu umple cardul. */
 const nume = (alesi: { nume: string }[]) =>
@@ -29,11 +29,15 @@ function Zona({ nevoie, onIntreaba }: { nevoie: Nevoie; onIntreaba: () => void }
         </p>
       </div>
       <p className="text-2xl font-semibold tracking-tight">Mai trebuie {angajati(lipsa)}</p>
-      {zona.incarcare !== null && zona.incarcareOra !== null && (
+      {zona.incarcare !== null && (
         <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
           Plină <span className="font-mono text-foreground">{procent(zona.incarcare)}</span> acum
-          <ArrowRight aria-hidden className="size-3.5" />
-          <span className="font-mono text-foreground">{procent(zona.incarcareOra)}</span> peste o oră
+          {zona.incarcareOra !== null && (
+            <>
+              <ArrowRight aria-hidden className="size-3.5" />
+              <span className="font-mono text-foreground">{procent(zona.incarcareOra)}</span> peste o oră
+            </>
+          )}
         </p>
       )}
       <ul className="text-sm">
@@ -57,7 +61,8 @@ function Zona({ nevoie, onIntreaba }: { nevoie: Nevoie; onIntreaba: () => void }
   );
 }
 
-function InAsteptare({
+/** O cerere trimisă, cu răspunsurile primite până acum. */
+export function InAsteptare({
   cerere,
   acum,
   onConfirma,
@@ -79,6 +84,7 @@ function InAsteptare({
       <p className="text-2xl font-semibold tracking-tight">
         {n} din {s.ceruti} {n === 1 ? "poate" : "pot"} merge
       </p>
+      {cerere.promovare && <p className="text-sm">Stau la {cerere.promovare.numeLoc} și invită oamenii aici.</p>}
       <p className="text-sm text-muted-foreground">
         <span className="font-mono text-foreground">{s.pot}</span> pot,{" "}
         <span className="font-mono text-foreground">{s.nuPot}</span> nu pot,{" "}
@@ -106,6 +112,7 @@ function InAsteptare({
 
 export function Nevoi({
   lista,
+  server,
   cereri,
   acum,
   onIntreaba,
@@ -113,6 +120,8 @@ export function Nevoi({
   onAnuleaza,
 }: {
   lista: Nevoie[];
+  /** Serverul nu are prognoză pe zone, deci nevoia e cea de acum. */
+  server: boolean;
   cereri: Cerere[];
   acum: number;
   onIntreaba: (n: Nevoie) => void;
@@ -126,13 +135,13 @@ export function Nevoi({
     <Card>
       <CardHeader>
         <CardTitle>Unde e nevoie de oameni</CardTitle>
-        <CardDescription>Pentru ora următoare, cea mai plină zonă întâi</CardDescription>
+        <CardDescription>{server ? "Pentru câți oameni sunt acum" : "Pentru ora următoare"}, cea mai plină zonă întâi</CardDescription>
       </CardHeader>
       <CardContent>
         {deRezolvat.length + deschise.length === 0 ? (
           <p className="flex items-center gap-2 text-base">
             <CircleCheck aria-hidden className="size-5 text-muted-foreground" />
-            Toate zonele au destui angajați pentru ora următoare.
+            Toate zonele au destui angajați{server ? "" : " pentru ora următoare"}.
           </p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

@@ -28,6 +28,10 @@ async def passes(_):
     return None
 
 
+async def no_events(_):
+    return False
+
+
 @contextmanager
 def serve():
     listener = socket.create_server(("127.0.0.1", 0))
@@ -85,6 +89,7 @@ def test_client_lists_the_read_only_tool(base_url, mode):
 def test_tool_reports_healthy_system_without_visitor_data(base_url, monkeypatch, mode):
     monkeypatch.setattr(system, "check_database", passes)
     monkeypatch.setattr(system, "check_redis", passes)
+    monkeypatch.setattr(system, "has_location_events", no_events)
     result = with_client(base_url, lambda client: client.call_tool("get_data_quality"), mode=mode)
     assert not result.is_error
     data = result.structured_content

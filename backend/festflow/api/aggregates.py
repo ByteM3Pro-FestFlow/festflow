@@ -1,0 +1,47 @@
+from datetime import date
+
+from festflow import schemas
+from festflow.api import Engine, errors, v1_router
+from festflow.services import figures
+
+router = v1_router("agregate")
+
+
+@router.get(
+    "/events/{event_id}/occupancy",
+    operation_id="getOccupancy",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_occupancy(
+    event_id: schemas.Slug, engine: Engine, zone_id: schemas.Slug = None
+) -> schemas.Occupancy:
+    return await figures.get_occupancy(engine, event_id, zone_id)
+
+
+@router.get(
+    "/events/{event_id}/dwell",
+    operation_id="getDwell",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_dwell(
+    event_id: schemas.Slug,
+    engine: Engine,
+    evening: date = None,
+    zone_id: schemas.Slug = None,
+    audience: schemas.AudienceScope = None,
+) -> schemas.Dwell:
+    return await figures.get_dwell(engine, event_id, evening, zone_id, audience or "all")
+
+
+@router.get(
+    "/events/{event_id}/visitor-split",
+    operation_id="getVisitorSplit",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_visitor_split(
+    event_id: schemas.Slug, engine: Engine, evening: date = None
+) -> schemas.VisitorSplit:
+    return await figures.get_visitor_split(engine, event_id, evening)

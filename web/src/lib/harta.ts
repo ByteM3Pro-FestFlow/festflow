@@ -3,6 +3,7 @@
 import date from "../../../map/demo-map.geojson";
 
 export type Punct = [number, number];
+export type CategoriePunct = "toilet" | "medical" | "food" | "drink" | "activation" | "attraction" | "shop" | "service";
 type Element =
   | { properties: { kind: "perimeter"; id: string; name: string }; geometry: { coordinates: Punct[][] } }
   | {
@@ -11,6 +12,10 @@ type Element =
     }
   | { properties: { kind: "gate"; id: string; name: string; zone_id: string }; geometry: { coordinates: Punct } }
   | { properties: { kind: "sensor"; id: string; gate_id: string }; geometry: { coordinates: Punct } }
+  | {
+      properties: { kind: "poi"; id: string; name: string; category: CategoriePunct; zone_id: string };
+      geometry: { coordinates: Punct };
+    }
   | { properties: { kind: "path_node"; id: string; zone_id?: string }; geometry: { coordinates: Punct } }
   | {
       properties: { kind: "path"; from: string; to: string; path_type: string; width_m: number };
@@ -66,5 +71,29 @@ export const PORTI = porti.map(({ properties: p, geometry }) => ({
   zona: p.zone_id,
   pct: geometry.coordinates,
 }));
+
+/** Standuri, toalete, baruri, activări: prea mici ca GPS-ul să spună cine a fost acolo, deci nu au cifre. */
+export const PUNCTE_INTERES = elemente("poi").map(({ properties: p, geometry }) => ({
+  id: p.id,
+  nume: p.name,
+  categorie: p.category,
+  zona: p.zone_id,
+  pct: geometry.coordinates,
+}));
+
+const contine = (contur: Punct[], [lon, lat]: Punct) => {
+  let inauntru = false;
+  for (let i = 0, j = contur.length - 1; i < contur.length; j = i++) {
+    const [x1, y1] = contur[i];
+    const [x2, y2] = contur[j];
+    if (y1 > lat !== y2 > lat && lon < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1) inauntru = !inauntru;
+  }
+  return inauntru;
+};
+/** Zona în care cade un punct, promenada dacă e doar în perimetru, sau `null` în afara incintei. */
+export const zonaLa = (pct: Punct): ZonaId | null =>
+  contine(PERIMETRU.geometry.coordinates[0], pct)
+    ? (ZONE.find((z) => z.capacitate !== null && contine(z.contur, pct))?.id ?? PERIMETRU.properties.id)
+    : null;
 
 export const PROMENADA: ZonaId = PERIMETRU.properties.id;

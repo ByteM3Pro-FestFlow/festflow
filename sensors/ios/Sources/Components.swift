@@ -69,3 +69,20 @@ nonisolated enum Format {
         (Double(mm) / 1000).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "ro_RO"))) + " m"
     }
 }
+
+extension View {
+    /// Eticheta „Date demo” din `Theme.swift`, în bara de sus, cât timp Pi-ul rulează cu `--simulate`.
+    func sampleDataToolbar(_ isSampleData: Bool) -> some View {
+        toolbar {
+            if isSampleData {
+                if #available(iOS 26.0, *) {
+                    // Fără capsula de sticlă a barei: eticheta are deja conturul ei și nu e un buton.
+                    ToolbarItem(placement: .topBarTrailing) { SampleDataBadge() }
+                        .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) { SampleDataBadge() }
+                }
+            }
+        }
+    }
+}

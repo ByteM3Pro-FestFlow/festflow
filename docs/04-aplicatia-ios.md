@@ -1,6 +1,6 @@
 # Aplicația iOS pentru festivalieri
 
-Aplicația are șapte ecrane principale și trebuie să fie utilă vizitatorului chiar dacă refuză localizarea. Altfel nu trece de App Review și nici nu o instalează nimeni.
+Aplicația are șapte ecrane principale, plus notificările, și trebuie să fie utilă vizitatorului chiar dacă refuză localizarea. Altfel nu trece de App Review și nici nu o instalează nimeni.
 
 | Ecran | Ce face | Note tehnice |
 | --- | --- | --- |
@@ -10,7 +10,8 @@ Aplicația are șapte ecrane principale și trebuie să fie utilă vizitatorului
 | Acasă | Evenimentul de azi, programul, harta cu zonele | MapKit, cu poligoanele zonelor desenate peste hartă |
 | Atracții | Listă cu mini-galerie și descriere scurtă; la apăsare, pagina de detaliu cu program, locație și „mă interesează” | Imaginile vin din backend și se păstrează în cache pentru offline. |
 | Statisticile mele | Timp total în Nibiru, timp pe zone (bar, stand, scenă), pe zile | Calculate local din coada de evenimente, apoi confirmate de server |
-| Setări și confidențialitate | Pauză la localizare, export și ștergere date, retragerea acordului | Trebuie să fie la fel de ușor de oprit ca de pornit. |
+| Notificări despre activări | Invită participantul la o activare cu loc liber din apropiere; la apăsare, deschide pagina ei | Notificare la distanță, prin serviciul Apple (APNs). Permisiunea se cere separat de localizare, cu explicația beneficiului; aplicația merge complet și fără ea. Regulile de trimitere sunt în `docs/07-panouri-web-design.md`. |
+| Setări și confidențialitate | Pauză la localizare, oprirea notificărilor despre activări, export și ștergere date, retragerea acordului | Trebuie să fie la fel de ușor de oprit ca de pornit. |
 
 Un vizitator fără bilet își face cont la fel și este marcat „promenadă”. Dacă scanează un bilet mai târziu, trece în categoria „cu bilet” doar pentru zilele acelui eveniment.
 
