@@ -127,15 +127,17 @@ private struct VenueContent: View {
             statistics.timePerZone().first { $0.zoneID == zone.id }
                 .map { " Ai stat aici \($0.duration.durationText)." } ?? " Încă n-ai fost aici."
         }
+        // Treapta față de cea mai aglomerată zonă de acum, aceeași ca pe hartă.
+        let level = crowding.map { $0.relativeLevels[zone.id] }
         return HStack(alignment: .top, spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(zone.name)
                     .poster(44)
-                    .foregroundStyle(crowding.map { $0.level(of: zone.id).color } ?? zone.color)
+                    .foregroundStyle(level?.color ?? zone.color)
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
-                if let crowding {
-                    Label(Self.crowdText(crowding.zones[zone.id]), systemImage: crowding.level(of: zone.id).symbol)
+                if let crowding, let level {
+                    Label(Self.crowdText(crowding.zones[zone.id], level: level), systemImage: level.symbol)
                         .font(.callout.weight(.semibold))
                 }
                 Text("\(zone.requiresTicket ? "Cu bilet" : "Acces liber").\(visit ?? "")")
@@ -154,12 +156,13 @@ private struct VenueContent: View {
 }
 
 extension VenueContent {
-    /// „Liber · cam 1.200 de oameni, 30 % din capacitate”. Oamenii apar doar când serverul îi arată.
-    static func crowdText(_ state: Crowding.ZoneState?) -> String {
-        guard let state, let people = state.people else { return CrowdLevel?.none.name }
+    /// „Moderat · cam 1.200 de oameni, 30 % din capacitate”. Oamenii apar doar când serverul îi arată;
+    /// sub 10 telefoane rămâne doar „Liber, aproape nimeni”.
+    static func crowdText(_ state: Crowding.ZoneState?, level: RelativeCrowdLevel?) -> String {
+        guard let state, let people = state.people else { return level.name }
         let count = "cam \(people.formatted(.number.locale(.romanian))) \(people % 100 >= 20 || people >= 100 && people % 100 == 0 ? "de " : "")oameni"
         guard let load = state.load else { return "Fără capacitate cunoscută · \(count)" }
-        return "\(state.level.name) · \(count), \(Int((load * 100).rounded())) % din capacitate"
+        return "\(level.name) · \(count), \(Int((load * 100).rounded())) % din capacitate"
     }
 }
 
@@ -206,6 +209,8 @@ private struct VenueMap: View {
     }
 
     var body: some View {
+        // O singură comparație între zone la fiecare desenare.
+        let levels = crowding?.relativeLevels
         Map(position: $camera) {
             // Promenada: tot ce e în perimetru și nu e zonă.
             if let perimeter = layout.perimeter {
@@ -214,10 +219,12 @@ private struct VenueMap: View {
                     .stroke(Theme.open.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
             }
             ForEach(layout.zones) { zone in
-                let level = crowding.map { $0.level(of: zone.id) }
+                let level = levels.map { $0[zone.id] }
                 let color = level?.color ?? zone.color
-                // Aglomerația se citește din umplere, deci e mai plină decât culoarea accesului.
-                let fill = zone.id == selectedZoneID ? 0.6 : level == nil ? 0.28 : level == .some(nil) ? 0.18 : 0.45
+                // Aglomerația se citește din umplere, deci e mai plină decât culoarea accesului; o zonă
+                // aproape goală sau fără date rămâne ștearsă.
+                let fill = zone.id == selectedZoneID ? 0.6 : level == nil ? 0.28
+                    : level == .some(nil) ? 0.18 : level == .some(.nearlyEmpty) ? 0.3 : 0.5
                 MapPolygon(coordinates: zone.zone.polygon.vertices.map(CLLocationCoordinate2D.init))
                     .foregroundStyle(color.opacity(fill))
                     .stroke(color, lineWidth: zone.id == selectedZoneID ? 3 : 1.5)
@@ -309,8 +316,8 @@ private struct ZoneMarker: View {
 
     let zone: VenueZone
     let placement: NamePlacement
-    /// Treapta de aglomerație, cât harta o arată: nil în afara ei, `.some(nil)` pentru o zonă fără cifră.
-    var level: CrowdLevel?? = nil
+    /// Treapta de aglomerație, cât harta o arată: nil în afara ei, `.some(nil)` pentru o zonă fără date.
+    var level: RelativeCrowdLevel?? = nil
     static let badgeSize: CGFloat = 20
 
     var body: some View {
@@ -341,7 +348,7 @@ private struct ZoneMarker: View {
             if let level {
                 Text(level.shortName)
                     .font(.system(size: 12, weight: .semibold).width(.condensed))
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
         }
         .foregroundStyle(Theme.text)
@@ -455,41 +462,6 @@ private struct MapLegend: View {
                 .frame(width: symbolSize, height: symbolSize)
             Text(text)
         }
-    }
-}
-
-/// Legenda aglomerației: fiecare treaptă cu simbolul și cuvântul ei, apoi de unde vin cifrele.
-private struct CrowdingLegend: View {
-    let crowding: Crowding?
-    @ScaledMetric(relativeTo: .footnote) private var symbolSize: CGFloat = 16
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
-                ForEach(CrowdLevel.allCases, id: \.self) { level in
-                    HStack(spacing: 5) {
-                        Image(systemName: Optional(level).symbol)
-                            .font(.system(size: symbolSize * 0.55, weight: .bold))
-                            .foregroundStyle(Theme.onAccent)
-                            .frame(width: symbolSize, height: symbolSize)
-                            .background(Optional(level).color, in: .circle)
-                        Text(Optional(level).name).lineLimit(1)
-                    }
-                }
-            }
-            .font(.footnote.weight(.semibold))
-            .minimumScaleFactor(0.8)
-            Text(caption)
-                .font(.footnote)
-                .foregroundStyle(Theme.secondaryText)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var caption: String {
-        guard let crowding else { return "Se încarcă aglomerația…" }
-        return "Orientativ, estimat din telefoanele cu aplicația\(crowding.isSimulated ? " · date simulate" : "")."
-            + " Zonele cu prea puțini oameni rămân gri."
     }
 }
 
