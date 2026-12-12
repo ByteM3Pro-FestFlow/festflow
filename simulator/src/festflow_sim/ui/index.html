@@ -35,10 +35,9 @@
       <button data-mode="manual">Manual</button>
     </div>
 
-    <div class="lineup" id="lineup-now">
-      <div><span class="k">Acum</span> <span id="now-playing">—</span></div>
-      <div><span class="k">Urmează</span> <span id="next-up">—</span></div>
-    </div>
+    <button id="dispatcher-toggle" class="disp-toggle hidden" title="Dispecerul automat mută singur personalul acolo unde e nevoie">
+      <span class="sw"><i></i></span><span class="lbl">Dispecer automat</span><b id="dispatcher-state">OPRIT</b>
+    </button>
 
     <div class="spacer"></div>
 
@@ -56,19 +55,20 @@
       <details class="sec" open id="sec-tools">
         <summary>Unelte <span id="tool-active" class="pill">Selectare</span></summary>
         <div class="tools" id="tool-buttons">
-          <button data-tool="select" title="Click: inspectează. Shift + trage: regiune. (Esc)">Selectare</button>
-          <button data-tool="wave" title="Click pe o poartă sau în incintă: adaugă un val">Val</button>
-          <button data-tool="direct" title="Dirijează oameni">Dirijare</button>
-          <button data-tool="puppet" title="Click: marionetă nouă. Trage o marionetă: o muți">Marionetă</button>
-          <button data-tool="staff" title="Adaugă sau trimite personal">Personal</button>
+          <button data-tool="select" title="Click: detalii. Click dreapta: acțiuni. Shift + trage: regiune. (Esc)"><span class="ti">➤</span>Selectare</button>
+          <button data-tool="wave" title="Click pe o poartă sau în incintă: adaugă un val"><span class="ti">≋</span>Val</button>
+          <button data-tool="direct" title="Dirijează oameni"><span class="ti">↗</span>Dirijare</button>
+          <button data-tool="puppet" title="Click: marionetă nouă. Trage o marionetă: o muți"><span class="ti">◉</span>Marionetă</button>
+          <button data-tool="staff" title="Adaugă sau trimite personal"><span class="ti">◆</span>Personal</button>
         </div>
         <div id="tool-panel" class="tool-panel"></div>
       </details>
 
-      <details class="sec" open id="sec-settings">
-        <summary>Setări live</summary>
-        <div id="settings-live" class="form"></div>
-        <div id="settings-note" class="note"></div>
+      <details class="sec hidden" open id="sec-challenges">
+        <summary>Provocări <span id="challenge-count" class="pill pill-dim">0</span></summary>
+        <div id="challenge-buttons" class="ch-buttons"></div>
+        <div id="challenge-form"></div>
+        <div id="challenge-list" class="ch-list"></div>
       </details>
 
       <details class="sec" open id="sec-incidents">
@@ -76,27 +76,44 @@
         <div id="incident-active" class="list"></div>
         <div id="incident-forms" class="form"></div>
       </details>
+
+      <details class="sec" id="sec-settings">
+        <summary>Setări live</summary>
+        <div id="settings-live" class="form"></div>
+        <div id="settings-note" class="note"></div>
+      </details>
     </aside>
 
     <section id="center">
       <canvas id="map"></canvas>
-      <div class="map-toolbar">
-        <label class="mini">Culoare
-          <select id="color-mode"></select>
-        </label>
-        <div class="layers-wrap">
-          <button id="btn-layers" class="btn btn-sm">Straturi ▾</button>
-          <div id="layers" class="layers hidden"></div>
+      <div class="map-top">
+        <div class="map-toolbar">
+          <select id="color-mode" title="Ce arată culoarea punctelor"></select>
+          <button id="btn-emph" class="btn btn-sm btn-toggle" title="Estompează vizitatorii ca personalul să iasă în evidență (tasta P)">◆ Personal în față</button>
+          <label class="mini" title="Mărimea punctelor pentru vizitatori">Puncte
+            <input id="dot-size" type="range" min="0.6" max="3" step="0.1">
+          </label>
+          <div class="layers-wrap">
+            <button id="btn-layers" class="btn btn-sm">Straturi ▾</button>
+            <div id="layers" class="layers hidden"></div>
+          </div>
         </div>
-        <button id="btn-fit" class="btn btn-sm" title="Toată harta (f)">Încadrează</button>
-        <button id="btn-zoom-in" class="btn btn-sm btn-icon" title="Apropie">+</button>
-        <button id="btn-zoom-out" class="btn btn-sm btn-icon" title="Depărtează">−</button>
+      </div>
+      <div class="map-zoom">
+        <button id="btn-fit" class="btn btn-icon" title="Toată harta (F)">⤢</button>
+        <button id="btn-zoom-in" class="btn btn-icon" title="Apropie (rotița)">+</button>
+        <button id="btn-zoom-out" class="btn btn-icon" title="Depărtează (rotița)">−</button>
+      </div>
+      <div class="lineup" id="lineup-now" title="Programul din Nibiru Arena">
+        <span class="k">Acum</span> <span id="now-playing">—</span>
+        <span class="k">Urmează</span> <span id="next-up">—</span>
       </div>
       <div id="manual-banner" class="manual-banner hidden">MOD MANUAL · scenariul nu mai aduce oameni și incidente; doar ce adaugi tu</div>
       <div id="tool-hint" class="tool-hint"></div>
       <div id="legend" class="legend"></div>
-      <div id="hover" class="hover-info"></div>
       <div id="frame-info" class="frame-info"></div>
+      <div class="resizer resizer-left" id="resize-left" title="Trage ca să schimbi lățimea panoului"></div>
+      <div class="resizer resizer-right" id="resize-right" title="Trage ca să schimbi lățimea panoului"></div>
       <div id="offline" class="offline hidden"><div><b>Fără conexiune la simulator</b><span id="offline-text">Reîncerc…</span></div></div>
       <button id="toggle-left" class="edge edge-left" title="Ascunde / arată panoul din stânga">‹</button>
       <button id="toggle-right" class="edge edge-right" title="Ascunde / arată panoul din dreapta">›</button>
@@ -105,7 +122,9 @@
     <aside id="right" class="panel">
       <div id="totals" class="totals"></div>
       <nav class="tabs" id="tabs">
-        <button data-tab="inspect">Inspector</button>
+        <button data-tab="inspect">Detalii</button>
+        <button data-tab="staff">Personal <span id="staff-count" class="tab-n"></span></button>
+        <button data-tab="dispatch" id="tab-dispatch" class="hidden">Dispecer</button>
         <button data-tab="zones">Zone</button>
         <button data-tab="gates">Porți</button>
         <button data-tab="charts">Grafice</button>
@@ -114,7 +133,9 @@
       </nav>
       <div class="tab-body">
         <div class="tab" data-tab="inspect"><div id="inspector"></div></div>
-        <div class="tab" data-tab="zones"><table class="tbl" id="zones-table"></table><div class="note">Real = adevărul din simulare. Tel = telefoane cu vizită confirmată. Est = Tel ÷ ponderea aplicației. Eroare = (Est − Real) ÷ Real. Fals = telefoane confirmate în zonă fără să fie acolo.</div></div>
+        <div class="tab" data-tab="staff"><div id="staff-panel"></div></div>
+        <div class="tab" data-tab="dispatch"><div id="dispatch-body"></div></div>
+        <div class="tab" data-tab="zones"><table class="tbl" id="zones-table"></table><div class="note">Real = adevărul din simulare. Tel = telefoane cu vizită confirmată. Estimare = Tel ÷ ponderea aplicației; dedesubt, eroarea (Est − Real) ÷ Real. Fals = telefoane confirmate în zonă fără să fie acolo.</div></div>
         <div class="tab" data-tab="gates"><table class="tbl" id="gates-table"></table></div>
         <div class="tab" data-tab="charts">
           <div class="chart-block"><div class="chart-title">Oameni înăuntru, bilet și promenadă</div><canvas class="chart" id="chart-inside"></canvas></div>
