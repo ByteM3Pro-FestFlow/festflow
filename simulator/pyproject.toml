@@ -12,11 +12,7 @@ dependencies = [
 festflow-sim = "festflow_sim.cli:main"
 
 [dependency-groups]
-dev = [
-    "jsonschema>=4",
-    "pytest>=8",
-    "ruff>=0.8",
-]
+dev = ["jsonschema>=4.26.0", "pytest>=8", "ruff>=0.8"]
 
 [build-system]
 requires = ["hatchling"]

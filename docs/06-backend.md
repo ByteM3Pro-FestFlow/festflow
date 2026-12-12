@@ -18,8 +18,8 @@ Pentru demo ajunge un singur serviciu API cu o bază de date PostgreSQL și un p
 | `sensors` | Senzor, poarta la care stă, tip, real sau virtual |
 | `sensor_readings` | Treceri numărate pe interval, pe direcție dacă senzorul o distinge |
 | `visits` | Derivat: utilizator, zonă, intrare, ieșire, durată |
-| `staff` | Angajat sau voluntar: nume, rol (`admin` sau `user`), zona în care lucrează acum; voluntarii nu au zonă |
-| `staff_requests` | Cerere de redistribuire sau de promovare: zona care are nevoie, pentru promovare și locul în care stau voluntarii și ora la care s-a încheiat misiunea, câți oameni, din ce zone și câți din fiecare, stare (deschisă, confirmată, anulată) |
+| `staff` | Angajat: nume, rol (`admin` sau `user`), zona în care lucrează acum; lipsește la angajații fără zonă fixă |
+| `staff_requests` | Cerere de redistribuire sau de promovare: zona care are nevoie, pentru promovare și locul în care stau angajații trimiși și ora la care s-a încheiat misiunea, câți oameni, din ce zone și câți din fiecare, stare (deschisă, confirmată, anulată) |
 | `staff_responses` | Răspunsul unui angajat la o cerere: poate sau nu poate, ora; unul singur per angajat și cerere, se poate schimba cât timp cererea e deschisă |
 | `notification_consents` | Acordul pentru notificări despre activări, cu dată și versiune, și tokenul de notificare al telefonului; se șterge la retragerea acordului |
 | `notification_campaigns` | O notificare trimisă automat: activarea, textul, zonele țintă, scăderea care a pornit-o, ora, câți au primit-o |

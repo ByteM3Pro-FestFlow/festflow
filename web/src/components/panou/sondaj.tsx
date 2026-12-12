@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { seteazaAngajat, useAngajat } from "@/lib/angajat";
 import { type Angajat, type Cerere, inMisiune, raspunde } from "@/lib/cereri";
 import { ZONE, type ZonaId } from "@/lib/harta";
-import { VOLUNTARI } from "@/lib/personal";
+import { MOBILI } from "@/lib/personal";
 import { ora } from "@/lib/program";
 import { schimba } from "@/lib/stare-demo";
 
@@ -41,7 +41,7 @@ function CineEsti() {
               {ZONE.map((z) => (
                 <option key={z.id} value={z.id}>{z.nume}</option>
               ))}
-              <option value={VOLUNTARI}>Sunt voluntar</option>
+              <option value={MOBILI}>Fără zonă fixă</option>
             </select>
           </label>
           <Button type="submit" size="lg" className="h-11 px-5">Continuă</Button>
@@ -92,9 +92,9 @@ export function Sondaj({ cereri }: { cereri: Cerere[] }) {
   const cont = useAngajat();
   if (!cont) return <CineEsti />;
 
-  // După o mutare confirmată, angajatul ține de zona nouă. Un voluntar rămâne voluntar.
+  // După o mutare confirmată, angajatul ține de zona nouă. Cine nu are zonă fixă rămâne fără.
   const zona = cereri.reduce((z, c) => (!c.promovare && c.inchisa?.alesi.includes(cont.id) ? c.zona : z), cont.zona);
-  const voluntar = zona === VOLUNTARI;
+  const mobil = zona === MOBILI;
   const ocupat = cereri.some((c) => inMisiune(c) && c.inchisa?.alesi.includes(cont.id));
   const eu = { ...cont, zona };
   const deschise = cereri.filter((c) => !ocupat && !c.inchisa && c.grupuri.some((g) => g.de === zona));
@@ -105,7 +105,7 @@ export function Sondaj({ cereri }: { cereri: Cerere[] }) {
       <CardHeader>
         <CardTitle>Salut, {eu.nume}</CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-x-2">
-          {voluntar ? "Ești voluntar." : `Ești la ${numeZona(zona)}.`}
+          {mobil ? "Nu ai zonă fixă." : `Ești la ${numeZona(zona)}.`}
           <button type="button" className="min-h-9 underline underline-offset-4 hover:text-foreground" onClick={() => seteazaAngajat(null)}>
             Nu ești tu?
           </button>
@@ -127,7 +127,7 @@ export function Sondaj({ cereri }: { cereri: Cerere[] }) {
               </span>
             ) : (
               <span>
-                Nu mai e nevoie pentru {ultima.numeZona}.{!voluntar && ` Rămâi la ${numeZona(zona)}.`}
+                Nu mai e nevoie pentru {ultima.numeZona}.{!mobil && ` Rămâi la ${numeZona(zona)}.`}
               </span>
             )}
           </p>

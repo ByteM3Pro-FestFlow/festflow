@@ -22,7 +22,7 @@ Panoul este același pentru ambele roluri; diferă ce poate face fiecare. Userul
 | --- | --- | --- |
 | Cifre, hartă, grafic, artiști, zone | Da | Da |
 | „Unde e nevoie de oameni”, cu redistribuirea | Da | Nu |
-| „Zone de promovat”, cu trimiterea voluntarilor și oprirea notificărilor automate | Da | Nu |
+| „Zone de promovat”, cu trimiterea angajaților și oprirea notificărilor automate | Da | Nu |
 | Numărul de angajați pe zonă | Îl modifică | Îl vede |
 | Sondajul „Poți merge la …?” | Vede răspunsurile | Răspunde „Pot merge” sau „Nu pot” |
 | Ceasul și viteza simulării | Le controlează | Vede ora |
@@ -37,23 +37,23 @@ Panoul este același pentru ambele roluri; diferă ce poate face fiecare. Userul
 
 Dacă nicio zonă nu are oameni în plus, panoul spune câți trebuie luați din rezervă. O zonă are cel mult o cerere deschisă, iar oamenii ceruți într-o cerere nu mai sunt oferiți în alta.
 
-### Voluntari pentru zonele care pierd public
+### Angajați trimiși să promoveze zonele care pierd public
 
-Când scade engagement-ul unei zone (definiția este în `docs/02-indicatori-si-prognoza.md`), adminul poate trimite voluntari să o promoveze. Voluntarii sunt un grup separat de angajați: nu țin de o zonă și nu intră în necesarul de personal.
+Când scade engagement-ul unei zone (definiția este în `docs/02-indicatori-si-prognoza.md`), adminul poate trimite angajați să o promoveze. Ei vin din grupul angajaților fără zonă fixă, care nu intră în necesarul de personal, ca nicio zonă să nu rămână descoperită.
 
 1. Cardul „Zone de promovat” arată zona, cât a scăzut și câți oameni lipsesc față de cât era de așteptat.
-2. Panoul propune de la doi la patru voluntari, câte unul la 100 de oameni pierduți, și locul în care să stea: cea mai plină zonă cu acces liber, dacă trece de 60% din capacitate, altfel promenada. Așa se și eliberează un loc aglomerat.
-3. Adminul apasă „Întreabă voluntarii”. Ei primesc același fel de sondaj ca angajații: „Poți promova …?”, cu „Pot” sau „Nu pot”.
+2. Panoul propune de la doi la patru angajați, câte unul la 100 de oameni pierduți, și locul în care să stea: cea mai plină zonă cu acces liber, dacă trece de 60% din capacitate, altfel promenada. Așa se și eliberează un loc aglomerat.
+3. Adminul apasă „Întreabă angajații”. Cei fără zonă fixă primesc același fel de sondaj ca la redistribuire: „Poți promova …?”, cu „Pot” sau „Nu pot”.
 4. Adminul confirmă, iar cei aleși văd unde merg și ce zonă promovează.
-5. Cât durează misiunea, cardul arată engagement-ul zonei față de nivelul de dinaintea scăderii, nu față de ultima oră: altfel zona ar părea revenită doar pentru că și ultima oră a fost slabă. Adminul apasă „Încheie misiunea”, iar voluntarii redevin liberi.
+5. Cât durează misiunea, cardul arată engagement-ul zonei față de nivelul de dinaintea scăderii, nu față de ultima oră: altfel zona ar părea revenită doar pentru că și ultima oră a fost slabă. Adminul apasă „Încheie misiunea”, iar angajații redevin disponibili.
 
-Voluntarii invită oamenii și le spun ce găsesc în zonă; nu oferă recompense, conform deciziei din `docs/00-rezumat-decizii.md`.
+Angajații trimiși invită oamenii și le spun ce găsesc în zonă; nu oferă recompense, conform deciziei din `docs/00-rezumat-decizii.md`.
 
-**În demo:** seara simulată are un incident scris în scenariu: Muzeul Planetelor își pierde publicul după 22:40 și și-l recapătă treptat după 01:00, cu sau fără voluntari. Publicul simulat nu reacționează la voluntari, deci demo-ul arată detectarea și trimiterea lor, nu efectul. Efectul se măsoară abia cu simulatorul sau cu date reale.
+**În demo:** seara simulată are un incident scris în scenariu: Muzeul Planetelor își pierde publicul după 22:40 și și-l recapătă treptat după 01:00, cu sau fără angajați trimiși. Publicul simulat nu reacționează la ei, deci demo-ul arată detectarea și trimiterea lor, nu efectul. Efectul se măsoară abia cu simulatorul sau cu date reale.
 
 ### Notificări automate pentru participanți când scade o activare
 
-Când scade engagement-ul unei activări, participanții din apropiere primesc automat o notificare care îi invită acolo. Nimeni nu trebuie să o confirme. O activare este o atracție sau un stand cu zonă proprie pe hartă; fără zonă proprie, engagement-ul ei nu se poate măsura. Scăderea se stabilește cu aceeași regulă ca la voluntari, iar cele două se pot folosi împreună.
+Când scade engagement-ul unei activări, participanții din apropiere primesc automat o notificare care îi invită acolo. Nimeni nu trebuie să o confirme. O activare este o atracție sau un stand cu zonă proprie pe hartă; fără zonă proprie, engagement-ul ei nu se poate măsura. Scăderea se stabilește cu aceeași regulă ca la trimiterea angajaților, iar cele două se pot folosi împreună.
 
 1. Înainte de eveniment, adminul scrie textul notificării pentru fiecare activare și alege dacă trimiterea automată este pornită. O activare fără text nu trimite nimic.
 2. Când scăderea ține cel puțin 10 minute, serverul trimite notificarea. Pragul de timp este provizoriu și evită trimiterea la o variație de moment.

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import math
 import re
 from dataclasses import replace
 from pathlib import Path
 
+import jsonschema
 import pytest
 from shapely.geometry import Point as ShapelyPoint
 from shapely.geometry import Polygon
@@ -15,17 +18,29 @@ from shapely.geometry import Polygon
 from festflow_sim.cli import MAP_DIR, SOURCE_NAME, main
 from festflow_sim.demo_map import (
     POI_CATEGORIES,
+    POI_COLUMNS,
     Anchor,
     dumps,
     from_geojson,
     load_source,
+    poi_rows,
     to_geojson,
     to_local,
+    to_pois_csv,
+    to_pois_json,
     to_svg,
     to_wgs84,
     validate,
 )
-from festflow_sim.demo_map.model import bounds, is_slug, point_in_ring, signed_area
+from festflow_sim.demo_map.model import (
+    NODE_KINDS,
+    PATH_TYPES,
+    ZONE_TYPES,
+    bounds,
+    is_slug,
+    point_in_ring,
+    signed_area,
+)
 from festflow_sim.demo_map.preview import _count
 from festflow_sim.demo_map.validate import _min_width
 
@@ -936,6 +951,136 @@ def test_dumps_is_valid_json_with_one_feature_per_line(collection):
 def test_committed_files_are_up_to_date(demo_map, collection):
     assert (MAP_DIR / "demo-map.geojson").read_text(encoding="utf-8") == dumps(collection)
     assert (MAP_DIR / "demo-map.svg").read_text(encoding="utf-8") == to_svg(demo_map)
+    assert (MAP_DIR / "pois.json").read_text(encoding="utf-8") == to_pois_json(demo_map)
+    assert (MAP_DIR / "pois.csv").read_text(encoding="utf-8") == to_pois_csv(demo_map)
+
+
+# --- The JSON Schema of the export --------------------------------------------
+
+SCHEMA_PATH = MAP_DIR / "demo-map.schema.json"
+
+
+@pytest.fixture(scope="module")
+def schema():
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+    return schema
+
+
+def _schema_errors(schema, document) -> list[str]:
+    validator = jsonschema.Draft202012Validator(schema)
+    return [error.message for error in validator.iter_errors(document)]
+
+
+def test_the_export_matches_the_json_schema(schema, collection):
+    assert _schema_errors(schema, collection) == []
+    committed = json.loads((MAP_DIR / "demo-map.geojson").read_text(encoding="utf-8"))
+    assert _schema_errors(schema, committed) == []
+
+
+def test_the_schema_enums_are_the_model_ones(schema):
+    defs = schema["$defs"]
+    assert defs["PoiCategory"]["enum"] == list(POI_CATEGORIES)
+    assert defs["ZoneType"]["enum"] == list(ZONE_TYPES)
+    node_kind = defs["PathNodeFeature"]["properties"]["properties"]["properties"]["node_kind"]
+    assert node_kind["enum"] == list(NODE_KINDS)
+    path_type = defs["PathFeature"]["properties"]["properties"]["properties"]["path_type"]
+    assert path_type["enum"] == list(PATH_TYPES)
+    kinds = {
+        ref["$ref"].removeprefix("#/$defs/")
+        for ref in schema["properties"]["features"]["items"]["oneOf"]
+    }
+    assert {defs[k]["properties"]["properties"]["properties"]["kind"]["const"] for k in kinds} == {
+        "perimeter", "zone", "gate", "sensor", "path_node", "path", "poi",
+    }  # fmt: skip
+
+
+def _tamper(collection, feature_id, **changes):
+    document = json.loads(dumps(collection))
+    for feature in document["features"]:
+        if feature["properties"]["id"] == feature_id:
+            feature["properties"].update(changes)
+            for key in [k for k, v in changes.items() if v is None]:
+                del feature["properties"][key]
+    return document
+
+
+@pytest.mark.parametrize(
+    ("feature_id", "changes"),
+    [
+        ("partener-red-bull", {"category": "sponsor"}),  # unknown category
+        ("partener-red-bull", {"zone_id": None}),  # required
+        ("partener-red-bull", {"id": "Red Bull"}),  # not a slug
+        ("partener-red-bull", {"opening_hours": "18-06"}),  # property the schema does not know
+        ("toaleta-vest", {"footprint_m": [17.0]}),
+        ("arena", {"zone_type": "promenade"}),
+        ("arena", {"capacity": "30000"}),
+        ("poarta-vest", {"radius_m": 0}),
+    ],
+)
+def test_the_schema_rejects_a_tampered_export(schema, collection, feature_id, changes):
+    assert _schema_errors(schema, _tamper(collection, feature_id, **changes)) != []
+
+
+# --- Flat lists of the points of interest -------------------------------------
+
+
+def test_poi_rows_follow_the_geojson(demo_map, collection):
+    rows = poi_rows(demo_map)
+    pois = _features(collection, "poi")
+    assert [r["id"] for r in rows] == list(pois)
+    for row in rows:
+        feature = pois[row["id"]]
+        properties = {k: v for k, v in feature["properties"].items() if k != "kind"}
+        assert {k: row[k] for k in properties} == properties
+        assert [row["lon"], row["lat"]] == feature["geometry"]["coordinates"]
+        assert set(row) - set(properties) == {"lat", "lon", "x_m", "y_m"}
+        poi = demo_map.poi(row["id"])
+        assert math.dist((row["x_m"], row["y_m"]), poi.position) < 0.01
+        assert list(row) == [c for c in POI_COLUMNS if c in row]
+    assert rows[[r["id"] for r in rows].index("partener-red-bull")] == {
+        "id": "partener-red-bull",
+        "name": "Red Bull",
+        "category": "activation",
+        "brand": "Red Bull",
+        "legend": "U",
+        "legend_section": "Parteneri",
+        "zone_id": "perimetru",
+        "lat": pois["partener-red-bull"]["geometry"]["coordinates"][1],
+        "lon": pois["partener-red-bull"]["geometry"]["coordinates"][0],
+        "x_m": 150.7,
+        "y_m": 350.8,
+    }
+
+
+def test_pois_json_is_the_rows_one_per_line(demo_map):
+    text = to_pois_json(demo_map)
+    assert json.loads(text) == poi_rows(demo_map)
+    lines = text.splitlines()
+    assert lines[0] == "[" and lines[-1] == "]"
+    assert len(lines) == len(demo_map.pois) + 2
+    assert "null" not in text
+
+
+def test_pois_csv_has_the_same_columns_and_values(demo_map):
+    text = to_pois_csv(demo_map)
+    reader = csv.DictReader(io.StringIO(text))
+    assert tuple(reader.fieldnames) == POI_COLUMNS
+    parsed = list(reader)
+    assert len(parsed) == len(demo_map.pois)
+    numbers = {"lat", "lon", "x_m", "y_m"}
+    for row, cells in zip(poi_rows(demo_map), parsed, strict=True):
+        for column in POI_COLUMNS:
+            cell = cells[column]
+            if column not in row:
+                assert cell == ""
+            elif column in numbers:
+                assert float(cell) == row[column]
+            elif column == "footprint_m":
+                assert json.loads(cell) == row[column]
+            else:
+                assert cell == row[column]
+    assert sum(c["category"] == "toilet" for c in parsed) == 3
 
 
 SPACE_THEATRE = "polygon = [[355, 271], [414, 271], [414, 229], [355, 229]]"
@@ -947,9 +1092,17 @@ def test_cli_build_and_check(tmp_path: Path, capsys):
     assert main(["map", "check", "--source", str(source)]) == 1  # nothing generated yet
     assert main(["map", "build", "--source", str(source)]) == 0
     assert main(["map", "check", "--source", str(source)]) == 0
-    assert (tmp_path / "demo-map.geojson").read_text(encoding="utf-8") == (
-        MAP_DIR / "demo-map.geojson"
-    ).read_text(encoding="utf-8")
+    for name in ("demo-map.geojson", "demo-map.svg", "pois.json", "pois.csv"):
+        assert (tmp_path / name).read_text(encoding="utf-8") == (MAP_DIR / name).read_text(
+            encoding="utf-8"
+        )
+    # A stale or missing derivative fails the check.
+    (tmp_path / "pois.csv").write_text("id\n", encoding="utf-8")
+    assert main(["map", "check", "--source", str(source)]) == 1
+    assert "pois.csv" in capsys.readouterr().err
+    (tmp_path / "pois.csv").unlink()
+    assert main(["map", "check", "--source", str(source)]) == 1
+    assert main(["map", "build", "--source", str(source)]) == 0
 
     # A source that breaks a rule is refused and nothing is rewritten.
     text = source.read_text(encoding="utf-8")

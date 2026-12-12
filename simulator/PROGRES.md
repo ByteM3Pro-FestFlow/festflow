@@ -46,6 +46,17 @@ Un „minut-om descoperit” este un minut simulat în care a lipsit un om dintr
 - La „Personal redus” și „Poartă blocată” nu răspunde nimeni anume, deci `responders` este gol; rezultatul se judecă după nevoile rămase descoperite, respectiv după așteptarea la celelalte porți.
 - Cifrele din tabel sunt ale motorului; pagina nouă nu a fost încă rulată pe motorul cu dispecer.
 
+## 12 decembrie 2026: harta detaliată în `main`, cu schemă și liste pentru celelalte echipe
+
+**Stare:** gata, cu teste. Harta cu punctele de interes intră în `main` fără motorul de simulare, iar celelalte echipe primesc tot ce le trebuie ca să o folosească fără să intre în simulator.
+
+- **`map/demo-map.schema.json`:** JSON Schema (draft 2020-12) pentru tot fișierul GeoJSON: fiecare `kind`, proprietățile obligatorii și opționale, `zone_type`, categoriile, forma id-urilor. Este închisă (`additionalProperties: false`), deci o proprietate nouă în hartă cere și o schimbare în schemă. Testele validează exportul cu ea, verifică opt exporturi stricate care trebuie respinse și cer ca listele din schemă să fie cele din `demo_map/model.py`. Dependență nouă doar pentru teste: `jsonschema`.
+- **`map/pois.json` și `map/pois.csv`:** punctele de interes ca listă plată (`id`, `name`, `category`, `brand`, `legend`, `legend_section`, `zone_id`, `lat`, `lon`, `x_m`, `y_m`, `footprint_m`), generate de `map build` din aceeași hartă. `map check` pică dacă sunt vechi sau lipsesc. `lat` și `lon` sunt exact coordonatele din GeoJSON.
+- **`map/copiaza-in-backend.sh`:** aduce la zi copia din `backend/festflow/seed_data/`; cu `--check` doar verifică.
+- **`map/README.md`, „Ghid de integrare”:** câte o rețetă pentru backend, iOS, web, MCP și simulator, cu codul rulat pe fișierele reale, tabelul categoriilor și limita: un stand de 5 m nu poate fi geofence.
+- **Teste:** 93 în total, cu 13 mai multe.
+- **Alegeri:** coloana `footprint_m` păstrează numele din GeoJSON (cererea spunea `footprint`), iar `legend_section` a intrat în liste, pentru că același semn apare în mai multe secțiuni ale legendei. În CSV, `footprint_m` este scris ca JSON, `[17.0, 30.0]`. Fișierul CSV este UTF-8 fără BOM; Excel pe Windows îl deschide corect doar prin „Import”.
+
 ## 12 decembrie 2026: harta detaliată, cu puncte de interes
 
 **Stare:** gata, cu teste. Echipa a cerut pe hartă „toate zonele de activare, toaletele, standul Red Bull și standurile celorlalți comercianți”. Tot ce apare pe harta oficială și lipsea din harta demo a intrat ca puncte de interes: 177.
@@ -59,8 +70,8 @@ Ce s-a adăugat:
 - **Standurile comercianților:** cele 48 din Food Corner (53 de puncte, pentru că cinci apar în două locuri), cele 8 cafenele și baruri cu nume (10 puncte), cele 27 de pe Fashion Street și cele 21 de baruri fără nume.
 - **Partenerii:** toate cele 22 de litere din legendă, 24 de puncte.
 - **Reguli noi în validare:** id unic în toată harta, categorie cunoscută, punctul stă în perimetru și la cel puțin 1 m de marginea oricărei zone, `zone_id` corespunde poziției, două puncte stau la cel puțin 2 m unul de altul, iar toaletele și standurile stau la cel mult 40 m de o alee sau de o zonă.
-- **Nimic din ce exista nu s-a schimbat:** cele 9 zone, 3 porți, 3 senzori, perimetrul, cele 32 de noduri, cele 33 de segmente și ancora sunt aceleași. În GeoJSON, rândurile vechi sunt identice; s-au schimbat doar versiunea hărții (2 → 3) și virgula de după ultimul segment. Motorul și testele lui trec neatinse, inclusiv seara de aur.
-- **Teste:** 149 în total, cu 25 mai multe: numărul pe categorii, fiecare semn din legendă, Red Bull și toaletele, id-urile, `zone_id` față de geometrie, fiecare regulă nouă, exportul și dus-întorsul prin GeoJSON, desenul și lista din `map/README.md`, care trebuie să corespundă hărții.
+- **Nimic din ce exista nu s-a schimbat:** cele 9 zone, 3 porți, 3 senzori, perimetrul, cele 32 de noduri, cele 33 de segmente și ancora sunt aceleași. În GeoJSON, rândurile vechi sunt identice; s-au schimbat doar versiunea hărții (2 → 3) și virgula de după ultimul segment.
+- **Teste:** 80 în total, cu 25 mai multe: numărul pe categorii, fiecare semn din legendă, Red Bull și toaletele, id-urile, `zone_id` față de geometrie, fiecare regulă nouă, exportul și dus-întorsul prin GeoJSON, desenul și lista din `map/README.md`, care trebuie să corespundă hărții.
 
 ### Cum au fost citite și verificate pozițiile
 
@@ -79,7 +90,7 @@ Legenda a fost citită din imaginea oficială (3840 × 2016 px) mărită de dou�
 | Alegere | De ce |
 | --- | --- |
 | Puncte, nu zone | Un stand are 3–6 m, iar GPS-ul greșește cu 5–15 m. Un geofence pe un stand ar da cifre inventate |
-| Nicio zonă nouă | Grupul de activări de lângă roata panoramică (11 activări, roata și trei standuri) are 73 × 48 m și ar încăpea ca zonă. O zonă nouă cere însă un nod de intrare și o alee, schimbă destinațiile motorului și seara de aur și ar sta lipită de aleea de vest, la sub 6 m de axul ei. Rămâne de hotărât de echipă |
+| Nicio zonă nouă | Grupul de activări de lângă roata panoramică (11 activări, roata și trei standuri) are 73 × 48 m și ar încăpea ca zonă. O zonă nouă cere însă un nod de intrare și o alee, schimbă destinațiile motorului de simulare și ar sta lipită de aleea de vest, la sub 6 m de axul ei. Rămâne de hotărât de echipă |
 | Câte un punct pentru fiecare apariție pe hartă | Red Bull și 5 To Go apar de trei ori, cinci standuri de mâncare de două ori. Id-urile sunt numerotate: `partener-red-bull`, `-2`, `-3` |
 | Un grup de automate lipite este un singur punct | Cele patru automate de top-up de la intrarea de vest și cele patru de lângă toaleta de nord |
 | `brand` doar la parteneri și la locurile „by” un partener | La standurile comercianților, numele este chiar comerciantul |
@@ -99,7 +110,7 @@ Legenda a fost citită din imaginea oficială (3840 × 2016 px) mărită de dou�
 - **Backend:** încarcă elementele `poi` din `map/demo-map.geojson` odată cu zonele și le servește. Cifrele unei zone se leagă de punctele din ea prin `zone_id`. Copia hărții din `backend/festflow/seed_data/` a fost adusă la zi în același PR, pentru că `tests/test_content.py` cere să fie identică cu originalul; încărcarea de azi ia din ea doar perimetrul și zonele, deci nu se schimbă nimic în API.
 - **Aplicația iOS:** un strat de puncte pe ecranul cu harta, cu pictograma după `category`. Fără geofence-uri și fără evenimente pentru puncte.
 - **Panoul web:** un strat de puncte, cu filtru pe categorie și pe marcă.
-- **Motorul de simulare:** nu este afectat și nu folosește punctele. Camera de control nu le arată: harta trimisă paginii din `engine/observe.py` nu le cuprinde. De adăugat de cine lucrează la ea, dacă se vrea.
+- **Simulatorul:** telefoanele virtuale merg spre zone, iar punctele nu schimbă zonele, aleile sau porțile. Un motor care vrea opriri la un punct ia nodul de alee cel mai apropiat de el (rețeta este în `map/README.md`).
 
 ### Observații despre harta existentă, lăsată neschimbată
 

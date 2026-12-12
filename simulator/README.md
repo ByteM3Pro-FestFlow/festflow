@@ -121,7 +121,7 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 uv run pytest                           # testele, inclusiv seara de aur
 uv run ruff check . && uv run ruff format --check .
 node tools/ui_smoke.mjs                 # verifică protocolul pe un server pornit
-uv run festflow-sim map build           # regenerează harta din map/demo-map.toml
+uv run festflow-sim map build           # regenerează GeoJSON-ul, desenul și listele de puncte de interes
 uv run festflow-sim map check
 ```
 
