@@ -16,6 +16,16 @@ Simulatorul nu primește conexiuni: citește des coada și raportează rezultatu
 
 `created_at` și `resolved_at` sunt ore reale, date de bază; `issued_at` este pe ceasul
 evenimentului, din `clock.py`.
+
+Două alegeri de care trebuie să țină cine pune comenzi în coadă:
+
+- `enqueue` ia `evening_lock.writing`, ca golirea serii să nu lase în urmă o comandă scrisă în
+  timpul ei. Un apelant care ține deja blocate rânduri pe care golirea le șterge poate ajunge la
+  un impas cu ea; PostgreSQL îl oprește pe unul dintre cei doi cu o eroare, nu așteaptă la
+  nesfârșit. Pune comanda în coadă cât mai devreme în tranzacție.
+- `created_at` este `now()` din bază, adică începutul tranzacției care pune comanda în coadă. O
+  tranzacție lungă îi lasă simulatorului mai puțin de COMMAND_EXPIRY_SECONDS după ce comanda
+  devine vizibilă, deci tranzacția apelantului trebuie să fie scurtă.
 """
 
 from datetime import datetime, timedelta

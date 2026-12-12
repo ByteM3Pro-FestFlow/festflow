@@ -168,7 +168,7 @@ def test_after_returns_only_later_commands(api):
     assert polled(api, after=2**63) == []
 
 
-@pytest.mark.parametrize("after", ["-1", "abc", "1.5"])
+@pytest.mark.parametrize("after", ["-1", "abc", "1.5", ""])
 def test_an_invalid_after_is_not_found(api, after):
     response = api.get(POLL, params={"after": after})
     assert response.status_code == 404
