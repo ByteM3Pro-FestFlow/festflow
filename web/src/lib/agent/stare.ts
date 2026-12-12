@@ -69,7 +69,7 @@ export function aplica(t: TablouAgent, ev: Eveniment): TablouAgent {
       return inActiuni(t, ev.decizieId, (a) => (a.stare === "in_anulare" ? { ...a, stare: "aplicata", anulareRefuzata: ev.text } : null));
     case "mod": {
       // Un agent neconfigurat pe server nu are mod de schimbat.
-      if (t.stare.fel === "indisponibil") return t;
+      if (t.stare.fel === "indisponibil" || t.stare.fel === "necitit") return t;
       const stare = stareDupaMod(ev.mod, t.stare);
       return ev.mod === t.mod && stare === t.stare ? t : { ...t, mod: ev.mod, stare };
     }

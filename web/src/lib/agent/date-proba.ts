@@ -13,6 +13,7 @@ export const TABLOU_PROBA: TablouAgent = {
   mod: "autonom",
   stare: { fel: "activ" },
   oraSerii: "21:40",
+  faraDate: {},
   simulat: true,
   decizii: [
     {

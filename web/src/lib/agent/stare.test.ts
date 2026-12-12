@@ -40,6 +40,7 @@ const tablou = (decizii: Decizie[], extra: Partial<TablouAgent> = {}): TablouAge
   ],
   oraSerii: "21:40",
   simulat: true,
+  faraDate: {},
   ...extra,
 });
 

@@ -16,9 +16,11 @@ export function textStare(s: StareAgent): string {
     case "oprit":
       return "Agent oprit";
     case "pauza":
-      return `Agent în pauză de la ${s.din}: ${propozitie(s.text)} Dispecerul lucrează mai departe.`;
+      return `Agent în pauză${s.din ? ` de la ${s.din}` : ""}: ${propozitie(s.text)} Dispecerul lucrează mai departe.`;
     case "indisponibil":
       return `Agent indisponibil: ${s.text}`;
+    case "necitit":
+      return "Se citește starea agentului…";
   }
 }
 

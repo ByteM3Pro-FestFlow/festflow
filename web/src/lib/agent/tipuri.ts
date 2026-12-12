@@ -1,5 +1,5 @@
 // Modelul de vedere al secțiunii „Agent”: ce arată pagina din care un om supraveghează agentul de operațiuni.
-// Contractul backendului nu există încă; un task ulterior transformă răspunsul API-ului în aceste tipuri.
+// Răspunsurile API-ului devin aceste tipuri doar în `din-api.ts`; restul paginii nu știe numele câmpurilor din contract.
 // Orele sunt ore ale serii, ca „21:40”.
 
 /** O cifră despre vizitatori: ascunsă sub 10 telefoane, lipsă când serverul nu o dă. */
@@ -8,11 +8,16 @@ export type ModAgent = "oprit" | "supravegheat" | "autonom";
 export type StareAgent =
   | { fel: "activ" }
   | { fel: "oprit" }
-  | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string /* ora serii, "21:40" */ }
+  /** `din`: ora serii la care a intrat în pauză, doar când serverul o spune (contractul de acum nu o dă). */
+  | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din?: string /* ora serii, "21:40" */ }
   /** Agentul nu este configurat pe server: modul nu se poate schimba. */
-  | { fel: "indisponibil"; text: string };
+  | { fel: "indisponibil"; text: string }
+  /** Pagina nu a primit încă prima stare de la server. */
+  | { fel: "necitit" };
 export type StareActiune =
-  | "propusa" | "in_executie" | "in_anulare" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
+  | "propusa" | "in_executie" | "in_anulare" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata"
+  /** O stare pe care serverul o trimite, dar pe care panoul nu o cunoaște încă. */
+  | "necunoscuta";
 /** `automata`: agentul o aplică singur; `cu_accept`: așteaptă acceptul omului. */
 export type Treapta = "automata" | "cu_accept";
 export type Autor = "regula" | "agent" | "om";
@@ -35,6 +40,8 @@ export type Actiune = {
   loc: Loc | null;
   /** Minute ale serii până expiră propunerea; doar la "propusa". */
   expiraInMin?: number;
+  /** Momentul expirării pe ceasul serii, în ms; din el se pune la zi `expiraInMin` cât trece seara. */
+  expiraLaMs?: number;
   /** Textul limitei care a oprit-o; doar la "refuzata". */
   motivRefuz?: string;
   /** Ora serii la care a fost aplicată; doar la "aplicata", "in_anulare" și "anulata". */
@@ -43,6 +50,8 @@ export type Actiune = {
   anulareRefuzata?: string;
   /** Vine de la server: anularea mai este posibilă. */
   sePoateAnula: boolean;
+  /** Câți angajați, de unde și unde; doar la mutările de angajați. */
+  mutare?: { n: number; deLa: Loc | null; la: Loc };
 };
 /** Un rând din rezultatul măsurat după o decizie: `maiBine` spune în ce sens e o îmbunătățire, dacă serverul o știe. */
 export type RandRezultat = {
@@ -65,6 +74,10 @@ export type Decizie = {
   fel: "actiune" | "fara_actiune" | "intrebare";
   /** Întrebarea pentru om; doar la "intrebare". Răspunsul se dă în chat. */
   intrebare?: string;
+  /** Numărul schimbării de pe server: o versiune cu număr mai mic decât cea știută este mai veche și nu o înlocuiește. */
+  revizie?: number;
+  /** Momentul deciziei pe ceasul serii, în ms, ca o decizie sosită mai târziu să-și găsească locul în flux. */
+  moment?: number;
 };
 /** Personalul unei porți față de sosirile din următoarele 15 minute. Toate cifrele vin calculate de backend. */
 export type PoartaPersonal = {
@@ -81,17 +94,19 @@ export type PoartaPersonal = {
   lipsa: number | null;
   /** De unde vine estimarea sosirilor. */
   sursa: "zone_apropiere" | "impartire" | "intrari";
-  laOra: string; vechimeSec: number; invechit: boolean;
+  /** Vârsta tabloului operațional, în secunde, cum o spune serverul; `null` când nu o spune. */
+  laOra: string; vechimeSec: number | null; invechit: boolean;
 };
+/** `null`: simulatorul nu trimite cifra (de exemplu, timpul de răspuns înainte de primul incident). */
 export type Scor = {
   acoperireMedie: number;          // 0..1, media de la începutul serii
   minuteNeacoperite: number;       // minute-om
   asteptareMaxSec: number;
-  minuteCoadaPorti: number;        // minute-om petrecute la cozile porților
+  minuteCoadaPorti: number | null; // minute-om petrecute la cozile porților
   incidenteRezolvate: number; incidentePierdute: number;
   raspunsMediuSec: number | null;
-  serviti: number; renuntari: number;   // la standuri
-  intrati: number;
+  serviti: number | null; renuntari: number | null;   // la standuri
+  intrati: number | null;
   mutari: number;                  // mutări de angajați
 };
 /** Scorul simulatorului pentru rularea de acum și pentru cele două rulări de referință ale aceleiași seri. */
@@ -100,9 +115,13 @@ export type TreiScoruri = {
   acum: Scor | null;
   /** Rulările de referință, tăiate la aceeași oră a serii ca rularea de acum; null când nu sunt comparabile. */
   referinte: { faraDispecer: Scor; doarDispecer: Scor } | null;
+  /** Adevărat când tabloul operațional nu mai vine: cifrele sunt ultimele primite, nu cele de acum. */
+  vechi?: boolean;
 };
 /** O regulă permanentă dată agentului de om. */
 export type Regula = { id: string; text: string; adaugataLa: string };
+/** Părțile paginii care se citesc separat de pe server; fiecare poate lipsi fără să le strice pe celelalte. */
+export type ParteTablou = "decizii" | "porti" | "scor" | "reguli";
 export type TablouAgent = {
   mod: ModAgent; stare: StareAgent;
   decizii: Decizie[];           // cele mai noi întâi
@@ -111,6 +130,25 @@ export type TablouAgent = {
   reguli: Regula[];
   oraSerii: string;
   simulat: boolean;
+  /** Părțile pe care serverul nu le-a dat la ultima citire, cu motivul: pagina scrie „fără date”, nu zero. */
+  faraDate: Partial<Record<ParteTablou, string>>;
+};
+/** O citire a ceasului serii: ora de acum și cât de repede merge, ca pagina să știe ora și între două citiri. */
+export type CeasSerii = { acumMs: number; viteza: number; merge: boolean };
+/** O parte a tabloului citită de server: datele, sau de ce lipsesc, în cuvinte. */
+export type Parte<T> = { ok: true; date: T } | { ok: false; text: string };
+/**
+ * Ce întoarce ruta `GET /api/server/agent`: părțile cerute, fiecare reușită sau nu pe cont propriu. O parte care
+ * lipsește din obiect nu a fost cerută. `revizie` este numărul de la care se cer schimbările deciziilor.
+ */
+export type InstantaneuAgent = {
+  ceas: CeasSerii | null;
+  simulat: boolean | null;
+  agent?: Parte<{ mod: ModAgent; stare: StareAgent }>;
+  decizii?: Parte<{ decizii: Decizie[]; revizie: number }>;
+  porti?: Parte<PoartaPersonal[]>;
+  scor?: Parte<TreiScoruri | null>;
+  reguli?: Parte<Regula[]>;
 };
 export type Raspuns = { ok: true } | { ok: false; mesaj: string };
 export type ComenziAgent = {

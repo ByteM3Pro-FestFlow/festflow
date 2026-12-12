@@ -233,8 +233,7 @@ export function useOra(ceas: Ceas | null) {
   return acum;
 }
 
-export const oraLocala = (ms: number) =>
-  new Date(ms).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Bucharest" });
+export { oraLocala } from "./ora";
 
 export function useMarionete(activ = true) {
   const [lista, setLista] = useState<Marioneta[]>([]);

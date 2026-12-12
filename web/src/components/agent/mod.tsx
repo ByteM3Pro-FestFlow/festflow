@@ -32,7 +32,7 @@ export function ModAgent({ mod, stare, onMod }: PropsMod) {
   const zbor = useRef(false);
   const butoane = useRef<Partial<Record<Mod, HTMLButtonElement | null>>>({});
 
-  const indisponibil = stare.fel === "indisponibil";
+  const indisponibil = stare.fel === "indisponibil" || stare.fel === "necitit";
   const afisat = modAfisat(s);
   const blocat = indisponibil || s.inZbor !== null;
 

@@ -36,7 +36,8 @@ export const textProcent = (x: number) =>
   bun(x) ? `${Math.min(100, Math.floor(x * 100 + 1e-9)) + 0}%` : "–";
 
 // Ce cere omul întâi: o propunere, apoi ce rulează (o execuție sau o anulare), apoi ce s-a aplicat și se mai poate anula; la urmă ce s-a oprit.
-const ORDINE: StareActiune[] = ["propusa", "in_executie", "in_anulare", "aplicata", "anulata", "refuzata", "esuata", "respinsa", "expirata"];
+// O stare necunoscută panoului vine ultima: nu cere nimic omului.
+const ORDINE: StareActiune[] = ["propusa", "in_executie", "in_anulare", "aplicata", "anulata", "refuzata", "esuata", "respinsa", "expirata", "necunoscuta"];
 
 /** Starea arătată pentru o decizie întreagă: a acțiunii ei care cere atenție întâi. */
 export const stareaDeciziei = (d: Decizie): StareActiune | null =>
@@ -49,7 +50,7 @@ const bun = (n: number | null): n is number => n !== null && Number.isFinite(n) 
 export const textNumar = (n: number | null) => (bun(n) ? (n + 0).toLocaleString("ro-RO") : "–");
 
 /** Minute-om: câte minute a lipsit câte un angajat, adunate. */
-export const textMinuteOm = (n: number) => (bun(n) ? `${textNumar(n)} min-om` : "–");
+export const textMinuteOm = (n: number | null) => (bun(n) ? `${textNumar(n)} min-om` : "–");
 
 /** O durată care poate lipsi. */
 export const textDurata = (sec: number | null) => (bun(sec) ? textSecunde(sec + 0) : "–");

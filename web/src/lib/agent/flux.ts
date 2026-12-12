@@ -54,6 +54,8 @@ function etichetaStare(stare: StareActiune, actiuni: Actiune[]): Eticheta {
       return { text: "Respinsă", ton: "discret" };
     case "expirata":
       return { text: "Expirată: nu a fost acceptată la timp", ton: "discret" };
+    case "necunoscuta":
+      return { text: "Stare necunoscută", ton: "discret" };
   }
 }
 

@@ -128,7 +128,7 @@ test("trei scoruri de la aceeași oră a serii, cu ambele rulări de referință
   for (const s of [t.scor.acum, t.scor.referinte.doarDispecer, t.scor.referinte.faraDispecer]) {
     assert.ok(s.acoperireMedie >= 0 && s.acoperireMedie <= 1);
     // Vizitatorii numărați de scor (serviți, au renunțat, au intrat) nu sunt niciodată un grup sub 10.
-    for (const n of [s.serviti, s.renuntari, s.intrati]) assert.ok(n === 0 || n >= 10, String(n));
+    for (const n of [s.serviti, s.renuntari, s.intrati]) assert.ok(n !== null && (n === 0 || n >= 10), String(n));
   }
 });
 
