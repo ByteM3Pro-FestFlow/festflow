@@ -68,8 +68,8 @@ def notify(target=("poi", "food-corner-bar"), suggest=None):
     return act("notify_visitors", **fields)
 
 
-def past(action, status="executing", at=NOW - timedelta(hours=1), undo=False):
-    return Past(action=action, status=status, at=at, undo=undo)
+def past(action, status="executing", at=NOW - timedelta(hours=1), undo=False, effect=None):
+    return Past(action=action, status=status, at=at, undo=undo, effect=effect)
 
 
 def totals():
@@ -95,9 +95,10 @@ def staffing(kind, id, name, **present):
     }  # fmt: skip
 
 
-def gate(id, name, open=True):
+def gate(id, name, open=True, base_lanes=2):
     return {
-        "gate_id": id, "name": name, "open": open, "lanes": 2, "base_lanes": 2, "staff": 3,
+        "gate_id": id, "name": name, "open": open, "lanes": base_lanes, "base_lanes": base_lanes,
+        "staff": 3,
         "queue": 10, "wait_seconds": 60, "entries_5m": 30,
     }  # fmt: skip
 
@@ -654,6 +655,7 @@ def test_refusals_are_short_romanian_sentences():
         (move(count=5), [], PICTURE),
         (move(count=2, source=("gate", "poarta-vest"), to=("zone", "beraria")), [], PICTURE),
         (move(role="medical"), [], PICTURE),
+        (act("set_gate_lanes", gate_id="poarta-vest", lanes=5), [], PICTURE),
         (move(to=("gate", "poarta-est")), [past(move(to=("gate", "poarta-est")), at=NOW)], PICTURE),
         (notify(), [past(notify(), at=NOW)], PICTURE),
     ]
@@ -665,6 +667,99 @@ def test_refusals_are_short_romanian_sentences():
         assert "staff" not in refusal.message and "hotărâre" not in refusal.message
     superseded = guardrails.undo_refusal_superseded()
     assert superseded.code == "superseded" and 0 < len(superseded.message) <= 300
+
+
+# --- G8: culoarele de bază ---
+
+
+def lanes(count, gate_id="poarta-vest"):
+    return act("set_gate_lanes", gate_id=gate_id, lanes=count)
+
+
+def lanes_past(
+    previous, status="applied", at=NOW - timedelta(hours=1), gate_id="poarta-vest", undo=False
+):
+    effect = schemas.CommandEffect(previous_lanes=previous) if previous is not None else None
+    return past(lanes(previous or 1, gate_id), status, at=at, undo=undo, effect=effect)
+
+
+def with_base(base, other_base=2):
+    """Tabloul de la 21:00 cu culoarele de bază date la Poarta Vest (și la Poarta Est)."""
+    gates = [
+        gate("poarta-vest", "Acces rapid Vest", base_lanes=base),
+        gate("poarta-est", "Acces rapid Est", False, base_lanes=other_base),
+    ]
+    return picture(gates=gates)
+
+
+def test_g8_baseline_from_the_picture():
+    # Bază 2, fără nicio schimbare a agentului: cel mult 2 + 2 = 4.
+    assert refused(lanes(4)) is None
+    assert refused(lanes(5)) == "max_gate_lanes"
+
+
+def test_g8_baseline_from_the_earliest_applied_change():
+    # Agentul a pus deja 4 (înainte erau 2): tabloul arată 4, reperul rămâne 2, deci cel mult 4.
+    earlier = [lanes_past(2)]
+    assert refused(lanes(4), earlier, pic=with_base(4)) is None
+    assert refused(lanes(5), earlier, pic=with_base(4)) == "max_gate_lanes"
+
+
+def test_g8_takes_the_earliest_change_whatever_the_order():
+    # 2 → 3 la 19:00, apoi 3 → 4 la 20:00: reperul este 2, nu 3.
+    earlier = [
+        lanes_past(3, at=NOW - timedelta(hours=1)),
+        lanes_past(2, at=NOW - timedelta(hours=2)),
+    ]
+    assert refused(lanes(4), earlier, pic=with_base(4)) is None
+    assert refused(lanes(5), earlier, pic=with_base(4)) == "max_gate_lanes"
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["proposed", "executing", "undoing", "undone", "refused", "failed", "rejected", "expired"],
+)
+def test_g8_only_an_applied_change_sets_the_baseline(status):
+    # Fără reper din acțiuni, contează baza din tablou: 4 + 2 = 6.
+    earlier = [lanes_past(2, status)]
+    assert refused(lanes(6), earlier, pic=with_base(4)) is None
+    assert refused(lanes(7), earlier, pic=with_base(4)) == "max_gate_lanes"
+
+
+def test_g8_an_undo_does_not_set_the_baseline():
+    earlier = [lanes_past(2, undo=True)]
+    assert refused(lanes(6), earlier, pic=with_base(4)) is None
+
+
+def test_g8_a_change_without_previous_lanes_does_not_set_the_baseline():
+    earlier = [lanes_past(None)]
+    assert refused(lanes(6), earlier, pic=with_base(4)) is None
+
+
+def test_g8_a_change_on_another_gate_does_not_count():
+    earlier = [lanes_past(1, gate_id="poarta-est")]
+    assert refused(lanes(6), earlier, pic=with_base(4)) is None
+    assert refused(lanes(7), earlier, pic=with_base(4)) == "max_gate_lanes"
+
+
+def test_g8_never_refuses_lowering():
+    # Reper 2, deci plafon 4; poarta are acum 8 (pus de altcineva): scăderea la 7 trece.
+    earlier = [lanes_past(2)]
+    assert refused(lanes(7), earlier, pic=with_base(8)) is None
+    assert refused(lanes(1), earlier, pic=with_base(8)) is None
+    # A rămâne la 8 nu este scădere.
+    assert refused(lanes(8), earlier, pic=with_base(8)) == "max_gate_lanes"
+
+
+def test_g8_follows_the_limit_given():
+    assert refused(lanes(3), limits=Limits(max_gate_lanes_increase=0)) == "max_gate_lanes"
+    assert refused(lanes(2), limits=Limits(max_gate_lanes_increase=0)) is None
+
+
+def test_g8_comes_after_g6_and_g2():
+    # În pauza de după schimbare se refuză cu `post_cooldown`, nu cu `max_gate_lanes`.
+    assert refused(lanes(9), [lanes_past(2, at=RECENT)]) == "post_cooldown"
+    assert refused(lanes(9, "poarta-nord")) == "unknown_place"
 
 
 # --- target_key ---
@@ -1081,6 +1176,7 @@ def test_limits_default():
         notification_target_seconds=900,
         notification_window_seconds=3600,
         notifications_per_window=6,
+        max_gate_lanes_increase=2,
         proposal_event_seconds=600,
         proposal_real_seconds=60,
         undo_event_seconds=1800,
@@ -1098,6 +1194,7 @@ SETTINGS = {
     "AGENT_NOTIFICATION_TARGET_SECONDS": "120",
     "AGENT_NOTIFICATION_WINDOW_SECONDS": "1200",
     "AGENT_NOTIFICATIONS_PER_WINDOW": "2",
+    "AGENT_MAX_GATE_LANES_INCREASE": "5",
     "AGENT_PROPOSAL_EVENT_SECONDS": "300",
     "AGENT_PROPOSAL_REAL_SECONDS": "30",
     "AGENT_UNDO_EVENT_SECONDS": "900",
@@ -1131,6 +1228,7 @@ def test_limits_come_from_the_environment():
             notification_target_seconds=120,
             notification_window_seconds=1200,
             notifications_per_window=2,
+            max_gate_lanes_increase=5,
             proposal_event_seconds=300,
             proposal_real_seconds=30,
             undo_event_seconds=900,
@@ -1336,4 +1434,33 @@ def test_property_notifications_never_break_the_rate_limit():
             for second, other in allowed[index + 1 :]:
                 if other == target:
                     assert second - first >= limits.notification_target_seconds
+    assert allowed_total > SEQUENCES
+
+
+def test_property_lanes_never_rise_more_than_the_limit_over_the_first_baseline():
+    rng = random.Random(4040)
+    allowed_total = 0
+    for _ in range(SEQUENCES):
+        limits = Limits(
+            max_gate_lanes_increase=rng.randint(0, 3), post_cooldown_seconds=rng.choice([0, 300])
+        )
+        first = {id: rng.randint(1, 6) for id in GATES}
+        base = dict(first)
+        history = []
+        now = AS_OF
+        for _ in range(rng.randint(1, 20)):
+            now += timedelta(seconds=rng.choice([0, 120, 301]))
+            pic = picture(gates=[gate(id, id, base_lanes=base[id]) for id in GATES], incidents=[])
+            target = rng.choice(GATES)
+            action = lanes(rng.randint(1, 12), target)
+            if guardrails.check(action, pic, True, history, now, limits) is None:
+                allowed_total += 1
+                assert action.lanes <= first[target] + limits.max_gate_lanes_increase
+                effect = schemas.CommandEffect(previous_lanes=base[target])
+                history.append(Past(action=action, status="applied", at=now, effect=effect))
+                base[target] = action.lanes
+            elif rng.random() < 0.2:
+                # Acțiuni care nu au schimbat nimic nu mută reperul.
+                status = rng.choice(["refused", "rejected", "expired", "undone"])
+                history.append(Past(action=action, status=status, at=now))
     assert allowed_total > SEQUENCES

@@ -19,6 +19,7 @@ Limitele și setările lor (secundele sunt pe ceasul evenimentului, în afară d
 | `notification_target_seconds` | `AGENT_NOTIFICATION_TARGET_SECONDS` | 900 |
 | `notification_window_seconds` | `AGENT_NOTIFICATION_WINDOW_SECONDS` | 3600 |
 | `notifications_per_window` | `AGENT_NOTIFICATIONS_PER_WINDOW` | 6 |
+| `max_gate_lanes_increase` | `AGENT_MAX_GATE_LANES_INCREASE` | 2 |
 | `proposal_event_seconds` | `AGENT_PROPOSAL_EVENT_SECONDS` | 600 |
 | `proposal_real_seconds` (secunde reale) | `AGENT_PROPOSAL_REAL_SECONDS` | 60 |
 | `undo_event_seconds` | `AGENT_UNDO_EVENT_SECONDS` | 1800 |
@@ -39,7 +40,7 @@ inclusiv în modul `off`.
 
 `check` întoarce primul refuz, în ordinea de mai jos, sau `None`. `past` sunt acțiunile de
 dinainte ale agentului în aceeași rulare, fără acțiunea verificată. Acțiunile respinse,
-expirate, refuzate, eșuate sau anulate nu contează niciodată în G4–G7. `release_staff` nu este
+expirate, refuzate, eșuate sau anulate nu contează niciodată în G4–G8. `release_staff` nu este
 refuzat niciodată: doar eliberează oameni.
 
 - G1 `stale_picture`: tabloul lipsește sau nu este la zi. La a doua verificare înseamnă că lumea
@@ -66,6 +67,13 @@ refuzat niciodată: doar eliberează oameni.
   `applied` pentru același `target` are mai puțin de `notification_target_seconds`, sau când
   sunt deja cel puțin `notifications_per_window` asemenea notificări cu mai puțin de
   `notification_window_seconds` în urmă.
+- G8 `max_gate_lanes`: `set_gate_lanes` cu `lanes` peste reperul porții plus
+  `max_gate_lanes_increase`. Reperul este `effect.previous_lanes` al celei mai vechi acțiuni
+  `set_gate_lanes` de dinainte pe aceeași poartă, `applied` și care nu este o anulare (cât avea
+  poarta înainte ca agentul s-o atingă); fără una, `base_lanes` al porții în tablou. O acțiune
+  `applied` fără `previous_lanes` nu poate fi reper și se sare. Scăderea sub `base_lanes` de
+  acum nu este refuzată niciodată aici. Simulatorul primește până la 40 de culoare, deci limita
+  stă în backend.
 
 Anularea:
 
@@ -175,6 +183,8 @@ class Limits:
     notification_target_seconds: int = 900
     notification_window_seconds: int = 3600
     notifications_per_window: int = 6
+    # Cu câte culoare de bază poate crește agentul o poartă față de cât avea înainte de el.
+    max_gate_lanes_increase: int = 2
     # O propunere se poate accepta cel puțin atât pe ceasul evenimentului...
     proposal_event_seconds: int = 600
     # ...și cel puțin atât în timp real.
@@ -203,6 +213,8 @@ class Past:
     at: datetime
     # Adevărat pentru comanda inversă trimisă de o anulare.
     undo: bool = False
+    # Ce a raportat simulatorul la aplicare (G8 citește `previous_lanes`).
+    effect: schemas.CommandEffect | None = None
 
 
 def limits() -> Limits:
@@ -218,6 +230,7 @@ def limits() -> Limits:
         notification_target_seconds=config.AGENT_NOTIFICATION_TARGET_SECONDS,
         notification_window_seconds=config.AGENT_NOTIFICATION_WINDOW_SECONDS,
         notifications_per_window=config.AGENT_NOTIFICATIONS_PER_WINDOW,
+        max_gate_lanes_increase=config.AGENT_MAX_GATE_LANES_INCREASE,
         proposal_event_seconds=config.AGENT_PROPOSAL_EVENT_SECONDS,
         proposal_real_seconds=config.AGENT_PROPOSAL_REAL_SECONDS,
         undo_event_seconds=config.AGENT_UNDO_EVENT_SECONDS,
@@ -468,6 +481,38 @@ def _check_notifications(
     return None
 
 
+def _check_lanes(
+    action: Any, picture: schemas.OperationsUpdate, past: Sequence[Past], limits: Limits
+) -> schemas.Refusal | None:
+    """G8: cu cât poate crește agentul culoarele de bază ale unei porți."""
+    gate = next(gate for gate in picture.gates if gate.gate_id == action.gate_id)
+    if action.lanes < gate.base_lanes:
+        return None
+    touched = [
+        earlier
+        for earlier in past
+        if _kind(earlier.action) == "set_gate_lanes"
+        and earlier.action.gate_id == action.gate_id
+        and earlier.status == "applied"
+        and not earlier.undo
+        and _previous(earlier.effect, "previous_lanes") is not None
+    ]
+    if touched:
+        baseline = min(touched, key=lambda earlier: earlier.at).effect.previous_lanes
+    else:
+        baseline = gate.base_lanes
+    ceiling = baseline + limits.max_gate_lanes_increase
+    if action.lanes <= ceiling:
+        return None
+    name = gate.name or _place("gate", gate.gate_id, {})
+    return _refusal(
+        "max_gate_lanes",
+        f"La {name} pot fi cel mult {_count(ceiling, 'culoar', 'culoare')} de bază, "
+        f"cu {limits.max_gate_lanes_increase} peste cele {baseline} de dinainte, "
+        f"iar acțiunea cere {action.lanes}.",
+    )
+
+
 def check(
     action: schemas.Action,
     picture: schemas.OperationsUpdate | None,
@@ -476,7 +521,7 @@ def check(
     now: datetime,
     limits: Limits,
 ) -> schemas.Refusal | None:
-    """Primul refuz din G1–G7 sau `None` dacă acțiunea poate pleca. Vezi regulile de sus."""
+    """Primul refuz din G1–G8 sau `None` dacă acțiunea poate pleca. Vezi regulile de sus."""
     kind = _kind(action)
     if kind == "release_staff":
         return None
@@ -518,6 +563,9 @@ def check(
     # G7
     if kind == "notify_visitors":
         return _check_notifications(action, past, now, limits)
+    # G8
+    if kind == "set_gate_lanes":
+        return _check_lanes(action, picture, past, limits)
     return None
 
 
