@@ -156,6 +156,7 @@ body_case "o frază de produs" 0 "Mesajul către staff este generat cu Claude pr
 body_case "written by Andrei" 0 "The README was written by Andrei; it explains how Claude reaches the MCP server."
 body_case "robot cu o unealtă obișnuită" 0 "🤖 Generated with XcodeGen"
 body_case "Regenerated with" 0 "Regenerated with Claude in mind"
+body_case "Generated with Cursorless" 0 "Generated with Cursorless, a voice tool"
 body_case "adresa GitHub" 0 "Merged by GitHub <noreply@github.com>"
 body_case "corp cu Fable ca subiect" 0 "Rutează taskurile complexe la Fable (\`claude-fable-5-2\`)"
 commit_case "subiect: Route complex tasks to Fable" 0 "Route complex tasks to Fable"
@@ -187,6 +188,7 @@ commit_case "autor cu ANTHROPIC.COM" 1 "Add login" "$human_name" "ana@ANTHROPIC.
 commit_case "committer cu nume de agent" 1 "Add login" "$human_name" "$human_email" "Codex" "ana@example.com"
 commit_case "committer cu adresă de agent" 1 "Add login" "$human_name" "$human_email" "Robot" "copilot@example.com"
 commit_case "autor Devinder Singh" 0 "Add login" "Devinder Singh" "devinder@example.com"
+commit_case "autor Ana Mclaude" 0 "Add login" "Ana Mclaude" "ana@example.com"
 commit_case "autor cu domeniu opus" 0 "Add login" "$human_name" "ana@opus-studio.ro"
 commit_case "merge făcut de GitHub" 0 "Merge pull request #1 from org/feat" \
   "Ana Pop" "123+anapop@users.noreply.github.com" "GitHub" "noreply@github.com"

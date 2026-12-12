@@ -16,7 +16,6 @@ GitHub Actions rulează verificările fiecărui domeniu la orice PR (în orice r
 | `web` | Lint, teste (pică și dacă nu rulează niciun test), build, clientul API generat la zi | `cd web && npm ci && npm run lint && npm test && npm run build`<br>`npm run api && git diff --exit-code -- src/lib/api/schema.d.ts` |
 | `design` | Fișierele din `design/generated/` sunt la zi cu `tokens.json` | `node design/build.mjs --check` |
 | `sensors` | Fiecare `sensors/tests/test_*.py`, rulat ca script, cu pachetele din `requirements.txt` | `cd sensors && rc=0; for t in tests/test_*.py; do python3 "$t" \|\| rc=1; done; exit $rc` |
-| `attribution-selftest` | Autotestul verificării de atribuire, cu copia din PR a scriptului | `bash .github/scripts/test-check-attribution.sh` |
 
 Aplicația iOS nu are job: cere un runner macOS.
 
@@ -38,7 +37,7 @@ Regulile stau în `scripts/changed-areas.sh`, care se poate rula și local: `bas
 | `web` | `web/`, `contracts/`, `design/`, `map/` | Panoul importă harta, jetoanele de design și tipurile generate din contract |
 | `design` | `design/` | `build.mjs --check` compară doar `design/generated/` cu `tokens.json` |
 | `sensors` | `sensors/` | |
-| toate, plus `attribution-selftest` | `.github/` | O schimbare de CI poate strica orice |
+| toate | `.github/` | O schimbare de CI poate strica orice |
 
 Pentru un PR, diferența este între baza lui și vârf (`bază...vârf`, adică doar ce s-a schimbat pe ramură). Pentru un push pe `main`, este între vechiul și noul vârf. Dacă vechiul vârf nu se cunoaște (ramură nouă, istorie rescrisă) sau diferența nu se poate calcula, rulează tot. Un PR doar cu documentație costă doar `changes` și `attribution`.
 
@@ -81,8 +80,9 @@ Dacă pică un commit, scoate linia: `git commit --amend` pentru ultimul commit,
 
 ### Ce se verifică și cu ce
 
-- **La un PR.** Jobul rulează pe `pull_request_target`, deci fluxul și scriptul vin din ramura de bază. Un PR nu poate slăbi verificarea care îl judecă. Commit-urile PR-ului se aduc doar ca date (`git fetch origin refs/pull/<n>/head`), nu se scot în directorul de lucru, iar nimic din ele nu se execută. Se verifică commit-urile dintre baza și vârful PR-ului, plus titlul și descrierea.
-- **Copia din PR a scriptului.** Pe ea o testează jobul `attribution-selftest` din `ci.yml`, când se schimbă `.github/`.
+- **La un PR.** Jobul rulează pe `pull_request`, cu fluxul și scriptul din PR. Se verifică commit-urile dintre baza și vârful PR-ului, plus titlul și descrierea.
+- **Limita: un PR își poate slăbi singur verificarea.** Un PR care schimbă `.github/` poate schimba și verificarea care îl judecă. Orice PR care atinge `.github/` se citește deci de un om sau de orchestrator înainte de integrare.
+- **De ce nu `pull_request_target`.** Din 8 decembrie 2025, GitHub ia fluxul `pull_request_target` și commit-ul scos mereu din ramura implicită (`main`), oricare ar fi baza PR-ului. Cât `attribution.yml` nu este pe `main`, un astfel de flux nu pornește deloc. După integrare, un PR separat îl poate muta pe `pull_request_target`: atunci fiecare PR, spre orice ramură, ar fi judecat de scriptul din `main`.
 - **Ramuri fără fluxul de atribuire.** Un PR spre o ramură care nu conține încă `attribution.yml` nu primește verificarea, așa că ramurile de domeniu se aduc la zi din `main`.
 - **La un push pe `main`.** Se verifică commit-urile dintre vechiul și noul vârf. Dacă vechiul vârf este zero sau nu se cunoaște, se verifică toată istoria până la noul vârf (`--history`, câteva zeci de secunde).
 - **Textele PR-ului.** Titlul și descrierea ajung la script doar prin variabilele de mediu `PR_TITLE` și `PR_BODY`, niciodată scrise direct într-o comandă. Un text cu `` ` ``, `$(…)` sau ghilimele nu se execută.

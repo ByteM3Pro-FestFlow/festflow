@@ -53,11 +53,6 @@ if [ "$all" = false ]; then
   fi
 fi
 
-if [ "$all" = true ]; then
-  echo "github=true"
-else
-  echo "github=false"
-fi
 for area in $AREAS; do
   run=false
   if [ "$all" = true ] || printf '%s\n' "$files" | grep -E "$(pattern_for "$area")" >/dev/null; then

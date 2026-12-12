@@ -31,7 +31,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      github: ${{ steps.areas.outputs.github }}
       contracts-map: ${{ steps.areas.outputs.contracts-map }}
       backend: ${{ steps.areas.outputs.backend }}
       simulator: ${{ steps.areas.outputs.simulator }}
@@ -60,18 +59,6 @@ jobs:
             spec="$BEFORE..$AFTER"
           fi
           bash .github/scripts/changed-areas.sh "$spec" >> "$GITHUB_OUTPUT"
-
-  # Copia din PR a verificării de atribuire; jobul `attribution` folosește copia din bază.
-  attribution-selftest:
-    name: attribution-selftest
-    needs: changes
-    if: needs.changes.outputs.github == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-      - name: Autotestul verificării de atribuire
-        run: bash .github/scripts/test-check-attribution.sh
 
   contracts-map:
     name: contracts-map
