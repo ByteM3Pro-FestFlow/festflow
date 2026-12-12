@@ -113,7 +113,7 @@ export class SensorsPanel {
 
     if (this.kind === "gates") html += this.gatesTable();
     else html += this.kindsTable(st) + this.selectedBox(st, sensors) + this.sensorsTable(st, sensors, waitCls);
-    html += `<div class="note">DATE SIMULATE. Senzorii de coadă numără ca unitatea reală în modul „coadă la bar”: oameni la rând, serviți și așteptarea estimată. Click pe un stand: harta îl arată, cu coada lui. Cozile sunt un strat peste seară: oamenii de pe hartă nu merg la stand, iar cifrele nu se trimit încă la API.</div>`;
+    html += `<div class="note">Date simulate. Senzorii de coadă numără ca unitatea reală în modul „coadă la bar”: oameni la rând, serviți și așteptarea estimată. Click pe un stand: harta îl arată, cu coada lui. Cozile sunt un strat peste seară: oamenii de pe hartă nu merg la stand, iar cifrele nu se trimit încă la API.</div>`;
     this.el.innerHTML = html;
   }
 

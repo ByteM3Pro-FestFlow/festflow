@@ -2,6 +2,18 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: camera de control pe tema comună (#194)
+
+**Stare:** gata. Motorul, scenariul, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră nu s-a schimbat.
+
+- **Culorile:** `style.css` este pe variabilele `--ff-*` (corespondența din macheta `design/machete/planse/40-simulator/style-dupa.css`, îmbinată peste fișierul de azi), iar cele aproape 190 de culori din fișierele JavaScript se citesc o dată din aceleași variabile, în `ui/theme.js`. În `ui/` nu mai e scrisă nicio culoare în afara copiei de tokeni; `tests/test_theme.py` verifică asta.
+- **Harta:** conturul unei zone spune accesul (plin la „cu bilet”, întrerupt la promenadă), umplerea spune încărcarea, cu pragurile panoului (80 % și 100 %; înainte 50/85 % pe hartă și 70/90 % în tabel). Perimetrul este o linie întreruptă. Personalul are un singur violet, iar forma spune rolul. Punctele de interes sunt gri. Elementul ales și telefoanele echipei sunt în rozul de brand.
+- **Tokenii și literele:** `ui/tokens.css` este copia `design/generated/tokens.css`, verificată de un test; `ui/fonts/` ține literele panoului, cu licența OFL.
+- **Cuvintele:** „Date simulate” (pastilă cu contur), „În incintă”, „Cu bilet”.
+- **Unde se abate de la machetă:** modurile „Stare”, „Destinație” și „Telefon vs realitate” nu apar în machetă; folosesc culorile temei, cu legenda lor. „Destinație” are nevoie de zece culori, pe care tokenii nu le au: sunt culorile temei și amestecuri ale lor. În grafice, sosirile și intrările sunt albe, plecările și ieșirile gri, cozile aurii, iar estimarea violet, ca verdele să rămână doar pentru încărcare. Inelul telefonului real care merge singur este roz, nu verde.
+- **Verificat:** `uv run pytest`, `ruff`, `festflow-sim golden --check`, `node tools/ui_smoke.mjs`, `node tools/unit_scene_check.mjs`. În Chrome fără interfață, la 1440×900, pe „Seara demo” la 22:48: fila „Zone”, „Grafice”, „Senzori” cu fereastra cozii, o zonă aleasă, „Personal”, modurile „Stare” și „Destinație”. Fără erori în consolă.
+- **Neverificat:** pe un telefon și în panoul web (`/live`, `/simulare`), unde pagina apare încadrată.
+
 ## 12 decembrie 2026: ce vede senzorul de la stand
 
 **Stare:** gata în camera de control. Motorul și protocolul nu s-au schimbat: pagina construiește vederea din `status.sensors`.

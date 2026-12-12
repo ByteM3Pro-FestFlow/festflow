@@ -13,6 +13,7 @@ import { pref, setPref } from "./prefs.js";
 import { PoiList, poiCategories, poiIcon, poiStyle, categoryLabel } from "./poi.js";
 import { ROW as STAND, SensorsPanel, standAt } from "./sensors.js";
 import { QueuePopup } from "./standqueue.js";
+import { NEARLY_FULL, OVER_CAPACITY, T } from "./theme.js";
 import { $, $$, h, esc, fmt, toast, debounce, typing } from "./dom.js";
 
 const SPEEDS = [1, 10, 30, 72, 180, 720];
@@ -1376,7 +1377,7 @@ function renderLegend(now) {
       rows.push(`<div class="lg-sep" title="Click pe o categorie: o arăți sau o ascunzi">Puncte de interes</div><div class="lg-inline poi-chips">${cats.map((c) => `<button class="lg-poi ${app.poiHidden.has(c.id) ? "off" : ""}" data-poi-cat="${esc(c.id)}" title="${esc(c.label)}: ${fmt(c.count)}">${poiIcon(c.id, 16)}${esc(c.label)} <b>${fmt(c.count)}</b></button>`).join("")}</div>`);
     }
     const bits = [];
-    if (app.layers.heat) bits.push(`<span><i class="sq" style="background:rgba(245,176,49,.45)"></i>zonă &lt;50%</span><span><i class="sq" style="background:rgba(255,140,60,.6)"></i>50–85%</span><span><i class="sq" style="background:rgba(255,84,104,.7)"></i>&gt;85%</span>`);
+    if (app.layers.heat) bits.push(`<span><i class="sq load-low"></i>zonă &lt;${NEARLY_FULL * 100}%</span><span><i class="sq load-high"></i>${NEARLY_FULL * 100}–${OVER_CAPACITY * 100}%</span><span><i class="sq load-full"></i>&gt;${OVER_CAPACITY * 100}%</span>`);
     bits.push(`<span><i class="gate"></i>poartă: nr. = coadă</span>`);
     if (app.layers.queues && app.layers.pois && app.state.status?.sensors) bits.push(`<span><i class="qb"></i>stand: oameni la coadă</span><span><i class="qb warn"></i>peste 5 min</span><span><i class="qb bad"></i>peste 10 min</span>`);
     if (app.layers.density) bits.push(`<span><i class="ln"></i>alee aglomerată</span>`);
@@ -1435,12 +1436,12 @@ function describeHit(hit) {
         accent: roleStyle(role).color,
       };
     }
-    if (flags & FLAG.PUPPET && flags & FLAG.AUTO) return { title: `Telefon real #${hit.id} · merge singur`, lines: [`${STATE_LABELS[f.attrs[4 * i + 1]] ?? ""}, ${zn}`, "Click: unde merge și comutatorul · tras cu mouse-ul, se oprește"], accent: "#4fd18b" };
-    if (flags & FLAG.PUPPET) return { title: `Marionetă #${hit.id}`, lines: [`telefon mutat cu mouse-ul, ${zn}`, "Unealta Marionetă: trage ca s-o muți"], accent: "#ff5fa2" };
+    if (flags & FLAG.PUPPET && flags & FLAG.AUTO) return { title: `Telefon real #${hit.id} · merge singur`, lines: [`${STATE_LABELS[f.attrs[4 * i + 1]] ?? ""}, ${zn}`, "Click: unde merge și comutatorul · tras cu mouse-ul, se oprește"], accent: T.brand };
+    if (flags & FLAG.PUPPET) return { title: `Marionetă #${hit.id}`, lines: [`telefon mutat cu mouse-ul, ${zn}`, "Unealta Marionetă: trage ca s-o muți"], accent: T.brand };
     return {
       title: `Vizitator #${hit.id} · ${flags & FLAG.TICKET ? "cu bilet" : "promenadă"}${flags & FLAG.APP ? " · aplicație" : ""}`,
       lines: [`${STATE_LABELS[f.attrs[4 * i + 1]] ?? ""}, ${zn}${dn}`, flags & FLAG.MISMATCH ? "telefonul crede că e în altă zonă" : "", flags & FLAG.MANUAL ? "dirijat manual" : ""],
-      accent: flags & FLAG.TICKET ? "#f5b031" : "#2fc6e8",
+      accent: flags & FLAG.TICKET ? T.ticket : T.promenade,
     };
   }
   if (hit.kind === "gate") {
@@ -1452,7 +1453,7 @@ function describeHit(hit) {
         `${row.open === false ? "ÎNCHISĂ" : "deschisă"} · coadă ${fmt(row.queue)} · așteptare ${fmtWait(row.wait_s)}`,
         `${fmt(row.lanes)} culoare${row.staff ? ` (${fmt(row.staff)} de la personal)` : ""} · ${fmt(row.in_5m)} intrări în 5 min`,
       ] : [],
-      accent: row?.open === false ? "#ff5468" : "#4fd18b",
+      accent: row?.open === false ? T.bad : T.ok,
     };
   }
   if (hit.kind === "zone") {
@@ -1472,7 +1473,7 @@ function describeHit(hit) {
     return {
       title: `Alee ${hit.id.replace("--", " – ")}`,
       lines: row ? [`${fmt(row.n)} oameni · ${fmt(row.density, 2)} pers./m²${row.closed ? " · ÎNCHISĂ" : ""}`, row.speed_factor != null && row.speed_factor < 0.95 ? `se merge cu ${Math.round(row.speed_factor * 100)}% din viteză` : ""] : [],
-      accent: row?.closed ? "#ff5468" : null,
+      accent: row?.closed ? T.bad : null,
     };
   }
   if (hit.kind === "poi") {

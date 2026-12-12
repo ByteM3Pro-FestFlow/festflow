@@ -5,48 +5,52 @@ import { pointInPoly, segDist } from "./store.js";
 import { roleStyle, shapePath } from "./staff.js";
 import { drawPois } from "./poi.js";
 import { drawStandQueues } from "./standqueue.js";
+import { FONT, MONO, NEARLY_FULL, OVER_CAPACITY, T, alpha, mix } from "./theme.js";
 
+// Every colour of the map comes from the common theme (`theme.js`).
 export const COLORS = {
-  bg: "#0a0e13",
-  site: "#121922",
-  siteEdge: "#3a4a5e",
-  grid: "rgba(150,170,200,0.05)",
-  path: "#263140",
-  pathEdge: "#2f3c4e",
-  text: "#d8e0ea",
-  textDim: "#8796a8",
-  accent: "#6ea8fe",
-  ok: "#4fd18b",
-  warn: "#f5b031",
-  bad: "#ff5468",
-  ticket: "#f5b031",
-  promenade: "#2fc6e8",
-  staff: "#d16bff",
-  puppet: "#ffffff",
-  halo: "rgba(4,6,10,0.92)",
+  bg: T.bg,
+  site: T.surface,
+  siteEdge: T.control,
+  grid: alpha(T.dim, 0.05),
+  path: mix(T.control, T.surface, 0.5),
+  pathMinor: T.line,
+  text: T.text,
+  textDim: T.dim,
+  accent: T.brand,
+  ok: T.ok,
+  warn: T.warn,
+  bad: T.bad,
+  ticket: T.ticket,
+  promenade: T.promenade,
+  staff: T.staff,
+  puppet: T.text,
+  halo: T.halo,
 };
 
 /** Challenge marker colour by state (see PROTOCOL.md, status.challenges). */
 export const CHALLENGE_COLOR = {
-  open: "#ff4d5e",
-  responding: "#f5b031",
-  working: "#4f8cff",
-  resolved: "#4fd18b",
-  failed: "#8a94a6",
+  open: T.error,
+  responding: T.warn,
+  working: T.staff,
+  resolved: T.ok,
+  failed: T.forecast,
 };
 const ACTIVE_CHALLENGE = new Set(["open", "responding", "working"]);
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
-const ZONE_FILL = {
-  stage: ["rgba(126,98,196,0.20)", "rgba(160,132,230,0.55)"],
-  bar: ["rgba(186,128,62,0.20)", "rgba(220,160,90,0.55)"],
-  stand: ["rgba(70,150,120,0.20)", "rgba(100,190,150,0.55)"],
-  attraction: ["rgba(70,118,186,0.20)", "rgba(110,160,226,0.55)"],
-};
-const ZONE_FILL_DEFAULT = ["rgba(120,130,150,0.18)", "rgba(160,170,190,0.5)"];
+// A zone's outline tells who gets in: a full line where a ticket is needed, a dashed one
+// on the promenade. Its fill tells how full it is (`occColor`). The zone's type has no
+// colour of its own.
+const ZONE_FILL = alpha(T.text, 0.03);
+const ZONE_DASH = [5, 4]; // screen pixels
 
-// Dot palettes per colour mode. Order = draw order (later on top).
-const DEST_HUES = ["#338ced", "#e76624", "#00b894", "#e0b020", "#e24d8b", "#33c24a", "#9887ef", "#eb6263", "#7fd4e8", "#c9a36b"];
+// Dot palettes per colour mode. Order = draw order (later on top). The theme has no set
+// of colours for ten destinations, so they are its own colours and blends of them; this
+// mode has its own legend.
+const DEST_HUES = [
+  T.promenade, T.warn, T.ok, T.ticket, T.staff, T.bad, T.glow,
+  mix(T.promenade, T.staff, 0.5), mix(T.ok, T.promenade, 0.5), mix(T.warn, T.bad, 0.5),
+];
 
 export const COLOR_MODES = {
   audience: { label: "Public" },
@@ -60,33 +64,33 @@ export function paletteFor(mode, map) {
   switch (mode) {
     case "state":
       return [
-        { label: STATE_LABELS[5], color: "#8a94a6" },
-        { label: STATE_LABELS[4], color: "#c7a6ff" },
-        { label: STATE_LABELS[3], color: "#4fd18b" },
-        { label: STATE_LABELS[2], color: "#4ea8ff" },
-        { label: STATE_LABELS[1], color: "#ff8a4c" },
-        { label: "Necunoscut", color: "#555f6e" },
+        { label: STATE_LABELS[5], color: T.forecast },
+        { label: STATE_LABELS[4], color: T.glow },
+        { label: STATE_LABELS[3], color: T.ok },
+        { label: STATE_LABELS[2], color: T.promenade },
+        { label: STATE_LABELS[1], color: T.warn },
+        { label: "Necunoscut", color: T.control },
       ];
     case "dest": {
       const p = [
-        { label: "Fără țintă", color: "#4a5566" },
-        { label: "Promenadă", color: "#8796a8" },
-        { label: "Ieșire", color: "#ffffff" },
+        { label: "Fără țintă", color: T.control },
+        { label: "Promenadă", color: T.forecast },
+        { label: "Ieșire", color: T.text },
       ];
       (map?.zones ?? []).forEach((z, i) => p.push({ label: z.name, color: DEST_HUES[i % DEST_HUES.length], zoneIndex: z.index }));
       return p;
     }
     case "mismatch":
       return [
-        { label: "Fără aplicație", color: "#3d4757" },
-        { label: "Telefon corect", color: "#2a8fa6" },
-        { label: "Telefon în altă zonă", color: "#ff5468" },
+        { label: "Fără aplicație", color: T.control },
+        { label: "Telefon corect", color: mix(T.promenade, T.bg, 0.55) },
+        { label: "Telefon în altă zonă", color: T.error },
       ];
     case "audience":
     default:
       return [
         { label: "Promenadă", color: COLORS.promenade },
-        { label: "Bilet", color: COLORS.ticket },
+        { label: "Cu bilet", color: COLORS.ticket },
         { label: "Personal", color: COLORS.staff },
         { label: "Marionetă", color: COLORS.puppet },
       ];
@@ -139,19 +143,20 @@ export function classify(frame, mode, map) {
   return { mode, pal, cls, counts, starts, order, frame };
 }
 
+/** How full a zone is, as its fill: green below 80 %, gold up to 100 %, red over it. */
 function occColor(r) {
   if (!(r > 0)) return null;
-  if (r < 0.5) return `rgba(245,176,49,${0.05 + r * 0.22})`;
-  if (r < 0.85) return `rgba(255,140,60,${0.16 + (r - 0.5) * 0.4})`;
-  return `rgba(255,84,104,${Math.min(0.5, 0.3 + (r - 0.85) * 0.6)})`;
+  if (r < NEARLY_FULL) return alpha(T.ok, 0.08 + r * 0.2);
+  if (r < OVER_CAPACITY) return alpha(T.warn, 0.26 + (r - NEARLY_FULL) * 0.6);
+  return alpha(T.bad, Math.min(0.55, 0.4 + (r - OVER_CAPACITY) * 0.5));
 }
 
 function densityColor(d) {
   // people per m²: calm < 0.5, busy ~1.5, critical >= 3
   if (!(d > 0.3)) return null;
-  if (d < 1.5) return `rgba(245,176,49,${0.25 + (d - 0.3) * 0.4})`;
-  if (d < 3) return `rgba(255,120,60,${0.6 + (d - 1.5) * 0.2})`;
-  return "rgba(255,84,104,0.95)";
+  if (d < 1.5) return alpha(T.warn, 0.25 + (d - 0.3) * 0.4);
+  if (d < 3) return alpha(mix(T.warn, T.bad, 0.5), 0.6 + (d - 1.5) * 0.2);
+  return alpha(T.bad, 0.95);
 }
 
 export class MapView {
@@ -339,9 +344,12 @@ export class MapView {
     ctx.fillStyle = COLORS.site;
     ctx.fill(this.sitePath);
     this.drawGrid(map);
+    // the perimeter is a dashed line, like the geofence in the panel
     ctx.lineWidth = 1.5 / s;
+    ctx.setLineDash([6 / s, 5 / s]);
     ctx.strokeStyle = COLORS.siteEdge;
     ctx.stroke(this.sitePath);
+    ctx.setLineDash([]);
 
     // paths
     ctx.lineCap = "round";
@@ -350,7 +358,7 @@ export class MapView {
       ctx.moveTo(p.ax, p.ay);
       ctx.lineTo(p.bx, p.by);
       ctx.lineWidth = Math.max(p.width_m || 4, 1.5 / s);
-      ctx.strokeStyle = p.type === "promenade" ? COLORS.path : "#222b37";
+      ctx.strokeStyle = p.type === "promenade" ? COLORS.path : COLORS.pathMinor;
       ctx.stroke();
     }
     if (L.density) {
@@ -381,8 +389,7 @@ export class MapView {
     // zones
     for (const z of map.zones) {
       const path = this.zonePaths.get(z.id);
-      const [fill, edge] = ZONE_FILL[z.type] ?? ZONE_FILL_DEFAULT;
-      ctx.fillStyle = fill;
+      ctx.fillStyle = ZONE_FILL;
       ctx.fill(path);
       const row = zoneRows.get(z.id);
       if (L.heat && row) {
@@ -393,10 +400,12 @@ export class MapView {
           ctx.fill(path);
         }
       }
-      ctx.lineWidth = 1.4 / s;
-      ctx.strokeStyle = edge;
+      ctx.lineWidth = 1.6 / s;
+      ctx.strokeStyle = z.requires_ticket ? COLORS.ticket : COLORS.promenade;
+      if (!z.requires_ticket) ctx.setLineDash(ZONE_DASH.map((d) => d / s));
       ctx.stroke(path);
-      if (row?.closed) this.hatch(path, "rgba(255,84,104,0.4)");
+      ctx.setLineDash([]);
+      if (row?.closed) this.hatch(path, alpha(T.bad, 0.4));
     }
 
     // points of interest: above zones and alleys, under people and staff
@@ -540,7 +549,7 @@ export class MapView {
         if (px < -4 || py < -4 || px > W + 4 || py > H + 4) continue;
         ctx.rect(px - rr, py - rr, rr * 2, rr * 2);
       }
-      ctx.fillStyle = dim ? "rgba(220,230,255,0.08)" : "rgba(220,230,255,0.22)";
+      ctx.fillStyle = alpha(T.text, dim ? 0.08 : 0.22);
       ctx.fill();
     }
 
@@ -579,7 +588,7 @@ export class MapView {
         ctx.rect(sx[i] - r - 1.5, sy[i] - r - 1.5, d + 3, d + 3);
       }
       ctx.lineWidth = 1;
-      ctx.strokeStyle = "rgba(255,255,255,0.45)";
+      ctx.strokeStyle = alpha(T.text, 0.45);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -637,7 +646,7 @@ export class MapView {
         ctx.beginPath();
         ctx.arc(v.x, v.y, R + 5 + phase * 9, 0, Math.PI * 2);
         ctx.lineWidth = 2;
-        ctx.strokeStyle = withAlpha(v.st.color, 0.9 * (1 - phase));
+        ctx.strokeStyle = alpha(v.st.color, 0.9 * (1 - phase));
         ctx.stroke();
       }
       const groups = new Map();
@@ -651,14 +660,14 @@ export class MapView {
         ctx.fillStyle = st.color;
         ctx.fill();
         ctx.lineWidth = 1.3;
-        ctx.strokeStyle = "rgba(255,255,255,0.9)";
+        ctx.strokeStyle = alpha(T.text, 0.9);
         ctx.stroke();
       }
       // role initial inside square / diamond
       ctx.font = `800 ${Math.round(R * 1.2)}px ${FONT}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#06080c";
+      ctx.fillStyle = T.onFill;
       for (const v of vis) if (v.st.letter && v.st.shape !== "cross") ctx.fillText(v.st.letter, v.x, v.y + 0.5);
       // pinned: small white pin at the top right
       ctx.beginPath();
@@ -668,10 +677,10 @@ export class MapView {
         ctx.moveTo(px + 3.2, py);
         ctx.arc(px, py, 3.2, 0, Math.PI * 2);
       }
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = T.text;
       ctx.fill();
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = "#06080c";
+      ctx.strokeStyle = T.onFill;
       ctx.stroke();
       // labels once zoomed in
       if (this.cam.s >= 3.2 && app.layers.labels) {
@@ -684,7 +693,7 @@ export class MapView {
           const label = v.row?.label ?? "";
           if (!label) continue;
           ctx.strokeText(label, v.x + R + 6, v.y);
-          ctx.fillStyle = "#e9eef5";
+          ctx.fillStyle = T.text;
           ctx.fillText(label, v.x + R + 6, v.y);
         }
       }
@@ -711,16 +720,16 @@ export class MapView {
         ctx.arc(x, y, 8.5, 0, Math.PI * 2);
       }
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = "#ff5fa2";
+      ctx.strokeStyle = T.brand;
       ctx.stroke();
       ctx.beginPath();
       for (const [x, y] of pts) {
         ctx.moveTo(x + 4, y);
         ctx.arc(x, y, 4, 0, Math.PI * 2);
       }
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = T.text;
       ctx.fill();
-      // a real phone walking on its own: a turning green ring around the marker
+      // a real phone walking on its own: a turning dashed ring around the marker
       const auto = sp.puppets.filter((i) => f.attrs[4 * i] & FLAG.AUTO);
       if (auto.length) {
         ctx.beginPath();
@@ -732,7 +741,7 @@ export class MapView {
         ctx.setLineDash([5, 4]);
         ctx.lineDashOffset = -(now / 70) % 9;
         ctx.lineWidth = 2;
-        ctx.strokeStyle = COLORS.ok;
+        ctx.strokeStyle = COLORS.accent;
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.lineDashOffset = 0;
@@ -765,7 +774,7 @@ export class MapView {
       ctx.lineTo(dx, dy);
       ctx.setLineDash([]);
       ctx.lineWidth = 5;
-      ctx.strokeStyle = "rgba(4,6,10,0.7)";
+      ctx.strokeStyle = alpha(T.bg, 0.7);
       ctx.stroke();
       ctx.setLineDash([8, 5]);
       ctx.lineWidth = 2.5;
@@ -787,7 +796,7 @@ export class MapView {
     if (sel.kind === "zone") {
       const p = this.zonePaths.get(sel.id);
       if (p) {
-        ctx.fillStyle = "rgba(110,168,254,0.12)";
+        ctx.fillStyle = alpha(T.brand, 0.12);
         ctx.fill(p);
       }
     } else if (sel.kind === "path") {
@@ -797,7 +806,7 @@ export class MapView {
         ctx.moveTo(p.ax, p.ay);
         ctx.lineTo(p.bx, p.by);
         ctx.lineWidth = Math.max((p.width_m || 4) + 8 / s, 8 / s);
-        ctx.strokeStyle = "rgba(110,168,254,0.45)";
+        ctx.strokeStyle = alpha(T.brand, 0.45);
         ctx.stroke();
       }
     }
@@ -819,10 +828,10 @@ export class MapView {
         ctx.arc(this.sx[i], this.sy[i], 7, 0, Math.PI * 2);
       }
       ctx.lineWidth = 4;
-      ctx.strokeStyle = "rgba(4,6,10,0.8)";
+      ctx.strokeStyle = alpha(T.bg, 0.8);
       ctx.stroke();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#ffffff";
+      ctx.strokeStyle = T.text;
       ctx.stroke();
     }
     if (!sel) {
@@ -836,7 +845,7 @@ export class MapView {
       const p = this.zonePaths.get(sel.id);
       if (p) {
         ctx.lineWidth = 6 / this.cam.s;
-        ctx.strokeStyle = "rgba(4,6,10,0.7)";
+        ctx.strokeStyle = alpha(T.bg, 0.7);
         ctx.stroke(p);
         ctx.lineWidth = 3 / this.cam.s;
         ctx.strokeStyle = COLORS.accent;
@@ -865,7 +874,7 @@ export class MapView {
       ctx.beginPath();
       ctx.arc(x, y, sel.r * this.cam.s, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = "rgba(110,168,254,0.08)";
+      ctx.fillStyle = alpha(T.brand, 0.08);
       ctx.fill();
     } else if (sel.kind === "group" && data?.centroid) {
       const [x, y] = this.toScreen(data.centroid[0], data.centroid[1]);
@@ -890,7 +899,7 @@ export class MapView {
       }
       ctx.lineWidth = 2.5;
       ctx.setLineDash([7, 5]);
-      ctx.strokeStyle = "rgba(110,168,254,0.9)";
+      ctx.strokeStyle = alpha(T.brand, 0.9);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.beginPath();
@@ -919,13 +928,13 @@ export class MapView {
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(rx, ry, 4, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255,84,104,0.9)";
+        ctx.fillStyle = alpha(T.error, 0.9);
         ctx.fill();
         if (data?.accuracy_m) {
           ctx.beginPath();
           ctx.arc(rx, ry, data.accuracy_m * this.cam.s, 0, Math.PI * 2);
           ctx.lineWidth = 1;
-          ctx.strokeStyle = "rgba(255,84,104,0.35)";
+          ctx.strokeStyle = alpha(T.error, 0.35);
           ctx.stroke();
         }
       }
@@ -956,23 +965,23 @@ export class MapView {
       if (i >= 0) {
         const special = hit.flags & (FLAG.STAFF | FLAG.PUPPET);
         const [x, y] = this.pos(i);
-        ring(ctx, x, y, special ? 15 : 9, "rgba(255,255,255,0.95)", 2);
+        ring(ctx, x, y, special ? 15 : 9, alpha(T.text, 0.95), 2);
       }
     } else if (hit.kind === "poi" || hit.kind === "poicluster") {
       const d = (this.poiDrawn ?? []).find((q) => q.kind === hit.kind && (hit.kind === "poi" ? q.id === hit.id : q.key === hit.key));
-      if (d) ring(ctx, d.x, d.y, d.r + 2, "rgba(255,255,255,0.9)", 2);
+      if (d) ring(ctx, d.x, d.y, d.r + 2, alpha(T.text, 0.9), 2);
     } else if (hit.kind === "gate") {
       const g = map.gateById.get(hit.id);
       if (g) {
         const [x, y] = this.toScreen(g.x, g.y);
-        ring(ctx, x, y, 17, "rgba(255,255,255,0.9)", 2);
+        ring(ctx, x, y, 17, alpha(T.text, 0.9), 2);
       }
     } else if (hit.kind === "zone") {
       const p = this.zonePaths.get(hit.id);
       if (p) {
         this.worldTransform();
         ctx.lineWidth = 2.2 / this.cam.s;
-        ctx.strokeStyle = "rgba(255,255,255,0.7)";
+        ctx.strokeStyle = alpha(T.text, 0.7);
         ctx.stroke(p);
         this.screenTransform();
       }
@@ -986,7 +995,7 @@ export class MapView {
         ctx.lineTo(bx, by);
         ctx.lineCap = "round";
         ctx.lineWidth = Math.max(6, (p.width_m || 4) * this.cam.s + 4);
-        ctx.strokeStyle = "rgba(255,255,255,0.18)";
+        ctx.strokeStyle = alpha(T.text, 0.18);
         ctx.stroke();
       }
     }
@@ -1019,13 +1028,13 @@ export class MapView {
         ctx.moveTo(ax, ay);
         ctx.lineTo(bx, by);
         ctx.lineWidth = Math.max(8, (p.width_m || 4) * this.cam.s + 6);
-        ctx.strokeStyle = withAlpha(COLORS.warn, 0.35 + 0.3 * Math.sin(phase * Math.PI * 2));
+        ctx.strokeStyle = alpha(COLORS.warn, 0.35 + 0.3 * Math.sin(phase * Math.PI * 2));
         ctx.stroke();
       }
     }
     if (foc.at) {
       const [x, y] = this.toScreen(foc.at[0], foc.at[1]);
-      ring(ctx, x, y, 18 + phase * 22, withAlpha(COLORS.warn, 1 - phase), 3);
+      ring(ctx, x, y, 18 + phase * 22, alpha(COLORS.warn, 1 - phase), 3);
       ring(ctx, x, y, 18, COLORS.warn, 2.5);
     }
     ctx.restore();
@@ -1057,7 +1066,7 @@ export class MapView {
           ctx.lineTo(x, y);
         }
         ctx.lineWidth = 4.5;
-        ctx.strokeStyle = "rgba(4,6,10,0.7)";
+        ctx.strokeStyle = alpha(T.bg, 0.7);
         ctx.stroke();
         ctx.setLineDash([7, 5]);
         ctx.lineWidth = 2.2;
@@ -1065,7 +1074,7 @@ export class MapView {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      if (active) ring(ctx, x, y, 14 + phase * 20, withAlpha(color, 0.9 * (1 - phase)), 3);
+      if (active) ring(ctx, x, y, 14 + phase * 20, alpha(color, 0.9 * (1 - phase)), 3);
       ctx.beginPath();
       ctx.arc(x, y, 15, 0, Math.PI * 2);
       ctx.fillStyle = COLORS.halo;
@@ -1075,9 +1084,9 @@ export class MapView {
       ctx.fillStyle = color;
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#ffffff";
+      ctx.strokeStyle = T.text;
       ctx.stroke();
-      ctx.fillStyle = "#06080c";
+      ctx.fillStyle = T.onFill;
       ctx.font = `900 15px ${FONT}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -1093,7 +1102,7 @@ export class MapView {
       const half = ctx.measureText(label).width / 2;
       const lx = Math.max(half + 4, Math.min(this.W - half - 4, x)); // keep the label on the canvas
       ctx.strokeText(label, lx, y + 27);
-      ctx.fillStyle = left != null && left < 60 ? "#ffb3bd" : "#f1f5fa";
+      ctx.fillStyle = left != null && left < 60 ? T.error : T.text;
       ctx.fillText(label, lx, y + 27);
     }
     ctx.textAlign = "start";
@@ -1111,7 +1120,7 @@ export class MapView {
       const open = row ? row.open !== false : true;
       ctx.beginPath();
       ctx.arc(x, y, 10, 0, Math.PI * 2);
-      ctx.fillStyle = "#0a0e13";
+      ctx.fillStyle = T.bg;
       ctx.fill();
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = open ? COLORS.ok : COLORS.bad;
@@ -1140,14 +1149,14 @@ export class MapView {
       const lx = (w) => (left ? x - 15 - w : x + 15);
       if (q != null) {
         const bx = lx(bw), by = y - 11;
-        ctx.fillStyle = q > 200 ? COLORS.bad : q > 50 ? COLORS.warn : "#2a3546";
+        ctx.fillStyle = q > 200 ? COLORS.bad : q > 50 ? COLORS.warn : T.raised2;
         roundRect(ctx, bx, by, bw, 22, 5);
         ctx.fill();
         ctx.lineWidth = 1.5;
-        ctx.strokeStyle = "rgba(4,6,10,0.8)";
+        ctx.strokeStyle = alpha(T.bg, 0.8);
         ctx.stroke();
         ctx.font = `700 13px ${FONT}`;
-        ctx.fillStyle = q > 50 ? "#0a0e13" : COLORS.text;
+        ctx.fillStyle = q > 50 ? T.onFill : COLORS.text;
         ctx.fillText(text, bx + 6, by + 11.5);
       }
       if (nameW) {
@@ -1156,7 +1165,7 @@ export class MapView {
         ctx.lineWidth = 3.5;
         ctx.strokeStyle = COLORS.halo;
         ctx.strokeText(name, nx, y + 22);
-        ctx.fillStyle = "#c9d4e2";
+        ctx.fillStyle = T.dim;
         ctx.fillText(name, nx, y + 22);
       }
     }
@@ -1185,20 +1194,20 @@ export class MapView {
         if (row.closed) txt = `ÎNCHIS · ${txt}`;
       }
       const small = size - 1;
-      ctx.font = `700 ${small}px ${FONT}`;
+      ctx.font = `500 ${small}px ${MONO}`;
       const cntW = txt ? ctx.measureText(txt).width : 0;
       const w = Math.max(nameW, cntW) + 14;
       const h = txt ? size + small + 12 : size + 8;
       const top = cy - h / 2;
-      ctx.fillStyle = "rgba(8,11,16,0.74)";
+      ctx.fillStyle = alpha(T.bg, 0.74);
       roundRect(ctx, cx - w / 2, top, w, h, 5);
       ctx.fill();
       ctx.font = `700 ${size}px ${FONT}`;
-      ctx.fillStyle = "#f1f5fa";
+      ctx.fillStyle = T.text;
       ctx.fillText(z.name, cx, top + 4 + size / 2);
       if (txt) {
-        ctx.font = `700 ${small}px ${FONT}`;
-        ctx.fillStyle = row.closed || ratio >= 0.9 ? "#ff8a97" : ratio >= 0.7 ? COLORS.warn : "#a9b7c8";
+        ctx.font = `500 ${small}px ${MONO}`;
+        ctx.fillStyle = row.closed || ratio >= OVER_CAPACITY ? COLORS.bad : ratio >= NEARLY_FULL ? COLORS.warn : COLORS.textDim;
         ctx.fillText(txt, cx, top + 6 + size + small / 2);
       }
     }
@@ -1237,10 +1246,10 @@ export class MapView {
       ctx.moveTo(m.x, m.y + 6);
       ctx.lineTo(m.x, m.y + 18);
       ctx.lineWidth = 4;
-      ctx.strokeStyle = "rgba(4,6,10,0.7)";
+      ctx.strokeStyle = alpha(T.bg, 0.7);
       ctx.stroke();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = app.pick ? COLORS.warn : tool === "wave" ? COLORS.warn : tool === "puppet" ? "#ff5fa2" : tool === "staff" ? COLORS.staff : COLORS.accent;
+      ctx.strokeStyle = app.pick ? COLORS.warn : tool === "wave" ? COLORS.warn : tool === "puppet" ? T.brand : tool === "staff" ? COLORS.staff : COLORS.accent;
       ctx.stroke();
     }
   }
@@ -1457,18 +1466,13 @@ function ring(ctx, x, y, r, color, w) {
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.lineWidth = w + 2.5;
-  ctx.strokeStyle = "rgba(4,6,10,0.75)";
+  ctx.strokeStyle = alpha(T.bg, 0.75);
   ctx.stroke();
   ctx.lineWidth = w;
   ctx.strokeStyle = color;
   ctx.stroke();
 }
 
-function withAlpha(hex, a) {
-  if (!hex.startsWith("#") || hex.length !== 7) return hex;
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
-}
 
 /** Simulated seconds left as m:ss (negative: overdue). */
 export function clockLeft(s) {

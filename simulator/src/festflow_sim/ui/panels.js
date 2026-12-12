@@ -4,6 +4,7 @@ import { $, h, esc, fmt, pct } from "./dom.js";
 import { fmtDuration } from "./protocol.js";
 import { Chart } from "./charts.js";
 import { errClass, signedPct } from "./inspector.js";
+import { T, loadLevel } from "./theme.js";
 
 const LOG_KIND_LABEL = {
   wave: "val", gate: "poartă", zone: "zonă", path: "alee", incident: "incident", clock: "ceas", settings: "setări",
@@ -80,14 +81,14 @@ export class Panels {
     const ti = t.ticket_inside ?? 0, pr = t.promenade_inside ?? 0;
     const share = ti + pr ? (ti / (ti + pr)) * 100 : 0;
     $("#totals").innerHTML = [
-      `<div class="tile hero"><div class="k">Înăuntru</div><div class="v">${fmt(t.inside)}<span class="of" title="${t.no_show != null ? `${fmt(t.no_show)} n-au venit` : ""}"> din ${fmt(t.people)}</span></div>
+      `<div class="tile hero"><div class="k">În incintă</div><div class="v">${fmt(t.inside)}<span class="of" title="${t.no_show != null ? `${fmt(t.no_show)} n-au venit` : ""}"> din ${fmt(t.people)}</span></div>
         <div class="split"><i class="t" style="width:${share.toFixed(1)}%"></i><i class="p" style="width:${(100 - share).toFixed(1)}%"></i></div>
         <div class="s"><span class="t">${fmt(ti)} cu bilet</span> · <span class="p">${fmt(pr)} promenadă</span></div></div>`,
       tile("Personal", fmt(t.staff), t.puppets ? `${fmt(t.puppets)} marionete` : "pe hartă", "", "Personalul de pe hartă"),
       tile("Pe drum", fmt(t.approaching), t.held ? `<span class="warn" title="Sosiri din scenariu reținute în modul manual">${fmt(t.held)} reținuți</span>` : t.arrivals_5m != null ? `+${fmt(t.arrivals_5m)} în 5 min` : "", "", "Vin spre festival"),
       tile("La coadă", fmt(t.queued), "la intrări", (t.queued ?? 0) > 200 ? "alert" : ""),
       tile("Plecați", fmt(t.departed), t.leaving != null ? `${fmt(t.leaving)} spre ieșire` : t.departures_5m != null ? `${fmt(t.departures_5m)} în 5 min` : ""),
-      tile("Telefoane", fmt(t.devices_inside), t.inside ? `${pct(t.devices_inside / t.inside)} acoperire` : "", "", "Telefoane cu aplicația, înăuntru"),
+      tile("Telefoane", fmt(t.devices_inside), t.inside ? `${pct(t.devices_inside / t.inside)} acoperire` : "", "", "Telefoane cu aplicația, în incintă"),
     ].join("");
   }
 
@@ -116,7 +117,7 @@ export class Panels {
     const sel = app.sel?.kind === "zone" ? app.sel.id : null;
     let html = `<colgroup><col style="width:34%"><col style="width:14%"><col style="width:10%"><col style="width:18%"><col style="width:14%"><col style="width:10%"></colgroup><thead><tr>${th("name", "Zonă")}${th("people", "Real", "Oameni în zonă (adevărul)")}${th("phone_devices", "Tel", "Telefoane cu vizită confirmată")}${th("estimate", "Est.", "Estimarea din telefoane; dedesubt eroarea (Est − Real) ÷ Real")}${th("in_5m", "5 min", "Intrări / ieșiri în ultimele 5 minute; dedesubt: ședere medie")}${th("phone_false", "Fals", "Confirmări false")}</tr></thead><tbody>`;
     for (const r of rows) {
-      const bc = r.ratio >= 0.9 ? "bad" : r.ratio >= 0.7 ? "warn" : "";
+      const bc = loadLevel(r.ratio);
       html += `<tr class="row ${r.id === sel ? "sel" : ""}" data-id="${esc(r.id)}">
         <td title="${esc(r.name)}">${r.closed ? `<span class="tag bad">închis</span> ` : ""}${esc(r.name)}<div class="bar" title="${pct(r.ratio)} din ${fmt(r.cap)}"><i class="${bc}" style="width:${Math.min(100, r.ratio * 100).toFixed(1)}%"></i></div></td>
         <td class="n"><b>${fmt(r.people)}</b><div class="sub dim">${pct(r.ratio)}</div></td>
@@ -177,14 +178,14 @@ export class Panels {
     const base = { t0: s?.t0 ?? 0, step: s?.step_s ?? 60, clock, markers: app.lineupMarkers(), nowT: app.state.status?.t };
     const D = s?.data ?? {};
     this.charts.inside.set(s ? { ...base, series: [
-      { label: "Promenadă", color: "#2fc6e8", data: D.promenade_inside, stack: true },
-      { label: "Bilet", color: "#f5b031", data: D.ticket_inside, stack: true },
-      { label: "Total", color: "#d8e0ea", data: D.inside, width: 1.2 },
+      { label: "Promenadă", color: T.promenade, data: D.promenade_inside, stack: true },
+      { label: "Cu bilet", color: T.ticket, data: D.ticket_inside, stack: true },
+      { label: "Total", color: T.text, data: D.inside, width: 1.2 },
     ] } : null);
     this.charts.flow.set(s ? { ...base, series: [
-      { label: "Sosiri", color: "#4fd18b", data: D.arrivals },
-      { label: "Plecări", color: "#9887ef", data: D.departures },
-      { label: "La coadă", color: "#f5b031", data: D.queued, width: 1.2, dash: [4, 3] },
+      { label: "Sosiri", color: T.text, data: D.arrivals },
+      { label: "Plecări", color: T.forecast, data: D.departures },
+      { label: "La coadă", color: T.warn, data: D.queued, width: 1.2, dash: [4, 3] },
     ] } : null);
     const z = this.chartZone;
     const zs = D[`zone:${z}`];
@@ -193,10 +194,10 @@ export class Panels {
     const row = app.state.status?.zones?.find((r) => r.id === z);
     const ratio = row && row.phone_devices > 0 ? row.estimate / row.phone_devices : null;
     const series = [
-      { label: "Real", color: "#d8e0ea", data: zs },
-      { label: "Telefoane", color: "#2fc6e8", data: ph },
+      { label: "Real", color: T.text, data: zs },
+      { label: "Telefoane", color: T.forecast, data: ph },
     ];
-    if (ratio && Array.isArray(ph)) series.push({ label: "Estimare", color: "#f5b031", data: ph.map((v) => (v == null ? null : v * ratio)), dash: [5, 3], width: 1.5 });
+    if (ratio && Array.isArray(ph)) series.push({ label: "Estimare", color: T.corrected, data: ph.map((v) => (v == null ? null : v * ratio)), dash: [5, 3], width: 1.5 });
     this.charts.zone.set(s && (zs || ph) ? { ...base, series } : null);
   }
 
