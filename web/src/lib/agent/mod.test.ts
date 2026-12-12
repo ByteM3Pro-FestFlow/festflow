@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TABLOU_PROBA } from "./date-proba.ts";
+import { TABLOU_PROBA } from "./date-test.ts";
 import {
   CONFIRMARE_AUTONOM,
   type Comutator,

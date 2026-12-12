@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { TABLOU_PROBA } from "./date-proba.ts";
+import { TABLOU_PROBA } from "./date-test.ts";
 import type { Actiune, Cifra, StareActiune } from "./tipuri.ts";
 
 const t = TABLOU_PROBA;
@@ -169,4 +169,11 @@ test("nicio cifră despre vizitatori între 1 și 9", () => {
   ];
   assert.ok(vizitatori.length > 0);
   for (const [unde, c] of vizitatori) if (c.fel === "valoare") assert.ok(c.n === 0 || c.n >= 10, `${unde}: ${c.n}`);
+});
+
+test("datele de test nu sunt importate de cod care ajunge în browser", () => {
+  const src = join(import.meta.dirname, "../..");
+  const fisiere = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.ts$|\.exemple\.ts$/.test(f));
+  const vinovate = fisiere.filter((f) => /from ["'][^"']*(date-test|date-proba|din-api\.exemple)["']/.test(readFileSync(join(src, f), "utf8")));
+  assert.deepEqual(vinovate, []);
 });

@@ -1,4 +1,5 @@
-// Datele de probă ale secțiunii „Agent”: o seară simulată pe la 21:40, pe harta demo, cât backendul agentului nu există.
+// DATE DE TEST. Doar testele le importă; nimic care ajunge în browser nu le folosește (pagina citește serverul).
+// O seară simulată pe la 21:40, pe harta demo, scrisă direct în modelul de vedere.
 // Conțin fiecare caz pe care trebuie să-l arate pagina: fiecare stare a unei acțiuni, o cifră ascunsă sub 10 telefoane,
 // o poartă cu date învechite, o poartă din interior fără estimarea sosirilor și o poartă descoperită.
 import type { Loc, TablouAgent } from "./tipuri";

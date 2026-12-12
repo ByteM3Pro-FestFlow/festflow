@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TABLOU_PROBA } from "./date-proba.ts";
+import { TABLOU_PROBA } from "./date-test.ts";
 import { TABLOU_GOL, aplica, asteaptaAccept } from "./stare.ts";
 import type { Actiune, Decizie, TablouAgent } from "./tipuri.ts";
 
