@@ -1,0 +1,17 @@
+[Unit]
+Description=Senzor FestFlow (radar LD2450 + laser VL53L0X)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=@PY@ @DIR@/festflow_sensor.py
+# Aici stau FESTFLOW_API_URL, FESTFLOW_TOKEN și FESTFLOW_SENSOR_ID; fișierul rămâne pe Pi.
+EnvironmentFile=-/etc/festflow-sensor.env
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

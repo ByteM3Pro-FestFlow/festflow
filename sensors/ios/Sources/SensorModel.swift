@@ -1,0 +1,110 @@
+import Foundation
+import Observation
+
+/// Adresa Pi-ului, așa cum o scrie omul: „192.168.1.42”, „raspberrypi.local” sau un URL întreg.
+nonisolated enum PiAddress {
+    static let port = 8080
+
+    static var initial: String {
+        #if targetEnvironment(simulator)
+        "127.0.0.1"
+        #else
+        "raspberrypi.local"
+        #endif
+    }
+
+    static func url(_ text: String, path: String, query: [String: String] = [:]) -> URL? {
+        var address = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if address.isEmpty { return nil }
+        if !address.contains("://") { address = "http://" + address }
+        guard var parts = URLComponents(string: address), let host = parts.host, !host.isEmpty else { return nil }
+        if parts.port == nil { parts.port = port }
+        parts.path = "/" + path
+        parts.queryItems = query.isEmpty ? nil : query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        return parts.url
+    }
+}
+
+/// O citire a laserului; `mm` lipsește când în fața lui nu e nimic în rază.
+nonisolated struct LaserSample: Equatable, Sendable {
+    let time: Date
+    let mm: Int?
+}
+
+/// Ține ultima stare primită de la Pi și trimite reglajele înapoi.
+@Observable
+final class SensorModel {
+    /// VL53L0X raportează până la 2 m; peste, Pi-ul trimite 9999.
+    static let laserRangeMM = 2000
+    static let historySeconds: TimeInterval = 20
+    static let trailFrames = 10
+
+    private(set) var data: SensorData?
+    private(set) var failures = 0
+    /// Distanțele laserului din ultimele 20 de secunde.
+    private(set) var laserHistory: [LaserSample] = []
+    /// Țintele radar din ultimele cadre, cel mai nou la sfârșit.
+    private(set) var radarTrail: [[SensorData.RawTarget]] = []
+    /// Fila Senzori cere date mai des, ca mișcarea să se vadă lin.
+    var fast = false
+
+    var address: String = UserDefaults.standard.string(forKey: "piAddress") ?? PiAddress.initial {
+        didSet {
+            guard address != oldValue else { return }
+            UserDefaults.standard.set(address, forKey: "piAddress")
+            data = nil
+            failures = 0
+            laserHistory = []
+            radarTrail = []
+        }
+    }
+
+    /// Trei cereri pierdute la rând: cifrele de pe ecran nu mai sunt actuale.
+    var isLost: Bool { failures >= 3 }
+
+    func poll() async {
+        while !Task.isCancelled {
+            await request("data")
+            try? await Task.sleep(for: .milliseconds(isLost ? 1000 : fast ? 100 : 250))
+        }
+    }
+
+    func set(_ key: String, _ value: String) async {
+        await request("set", query: [key: value])
+    }
+
+    func reset() async {
+        await request("reset")
+    }
+
+    func record(_ fresh: SensorData, at now: Date = .now) {
+        data = fresh
+        failures = 0
+        let hit = fresh.laser.ok && fresh.laser.mm < Self.laserRangeMM ? fresh.laser.mm : nil
+        laserHistory.append(LaserSample(time: now, mm: hit))
+        laserHistory.removeAll { now.timeIntervalSince($0.time) > Self.historySeconds }
+        radarTrail.append(fresh.radar.targets)
+        if radarTrail.count > Self.trailFrames {
+            radarTrail.removeFirst(radarTrail.count - Self.trailFrames)
+        }
+    }
+
+    private func request(_ path: String, query: [String: String] = [:]) async {
+        let asked = address
+        guard let url = PiAddress.url(asked, path: path, query: query) else {
+            failures = 3
+            return
+        }
+        do {
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1.5)
+            let (body, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let fresh = try SensorData.decode(body)
+            // Un răspuns sosit după ce s-a schimbat adresa este de la alt Pi.
+            guard asked == address else { return }
+            record(fresh)
+        } catch {
+            if !Task.isCancelled, asked == address { failures += 1 }
+        }
+    }
+}
