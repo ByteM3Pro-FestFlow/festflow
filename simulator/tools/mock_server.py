@@ -1,0 +1,812 @@
+"""Tiny stand-in for the simulator server, for developing the control-room UI.
+
+Serves `src/festflow_sim/ui/` at `/` and speaks PROTOCOL.md on `/ws` with a few
+hundred random-walking dots on the real demo map. Not a simulation: numbers are
+only shaped like the real ones.
+
+    cd simulator && uv run python tools/mock_server.py [--port 8765] [--n 400]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import math
+import mimetypes
+import random
+import struct
+from pathlib import Path
+
+from websockets.asyncio.server import serve
+from websockets.datastructures import Headers
+from websockets.http11 import Response
+
+from festflow_sim.cli import MAP_DIR, SOURCE_NAME
+from festflow_sim.demo_map.model import centroid, load_source
+
+UI_DIR = Path(__file__).resolve().parents[1] / "src" / "festflow_sim" / "ui"
+DM = load_source(MAP_DIR / SOURCE_NAME)
+ZONE_INDEX = {z.id: i for i, z in enumerate(DM.zones)}
+
+SETTINGS = [
+    {
+        "key": "walk_speed",
+        "label": "Viteza de mers",
+        "group": "Mișcare",
+        "type": "number",
+        "min": 0.5,
+        "max": 2.0,
+        "step": 0.05,
+        "unit": "m/s",
+        "live": True,
+        "value": 1.15,
+        "help": "Viteza medie a unui pieton.",
+    },
+    {
+        "key": "gps_error_m",
+        "label": "Eroare GPS",
+        "group": "Telefoane",
+        "type": "number",
+        "min": 0,
+        "max": 30,
+        "step": 1,
+        "unit": "m",
+        "live": True,
+        "value": 9,
+    },
+    {
+        "key": "publish",
+        "label": "Trimite la backend",
+        "group": "Publicare",
+        "type": "bool",
+        "live": True,
+        "value": False,
+    },
+    {
+        "key": "crowd",
+        "label": "Mulțimea serii",
+        "group": "Scenariu",
+        "type": "select",
+        "live": False,
+        "value": "medie",
+        "options": [
+            {"value": "mica", "label": "Mică"},
+            {"value": "medie", "label": "Medie"},
+            {"value": "mare", "label": "Mare"},
+        ],
+    },
+    {
+        "key": "app_share",
+        "label": "Ponderea aplicației",
+        "group": "Telefoane",
+        "type": "number",
+        "min": 0.05,
+        "max": 1,
+        "step": 0.05,
+        "unit": "",
+        "live": False,
+        "value": 0.35,
+    },
+]
+LINEUP = [
+    {
+        "performance_id": "nav",
+        "artist_id": "nav",
+        "name": "NAV",
+        "zone_id": "arena",
+        "start_t": 15000,
+        "end_t": 18900,
+        "popularity": 0.7,
+    },
+    {
+        "performance_id": "lil-tecca",
+        "artist_id": "lil-tecca",
+        "name": "Lil Tecca",
+        "zone_id": "arena",
+        "start_t": 19500,
+        "end_t": 24000,
+        "popularity": 0.8,
+    },
+    {
+        "performance_id": "asap-rocky",
+        "artist_id": "asap-rocky",
+        "name": "A$AP Rocky",
+        "zone_id": "arena",
+        "start_t": 25200,
+        "end_t": 30600,
+        "popularity": 1.0,
+    },
+]
+
+
+class Sim:
+    def __init__(self, n: int, run_id: int = 1) -> None:
+        self.run_id = run_id
+        self.t = 9000.0
+        self.running = True
+        self.speed = 10.0
+        self.mode = "auto"
+        self.values = {s["key"]: s["value"] for s in SETTINGS}
+        self.agents: list[dict] = []
+        self.next_id = 1
+        self.gates = {g.id: {"open": True, "lanes": 3} for g in DM.gates}
+        self.zones = {
+            z.id: {"closed": False, "pull": 1.0, "capacity": z.capacity} for z in DM.zones
+        }
+        self.paths = {p.id: False for p in DM.paths}
+        self.incidents: list[dict] = []
+        self.log: list[dict] = []
+        self.history: dict[str, list[int]] = {}
+        self.last_min = -1
+        for _ in range(n):
+            self.add_agent(self.random_point())
+        self.add_log("info", "clock", f"Rulare nouă ({n} oameni, mock)")
+
+    def random_point(self):
+        x0, y0, x1, y1 = 0, 0, DM.width_m, DM.height_m
+        while True:
+            p = (random.uniform(x0, x1), random.uniform(y0, y1))
+            if DM.in_perimeter(p):
+                return p
+
+    def add_agent(self, p, flags=None, state=None):
+        a = {
+            "id": self.next_id,
+            "x": p[0],
+            "y": p[1],
+            "h": random.uniform(0, 6.28),
+            "flags": flags
+            if flags is not None
+            else ((1 if random.random() < 0.6 else 0) | (2 if random.random() < 0.35 else 0)),
+            "state": state or random.choice([2, 3, 4]),
+            "dest": random.randrange(len(DM.zones)),
+        }
+        if a["flags"] & 2 and random.random() < 0.1:
+            a["flags"] |= 16
+        self.next_id += 1
+        self.agents.append(a)
+        return a
+
+    def add_log(self, level, kind, text):
+        self.log.append(
+            {"seq": len(self.log) + 1, "t": self.t, "level": level, "kind": kind, "text": text}
+        )
+
+    def advance(self, dt_sim):
+        self.t += dt_sim
+        step = min(dt_sim, 30) * float(self.values["walk_speed"])
+        for a in self.agents:
+            if a.get("pinned"):
+                continue
+            a["h"] += random.uniform(-0.6, 0.6)
+            nx, ny = a["x"] + math.cos(a["h"]) * step, a["y"] + math.sin(a["h"]) * step
+            if DM.in_perimeter((nx, ny)):
+                a["x"], a["y"] = nx, ny
+            else:
+                a["h"] += math.pi
+        minute = int(self.t // 60)
+        if minute != self.last_min:
+            self.last_min = minute
+            for k, v in self.series_point().items():
+                self.history.setdefault(k, []).append(v)
+
+    def zone_of(self, a):
+        z = DM.zone_at((a["x"], a["y"]))
+        return ZONE_INDEX[z.id] if z else 255
+
+    def series_point(self):
+        tick = sum(1 for a in self.agents if a["flags"] & 1)
+        pt = {
+            "inside": len(self.agents),
+            "ticket_inside": tick,
+            "promenade_inside": len(self.agents) - tick,
+            "arrivals": random.randint(0, 30),
+            "departures": random.randint(0, 10),
+            "queued": 0,
+            "approaching": 100,
+        }
+        counts = [0] * len(DM.zones)
+        for a in self.agents:
+            zi = self.zone_of(a)
+            if zi != 255:
+                counts[zi] += 1
+        for z, c in zip(DM.zones, counts, strict=True):
+            pt[f"zone:{z.id}"] = c
+            pt[f"phone:{z.id}"] = round(c * 0.33)
+        return pt
+
+    def frame(self, reported: bool) -> bytes:
+        n = len(self.agents)
+        ids = struct.pack(f"<{n}I", *(a["id"] for a in self.agents))
+        pos = struct.pack(
+            f"<{2 * n}h",
+            *(v for a in self.agents for v in (round(a["x"] * 10), round(a["y"] * 10))),
+        )
+        attrs = bytes(
+            v for a in self.agents for v in (a["flags"], a["state"], self.zone_of(a), a["dest"])
+        )
+        out = struct.pack("<BBHId", 1, 1, 1 if reported else 0, n, self.t) + ids + pos + attrs
+        if reported:
+            rep = []
+            for a in self.agents:
+                if a["flags"] & 2:
+                    rep += [
+                        round((a["x"] + random.gauss(0, 7)) * 10),
+                        round((a["y"] + random.gauss(0, 7)) * 10),
+                    ]
+                else:
+                    rep += [-32768, -32768]
+            out += struct.pack(f"<{2 * n}h", *rep)
+        return out
+
+    def hello(self):
+        return {
+            "type": "hello",
+            "protocol": 1,
+            "run_id": self.run_id,
+            "clock": {"start_iso": "2025-07-12T14:00:00Z", "tz_offset_s": 10800, "end_t": 48600},
+            "map": {
+                "id": DM.id,
+                "name": DM.name,
+                "width_m": DM.width_m,
+                "height_m": DM.height_m,
+                "perimeter": {
+                    "id": DM.perimeter_id,
+                    "name": DM.perimeter_name,
+                    "polygon": [list(p) for p in DM.perimeter],
+                },
+                "zones": [
+                    {
+                        "index": i,
+                        "id": z.id,
+                        "name": z.name,
+                        "type": z.type,
+                        "requires_ticket": z.requires_ticket,
+                        "capacity": z.capacity,
+                        "polygon": [list(p) for p in z.polygon],
+                        "centroid": list(centroid(z.polygon)),
+                    }
+                    for i, z in enumerate(DM.zones)
+                ],
+                "gates": [
+                    {
+                        "id": g.id,
+                        "name": g.name,
+                        "x": g.position[0],
+                        "y": g.position[1],
+                        "zone_id": g.zone_id,
+                        "sensor_id": f"senzor-{g.id}",
+                    }
+                    for g in DM.gates
+                ],
+                "nodes": [
+                    {"id": n.id, "kind": n.kind, "x": n.position[0], "y": n.position[1]}
+                    for n in DM.nodes
+                ],
+                "paths": [
+                    {
+                        "id": p.id,
+                        "from": p.from_id,
+                        "to": p.to_id,
+                        "type": p.type,
+                        "width_m": p.width_m,
+                        "length_m": round(DM.edge_length(p), 1),
+                    }
+                    for p in DM.paths
+                ],
+            },
+            "lineup": LINEUP,
+            "scenarios": [
+                {"id": "seara-demo", "name": "Seara demo", "description": "Seara fixă."},
+                {"id": "furtuna", "name": "Furtună", "description": "Evacuare la 22:00."},
+            ],
+            "scenario": "seara-demo",
+            "settings": [{**s, "value": self.values[s["key"]]} for s in SETTINGS],
+            "staff_roles": [
+                {"id": "poarta", "name": "Poartă"},
+                {"id": "securitate", "name": "Securitate"},
+                {"id": "medical", "name": "Medical"},
+            ],
+        }
+
+    def zone_rows(self):
+        counts = [0] * len(DM.zones)
+        for a in self.agents:
+            zi = self.zone_of(a)
+            if zi != 255:
+                counts[zi] += 1
+        rows = []
+        for z, c in zip(DM.zones, counts, strict=True):
+            ph = round(c * 0.33)
+            rows.append(
+                {
+                    "id": z.id,
+                    "people": c,
+                    "devices": round(c * 0.35),
+                    "phone_devices": ph,
+                    "estimate": round(ph / 0.35),
+                    "capacity": self.zones[z.id]["capacity"],
+                    "closed": self.zones[z.id]["closed"],
+                    "pull": self.zones[z.id]["pull"],
+                    "in_5m": random.randint(0, 20),
+                    "out_5m": random.randint(0, 20),
+                    "avg_dwell_s": 1200,
+                    "phone_false": random.randint(0, 2),
+                }
+            )
+        return rows
+
+    def status(self, watch=None):
+        zones = self.zone_rows()
+        inside = len(self.agents)
+        in_zones = sum(z["people"] for z in zones)
+        tick = sum(1 for a in self.agents if a["flags"] & 1)
+        now = next((p for p in LINEUP if p["start_t"] <= self.t < p["end_t"]), None)
+        nxt = next((p for p in LINEUP if p["start_t"] > self.t), None)
+        departed = 300
+        return {
+            "type": "status",
+            "run_id": self.run_id,
+            "t": self.t,
+            "clock": {
+                "running": self.running,
+                "speed": self.speed,
+                "effective_speed": self.speed * 0.99 if self.running else 0,
+                "iso": "",
+                "local": "",
+                "finished": False,
+            },
+            "mode": self.mode,
+            "totals": {
+                "people": inside + departed + 100,
+                "approaching": 100,
+                "queued": 0,
+                "inside": inside,
+                "departed": departed,
+                "no_show": 0,
+                "ticket_inside": tick,
+                "promenade_inside": inside - tick,
+                "devices_inside": sum(1 for a in self.agents if a["flags"] & 2),
+                "staff": sum(1 for a in self.agents if a["flags"] & 4),
+                "puppets": sum(1 for a in self.agents if a["flags"] & 8),
+                "walking": 0,
+                "in_zones": in_zones,
+                "lingering": inside - in_zones,
+                "arrivals_5m": 30,
+                "departures_5m": 4,
+            },
+            "zones": zones,
+            "promenade": {"people": inside - in_zones, "devices": 0},
+            "gates": [
+                {
+                    "id": g,
+                    "open": s["open"],
+                    "queue": random.randint(0, 40),
+                    "lanes": s["lanes"],
+                    "rate_per_min": 25 * s["lanes"],
+                    "in_total": 500,
+                    "out_total": 100,
+                    "in_5m": 20,
+                    "out_5m": 3,
+                    "wait_s": 30,
+                }
+                for g, s in self.gates.items()
+            ],
+            "paths": [
+                {
+                    "id": p.id,
+                    "n": 3,
+                    "density": random.random() * 1.5,
+                    "speed_factor": 1.0,
+                    "closed": self.paths[p.id],
+                }
+                for p in DM.paths
+            ],
+            "now_playing": now,
+            "next_up": nxt,
+            "incidents": self.incidents,
+            "publisher": {
+                "enabled": bool(self.values["publish"]),
+                "online": True,
+                "queued": 0,
+                "sent_events": 0,
+                "sent_readings": 0,
+                "errors": 0,
+                "target": "",
+            },
+            "events": {
+                "zone_enter": 10,
+                "zone_exit": 4,
+                "location": 900,
+                "approach": 40,
+                "sensor_readings": 12,
+            },
+            "consistency": {
+                "ok": True,
+                "checked_t": self.t,
+                "checks": [
+                    {
+                        "id": "conservation",
+                        "label": "Oameni: sosiți = înăuntru + plecați",
+                        "ok": True,
+                        "detail": f"{inside + departed + 100} = 100 + {inside} + {departed}",
+                    },
+                    {
+                        "id": "zones",
+                        "label": "Zone: suma ≤ înăuntru",
+                        "ok": in_zones <= inside,
+                        "detail": f"{in_zones} ≤ {inside}",
+                    },
+                ],
+            },
+            "watch": watch,
+        }
+
+    def inspect(self, target):
+        kind, val = next(iter(target.items()))
+        if kind == "agent":
+            a = next((a for a in self.agents if a["id"] == val), None)
+            if a is None:
+                raise ValueError(f"agent necunoscut: {val}")
+            z = DM.zone_at((a["x"], a["y"]))
+            return {
+                "kind": "agent",
+                "id": a["id"],
+                "role": "puppet" if a["flags"] & 8 else "staff" if a["flags"] & 4 else "visitor",
+                "staff_role": a.get("role"),
+                "label": a.get("label"),
+                "ticket": bool(a["flags"] & 1),
+                "app": bool(a["flags"] & 2),
+                "device_id": "00000000-mock",
+                "group_id": 300 + a["id"] % 50,
+                "group_size": 3,
+                "wave_id": None,
+                "state": a["state"],
+                "state_label": "merge",
+                "zone_id": z.id if z else None,
+                "dest": DM.zones[a["dest"]].id,
+                "pos": [a["x"], a["y"]],
+                "reported": [a["x"] + 5, a["y"] - 3] if a["flags"] & 2 else None,
+                "gps_error_m": 5.8,
+                "accuracy_m": 9,
+                "speed_mps": 1.1,
+                "profile": "punctual",
+                "favorites": [{"artist_id": "nav", "name": "NAV", "start_t": 15000}],
+                "arrived_t": 9000,
+                "leave_t": 31000,
+                "next_decision_t": self.t + 300,
+                "activity": "Se plimbă (mock)",
+                "route": [[a["x"], a["y"]], list(centroid(DM.zones[a["dest"]].polygon))],
+                "phone": {
+                    "zone_id": z.id if z else None,
+                    "candidate_zone_id": None,
+                    "candidate_since_t": None,
+                    "in_perimeter": True,
+                    "events_sent": 3,
+                },
+                "visits": [{"zone_id": "beraria", "enter_t": 9500, "exit_t": 11000}],
+                "history": [{"t": 9000, "text": "A intrat pe la Acces rapid Vest"}],
+                "manual": bool(a["flags"] & 32),
+            }
+        if kind == "group":
+            members = [a["id"] for a in self.agents if 300 + a["id"] % 50 == val][:6]
+            return {
+                "kind": "group",
+                "id": val,
+                "size": len(members),
+                "ticket": True,
+                "members": members,
+                "activity": "Împreună (mock)",
+                "favorites": [],
+                "centroid": [280, 200],
+                "spread_m": 12.0,
+                "wave_id": None,
+            }
+        if kind == "wave":
+            return {
+                "kind": "wave",
+                "id": val,
+                "label": f"Val {val}",
+                "created_t": self.t,
+                "count": 10,
+                "inside": 10,
+                "departed": 0,
+                "members_sample": [1, 2, 3],
+                "by_zone": {"arena": 4, "promenade": 6},
+            }
+        if kind == "zone":
+            row = next(r for r in self.zone_rows() if r["id"] == val)
+            z = DM.zone(val)
+            h = self.history
+            return {
+                **row,
+                "kind": "zone",
+                "name": z.name,
+                "type": z.type,
+                "requires_ticket": z.requires_ticket,
+                "ticket_people": row["people"] // 2,
+                "promenade_people": row["people"] - row["people"] // 2,
+                "staff": 0,
+                "by_state": {"walking": 3, "dwelling": row["people"] - 3},
+                "top_next": [{"dest": "beraria", "n": 4}],
+                "sample": [1, 2, 3],
+                "visits_total": 100,
+                "series": {
+                    "step_s": 60,
+                    "t0": 9000,
+                    "people": h.get(f"zone:{val}", []),
+                    "phone_devices": h.get(f"phone:{val}", []),
+                },
+            }
+        if kind == "gate":
+            row = next(r for r in self.status()["gates"] if r["id"] == val)
+            return {
+                **row,
+                "kind": "gate",
+                "name": DM.gate(val).name,
+                "sensor_id": f"senzor-{val}",
+                "staff": [],
+                "queue_sample": [4, 5],
+                "series": {
+                    "step_s": 60,
+                    "t0": 9000,
+                    "in": [1, 2, 3],
+                    "out": [0, 1, 0],
+                    "queue": [3, 5, 2],
+                },
+            }
+        if kind == "path":
+            p = next(p for p in DM.paths if p.id == val)
+            return {
+                "id": val,
+                "n": 3,
+                "density": 0.2,
+                "speed_factor": 1.0,
+                "closed": self.paths[val],
+                "kind": "path",
+                "from": p.from_id,
+                "to": p.to_id,
+                "type": p.type,
+                "width_m": p.width_m,
+                "length_m": DM.edge_length(p),
+                "sample": [1],
+            }
+        if kind == "region":
+            x, y, r = val["x"], val["y"], val["r"]
+            inside = [a for a in self.agents if math.hypot(a["x"] - x, a["y"] - y) <= r]
+            return {
+                "kind": "region",
+                "x": x,
+                "y": y,
+                "r": r,
+                "people": len(inside),
+                "ticket": sum(1 for a in inside if a["flags"] & 1),
+                "promenade": sum(1 for a in inside if not a["flags"] & 1),
+                "devices": sum(1 for a in inside if a["flags"] & 2),
+                "staff": 0,
+                "by_state": {"walking": len(inside)},
+                "by_zone": {"promenade": len(inside)},
+                "sample": [a["id"] for a in inside[:20]],
+            }
+        raise ValueError(f"țintă necunoscută: {kind}")
+
+
+class Server:
+    def __init__(self, n: int) -> None:
+        self.n = n
+        self.sim = Sim(n)
+        self.clients: dict = {}
+
+    async def handler(self, ws):
+        client = {"fps": 10, "reported": False, "watch": None, "log_seq": 0}
+        self.clients[ws] = client
+        sender = None
+        try:
+            await ws.send(json.dumps(self.sim.hello()))
+            await self.send_log(ws, client)
+            await ws.send(json.dumps(self.sim.status()))
+            sender = asyncio.create_task(self.frames(ws, client))
+            async for raw in ws:
+                await self.command(ws, client, raw)
+        finally:
+            if sender:
+                sender.cancel()
+            self.clients.pop(ws, None)
+
+    async def send_log(self, ws, client):
+        new = [e for e in self.sim.log if e["seq"] > client["log_seq"]][-200:]
+        if new:
+            client["log_seq"] = new[-1]["seq"]
+            await ws.send(json.dumps({"type": "log", "entries": new}))
+
+    def watch_for(self, client):
+        if not client["watch"]:
+            return None
+        try:
+            return {
+                "type": "inspect",
+                "target": client["watch"],
+                "data": self.sim.inspect(client["watch"]),
+            }
+        except (ValueError, StopIteration, KeyError):
+            return None
+
+    async def frames(self, ws, client):
+        while True:
+            await ws.send(self.sim.frame(client["reported"]))
+            await asyncio.sleep(1 / client["fps"])
+
+    async def command(self, ws, client, raw):
+        sim = self.sim
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            return
+        cmd, req = msg.get("cmd"), msg.get("req")
+        reply, result = None, {}
+        try:
+            if cmd == "clock":
+                sim.running = msg.get("running", sim.running)
+                sim.speed = float(msg.get("speed", sim.speed))
+            elif cmd == "step":
+                sim.advance(float(msg["seconds"]))
+            elif cmd == "set":
+                sim.values[msg["key"]] = msg["value"]
+                sim.add_log("info", "settings", f"{msg['key']} = {msg['value']}")
+                await ws.send(json.dumps({"type": "settings", "values": sim.values}))
+            elif cmd == "restart":
+                self.sim = Sim(self.n, sim.run_id + 1)
+                self.sim.values.update(msg.get("settings") or {})
+                for other, c in self.clients.items():
+                    c["log_seq"] = 0
+                    c["watch"] = None
+                    await other.send(json.dumps(self.sim.hello()))
+                    await self.send_log(other, c)
+                sim = self.sim
+            elif cmd == "mode":
+                sim.mode = msg["mode"]
+                sim.add_log("info", "manual", f"Mod {sim.mode}")
+            elif cmd == "wave":
+                p = msg.get("at") or (lambda g: (g.position[0], g.position[1]))(
+                    DM.gate(msg["gate"])
+                )
+                for _ in range(int(msg["count"])):
+                    sim.add_agent((p[0] + random.gauss(0, 5), p[1] + random.gauss(0, 5)))
+                sim.add_log("info", "wave", f"Val de {msg['count']} (mock)")
+                result = {"wave_id": 1}
+            elif cmd == "puppet":
+                if msg["action"] == "add":
+                    a = sim.add_agent(
+                        tuple(msg["at"]), flags=8 | 2 | (1 if msg.get("ticket") else 0)
+                    )
+                    a["pinned"] = True
+                    result = {"id": a["id"]}
+                elif msg["action"] == "move":
+                    a = next(a for a in sim.agents if a["id"] == msg["id"])
+                    a["x"], a["y"] = msg["at"]
+                elif msg["action"] == "remove":
+                    sim.agents = [a for a in sim.agents if a["id"] != msg["id"]]
+            elif cmd == "staff":
+                if msg["action"] == "add":
+                    for _ in range(int(msg.get("count", 1))):
+                        p = msg.get("at") or sim.random_point()
+                        a = sim.add_agent(tuple(p), flags=4 | 2, state=3)
+                        a["role"] = msg["role"]
+            elif cmd == "gate":
+                g = sim.gates[msg["id"]]
+                g["open"] = msg.get("open", g["open"])
+                g["lanes"] = msg.get("lanes", g["lanes"])
+            elif cmd == "zone":
+                z = sim.zones[msg["id"]]
+                for k in ("closed", "capacity", "pull"):
+                    if k in msg:
+                        z[k] = msg[k]
+            elif cmd == "path":
+                sim.paths[msg["id"]] = bool(msg["closed"])
+            elif cmd == "incident":
+                if msg["kind"] == "clear":
+                    sim.incidents = [i for i in sim.incidents if i["id"] != msg["id"]]
+                else:
+                    sim.incidents.append(
+                        {
+                            "id": len(sim.incidents) + 1,
+                            "kind": msg["kind"],
+                            "label": msg["kind"],
+                            "until_t": sim.t + 600,
+                        }
+                    )
+                    sim.add_log("warn", "incident", f"Incident {msg['kind']}")
+            elif cmd == "direct":
+                result = {"affected": 7}
+            elif cmd == "inspect":
+                reply = {
+                    "type": "inspect",
+                    "req": req,
+                    "target": msg["target"],
+                    "data": sim.inspect(msg["target"]),
+                }
+            elif cmd == "watch":
+                client["watch"] = msg.get("target")
+            elif cmd == "series":
+                keys = msg.get("keys") or list(sim.history)
+                reply = {
+                    "type": "series",
+                    "req": req,
+                    "step_s": 60,
+                    "t0": 9000,
+                    "keys": list(sim.history),
+                    "data": {k: sim.history.get(k, []) for k in keys},
+                }
+            elif cmd == "subscribe":
+                client["fps"] = max(1, min(30, float(msg.get("fps", client["fps"]))))
+                client["reported"] = bool(msg.get("reported", client["reported"]))
+            else:
+                raise ValueError(f"comandă necunoscută: {cmd}")
+        except (KeyError, ValueError, StopIteration, TypeError) as error:
+            await ws.send(json.dumps({"type": "error", "req": req, "message": str(error)}))
+            return
+        if cmd == "restart":
+            return
+        await ws.send(json.dumps(reply or {"type": "ok", "req": req, "result": result}))
+        if reply is None:
+            await ws.send(json.dumps(sim.status(self.watch_for(client))))
+
+    async def ticker(self):
+        last = asyncio.get_running_loop().time()
+        acc = 0.0
+        while True:
+            await asyncio.sleep(0.1)
+            now = asyncio.get_running_loop().time()
+            dt, last = now - last, now
+            if self.sim.running:
+                self.sim.advance(dt * self.sim.speed)
+            acc += dt
+            if acc >= 1.0:
+                acc = 0.0
+                for ws, c in list(self.clients.items()):
+                    try:
+                        await ws.send(json.dumps(self.sim.status(self.watch_for(c))))
+                        await self.send_log(ws, c)
+                    except Exception:  # noqa: BLE001 - client went away
+                        pass
+
+
+def static(connection, request):
+    path = request.path.split("?")[0]
+    if path == "/ws":
+        return None
+    name = "index.html" if path in ("/", "") else path.lstrip("/")
+    file = (UI_DIR / name).resolve()
+    if UI_DIR not in file.parents or not file.is_file():
+        return connection.respond(404, "not found\n")
+    ctype = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+    if file.suffix == ".js":
+        ctype = "text/javascript"
+    body = file.read_bytes()
+    headers = Headers(
+        [
+            ("Content-Type", f"{ctype}; charset=utf-8"),
+            ("Content-Length", str(len(body))),
+            ("Cache-Control", "no-store"),
+        ]
+    )
+    return Response(200, "OK", headers, body)
+
+
+async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--n", type=int, default=400)
+    args = parser.parse_args()
+    server = Server(args.n)
+    asyncio.create_task(server.ticker())
+    async with serve(
+        server.handler, "127.0.0.1", args.port, process_request=static, max_size=2**22
+    ):
+        print(f"mock on http://127.0.0.1:{args.port}/")
+        await asyncio.Future()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

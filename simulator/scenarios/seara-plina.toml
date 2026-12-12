@@ -1,0 +1,14 @@
+name = "Seară plină"
+description = "15.000 de oameni și porți cu personal puțin: cozi la intrări."
+
+[settings]
+people = 15000
+ticket_share = 0.7
+staff_gate = 1
+gate_rate = 12
+staff_security = 16
+
+[[incidents]]
+at = "22:00"
+kind = "network_outage"
+duration_s = 600

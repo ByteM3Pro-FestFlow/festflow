@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
+
+# Harta oficială Nibiru este materialul lor; în repo intră doar reconstituirea din map/.
+harta_nibiru.jfif*
