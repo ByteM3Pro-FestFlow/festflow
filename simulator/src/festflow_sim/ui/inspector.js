@@ -7,6 +7,7 @@ import { fmtDuration } from "./protocol.js";
 import { Chart } from "./charts.js";
 import { roleIcon } from "./staff.js";
 import { poiIcon, poiGlyph, categoryLabel } from "./poi.js";
+import { ROW as STAND, standAt, waitLevel } from "./sensors.js";
 
 const KIND_LABEL = {
   agent: "Persoană", group: "Grup", wave: "Val", zone: "Zonă", gate: "Poartă", path: "Alee", region: "Regiune", poi: "Punct de interes",
@@ -497,6 +498,18 @@ export class Inspector {
       p.legend == null && p.legend_section && ["Secțiune", esc(p.legend_section), "txt"],
       ["Coordonate", `${fmt(p.x, 1)}, ${fmt(p.y, 1)} m`],
     ]);
+    const at = standAt(app, p.id);
+    if (at) {
+      const r = at.row;
+      out += `<div class="insp-sec">Senzor de coadă · ${esc(at.sensor.id)}</div>`;
+      out += this.kv([
+        ["La coadă", r[STAND.open] ? `<b>${fmt(r[STAND.queue])}</b>` : `<span class="tag bad">închis</span>`],
+        ["Așteptare estimată", `<span class="${waitLevel(r[STAND.wait])}">${fmtDuration(r[STAND.wait])}</span>`],
+        ["Serviți", `${fmt(r[STAND.served])} <span class="dim">· +${fmt(r[STAND.recent])} în 30 min</span>`],
+        ["Au renunțat", fmt(r[STAND.abandoned])],
+        ["Servire", `${fmt(r[STAND.servers])} deodată, ${fmt(at.sensor.service_s)} s de om`, "txt"],
+      ]);
+    }
     out += `<div class="insp-sec">Cine e în jur · ${fmt(sel.r ?? 15)} m</div>`;
     out += this.kv([
       ["Oameni", `<b>${fmt(d.people)}</b>`],

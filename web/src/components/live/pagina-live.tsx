@@ -4,7 +4,6 @@ import NumberFlow from "@number-flow/react";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CircleCheck, CircleDashed, FastForward, FlaskConical, Pause, Play, Radio, Smartphone } from "lucide-react";
-import { HartaSimularii } from "@/components/live/doua-harti";
 import { ContinuousTabs } from "@/components/continuous-tabs";
 import { Marca, Vederi } from "@/components/vederi";
 import { CENTRE } from "@/components/panou/harta";
@@ -346,7 +345,6 @@ function Live() {
           {!simulator.activa && ceas && ceas.viteza !== 1 && <span className="font-mono text-sm text-muted-foreground">{ceas.viteza}×</span>}
           </div>
         </header>
-        <HartaSimularii />
 
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
           <Cifra titlu="În incintă" valoare={ocupare?.inside.total} />

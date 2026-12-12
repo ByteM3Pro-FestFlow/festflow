@@ -2,6 +2,16 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: cozile pe hartă și fereastra cozii
+
+**Stare:** gata în camera de control. Motorul și protocolul nu s-au schimbat: pagina desenează ce primea deja în `status.sensors`.
+
+- **Pe hartă:** fiecare stand cu oameni la rând are o etichetă cu numărul lor, colorată după așteptare (sub 5 minute, 5–10, peste 10). Cu harta apropiată, coada se vede om cu om sub stand, primii 48; eticheta are mereu numărul întreg. Un grup de standuri arată suma cozilor și culoarea celei mai lungi așteptări. Cu toată harta în ecran apar doar cozile de cel puțin 5 oameni sau cu peste 5 minute de așteptare. Un stand închis are un semn roșu.
+- **Fereastra cozii:** un clic pe un stand cu senzor (pe hartă, în lista de puncte sau în fila „Senzori”) deschide deasupra lui o fereastră cu numărul de persoane de la coadă, așteptarea estimată, punctele de servire și coada desenată om cu om, primii 60, fiecare colorat după cât mai are el de așteptat. Tot acolo: serviți, renunțări, oameni în apropiere și butoanele de închidere și de servire. Fereastra urmărește standul când harta se mișcă și se închide cu ×, cu Esc sau când alegi altceva.
+- **Reparat pe drum:** un clic pe un rând din fila „Senzori” trecea pe fila „Detalii”, deci caseta standului ales nu se vedea niciodată. Acum fila rămâne deschisă.
+- **Verificat:** în Chrome fără interfață, pe „Seara demo” la 22:30 și la 00:30: harta întreagă, harta apropiată, bar, toaletă, activare, stand închis și redeschis, clic din fila „Senzori”, Esc, vederea doar cu harta. Fără erori în consolă.
+- **Neverificat:** pe un telefon și în panoul web (`/live`), unde harta simulatorului apare încadrată.
+
 ## 12 decembrie 2026: senzori de coadă la fiecare stand
 
 **Stare:** gata în simulator și în camera de control, cu teste. Cifrele nu se trimit la API: contractul nu are o citire de coadă.
