@@ -56,13 +56,13 @@ Documentul este un singur fișier, fără referințe externe, tocmai pentru că 
 
 ## Acces
 
-Un singur token fix, trimis ca `Authorization: Bearer <token>` la fiecare apel. Backend-ul îl citește din `FESTFLOW_API_TOKEN`; clienții îl iau din configurarea lor. Tokenul nu se scrie în repo, nici în exemple.
+Un singur token fix, trimis ca `Authorization: Bearer <token>` la fiecare apel, inclusiv la `/mcp`. Backend-ul și clienții îl iau din configurarea lor; numele variabilei îl stabilesc `backend/` și `infra/` (`/mcp` folosește deja `MCP_TOKEN`). Tokenul nu se scrie în repo, nici în exemple.
 
 ## Identificatori
 
 | Ce | Formă | Exemple |
 | --- | --- | --- |
-| Telefon (`device_id`), eveniment de locație și citire de senzor (`id`) | UUID cu litere mici, generat de client | `3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10` |
+| Telefon (`device_id`), eveniment de locație și citire de senzor (`id`) | UUID generat de client; serverul nu ține cont de majuscule și răspunde cu litere mici | `3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10` |
 | Eveniment, zonă, poartă, senzor, artist, concert | Text stabil: litere mici fără diacritice, cifre, cratime (`^[a-z0-9]+(-[a-z0-9]+)*$`, cel mult 64 de caractere) | `arena`, `sala-comedie`, `poarta-vest`, `senzor-poarta-vest`, `asap-rocky` |
 
 Două nume care se pot încurca: `event_id` este festivalul, iar `id` dintr-un eveniment de locație este UUID-ul acelui eveniment.
@@ -71,9 +71,9 @@ Două nume care se pot încurca: `event_id` este festivalul, iar `id` dintr-un e
 
 Id-urile zonelor, ale porților și ale senzorilor sunt cele din harta demo (`simulator/data/demo-map.geojson`), neschimbate. Numele afișate sunt în română, id-urile și cheile în engleză sau fără diacritice.
 
-- `GET /v1/events/{event_id}/zones` întoarce elementele `perimeter` și `zone` din hartă, cu proprietățile lor: `kind`, `id`, `name`, `zone_type`, `requires_ticket`, `capacity`, `area_m2`, `stage_name`, `monitor_circle`.
+- `GET /v1/events/{event_id}/zones` întoarce elementele `perimeter` și `zone` din hartă, cu proprietățile lor: `kind`, `id`, `name`, `zone_type`, `requires_ticket`, `capacity`, `area_m2`, `stage_name`, `monitor_circle`. Id-ul unui element este `properties.id`; elementele nu au `id` la rădăcină.
 - Tipurile de zonă sunt `promenade`, `stage`, `bar`, `stand`, `attraction`.
-- Zonele nu se suprapun, deci un punct cade în cel mult o zonă. Perimetrul le cuprinde pe toate și are propriul id (`perimetru`).
+- Zonele nu se suprapun, deci un punct cade în cel mult o zonă. Perimetrul le cuprinde pe toate și are propriul id (`perimetru`), diferit de al oricărei zone.
 - Într-un eveniment `zone_enter` sau `zone_exit`, `zone_id` poate fi o zonă sau perimetrul. Ocuparea incintei se numără din intrările și ieșirile din perimetru.
 - Porțile sunt puncte, nu zone. Apar doar prin senzorii lor, în `GET /v1/events/{event_id}/sensors` (`gate_id`, `zone_id`).
 - Aleile și nodurile din hartă nu trec prin API; simulatorul le citește direct din fișier.
@@ -103,7 +103,7 @@ event = anchor_event                                    cât simularea e în pau
 Reguli:
 
 1. Simulatorul pornește seara cu `PUT /v1/simulation/clock` (`now`, `speed`, `running`) și îl apelează din nou la pauză sau la schimbarea vitezei.
-2. Fiecare eveniment de locație și fiecare citire de senzor spune pe ce ceas este, prin `time_basis`. Simulatorul trimite `event`. iPhone-urile reale și senzorul real trimit `wall`, iar serverul le așază pe ceasul evenimentului. Așa apar pe aceeași hartă și în aceeași seară cu telefoanele virtuale.
+2. Fiecare eveniment de locație și fiecare citire de senzor spune pe ce ceas este, prin `time_basis`. Duratele din același mesaj (`eta_seconds`, `window_seconds`) sunt pe același ceas. Simulatorul trimite `event`. iPhone-urile reale și senzorul real trimit `wall`, iar serverul le așază pe ceasul evenimentului. Așa apar pe aceeași hartă și în aceeași seară cu telefoanele virtuale.
 3. În răspunsuri, toate momentele (`as_of`, `starts_at`, `occurred_at`) și toate duratele sunt pe ceasul evenimentului. Excepțiile sunt numite explicit: `wall_now`, `anchor_wall`, `created_at`, `registered_at`, `updated_at`.
 4. Regulile de localizare (2 minute pentru o vizită, puncte la 1–2 minute) se aplică tot pe ceasul evenimentului.
 5. Fără simulare, ceasul este în modul `real`: viteza 1, iar cele două ceasuri coincid.
@@ -136,7 +136,7 @@ Reguli:
 - Ascuns nu înseamnă zero. Zero telefoane se arată ca zero.
 - Dacă una dintre părțile `ticket` și `promenade` este ascunsă, se ascunde și cealaltă; totalul rămâne.
 - Trecerile numărate de senzori nu vin din date personale și nu se ascund. Un senzor care tace are `status: no_data` și nicio cifră.
-- Două excepții, amândouă în afara MCP: statisticile unui telefon le cere doar telefonul respectiv, iar punctele de pe harta live nu au identitate (`dot_id` este generat pe conexiune).
+- Două excepții, amândouă în afara MCP: statisticile unui telefon le cere doar telefonul respectiv (panoul le cere doar pentru marionete), iar punctele de pe harta live nu au identitate (`dot_id` este generat pe conexiune).
 
 **Câmpuri goale.** Un câmp fără valoare lipsește din răspuns. `null` nu apare nicăieri.
 
@@ -145,9 +145,11 @@ Reguli:
 ## Ingestie
 
 - `POST /v1/location-events` și `POST /v1/sensor-readings` primesc loturi de cel mult 1.000 de elemente și sunt idempotente după `id`.
-- Un răspuns 200 închide lotul: clientul șterge din coadă tot ce a trimis, inclusiv elementele din `rejected`. La orice alt răspuns, lotul rămâne în coadă și se retrimite.
+- Un răspuns 200 închide lotul: clientul șterge din coadă tot ce a trimis, inclusiv elementele din `rejected`. Un element care nu respectă schema ajunge în `rejected` și nu strică restul lotului.
+- 422 apare doar când lotul întreg nu poate fi citit; clientul îl aruncă. La 401, la 5xx și la o eroare de rețea, lotul rămâne în coadă și se retrimite.
 - Un telefon se înregistrează (`PUT /v1/devices/{device_id}`) înainte să trimită evenimente. Simulatorul își creează telefoanele dintr-un singur apel, `POST /v1/simulation/devices`.
 - Tipurile de eveniment: `zone_enter`, `zone_exit`, `location` și `approach`. ETA-ul vine ca `approach`, prin aceeași coadă, și nu conține coordonate.
+- Senzorii, reali sau virtuali, numără toți oamenii care trec prin poartă, cu sau fără aplicație. Din raportul dintre ei și telefoane iese factorul de scalare (`ScalingFactor` din `openapi.yaml`). Cine trimite citiri trimite cel puțin una la 20 de secunde reale, chiar și cu zero treceri; după 60 de secunde de tăcere, senzorul apare cu `no_data`.
 
 ## Unelte MCP
 

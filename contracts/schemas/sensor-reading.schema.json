@@ -3,7 +3,7 @@
   "$id": "https://festflow.andreinita.com/contracts/v1/sensor-reading.schema.json",
   "title": "SensorReading",
   "type": "object",
-  "description": "Trecerile numărate de un senzor într-un interval.",
+  "description": "Trecerile numărate de un senzor într-un interval. Senzorul numără toți oamenii\ncare trec prin poartă, cu sau fără aplicație; la fel și senzorii virtuali, care\nnumără toți vizitatorii din scenariu. Cine trimite citiri trimite cel puțin una\nla 20 de secunde reale, chiar și cu zero treceri.\n",
   "required": [
     "id",
     "sensor_id",
@@ -34,7 +34,7 @@
     "window_seconds": {
       "type": "integer",
       "minimum": 1,
-      "description": "Lungimea intervalului, în secunde."
+      "description": "Lungimea intervalului, în secunde, pe același ceas ca `time_basis`."
     },
     "count": {
       "type": "integer",
@@ -79,7 +79,7 @@
     "Uuid": {
       "type": "string",
       "format": "uuid",
-      "description": "UUID cu litere mici, generat de cel care creează obiectul."
+      "description": "UUID generat de cel care creează obiectul. Serverul îl compară fără să țină\ncont de majuscule și îl întoarce mereu cu litere mici.\n"
     }
   }
 }

@@ -57,7 +57,7 @@
         "eta_seconds": {
           "type": "integer",
           "minimum": 0,
-          "description": "Timpul de drum rămas, în secunde, socotit de la `occurred_at`. Lipsește dacă\ntelefonul nu l-a putut calcula; atunci serverul îl estimează din distanță.\n"
+          "description": "Timpul de drum rămas, în secunde, socotit de la `occurred_at`, pe același\nceas ca `time_basis`; serverul îl trece pe ceasul evenimentului. Lipsește dacă\ntelefonul nu l-a putut calcula; atunci serverul îl estimează din distanță.\n"
         }
       }
     },
@@ -120,7 +120,7 @@
         "accuracy_m": {
           "type": "number",
           "minimum": 0,
-          "description": "Precizia orizontală raportată, în metri. Punctele peste 50 m se ignoră."
+          "description": "Precizia orizontală raportată, în metri. Telefonul nu trimite punctele cu\nprecizie mai slabă de 50 m. Dacă totuși sosește unul, serverul îl scrie, dar\nnu îl folosește la poziție și la zone; nu ajunge în `rejected`.\n"
         }
       }
     },
@@ -147,7 +147,7 @@
     "Uuid": {
       "type": "string",
       "format": "uuid",
-      "description": "UUID cu litere mici, generat de cel care creează obiectul."
+      "description": "UUID generat de cel care creează obiectul. Serverul îl compară fără să țină\ncont de majuscule și îl întoarce mereu cu litere mici.\n"
     },
     "ZoneEnterEvent": {
       "type": "object",

@@ -14,7 +14,7 @@
           },
           "zone_id": {
             "$ref": "#/$defs/Slug",
-            "description": "Doar această zonă, de exemplu `arena`. Fără el, toate zonele."
+            "description": "Doar această zonă, de exemplu `arena` (unde este Scena centrală). Fără el, toate zonele."
           }
         },
         "additionalProperties": false,
@@ -137,6 +137,10 @@
               "requires_ticket": {
                 "type": "boolean"
               },
+              "stage_name": {
+                "type": "string",
+                "description": "Numele scenei din zonă, de exemplu „Scena centrală” pentru `arena`."
+              },
               "capacity": {
                 "type": "integer",
                 "minimum": 0
@@ -199,7 +203,7 @@
           },
           "zone_id": {
             "$ref": "#/$defs/Slug",
-            "description": "Doar această zonă."
+            "description": "Doar această zonă, de exemplu `arena` (unde este Scena centrală)."
           },
           "audience": {
             "$ref": "#/$defs/AudienceScope",
@@ -306,6 +310,10 @@
               },
               "zone_type": {
                 "$ref": "#/$defs/ZoneType"
+              },
+              "stage_name": {
+                "type": "string",
+                "description": "Numele scenei din zonă, dacă are una."
               },
               "hidden": {
                 "type": "boolean"
@@ -461,7 +469,7 @@
               },
               "actual": {
                 "$ref": "#/$defs/Estimate",
-                "description": "Măsurat. Lipsește pentru intervalele care nu au început."
+                "description": "Măsurat. Pentru intervalul în curs, valoarea de la `as_of`. Lipsește pentru\nintervalele care nu au început.\n"
               }
             }
           },
@@ -614,7 +622,7 @@
           },
           "ArtistCard": {
             "type": "object",
-            "description": "Starea celor care au ales artistul. `inside`, `on_time`, `late` și\n`not_departed` îi împart pe cei din `chosen`. După ce concertul a început,\ncifrele rămân cele de la ora de start.\n",
+            "description": "Starea celor care au ales artistul. Fiecare telefon din `chosen` intră în cel\nmult una dintre `inside`, `on_time`, `late` și `not_departed`. Cine a intrat și\na plecat din perimetru nu intră în niciuna, deci suma lor poate fi sub `chosen`.\nDupă ce concertul a început, cifrele rămân cele de la ora de start.\n",
             "required": [
               "performance_id",
               "artist",
@@ -709,7 +717,7 @@
               },
               "actual": {
                 "$ref": "#/$defs/Estimate",
-                "description": "Măsurat. Lipsește pentru intervalele care nu au început."
+                "description": "Măsurat. Pentru intervalul în curs, valoarea de la `as_of`. Lipsește pentru\nintervalele care nu au început.\n"
               }
             }
           },
@@ -1009,7 +1017,7 @@
           },
           "last_event_at": {
             "$ref": "#/$defs/Timestamp",
-            "description": "Momentul celui mai nou eveniment de locație primit. Lipsește dacă nu a sosit niciunul."
+            "description": "Cel mai mare `occurred_at` dintre evenimentele de locație primite, pe ceasul\nevenimentului. Lipsește dacă nu a sosit niciunul.\n"
           },
           "freshness_seconds": {
             "type": "integer",
@@ -1077,11 +1085,12 @@
           },
           "ScalingFactor": {
             "type": "object",
+            "description": "Câți oameni reprezintă un telefon: `factor = reference_count / sample_entries`,\npe seara în curs, niciodată sub 1. Senzorii numără toți oamenii care trec, cu\nsau fără aplicație; o citire `unknown` se împarte egal între intrări și ieșiri.\n\n- `ticket`: reperul sunt intrările numărate la porțile care dau într-o zonă cu\n  bilet; eșantionul sunt intrările telefoanelor cu bilet în acele zone.\n- `promenade`: reperul sunt intrările numărate la celelalte porți, din care se\n  scad oamenii cu bilet (intrările în perimetru ale telefoanelor cu bilet,\n  înmulțite cu factorul `ticket`); eșantionul sunt intrările în perimetru ale\n  telefoanelor fără bilet.\n\nCând porțile respective nu au nicio citire sau eșantionul este gol, `basis`\neste `none` și factorul este 1.\n",
             "required": [
               "audience",
               "factor",
               "basis",
-              "sample_devices"
+              "sample_entries"
             ],
             "properties": {
               "audience": {
@@ -1089,8 +1098,7 @@
               },
               "factor": {
                 "type": "number",
-                "minimum": 1,
-                "description": "Câți oameni reprezintă un telefon. Este 1 când `basis` este `none`."
+                "minimum": 1
               },
               "basis": {
                 "type": "string",
@@ -1103,11 +1111,11 @@
               "reference_count": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Numărătoarea reală folosită ca reper. Lipsește când `basis` este `none`."
+                "description": "Intrările numărate de senzori, folosite ca reper. Lipsește când `basis` este `none`."
               },
-              "sample_devices": {
+              "sample_entries": {
                 "$ref": "#/$defs/Count",
-                "description": "Telefoanele din eșantion puse față în față cu reperul."
+                "description": "Intrările telefoanelor din eșantion prin aceleași porți."
               }
             }
           },
@@ -1139,7 +1147,7 @@
               "ok",
               "no_data"
             ],
-            "description": "`no_data`: nicio citire în ultimele 10 minute pe ceasul evenimentului."
+            "description": "`no_data`: serverul nu a primit nicio citire de la senzor în ultimele 60 de\nsecunde reale. Cât simularea este în pauză, starea nu se schimbă.\n"
           },
           "Slug": {
             "type": "string",

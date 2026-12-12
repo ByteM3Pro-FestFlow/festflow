@@ -17,7 +17,7 @@
   input:
     zone_id:
       $ref: '#/components/schemas/Slug'
-      description: Doar această zonă, de exemplu `arena`. Fără el, toate zonele.
+      description: Doar această zonă, de exemplu `arena` (unde este Scena centrală). Fără el, toate zonele.
 
 - name: get_dwell_stats
   title: Timp petrecut pe zone
@@ -32,7 +32,7 @@
       description: Seara, ca dată locală de început. Fără ea, seara în curs.
     zone_id:
       $ref: '#/components/schemas/Slug'
-      description: Doar această zonă.
+      description: Doar această zonă, de exemplu `arena` (unde este Scena centrală).
     audience:
       $ref: '#/components/schemas/AudienceScope'
       description: Publicul pentru care se calculează. Implicit `all`.

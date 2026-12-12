@@ -77,7 +77,9 @@ paths:
       summary: Leagă un bilet de telefon și de evenimentul lui.
       description: |
         Codul este cel din QR. Repetarea de pe același telefon întoarce același bilet.
-        În v1 codurile nu sunt semnate; biletele semnate rămân pentru finală.
+        În v1 codurile nu sunt semnate; biletele semnate rămân pentru finală. Backend-ul
+        pornește cu biletele demo `FF-DEMO-0001` … `FF-DEMO-0100` pentru evenimentul demo.
+        Un cod necunoscut primește 404, iar unul legat deja de alt telefon, 409.
       parameters:
         - $ref: '#/components/parameters/DeviceId'
       requestBody:
@@ -160,7 +162,10 @@ paths:
       summary: Statisticile vizitatorului, pentru ecranul „Statisticile mele”.
       description: |
         Singurul răspuns despre un singur telefon: îl cere chiar telefonul respectiv.
-        Nu apare în panou și nu are unealtă MCP. Duratele sunt pe ceasul evenimentului.
+        Panoul îl cere doar pentru marionete (`puppet_device_id` din fluxul live), ca să
+        arate cronometrul unei zone oprindu-se și al alteia pornind. Nu are unealtă MCP.
+        Duratele sunt pe ceasul evenimentului; o vizită încă deschisă intră cu durata
+        de până la `as_of`.
       parameters:
         - $ref: '#/components/parameters/DeviceId'
         - $ref: '#/components/parameters/EventId'
@@ -265,7 +270,11 @@ paths:
 
         Un răspuns 200 închide tot lotul: clientul șterge din coada lui tot ce a trimis,
         inclusiv evenimentele din `rejected`, care nu ar trece nici la o nouă încercare.
-        La orice alt răspuns lotul rămâne în coadă și se retrimite.
+        Un eveniment care nu respectă schema nu strică lotul: ajunge în `rejected`, cu
+        motivul `invalid`, iar restul se scriu. 422 apare doar când lotul întreg nu
+        poate fi citit (nu este JSON, nu are `events`, are peste 1.000 de elemente);
+        clientul îl aruncă, fiindcă nu ar trece niciodată. La 401, la 5xx și la o eroare
+        de rețea lotul rămâne în coadă și se retrimite.
 
         ETA-ul telefoanelor aflate pe drum vine tot pe aici, ca eveniment `approach`.
       requestBody:
@@ -372,6 +381,7 @@ paths:
                     name: Arena
                     zone_type: stage
                     requires_ticket: true
+                    stage_name: Scena centrală
                     capacity: 30000
                     people:
                       total: {hidden: false, people: 9100, devices: 1820}
@@ -497,7 +507,7 @@ paths:
               example:
                 event_id: beach-please-2025
                 evening: '2025-07-12'
-                as_of: '2025-07-12T20:30:00Z'
+                as_of: '2025-07-12T20:29:00Z'
                 simulated: true
                 interval_minutes: 15
                 curve:
@@ -565,20 +575,26 @@ paths:
                   - audience: ticket
                     factor: 5.0
                     basis: sensors
-                    reference_count: 9800
-                    sample_devices: {hidden: false, value: 1960}
+                    reference_count: 10150
+                    sample_entries: {hidden: false, value: 2030}
                   - audience: promenade
-                    factor: 1.0
-                    basis: none
-                    sample_devices: {hidden: false, value: 520}
+                    factor: 5.0
+                    basis: sensors
+                    reference_count: 2900
+                    sample_entries: {hidden: false, value: 580}
                 sensors:
                   - sensor_id: senzor-poarta-vest
                     status: ok
                     virtual: true
                     last_reading_at: '2025-07-12T21:00:00Z'
                   - sensor_id: senzor-poarta-arena
-                    status: no_data
+                    status: ok
                     virtual: false
+                    last_reading_at: '2025-07-12T20:59:00Z'
+                  - sensor_id: senzor-poarta-est
+                    status: no_data
+                    virtual: true
+                    last_reading_at: '2025-07-12T20:40:00Z'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -818,7 +834,7 @@ components:
       scheme: bearer
       description: |
         Un singur token fix pentru tot demo-ul, trimis ca `Authorization: Bearer <token>`.
-        Valoarea vine din configurare (`FESTFLOW_API_TOKEN`) și nu se scrie în repo.
+        Valoarea vine din configurare și nu se scrie în repo.
 
   parameters:
     DeviceId:
@@ -839,7 +855,9 @@ components:
       description: |
         Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
         seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-        evenimentului; între seri, următoarea; după ultima, ultima.
+        evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
+        modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
+        seară; panoul trimite seara explicit până pornește simularea.
       schema:
         $ref: '#/components/schemas/EveningDate'
     ZoneFilter:
@@ -886,7 +904,9 @@ components:
     Uuid:
       type: string
       format: uuid
-      description: UUID cu litere mici, generat de cel care creează obiectul.
+      description: |
+        UUID generat de cel care creează obiectul. Serverul îl compară fără să țină
+        cont de majuscule și îl întoarce mereu cu litere mici.
     Slug:
       type: string
       pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
@@ -1074,7 +1094,7 @@ components:
           description: Moment real. Lipsește dacă telefonul nu a ales încă nimic.
     VisitorStats:
       type: object
-      required: [device_id, event_id, as_of, simulated, in_venue, total_seconds, zones, by_type]
+      required: [device_id, event_id, evening, as_of, simulated, in_venue, total_seconds, zones, by_type]
       properties:
         device_id:
           $ref: '#/components/schemas/Uuid'
@@ -1082,7 +1102,6 @@ components:
           $ref: '#/components/schemas/Slug'
         evening:
           $ref: '#/components/schemas/EveningDate'
-          description: Seara pentru care s-a calculat. Lipsește când acoperă tot evenimentul.
         as_of:
           $ref: '#/components/schemas/Timestamp'
         simulated:
@@ -1245,14 +1264,12 @@ components:
             $ref: '#/components/schemas/ZoneFeature'
     ZoneFeature:
       type: object
-      required: [type, id, geometry, properties]
+      description: Un element din hartă. Id-ul lui este `properties.id`.
+      required: [type, geometry, properties]
       properties:
         type:
           type: string
           enum: [Feature]
-        id:
-          $ref: '#/components/schemas/Slug'
-          description: Același cu `properties.id`.
         geometry:
           $ref: '#/components/schemas/PolygonGeometry'
         properties:
@@ -1293,6 +1310,7 @@ components:
           enum: [perimeter, zone]
         id:
           $ref: '#/components/schemas/Slug'
+          description: Unic între perimetru și zone, ca `zone_id` dintr-un eveniment să nu fie ambiguu.
         name:
           type: string
         zone_type:
@@ -1339,7 +1357,10 @@ components:
         accuracy_m:
           type: number
           minimum: 0
-          description: Precizia orizontală raportată, în metri. Punctele peste 50 m se ignoră.
+          description: |
+            Precizia orizontală raportată, în metri. Telefonul nu trimite punctele cu
+            precizie mai slabă de 50 m. Dacă totuși sosește unul, serverul îl scrie, dar
+            nu îl folosește la poziție și la zone; nu ajunge în `rejected`.
     LocationEvent:
       description: |
         Un eveniment brut de la un telefon, real sau virtual. Câmpul `type` alege forma.
@@ -1449,7 +1470,8 @@ components:
           type: integer
           minimum: 0
           description: |
-            Timpul de drum rămas, în secunde, socotit de la `occurred_at`. Lipsește dacă
+            Timpul de drum rămas, în secunde, socotit de la `occurred_at`, pe același
+            ceas ca `time_basis`; serverul îl trece pe ceasul evenimentului. Lipsește dacă
             telefonul nu l-a putut calcula; atunci serverul îl estimează din distanță.
     LocationEventBatch:
       type: object
@@ -1464,7 +1486,11 @@ components:
             $ref: '#/components/schemas/LocationEvent'
     SensorReading:
       type: object
-      description: Trecerile numărate de un senzor într-un interval.
+      description: |
+        Trecerile numărate de un senzor într-un interval. Senzorul numără toți oamenii
+        care trec prin poartă, cu sau fără aplicație; la fel și senzorii virtuali, care
+        numără toți vizitatorii din scenariu. Cine trimite citiri trimite cel puțin una
+        la 20 de secunde reale, chiar și cu zero treceri.
       required: [id, sensor_id, measured_at, time_basis, window_seconds, count, direction, virtual]
       additionalProperties: false
       properties:
@@ -1482,7 +1508,7 @@ components:
         window_seconds:
           type: integer
           minimum: 1
-          description: Lungimea intervalului, în secunde.
+          description: Lungimea intervalului, în secunde, pe același ceas ca `time_basis`.
         count:
           type: integer
           minimum: 0
@@ -1566,6 +1592,9 @@ components:
           $ref: '#/components/schemas/ZoneType'
         requires_ticket:
           type: boolean
+        stage_name:
+          type: string
+          description: Numele scenei din zonă, de exemplu „Scena centrală” pentru `arena`.
         capacity:
           type: integer
           minimum: 0
@@ -1615,6 +1644,9 @@ components:
           type: string
         zone_type:
           $ref: '#/components/schemas/ZoneType'
+        stage_name:
+          type: string
+          description: Numele scenei din zonă, dacă are una.
         hidden:
           type: boolean
         visits:
@@ -1681,7 +1713,9 @@ components:
           description: Prognoza refăcută cu ETA. Pentru intervalele trecute, ultima valoare de dinainte.
         actual:
           $ref: '#/components/schemas/Estimate'
-          description: Măsurat. Lipsește pentru intervalele care nu au început.
+          description: |
+            Măsurat. Pentru intervalul în curs, valoarea de la `as_of`. Lipsește pentru
+            intervalele care nu au început.
     VisitorSplit:
       type: object
       required: [event_id, evening, as_of, simulated, interval_minutes, now, series]
@@ -1769,9 +1803,10 @@ components:
     ArtistCard:
       type: object
       description: |
-        Starea celor care au ales artistul. `inside`, `on_time`, `late` și
-        `not_departed` îi împart pe cei din `chosen`. După ce concertul a început,
-        cifrele rămân cele de la ora de start.
+        Starea celor care au ales artistul. Fiecare telefon din `chosen` intră în cel
+        mult una dintre `inside`, `on_time`, `late` și `not_departed`. Cine a intrat și
+        a plecat din perimetru nu intră în niciuna, deci suma lor poate fi sub `chosen`.
+        După ce concertul a început, cifrele rămân cele de la ora de start.
       required: [performance_id, artist, stage_zone_id, starts_at, ends_at, status, chosen, inside, on_time, late, not_departed, expected_at_start]
       properties:
         performance_id:
@@ -1823,7 +1858,9 @@ components:
           description: Sub câte telefoane se ascunde o cifră. În v1 este 10.
         last_event_at:
           $ref: '#/components/schemas/Timestamp'
-          description: Momentul celui mai nou eveniment de locație primit. Lipsește dacă nu a sosit niciunul.
+          description: |
+            Cel mai mare `occurred_at` dintre evenimentele de locație primite, pe ceasul
+            evenimentului. Lipsește dacă nu a sosit niciunul.
         freshness_seconds:
           type: integer
           minimum: 0
@@ -1853,14 +1890,27 @@ components:
           description: Telefoane aflate acum în perimetru.
     ScalingFactor:
       type: object
-      required: [audience, factor, basis, sample_devices]
+      description: |
+        Câți oameni reprezintă un telefon: `factor = reference_count / sample_entries`,
+        pe seara în curs, niciodată sub 1. Senzorii numără toți oamenii care trec, cu
+        sau fără aplicație; o citire `unknown` se împarte egal între intrări și ieșiri.
+
+        - `ticket`: reperul sunt intrările numărate la porțile care dau într-o zonă cu
+          bilet; eșantionul sunt intrările telefoanelor cu bilet în acele zone.
+        - `promenade`: reperul sunt intrările numărate la celelalte porți, din care se
+          scad oamenii cu bilet (intrările în perimetru ale telefoanelor cu bilet,
+          înmulțite cu factorul `ticket`); eșantionul sunt intrările în perimetru ale
+          telefoanelor fără bilet.
+
+        Când porțile respective nu au nicio citire sau eșantionul este gol, `basis`
+        este `none` și factorul este 1.
+      required: [audience, factor, basis, sample_entries]
       properties:
         audience:
           $ref: '#/components/schemas/Audience'
         factor:
           type: number
           minimum: 1
-          description: Câți oameni reprezintă un telefon. Este 1 când `basis` este `none`.
         basis:
           type: string
           enum: [sensors, none]
@@ -1870,10 +1920,10 @@ components:
         reference_count:
           type: integer
           minimum: 0
-          description: Numărătoarea reală folosită ca reper. Lipsește când `basis` este `none`.
-        sample_devices:
+          description: Intrările numărate de senzori, folosite ca reper. Lipsește când `basis` este `none`.
+        sample_entries:
           $ref: '#/components/schemas/Count'
-          description: Telefoanele din eșantion puse față în față cu reperul.
+          description: Intrările telefoanelor din eșantion prin aceleași porți.
     SensorHealth:
       type: object
       required: [sensor_id, status, virtual]
@@ -1889,7 +1939,9 @@ components:
     SensorStatus:
       type: string
       enum: [ok, no_data]
-      description: '`no_data`: nicio citire în ultimele 10 minute pe ceasul evenimentului.'
+      description: |
+        `no_data`: serverul nu a primit nicio citire de la senzor în ultimele 60 de
+        secunde reale. Cât simularea este în pauză, starea nu se schimbă.
     SensorCounts:
       type: object
       required: [event_id, evening, as_of, simulated, sensors]
@@ -1936,6 +1988,7 @@ components:
         total_in:
           type: integer
           minimum: 0
+          description: Lipsește, ca și `total_out`, când senzorul a trimis doar citiri `unknown`.
         total_out:
           type: integer
           minimum: 0
