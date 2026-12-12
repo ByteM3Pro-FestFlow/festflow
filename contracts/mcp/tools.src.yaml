@@ -1,0 +1,88 @@
+# Sursa uneltelor MCP de citire din v1. Din ea și din `openapi.yaml`,
+# `scripts/build.py` generează `tools.json`, cu schemele complete.
+#
+# `output` numește schema din `openapi.yaml` pe care o întoarce unealta; este aceeași
+# cu răspunsul endpoint-ului din `rest`, deci cifrele sunt aceleași ca în panou.
+# `event_id` este opțional peste tot: când lipsește, unealta folosește evenimentul demo.
+
+- name: get_live_occupancy
+  title: Ocupare live
+  description: >-
+    Câți oameni sunt acum în incintă și în fiecare zonă, separat pentru publicul cu
+    bilet și pentru promenadă. `people` sunt oameni estimați, `devices` sunt telefoanele
+    văzute. O cifră cu `hidden: true` este ascunsă fiindcă se sprijină pe mai puțin de
+    10 telefoane; nu înseamnă zero.
+  rest: GET /v1/events/{event_id}/occupancy
+  output: Occupancy
+  input:
+    zone_id:
+      $ref: '#/components/schemas/Slug'
+      description: Doar această zonă, de exemplu `arena`. Fără el, toate zonele.
+
+- name: get_dwell_stats
+  title: Timp petrecut pe zone
+  description: >-
+    Cât se stă în fiecare zonă într-o seară: durata medie și mediană a vizitelor, în
+    secunde, și numărul de vizite observate.
+  rest: GET /v1/events/{event_id}/dwell
+  output: Dwell
+  input:
+    evening:
+      $ref: '#/components/schemas/EveningDate'
+      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+    zone_id:
+      $ref: '#/components/schemas/Slug'
+      description: Doar această zonă.
+    audience:
+      $ref: '#/components/schemas/AudienceScope'
+      description: Publicul pentru care se calculează. Implicit `all`.
+
+- name: get_arrival_forecast
+  title: Sosiri estimate
+  description: >-
+    Câți oameni cu bilet ajung la porți în următoarele 15, 30 și 60 de minute și curba
+    sosirilor pe toată seara: prezisă din preferințe, corectată cu ETA și măsurată.
+  rest: GET /v1/events/{event_id}/arrivals
+  output: Arrivals
+  input:
+    evening:
+      $ref: '#/components/schemas/EveningDate'
+      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+
+- name: get_artist_forecast
+  title: Ore de vârf și prognoza pe artist
+  description: >-
+    Orele de vârf ale serii, ca trei curbe ale publicului cu bilet din incintă (prezisă
+    din preferințe, corectată cu ETA, măsurată), și câte un card pe artist: câți l-au
+    ales, câți sunt înăuntru, câți ajung la timp, câți întârzie, câți nu au plecat și
+    audiența estimată la ora de start.
+  rest: GET /v1/events/{event_id}/forecast
+  output: Forecast
+  input:
+    evening:
+      $ref: '#/components/schemas/EveningDate'
+      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+    artist_id:
+      $ref: '#/components/schemas/Slug'
+      description: Doar cardurile acestui artist, de exemplu `asap-rocky`.
+
+- name: get_visitor_split
+  title: Bilet sau promenadă
+  description: >-
+    Câți dintre cei din incintă au bilet și câți sunt doar pe promenadă, acum și pe
+    intervale de 15 minute de la începutul serii.
+  rest: GET /v1/events/{event_id}/visitor-split
+  output: VisitorSplit
+  input:
+    evening:
+      $ref: '#/components/schemas/EveningDate'
+      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+
+- name: get_data_quality
+  title: Calitatea datelor
+  description: >-
+    Cât de proaspete sunt datele, cât de mare este eșantionul de telefoane, factorul
+    de scalare pe tip de public, starea senzorilor și dacă datele sunt simulate.
+  rest: GET /v1/events/{event_id}/data-quality
+  output: DataQuality
+  input: {}

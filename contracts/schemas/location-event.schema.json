@@ -1,0 +1,233 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://festflow.andreinita.com/contracts/v1/location-event.schema.json",
+  "title": "LocationEvent",
+  "description": "Un eveniment brut de la un telefon, real sau virtual. Câmpul `type` alege forma.\n",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ZoneEnterEvent"
+    },
+    {
+      "$ref": "#/$defs/ZoneExitEvent"
+    },
+    {
+      "$ref": "#/$defs/LocationPointEvent"
+    },
+    {
+      "$ref": "#/$defs/ApproachEvent"
+    }
+  ],
+  "$defs": {
+    "ApproachEvent": {
+      "type": "object",
+      "description": "Telefonul unui vizitator cu bilet a trecut un prag de distanță pe drumul spre\nlocație. Nu conține coordonate, doar distanța și ETA.\n",
+      "required": [
+        "id",
+        "device_id",
+        "type",
+        "occurred_at",
+        "time_basis",
+        "distance_m"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "device_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "approach"
+          ]
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "time_basis": {
+          "$ref": "#/$defs/TimeBasis"
+        },
+        "distance_m": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Distanța în linie dreaptă până la locație, în metri."
+        },
+        "eta_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Timpul de drum rămas, în secunde, socotit de la `occurred_at`. Lipsește dacă\ntelefonul nu l-a putut calcula; atunci serverul îl estimează din distanță.\n"
+        }
+      }
+    },
+    "LocationPointEvent": {
+      "type": "object",
+      "description": "Un punct de locație din incintă, trimis la 1–2 minute.",
+      "required": [
+        "id",
+        "device_id",
+        "type",
+        "occurred_at",
+        "time_basis",
+        "position"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "device_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "location"
+          ]
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "time_basis": {
+          "$ref": "#/$defs/TimeBasis"
+        },
+        "position": {
+          "$ref": "#/$defs/Position"
+        }
+      }
+    },
+    "Position": {
+      "type": "object",
+      "description": "Poziția raportată de telefon.",
+      "required": [
+        "lat",
+        "lon",
+        "accuracy_m"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "accuracy_m": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Precizia orizontală raportată, în metri. Punctele peste 50 m se ignoră."
+        }
+      }
+    },
+    "Slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64,
+      "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+    },
+    "TimeBasis": {
+      "type": "string",
+      "enum": [
+        "wall",
+        "event"
+      ],
+      "description": "Pe ce ceas este momentul trimis. `wall`: ceasul real al telefonului sau al\nsenzorului; serverul îl trece pe ceasul evenimentului. `event`: momentul este\ndeja pe ceasul evenimentului (simulatorul).\n"
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+      "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+    },
+    "Uuid": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID cu litere mici, generat de cel care creează obiectul."
+    },
+    "ZoneEnterEvent": {
+      "type": "object",
+      "description": "Intrarea confirmată într-o zonă sau în perimetru. Telefonul o trimite după\n2 minute continue înăuntru, cu `occurred_at` pus la primul punct din zonă.\n",
+      "required": [
+        "id",
+        "device_id",
+        "type",
+        "occurred_at",
+        "time_basis",
+        "zone_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid",
+          "description": "UUID-ul evenimentului; după el se elimină duplicatele."
+        },
+        "device_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "zone_enter"
+          ]
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "time_basis": {
+          "$ref": "#/$defs/TimeBasis"
+        },
+        "zone_id": {
+          "$ref": "#/$defs/Slug",
+          "description": "Id-ul unui element din `/zones`, zonă sau perimetru."
+        },
+        "position": {
+          "$ref": "#/$defs/Position"
+        }
+      }
+    },
+    "ZoneExitEvent": {
+      "type": "object",
+      "description": "Ieșirea confirmată dintr-o zonă sau din perimetru, după două puncte consecutive\nîn afară, cu `occurred_at` pus la primul dintre ele.\n",
+      "required": [
+        "id",
+        "device_id",
+        "type",
+        "occurred_at",
+        "time_basis",
+        "zone_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "device_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "zone_exit"
+          ]
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "time_basis": {
+          "$ref": "#/$defs/TimeBasis"
+        },
+        "zone_id": {
+          "$ref": "#/$defs/Slug"
+        },
+        "position": {
+          "$ref": "#/$defs/Position"
+        }
+      }
+    }
+  }
+}

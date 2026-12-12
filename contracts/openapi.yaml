@@ -1,0 +1,2095 @@
+openapi: 3.1.0
+info:
+  title: FestFlow API
+  version: 1.0.0
+  summary: Contractul v1 pentru demo-ul de semifinală.
+  description: |
+    Sursa unică de adevăr pentru API-ul FestFlow. Regulile comune (timp, unități,
+    identificatori, valori ascunse) sunt în `contracts/README.md`.
+
+    Pe scurt:
+    - toate momentele sunt UTC, cu `Z`, fără fracțiuni de secundă;
+    - în răspunsuri, momentele sunt pe **ceasul evenimentului** (vezi `GET /v1/clock`);
+    - un câmp care nu are valoare lipsește; `null` nu se folosește nicăieri;
+    - cifrele sunt agregate; un grup de 1–9 telefoane apare cu `hidden: true`, fără valoare;
+    - fiecare răspuns cu cifre are `simulated`, adevărat când datele vin de la
+      telefoane sau senzori virtuali ori de pe un ceas accelerat.
+  license:
+    name: Proprietar
+    identifier: LicenseRef-FestFlow
+servers:
+  - url: https://api.andreinita.com
+    description: Public, prin tunel
+  - url: http://127.0.0.1:8000
+    description: Local, pe server sau pe laptop
+security:
+  - bearerAuth: []
+tags:
+  - name: dispozitive
+    description: Telefoane reale și virtuale, bilet, preferințe, statisticile vizitatorului.
+  - name: continut
+    description: Eveniment, program, zone.
+  - name: ingestie
+    description: Evenimente de locație și citiri de senzor, în loturi idempotente.
+  - name: agregate
+    description: Cifrele panoului. Fiecare are o unealtă MCP cu aceeași schemă de răspuns.
+  - name: live
+    description: Fluxul live al panoului și ceasul evenimentului.
+  - name: simulare
+    description: Apeluri folosite doar de simulator și de marioneta din panou.
+
+paths:
+  /v1/devices/{device_id}:
+    put:
+      tags: [dispozitive]
+      operationId: registerDevice
+      summary: Înregistrează sau actualizează un telefon.
+      description: |
+        Idempotent: `device_id` este un UUID generat de client și păstrat local.
+        Un telefon trebuie înregistrat înainte să trimită evenimente.
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRegistration'
+            example:
+              virtual: false
+              label: iPhone demo 1
+      responses:
+        '200':
+          description: Telefonul, așa cum este înregistrat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/devices/{device_id}/tickets:
+    post:
+      tags: [dispozitive]
+      operationId: registerTicket
+      summary: Leagă un bilet de telefon și de evenimentul lui.
+      description: |
+        Codul este cel din QR. Repetarea de pe același telefon întoarce același bilet.
+        În v1 codurile nu sunt semnate; biletele semnate rămân pentru finală.
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketRegistration'
+            example:
+              code: FF-DEMO-0001
+      responses:
+        '200':
+          description: Biletul înregistrat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/devices/{device_id}/events/{event_id}/preferences:
+    get:
+      tags: [dispozitive]
+      operationId: getPreferences
+      summary: Artiștii favoriți ai telefonului pentru un eveniment.
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Preferințele; listă goală dacă nu a ales nimic.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [dispozitive]
+      operationId: setPreferences
+      summary: Înlocuiește artiștii favoriți.
+      description: Lista este ordonată; primul este favoritul principal.
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesUpdate'
+            example:
+              favorite_artist_ids: [asap-rocky, lil-baby, nav]
+      responses:
+        '200':
+          description: Preferințele salvate.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/devices/{device_id}/events/{event_id}/stats:
+    get:
+      tags: [dispozitive]
+      operationId: getVisitorStats
+      summary: Statisticile vizitatorului, pentru ecranul „Statisticile mele”.
+      description: |
+        Singurul răspuns despre un singur telefon: îl cere chiar telefonul respectiv.
+        Nu apare în panou și nu are unealtă MCP. Duratele sunt pe ceasul evenimentului.
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Evening'
+      responses:
+        '200':
+          description: Timpul petrecut în incintă și pe zone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitorStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events:
+    get:
+      tags: [continut]
+      operationId: listEvents
+      summary: Evenimentele. În demo este unul singur.
+      responses:
+        '200':
+          description: Lista evenimentelor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v1/events/{event_id}:
+    get:
+      tags: [continut]
+      operationId: getEvent
+      summary: Un eveniment, cu serile lui și pragurile de distanță pentru ETA.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Evenimentul.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/lineup:
+    get:
+      tags: [continut]
+      operationId: getLineup
+      summary: Programul, în ordinea orei de început.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Evening'
+      responses:
+        '200':
+          description: Concertele evenimentului sau ale unei seri.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lineup'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/zones:
+    get:
+      tags: [continut]
+      operationId: getZones
+      summary: Perimetrul și zonele, ca GeoJSON.
+      description: |
+        Elementele `perimeter` și `zone` din harta evenimentului, neschimbate.
+        Coordonatele sunt `[lon, lat]`, WGS84. Zonele nu se suprapun.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Un `FeatureCollection` cu poligoane.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneCollection'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/location-events:
+    post:
+      tags: [ingestie]
+      operationId: ingestLocationEvents
+      summary: Primește un lot de evenimente de locație.
+      description: |
+        Idempotent după `id`-ul fiecărui eveniment: un eveniment retrimis este numărat
+        la `duplicates` și nu se scrie a doua oară. `location_events` este doar adăugat.
+        Un lot poate conține evenimente de la mai multe telefoane.
+
+        Un răspuns 200 închide tot lotul: clientul șterge din coada lui tot ce a trimis,
+        inclusiv evenimentele din `rejected`, care nu ar trece nici la o nouă încercare.
+        La orice alt răspuns lotul rămâne în coadă și se retrimite.
+
+        ETA-ul telefoanelor aflate pe drum vine tot pe aici, ca eveniment `approach`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationEventBatch'
+            example:
+              events:
+                - id: 7b0c3a52-0d5e-4c53-9d0e-0a1f6f1f1a01
+                  device_id: 3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10
+                  type: zone_enter
+                  occurred_at: '2025-07-12T18:12:00Z'
+                  time_basis: event
+                  zone_id: arena
+                - id: 7b0c3a52-0d5e-4c53-9d0e-0a1f6f1f1a02
+                  device_id: 3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10
+                  type: location
+                  occurred_at: '2025-07-12T18:13:00Z'
+                  time_basis: event
+                  position:
+                    lat: 43.9651
+                    lon: 28.6421
+                    accuracy_m: 9
+      responses:
+        '200':
+          description: Lotul a fost procesat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestResult'
+              example:
+                accepted: 1
+                duplicates: 1
+                rejected: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/sensor-readings:
+    post:
+      tags: [ingestie]
+      operationId: ingestSensorReadings
+      summary: Primește un lot de citiri de la senzorii de la porți.
+      description: |
+        Idempotent după `id`-ul fiecărei citiri, cu aceleași reguli ca la
+        evenimentele de locație. Îl apelează puntea senzorului real și simulatorul.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SensorReadingBatch'
+            example:
+              readings:
+                - id: 5d1c2b7e-8a44-4f0b-b6a3-9e7d2c1a0b01
+                  sensor_id: senzor-poarta-vest
+                  measured_at: '2025-07-12T18:15:00Z'
+                  time_basis: event
+                  window_seconds: 300
+                  count: 42
+                  direction: in
+                  virtual: true
+      responses:
+        '200':
+          description: Lotul a fost procesat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/events/{event_id}/occupancy:
+    get:
+      tags: [agregate]
+      operationId: getOccupancy
+      summary: Ocuparea de acum, în incintă și pe zone, pe tip de public.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/ZoneFilter'
+      responses:
+        '200':
+          description: Ocuparea la `as_of`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Occupancy'
+              example:
+                event_id: beach-please-2025
+                as_of: '2025-07-12T21:00:00Z'
+                simulated: true
+                inside:
+                  total: {hidden: false, people: 12400, devices: 2480}
+                  ticket: {hidden: false, people: 9800, devices: 1960}
+                  promenade: {hidden: false, people: 2600, devices: 520}
+                departed_last_hour: {hidden: false, people: 310, devices: 62}
+                zones:
+                  - zone_id: arena
+                    name: Arena
+                    zone_type: stage
+                    requires_ticket: true
+                    capacity: 30000
+                    people:
+                      total: {hidden: false, people: 9100, devices: 1820}
+                      ticket: {hidden: false, people: 9100, devices: 1820}
+                      promenade: {hidden: false, people: 0, devices: 0}
+                    load: 0.3
+                    trend: up
+                  - zone_id: loc-joaca
+                    name: Locul de joacă
+                    zone_type: attraction
+                    requires_ticket: false
+                    capacity: 1000
+                    people:
+                      total: {hidden: true}
+                      ticket: {hidden: true}
+                      promenade: {hidden: true}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/dwell:
+    get:
+      tags: [agregate]
+      operationId: getDwell
+      summary: Timpul petrecut pe zone într-o seară.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Evening'
+        - $ref: '#/components/parameters/ZoneFilter'
+        - $ref: '#/components/parameters/AudienceFilter'
+      responses:
+        '200':
+          description: Durata medie și mediană a vizitelor, pe zonă.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dwell'
+              example:
+                event_id: beach-please-2025
+                evening: '2025-07-12'
+                as_of: '2025-07-12T21:00:00Z'
+                simulated: true
+                audience: all
+                zones:
+                  - zone_id: arena
+                    name: Arena
+                    zone_type: stage
+                    hidden: false
+                    visits: 2140
+                    devices: 1905
+                    avg_seconds: 4380
+                    median_seconds: 3900
+                  - zone_id: loc-joaca
+                    name: Locul de joacă
+                    zone_type: attraction
+                    hidden: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/arrivals:
+    get:
+      tags: [agregate]
+      operationId: getArrivals
+      summary: Sosirile la porți, prezise, corectate cu ETA și măsurate.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Evening'
+      responses:
+        '200':
+          description: Sosirile următoarelor 15, 30 și 60 de minute și curba serii.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Arrivals'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/visitor-split:
+    get:
+      tags: [agregate]
+      operationId: getVisitorSplit
+      summary: Public cu bilet față de promenadă, acum și pe parcursul serii.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Evening'
+      responses:
+        '200':
+          description: Împărțirea de acum și seria pe intervale de 15 minute.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitorSplit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/forecast:
+    get:
+      tags: [agregate]
+      operationId: getForecast
+      summary: Orele de vârf ale serii (trei curbe) și cardurile pe artist.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Evening'
+        - name: artist_id
+          in: query
+          description: Păstrează doar cardurile acestui artist. Curbele rămân întregi.
+          schema:
+            $ref: '#/components/schemas/Slug'
+      responses:
+        '200':
+          description: Curba prezisă, cea corectată cu ETA, cea măsurată și cardurile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Forecast'
+              example:
+                event_id: beach-please-2025
+                evening: '2025-07-12'
+                as_of: '2025-07-12T20:30:00Z'
+                simulated: true
+                interval_minutes: 15
+                curve:
+                  - starts_at: '2025-07-12T20:15:00Z'
+                    ends_at: '2025-07-12T20:30:00Z'
+                    predicted: {hidden: false, people: 14200, devices: 2840}
+                    corrected: {hidden: false, people: 13100, devices: 2620}
+                    actual: {hidden: false, people: 12900, devices: 2580}
+                  - starts_at: '2025-07-12T20:30:00Z'
+                    ends_at: '2025-07-12T20:45:00Z'
+                    predicted: {hidden: false, people: 16800, devices: 3360}
+                    corrected: {hidden: false, people: 15200, devices: 3040}
+                peak:
+                  predicted:
+                    starts_at: '2025-07-12T21:00:00Z'
+                    ends_at: '2025-07-12T21:15:00Z'
+                    people: {hidden: false, people: 24100, devices: 4820}
+                  corrected:
+                    starts_at: '2025-07-12T21:15:00Z'
+                    ends_at: '2025-07-12T21:30:00Z'
+                    people: {hidden: false, people: 23300, devices: 4660}
+                artists:
+                  - performance_id: 2025-07-12-asap-rocky
+                    artist: {artist_id: asap-rocky, name: A$AP Rocky}
+                    stage_zone_id: arena
+                    starts_at: '2025-07-12T21:00:00Z'
+                    ends_at: '2025-07-12T22:30:00Z'
+                    status: upcoming
+                    chosen: {hidden: false, people: 18500, devices: 3700}
+                    inside: {hidden: false, people: 11200, devices: 2240}
+                    on_time: {hidden: false, people: 4300, devices: 860}
+                    late: {hidden: false, people: 1400, devices: 280}
+                    not_departed: {hidden: false, people: 1600, devices: 320}
+                    expected_at_start: {hidden: false, people: 16300, devices: 3260}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/data-quality:
+    get:
+      tags: [agregate]
+      operationId: getDataQuality
+      summary: Prospețimea datelor, eșantionul, factorul de scalare, starea senzorilor.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Calitatea datelor la `as_of`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataQuality'
+              example:
+                event_id: beach-please-2025
+                as_of: '2025-07-12T21:00:00Z'
+                simulated: true
+                min_group_size: 10
+                last_event_at: '2025-07-12T20:59:00Z'
+                freshness_seconds: 60
+                sample:
+                  active_devices: {hidden: false, value: 2610}
+                  devices_inside: {hidden: false, value: 2480}
+                scaling:
+                  - audience: ticket
+                    factor: 5.0
+                    basis: sensors
+                    reference_count: 9800
+                    sample_devices: {hidden: false, value: 1960}
+                  - audience: promenade
+                    factor: 1.0
+                    basis: none
+                    sample_devices: {hidden: false, value: 520}
+                sensors:
+                  - sensor_id: senzor-poarta-vest
+                    status: ok
+                    virtual: true
+                    last_reading_at: '2025-07-12T21:00:00Z'
+                  - sensor_id: senzor-poarta-arena
+                    status: no_data
+                    virtual: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/sensors:
+    get:
+      tags: [agregate]
+      operationId: getSensorCounts
+      summary: Senzorii de la porți, cu trecerile numărate într-o seară.
+      description: |
+        Trecerile numărate de un senzor nu vin din date personale, deci nu se ascund
+        niciodată. Un senzor care tace are `status: no_data` și nu are cifre; asta nu
+        înseamnă zero treceri. Nu are unealtă MCP în v1.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Evening'
+      responses:
+        '200':
+          description: Contoarele senzorilor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SensorCounts'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/events/{event_id}/live:
+    get:
+      tags: [live]
+      operationId: streamLive
+      summary: Fluxul live al panoului (Server-Sent Events).
+      description: |
+        Fiecare mesaj are un nume (`event:`) și un obiect JSON pe o singură linie (`data:`):
+
+        | `event` | Schema din `data` | Când |
+        | --- | --- | --- |
+        | `clock` | `Clock` | La conectare și la orice schimbare a ceasului |
+        | `positions` | `LivePositions` | Cam o dată pe secundă reală |
+        | `occupancy` | `Occupancy` | La conectare și când se schimbă, cel mult o dată pe secundă |
+        | `sensors` | `SensorCounts` | La conectare și la fiecare citire nouă |
+        | `aggregates_updated` | `AggregatesUpdated` | Când s-au recalculat agregatele; panoul le recitește prin REST |
+
+        La conectare serverul trimite starea completă, deci la reconectare nu se pierde
+        nimic. Liniile care încep cu `:` sunt semnale de viață și se ignoră.
+
+        Browserul citește fluxul cu `fetch`, nu cu `EventSource`, care nu poate trimite
+        antetul `Authorization`.
+
+        `positions` este singurul loc în care apar poziții individuale, ca puncte
+        fără identitate, doar pentru harta live. Nu are unealtă MCP.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Flux deschis; rămâne deschis până îl închide clientul.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/clock:
+    get:
+      tags: [live]
+      operationId: getClock
+      summary: Ceasul evenimentului.
+      description: |
+        Spune ce oră este în seara simulată și cum se trece din timp real în timpul
+        evenimentului: `event = anchor_event + (wall − anchor_wall) × speed` cât ceasul
+        merge, `anchor_event` cât stă. În modul `real`, cele două coincid.
+      responses:
+        '200':
+          description: Starea ceasului.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Clock'
+              example:
+                mode: simulated
+                running: true
+                speed: 72
+                now: '2025-07-12T18:36:00Z'
+                wall_now: '2026-12-12T14:03:00Z'
+                anchor_event: '2025-07-12T15:00:00Z'
+                anchor_wall: '2026-12-12T14:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v1/simulation/clock:
+    put:
+      tags: [simulare]
+      operationId: setSimulationClock
+      summary: Pune ceasul evenimentului pe timp simulat.
+      description: |
+        Îl apelează simulatorul la pornire, la pauză și la schimbarea vitezei. Serverul
+        ia momentul real al apelului drept ancoră și păstrează istoricul ancorelor, ca
+        evenimentele sosite târziu să fie așezate corect.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClockUpdate'
+            example:
+              now: '2025-07-12T15:00:00Z'
+              speed: 72
+              running: true
+      responses:
+        '200':
+          description: Ceasul după schimbare.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Clock'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/simulation/devices:
+    post:
+      tags: [simulare]
+      operationId: provisionVirtualDevices
+      summary: Creează dintr-un singur apel telefoane virtuale, cu bilet și favoriți.
+      description: |
+        Idempotent după `device_id`. Telefoanele create aici sunt mereu virtuale.
+        Pentru cele cu `has_ticket` serverul emite și înregistrează un bilet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VirtualDeviceBatch'
+            example:
+              event_id: beach-please-2025
+              devices:
+                - device_id: 3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10
+                  has_ticket: true
+                  favorite_artist_ids: [asap-rocky, lil-baby]
+                - device_id: 9a7c1e44-2b0f-4a8d-8f3e-6d5c4b3a2f11
+                  label: Marioneta 1
+                  puppet: true
+                  has_ticket: false
+                  favorite_artist_ids: []
+      responses:
+        '200':
+          description: Câte telefoane există acum din lot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProvisionResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/simulation/puppets:
+    get:
+      tags: [simulare]
+      operationId: listPuppets
+      summary: Marionetele și ținta fiecăreia.
+      description: |
+        Panoul o citește ca să știe ce puncte se pot trage. Simulatorul o citește des
+        (de câteva ori pe secundă) și, când `sequence` crește, mută marioneta la țintă
+        și trimite evenimentele ei prin ingestia obișnuită.
+      responses:
+        '200':
+          description: Marionetele existente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PuppetList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v1/simulation/puppets/{device_id}/move:
+    post:
+      tags: [simulare]
+      operationId: movePuppet
+      summary: Mută o marionetă într-un punct de pe hartă.
+      description: |
+        Îl apelează panoul cât timp marioneta este trasă cu mouse-ul. Apelul doar
+        fixează ținta; poziția și cifrele se schimbă când sosesc evenimentele marionetei.
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Coordinates'
+            example:
+              lat: 43.9651
+              lon: 28.6421
+      responses:
+        '200':
+          description: Marioneta, cu noua țintă.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Puppet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+
+  /v1/simulation/reset:
+    post:
+      tags: [simulare]
+      operationId: resetSimulation
+      summary: Golește datele serii, ca seara să poată fi rulată din nou.
+      description: |
+        Șterge evenimentele de locație, citirile de senzor și tot ce e derivat din ele,
+        plus telefoanele virtuale cu biletele și preferințele lor. Telefoanele reale își
+        păstrează înregistrarea, biletul și preferințele. Ceasul revine în modul `real`.
+        Este singura cale prin care `location_events` pierde rânduri.
+      responses:
+        '204':
+          description: Datele au fost șterse.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        Un singur token fix pentru tot demo-ul, trimis ca `Authorization: Bearer <token>`.
+        Valoarea vine din configurare (`FESTFLOW_API_TOKEN`) și nu se scrie în repo.
+
+  parameters:
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    EventId:
+      name: event_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Slug'
+    Evening:
+      name: evening
+      in: query
+      description: |
+        Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
+        seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
+        evenimentului; între seri, următoarea; după ultima, ultima.
+      schema:
+        $ref: '#/components/schemas/EveningDate'
+    ZoneFilter:
+      name: zone_id
+      in: query
+      description: Păstrează doar această zonă în lista `zones`.
+      schema:
+        $ref: '#/components/schemas/Slug'
+    AudienceFilter:
+      name: audience
+      in: query
+      description: Publicul pentru care se calculează. Implicit `all`.
+      schema:
+        $ref: '#/components/schemas/AudienceScope'
+
+  responses:
+    Unauthorized:
+      description: Tokenul lipsește sau este greșit.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resursa nu există.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Cererea intră în conflict cu starea existentă.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Invalid:
+      description: Cererea nu respectă schema.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    # --- Tipuri de bază -------------------------------------------------------
+    Uuid:
+      type: string
+      format: uuid
+      description: UUID cu litere mici, generat de cel care creează obiectul.
+    Slug:
+      type: string
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      maxLength: 64
+      description: |
+        Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.
+        Exemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.
+    Timestamp:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$'
+      description: Moment în UTC, cu `Z`, fără fracțiuni de secundă.
+    EveningDate:
+      type: string
+      format: date
+      description: |
+        Data locală la care începe o seară a evenimentului. Tot ce se întâmplă după
+        miezul nopții, până la sfârșitul serii, ține de seara din ziua precedentă.
+    TimeBasis:
+      type: string
+      enum: [wall, event]
+      description: |
+        Pe ce ceas este momentul trimis. `wall`: ceasul real al telefonului sau al
+        senzorului; serverul îl trece pe ceasul evenimentului. `event`: momentul este
+        deja pe ceasul evenimentului (simulatorul).
+    Audience:
+      type: string
+      enum: [ticket, promenade]
+      description: |
+        `ticket`: telefonul are un bilet înregistrat pentru eveniment. `promenade`: nu are.
+    AudienceScope:
+      type: string
+      enum: [all, ticket, promenade]
+    ZoneType:
+      type: string
+      enum: [promenade, stage, bar, stand, attraction]
+    Coordinates:
+      type: object
+      description: Punct WGS84, în grade zecimale.
+      required: [lat, lon]
+      additionalProperties: false
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Cod stabil, pentru program. De exemplu `unauthorized`, `not_found`, `ticket_taken`, `invalid`.
+        message:
+          type: string
+          description: Explicație pentru om.
+
+    # --- Valori care se pot ascunde -------------------------------------------
+    Estimate:
+      type: object
+      description: |
+        O cifră despre oameni. `devices` sunt telefoanele distincte pe care se sprijină;
+        `people` este estimarea în oameni, adică telefoanele înmulțite cu factorul de
+        scalare și rotunjite. Când cifra se sprijină pe 1–9 telefoane, `hidden` este
+        adevărat, iar `people` și `devices` lipsesc. Zero telefoane se arată ca zero.
+        Dacă una dintre părțile `ticket` și `promenade` este ascunsă, se ascunde și cealaltă.
+      required: [hidden]
+      properties:
+        hidden:
+          type: boolean
+        people:
+          type: integer
+          minimum: 0
+        devices:
+          type: integer
+          minimum: 0
+    Count:
+      type: object
+      description: |
+        Un număr de telefoane, cu aceeași regulă: între 1 și 9, `hidden` este adevărat
+        și `value` lipsește.
+      required: [hidden]
+      properties:
+        hidden:
+          type: boolean
+        value:
+          type: integer
+          minimum: 0
+    AudienceBreakdown:
+      type: object
+      required: [total, ticket, promenade]
+      properties:
+        total:
+          $ref: '#/components/schemas/Estimate'
+        ticket:
+          $ref: '#/components/schemas/Estimate'
+        promenade:
+          $ref: '#/components/schemas/Estimate'
+
+    # --- Dispozitive ----------------------------------------------------------
+    DeviceRegistration:
+      type: object
+      required: [virtual]
+      additionalProperties: false
+      properties:
+        virtual:
+          type: boolean
+          description: Fals pentru un telefon real, adevărat pentru unul virtual.
+        label:
+          type: string
+          maxLength: 64
+          description: Nume scurt, doar pentru depanare. Fără date personale.
+    Device:
+      type: object
+      required: [device_id, virtual, puppet, created_at]
+      properties:
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        virtual:
+          type: boolean
+        puppet:
+          type: boolean
+          description: Adevărat doar pentru marionete, care sunt mereu virtuale.
+        label:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Moment real, nu pe ceasul evenimentului.
+    TicketRegistration:
+      type: object
+      required: [code]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Conținutul codului QR.
+    Ticket:
+      type: object
+      required: [code, event_id, device_id, status, registered_at]
+      properties:
+        code:
+          type: string
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          type: string
+          enum: [issued, registered, scanned]
+        registered_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Moment real, nu pe ceasul evenimentului.
+    PreferencesUpdate:
+      type: object
+      required: [favorite_artist_ids]
+      additionalProperties: false
+      properties:
+        favorite_artist_ids:
+          type: array
+          description: Artiștii aleși, în ordinea preferinței; primul este favoritul principal.
+          maxItems: 50
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Slug'
+    Preferences:
+      type: object
+      required: [device_id, event_id, favorite_artist_ids]
+      properties:
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        favorite_artist_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Slug'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Moment real. Lipsește dacă telefonul nu a ales încă nimic.
+    VisitorStats:
+      type: object
+      required: [device_id, event_id, as_of, simulated, in_venue, total_seconds, zones, by_type]
+      properties:
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        evening:
+          $ref: '#/components/schemas/EveningDate'
+          description: Seara pentru care s-a calculat. Lipsește când acoperă tot evenimentul.
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        in_venue:
+          type: boolean
+          description: Telefonul este acum în perimetru.
+        current_zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: Zona în care se află acum. Lipsește dacă nu e în nicio zonă.
+        total_seconds:
+          type: integer
+          minimum: 0
+          description: Timpul petrecut în perimetru, în secunde.
+        zones:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitorZoneTime'
+        by_type:
+          type: array
+          description: Același timp, adunat pe tip de zonă.
+          items:
+            $ref: '#/components/schemas/VisitorTypeTime'
+    VisitorZoneTime:
+      type: object
+      required: [zone_id, name, zone_type, seconds, visits]
+      properties:
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        zone_type:
+          $ref: '#/components/schemas/ZoneType'
+        seconds:
+          type: integer
+          minimum: 0
+        visits:
+          type: integer
+          minimum: 0
+    VisitorTypeTime:
+      type: object
+      required: [zone_type, seconds]
+      properties:
+        zone_type:
+          $ref: '#/components/schemas/ZoneType'
+        seconds:
+          type: integer
+          minimum: 0
+
+    # --- Conținut -------------------------------------------------------------
+    EventList:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+    Event:
+      type: object
+      required: [event_id, name, timezone, starts_at, ends_at, evenings, venue, approach_thresholds_m, simulated]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        timezone:
+          type: string
+          description: Fusul orar IANA al locului, pentru afișare. De exemplu `Europe/Bucharest`.
+        starts_at:
+          $ref: '#/components/schemas/Timestamp'
+        ends_at:
+          $ref: '#/components/schemas/Timestamp'
+        evenings:
+          type: array
+          description: Serile evenimentului, în ordine.
+          items:
+            $ref: '#/components/schemas/Evening'
+        venue:
+          $ref: '#/components/schemas/Venue'
+        approach_thresholds_m:
+          type: array
+          description: |
+            Distanțele față de locație, în metri, la care telefonul trimite un eveniment
+            `approach`. De exemplu `[50000, 15000, 3000]`.
+          items:
+            type: integer
+            minimum: 1
+        simulated:
+          type: boolean
+          description: Adevărat pentru evenimentul demo, ale cărui date sunt simulate.
+    Evening:
+      type: object
+      required: [evening, starts_at, ends_at]
+      properties:
+        evening:
+          $ref: '#/components/schemas/EveningDate'
+        starts_at:
+          $ref: '#/components/schemas/Timestamp'
+        ends_at:
+          $ref: '#/components/schemas/Timestamp'
+    Venue:
+      type: object
+      required: [name, location]
+      properties:
+        name:
+          type: string
+        location:
+          $ref: '#/components/schemas/Coordinates'
+          description: Punctul față de care se măsoară distanța și ETA.
+    Lineup:
+      type: object
+      required: [event_id, performances]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        performances:
+          type: array
+          items:
+            $ref: '#/components/schemas/Performance'
+    Artist:
+      type: object
+      required: [artist_id, name]
+      properties:
+        artist_id:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+    Performance:
+      type: object
+      required: [performance_id, artist, stage_zone_id, evening, starts_at, ends_at]
+      properties:
+        performance_id:
+          $ref: '#/components/schemas/Slug'
+        artist:
+          $ref: '#/components/schemas/Artist'
+        stage_zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: Zona în care se află scena.
+        stage_name:
+          type: string
+          description: Numele scenei, de exemplu „Scena centrală”.
+        evening:
+          $ref: '#/components/schemas/EveningDate'
+        starts_at:
+          $ref: '#/components/schemas/Timestamp'
+        ends_at:
+          $ref: '#/components/schemas/Timestamp'
+    ZoneCollection:
+      type: object
+      description: GeoJSON `FeatureCollection` cu perimetrul și zonele.
+      required: [type, features]
+      properties:
+        type:
+          type: string
+          enum: [FeatureCollection]
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/ZoneFeature'
+    ZoneFeature:
+      type: object
+      required: [type, id, geometry, properties]
+      properties:
+        type:
+          type: string
+          enum: [Feature]
+        id:
+          $ref: '#/components/schemas/Slug'
+          description: Același cu `properties.id`.
+        geometry:
+          $ref: '#/components/schemas/PolygonGeometry'
+        properties:
+          $ref: '#/components/schemas/ZoneProperties'
+    PolygonGeometry:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          enum: [Polygon]
+        coordinates:
+          type: array
+          description: Inele închise de poziții `[lon, lat]`; primul este conturul exterior.
+          minItems: 1
+          items:
+            type: array
+            minItems: 4
+            items:
+              $ref: '#/components/schemas/LonLat'
+    LonLat:
+      type: array
+      description: Poziție GeoJSON, `[lon, lat]`.
+      minItems: 2
+      maxItems: 2
+      items:
+        type: number
+    ZoneProperties:
+      type: object
+      description: |
+        Proprietățile din harta demo (`simulator/data/demo-map.geojson`). Un element
+        `perimeter` are `monitor_circle`; un element `zone` are `zone_type`,
+        `requires_ticket` și `capacity`.
+      required: [kind, id, name]
+      properties:
+        kind:
+          type: string
+          enum: [perimeter, zone]
+        id:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        zone_type:
+          $ref: '#/components/schemas/ZoneType'
+        requires_ticket:
+          type: boolean
+        capacity:
+          type: integer
+          minimum: 0
+          description: Oameni, nu telefoane.
+        area_m2:
+          type: number
+          minimum: 0
+        stage_name:
+          type: string
+        monitor_circle:
+          $ref: '#/components/schemas/MonitorCircle'
+    MonitorCircle:
+      type: object
+      description: Cercul care cuprinde perimetrul, pentru geofence-ul circular din iOS.
+      required: [center, radius_m]
+      properties:
+        center:
+          $ref: '#/components/schemas/LonLat'
+        radius_m:
+          type: number
+          minimum: 0
+
+    # --- Ingestie -------------------------------------------------------------
+    Position:
+      type: object
+      description: Poziția raportată de telefon.
+      required: [lat, lon, accuracy_m]
+      additionalProperties: false
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          minimum: -180
+          maximum: 180
+        accuracy_m:
+          type: number
+          minimum: 0
+          description: Precizia orizontală raportată, în metri. Punctele peste 50 m se ignoră.
+    LocationEvent:
+      description: |
+        Un eveniment brut de la un telefon, real sau virtual. Câmpul `type` alege forma.
+      oneOf:
+        - $ref: '#/components/schemas/ZoneEnterEvent'
+        - $ref: '#/components/schemas/ZoneExitEvent'
+        - $ref: '#/components/schemas/LocationPointEvent'
+        - $ref: '#/components/schemas/ApproachEvent'
+      discriminator:
+        propertyName: type
+        mapping:
+          zone_enter: '#/components/schemas/ZoneEnterEvent'
+          zone_exit: '#/components/schemas/ZoneExitEvent'
+          location: '#/components/schemas/LocationPointEvent'
+          approach: '#/components/schemas/ApproachEvent'
+    ZoneEnterEvent:
+      type: object
+      description: |
+        Intrarea confirmată într-o zonă sau în perimetru. Telefonul o trimite după
+        2 minute continue înăuntru, cu `occurred_at` pus la primul punct din zonă.
+      required: [id, device_id, type, occurred_at, time_basis, zone_id]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+          description: UUID-ul evenimentului; după el se elimină duplicatele.
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        type:
+          type: string
+          enum: [zone_enter]
+        occurred_at:
+          $ref: '#/components/schemas/Timestamp'
+        time_basis:
+          $ref: '#/components/schemas/TimeBasis'
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: Id-ul unui element din `/zones`, zonă sau perimetru.
+        position:
+          $ref: '#/components/schemas/Position'
+    ZoneExitEvent:
+      type: object
+      description: |
+        Ieșirea confirmată dintr-o zonă sau din perimetru, după două puncte consecutive
+        în afară, cu `occurred_at` pus la primul dintre ele.
+      required: [id, device_id, type, occurred_at, time_basis, zone_id]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        type:
+          type: string
+          enum: [zone_exit]
+        occurred_at:
+          $ref: '#/components/schemas/Timestamp'
+        time_basis:
+          $ref: '#/components/schemas/TimeBasis'
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+        position:
+          $ref: '#/components/schemas/Position'
+    LocationPointEvent:
+      type: object
+      description: Un punct de locație din incintă, trimis la 1–2 minute.
+      required: [id, device_id, type, occurred_at, time_basis, position]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        type:
+          type: string
+          enum: [location]
+        occurred_at:
+          $ref: '#/components/schemas/Timestamp'
+        time_basis:
+          $ref: '#/components/schemas/TimeBasis'
+        position:
+          $ref: '#/components/schemas/Position'
+    ApproachEvent:
+      type: object
+      description: |
+        Telefonul unui vizitator cu bilet a trecut un prag de distanță pe drumul spre
+        locație. Nu conține coordonate, doar distanța și ETA.
+      required: [id, device_id, type, occurred_at, time_basis, distance_m]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        type:
+          type: string
+          enum: [approach]
+        occurred_at:
+          $ref: '#/components/schemas/Timestamp'
+        time_basis:
+          $ref: '#/components/schemas/TimeBasis'
+        distance_m:
+          type: integer
+          minimum: 0
+          description: Distanța în linie dreaptă până la locație, în metri.
+        eta_seconds:
+          type: integer
+          minimum: 0
+          description: |
+            Timpul de drum rămas, în secunde, socotit de la `occurred_at`. Lipsește dacă
+            telefonul nu l-a putut calcula; atunci serverul îl estimează din distanță.
+    LocationEventBatch:
+      type: object
+      required: [events]
+      additionalProperties: false
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/LocationEvent'
+    SensorReading:
+      type: object
+      description: Trecerile numărate de un senzor într-un interval.
+      required: [id, sensor_id, measured_at, time_basis, window_seconds, count, direction, virtual]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+          description: UUID-ul citirii; după el se elimină duplicatele.
+        sensor_id:
+          $ref: '#/components/schemas/Slug'
+          description: Id-ul unui senzor din harta evenimentului.
+        measured_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Sfârșitul intervalului numărat.
+        time_basis:
+          $ref: '#/components/schemas/TimeBasis'
+        window_seconds:
+          type: integer
+          minimum: 1
+          description: Lungimea intervalului, în secunde.
+        count:
+          type: integer
+          minimum: 0
+          description: Treceri în interval. Zero este o citire validă; un senzor căzut nu trimite nimic.
+        direction:
+          type: string
+          enum: [in, out, unknown]
+          description: '`unknown` când senzorul nu distinge sensul.'
+        virtual:
+          type: boolean
+          description: Adevărat pentru citirile generate de simulator.
+    SensorReadingBatch:
+      type: object
+      required: [readings]
+      additionalProperties: false
+      properties:
+        readings:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/SensorReading'
+    IngestResult:
+      type: object
+      required: [accepted, duplicates, rejected]
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+          description: Scrise acum.
+        duplicates:
+          type: integer
+          minimum: 0
+          description: Primite deja mai devreme, ignorate.
+        rejected:
+          type: array
+          description: Refuzate definitiv; nu se retrimit.
+          items:
+            $ref: '#/components/schemas/IngestRejection'
+    IngestRejection:
+      type: object
+      required: [id, reason]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        reason:
+          type: string
+          enum: [unknown_device, unknown_zone, unknown_sensor, invalid]
+
+    # --- Agregate -------------------------------------------------------------
+    Occupancy:
+      type: object
+      required: [event_id, as_of, simulated, inside, departed_last_hour, zones]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        inside:
+          $ref: '#/components/schemas/AudienceBreakdown'
+          description: Oamenii aflați acum în perimetru.
+        departed_last_hour:
+          $ref: '#/components/schemas/Estimate'
+          description: Câți au ieșit din perimetru în ultimele 60 de minute.
+        zones:
+          type: array
+          description: Zonele, fără perimetru.
+          items:
+            $ref: '#/components/schemas/ZoneOccupancy'
+    ZoneOccupancy:
+      type: object
+      required: [zone_id, name, zone_type, requires_ticket, people]
+      properties:
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        zone_type:
+          $ref: '#/components/schemas/ZoneType'
+        requires_ticket:
+          type: boolean
+        capacity:
+          type: integer
+          minimum: 0
+        people:
+          $ref: '#/components/schemas/AudienceBreakdown'
+        load:
+          type: number
+          minimum: 0
+          description: |
+            `people.total.people` împărțit la `capacity`. Lipsește când cifra este
+            ascunsă sau zona nu are capacitate.
+        trend:
+          type: string
+          enum: [up, down, flat]
+          description: |
+            Față de acum 15 minute; `flat` când diferența este sub 5 %. Lipsește când
+            una dintre cele două cifre este ascunsă.
+    Dwell:
+      type: object
+      required: [event_id, evening, as_of, simulated, audience, zones]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        evening:
+          $ref: '#/components/schemas/EveningDate'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        audience:
+          $ref: '#/components/schemas/AudienceScope'
+        zones:
+          type: array
+          items:
+            $ref: '#/components/schemas/ZoneDwell'
+    ZoneDwell:
+      type: object
+      description: |
+        Vizitele din zonă în seara cerută. O vizită încă deschisă intră cu durata de
+        până la `as_of`. Când vizitele vin de la 1–9 telefoane, `hidden` este adevărat
+        și restul cifrelor lipsesc.
+      required: [zone_id, name, zone_type, hidden]
+      properties:
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        zone_type:
+          $ref: '#/components/schemas/ZoneType'
+        hidden:
+          type: boolean
+        visits:
+          type: integer
+          minimum: 0
+          description: Vizite observate, nescalate.
+        devices:
+          type: integer
+          minimum: 0
+          description: Telefoane distincte cu cel puțin o vizită.
+        avg_seconds:
+          type: integer
+          minimum: 0
+          description: Lipsește și când nu există nicio vizită.
+        median_seconds:
+          type: integer
+          minimum: 0
+          description: Lipsește și când nu există nicio vizită.
+    Arrivals:
+      type: object
+      description: |
+        Sosirile publicului cu bilet, adică intrările în perimetru. Publicul de
+        promenadă nu are preferințe și nici ETA, deci nu intră în aceste cifre.
+      required: [event_id, evening, as_of, simulated, interval_minutes, next_15m, next_30m, next_60m, intervals]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        evening:
+          $ref: '#/components/schemas/EveningDate'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        interval_minutes:
+          type: integer
+          description: Lungimea intervalelor din `intervals`. În v1 este 15.
+        next_15m:
+          $ref: '#/components/schemas/Estimate'
+          description: Sosiri așteptate în următoarele 15 minute, din prognoza corectată.
+        next_30m:
+          $ref: '#/components/schemas/Estimate'
+        next_60m:
+          $ref: '#/components/schemas/Estimate'
+        intervals:
+          type: array
+          description: Toată seara, în ordine.
+          items:
+            $ref: '#/components/schemas/CurvePoint'
+    CurvePoint:
+      type: object
+      description: |
+        Un interval al serii, cu cele trei valori. `starts_at` este inclus, `ends_at` nu.
+      required: [starts_at, ends_at, predicted, corrected]
+      properties:
+        starts_at:
+          $ref: '#/components/schemas/Timestamp'
+        ends_at:
+          $ref: '#/components/schemas/Timestamp'
+        predicted:
+          $ref: '#/components/schemas/Estimate'
+          description: Din preferințe, calculat înainte de seară.
+        corrected:
+          $ref: '#/components/schemas/Estimate'
+          description: Prognoza refăcută cu ETA. Pentru intervalele trecute, ultima valoare de dinainte.
+        actual:
+          $ref: '#/components/schemas/Estimate'
+          description: Măsurat. Lipsește pentru intervalele care nu au început.
+    VisitorSplit:
+      type: object
+      required: [event_id, evening, as_of, simulated, interval_minutes, now, series]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        evening:
+          $ref: '#/components/schemas/EveningDate'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        interval_minutes:
+          type: integer
+        now:
+          $ref: '#/components/schemas/AudienceBreakdown'
+          description: Oamenii aflați acum în perimetru; aceeași cifră ca `inside` din ocupare.
+        series:
+          type: array
+          description: Intervalele serii de până acum, în ordine.
+          items:
+            $ref: '#/components/schemas/SplitInterval'
+    SplitInterval:
+      type: object
+      required: [starts_at, ends_at, people]
+      properties:
+        starts_at:
+          $ref: '#/components/schemas/Timestamp'
+        ends_at:
+          $ref: '#/components/schemas/Timestamp'
+        people:
+          $ref: '#/components/schemas/AudienceBreakdown'
+          description: Oamenii din perimetru la sfârșitul intervalului; pentru intervalul în curs, la `as_of`.
+    Forecast:
+      type: object
+      description: |
+        Orele de vârf ale serii. Cele trei curbe numără publicul cu bilet aflat în
+        perimetru, la sfârșitul fiecărui interval, ca să poată fi comparate direct.
+      required: [event_id, evening, as_of, simulated, interval_minutes, curve, peak, artists]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        evening:
+          $ref: '#/components/schemas/EveningDate'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        interval_minutes:
+          type: integer
+        curve:
+          type: array
+          description: Toată seara, în ordine.
+          items:
+            $ref: '#/components/schemas/CurvePoint'
+        peak:
+          $ref: '#/components/schemas/ForecastPeaks'
+        artists:
+          type: array
+          description: Câte un card pe concert, în ordinea orei de început.
+          items:
+            $ref: '#/components/schemas/ArtistCard'
+    ForecastPeaks:
+      type: object
+      description: Intervalul cu valoarea cea mai mare de pe fiecare curbă.
+      required: [predicted, corrected]
+      properties:
+        predicted:
+          $ref: '#/components/schemas/PeakInterval'
+        corrected:
+          $ref: '#/components/schemas/PeakInterval'
+        actual:
+          $ref: '#/components/schemas/PeakInterval'
+          description: Vârful măsurat până acum. Lipsește înainte de începutul serii.
+    PeakInterval:
+      type: object
+      required: [starts_at, ends_at, people]
+      properties:
+        starts_at:
+          $ref: '#/components/schemas/Timestamp'
+        ends_at:
+          $ref: '#/components/schemas/Timestamp'
+        people:
+          $ref: '#/components/schemas/Estimate'
+    ArtistCard:
+      type: object
+      description: |
+        Starea celor care au ales artistul. `inside`, `on_time`, `late` și
+        `not_departed` îi împart pe cei din `chosen`. După ce concertul a început,
+        cifrele rămân cele de la ora de start.
+      required: [performance_id, artist, stage_zone_id, starts_at, ends_at, status, chosen, inside, on_time, late, not_departed, expected_at_start]
+      properties:
+        performance_id:
+          $ref: '#/components/schemas/Slug'
+        artist:
+          $ref: '#/components/schemas/Artist'
+        stage_zone_id:
+          $ref: '#/components/schemas/Slug'
+        starts_at:
+          $ref: '#/components/schemas/Timestamp'
+        ends_at:
+          $ref: '#/components/schemas/Timestamp'
+        status:
+          type: string
+          enum: [upcoming, live, ended]
+        chosen:
+          $ref: '#/components/schemas/Estimate'
+          description: Câți au artistul între favoriți.
+        inside:
+          $ref: '#/components/schemas/Estimate'
+          description: Dintre ei, câți sunt în perimetru.
+        on_time:
+          $ref: '#/components/schemas/Estimate'
+          description: Câți sunt pe drum și au ETA înainte de start.
+        late:
+          $ref: '#/components/schemas/Estimate'
+          description: Câți sunt pe drum și au ETA după start.
+        not_departed:
+          $ref: '#/components/schemas/Estimate'
+          description: Câți nu au dat încă niciun semnal.
+        expected_at_start:
+          $ref: '#/components/schemas/Estimate'
+          description: Audiența estimată la ora de start.
+        actual_at_start:
+          $ref: '#/components/schemas/Estimate'
+          description: Câți dintre ei erau în perimetru la start. Lipsește înainte de start.
+    DataQuality:
+      type: object
+      required: [event_id, as_of, simulated, min_group_size, sample, scaling, sensors]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+        min_group_size:
+          type: integer
+          description: Sub câte telefoane se ascunde o cifră. În v1 este 10.
+        last_event_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Momentul celui mai nou eveniment de locație primit. Lipsește dacă nu a sosit niciunul.
+        freshness_seconds:
+          type: integer
+          minimum: 0
+          description: |
+            `as_of` minus `last_event_at`, în secunde pe ceasul evenimentului. Lipsește
+            dacă nu a sosit niciun eveniment.
+        sample:
+          $ref: '#/components/schemas/SampleSize'
+        scaling:
+          type: array
+          description: Câte un factor pe tip de public.
+          items:
+            $ref: '#/components/schemas/ScalingFactor'
+        sensors:
+          type: array
+          items:
+            $ref: '#/components/schemas/SensorHealth'
+    SampleSize:
+      type: object
+      required: [active_devices, devices_inside]
+      properties:
+        active_devices:
+          $ref: '#/components/schemas/Count'
+          description: Telefoane care au trimis ceva în ultimele 5 minute.
+        devices_inside:
+          $ref: '#/components/schemas/Count'
+          description: Telefoane aflate acum în perimetru.
+    ScalingFactor:
+      type: object
+      required: [audience, factor, basis, sample_devices]
+      properties:
+        audience:
+          $ref: '#/components/schemas/Audience'
+        factor:
+          type: number
+          minimum: 1
+          description: Câți oameni reprezintă un telefon. Este 1 când `basis` este `none`.
+        basis:
+          type: string
+          enum: [sensors, none]
+          description: |
+            `sensors`: factorul vine din trecerile numărate la porți. `none`: nu există
+            reper, deci cifrele sunt doar un indice relativ.
+        reference_count:
+          type: integer
+          minimum: 0
+          description: Numărătoarea reală folosită ca reper. Lipsește când `basis` este `none`.
+        sample_devices:
+          $ref: '#/components/schemas/Count'
+          description: Telefoanele din eșantion puse față în față cu reperul.
+    SensorHealth:
+      type: object
+      required: [sensor_id, status, virtual]
+      properties:
+        sensor_id:
+          $ref: '#/components/schemas/Slug'
+        status:
+          $ref: '#/components/schemas/SensorStatus'
+        virtual:
+          type: boolean
+        last_reading_at:
+          $ref: '#/components/schemas/Timestamp'
+    SensorStatus:
+      type: string
+      enum: [ok, no_data]
+      description: '`no_data`: nicio citire în ultimele 10 minute pe ceasul evenimentului.'
+    SensorCounts:
+      type: object
+      required: [event_id, evening, as_of, simulated, sensors]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        evening:
+          $ref: '#/components/schemas/EveningDate'
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        simulated:
+          type: boolean
+          description: Adevărat dacă cel puțin un senzor este virtual.
+        sensors:
+          type: array
+          items:
+            $ref: '#/components/schemas/SensorCount'
+    SensorCount:
+      type: object
+      required: [sensor_id, name, gate_id, location, virtual, status]
+      properties:
+        sensor_id:
+          $ref: '#/components/schemas/Slug'
+        name:
+          type: string
+        gate_id:
+          $ref: '#/components/schemas/Slug'
+        zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: Zona în care se intră prin poartă.
+        location:
+          $ref: '#/components/schemas/Coordinates'
+        virtual:
+          type: boolean
+          description: Din ultima citire primită; până atunci, din hartă.
+        status:
+          $ref: '#/components/schemas/SensorStatus'
+        last_reading_at:
+          $ref: '#/components/schemas/Timestamp'
+        total:
+          type: integer
+          minimum: 0
+          description: Toate trecerile serii. Cifrele lipsesc când senzorul nu a trimis nimic în seara cerută.
+        total_in:
+          type: integer
+          minimum: 0
+        total_out:
+          type: integer
+          minimum: 0
+        last_5m:
+          type: integer
+          minimum: 0
+          description: Trecerile din ultimele 5 minute.
+
+    # --- Live și ceas ---------------------------------------------------------
+    Clock:
+      type: object
+      required: [mode, running, speed, now, wall_now, anchor_event, anchor_wall]
+      properties:
+        mode:
+          type: string
+          enum: [real, simulated]
+        running:
+          type: boolean
+          description: Fals cât simularea este în pauză. Mereu adevărat în modul `real`.
+        speed:
+          type: number
+          exclusiveMinimum: 0
+          description: Câte secunde de eveniment trec într-o secundă reală. Este 1 în modul `real`.
+        now:
+          $ref: '#/components/schemas/Timestamp'
+          description: Ora de acum pe ceasul evenimentului.
+        wall_now:
+          $ref: '#/components/schemas/Timestamp'
+          description: Ora reală a serverului.
+        anchor_event:
+          $ref: '#/components/schemas/Timestamp'
+          description: Ora evenimentului la ultima ancoră.
+        anchor_wall:
+          $ref: '#/components/schemas/Timestamp'
+          description: Ora reală la ultima ancoră.
+    ClockUpdate:
+      type: object
+      required: [now, speed, running]
+      additionalProperties: false
+      properties:
+        now:
+          $ref: '#/components/schemas/Timestamp'
+          description: Ora evenimentului din clipa apelului.
+        speed:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 3600
+        running:
+          type: boolean
+    LivePositions:
+      type: object
+      required: [as_of, dots]
+      properties:
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        dots:
+          type: array
+          items:
+            $ref: '#/components/schemas/LiveDot'
+    LiveDot:
+      type: object
+      description: |
+        Ultima poziție a unui telefon aflat în perimetru. `dot_id` există doar ca
+        panoul să poată anima punctul; este generat pe conexiune și nu este `device_id`.
+      required: [dot_id, lat, lon, audience, virtual]
+      properties:
+        dot_id:
+          type: string
+        lat:
+          type: number
+        lon:
+          type: number
+        audience:
+          $ref: '#/components/schemas/Audience'
+        virtual:
+          type: boolean
+        puppet_device_id:
+          $ref: '#/components/schemas/Uuid'
+          description: Prezent doar la marionete, ca panoul să le poată muta.
+    AggregatesUpdated:
+      type: object
+      required: [as_of, topics]
+      properties:
+        as_of:
+          $ref: '#/components/schemas/Timestamp'
+        topics:
+          type: array
+          items:
+            type: string
+            enum: [dwell, arrivals, visitor_split, forecast, data_quality]
+
+    # --- Simulare -------------------------------------------------------------
+    VirtualDeviceBatch:
+      type: object
+      required: [event_id, devices]
+      additionalProperties: false
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Slug'
+        devices:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items:
+            $ref: '#/components/schemas/VirtualDevice'
+    VirtualDevice:
+      type: object
+      required: [device_id, has_ticket, favorite_artist_ids]
+      additionalProperties: false
+      properties:
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        label:
+          type: string
+          maxLength: 64
+        puppet:
+          type: boolean
+          description: Adevărat pentru o marionetă. Implicit fals.
+        has_ticket:
+          type: boolean
+        favorite_artist_ids:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Slug'
+    ProvisionResult:
+      type: object
+      required: [devices]
+      properties:
+        devices:
+          type: integer
+          minimum: 0
+          description: Câte telefoane din lot există după apel.
+    PuppetList:
+      type: object
+      required: [puppets]
+      properties:
+        puppets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Puppet'
+    Puppet:
+      type: object
+      required: [device_id, sequence]
+      properties:
+        device_id:
+          $ref: '#/components/schemas/Uuid'
+        label:
+          type: string
+        target:
+          $ref: '#/components/schemas/Coordinates'
+          description: Unde trebuie să ajungă. Lipsește până la prima mutare.
+        sequence:
+          type: integer
+          minimum: 0
+          description: Crește cu unu la fiecare mutare; zero înainte de prima.

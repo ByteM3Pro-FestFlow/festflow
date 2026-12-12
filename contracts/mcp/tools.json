@@ -1,0 +1,1169 @@
+{
+  "$comment": "Generat de scripts/build.py din openapi.yaml și mcp/tools.src.yaml. Nu edita de mână.",
+  "tools": [
+    {
+      "name": "get_live_occupancy",
+      "title": "Ocupare live",
+      "description": "Câți oameni sunt acum în incintă și în fiecare zonă, separat pentru publicul cu bilet și pentru promenadă. `people` sunt oameni estimați, `devices` sunt telefoanele văzute. O cifră cu `hidden: true` este ascunsă fiindcă se sprijină pe mai puțin de 10 telefoane; nu înseamnă zero.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Evenimentul. Fără el, evenimentul demo."
+          },
+          "zone_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Doar această zonă, de exemplu `arena`. Fără el, toate zonele."
+          }
+        },
+        "additionalProperties": false,
+        "$defs": {
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "as_of",
+          "simulated",
+          "inside",
+          "departed_last_hour",
+          "zones"
+        ],
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "as_of": {
+            "$ref": "#/$defs/Timestamp"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "inside": {
+            "$ref": "#/$defs/AudienceBreakdown",
+            "description": "Oamenii aflați acum în perimetru."
+          },
+          "departed_last_hour": {
+            "$ref": "#/$defs/Estimate",
+            "description": "Câți au ieșit din perimetru în ultimele 60 de minute."
+          },
+          "zones": {
+            "type": "array",
+            "description": "Zonele, fără perimetru.",
+            "items": {
+              "$ref": "#/$defs/ZoneOccupancy"
+            }
+          }
+        },
+        "$defs": {
+          "AudienceBreakdown": {
+            "type": "object",
+            "required": [
+              "total",
+              "ticket",
+              "promenade"
+            ],
+            "properties": {
+              "total": {
+                "$ref": "#/$defs/Estimate"
+              },
+              "ticket": {
+                "$ref": "#/$defs/Estimate"
+              },
+              "promenade": {
+                "$ref": "#/$defs/Estimate"
+              }
+            }
+          },
+          "Estimate": {
+            "type": "object",
+            "description": "O cifră despre oameni. `devices` sunt telefoanele distincte pe care se sprijină;\n`people` este estimarea în oameni, adică telefoanele înmulțite cu factorul de\nscalare și rotunjite. Când cifra se sprijină pe 1–9 telefoane, `hidden` este\nadevărat, iar `people` și `devices` lipsesc. Zero telefoane se arată ca zero.\nDacă una dintre părțile `ticket` și `promenade` este ascunsă, se ascunde și cealaltă.\n",
+            "required": [
+              "hidden"
+            ],
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "people": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "devices": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          },
+          "Timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+            "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+          },
+          "ZoneOccupancy": {
+            "type": "object",
+            "required": [
+              "zone_id",
+              "name",
+              "zone_type",
+              "requires_ticket",
+              "people"
+            ],
+            "properties": {
+              "zone_id": {
+                "$ref": "#/$defs/Slug"
+              },
+              "name": {
+                "type": "string"
+              },
+              "zone_type": {
+                "$ref": "#/$defs/ZoneType"
+              },
+              "requires_ticket": {
+                "type": "boolean"
+              },
+              "capacity": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "people": {
+                "$ref": "#/$defs/AudienceBreakdown"
+              },
+              "load": {
+                "type": "number",
+                "minimum": 0,
+                "description": "`people.total.people` împărțit la `capacity`. Lipsește când cifra este\nascunsă sau zona nu are capacitate.\n"
+              },
+              "trend": {
+                "type": "string",
+                "enum": [
+                  "up",
+                  "down",
+                  "flat"
+                ],
+                "description": "Față de acum 15 minute; `flat` când diferența este sub 5 %. Lipsește când\nuna dintre cele două cifre este ascunsă.\n"
+              }
+            }
+          },
+          "ZoneType": {
+            "type": "string",
+            "enum": [
+              "promenade",
+              "stage",
+              "bar",
+              "stand",
+              "attraction"
+            ]
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "festflow/rest": "GET /v1/events/{event_id}/occupancy",
+        "festflow/output": "Occupancy"
+      }
+    },
+    {
+      "name": "get_dwell_stats",
+      "title": "Timp petrecut pe zone",
+      "description": "Cât se stă în fiecare zonă într-o seară: durata medie și mediană a vizitelor, în secunde, și numărul de vizite observate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Evenimentul. Fără el, evenimentul demo."
+          },
+          "evening": {
+            "$ref": "#/$defs/EveningDate",
+            "description": "Seara, ca dată locală de început. Fără ea, seara în curs."
+          },
+          "zone_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Doar această zonă."
+          },
+          "audience": {
+            "$ref": "#/$defs/AudienceScope",
+            "description": "Publicul pentru care se calculează. Implicit `all`."
+          }
+        },
+        "additionalProperties": false,
+        "$defs": {
+          "AudienceScope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "ticket",
+              "promenade"
+            ]
+          },
+          "EveningDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Data locală la care începe o seară a evenimentului. Tot ce se întâmplă după\nmiezul nopții, până la sfârșitul serii, ține de seara din ziua precedentă.\n"
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "evening",
+          "as_of",
+          "simulated",
+          "audience",
+          "zones"
+        ],
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "evening": {
+            "$ref": "#/$defs/EveningDate"
+          },
+          "as_of": {
+            "$ref": "#/$defs/Timestamp"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "audience": {
+            "$ref": "#/$defs/AudienceScope"
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ZoneDwell"
+            }
+          }
+        },
+        "$defs": {
+          "AudienceScope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "ticket",
+              "promenade"
+            ]
+          },
+          "EveningDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Data locală la care începe o seară a evenimentului. Tot ce se întâmplă după\nmiezul nopții, până la sfârșitul serii, ține de seara din ziua precedentă.\n"
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          },
+          "Timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+            "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+          },
+          "ZoneDwell": {
+            "type": "object",
+            "description": "Vizitele din zonă în seara cerută. O vizită încă deschisă intră cu durata de\npână la `as_of`. Când vizitele vin de la 1–9 telefoane, `hidden` este adevărat\nși restul cifrelor lipsesc.\n",
+            "required": [
+              "zone_id",
+              "name",
+              "zone_type",
+              "hidden"
+            ],
+            "properties": {
+              "zone_id": {
+                "$ref": "#/$defs/Slug"
+              },
+              "name": {
+                "type": "string"
+              },
+              "zone_type": {
+                "$ref": "#/$defs/ZoneType"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "visits": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Vizite observate, nescalate."
+              },
+              "devices": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Telefoane distincte cu cel puțin o vizită."
+              },
+              "avg_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Lipsește și când nu există nicio vizită."
+              },
+              "median_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Lipsește și când nu există nicio vizită."
+              }
+            }
+          },
+          "ZoneType": {
+            "type": "string",
+            "enum": [
+              "promenade",
+              "stage",
+              "bar",
+              "stand",
+              "attraction"
+            ]
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "festflow/rest": "GET /v1/events/{event_id}/dwell",
+        "festflow/output": "Dwell"
+      }
+    },
+    {
+      "name": "get_arrival_forecast",
+      "title": "Sosiri estimate",
+      "description": "Câți oameni cu bilet ajung la porți în următoarele 15, 30 și 60 de minute și curba sosirilor pe toată seara: prezisă din preferințe, corectată cu ETA și măsurată.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Evenimentul. Fără el, evenimentul demo."
+          },
+          "evening": {
+            "$ref": "#/$defs/EveningDate",
+            "description": "Seara, ca dată locală de început. Fără ea, seara în curs."
+          }
+        },
+        "additionalProperties": false,
+        "$defs": {
+          "EveningDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Data locală la care începe o seară a evenimentului. Tot ce se întâmplă după\nmiezul nopții, până la sfârșitul serii, ține de seara din ziua precedentă.\n"
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "Sosirile publicului cu bilet, adică intrările în perimetru. Publicul de\npromenadă nu are preferințe și nici ETA, deci nu intră în aceste cifre.\n",
+        "required": [
+          "event_id",
+          "evening",
+          "as_of",
+          "simulated",
+          "interval_minutes",
+          "next_15m",
+          "next_30m",
+          "next_60m",
+          "intervals"
+        ],
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "evening": {
+            "$ref": "#/$defs/EveningDate"
+          },
+          "as_of": {
+            "$ref": "#/$defs/Timestamp"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "type": "integer",
+            "description": "Lungimea intervalelor din `intervals`. În v1 este 15."
+          },
+          "next_15m": {
+            "$ref": "#/$defs/Estimate",
+            "description": "Sosiri așteptate în următoarele 15 minute, din prognoza corectată."
+          },
+          "next_30m": {
+            "$ref": "#/$defs/Estimate"
+          },
+          "next_60m": {
+            "$ref": "#/$defs/Estimate"
+          },
+          "intervals": {
+            "type": "array",
+            "description": "Toată seara, în ordine.",
+            "items": {
+              "$ref": "#/$defs/CurvePoint"
+            }
+          }
+        },
+        "$defs": {
+          "CurvePoint": {
+            "type": "object",
+            "description": "Un interval al serii, cu cele trei valori. `starts_at` este inclus, `ends_at` nu.\n",
+            "required": [
+              "starts_at",
+              "ends_at",
+              "predicted",
+              "corrected"
+            ],
+            "properties": {
+              "starts_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "ends_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "predicted": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Din preferințe, calculat înainte de seară."
+              },
+              "corrected": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Prognoza refăcută cu ETA. Pentru intervalele trecute, ultima valoare de dinainte."
+              },
+              "actual": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Măsurat. Lipsește pentru intervalele care nu au început."
+              }
+            }
+          },
+          "Estimate": {
+            "type": "object",
+            "description": "O cifră despre oameni. `devices` sunt telefoanele distincte pe care se sprijină;\n`people` este estimarea în oameni, adică telefoanele înmulțite cu factorul de\nscalare și rotunjite. Când cifra se sprijină pe 1–9 telefoane, `hidden` este\nadevărat, iar `people` și `devices` lipsesc. Zero telefoane se arată ca zero.\nDacă una dintre părțile `ticket` și `promenade` este ascunsă, se ascunde și cealaltă.\n",
+            "required": [
+              "hidden"
+            ],
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "people": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "devices": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "EveningDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Data locală la care începe o seară a evenimentului. Tot ce se întâmplă după\nmiezul nopții, până la sfârșitul serii, ține de seara din ziua precedentă.\n"
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          },
+          "Timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+            "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "festflow/rest": "GET /v1/events/{event_id}/arrivals",
+        "festflow/output": "Arrivals"
+      }
+    },
+    {
+      "name": "get_artist_forecast",
+      "title": "Ore de vârf și prognoza pe artist",
+      "description": "Orele de vârf ale serii, ca trei curbe ale publicului cu bilet din incintă (prezisă din preferințe, corectată cu ETA, măsurată), și câte un card pe artist: câți l-au ales, câți sunt înăuntru, câți ajung la timp, câți întârzie, câți nu au plecat și audiența estimată la ora de start.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Evenimentul. Fără el, evenimentul demo."
+          },
+          "evening": {
+            "$ref": "#/$defs/EveningDate",
+            "description": "Seara, ca dată locală de început. Fără ea, seara în curs."
+          },
+          "artist_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Doar cardurile acestui artist, de exemplu `asap-rocky`."
+          }
+        },
+        "additionalProperties": false,
+        "$defs": {
+          "EveningDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Data locală la care începe o seară a evenimentului. Tot ce se întâmplă după\nmiezul nopții, până la sfârșitul serii, ține de seara din ziua precedentă.\n"
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "Orele de vârf ale serii. Cele trei curbe numără publicul cu bilet aflat în\nperimetru, la sfârșitul fiecărui interval, ca să poată fi comparate direct.\n",
+        "required": [
+          "event_id",
+          "evening",
+          "as_of",
+          "simulated",
+          "interval_minutes",
+          "curve",
+          "peak",
+          "artists"
+        ],
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "evening": {
+            "$ref": "#/$defs/EveningDate"
+          },
+          "as_of": {
+            "$ref": "#/$defs/Timestamp"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "type": "integer"
+          },
+          "curve": {
+            "type": "array",
+            "description": "Toată seara, în ordine.",
+            "items": {
+              "$ref": "#/$defs/CurvePoint"
+            }
+          },
+          "peak": {
+            "$ref": "#/$defs/ForecastPeaks"
+          },
+          "artists": {
+            "type": "array",
+            "description": "Câte un card pe concert, în ordinea orei de început.",
+            "items": {
+              "$ref": "#/$defs/ArtistCard"
+            }
+          }
+        },
+        "$defs": {
+          "Artist": {
+            "type": "object",
+            "required": [
+              "artist_id",
+              "name"
+            ],
+            "properties": {
+              "artist_id": {
+                "$ref": "#/$defs/Slug"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "ArtistCard": {
+            "type": "object",
+            "description": "Starea celor care au ales artistul. `inside`, `on_time`, `late` și\n`not_departed` îi împart pe cei din `chosen`. După ce concertul a început,\ncifrele rămân cele de la ora de start.\n",
+            "required": [
+              "performance_id",
+              "artist",
+              "stage_zone_id",
+              "starts_at",
+              "ends_at",
+              "status",
+              "chosen",
+              "inside",
+              "on_time",
+              "late",
+              "not_departed",
+              "expected_at_start"
+            ],
+            "properties": {
+              "performance_id": {
+                "$ref": "#/$defs/Slug"
+              },
+              "artist": {
+                "$ref": "#/$defs/Artist"
+              },
+              "stage_zone_id": {
+                "$ref": "#/$defs/Slug"
+              },
+              "starts_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "ends_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "upcoming",
+                  "live",
+                  "ended"
+                ]
+              },
+              "chosen": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Câți au artistul între favoriți."
+              },
+              "inside": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Dintre ei, câți sunt în perimetru."
+              },
+              "on_time": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Câți sunt pe drum și au ETA înainte de start."
+              },
+              "late": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Câți sunt pe drum și au ETA după start."
+              },
+              "not_departed": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Câți nu au dat încă niciun semnal."
+              },
+              "expected_at_start": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Audiența estimată la ora de start."
+              },
+              "actual_at_start": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Câți dintre ei erau în perimetru la start. Lipsește înainte de start."
+              }
+            }
+          },
+          "CurvePoint": {
+            "type": "object",
+            "description": "Un interval al serii, cu cele trei valori. `starts_at` este inclus, `ends_at` nu.\n",
+            "required": [
+              "starts_at",
+              "ends_at",
+              "predicted",
+              "corrected"
+            ],
+            "properties": {
+              "starts_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "ends_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "predicted": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Din preferințe, calculat înainte de seară."
+              },
+              "corrected": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Prognoza refăcută cu ETA. Pentru intervalele trecute, ultima valoare de dinainte."
+              },
+              "actual": {
+                "$ref": "#/$defs/Estimate",
+                "description": "Măsurat. Lipsește pentru intervalele care nu au început."
+              }
+            }
+          },
+          "Estimate": {
+            "type": "object",
+            "description": "O cifră despre oameni. `devices` sunt telefoanele distincte pe care se sprijină;\n`people` este estimarea în oameni, adică telefoanele înmulțite cu factorul de\nscalare și rotunjite. Când cifra se sprijină pe 1–9 telefoane, `hidden` este\nadevărat, iar `people` și `devices` lipsesc. Zero telefoane se arată ca zero.\nDacă una dintre părțile `ticket` și `promenade` este ascunsă, se ascunde și cealaltă.\n",
+            "required": [
+              "hidden"
+            ],
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "people": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "devices": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "EveningDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Data locală la care începe o seară a evenimentului. Tot ce se întâmplă după\nmiezul nopții, până la sfârșitul serii, ține de seara din ziua precedentă.\n"
+          },
+          "ForecastPeaks": {
+            "type": "object",
+            "description": "Intervalul cu valoarea cea mai mare de pe fiecare curbă.",
+            "required": [
+              "predicted",
+              "corrected"
+            ],
+            "properties": {
+              "predicted": {
+                "$ref": "#/$defs/PeakInterval"
+              },
+              "corrected": {
+                "$ref": "#/$defs/PeakInterval"
+              },
+              "actual": {
+                "$ref": "#/$defs/PeakInterval",
+                "description": "Vârful măsurat până acum. Lipsește înainte de începutul serii."
+              }
+            }
+          },
+          "PeakInterval": {
+            "type": "object",
+            "required": [
+              "starts_at",
+              "ends_at",
+              "people"
+            ],
+            "properties": {
+              "starts_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "ends_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "people": {
+                "$ref": "#/$defs/Estimate"
+              }
+            }
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          },
+          "Timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+            "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "festflow/rest": "GET /v1/events/{event_id}/forecast",
+        "festflow/output": "Forecast"
+      }
+    },
+    {
+      "name": "get_visitor_split",
+      "title": "Bilet sau promenadă",
+      "description": "Câți dintre cei din incintă au bilet și câți sunt doar pe promenadă, acum și pe intervale de 15 minute de la începutul serii.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Evenimentul. Fără el, evenimentul demo."
+          },
+          "evening": {
+            "$ref": "#/$defs/EveningDate",
+            "description": "Seara, ca dată locală de început. Fără ea, seara în curs."
+          }
+        },
+        "additionalProperties": false,
+        "$defs": {
+          "EveningDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Data locală la care începe o seară a evenimentului. Tot ce se întâmplă după\nmiezul nopții, până la sfârșitul serii, ține de seara din ziua precedentă.\n"
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "evening",
+          "as_of",
+          "simulated",
+          "interval_minutes",
+          "now",
+          "series"
+        ],
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "evening": {
+            "$ref": "#/$defs/EveningDate"
+          },
+          "as_of": {
+            "$ref": "#/$defs/Timestamp"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "type": "integer"
+          },
+          "now": {
+            "$ref": "#/$defs/AudienceBreakdown",
+            "description": "Oamenii aflați acum în perimetru; aceeași cifră ca `inside` din ocupare."
+          },
+          "series": {
+            "type": "array",
+            "description": "Intervalele serii de până acum, în ordine.",
+            "items": {
+              "$ref": "#/$defs/SplitInterval"
+            }
+          }
+        },
+        "$defs": {
+          "AudienceBreakdown": {
+            "type": "object",
+            "required": [
+              "total",
+              "ticket",
+              "promenade"
+            ],
+            "properties": {
+              "total": {
+                "$ref": "#/$defs/Estimate"
+              },
+              "ticket": {
+                "$ref": "#/$defs/Estimate"
+              },
+              "promenade": {
+                "$ref": "#/$defs/Estimate"
+              }
+            }
+          },
+          "Estimate": {
+            "type": "object",
+            "description": "O cifră despre oameni. `devices` sunt telefoanele distincte pe care se sprijină;\n`people` este estimarea în oameni, adică telefoanele înmulțite cu factorul de\nscalare și rotunjite. Când cifra se sprijină pe 1–9 telefoane, `hidden` este\nadevărat, iar `people` și `devices` lipsesc. Zero telefoane se arată ca zero.\nDacă una dintre părțile `ticket` și `promenade` este ascunsă, se ascunde și cealaltă.\n",
+            "required": [
+              "hidden"
+            ],
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "people": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "devices": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "EveningDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Data locală la care începe o seară a evenimentului. Tot ce se întâmplă după\nmiezul nopții, până la sfârșitul serii, ține de seara din ziua precedentă.\n"
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          },
+          "SplitInterval": {
+            "type": "object",
+            "required": [
+              "starts_at",
+              "ends_at",
+              "people"
+            ],
+            "properties": {
+              "starts_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "ends_at": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "people": {
+                "$ref": "#/$defs/AudienceBreakdown",
+                "description": "Oamenii din perimetru la sfârșitul intervalului; pentru intervalul în curs, la `as_of`."
+              }
+            }
+          },
+          "Timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+            "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "festflow/rest": "GET /v1/events/{event_id}/visitor-split",
+        "festflow/output": "VisitorSplit"
+      }
+    },
+    {
+      "name": "get_data_quality",
+      "title": "Calitatea datelor",
+      "description": "Cât de proaspete sunt datele, cât de mare este eșantionul de telefoane, factorul de scalare pe tip de public, starea senzorilor și dacă datele sunt simulate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug",
+            "description": "Evenimentul. Fără el, evenimentul demo."
+          }
+        },
+        "additionalProperties": false,
+        "$defs": {
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "as_of",
+          "simulated",
+          "min_group_size",
+          "sample",
+          "scaling",
+          "sensors"
+        ],
+        "properties": {
+          "event_id": {
+            "$ref": "#/$defs/Slug"
+          },
+          "as_of": {
+            "$ref": "#/$defs/Timestamp"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "min_group_size": {
+            "type": "integer",
+            "description": "Sub câte telefoane se ascunde o cifră. În v1 este 10."
+          },
+          "last_event_at": {
+            "$ref": "#/$defs/Timestamp",
+            "description": "Momentul celui mai nou eveniment de locație primit. Lipsește dacă nu a sosit niciunul."
+          },
+          "freshness_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "`as_of` minus `last_event_at`, în secunde pe ceasul evenimentului. Lipsește\ndacă nu a sosit niciun eveniment.\n"
+          },
+          "sample": {
+            "$ref": "#/$defs/SampleSize"
+          },
+          "scaling": {
+            "type": "array",
+            "description": "Câte un factor pe tip de public.",
+            "items": {
+              "$ref": "#/$defs/ScalingFactor"
+            }
+          },
+          "sensors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/SensorHealth"
+            }
+          }
+        },
+        "$defs": {
+          "Audience": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "promenade"
+            ],
+            "description": "`ticket`: telefonul are un bilet înregistrat pentru eveniment. `promenade`: nu are.\n"
+          },
+          "Count": {
+            "type": "object",
+            "description": "Un număr de telefoane, cu aceeași regulă: între 1 și 9, `hidden` este adevărat\nși `value` lipsește.\n",
+            "required": [
+              "hidden"
+            ],
+            "properties": {
+              "hidden": {
+                "type": "boolean"
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "SampleSize": {
+            "type": "object",
+            "required": [
+              "active_devices",
+              "devices_inside"
+            ],
+            "properties": {
+              "active_devices": {
+                "$ref": "#/$defs/Count",
+                "description": "Telefoane care au trimis ceva în ultimele 5 minute."
+              },
+              "devices_inside": {
+                "$ref": "#/$defs/Count",
+                "description": "Telefoane aflate acum în perimetru."
+              }
+            }
+          },
+          "ScalingFactor": {
+            "type": "object",
+            "required": [
+              "audience",
+              "factor",
+              "basis",
+              "sample_devices"
+            ],
+            "properties": {
+              "audience": {
+                "$ref": "#/$defs/Audience"
+              },
+              "factor": {
+                "type": "number",
+                "minimum": 1,
+                "description": "Câți oameni reprezintă un telefon. Este 1 când `basis` este `none`."
+              },
+              "basis": {
+                "type": "string",
+                "enum": [
+                  "sensors",
+                  "none"
+                ],
+                "description": "`sensors`: factorul vine din trecerile numărate la porți. `none`: nu există\nreper, deci cifrele sunt doar un indice relativ.\n"
+              },
+              "reference_count": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Numărătoarea reală folosită ca reper. Lipsește când `basis` este `none`."
+              },
+              "sample_devices": {
+                "$ref": "#/$defs/Count",
+                "description": "Telefoanele din eșantion puse față în față cu reperul."
+              }
+            }
+          },
+          "SensorHealth": {
+            "type": "object",
+            "required": [
+              "sensor_id",
+              "status",
+              "virtual"
+            ],
+            "properties": {
+              "sensor_id": {
+                "$ref": "#/$defs/Slug"
+              },
+              "status": {
+                "$ref": "#/$defs/SensorStatus"
+              },
+              "virtual": {
+                "type": "boolean"
+              },
+              "last_reading_at": {
+                "$ref": "#/$defs/Timestamp"
+              }
+            }
+          },
+          "SensorStatus": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "no_data"
+            ],
+            "description": "`no_data`: nicio citire în ultimele 10 minute pe ceasul evenimentului."
+          },
+          "Slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Identificator stabil, citibil: litere mici fără diacritice, cifre și cratime.\nExemple: `arena`, `sala-comedie`, `senzor-poarta-vest`, `asap-rocky`.\n"
+          },
+          "Timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+            "description": "Moment în UTC, cu `Z`, fără fracțiuni de secundă."
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "festflow/rest": "GET /v1/events/{event_id}/data-quality",
+        "festflow/output": "DataQuality"
+      }
+    }
+  ]
+}
