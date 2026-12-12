@@ -58,6 +58,12 @@ class ControlRoom:
         self._status_due = 0.0
         self._clock_due = 0.0
         self._new_run(scenario_id, overrides)
+        if publisher.enabled and publisher.waiting:
+            text = "API-ul păstrează datele pe care le are până la „Pornește”"
+            if publisher.reset_remote:
+                text += "; atunci seara de pe API se golește și începe cea de aici"
+            self.engine.log("warn", "publisher", text)
+            print(text, flush=True)
 
     # ------------------------------------------------------------------ runs
 
@@ -138,6 +144,8 @@ class ControlRoom:
                 self._sync_sensor_window()
             if "running" in c:
                 self.running = c["running"] and e.t < e.end_t
+                if self.running:
+                    self.publisher.release()
             self._push_clock()
             return [
                 {"type": "ok", "req": req, "result": {"running": self.running, "speed": self.speed}}
@@ -153,6 +161,7 @@ class ControlRoom:
             if self.running:
                 raise CommandError("oprește simularea înainte de a avansa pas cu pas")
             e.run_until(min(e.end_t, e.t + seconds))
+            self.publisher.release()
             self._drain()
             self._push_clock()
             return [{"type": "ok", "req": req, "result": {"t": e.t}}]
@@ -165,6 +174,7 @@ class ControlRoom:
                 self._new_run(scenario_id, overrides)
             except ValueError as error:
                 raise CommandError(str(error)) from error
+            self.publisher.release()
             for other in self.clients:
                 other.watch = None
                 other.log_sent = 0
