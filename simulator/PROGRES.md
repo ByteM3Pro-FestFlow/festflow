@@ -46,6 +46,67 @@ Un „minut-om descoperit” este un minut simulat în care a lipsit un om dintr
 - La „Personal redus” și „Poartă blocată” nu răspunde nimeni anume, deci `responders` este gol; rezultatul se judecă după nevoile rămase descoperite, respectiv după așteptarea la celelalte porți.
 - Cifrele din tabel sunt ale motorului; pagina nouă nu a fost încă rulată pe motorul cu dispecer.
 
+## 12 decembrie 2026: harta detaliată, cu puncte de interes
+
+**Stare:** gata, cu teste. Echipa a cerut pe hartă „toate zonele de activare, toaletele, standul Red Bull și standurile celorlalți comercianți”. Tot ce apare pe harta oficială și lipsea din harta demo a intrat ca puncte de interes: 177.
+
+Ce s-a adăugat:
+
+- **Un fel nou de element.** Un tabel `[[pois]]` în `map/demo-map.toml`, un element `Point` cu `kind: "poi"` în GeoJSON și un marcaj în desen, cu semnul din legenda oficială și cu lista pe secțiunile legendei alături. Proprietăți: `id`, `name`, `category`, `zone_id` (zona care îl conține sau `perimetru`, calculată din poziție) și, opțional, `brand`, `legend`, `legend_section`, `footprint_m`.
+- **Opt categorii:** `toilet` 3, `food` 53, `drink` 31, `shop` 29, `activation` 23, `attraction` 13, `service` 20, `medical` 5.
+- **Red Bull** este semnul „U” din legenda Parteneri și apare în trei locuri: în grupul de activări de lângă roata panoramică, în grădinile de deasupra Arenei și pe bulevardul de est.
+- **Toaletele** sunt trei grupuri: în spatele Berăriei, la capătul de est al bulevardului de nord și în Arena.
+- **Standurile comercianților:** cele 48 din Food Corner (53 de puncte, pentru că cinci apar în două locuri), cele 8 cafenele și baruri cu nume (10 puncte), cele 27 de pe Fashion Street și cele 21 de baruri fără nume.
+- **Partenerii:** toate cele 22 de litere din legendă, 24 de puncte.
+- **Reguli noi în validare:** id unic în toată harta, categorie cunoscută, punctul stă în perimetru și la cel puțin 1 m de marginea oricărei zone, `zone_id` corespunde poziției, două puncte stau la cel puțin 2 m unul de altul, iar toaletele și standurile stau la cel mult 40 m de o alee sau de o zonă.
+- **Nimic din ce exista nu s-a schimbat:** cele 9 zone, 3 porți, 3 senzori, perimetrul, cele 32 de noduri, cele 33 de segmente și ancora sunt aceleași. În GeoJSON, rândurile vechi sunt identice; s-au schimbat doar versiunea hărții (2 → 3) și virgula de după ultimul segment. Motorul și testele lui trec neatinse, inclusiv seara de aur.
+- **Teste:** 149 în total, cu 25 mai multe: numărul pe categorii, fiecare semn din legendă, Red Bull și toaletele, id-urile, `zone_id` față de geometrie, fiecare regulă nouă, exportul și dus-întorsul prin GeoJSON, desenul și lista din `map/README.md`, care trebuie să corespundă hărții.
+
+### Cum au fost citite și verificate pozițiile
+
+Legenda a fost citită din imaginea oficială (3840 × 2016 px) mărită de două ori; toate intrările ei sunt lizibile. Harta a fost parcursă în zece decupaje mărite, cu o grilă de 100 px, iar porțiunile dese au fost reluate la mărire de 3–6 ori. Fiecare semn a fost trecut din pixeli în metri cu aceeași scară ca zonele, 0,296 m pe pixel. La sfârșit, toate cele 177 de puncte au fost desenate peste imaginea oficială și comparate unul câte unul: fiecare cade pe semnul lui, cu o abatere de 1–2 m. Imaginea și decupajele nu sunt în repo.
+
+### Ce nu s-a putut citi sau plasa
+
+- Două semne roz de lângă Muzeul Planetelor, „I” și „W”, nu au nicio intrare în legenda Parteneri. Nu au fost puse pe hartă.
+- „Check-in” este în legendă, dar pictograma lui nu apare nicăieri în complex.
+- Pizza Mafia este în legendă și la Food Corner, și la Music Spot, cu același număr 17. Cele două semne „17” de pe hartă sunt trecute ca standuri de mâncare; nu se poate spune care este locul cu muzică.
+- Trei puncte mici poartă pictograma „Spital”; au rămas cu numele din legendă, deși sunt probabil puncte de prim ajutor.
+- Barul de lângă heliport este în afara perimetrului, iar a doua tiroliană, de la Scena centrală spre Magazin Lidl, nu are semn în legendă.
+
+### Alegeri făcute
+
+| Alegere | De ce |
+| --- | --- |
+| Puncte, nu zone | Un stand are 3–6 m, iar GPS-ul greșește cu 5–15 m. Un geofence pe un stand ar da cifre inventate |
+| Nicio zonă nouă | Grupul de activări de lângă roata panoramică (11 activări, roata și trei standuri) are 73 × 48 m și ar încăpea ca zonă. O zonă nouă cere însă un nod de intrare și o alee, schimbă destinațiile motorului și seara de aur și ar sta lipită de aleea de vest, la sub 6 m de axul ei. Rămâne de hotărât de echipă |
+| Câte un punct pentru fiecare apariție pe hartă | Red Bull și 5 To Go apar de trei ori, cinci standuri de mâncare de două ori. Id-urile sunt numerotate: `partener-red-bull`, `-2`, `-3` |
+| Un grup de automate lipite este un singur punct | Cele patru automate de top-up de la intrarea de vest și cele patru de lângă toaleta de nord |
+| `brand` doar la parteneri și la locurile „by” un partener | La standurile comercianților, numele este chiar comerciantul |
+| „La îndemână” înseamnă cel mult 40 m de o alee sau de o zonă, doar pentru toalete și standuri | Toaleta de vest este la 56 m de cea mai apropiată alee din graf, dar la 16 m de Berărie; Magazin Lidl este la 66 m de o alee și la 30 m de Scena centrală. Al doilea punct al sistemului de garanție este la 54 m de orice; serviciile nu intră sub regulă |
+| Numele sponsorilor apar acum pe hartă | Intrarea despre harta refăcută spunea „fără sponsori”. Cererea echipei îi aduce ca puncte de interes; numele zonelor au rămas cele oficiale, fără sponsori |
+| Versiunea hărții a trecut de la 2 la 3 | Conținutul s-a schimbat, chiar dacă doar prin adăugare |
+
+### De făcut de către celelalte echipe
+
+- **Contracte** (PR separat, direct în `main`). Azi `GET /v1/events/{event_id}/zones` întoarce doar `perimeter` și `zone`, iar `ZoneFeature.geometry` este un poligon. Este nevoie de:
+  1. un endpoint nou, `GET /v1/events/{event_id}/pois` (`getPois`), cu filtre opționale `category` și `zone_id`. Nu se extinde `/zones`: clienții generați îl decodează ca poligoane;
+  2. schemele `PoiCollection`, `PoiFeature`, `PointGeometry` și `PoiProperties`. Obligatorii: `kind` (doar `poi`), `id` (`Slug`), `name`, `category`, `zone_id` (`Slug`, id-ul unui element din `/zones`). Opționale: `brand`, `legend`, `legend_section` (text) și `footprint_m` (două numere pozitive);
+  3. tipul `PoiCategory`, listă închisă: `toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`;
+  4. în `contracts/README.md`, secțiunea „Zone”: punctele de interes nu sunt zone, nu apar ca `zone_id` în `zone_enter` sau `zone_exit` și au id unic în toată harta. Schema evenimentelor de locație nu se schimbă;
+  5. opțional, o unealtă MCP care caută puncte după nume, marcă, categorie sau zonă, în `contracts/mcp/tools.src.yaml`;
+  6. dacă echipa vrea cifre pentru parteneri, un agregat nou de trafic în apropiere pe grupuri de puncte, cu raza de cel puțin 25 m. Nu „vizite la stand”.
+- **Backend:** încarcă elementele `poi` din `map/demo-map.geojson` odată cu zonele și le servește. Cifrele unei zone se leagă de punctele din ea prin `zone_id`. Copia hărții din `backend/festflow/seed_data/` a fost adusă la zi în același PR, pentru că `tests/test_content.py` cere să fie identică cu originalul; încărcarea de azi ia din ea doar perimetrul și zonele, deci nu se schimbă nimic în API.
+- **Aplicația iOS:** un strat de puncte pe ecranul cu harta, cu pictograma după `category`. Fără geofence-uri și fără evenimente pentru puncte.
+- **Panoul web:** un strat de puncte, cu filtru pe categorie și pe marcă.
+- **Motorul de simulare:** nu este afectat și nu folosește punctele. Camera de control nu le arată: harta trimisă paginii din `engine/observe.py` nu le cuprinde. De adăugat de cine lucrează la ea, dacă se vrea.
+
+### Observații despre harta existentă, lăsată neschimbată
+
+- Conturul zonei The Fool este mai larg decât clădirea. La Balci, Sex Shop by Love Beach și două baruri cad în el, deci într-o zonă cu bilet, deși pe harta oficială par să fie în fața sălii.
+- Zona `food-corner` nu este „Food Corner” din legendă. Legenda numește așa toate standurile de mâncare din complex: din cele 53 de puncte ale secțiunii, doar 23 sunt în zonă, iar 28 sunt pe promenadă, cele mai multe pe bulevardul de nord. Zona mai cuprinde 23 dintre cele 27 de magazine de pe Fashion Street. Cifrele zonei nu sunt deci cifrele „standurilor de mâncare”.
+- Șirul de standuri de pe bulevardul de nord și cele din jurul terenurilor de sport nu țin de nicio zonă: timpul petrecut acolo se vede doar ca timp pe promenadă.
+
 ## 12 decembrie 2026: motorul de simulare și camera de control
 
 **Stare:** merge cap-coadă, cu teste. O seară de 6.000 de oameni se simulează în 9 secunde, iar una de 15.000 în 22, deci motorul ține fără probleme viteza de 720×.

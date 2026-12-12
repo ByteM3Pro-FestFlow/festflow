@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from shapely.geometry import Polygon
 
 from festflow_sim.cli import MAP_DIR, SOURCE_NAME, main
 from festflow_sim.demo_map import (
+    POI_CATEGORIES,
     Anchor,
     dumps,
     from_geojson,
@@ -23,7 +25,8 @@ from festflow_sim.demo_map import (
     to_wgs84,
     validate,
 )
-from festflow_sim.demo_map.model import bounds, point_in_ring, signed_area
+from festflow_sim.demo_map.model import bounds, is_slug, point_in_ring, signed_area
+from festflow_sim.demo_map.preview import _count
 from festflow_sim.demo_map.validate import _min_width
 
 SOURCE = MAP_DIR / SOURCE_NAME
@@ -367,6 +370,222 @@ def test_validate_rejects_bad_metadata(demo_map):
     assert "zone id 'arena' is used 2 times" in _problems(duplicate)
 
 
+# --- Points of interest: everything on the official map too small for a zone ---
+
+
+def _with_poi(demo_map, poi_id, **changes):
+    pois = tuple(replace(p, **changes) if p.id == poi_id else p for p in demo_map.pois)
+    return replace(demo_map, pois=pois)
+
+
+def _legend_marks(demo_map, section):
+    return {p.legend for p in demo_map.pois if p.legend_section == section}
+
+
+def test_points_of_interest_by_category(demo_map):
+    counts = {c: sum(p.category == c for p in demo_map.pois) for c in POI_CATEGORIES}
+    assert counts == {
+        "toilet": 3,
+        "food": 53,
+        "drink": 31,
+        "shop": 29,
+        "activation": 23,
+        "attraction": 13,
+        "service": 20,
+        "medical": 5,
+    }
+    assert len(demo_map.pois) == 177
+
+
+def test_every_numbered_stand_and_partner_of_the_official_legend_is_placed(demo_map):
+    assert _legend_marks(demo_map, "Food Corner") == {str(n) for n in range(1, 49)}
+    assert _legend_marks(demo_map, "Cafenea / Bar") == {str(n) for n in range(49, 57)}
+    assert _legend_marks(demo_map, "Fashion Street") == {str(n) for n in range(1, 28)}
+    assert _legend_marks(demo_map, "Parteneri") == set("ABCDEFGHJKLMNOPQRSTUVY")
+    # The letters of the legend that are not zones already (A–G and I are).
+    assert _legend_marks(demo_map, "Experiențe") == set("HJKLMN")
+    assert _legend_marks(demo_map, "Sport") == set("OPQ")
+    assert _legend_marks(demo_map, "Music Spot") == set("RSTV")
+    assert {p.legend_section for p in demo_map.pois} == {
+        "Food Corner",
+        "Cafenea / Bar",
+        "Fashion Street",
+        "Parteneri",
+        "Experiențe",
+        "Sport",
+        "Music Spot",
+        "Facilități",
+    }
+
+
+def test_toilets_red_bull_and_the_other_things_the_owner_asked_for(demo_map):
+    toilets = [p for p in demo_map.pois if p.category == "toilet"]
+    assert [(p.id, p.zone_id) for p in toilets] == [
+        ("toaleta-vest", "perimetru"),
+        ("toaleta-nord", "perimetru"),
+        ("toaleta-arena", "arena"),
+    ]
+    red_bull = [p for p in demo_map.pois if p.brand == "Red Bull"]
+    assert [p.id for p in red_bull] == [
+        "partener-red-bull",
+        "partener-red-bull-2",
+        "partener-red-bull-3",
+    ]
+    assert {(p.name, p.category, p.legend, p.zone_id) for p in red_bull} == {
+        ("Red Bull", "activation", "U", "perimetru")
+    }
+    # Red Bull stands where the official map puts it: next to the big wheel in the
+    # activation area, in the gardens above the Arena, and on the east boulevard.
+    west, gardens, east = (p.position for p in red_bull)
+    assert math.dist(west, demo_map.poi("roata-panoramica").position) < 40
+    arena_top = max(y for _x, y in demo_map.zone("arena").polygon)
+    assert arena_top < gardens[1] < demo_map.node("j-gradini").position[1]
+    assert east[0] > demo_map.node("j-est-2").position[0]
+
+    partners = [p for p in demo_map.pois if p.legend_section == "Parteneri"]
+    assert all(p.brand for p in partners)
+    assert sum(p.category == "activation" for p in partners) == 23
+    assert demo_map.poi("partener-magazin-lidl").category == "shop"
+    assert sum(p.name == "Bar" for p in demo_map.pois) == 21
+
+
+def test_poi_ids_are_slugs_unique_in_the_whole_map(demo_map):
+    ids = [p.id for p in demo_map.pois]
+    assert all(is_slug(i) for i in ids)
+    others = (
+        [z.id for z in demo_map.zones]
+        + [demo_map.perimeter_id]
+        + [g.id for g in demo_map.gates]
+        + [s.id for s in demo_map.sensors]
+        + [n.id for n in demo_map.nodes]
+    )
+    assert len(set(ids)) == len(ids)
+    assert not set(ids) & set(others)
+
+
+def test_poi_zone_id_follows_the_geometry(demo_map):
+    polygons = {z.id: Polygon(z.polygon) for z in demo_map.zones}
+    perimeter = Polygon(demo_map.perimeter)
+    for poi in demo_map.pois:
+        point = ShapelyPoint(poi.position)
+        assert perimeter.contains(point), poi.id
+        inside = [zone_id for zone_id, poly in polygons.items() if poly.contains(point)]
+        assert [poi.zone_id] == (inside or [demo_map.perimeter_id]), poi.id
+        assert poi.zone_id == demo_map.area_id_at(poi.position)
+        # Never on an edge: every client must agree on the zone.
+        assert min(poly.exterior.distance(point) for poly in polygons.values()) >= 1.0, poi.id
+    expected = {
+        "mancare-kfc": "food-corner",
+        "fashion-porc": "perimetru",
+        "expo-reptile": "muzeul-planetelor",
+        "the-bus": "muzeul-planetelor",
+        "piateta-nibiru": "space-theatre",
+        "partener-glo-hilo-join-the-circle": "arena",
+        "zona-vip": "arena",
+        "spital": "perimetru",
+        "bar-01": "beraria",
+    }
+    assert {poi_id: demo_map.poi(poi_id).zone_id for poi_id in expected} == expected
+
+
+def test_no_two_pois_share_a_spot(demo_map):
+    points = [ShapelyPoint(p.position) for p in demo_map.pois]
+    closest = min(a.distance(b) for i, a in enumerate(points) for b in points[i + 1 :])
+    assert closest >= demo_map.rules.min_poi_spacing_m
+    assert closest == pytest.approx(4.3, abs=0.1)  # a bar and a shop on Fashion Street
+
+
+def test_validate_rejects_bad_points_of_interest(demo_map):
+    assert "poi bar-01: unknown category 'pub'" in _problems(
+        _with_poi(demo_map, "bar-01", category="pub")
+    )
+    assert "poi bar-01: name is empty" in _problems(_with_poi(demo_map, "bar-01", name=" "))
+    assert "poi spital: footprint must be positive" in _problems(
+        _with_poi(demo_map, "spital", footprint_m=(39.0, 0.0))
+    )
+    assert "poi bar-01: lies outside the perimeter" in _problems(
+        _with_poi(demo_map, "bar-01", position=(-5.0, 300.0))
+    )
+    # zone_id is generated from the position; a file that says otherwise is refused.
+    assert "poi bar-01: zone_id is 'arena' but it lies in 'beraria'" in _problems(
+        _with_poi(demo_map, "bar-01", zone_id="arena")
+    )
+    assert "poi help-desk: zone_id is 'food-corner' but it lies in 'perimetru'" in _problems(
+        _with_poi(demo_map, "help-desk", zone_id="food-corner")
+    )
+    # On the edge of the Arena (y = 166), inside or outside is anybody's guess.
+    assert "poi bar-01: 0.4 m from the edge of zone arena, minimum is 1 m" in _problems(
+        _with_poi(demo_map, "bar-01", position=(300.0, 165.6), zone_id="arena")
+    )
+    first = demo_map.poi("bar-01").position
+    same_spot = _with_poi(demo_map, "bar-02", position=(first[0] + 0.5, first[1]))
+    assert "pois bar-01 and bar-02 are 0.5 m apart, minimum is 2 m" in _problems(same_spot)
+
+
+def test_validate_wants_toilets_and_stands_within_reach(demo_map):
+    # The south-west corner of the site: far from every zone and from every path.
+    corner = (30.0, 45.0)
+    assert demo_map.in_perimeter(corner)
+    for poi_id in ("toaleta-vest", "mancare-kfc", "bar-01", "fashion-porc", "partener-red-bull"):
+        moved = _with_poi(demo_map, poi_id, position=corner, zone_id="perimetru")
+        assert f"poi {poi_id}: 73.4 m from the nearest path or zone, maximum is 40 m" in (
+            _problems(moved)
+        )
+    # A deposit machine, a first-aid point or a roller rink may stand apart.
+    for poi_id in ("garantie-2", "spital-est", "roller-rink"):
+        assert validate(_with_poi(demo_map, poi_id, position=corner, zone_id="perimetru")) == []
+    # Inside a zone, far from every path, a stand is still within reach.
+    deep = _with_poi(demo_map, "mancare-kfc", position=(100.0, 200.0), zone_id="muzeul-planetelor")
+    assert validate(deep) == []
+
+
+def test_validate_rejects_poi_ids_that_clash(demo_map):
+    twice = replace(demo_map, pois=demo_map.pois + (demo_map.pois[0],))
+    assert "poi id 'toaleta-vest' is used 2 times" in _problems(twice)
+    for taken, what in (
+        ("arena", "zone"),
+        ("perimetru", "zone"),
+        ("poarta-vest", "gate"),
+        ("senzor-poarta-est", "sensor"),
+        ("j-sud", "node"),
+    ):
+        clash = _with_poi(demo_map, "bar-01", id=taken)
+        assert f"poi id {taken!r} is already the id of a {what}" in _problems(clash)
+    assert "poi id 'Bar 1' is not a lowercase-dash slug" in _problems(
+        _with_poi(demo_map, "bar-01", id="Bar 1")
+    )
+
+
+def test_the_readme_lists_every_point_of_interest(demo_map):
+    readme = (MAP_DIR / "README.md").read_text(encoding="utf-8")
+    assert f"{len(demo_map.pois)} de puncte de interes" in readme
+    for poi in demo_map.pois:
+        row = (
+            f"| {poi.legend or '–'} | {poi.name} | `{poi.id}` | `{poi.category}` | "
+            f"{poi.brand or '–'} | `{poi.zone_id}` |"
+        )
+        assert row in readme, poi.id
+    row = re.compile(r"^\| [^|]+ \| [^|]+ \| `[a-z0-9-]+` \| `[a-z]+` \| [^|]+ \| `[a-z-]+` \|$")
+    assert sum(bool(row.match(line)) for line in readme.splitlines()) == len(demo_map.pois)
+    for category in POI_CATEGORIES:
+        count = sum(p.category == category for p in demo_map.pois)
+        assert any(
+            line.startswith(f"| `{category}` |") and line.endswith(f"| {count} |")
+            for line in readme.splitlines()
+        ), category
+
+
+def test_a_source_without_points_of_interest_still_loads(tmp_path: Path):
+    text = SOURCE.read_text(encoding="utf-8")
+    source = tmp_path / "demo-map.toml"
+    source.write_text(text[: text.index("\n[[pois]]\n")], encoding="utf-8")
+    bare = load_source(source)
+    assert bare.pois == ()
+    assert validate(bare) == []
+    assert '"kind": "poi"' not in dumps(to_geojson(bare))
+    assert "puncte de interes" not in to_svg(bare)
+
+
 # --- Projection ---------------------------------------------------------------
 
 
@@ -460,6 +679,7 @@ def test_geojson_structure(demo_map, collection):
         "sensor": 3,
         "path_node": len(demo_map.nodes),
         "path": len(demo_map.paths),
+        "poi": len(demo_map.pois),
     }
     ids = [(f["properties"]["kind"], f["properties"]["id"]) for f in collection["features"]]
     assert len(ids) == len(set(ids))
@@ -558,6 +778,62 @@ def test_geojson_gates_sensors_and_paths(demo_map, collection):
     assert paths["j-nord-2--j-food-corner"]["properties"]["path_type"] == "promenade"
 
 
+def test_geojson_points_of_interest(demo_map, collection):
+    pois = _features(collection, "poi")
+    assert list(pois) == [p.id for p in demo_map.pois]
+    assert all(f["geometry"]["type"] == "Point" for f in pois.values())
+    assert pois["partener-red-bull"]["properties"] == {
+        "kind": "poi",
+        "id": "partener-red-bull",
+        "name": "Red Bull",
+        "category": "activation",
+        "zone_id": "perimetru",
+        "brand": "Red Bull",
+        "legend": "U",
+        "legend_section": "Parteneri",
+    }
+    assert pois["toaleta-vest"]["properties"] == {
+        "kind": "poi",
+        "id": "toaleta-vest",
+        "name": "Toaletă",
+        "category": "toilet",
+        "zone_id": "perimetru",
+        "legend_section": "Facilități",
+        "footprint_m": [17.0, 30.0],
+    }
+    assert pois["mancare-kfc"]["properties"] == {
+        "kind": "poi",
+        "id": "mancare-kfc",
+        "name": "KFC",
+        "category": "food",
+        "zone_id": "food-corner",
+        "legend": "20",
+        "legend_section": "Food Corner",
+    }
+    areas = set(_features(collection, "zone")) | set(_features(collection, "perimeter"))
+    allowed = {"kind", "id", "name", "category", "zone_id"}
+    allowed |= {"brand", "legend", "legend_section", "footprint_m"}
+    for feature in pois.values():
+        properties = feature["properties"]
+        assert properties["category"] in POI_CATEGORIES
+        assert properties["zone_id"] in areas
+        assert set(properties) <= allowed
+    # The exported position is the source position, to the centimetre.
+    lon, lat = pois["partener-red-bull"]["geometry"]["coordinates"]
+    back = to_local(demo_map.anchor, lon, lat)
+    assert math.dist(back, demo_map.poi("partener-red-bull").position) < 0.02
+
+
+def test_validate_catches_a_geojson_zone_id_that_contradicts_the_position(collection):
+    tampered = json.loads(dumps(collection))
+    for feature in tampered["features"]:
+        if feature["properties"]["id"] == "mancare-kfc":
+            feature["properties"]["zone_id"] = "arena"
+    assert validate(from_geojson(tampered)) == [
+        "poi mancare-kfc: zone_id is 'arena' but it lies in 'food-corner'"
+    ]
+
+
 def test_geojson_perimeter_circle_and_bbox(demo_map, collection):
     (perimeter,) = _features(collection, "perimeter").values()
     circle = perimeter["properties"]["monitor_circle"]
@@ -584,6 +860,40 @@ def test_svg_draws_the_top_of_the_official_map_at_the_top(demo_map):
     assert y_of("Parcul de distracții") < y_of("Food Corner") < y_of("Nibiru Arena")
 
 
+def test_svg_shows_the_points_of_interest_and_lists_them(demo_map):
+    svg = to_svg(demo_map)
+    assert "Harta demo · 9 zone, 177 de puncte de interes, 3 senzori, la scară" in svg
+    for line in ("Red Bull ×3", "Toaletă ×3", "Bar ×21", "5 To Go ×3", "KFC", "Roata panoramică"):
+        assert f">{line}<" in svg
+    for label in ("toaletă (3)", "mâncare (53)", "activare de partener (23)", "medical (5)"):
+        assert f">{label}<" in svg
+    # A marker for every point, plus the one in the list and the one in the legend.
+    assert svg.count(">WC<") == 3 + 1 + 1
+    assert svg.count(">U<") == 3 + 1
+    # Zone names are drawn after the markers of the map, so they stay on top; the
+    # legend and the list come after them.
+    toilets = [i for i in range(len(svg)) if svg.startswith(">WC<", i)]
+    assert toilets[2] < svg.index(">Food Corner<") < toilets[3]
+
+
+@pytest.mark.parametrize(
+    ("n", "expected"),
+    [
+        (0, "0 puncte"),
+        (1, "1 punct"),
+        (2, "2 puncte"),
+        (19, "19 puncte"),
+        (20, "20 de puncte"),
+        (101, "101 puncte"),
+        (119, "119 puncte"),
+        (120, "120 de puncte"),
+        (177, "177 de puncte"),
+    ],
+)
+def test_romanian_counts(n, expected):
+    assert _count(n, "punct", "puncte") == expected
+
+
 def test_geojson_round_trip_to_metres(demo_map, collection):
     restored = from_geojson(json.loads(dumps(collection)))
     assert validate(restored) == []
@@ -606,6 +916,10 @@ def test_geojson_round_trip_to_metres(demo_map, collection):
     assert [(s.id, s.gate_id, s.virtual) for s in restored.sensors] == [
         (s.id, s.gate_id, s.virtual) for s in demo_map.sensors
     ]
+    assert len(restored.pois) == len(demo_map.pois)
+    for original, back in zip(demo_map.pois, restored.pois, strict=True):
+        assert replace(back, position=original.position) == original
+        assert math.dist(original.position, back.position) < 0.02
 
 
 def test_dumps_is_valid_json_with_one_feature_per_line(collection):
@@ -654,6 +968,8 @@ def test_cli_build_and_check(tmp_path: Path, capsys):
         ('id = "beraria"', "id = 5", "zone id must be a string"),
         ("[graph]", "[graph", "TOMLDecodeError"),
         ("radius_m = 20.0", "", "KeyError: 'radius_m'"),
+        ('category = "toilet"', "category = 7", "poi toaleta-vest: category must be a string"),
+        ("position = [21, 365.9]", "", "KeyError: 'position'"),
     ],
 )
 def test_cli_reports_a_malformed_source(tmp_path: Path, capsys, old, new, message):
