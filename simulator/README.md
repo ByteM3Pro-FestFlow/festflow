@@ -23,6 +23,8 @@ Cu `--publish`, simulatorul trimite la API ce produc telefoanele și senzorii vi
 
 Cu `--publish --reset-api`, fiecare rulare nouă cere întâi API-ului să golească seara (`POST /v1/simulation/reset`). Fără el, datele rulării vechi rămân pe server. Folosește-l doar pe un API al tău: șterge datele simulate ale tuturor celor care îl folosesc.
 
+Cu `--publish`, marionetele se trag și din panoul FestFlow. Simulatorul citește `GET /v1/simulation/puppets` de cinci ori pe secundă, iar când `sequence` a unei marionete crește, o mută în motor la ținta din panou, trecută din `lat`/`lon` în metri; mutarea ajunge în motor în mai puțin de o secundă reală și nu oprește rularea. Se mută doar marionetele rulării curente: iPhone-urile pe care le conduce puntea de pe Mac și marionetele altor rulări sunt lăsate în pace. Prima citire a unei marionete și o `sequence` mai mică decât cea văzută ultima dată (după `POST /v1/simulation/reset`) doar fixează reperul, nu sunt mutări.
+
 Cu `--wait-for-start`, API-ul rămâne neatins (nici golire, nici ceas) până la prima comandă care pornește seara: „Pornește”, un pas sau „Repornește”. Așa rulează în Docker, ca o repornire a containerului să nu șteargă singură seara. Motorul nu își ține starea pe disc, deci după o repornire „Pornește” începe o seară nouă, de la 17:00.
 
 ## Ce poți face din camera de control
@@ -117,6 +119,7 @@ La fiecare secundă reală, motorul își compară evidențele între ele și cu
 ## Scenarii și program
 
 - `scenarios/*.toml`: numele, descrierea, setările schimbate față de cele implicite și incidentele programate (`at`, ora locală). Un fișier nou apare singur în lista din pagină.
+- Un scenariu poate pune marionete pe hartă de la început, cu `[[puppets]]`: `label` (numele din panou), `ticket` (`true` sau `false`, implicit `true`) și `at`, id-ul unei zone (marioneta stă în mijlocul ei) sau un punct `[x, y]` în metri. Marionetele nu iau nimic din generatorul care conduce mulțimea, deci seara celorlalți este aceeași cu sau fără ele. „Seara demo” are două: „Marioneta cu bilet”, în Berărie, și „Marioneta fără bilet”, în Food Corner.
 - `data/lineup.toml`: programul de pe Main Stage din ziua 3 a Beach, Please! 2025, ținut în demo în Nibiru Arena. Orele de început și de sfârșit sunt aceleași ca în programul backend-ului (`backend/festflow/seed_data/beach-please-2025.json`), ca seara simulată și cardurile pe artist să folosească aceleași ferestre: se anunță doar începuturile, un concert ține până când începe intervalul următor (un interval fără artist, „Special Performance”, încheie concertul dinainte, deci între unele concerte rămâne un gol), iar ultimul ține până la 06:00, când se închide complexul. Doar popularitatea este presupunere pentru simulare și stă în acest fișier, legată de `artist_id`. `tests/test_lineup.py` compară orele cu fișierul backend-ului și se omite singur când acesta lipsește, de exemplu în imaginea Docker a simulatorului. Dacă se schimbă programul din backend, copiază aici orele noi și regenerează seara de aur.
 
 ## Comenzi de dezvoltare

@@ -1,8 +1,20 @@
 name = "Seara demo"
-description = "Seara de 12 iulie, 6.000 de oameni, cu o rețea căzută și un artist întârziat."
+description = "Seara de 12 iulie, 6.000 de oameni și două marionete, cu o rețea căzută și un artist întârziat."
 
 [settings]
 people = 6000
+
+# Marionetele echipei, pe hartă de la 17:00. Se trag din panoul FestFlow (cu --publish)
+# sau din camera de control.
+[[puppets]]
+label = "Marioneta cu bilet"
+ticket = true
+at = "beraria"
+
+[[puppets]]
+label = "Marioneta fără bilet"
+ticket = false
+at = "food-corner"
 
 [[incidents]]
 at = "21:30"

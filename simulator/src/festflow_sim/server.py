@@ -23,7 +23,9 @@ from websockets.http11 import Response
 
 from .cli_paths import MAP_DIR, SOURCE_NAME
 from .demo_map import load_source
+from .demo_map.projection import to_local
 from .engine import CommandError, Engine, World, list_scenarios, load_lineup, load_scenario
+from .engine.core import PUPPET
 from .publisher import Publisher
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -224,6 +226,27 @@ class ControlRoom:
 
     # ------------------------------------------------------------------ loop
 
+    def pull_puppets(self) -> int:
+        """Puppets dragged in the FestFlow panel: the publisher reads their targets from
+        the API, and each new one moves the puppet here, in metres on the demo map."""
+        moves = self.publisher.take_puppet_moves()
+        if not moves:
+            return 0
+        e = self.engine
+        ours = {a.device_id: a.id for a in e.agents if a.kind == PUPPET}
+        moved = 0
+        for move in moves:
+            agent_id = ours.get(move["device_id"])
+            if agent_id is None:
+                continue
+            x, y = to_local(self.world.map.anchor, move["lon"], move["lat"])
+            try:
+                e.command({"cmd": "puppet", "action": "move", "id": agent_id, "at": [x, y]})
+            except CommandError:  # removed from the control room meanwhile
+                continue
+            moved += 1
+        return moved
+
     def _drain(self) -> None:
         e = self.engine
         if not (e.new_devices or e.outbox or e.readings_outbox):
@@ -288,6 +311,7 @@ class ControlRoom:
             now = time.perf_counter()
             wall_dt, last = min(now - last, 0.25), now
             try:
+                self.pull_puppets()
                 self.advance(wall_dt)
             except Exception:  # an engine bug must be visible, not fatal
                 traceback.print_exc()

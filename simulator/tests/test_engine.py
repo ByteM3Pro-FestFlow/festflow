@@ -3,6 +3,7 @@ contract events and every operator command."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import math
@@ -19,7 +20,7 @@ from festflow_sim.demo_map import load_source
 from festflow_sim.demo_map.projection import to_wgs84
 from festflow_sim.engine import CommandError, Engine, World, load_lineup, load_scenario
 from festflow_sim.engine.core import GONE, PUPPET, QUEUE, STAFF, VISITOR, travel_seconds
-from festflow_sim.engine.scenario import local_to_t
+from festflow_sim.engine.scenario import _puppet, local_to_t
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "schemas"
 WORLD = World(load_source(MAP_DIR / SOURCE_NAME))
@@ -257,6 +258,61 @@ def test_puppet_dragged_from_bar_to_stage_closes_one_visit_and_opens_the_other()
         ("zone_enter", "scena-centrala"),
     ]
     assert e.inspect({"agent": pid})["phone"]["zone_id"] == "scena-centrala"
+
+
+def test_scenario_puppets_are_on_the_map_from_the_start_and_leave_the_crowd_alone():
+    scenario = load_scenario("seara-demo")
+    assert scenario.puppets == [
+        {"label": "Marioneta cu bilet", "ticket": True, "at": "beraria"},
+        {"label": "Marioneta fără bilet", "ticket": False, "at": "food-corner"},
+    ]
+    e = Engine(WORLD, LINEUP, scenario, {"people": 600}, emit=True)
+    bare = Engine(WORLD, LINEUP, dataclasses.replace(scenario, puppets=[]), {"people": 600})
+    puppets = [a for a in e.agents if a.kind == PUPPET]
+    assert [(a.label, a.ticket, WORLD.zones[e.ZONE[a.id]].id) for a in puppets] == [
+        ("Marioneta cu bilet", True, "beraria"),
+        ("Marioneta fără bilet", False, "food-corner"),
+    ]
+    assert [d["puppet"] for d in e.device_manifest(e.new_devices) if d.get("puppet")] == [
+        True,
+        True,
+    ]
+    for engine in (e, bare):
+        engine.run_until(at("20:00"))
+    assert e.zone_people == bare.zone_people  # puppets are phones, not people
+    assert [g.in_total for g in e.gates] == [g.in_total for g in bare.gates]
+    keys = ("people", "approaching", "queued", "inside", "departed", "no_show", "staff")
+    totals, other = e.status()["totals"], bare.status()["totals"]
+    assert {k: totals[k] for k in keys} == {k: other[k] for k in keys}
+    assert totals["puppets"] == 2 and other["puppets"] == 0
+    assert failures(e) == []
+    assert [(ev["type"], ev["zone_id"]) for ev in puppet_events(e, puppets[0].id)] == [
+        ("zone_enter", "perimetru"),
+        ("zone_enter", "beraria"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"ticket": True, "at": "beraria"},
+        {"label": "M", "ticket": "da", "at": "beraria"},
+        {"label": "M", "at": [1, 2, 3]},
+        {"label": "M", "at": 21.3},
+    ],
+)
+def test_a_badly_declared_puppet_is_refused(item):
+    with pytest.raises(ValueError):
+        _puppet("test", item)
+    with pytest.raises(CommandError):
+        Engine(
+            WORLD,
+            LINEUP,
+            dataclasses.replace(
+                load_scenario("teren-gol"),
+                puppets=[{"label": "M", "ticket": True, "at": "nicaieri"}],
+            ),
+        )
 
 
 def test_puppet_outside_the_perimeter_sends_nothing():

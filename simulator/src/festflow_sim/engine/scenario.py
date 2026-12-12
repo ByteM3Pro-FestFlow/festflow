@@ -83,6 +83,24 @@ class Scenario:
     description: str
     settings: dict = field(default_factory=dict)
     incidents: list[dict] = field(default_factory=list)
+    # On the map from the start: {"label", "ticket", "at"}; `at` is a zone id or [x, y].
+    puppets: list[dict] = field(default_factory=list)
+
+
+def _puppet(scenario_id: str, item: dict) -> dict:
+    label, ticket, at = item.get("label"), item.get("ticket", True), item.get("at")
+    if not isinstance(label, str) or not 0 < len(label) <= 64:
+        raise ValueError(f"{scenario_id}: o marionetă are nevoie de `label`, până la 64 de litere")
+    if not isinstance(ticket, bool):
+        raise ValueError(f"{scenario_id}: `ticket` al marionetei {label} este true sau false")
+    is_point = (
+        isinstance(at, list)
+        and len(at) == 2
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in at)
+    )
+    if not (isinstance(at, str) or is_point):
+        raise ValueError(f"{scenario_id}: `at` al marionetei {label} este o zonă sau [x, y]")
+    return {"label": label, "ticket": ticket, "at": at if isinstance(at, str) else list(at)}
 
 
 def load_scenario(scenario_id: str) -> Scenario:
@@ -102,6 +120,7 @@ def load_scenario(scenario_id: str) -> Scenario:
         description=raw.get("description", ""),
         settings=overrides,
         incidents=incidents,
+        puppets=[_puppet(scenario_id, item) for item in raw.get("puppets", [])],
     )
 
 

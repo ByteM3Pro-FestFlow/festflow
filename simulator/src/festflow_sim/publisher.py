@@ -5,6 +5,9 @@ the server confirms them (`contracts/README.md`, „Ingestie”).
 Network I/O runs in a worker thread, so a slow or dead API never stalls the simulation.
 A simulated network outage is the phones' own: the engine keeps their events in an
 offline queue and hands them over when the network is back, so nothing here waits.
+
+A second thread reads the puppets' targets (`GET /v1/simulation/puppets`) a few times a
+second, so that a puppet dragged in the FestFlow panel moves in the engine too.
 """
 
 from __future__ import annotations
@@ -20,6 +23,8 @@ from pathlib import Path
 BATCH = 1000
 DEVICE_BATCH = 5000
 DROP_STATUSES = {422}  # the contract: only an unreadable batch is thrown away
+PUPPET_POLL_S = 0.2  # a drag in the panel reaches the engine well within a second
+PUPPET_TIMEOUT_S = 2.0
 
 
 class _NewRun(Exception):
@@ -57,6 +62,10 @@ class Publisher:
         self.errors = 0
         self.last_error = ""
         self.online = True
+        self.puppet_moves = 0
+        self._puppets: set[str] = set()  # device ids of this run's puppets
+        self._puppet_seq: dict[str, int] = {}  # the last `sequence` seen of each
+        self._moves: list[dict] = []  # new targets, not yet taken by the engine
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._stop = False
@@ -65,6 +74,7 @@ class Publisher:
         if self.enabled:
             self._thread = threading.Thread(target=self._run, name="publisher", daemon=True)
             self._thread.start()
+            threading.Thread(target=self._poll_puppets, name="puppets", daemon=True).start()
 
     @property
     def wants_events(self) -> bool:
@@ -89,6 +99,7 @@ class Publisher:
             self.devices.extend(devices)
             self.events.extend(events)
             self.readings.extend(readings)
+            self._puppets.update(d["device_id"] for d in devices if d.get("puppet"))
         if devices or events or readings:
             self._wake.set()
 
@@ -114,6 +125,9 @@ class Publisher:
             self.readings.clear()
             self.clock = None
             self._reset_due = self.reset_remote
+            self._puppets.clear()
+            self._puppet_seq.clear()
+            self._moves.clear()
         self._wake.set()
 
     def release(self) -> None:
@@ -141,11 +155,64 @@ class Publisher:
             "errors": self.errors,
             "last_error": self.last_error,
             "target": self.base_url,
+            "puppet_moves": self.puppet_moves,
         }
+
+    # ------------------------------------------------------------------ puppets
+
+    def take_puppet_moves(self) -> list[dict]:
+        """The targets set in the panel since the last call, oldest first:
+        `{"device_id", "lat", "lon", "sequence"}`. Only this run's puppets."""
+        with self._lock:
+            moves, self._moves = self._moves, []
+        return moves
+
+    def _poll_puppets(self) -> None:
+        while not self._stop:
+            time.sleep(PUPPET_POLL_S)
+            with self._lock:
+                generation = self._generation
+                watching = bool(self._puppets)
+            if self.waiting or not watching:
+                continue
+            try:
+                listed = self._call("GET", "/v1/simulation/puppets", None, timeout=PUPPET_TIMEOUT_S)
+            except Exception:  # the delivery thread reports the API's state
+                time.sleep(1.0)
+                continue
+            self._see_puppets(listed.get("puppets") or [], generation)
+
+    def _see_puppets(self, puppets: list, generation: int) -> None:
+        """A puppet moves when its `sequence` grows. Puppets of other runs and the
+        iPhones the Mac bridge drives are not ours and are left alone. The first sight
+        of a puppet, and a `sequence` that went down (the API's evening was emptied),
+        only set the reference: neither is a move."""
+        with self._lock:
+            if generation != self._generation:
+                return
+            for puppet in puppets:
+                device_id = puppet.get("device_id") if isinstance(puppet, dict) else None
+                sequence = puppet.get("sequence") if device_id else None
+                if device_id not in self._puppets or not isinstance(sequence, int):
+                    continue
+                last = self._puppet_seq.get(device_id)
+                self._puppet_seq[device_id] = sequence
+                target = puppet.get("target") or {}
+                if last is None or sequence <= last or "lat" not in target or "lon" not in target:
+                    continue
+                self._moves.append(
+                    {
+                        "device_id": device_id,
+                        "lat": float(target["lat"]),
+                        "lon": float(target["lon"]),
+                        "sequence": sequence,
+                    }
+                )
+                self.puppet_moves += 1
 
     # ------------------------------------------------------------------ sending
 
-    def _call(self, method: str, path: str, body: dict | None) -> dict:
+    def _call(self, method: str, path: str, body: dict | None, timeout: float = 0.0) -> dict:
         headers = {"Authorization": f"Bearer {self.token}"}
         data = None
         if body is not None:
@@ -154,7 +221,7 @@ class Publisher:
         request = urllib.request.Request(
             self.base_url + path, data=data, method=method, headers=headers
         )
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+        with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
             raw = response.read()
         return json.loads(raw) if raw else {}
 
