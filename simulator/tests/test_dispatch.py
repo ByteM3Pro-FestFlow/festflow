@@ -275,6 +275,108 @@ def test_gate_surge_dispatcher_keeps_the_wait_down():
     assert on[2] >= 6 and off[2] == 1
 
 
+def test_a_surge_announced_ahead_is_judged_only_once_it_arrives():
+    """A train 20 minutes away: nothing is won or lost before the people reach the gate,
+    and a queue that came and went before them is not theirs."""
+    e = sandbox(True, staff_gate=0, disp_gate_min=0)
+    gate = e.gates[WORLD.gate_index["poarta-vest"]]
+    t0, lead = e.t, 1200.0
+    cid = e.command(
+        {
+            "cmd": "challenge",
+            "kind": "gate_surge",
+            "gate": "poarta-vest",
+            "count": 600,
+            "spread_s": 300,
+            "lead_s": lead,
+        }
+    )["challenge_id"]
+    ch = e.challenges[cid]
+    assert ch.deadline_t == t0 + lead + 300 + 1800
+    # Someone else's long queue, gone before the wave arrives, with nobody to help.
+    e.command({"cmd": "set", "key": "dispatcher", "value": False})
+    e.command({"cmd": "wave", "count": 700, "gate": "poarta-vest", "spread_s": 0})
+    e.advance(120)
+    assert len(gate.queue) / e._rate_per_min(gate) * 60 > e.s["disp_fail_wait_s"]
+    while e.t < t0 + lead - 30:
+        e.advance(DISPATCH_INTERVAL_S)
+        last = field(e, cid)
+        assert last["state"] in ("open", "responding", "working") and last["progress"] == 0
+        assert ch.extra.get("max_wait", 0.0) == 0.0
+        assert last["text"].startswith(f"sosesc de la {e.local(t0 + lead)}; au intrat 0 din 600")
+        assert failures(e) == []
+    assert not gate.queue
+    e.command({"cmd": "set", "key": "dispatcher", "value": True})
+    last = run_challenge_to_end(e, cid)
+    assert last["state"] == "resolved" and last["progress"] == 1.0
+    assert all(a.arrived_t >= t0 + lead for a in ch.extra["members"])
+
+
+def run_challenge_to_end(e, cid: int, seconds: float = 7200.0) -> dict:
+    last = field(e, cid)
+    end = e.t + seconds
+    while e.t < end and last["state"] not in ("resolved", "failed"):
+        e.advance(DISPATCH_INTERVAL_S)
+        assert failures(e) == []
+        last = field(e, cid)
+    return last
+
+
+def test_the_forecast_sees_a_surge_announced_ahead_only_in_its_last_five_minutes():
+    e = sandbox(True, staff_gate=1)
+    gi = WORLD.gate_index["poarta-vest"]
+    t0 = e.t
+    e.command(
+        {
+            "cmd": "challenge",
+            "kind": "gate_surge",
+            "gate": "poarta-vest",
+            "count": 1500,
+            "spread_s": 300,
+            "lead_s": 1200,
+        }
+    )
+    floor = int(e.s["disp_gate_min"])
+    e.run_until(t0 + 600)
+    need = e.needs["gate:poarta-vest"]
+    assert e._arrival_forecast()[gi] == 0
+    assert need.required == floor and not need.label.startswith("Val așteptat")
+    assert "așteptate 0/min" in need.detail
+    e.run_until(t0 + 1200)
+    need = e.needs["gate:poarta-vest"]
+    assert e._arrival_forecast()[gi] > 0
+    assert need.required > floor and need.label == "Val așteptat la Acces rapid Vest"
+    assert failures(e) == []
+
+
+# `seara-provocari` (a `gate_surge` at 19:30, without `lead_s`) played to 21:00, measured
+# on the code before `lead_s` existed (feat/simulator at 10e1266) with
+# `e = make("seara-provocari"); e.run_until(at("21:00")); digest(e), e.ev_counts`.
+PROVOCARI_21H_DIGEST = "a7fe4bd9f37422f65b56bb818413dbb6eec6ec215417c09ea356fbf096ab2861"
+PROVOCARI_21H_EV_COUNTS = {
+    "zone_enter": 6979,
+    "zone_exit": 4967,
+    "location": 78755,
+    "approach": 2820,
+    "sensor_readings": 288,
+}
+
+
+def test_a_surge_without_lead_is_the_surge_of_before():
+    e = make("seara-provocari")
+    e.run_until(at("21:00"))
+    assert digest(e) == PROVOCARI_21H_DIGEST
+    assert e.ev_counts == PROVOCARI_21H_EV_COUNTS
+    # An explicit zero, as the page sends it from the form's default, is the same surge.
+    a, b = sandbox(True), sandbox(True)
+    surge = {"cmd": "challenge", "kind": "gate_surge", "gate": "poarta-est", "count": 300}
+    a.command(surge)
+    b.command({**surge, "lead_s": 0})
+    a.advance(1800)
+    b.advance(1800)
+    assert digest(a) == digest(b) and a.challenges_status() == b.challenges_status()
+
+
 def test_crowd_gets_its_guards_only_with_the_dispatcher():
     command = {"kind": "crowd", "zone": "muzeul-planetelor", "count": 1500}
     on_engine = sandbox(True)
@@ -428,6 +530,9 @@ def test_bad_challenges_are_refused_without_side_effects():
         {"kind": "gate_surge", "gate": "poarta-arena"},
         {"kind": "gate_surge", "gate": "poarta-vest", "count": 3},
         {"kind": "gate_surge", "gate": ["poarta-vest"]},
+        {"kind": "gate_surge", "gate": "poarta-vest", "lead_s": 3601},
+        {"kind": "gate_surge", "gate": "poarta-vest", "lead_s": -60},
+        {"kind": "gate_surge", "gate": "poarta-vest", "lead_s": "1200"},
         {"kind": "crowd", "zone": "arena", "count": 999999},
         {"kind": "crowd"},
         {"kind": "staff_shortage", "share": 7},
