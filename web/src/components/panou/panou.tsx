@@ -7,7 +7,7 @@ import { ContinuousTabs } from "@/components/continuous-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { type Cerere, cerePromovare, confirma, creeazaCerere, rezervati, termina, voluntariLiberi } from "@/lib/cereri";
+import { type Cerere, cerePromovare, confirma, creeazaCerere, mobiliLiberi, rezervati, termina } from "@/lib/cereri";
 import { dePromovat, engagement } from "@/lib/engagement";
 import type { ZonaId } from "@/lib/harta";
 import { nevoi } from "@/lib/personal";
@@ -19,9 +19,9 @@ import { Cifre } from "./cifre";
 import { GraficSeara } from "./grafic-seara";
 import { Harta } from "./harta";
 import { Nevoi } from "./nevoi";
+import { ZoneDePromovat } from "./promovare";
 import { Sondaj } from "./sondaj";
 import { TabelZone } from "./tabel-zone";
-import { Voluntari } from "./voluntari";
 
 export type Rol = "admin" | "user";
 
@@ -148,15 +148,15 @@ export function Panou({ rol }: { rol: Rol }) {
         )}
 
         {admin && (
-          <Voluntari
+          <ZoneDePromovat
             lista={dePromovat(masurate, toateZonele)}
             masoara={(c) => engagement(TELEFOANE, timp, c.trimisa).find((e) => e.zona === c.zona)}
-            liberi={voluntariLiberi(personal, cereri)}
+            liberi={mobiliLiberi(personal, cereri)}
             cereri={cereri.filter((c) => c.promovare)}
             acum={acum}
             onIntreaba={(p) =>
               schimba((s) => {
-                const liberi = voluntariLiberi(s.personal, s.cereri);
+                const liberi = mobiliLiberi(s.personal, s.cereri);
                 return liberi === 0 ? {} : { cereri: [...s.cereri, cerePromovare(p, liberi, timp, Date.now())] };
               })
             }

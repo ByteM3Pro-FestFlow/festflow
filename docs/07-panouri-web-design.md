@@ -22,7 +22,7 @@ Panoul este același pentru ambele roluri; diferă ce poate face fiecare. Userul
 | --- | --- | --- |
 | Cifre, hartă, grafic, artiști, zone | Da | Da |
 | „Unde e nevoie de oameni”, cu redistribuirea | Da | Nu |
-| „Zone de promovat”, cu trimiterea voluntarilor și oprirea notificărilor automate | Da | Nu |
+| „Zone de promovat”, cu trimiterea angajaților și oprirea notificărilor automate | Da | Nu |
 | Numărul de angajați pe zonă | Îl modifică | Îl vede |
 | Sondajul „Poți merge la …?” | Vede răspunsurile | Răspunde „Pot merge” sau „Nu pot” |
 | Ceasul și viteza simulării | Le controlează | Vede ora |
@@ -37,23 +37,23 @@ Panoul este același pentru ambele roluri; diferă ce poate face fiecare. Userul
 
 Dacă nicio zonă nu are oameni în plus, panoul spune câți trebuie luați din rezervă. O zonă are cel mult o cerere deschisă, iar oamenii ceruți într-o cerere nu mai sunt oferiți în alta.
 
-### Voluntari pentru zonele care pierd public
+### Angajați trimiși să promoveze zonele care pierd public
 
-Când scade engagement-ul unei zone (definiția este în `docs/02-indicatori-si-prognoza.md`), adminul poate trimite voluntari să o promoveze. Voluntarii sunt un grup separat de angajați: nu țin de o zonă și nu intră în necesarul de personal.
+Când scade engagement-ul unei zone (definiția este în `docs/02-indicatori-si-prognoza.md`), adminul poate trimite angajați să o promoveze. Ei vin din grupul angajaților fără zonă fixă, care nu intră în necesarul de personal, ca nicio zonă să nu rămână descoperită.
 
 1. Cardul „Zone de promovat” arată zona, cât a scăzut și câți oameni lipsesc față de cât era de așteptat.
-2. Panoul propune de la doi la patru voluntari, câte unul la 100 de oameni pierduți, și locul în care să stea: cea mai plină zonă cu acces liber, dacă trece de 60% din capacitate, altfel promenada. Așa se și eliberează un loc aglomerat.
-3. Adminul apasă „Întreabă voluntarii”. Ei primesc același fel de sondaj ca angajații: „Poți promova …?”, cu „Pot” sau „Nu pot”.
+2. Panoul propune de la doi la patru angajați, câte unul la 100 de oameni pierduți, și locul în care să stea: cea mai plină zonă cu acces liber, dacă trece de 60% din capacitate, altfel promenada. Așa se și eliberează un loc aglomerat.
+3. Adminul apasă „Întreabă angajații”. Cei fără zonă fixă primesc același fel de sondaj ca la redistribuire: „Poți promova …?”, cu „Pot” sau „Nu pot”.
 4. Adminul confirmă, iar cei aleși văd unde merg și ce zonă promovează.
-5. Cât durează misiunea, cardul arată engagement-ul zonei față de nivelul de dinaintea scăderii, nu față de ultima oră: altfel zona ar părea revenită doar pentru că și ultima oră a fost slabă. Adminul apasă „Încheie misiunea”, iar voluntarii redevin liberi.
+5. Cât durează misiunea, cardul arată engagement-ul zonei față de nivelul de dinaintea scăderii, nu față de ultima oră: altfel zona ar părea revenită doar pentru că și ultima oră a fost slabă. Adminul apasă „Încheie misiunea”, iar angajații redevin disponibili.
 
-Voluntarii invită oamenii și le spun ce găsesc în zonă; nu oferă recompense, conform deciziei din `docs/00-rezumat-decizii.md`.
+Angajații trimiși invită oamenii și le spun ce găsesc în zonă; nu oferă recompense, conform deciziei din `docs/00-rezumat-decizii.md`.
 
-**În demo:** seara simulată are un incident scris în scenariu: Muzeul Planetelor își pierde publicul după 22:40 și și-l recapătă treptat după 01:00, cu sau fără voluntari. Publicul simulat nu reacționează la voluntari, deci demo-ul arată detectarea și trimiterea lor, nu efectul. Efectul se măsoară abia cu simulatorul sau cu date reale.
+**În demo:** seara simulată are un incident scris în scenariu: Muzeul Planetelor își pierde publicul după 22:40 și și-l recapătă treptat după 01:00, cu sau fără angajați trimiși. Publicul simulat nu reacționează la ei, deci demo-ul arată detectarea și trimiterea lor, nu efectul. Efectul se măsoară abia cu simulatorul sau cu date reale.
 
 ### Notificări automate pentru participanți când scade o activare
 
-Când scade engagement-ul unei activări, participanții din apropiere primesc automat o notificare care îi invită acolo. Nimeni nu trebuie să o confirme. O activare este o atracție sau un stand cu zonă proprie pe hartă; fără zonă proprie, engagement-ul ei nu se poate măsura. Scăderea se stabilește cu aceeași regulă ca la voluntari, iar cele două se pot folosi împreună.
+Când scade engagement-ul unei activări, participanții din apropiere primesc automat o notificare care îi invită acolo. Nimeni nu trebuie să o confirme. O activare este o atracție sau un stand cu zonă proprie pe hartă; fără zonă proprie, engagement-ul ei nu se poate măsura. Scăderea se stabilește cu aceeași regulă ca la trimiterea angajaților, iar cele două se pot folosi împreună.
 
 1. Înainte de eveniment, adminul scrie textul notificării pentru fiecare activare și alege dacă trimiterea automată este pornită. O activare fără text nu trimite nimic.
 2. Când scăderea ține cel puțin 10 minute, serverul trimite notificarea. Pragul de timp este provizoriu și evită trimiterea la o variație de moment.
@@ -120,6 +120,50 @@ Culorile sunt o propunere de pornire și se pot schimba dintr-un singur fișier 
 Harta arată zonele, aleile și cele trei intrări, fiecare cu numărul de oameni care au intrat în ultimele 30 de minute. Un punct reprezintă mai mulți oameni, cu factorul scris lângă legendă. Promenada, adică tot ce e în perimetru și nu ține de o zonă, nu are capacitate în hartă, deci apare fără grad de încărcare.
 
 Un clic pe un artist filtrează toată pagina. Un clic pe o zonă îi arată detaliile și o marchează în tabel; filtrarea întregii pagini după zonă rămâne de făcut. Marioneta se activează dintr-un buton de pe hartă.
+
+### Câți oameni sunt unde și cine tocmai a venit
+
+**Cerință:** panoul arată câți oameni sunt în fiecare zonă și te face să simți că vin și pleacă. Când cineva intră într-o zonă, se vede. Nu se știe și nu se arată cine este: fără nume, fără identificator, fără traseu.
+
+**Câți sunt.** Numărul stă direct pe zonă, pe hartă, nu doar în tabel. Sub 10 telefoane scrie „sub 10”, iar zero rămâne zero.
+
+**Cine vine.** Sosirile se adună pe zonă, o dată pe secundă, și apar în trei feluri:
+
+| Ce s-a întâmplat în ultima secundă | Ce se vede |
+| --- | --- |
+| Au intrat cel puțin 10 telefoane | Conturul zonei se luminează, „+14” se ridică din zonă, contorul se derulează |
+| Au intrat între 1 și 9 | Conturul se luminează mai slab, cu textul „a venit cineva”, fără cifră |
+| A intrat un telefon de-al nostru, controlat (marionetă sau iPhone) | Punctul lui are etichetă, iar zona anunță „iPhone 1 a intrat în Berăria Nibiru” |
+
+Plecările se văd mai discret, doar prin contor și printr-o estompare scurtă. Nu folosesc roșu, care înseamnă numai aglomerație.
+
+**Fluxul „Se întâmplă acum”.** O listă scurtă lângă hartă, cu ultimele 5–6 momente: „Arena · +14”, „Berăria Nibiru · a venit cineva”. Un clic pe un rând marchează zona pe hartă.
+
+De ce adunate: în seara demo a simulatorului, cele 2.114 telefoane fac circa 21.500 de vizite în zone. Derulate în 10 minute, sunt în jur de 35 pe secundă; o animație pentru fiecare ar fi doar zgomot. La viteză mică, același mecanism arată sosirile aproape una câte una.
+
+**Ce nu se arată niciodată:**
+
+- nume, vârstă, cod de bilet sau identificatorul telefonului;
+- legătura dintre două momente, de exemplu „cine a plecat de la Berărie este acum în Arena”;
+- textul „a venit cineva” la o zonă cu mai puțin de 10 telefoane: într-un loc aproape gol, cine este acolo ar putea recunoaște omul.
+
+Telefoanele controlate sunt excepția, pentru că sunt ale echipei și nu aparțin unui vizitator.
+
+**De unde vin datele.** Din mesajul `zone_activity` al fluxului live (`ZoneActivity` în `contracts/openapi.yaml`), calculat pe server, ca browserul să nu primească niciodată cifra ascunsă. Ocuparea singură nu ajunge: ea arată doar diferența, deci 12 intrări și 12 ieșiri dau zero.
+
+```json
+{
+  "as_of": "2025-07-12T21:00:00Z",
+  "zones": [
+    { "zone_id": "arena", "entered": { "hidden": false, "value": 14 }, "left": { "hidden": true } }
+  ],
+  "puppets": [
+    { "device_id": "9a7c1e44-2b0f-4a8d-8f3e-6d5c4b3a2f11", "label": "iPhone 1", "from_zone_id": "beraria", "to_zone_id": "arena" }
+  ]
+}
+```
+
+**Gata înseamnă:** fără să citească nimic, cineva care privește panoul spune în 5 secunde unde sunt cei mai mulți oameni și unde tocmai au venit alții.
 
 ### De unde vine fiecare piesă
 

@@ -7,7 +7,7 @@ Tot ce schimbă două componente între ele este definit aici: API-ul, formatul 
 | Fișier | Ce este | Se editează de mână |
 | --- | --- | --- |
 | `openapi.yaml` | API-ul, OpenAPI 3.1. **Sursa** pentru toate schemele. | Da |
-| `mcp/tools.src.yaml` | Cele șase unelte MCP de citire: nume, descriere, parametri, schema întoarsă | Da |
+| `mcp/tools.src.yaml` | Cele șapte unelte MCP de citire: nume, descriere, parametri, schema întoarsă | Da |
 | `schemas/location-event.schema.json` | JSON Schema pentru un eveniment de locație | Nu, generat |
 | `schemas/sensor-reading.schema.json` | JSON Schema pentru o citire de senzor | Nu, generat |
 | `mcp/tools.json` | Uneltele MCP cu `inputSchema` și `outputSchema` complete | Nu, generat |
@@ -38,7 +38,7 @@ Clienții nu se scriu de mână și nu se salvează în `contracts/`. Fiecare do
 npx openapi-typescript@7 ../contracts/openapi.yaml -o src/lib/api/schema.d.ts
 ```
 
-Fluxul live (`GET /v1/events/{event_id}/live`) se citește cu `fetch`, nu cu `EventSource`, care nu poate trimite antetul `Authorization`. Tipurile mesajelor sunt `components["schemas"]["LivePositions"]`, `["Occupancy"]`, `["SensorCounts"]`, `["Clock"]` și `["AggregatesUpdated"]`.
+Fluxul live (`GET /v1/events/{event_id}/live`) se citește cu `fetch`, nu cu `EventSource`, care nu poate trimite antetul `Authorization`. Tipurile mesajelor sunt `components["schemas"]["LivePositions"]`, `["Occupancy"]`, `["ZoneActivity"]`, `["SensorCounts"]`, `["Clock"]` și `["AggregatesUpdated"]`.
 
 **Swift (`ios/`)**, cu `swift-openapi-generator`. Generatorul vrea documentul lângă sursele pachetului `APIClient`, deci acolo stă o legătură simbolică spre `contracts/openapi.yaml`, plus `openapi-generator-config.yaml`:
 
@@ -63,20 +63,29 @@ Un singur token fix, trimis ca `Authorization: Bearer <token>` la fiecare apel, 
 | Ce | Formă | Exemple |
 | --- | --- | --- |
 | Telefon (`device_id`), eveniment de locație și citire de senzor (`id`) | UUID generat de client; serverul nu ține cont de majuscule și răspunde cu litere mici | `3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10` |
-| Eveniment, zonă, poartă, senzor, artist, concert | Text stabil: litere mici fără diacritice, cifre, cratime (`^[a-z0-9]+(-[a-z0-9]+)*$`, cel mult 64 de caractere) | `arena`, `sala-comedie`, `poarta-vest`, `senzor-poarta-vest`, `asap-rocky` |
+| Eveniment, zonă, poartă, senzor, punct de interes, artist, concert | Text stabil: litere mici fără diacritice, cifre, cratime (`^[a-z0-9]+(-[a-z0-9]+)*$`, cel mult 64 de caractere) | `arena`, `sala-comedie`, `poarta-vest`, `senzor-poarta-vest`, `partener-red-bull`, `asap-rocky` |
 
 Două nume care se pot încurca: `event_id` este festivalul, iar `id` dintr-un eveniment de locație este UUID-ul acelui eveniment.
 
 ### Zone
 
-Id-urile zonelor, ale porților și ale senzorilor sunt cele din harta demo (`simulator/data/demo-map.geojson`), neschimbate. Numele afișate sunt în română, id-urile și cheile în engleză sau fără diacritice.
+Id-urile zonelor, ale porților, ale senzorilor și ale punctelor de interes sunt cele din harta demo (`map/demo-map.geojson`, descrisă în `map/README.md`), neschimbate. Numele afișate sunt în română, id-urile și cheile în engleză sau fără diacritice.
 
 - `GET /v1/events/{event_id}/zones` întoarce elementele `perimeter` și `zone` din hartă, cu proprietățile lor: `kind`, `id`, `name`, `zone_type`, `requires_ticket`, `capacity`, `area_m2`, `stage_name`, `monitor_circle`. Id-ul unui element este `properties.id`; elementele nu au `id` la rădăcină.
-- Tipurile de zonă sunt `promenade`, `stage`, `bar`, `stand`, `attraction`.
+- Tipurile de zonă sunt `promenade`, `stage`, `bar`, `stand`, `attraction`. Harta de azi nu are nicio zonă `promenade`: promenada este ce rămâne din perimetru în afara zonelor. Valoarea rămâne în `ZoneType`, pentru că scoaterea ei ar fi o schimbare incompatibilă.
 - Zonele nu se suprapun, deci un punct cade în cel mult o zonă. Perimetrul le cuprinde pe toate și are propriul id (`perimetru`), diferit de al oricărei zone.
 - Într-un eveniment `zone_enter` sau `zone_exit`, `zone_id` poate fi o zonă sau perimetrul. Ocuparea incintei se numără din intrările și ieșirile din perimetru.
 - Porțile sunt puncte, nu zone. Apar doar prin senzorii lor, în `GET /v1/events/{event_id}/sensors` (`gate_id`, `zone_id`).
 - Aleile și nodurile din hartă nu trec prin API; simulatorul le citește direct din fișier.
+
+### Puncte de interes
+
+- Standurile, toaletele, barurile, activările partenerilor și serviciile sunt **puncte de interes**: 177 în harta demo, fiecare cu o categorie dintr-o listă închisă (`PoiCategory`: `toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`).
+- `GET /v1/events/{event_id}/pois` întoarce elementele `poi` din hartă, neschimbate, cu filtrele opționale `category` și `zone_id`. Proprietăți obligatorii: `kind` (`poi`), `id`, `name`, `category`, `zone_id`; opționale: `brand`, `legend`, `legend_section`, `footprint_m`. Geometria este un `Point`.
+- Punctele de interes nu sunt zone. Un stand are 3–6 m, sub eroarea GPS, deci nu este geofence: id-ul unui punct **nu apare niciodată** ca `zone_id` într-un `zone_enter` sau `zone_exit`, iar schema evenimentelor de locație nu se schimbă.
+- `zone_id` al unui punct este zona care îl conține sau perimetrul, deci id-ul unui element din `/zones`. Cifrele (ocupare, vizite, timp petrecut) sunt ale acelei zone; nu există cifre pe stand.
+- Id-ul unui punct de interes este unic în toată harta, nu doar între puncte.
+- `/zones` nu se schimbă și nu întoarce puncte: clienții generați îl decodează ca poligoane.
 
 ## Timp
 
@@ -163,6 +172,7 @@ Fiecare unealtă întoarce exact schema endpoint-ului ei, deci aceeași cifră c
 | `get_artist_forecast` | `GET /v1/events/{event_id}/forecast` | `Forecast` |
 | `get_visitor_split` | `GET /v1/events/{event_id}/visitor-split` | `VisitorSplit` |
 | `get_data_quality` | `GET /v1/events/{event_id}/data-quality` | `DataQuality` |
+| `get_pois` | `GET /v1/events/{event_id}/pois` | `PoiCollection` |
 
 `event_id` este opțional la toate; fără el, unealta folosește evenimentul demo. Răspunsul se întoarce ca `structuredContent`.
 
