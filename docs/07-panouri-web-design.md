@@ -149,19 +149,19 @@ De ce adunate: în seara demo a simulatorului, cele 2.114 telefoane fac circa 21
 
 Telefoanele controlate sunt excepția, pentru că sunt ale echipei și nu aparțin unui vizitator.
 
-**De unde vin datele.** Fluxul live are ocuparea, dar ea arată doar diferența: 12 intrări și 12 ieșiri dau zero. Propunerea este un mesaj nou în `GET /v1/events/{event_id}/live`, calculat pe server din vizite, ca browserul să nu primească niciodată cifra ascunsă:
+**De unde vin datele.** Din mesajul `zone_activity` al fluxului live (`ZoneActivity` în `contracts/openapi.yaml`), calculat pe server, ca browserul să nu primească niciodată cifra ascunsă. Ocuparea singură nu ajunge: ea arată doar diferența, deci 12 intrări și 12 ieșiri dau zero.
 
 ```json
 {
   "as_of": "2025-07-12T21:00:00Z",
-  "window_seconds": 72,
   "zones": [
     { "zone_id": "arena", "entered": { "hidden": false, "value": 14 }, "left": { "hidden": true } }
+  ],
+  "puppets": [
+    { "device_id": "9a7c1e44-2b0f-4a8d-8f3e-6d5c4b3a2f11", "label": "iPhone 1", "from_zone_id": "beraria", "to_zone_id": "arena" }
   ]
 }
 ```
-
-`entered` și `left` folosesc schema `Count` din contract, care ascunde deja valorile de la 1 la 9. Numele propus este `zone_activity`. Pleacă o dată pe secundă reală, iar `window_seconds` spune cât a trecut între timp pe ceasul evenimentului, aici la viteza 72. Este o schimbare de contract, deci un PR separat.
 
 **Gata înseamnă:** fără să citească nimic, cineva care privește panoul spune în 5 secunde unde sunt cei mai mulți oameni și unde tocmai au venit alții.
 
