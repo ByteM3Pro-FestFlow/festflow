@@ -32,3 +32,5 @@ Cele mai mari riscuri sunt adopția și precizia, nu codul.
 * [Beach, Please! 2025: programul pe zile](https://www.euronews.ro/articole/beach-please-2025-bilete-line-up-program-pe-zile-check-in-plata-reguli), Euronews România
 
 - [Watermelon UI](https://ui.watermelon.sh/), biblioteca de componente React folosită ca inspirație
+
+<!-- probă CI, doar documentație -->
