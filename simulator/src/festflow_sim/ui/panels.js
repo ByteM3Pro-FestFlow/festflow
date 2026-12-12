@@ -1,5 +1,6 @@
 // Right panel: totals, zone and gate tables, charts, log, system. Left panel incidents list.
 
+import { STIL } from "./stil.js";
 import { $, h, esc, fmt, pct } from "./dom.js";
 import { fmtDuration } from "./protocol.js";
 import { Chart } from "./charts.js";
@@ -177,14 +178,14 @@ export class Panels {
     const base = { t0: s?.t0 ?? 0, step: s?.step_s ?? 60, clock, markers: app.lineupMarkers(), nowT: app.state.status?.t };
     const D = s?.data ?? {};
     this.charts.inside.set(s ? { ...base, series: [
-      { label: "Promenadă", color: "#2fc6e8", data: D.promenade_inside, stack: true },
-      { label: "Bilet", color: "#f5b031", data: D.ticket_inside, stack: true },
-      { label: "Total", color: "#d8e0ea", data: D.inside, width: 1.2 },
+      { label: "Promenadă", color: STIL.promenade, data: D.promenade_inside, stack: true },
+      { label: "Bilet", color: STIL.ticket, data: D.ticket_inside, stack: true },
+      { label: "Total", color: STIL.text, data: D.inside, width: 1.2 },
     ] } : null);
     this.charts.flow.set(s ? { ...base, series: [
-      { label: "Sosiri", color: "#4fd18b", data: D.arrivals },
-      { label: "Plecări", color: "#9887ef", data: D.departures },
-      { label: "La coadă", color: "#f5b031", data: D.queued, width: 1.2, dash: [4, 3] },
+      { label: "Sosiri", color: STIL.promenade, data: D.arrivals },
+      { label: "Plecări", color: STIL.staff, data: D.departures },
+      { label: "La coadă", color: STIL.high, data: D.queued, width: 1.2, dash: [4, 3] },
     ] } : null);
     const z = this.chartZone;
     const zs = D[`zone:${z}`];
@@ -193,10 +194,10 @@ export class Panels {
     const row = app.state.status?.zones?.find((r) => r.id === z);
     const ratio = row && row.phone_devices > 0 ? row.estimate / row.phone_devices : null;
     const series = [
-      { label: "Real", color: "#d8e0ea", data: zs },
-      { label: "Telefoane", color: "#2fc6e8", data: ph },
+      { label: "Real", color: STIL.text, data: zs },
+      { label: "Telefoane", color: STIL.promenade, data: ph },
     ];
-    if (ratio && Array.isArray(ph)) series.push({ label: "Estimare", color: "#f5b031", data: ph.map((v) => (v == null ? null : v * ratio)), dash: [5, 3], width: 1.5 });
+    if (ratio && Array.isArray(ph)) series.push({ label: "Estimare", color: STIL.staff, data: ph.map((v) => (v == null ? null : v * ratio)), dash: [5, 3], width: 1.5 });
     this.charts.zone.set(s && (zs || ph) ? { ...base, series } : null);
   }
 

@@ -1,10 +1,11 @@
 // Small time-series charts on canvas, no library. One y axis per chart.
 
 import { localTime } from "./protocol.js";
+import { STIL, FONT, withAlpha } from "./stil.js";
 
-const AXIS = "#a3b1c2";
-const GRID = "rgba(150,170,200,0.08)";
-const TEXT = "#d8e0ea";
+const AXIS = STIL.dim;
+const GRID = withAlpha(STIL.text, 0.06);
+const TEXT = STIL.text;
 
 export class Chart {
   constructor(canvas) {
@@ -46,7 +47,7 @@ export class Chart {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const d = this.data;
-    ctx.font = "500 12px system-ui, sans-serif";
+    ctx.font = `500 11px ${FONT}`;
     if (!d || !d.series?.length || !d.series.some((s) => s.data?.length)) {
       ctx.fillStyle = AXIS;
       ctx.textAlign = "center";
@@ -106,7 +107,7 @@ export class Chart {
     for (const m of d.markers ?? []) {
       if (m.t < t0 || m.t > tEnd) continue;
       const x = Math.round(X(m.t)) + 0.5;
-      ctx.strokeStyle = m.kind === "closing" ? "rgba(255,84,104,0.6)" : "rgba(209,107,255,0.45)";
+      ctx.strokeStyle = m.kind === "closing" ? withAlpha(STIL.error, 0.6) : withAlpha(STIL.staff, 0.5);
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
       ctx.moveTo(x, T);
@@ -125,7 +126,7 @@ export class Chart {
       }
       for (let i = len - 1; i >= 0; i--) ctx.lineTo(X(t0 + i * step), Y(base[i]));
       ctx.closePath();
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.4;
       ctx.fillStyle = s.color;
       ctx.fill();
       ctx.globalAlpha = 1;
@@ -158,7 +159,7 @@ export class Chart {
     // now marker
     if (d.nowT != null && d.nowT >= t0 && d.nowT <= tEnd + step) {
       const x = Math.min(W - R, X(d.nowT));
-      ctx.strokeStyle = "rgba(216,224,234,0.35)";
+      ctx.strokeStyle = withAlpha(STIL.text, 0.35);
       ctx.beginPath();
       ctx.moveTo(x, T);
       ctx.lineTo(x, T + ph);
@@ -183,7 +184,7 @@ export class Chart {
       const i = Math.max(0, Math.min(len - 1, Math.round(((this.hoverX - L) / pw) * (len - 1))));
       const t = t0 + i * step;
       const x = X(t);
-      ctx.strokeStyle = "rgba(216,224,234,0.5)";
+      ctx.strokeStyle = withAlpha(STIL.text, 0.5);
       ctx.beginPath();
       ctx.moveTo(x, T);
       ctx.lineTo(x, T + ph);
@@ -207,8 +208,8 @@ export class Chart {
       let bx = x + 8;
       if (bx + tw > W - 2) bx = x - 8 - tw;
       const by = T + 2;
-      ctx.fillStyle = "rgba(12,17,24,0.94)";
-      ctx.strokeStyle = "rgba(150,170,200,0.3)";
+      ctx.fillStyle = withAlpha(STIL.raised, 0.96);
+      ctx.strokeStyle = withAlpha(STIL.text, 0.16);
       ctx.fillRect(bx, by, tw, th);
       ctx.strokeRect(bx + 0.5, by + 0.5, tw - 1, th - 1);
       ctx.fillStyle = TEXT;

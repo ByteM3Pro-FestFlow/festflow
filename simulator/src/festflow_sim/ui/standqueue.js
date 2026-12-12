@@ -5,13 +5,13 @@
 
 import { esc, fmt, h } from "./dom.js";
 import { fmtDuration } from "./protocol.js";
-import { categoryLabel, poiGlyph, poiIcon } from "./poi.js";
+import { categoryLabel, poiIcon } from "./poi.js";
 import { ROW, WAIT_BAD_S, WAIT_WARN_S, standAt, standCommand, waitLevel } from "./sensors.js";
+import { FONT, STIL, withAlpha } from "./stil.js";
 
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-const LEVEL_COLOR = { "": "#4fd18b", warn: "#f5b031", bad: "#ff5468" };
-const BADGE_FILL = { "": "#243044", warn: "#f5b031", bad: "#ff5468" };
-const BADGE_TEXT = { "": "#e6ecf3", warn: "#0a0e13", bad: "#0a0e13" };
+const LEVEL_COLOR = { "": STIL.low, warn: STIL.high, bad: STIL.error };
+const BADGE_FILL = { ...LEVEL_COLOR, "": STIL.raised };
+const BADGE_TEXT = { "": STIL.text, warn: STIL.bg, bad: STIL.bg };
 
 // ---------------------------------------------------------------- map layer
 
@@ -24,8 +24,7 @@ const FAR_MIN_QUEUE = 5;
 
 /**
  * Draw the queue of every stand over the markers `drawPois` just drew (screen space).
- * A single stand gets its own badge; a cluster of stands gets the sum of its lines,
- * coloured by the longest wait among them.
+ * Stands that do not fit show their queue once you zoom in; the long lines go first.
  */
 export function drawStandQueues(view) {
   const app = view.app;
@@ -39,30 +38,18 @@ export function drawStandQueues(view) {
   ctx.textBaseline = "middle";
   ctx.textAlign = "start";
   for (const d of drawn) {
-    let queue = 0, wait = 0, closed = false, perPerson = 0;
-    if (d.kind === "poi") {
-      const at = standAt(app, d.id);
-      if (!at) continue;
-      queue = at.row[ROW.queue];
-      wait = at.row[ROW.wait];
-      closed = !at.row[ROW.open];
-      perPerson = at.sensor.service_s / Math.max(1, at.row[ROW.servers]);
-    } else if (d.kind === "poicluster") {
-      for (const id of d.ids) {
-        const at = standAt(app, id);
-        if (!at) continue;
-        queue += at.row[ROW.queue];
-        wait = Math.max(wait, at.row[ROW.wait]);
-      }
-    } else continue;
-    if (closed) {
+    const at = standAt(app, d.id);
+    if (!at) continue;
+    const queue = at.row[ROW.queue], wait = at.row[ROW.wait];
+    const perPerson = at.sensor.service_s / Math.max(1, at.row[ROW.servers]);
+    if (!at.row[ROW.open]) {
       closedMark(ctx, d.x + d.r - 3, d.y - d.r + 3);
       continue;
     }
     if (queue <= 0) continue;
     const level = waitLevel(wait);
     if (far && !level && queue < FAR_MIN_QUEUE) continue;
-    if (d.kind === "poi" && s >= DOTS_FROM) lineOfDots(ctx, d.x, d.y + d.r + 2, queue, perPerson, Math.max(DOT_STEP_MIN, DOT_STEP_M * s));
+    if (s >= DOTS_FROM) lineOfDots(ctx, d.x, d.y + d.r + 2, queue, perPerson, Math.max(DOT_STEP_MIN, DOT_STEP_M * s));
     badge(ctx, d.x + d.r - 4, d.y - d.r - 6, fmt(queue), level, far);
   }
   ctx.restore();
@@ -71,14 +58,14 @@ export function drawStandQueues(view) {
 /** A pill with a small person and the number, its left edge at x and its centre at y. */
 function badge(ctx, x, y, text, level, small) {
   const hgt = small ? 14 : 16;
-  ctx.font = `700 ${small ? 10.5 : 11.5}px ${FONT}`;
+  ctx.font = `600 ${small ? 10.5 : 11.5}px ${FONT}`;
   const w = ctx.measureText(text).width + 19;
   ctx.beginPath();
   ctx.roundRect(x, y - hgt / 2, w, hgt, hgt / 2);
   ctx.fillStyle = BADGE_FILL[level];
   ctx.fill();
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = "rgba(4,6,10,0.9)";
+  ctx.strokeStyle = withAlpha(STIL.bg, 0.9);
   ctx.stroke();
   ctx.fillStyle = BADGE_TEXT[level];
   person(ctx, x + 8, y, 0.8);
@@ -98,10 +85,10 @@ function person(ctx, x, y, k = 1) {
 function closedMark(ctx, x, y) {
   ctx.beginPath();
   ctx.arc(x, y, 6, 0, Math.PI * 2);
-  ctx.fillStyle = "#ff5468";
+  ctx.fillStyle = STIL.error;
   ctx.fill();
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = "rgba(4,6,10,0.9)";
+  ctx.strokeStyle = withAlpha(STIL.bg, 0.9);
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(x - 2.6, y - 2.6);
@@ -109,7 +96,7 @@ function closedMark(ctx, x, y) {
   ctx.moveTo(x + 2.6, y - 2.6);
   ctx.lineTo(x - 2.6, y + 2.6);
   ctx.lineWidth = 1.8;
-  ctx.strokeStyle = "#0a0e13";
+  ctx.strokeStyle = STIL.bg;
   ctx.stroke();
 }
 
@@ -127,7 +114,7 @@ function lineOfDots(ctx, cx, top, queue, perPerson, step) {
   // a dark plate under the line, so it reads over the crowd
   ctx.beginPath();
   ctx.roundRect(x0 - r - 2.5, top, (cols - 1) * step + 2 * r + 5, (rows - 1) * step + 2 * r + 5, 4);
-  ctx.fillStyle = "rgba(6,9,14,0.78)";
+  ctx.fillStyle = withAlpha(STIL.bg, 0.78);
   ctx.fill();
   for (let i = 0; i < n; i++) {
     const row = Math.floor(i / DOTS_PER_ROW);
@@ -240,7 +227,7 @@ export class QueuePopup {
       : [[fmt(row[ROW.served]), `serviți, +${fmt(row[ROW.recent])} în 30 min`], [fmt(row[ROW.abandoned]), "au renunțat"], [fmt(row[ROW.nearby]), "în apropiere"]];
 
     return `<div class="qpop-head">
-        ${poiIcon(sensor.category, 28, p ? poiGlyph(p) : null)}
+        ${poiIcon(sensor.category, 24)}
         <div class="qpop-title"><b>${esc(sensor.name)}</b><div class="dim">${esc(sub)}</div></div>
         <button class="qpop-x" data-act="close" title="Închide (Esc)" aria-label="Închide">×</button>
       </div>
