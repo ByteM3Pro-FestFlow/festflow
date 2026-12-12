@@ -95,6 +95,32 @@ def _durations(
     ]
 
 
+def _one_by_one(
+    visits: list[Visit], perimeter_id: str | None, zone_ids: set[str], night: Row, now: datetime
+) -> tuple[list[schemas.VisitorVisit], schemas.VisitorStay | None]:
+    """Vizitele unui telefon din seara dată, una câte una, și intervalul lui din perimetru.
+
+    Sunt aceleași vizite ca în `_durations`, tăiate la fel: la marginile serii și la `now`.
+    """
+    parts = [
+        (visit.zone_id, part)
+        for visit in visits
+        if (part := visit.within(night.starts_at, night.ends_at, now)) is not None
+    ]
+    inside = [part for zone_id, part in parts if zone_id == perimeter_id]
+    in_zones = [
+        schemas.VisitorVisit(zone_id=zone_id, start=start, end=end)
+        for zone_id, (start, end) in sorted(parts, key=lambda visit: visit[1])
+        if zone_id in zone_ids
+    ]
+    if not inside:
+        return in_zones, None
+    # Cine a ieșit și a revenit are un singur interval; cât a stat înăuntru spune totalul.
+    arrival = min(start for start, _ in inside)
+    departure = max(end for _, end in inside)
+    return in_zones, schemas.VisitorStay(arrival=arrival, departure=departure)
+
+
 def _present(
     phones: Iterable[Phone], zone_id: str | None, moment: datetime
 ) -> dict[schemas.Audience, int]:
@@ -332,6 +358,8 @@ async def get_visitor_stats(
     by_type: dict[str, int] = {}
     for zone, seconds in spent:
         by_type[zone.zone_type] = by_type.get(zone.zone_type, 0) + sum(seconds)
+    zone_ids = {zone.id for zone in zones}
+    in_zones, stay = _one_by_one(visits, perimeter_id, zone_ids, night, clock.now)
     return schemas.VisitorStats.of(
         device_id=device_id,
         event_id=event_id,
@@ -355,4 +383,6 @@ async def get_visitor_stats(
             schemas.VisitorTypeTime(zone_type=zone_type, seconds=seconds)
             for zone_type, seconds in by_type.items()
         ],
+        visits=in_zones,
+        stay=stay,
     )
