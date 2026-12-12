@@ -453,7 +453,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                       {cuHarta && (
                         <div className="flex min-w-0 flex-col gap-2">
                           {dinDecizie && (
-                            <div className="flex scroll-mt-24 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-card py-1.5 pr-1.5 pl-3 text-sm ring-1 ring-foreground/8">
+                            <div className="flex scroll-mt-40 flex-wrap lg:scroll-mt-20 items-center gap-x-2 gap-y-1 rounded-lg bg-card py-1.5 pr-1.5 pl-3 text-sm ring-1 ring-foreground/8">
                               <p ref={textBara} tabIndex={-1} className="min-w-0 flex-1 outline-none">
                                 Decizia de la <time className="font-mono">{dinDecizie.laOra}</time> · <span className="font-medium">{dinDecizie.nume}</span>
                               </p>
