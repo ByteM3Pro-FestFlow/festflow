@@ -247,6 +247,8 @@ class GateState:
         "joined",
         "closed_t",
         "queued_t",
+        "closed_rate",
+        "closed_lanes",
     )
 
     def __init__(self, info, lanes: int):
@@ -265,6 +267,8 @@ class GateState:
         self.joined = 0  # everyone who ever joined this queue
         self.closed_t = 0.0  # when the gate last closed
         self.queued_t = 0.0  # when its queue last went from empty to non-empty
+        self.closed_rate = 0.0  # people per minute it served when it last closed
+        self.closed_lanes = lanes  # its base lanes when it last closed
 
 
 def travel_seconds(distance_m: float) -> float:
@@ -2036,6 +2040,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         gate.busy = False
         if not is_open:
             gate.closed_t = self.t
+            gate.closed_rate = self._rate_per_min(gate)
+            gate.closed_lanes = gate.lanes
         self.log(
             "warn" if not gate.open else "info",
             "gate",

@@ -212,6 +212,7 @@ class Need:
         "en_route",
         "challenge",
         "locked",
+        "aim",
     )
 
     def __init__(
@@ -243,6 +244,10 @@ class Need:
         self.present = 0
         self.en_route = 0
         self.locked = False  # a gate over its target wait: nobody may be taken from it
+        # How many the dispatcher works towards. The same as `required` everywhere but at a
+        # closed gate, where the score keeps the full need and the dispatcher sends or
+        # keeps only the minimum: nobody is served there until it reopens.
+        self.aim = required
 
 
 class Challenge:
@@ -566,12 +571,16 @@ class DispatchMixin:
             if not gate.open and not queue:
                 continue  # closed, and nobody waits at it: nothing to cover
 
-            def staff_for(limit: float, expected: float, queue=queue, gate=gate) -> int:
+            # A closed gate is judged with the lanes it had when it closed: lanes added
+            # while it is closed serve nobody.
+            base = gate.lanes if gate.open else gate.closed_lanes
+
+            def staff_for(limit: float, expected: float, queue=queue, base=base) -> int:
                 # Enough lanes to keep up with the arrivals and to serve whoever is
                 # queuing now within the target wait: queue / rate <= limit.
                 needed = max(expected * 1.1, queue * 60.0 / limit)
                 lanes = math.ceil(needed / s["gate_rate"] - 1e-9)
-                return min(MAX_GATE_STAFF, max(floor, lanes - gate.lanes))
+                return min(MAX_GATE_STAFF, max(floor, lanes - base))
 
             required = staff_for(target, arrivals)
             # Keep people a little longer than strictly needed, so a dip does not send
@@ -601,7 +610,7 @@ class DispatchMixin:
                 severity = 0.2 + 0.7 * min(1.0, max(held, target) / (3.0 * target))
                 label = f"Poartă închisă cu coadă la {gate.info.name}"
                 detail = f"coadă {queue}, poarta închisă, așteptare {_num(held / 60)} min"
-            needs[f"gate:{gate.info.id}"] = Need(
+            need = Need(
                 f"gate:{gate.info.id}",
                 "gate",
                 gate.info.id,
@@ -609,13 +618,16 @@ class DispatchMixin:
                 ("gate", gi),
                 ("poarta", "securitate"),
                 required,
-                hold,
+                hold if gate.open else floor,
                 severity,
                 detail,
             )
-            # Over its target wait nobody may be taken from an open gate. At a closed one
-            # nobody is served anyway, so whoever is beyond what it holds may be.
-            needs[f"gate:{gate.info.id}"].locked = gate.open and wait > target
+            # Over its target wait nobody may be taken from an open gate. A closed one serves
+            # nobody: the dispatcher keeps the minimum there and whoever is beyond it is spare.
+            need.locked = gate.open and wait > target
+            if not gate.open:
+                need.aim = floor
+            needs[need.id] = need
 
         per_guard = float(s["disp_people_per_guard"])
         evacuating = {i["zone"] for i in self.incidents.values() if i["kind"] == "evacuate"}
@@ -686,6 +698,7 @@ class DispatchMixin:
                     challenge=ch,
                 )
 
+        self._link_hand_stewards(needs)
         for a in self.staff_list:
             need = needs.get(a.need) if a.need else None
             if need is not None:
@@ -710,6 +723,25 @@ class DispatchMixin:
         self.needs = needs
         return needs
 
+    def _link_hand_stewards(self, needs: dict[str, Need]) -> None:
+        """Staff placed by hand at a point of an alley (no need of their own, no incident)
+        are its stewards while the alley needs them, and stop being so when it no longer
+        does. They stay where they were put: the dispatcher did not send them."""
+        w = self.world
+        for a in self.staff_list:
+            post = a.post
+            if post is None or post[0] != "point" or a.challenge is not None or not a.at_post:
+                continue
+            need_id = f"path:{w.edges[post[1]].id}"
+            if a.need is None:
+                need = needs.get(need_id)
+                if need is not None and a.role in need.roles:
+                    a.need = need_id
+                    self.edge_stewards[post[1]] += 1
+            elif a.need == need_id and need_id not in needs and (a.pinned or post == a.home):
+                a.need = None
+                self.edge_stewards[post[1]] -= 1
+
     def _update_score(self, needs: dict[str, Need]) -> None:
         score = self.dispatch_score
         required = sum(n.required for n in needs.values())
@@ -726,11 +758,12 @@ class DispatchMixin:
     def _gate_wait_s(self, gate) -> float:
         """The wait of whoever queues at a gate. Open: what the queue takes at the gate's
         lanes. Closed: how long people have stood at the closed gate (since the later of
-        its closing and its queue forming) plus what the queue would take if it reopened
-        now. Nobody queuing: nothing."""
+        its closing and its queue forming) plus what the queue would take at the rate the
+        gate had when it closed: lanes or staff added while it is closed serve nobody, so
+        they change nothing until it reopens. Nobody queuing: nothing."""
         if not gate.queue:
             return 0.0
-        rate = self._rate_per_min(gate)
+        rate = self._rate_per_min(gate) if gate.open else gate.closed_rate
         serve = len(gate.queue) / rate * 60.0 if rate > 0 else 0.0
         if gate.open:
             return serve
@@ -855,7 +888,7 @@ class DispatchMixin:
             return True
 
         def short(need: Need) -> int:
-            return need.required - need.present - need.en_route
+            return need.aim - need.present - need.en_route
 
         def share_one(need: Need) -> bool:
             """An incident with nobody at all takes one person from an incident that has
@@ -904,7 +937,7 @@ class DispatchMixin:
                 if short(need) > 0 and send_one(need):
                     progress = True
         for need in incidents:
-            if need.present + need.en_route == 0 and need.required > 0:
+            if need.present + need.en_route == 0 and need.aim > 0:
                 share_one(need)
         for need in ordered:
             if need.challenge is None:
@@ -1118,7 +1151,14 @@ class DispatchMixin:
             elif ch.kind == "gate_surge":
                 gate = self.gates[ch.gate]
                 need = needs.get(f"gate:{gate.info.id}")
-                wait = self._gate_wait_s(gate)  # closing the gate does not hide its queue
+                # The surge is about its people, not about one gate: while its gate is
+                # closed they queue elsewhere (or stand at it), so the longest wait at any
+                # entrance is theirs.
+                wait = (
+                    self._gate_wait_s(gate)
+                    if gate.open
+                    else max(self._gate_wait_s(self.gates[i]) for i in self.world.site_gates)
+                )
                 coming = t < extra["arrive_t"]  # announced ahead: the wave is still on the way
                 if not coming:  # a queue before the wave is not the wave's
                     extra["max_wait"] = max(extra.get("max_wait", 0.0), wait)
@@ -1143,18 +1183,15 @@ class DispatchMixin:
                     )
             elif ch.kind == "gate_failure":
                 gate = self.gates[ch.gate]
+                # Judged by every other entrance, open or closed (closing the remaining one
+                # by hand does not hide its queue); only the failed gate's own closure and
+                # queue are left out: they are the challenge, not the dispatcher's fault.
                 waits = [
-                    len(g.queue) / self._rate_per_min(g) * 60.0
-                    for g in self.gates
-                    if g.open and g.info.zone < 0
+                    self._gate_wait_s(self.gates[i]) for i in self.world.site_gates if i != ch.gate
                 ]
                 extra["max_wait"] = max([extra.get("max_wait", 0.0)] + waits)
                 ch.progress = min(1.0, (t - ch.started_t) / extra["duration"])
-                # Judged by the gates still open, as always: the failed gate's own closure
-                # (and its queue) is the challenge, not the dispatcher's fault.
-                others = [
-                    n for n in needs.values() if n.kind == "gate" and self.gates[n.post[1]].open
-                ]
+                others = [n for n in needs.values() if n.kind == "gate" and n.post[1] != ch.gate]
                 ch.required = sum(n.required for n in others)
                 ch.present = sum(n.present for n in others)
                 moved = sum(g.staff for g in self.gates if g is not gate) > extra["base"]

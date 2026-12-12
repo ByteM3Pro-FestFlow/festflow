@@ -1339,10 +1339,37 @@ def test_closing_entrances_never_improves_the_score(plina_closures, closed):
         assert score["gate_diverted_person_minutes"] > 0
 
 
-def test_a_failed_gate_is_judged_by_the_other_gates_only():
-    """The failed gate's own closure is the challenge, not the dispatcher's fault: even
-    with people stuck at it (the other entrance closed by hand, so they cannot go round),
-    the challenge judges the gates still open, as it always did. The score counts them."""
+def gate_failure_with_a_wave_at_the_other_entrance(close_other: bool) -> tuple:
+    """A wave of 4000 to the east entrance while the west one fails for 20 minutes; the
+    east one may also be closed by hand (it is not the failed gate)."""
+    e = sandbox(True, staff_gate=1, staff_security=2, staff_medical=0)
+    e.command({"cmd": "wave", "count": 4000, "gate": EAST, "spread_s": 900})
+    e.advance(60)
+    cid = e.command({"cmd": "challenge", "kind": "gate_failure", "gate": WEST, "duration_s": 1200})[
+        "challenge_id"
+    ]
+    if close_other:
+        e.command({"cmd": "gate", "id": EAST, "open": False})
+    return e, run_challenge_to_end(e, cid, seconds=2400)
+
+
+def test_closing_the_remaining_entrance_does_not_win_a_gate_failure():
+    """Every entrance but the failed one is judged, open or closed: closing the east one by
+    hand does not hide the people stuck at it, and the failure is lost as without it."""
+    plain, lost = gate_failure_with_a_wave_at_the_other_entrance(False)
+    closed, last = gate_failure_with_a_wave_at_the_other_entrance(True)
+    assert lost["state"] == last["state"] == "failed"
+    assert last["text"].startswith("așteptarea a ajuns la ")
+    a, b = plain.staffing_status()["score"], closed.staffing_status()["score"]
+    assert (b["challenges_resolved"], b["challenges_failed"]) == (0, 1)
+    assert b["max_gate_wait_s"] >= a["max_gate_wait_s"]
+    assert failures(closed) == []
+
+
+def test_the_failed_gate_s_own_queue_is_the_challenge_not_a_fault():
+    """Only the failed gate is left out: with the other entrance closed by hand and nobody
+    there, the people stuck at the failed gate are the challenge itself. The score still
+    counts their wait."""
     e = sandbox(True)
     e.command({"cmd": "gate", "id": EAST, "open": False})
     e.command({"cmd": "wave", "count": 300, "gate": WEST, "spread_s": 0})
@@ -1356,6 +1383,28 @@ def test_a_failed_gate_is_judged_by_the_other_gates_only():
     assert last["state"] == "resolved"
     assert last["text"] == "așteptarea cea mai lungă: 0,0 min"
     assert failures(e) == []
+
+
+def test_a_gate_failure_is_judged_by_the_entrances_not_by_the_arena_gate():
+    """The Arena's own gate is not an entrance to the site: a long queue there does not
+    decide a gate failure, as before."""
+    e = sandbox(False, staff_gate=0)
+    arena = e.gates[WORLD.gate_index["poarta-arena"]]
+    e.command({"cmd": "gate", "id": "poarta-arena", "lanes": 1})
+    far = (
+        WORLD.edge_v[arena.info.edge]
+        if WORLD.edge_u[arena.info.edge] == arena.info.node
+        else (WORLD.edge_u[arena.info.edge])
+    )
+    x, y = WORLD.node_point(far, 0.0, 0.0)
+    e.command({"cmd": "wave", "count": 900, "at": [x, y], "ticket_share": 1.0, "dest": "arena"})
+    worst = 0.0
+    while e.t < 3600 and worst <= e.s["disp_fail_wait_s"] + 120:
+        e.advance(30)
+        worst = max(worst, e._gate_wait_s(arena))
+    assert worst > e.s["disp_fail_wait_s"] + 120 and len(arena.queue) > 100
+    last = run_challenge(e, {"kind": "gate_failure", "gate": WEST, "duration_s": 300})
+    assert last["state"] == "resolved" and last["text"] == "așteptarea cea mai lungă: 0,0 min"
 
 
 def test_the_gate_failure_of_seara_provocari_ends_as_before():
@@ -1532,6 +1581,183 @@ def test_the_forecast_leaves_out_the_groups_that_never_come():
         )
         assert [round(f * 5) for f in e._arrival_forecast()] == on_the_way(e), hhmm
     assert seen_no_show > 0  # the check met groups that never come
+
+
+def surge_at_west(close: bool) -> tuple:
+    """A surge of 2500 at the west entrance that the crew cannot absorb; the west gate may
+    be closed by hand a second after it starts, so the wave walks round to the east."""
+    e = sandbox(True, staff_gate=1, staff_security=2, staff_medical=0)
+    cid = e.command({"cmd": "challenge", "kind": "gate_surge", "gate": WEST, "count": 2500})[
+        "challenge_id"
+    ]
+    members = e.challenges[cid].extra["members"]
+    e.advance(1)
+    if close:
+        e.command({"cmd": "gate", "id": WEST, "open": False})
+    last = field(e, cid)
+    while e.t < 7200 and last["state"] not in ("resolved", "failed"):
+        e.advance(30)
+        assert failures(e) == []
+        last = field(e, cid)
+    if last["state"] == "resolved":  # never while anyone of the wave is still outside
+        assert all(a.arrived_t is not None for a in members)
+    return e, last
+
+
+def test_closing_the_surge_gate_does_not_win_the_surge():
+    """The surge is about its people, not about one gate: with its gate closed they queue
+    at the other entrance, and that wait is theirs."""
+    plain, lost = surge_at_west(False)
+    closed, last = surge_at_west(True)
+    assert lost["state"] == last["state"] == "failed"
+    assert last["text"].startswith("așteptarea a ajuns la ")
+    a, b = plain.staffing_status()["score"], closed.staffing_status()["score"]
+    assert (
+        (b["challenges_resolved"], b["challenges_failed"])
+        == (
+            a["challenges_resolved"],
+            a["challenges_failed"],
+        )
+        == (0, 1)
+    )
+    assert b["gate_diverted_person_minutes"] > 0  # the walk round is counted
+
+
+def test_nothing_done_at_a_closed_gate_lowers_its_wait_or_its_need():
+    """Staff or lanes added at a closed gate serve nobody: its wait and its need stay those
+    of the moment it closed, until it reopens."""
+    e = sandbox(False)
+    west = e.gates[WORLD.gate_index[WEST]]
+    e.command({"cmd": "gate", "id": EAST, "open": False})
+    e.command({"cmd": "wave", "count": 600, "gate": WEST, "spread_s": 0})
+    while len(west.queue) < 300:
+        e.advance(5)
+    rate = e._rate_per_min(west)
+    e.command({"cmd": "gate", "id": WEST, "open": False})
+    e.advance(600)
+    wait, required = gate_row(e, WEST)["wait_s"], e.needs["gate:poarta-vest"].required
+    assert wait == round(600 + len(west.queue) / rate * 60.0)
+    e.command({"cmd": "staff", "action": "add", "role": "poarta", "count": 6, "gate": WEST})
+    assert west.staff == 8 and gate_row(e, WEST)["wait_s"] == wait
+    e.command({"cmd": "gate", "id": WEST, "lanes": 20})
+    assert gate_row(e, WEST)["wait_s"] == wait
+    e.advance(30)
+    assert gate_row(e, WEST)["wait_s"] == wait + 30
+    assert e.needs["gate:poarta-vest"].required == required
+    assert e.staffing_status()["score"]["max_gate_wait_s"] >= wait
+    e.command({"cmd": "gate", "id": WEST, "open": True})  # reopened: the new lanes count
+    assert gate_row(e, WEST)["wait_s"] == round(len(west.queue) / e._rate_per_min(west) * 60)
+    assert failures(e) == []
+
+
+def test_the_dispatcher_keeps_only_the_minimum_at_a_closed_gate():
+    """The score keeps a closed gate's full need, but the dispatcher sends nobody there and
+    keeps only `disp_gate_min`: the rest of its people are free for the site."""
+    e = sandbox(True, staff_gate=3, staff_security=0, staff_medical=0)
+    for gate_id in (WEST, EAST):
+        e.command({"cmd": "gate", "id": gate_id, "open": False})
+        e.command({"cmd": "wave", "count": 1500, "gate": gate_id, "spread_s": 0})
+    park(e, 3000, "muzeul-planetelor")  # five guards wanted
+    floor = e.s["disp_gate_min"]
+    for _ in range(40):
+        e.advance(30)
+        assert failures(e) == []
+        for gate_id in (WEST, EAST):  # never stripped below the minimum
+            gi = WORLD.gate_index[gate_id]
+            kept = sum(1 for a in e.staff_list if a.post == ("gate", gi) and a.at_post)
+            assert kept >= floor
+    zone = e.needs["zone:muzeul-planetelor"]
+    assert zone.required == 5 and zone.present == 5
+    assert not [d for d in e.decisions if d["need_id"] in ("gate:poarta-vest", "gate:poarta-est")]
+    rows = {n["id"]: n for n in e.staffing_status()["needs"]}
+    score = e.staffing_status()["score"]
+    for gate_id in (WEST, EAST):
+        row = rows[f"gate:{gate_id}"]
+        gi = WORLD.gate_index[gate_id]
+        assert len(e.gates[gi].queue) >= 1400
+        assert row["required"] == 12 and row["shortfall"] == 12 - row["present"] > 0
+        assert e.needs[f"gate:{gate_id}"].aim == floor
+    assert score["staff_shortfall"] >= 2 * (12 - 3)
+
+
+@pytest.mark.parametrize("how", ["add", "dispatch"])
+def test_staff_already_on_an_alley_become_its_stewards_when_it_fills_up(how):
+    """#262: people placed by hand on an alley before it is crowded count as its stewards
+    once it is, and stop when it clears; they stay where they were put."""
+    e = sandbox(False, staff_gate=0, staff_security=4, staff_medical=0, disp_gate_min=0)
+    alley = WORLD.edge_index["j-nord-2--j-scena-centrala"]
+    need_id = f"path:{WORLD.edges[alley].id}"
+    x, y = WORLD.edge_point(alley, WORLD.edge_len[alley] / 2, 0.0, 0.0)
+    if how == "add":
+        ids = e.command(
+            {"cmd": "staff", "action": "add", "role": "securitate", "count": 2, "at": [x, y]}
+        )["ids"]
+    else:
+        ids = [a.id for a in staff(e, "securitate")[:2]]
+        e.command({"cmd": "staff", "action": "dispatch", "ids": ids, "at": [x, y]})
+        while not all(e.agents[i].at_post for i in ids):
+            e.advance(5)
+    hands = [e.agents[i] for i in ids]
+    posts = [a.post for a in hands]
+    assert all(a.need is None for a in hands) and e.edge_stewards[alley] == 0
+    jammed = jam(e, alley, 3.0)  # two stewards wanted, from now on
+    e.advance(30)
+    row = path_row(e, need_id)
+    assert (row["required"], row["present"], row["shortfall"]) == (2, 2, 0)
+    assert all(a.need == need_id for a in hands) and e.edge_stewards[alley] == 2
+    assert failures_but_jam(e) == []
+    e.command({"cmd": "set", "key": "dispatcher", "value": True})
+    e.advance(600)
+    assert not [d for d in e.decisions if d["need_id"] == need_id]  # nobody else sent
+    assert path_row(e, need_id)["present"] == 2
+    e.edge_n[alley] -= jammed  # the alley clears: they are no longer its stewards
+    e.advance(60)
+    assert need_id not in e.needs
+    assert all(a.need is None and a.at_post for a in hands)
+    assert [a.post for a in hands] == posts  # still where they were put
+    assert e.edge_stewards[alley] == 0 and failures(e) == []
+    jam(e, alley, 3.0)  # and again
+    e.advance(30)
+    assert all(a.need == need_id for a in hands) and e.edge_stewards[alley] == 2
+    assert failures_but_jam(e) == []
+
+
+def test_someone_reaching_an_alley_that_filled_up_on_the_way_is_a_steward_on_arrival():
+    """Sent by hand to a quiet alley that becomes crowded while they walk: they count from
+    the moment they arrive, not from the next cycle."""
+    e = sandbox(False, staff_gate=0, staff_security=1, staff_medical=0, disp_gate_min=0)
+    alley = WORLD.edge_index["j-nord-2--j-scena-centrala"]
+    need_id = f"path:{WORLD.edges[alley].id}"
+    x, y = WORLD.edge_point(alley, WORLD.edge_len[alley] / 2, 0.0, 0.0)
+    guard = staff(e, "securitate")[0]
+    e.command({"cmd": "staff", "action": "dispatch", "ids": [guard.id], "at": [x, y]})
+    assert guard.need is None and not guard.at_post
+    jam(e, alley)
+    e._compute_needs()  # the alley needs a steward while the guard is still walking
+    assert e.needs[need_id].required == 1 and guard.need is None
+    while not guard.at_post:
+        before = e.t
+        e.advance(1)
+        cycles = int(e.t // DISPATCH_INTERVAL_S) - int(before // DISPATCH_INTERVAL_S)
+    assert cycles == 0  # no cycle in the step of the arrival: the arrival itself linked
+    assert guard.need == need_id and e.edge_stewards[alley] == 1
+    assert failures_but_jam(e) == []
+
+
+def test_the_forecast_leaves_out_who_would_arrive_after_closing():
+    e = make("seara-mica")
+    e.closing_t = at("20:00")  # as if the site closed at eight, to have late arrivals
+    e.run_until(at("19:59"))
+    late = sum(
+        len(g.members)
+        for g in e._pending_groups
+        if g.scripted
+        and not g.arrived
+        and g.profile != "no_show"
+        and e.closing_t <= g.arrive_t <= e.t + 300
+    )
+    assert late > 0
+    assert [round(f * 5) for f in e._arrival_forecast()] == on_the_way(e)
 
 
 DECIMAL_POINT = re.compile(r"\d\.\d")
