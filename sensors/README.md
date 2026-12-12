@@ -61,6 +61,8 @@ FESTFLOW_SENSOR_ID=senzor-poarta-arena
 
 `FESTFLOW_SENSOR_ID` este un senzor din harta demo. Simulatorul nu trebuie să trimită citiri virtuale pentru aceeași poartă, altfel se adună.
 
+Ora citirilor: Raspberry Pi 4 nu are ceas cu baterie, iar pornit fără internet ține ora de la ultima oprire. De aceea Pi-ul trimite doar după ce ceasul e sigur: sincronizat prin NTP sau, dacă rețeaua blochează NTP, corectat după antetul `Date` de la `/health` al API-ului. Până atunci trecerile așteaptă pe Pi cu momentul lor, iar aplicația arată „Ceasul Pi-ului nu e sincronizat”.
+
 Aplicația citește datele de la `http://<nume-pi>.local:8080/data`. Reglajele și resetarea merg doar prin `POST /set` și `POST /reset`, cu cheia din `FESTFLOW_KEY` în antetul `X-Festflow-Key`; altfel Pi-ul răspunde 401. Oricine din Wi-Fi-ul festivalului poate citi `/data`, dar nu poate goli contorul în timpul demo-ului. Fără `FESTFLOW_KEY`, doar Pi-ul însuși (127.0.0.1) poate schimba ceva, deci simulatorul de pe laptop merge fără cheie. Cheia, mai târziu: `sudo grep FESTFLOW_KEY /etc/festflow-sensor.env`.
 
 ## Aplicația de iPhone
@@ -95,7 +97,7 @@ Pornește aplicația în simulatorul de iPhone: se leagă singură la `127.0.0.1
 | `drivers.py` | Radarul (UART, 256000 baud) și laserul (I2C) |
 | `gate.py` | Numărătoarea de la poartă |
 | `bar.py` | Logica cozii de la bar |
-| `uplink.py` | Trimiterea la API: ferestre de 5 s, semn de viață, coadă în memorie |
+| `uplink.py` | Trimiterea la API: ferestre de 5 s, semn de viață, coadă în memorie, ora verificată înainte de trimitere |
 | `simulate.py` | Scenele simulate |
 | `ios/` | Aplicația de iPhone și testele ei |
 

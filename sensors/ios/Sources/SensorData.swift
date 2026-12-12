@@ -37,6 +37,8 @@ nonisolated struct SensorData: Decodable, Equatable, Sendable {
         let ok: Bool?
         let queued, sent: Int
         let error, sensorId: String
+        /// De unde știe Pi-ul ora: "ntp", "server", sau "" cât timp ceasul nu e sigur.
+        let clock: String?
     }
 
     enum Direction: String, Decodable, Sendable {

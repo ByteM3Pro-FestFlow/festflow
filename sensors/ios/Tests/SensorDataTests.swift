@@ -25,6 +25,13 @@ struct SensorDataTests {
         #expect(data.radar.targets == [SensorData.RawTarget(x: 900, y: 700, s: 100)])
     }
 
+    @Test func decodesTheClockState() throws {
+        let unsynced = gateJSON.replacingOccurrences(of: #""sensor_id":"senzor-poarta-arena"}"#,
+                                                     with: #""sensor_id":"senzor-poarta-arena","clock":""}"#)
+        #expect(try SensorData.decode(Data(unsynced.utf8)).uplink?.clock == "")
+        #expect(try SensorData.decode(Data(gateJSON.utf8)).uplink?.clock == nil, "an older Pi without the field still decodes")
+    }
+
     @Test func decodesBar() throws {
         let data = try SensorData.decode(Data(barJSON.utf8))
         #expect(data.cfg.mode == .bar)

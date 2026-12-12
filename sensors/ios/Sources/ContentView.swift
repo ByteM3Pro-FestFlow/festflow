@@ -43,6 +43,8 @@ struct ContentView: View {
                                 Warning(text: "Pi-ul a refuzat schimbarea. Scrie cheia în Reglaje.")
                             } else if !data.radar.ok && !data.laser.ok {
                                 Warning(text: "Senzorii nu trimit date. Verifică cablajul.")
+                            } else if data.uplink?.clock == "" {
+                                Warning(text: "Ceasul Pi-ului nu e sincronizat: trecerile așteaptă pe Pi și nu pleacă la server.")
                             }
                             content(data)
                                 .opacity(model.isLost ? 0.4 : 1)
