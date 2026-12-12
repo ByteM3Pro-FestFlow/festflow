@@ -1,6 +1,6 @@
 // The "Senzori" tab: every virtual sensor of the site. Gate sensors count crossings in
-// and out; queue sensors (one at every bar, food stand, toilet block, partner activation
-// and attraction) report the line, the wait and how many people stopped there.
+// and out; queue sensors (one at every bar, food stand, toilet block, shop, partner
+// activation and attraction) report the line, the wait and how many people stopped there.
 // PROTOCOL.md, "Senzorii de coadă".
 
 import { $, esc, fmt } from "./dom.js";

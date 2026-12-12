@@ -35,6 +35,8 @@ POINT_EVERY = timedelta(minutes=1)
 # La viteze mari un minut al serii trece într-o secundă; mai des de atât nu ajută pe nimeni.
 POINT_EVERY_WALL = 2.0
 ACCURACY_M = 8
+# Semnalul la care aplicația arată notificarea de demo (ios/FestFlow/Location/DemoTrigger.swift).
+DEMO_NOTIFICATION = "com.andreinita.festflow.demo.activare"
 
 
 class Api:
@@ -78,6 +80,13 @@ class Phone:
                 "devicectl", "device", "simulate", "location", "coordinate",
                 "--device", self.udid, "--latitude", str(lat), "--longitude", str(lon),
             )  # fmt: skip
+
+    def notify(self, name: str) -> None:
+        """Trimite aplicației o notificare Darwin, fără conținut."""
+        if self.simulator:
+            self._run("simctl", "spawn", self.udid, "notifyutil", "-p", name)
+        else:
+            self._run("devicectl", "device", "notification", "post", "--device", self.udid, "--name", name)
 
     def release(self) -> None:
         if self.simulator:
@@ -211,6 +220,8 @@ class Bridge:
         self.label, self.ticket = label, ticket
         self.sequence = 0
         self.target: tuple[float, float] | None = None
+        # Ultimul `notify_sequence` văzut; None până la primul.
+        self.notified: int | None = None
         self.zones = Zones(api.call("GET", f"/v1/events/{EVENT_ID}/zones"))
         self.tracker: Tracker | None = None
         self.unsent: list[dict] = []
@@ -256,6 +267,22 @@ class Bridge:
                 self.phone.move(*place)
             self.target, self.sequence = place, mine["sequence"]
             print(f"{self.label} → {self.zones.name(self.zones.at(*place))} ({place[0]:.5f}, {place[1]:.5f})")
+        self.notify(mine)
+
+    def notify(self, mine: dict) -> None:
+        """Butonul de notificare din panou: de câte ori crește `notify_sequence`, un singur semnal pe telefon.
+
+        Prima valoare văzută se ține doar minte, ca o apăsare veche să nu sune la pornirea punții. Un server
+        mai vechi nu trimite câmpul, iar golirea serii îl duce înapoi la 0.
+        """
+        count = mine.get("notify_sequence")
+        if not isinstance(count, int) or isinstance(count, bool):
+            return
+        if self.notified is not None and count > self.notified:
+            if self.phone:
+                self.phone.notify(DEMO_NOTIFICATION)
+            print(f"{self.label}: am cerut aplicației notificarea de demo.")
+        self.notified = count
 
     def report(self) -> None:
         if self.tracker is None or self.target is None:
