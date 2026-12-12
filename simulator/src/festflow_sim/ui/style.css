@@ -180,7 +180,7 @@ body.picking #center { box-shadow: inset 0 0 0 3px var(--warn); }
 .mini { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 13px; }
 .layers-wrap { position: relative; }
 .layers {
-  position: absolute; top: 32px; left: 0; z-index: 6; min-width: 260px;
+  position: absolute; top: 32px; left: 0; z-index: 6; min-width: 260px; max-width: 360px;
   background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
@@ -320,6 +320,29 @@ button.chip { font-family: var(--font); }
 .chip.on { border-color: var(--accent); background: var(--accent-2); color: #fff; }
 .ricon { flex: none; vertical-align: middle; }
 .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* points of interest */
+.poi-search { display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px; }
+.poi-search input[type="search"] {
+  background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 5px; padding: 5px 8px; width: 100%; font-size: 14px;
+}
+.poi-list { max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; margin: 0 -4px; }
+.poi-row {
+  display: grid; grid-template-columns: 20px 1fr auto; gap: 7px; align-items: center; text-align: left;
+  background: none; border: 1px solid transparent; border-radius: 5px; padding: 4px 5px; cursor: pointer; font-size: 13.5px;
+}
+.poi-row:hover { background: var(--panel-2); border-color: var(--line); }
+.poi-row.sel { border-color: var(--accent); background: rgba(110, 168, 254, 0.14); }
+.poi-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.poi-zone { color: var(--faint); font-size: 12px; white-space: nowrap; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+.poi-head { display: flex; gap: 10px; align-items: center; margin: 4px 0 6px; font-size: 14px; }
+.legend .poi-chips { gap: 2px 9px; }
+.lg-poi { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--text); }
+.lg-poi b { font-family: var(--mono); font-weight: 600; color: var(--dim); }
+.lg-poi.off { opacity: 0.35; text-decoration: line-through; }
+.lg-poi:hover { color: #fff; }
+#poi-filters .lbl { color: var(--faint); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 5px; }
+#poi-filters .chip b { font-family: var(--mono); color: var(--dim); font-weight: 600; }
 
 /* challenges (left) */
 .ch-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }

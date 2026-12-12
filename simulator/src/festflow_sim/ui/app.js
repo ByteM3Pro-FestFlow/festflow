@@ -10,6 +10,7 @@ import { StaffDirectory, StaffPanel, roleStyle, roleIcon, STAFF_STATE } from "./
 import { Dispatch, CHALLENGE_STATE } from "./dispatch.js";
 import { ContextMenu, Tooltip } from "./menu.js";
 import { pref, setPref } from "./prefs.js";
+import { PoiList, poiCategories, poiIcon, poiStyle, categoryLabel } from "./poi.js";
 import { $, $$, h, esc, fmt, toast, debounce, typing } from "./dom.js";
 
 const SPEEDS = [1, 10, 30, 72, 180, 720];
@@ -19,13 +20,14 @@ const LAYER_LABEL = {
   reported: "Poziții raportate de telefon",
   density: "Densitate pe alei",
   heat: "Ocuparea zonelor",
+  pois: "Puncte de interes",
   labels: "Etichete",
   queues: "Cozi la porți",
   route: "Traseul persoanei selectate",
   manual: "Marchează pe cei dirijați manual",
 };
 
-const DEFAULT_LAYERS = { dots: true, reported: false, density: true, heat: true, labels: true, queues: true, route: true, manual: true };
+const DEFAULT_LAYERS = { dots: true, reported: false, density: true, heat: true, pois: true, labels: true, queues: true, route: true, manual: true };
 const TABS = ["inspect", "staff", "dispatch", "zones", "gates", "charts", "log", "system"];
 
 const app = {
@@ -49,6 +51,8 @@ const app = {
   dotScale: Number(pref("dotScale", 1)) || 1,
   emphStaff: !!pref("emphStaff", false),
   staffSel: new Set(), // staff ticked in the Personal tab (multi-dispatch)
+  poiHidden: new Set(pref("poiHidden", [])), // point-of-interest categories switched off
+  poiList: null,
   staff: null,
   staffPanel: null,
   dispatch: null,
@@ -199,6 +203,36 @@ const app = {
     if (this.tab === "staff") this.staffPanel.render(true);
   },
 
+  selectPoi(id, { center = false } = {}) {
+    const p = this.state.map?.poiById.get(id);
+    if (!p) return;
+    this.select({ kind: "poi", id: p.id, x: p.x, y: p.y, r: 15 }, { center });
+    this.poiList?.renderList();
+  },
+
+  poiZoneName(p) {
+    const map = this.state.map;
+    if (!p?.zone_id || p.zone_id === map?.perimeterId) return "promenadă";
+    return map?.zoneById.get(p.zone_id)?.name ?? p.zone_id;
+  },
+
+  /** A wave with the Val tool's settings at a place. */
+  waveAt(where) {
+    const f = this.forms.wave;
+    const msg = { cmd: "wave", count: clampInt(f.count, 1, 5000), ticket_share: clamp01(+f.ticket / 100), app_share: clamp01(+f.app / 100), ...where };
+    if (f.dest) msg.dest = f.dest;
+    if (f.spread !== "" && f.spread != null) msg.spread_s = Math.max(0, +f.spread);
+    return this.command(msg);
+  },
+
+  setPoiHidden(cat, hidden) {
+    if (hidden) this.poiHidden.add(cat);
+    else this.poiHidden.delete(cat);
+    setPref("poiHidden", [...this.poiHidden]);
+    renderPoiFilters();
+    legendDirty = true;
+  },
+
   /** Ring these agents on the map without changing the selection. */
   highlight(ids) {
     this.highlightIds = ids && ids.length ? new Set(ids) : null;
@@ -230,6 +264,8 @@ const app = {
 
   /** {gate}|{zone}|{at} for a map hit, ignoring the people drawn on top. */
   placeAt(hit) {
+    const poi = hit.kind === "poi" ? this.state.map?.poiById.get(hit.id) : null;
+    if (poi) return { at: [poi.x, poi.y] };
     const site = this.view.hitTest(...this.view.toScreen(hit.wx, hit.wy), { agents: false });
     if (site.kind === "gate") return { gate: site.id };
     if (site.kind === "zone") return { zone: site.id };
@@ -242,7 +278,8 @@ const app = {
     if (!place) return "";
     if (place.gate) return map?.gateById.get(place.gate)?.name ?? place.gate;
     if (place.zone) return map?.zoneById.get(place.zone)?.name ?? place.zone;
-    return "punctul ales";
+    const poi = place.at && map?.pois.find((p) => p.x === place.at[0] && p.y === place.at[1]);
+    return poi ? poi.name : "punctul ales";
   },
 
   // ---------------------------------------------------------------- staff actions
@@ -321,7 +358,8 @@ const app = {
     } else if (sel.kind === "region") p = [sel.x, sel.y];
     else if (sel.kind === "agent") p = this.selAgentPos ?? this.selData?.pos;
     else if (sel.kind === "group") p = this.selData?.centroid;
-    if (p) this.view.centerOn(p[0], p[1], sel.kind === "agent" ? 4 : null);
+    else if (sel.kind === "poi") p = [sel.x, sel.y];
+    if (p) this.view.centerOn(p[0], p[1], sel.kind === "agent" ? 4 : sel.kind === "poi" ? 3.5 : null);
   },
 
   setFollow(v) {
@@ -428,6 +466,14 @@ const app = {
         renderToolPanel();
         return this.direct(directTarget(), "goto", { zone: site.id });
       }
+    }
+    if (hit.kind === "poi") return this.selectPoi(hit.id);
+    if (hit.kind === "poicluster") {
+      // a count badge: zoom in on it until its points separate
+      const [wx, wy] = this.view.toWorld(hit.sx, hit.sy);
+      this.view.centerOn(wx, wy);
+      this.view.cam.s = Math.max(this.view.cam.s * 1.8, 3.2);
+      return;
     }
     // select (and the fall-through of the other tools)
     if (hit.kind === "none") {
@@ -595,6 +641,8 @@ function onHello() {
   app.panels.reset();
   app.inspector.render();
   app.dispatch.onHello();
+  app.poiList.render();
+  renderPoiFilters();
   renderDispatcherToggle();
   buildSettings();
   buildIncidentForms();
@@ -1176,7 +1224,12 @@ function buildLayers() {
     app.conn.send({ cmd: "subscribe", fps: app.fps, reported: app.layers.reported });
   });
   box.append(h("label", null, "Cadre de la server", fps));
+  box.append(h("div.sep"), h("div", { id: "poi-filters" }));
   box.append(h("div.sep"), h("button.btn.btn-sm", { on: { click: resetPrefs } }, "Revino la setările implicite ale paginii"));
+  box.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-poi-cat]");
+    if (b) app.setPoiHidden(b.dataset.poiCat, !app.poiHidden.has(b.dataset.poiCat));
+  });
   $("#btn-layers").addEventListener("click", (ev) => {
     ev.stopPropagation();
     box.classList.toggle("hidden");
@@ -1203,6 +1256,16 @@ function buildLayers() {
   });
   $("#btn-emph").addEventListener("click", () => setEmph(!app.emphStaff));
   setEmph(app.emphStaff);
+}
+
+/** Category chips in the Straturi popup. */
+function renderPoiFilters() {
+  const box = document.getElementById("poi-filters");
+  if (!box) return;
+  const cats = poiCategories(app.state.map);
+  box.innerHTML = cats.length
+    ? `<div class="lbl">Puncte de interes pe categorii</div><div class="chips">${cats.map((c) => `<button class="chip ${app.poiHidden.has(c.id) ? "" : "on"}" data-poi-cat="${esc(c.id)}">${poiIcon(c.id, 14)} ${esc(c.label)} <b>${fmt(c.count)}</b></button>`).join("")}</div>`
+    : "";
 }
 
 function setEmph(v) {
@@ -1249,6 +1312,10 @@ function renderLegend(now) {
       const counts = new Map();
       for (const r of app.staff.rows) counts.set(r.role, (counts.get(r.role) ?? 0) + 1);
       rows.push(`<div class="lg-sep">Personal: forma arată rolul</div><div class="lg-inline">${roles.map((r) => `<span>${roleIcon(r.id, 16)}${esc(r.name ?? r.id)} <b>${fmt(counts.get(r.id) ?? 0)}</b></span>`).join("")}</div>`);
+    }
+    const cats = poiCategories(app.state.map);
+    if (cats.length && app.layers.pois) {
+      rows.push(`<div class="lg-sep" title="Click pe o categorie: o arăți sau o ascunzi">Puncte de interes</div><div class="lg-inline poi-chips">${cats.map((c) => `<button class="lg-poi ${app.poiHidden.has(c.id) ? "off" : ""}" data-poi-cat="${esc(c.id)}" title="${esc(c.label)}: ${fmt(c.count)}">${poiIcon(c.id, 16)}${esc(c.label)} <b>${fmt(c.count)}</b></button>`).join("")}</div>`);
     }
     const bits = [];
     if (app.layers.heat) bits.push(`<span><i class="sq" style="background:rgba(245,176,49,.45)"></i>zonă &lt;50%</span><span><i class="sq" style="background:rgba(255,140,60,.6)"></i>50–85%</span><span><i class="sq" style="background:rgba(255,84,104,.7)"></i>&gt;85%</span>`);
@@ -1348,6 +1415,19 @@ function describeHit(hit) {
       accent: row?.closed ? "#ff5468" : null,
     };
   }
+  if (hit.kind === "poi") {
+    const p = map.poiById.get(hit.id);
+    if (!p) return null;
+    return {
+      title: `${p.name}${p.legend ? ` (${p.legend})` : ""}`,
+      lines: [[categoryLabel(app, p.category), p.brand && p.brand !== p.name ? p.brand : "", app.poiZoneName(p)].filter(Boolean).join(" · "), app.tool === "select" ? "Click: detalii și cine e în jur · Click dreapta: acțiuni" : ""],
+      accent: poiStyle(p.category).color,
+    };
+  }
+  if (hit.kind === "poicluster") {
+    const parts = [...hit.counts.entries()].map(([c, n]) => `${n} ${categoryLabel(app, c).toLowerCase()}`);
+    return { title: `${hit.ids.length} puncte de interes`, lines: [parts.join(", "), "Click: apropie harta"] };
+  }
   if (hit.kind === "challenge") {
     const c = (st?.challenges ?? []).find((x) => x.id === hit.id);
     if (!c) return null;
@@ -1374,13 +1454,7 @@ function openContextMenu(hit, x, y) {
   const place = hit.kind === "gate" ? { gate: hit.id } : hit.kind === "zone" ? { zone: hit.id } : hit.inSite ? { at: [round1(hit.wx), round1(hit.wy)] } : null;
   const pointPlace = hit.inSite ? { at: [round1(hit.wx), round1(hit.wy)] } : null;
   const visitorTarget = app.sel && app.sel.kind !== "zone" && app.sel.kind !== "gate" && app.sel.kind !== "path" && !(app.sel.kind === "agent" && app.selData?.role !== "visitor") ? app.targetFor(app.sel) : null;
-  const wave = (where) => {
-    const f = app.forms.wave;
-    const msg = { cmd: "wave", count: clampInt(f.count, 1, 5000), ticket_share: clamp01(+f.ticket / 100), app_share: clamp01(+f.app / 100), ...where };
-    if (f.dest) msg.dest = f.dest;
-    if (f.spread !== "" && f.spread != null) msg.spread_s = Math.max(0, +f.spread);
-    return app.command(msg);
-  };
+  const wave = (where) => app.waveAt(where);
   const placeItems = (pl, waveAt) => {
     const out = [];
     if (staffIds.length) out.push({ label: `Trimite aici ${staffIds.length === 1 ? app.staffLabel(staffIds[0]) : `personalul selectat (${staffIds.length})`}`, run: () => app.staffDispatch(staffIds, pl) });
@@ -1399,7 +1473,15 @@ function openContextMenu(hit, x, y) {
   };
   const inspect = (sel) => ({ label: "Detalii", run: () => app.select(sel, { tab: true }) });
 
-  if (hit.kind === "challenge") {
+  if (hit.kind === "poi") {
+    const p = map.poiById.get(hit.id);
+    const at = { at: [p.x, p.y] };
+    title = p.name;
+    items.push({ label: "Detalii și cine e în jur", run: () => app.selectPoi(p.id) }, { sep: true }, ...placeItems(at, at));
+  } else if (hit.kind === "poicluster") {
+    title = `${hit.ids.length} puncte de interes`;
+    items.push({ label: "Apropie harta aici", run: () => app.onMapClick(hit) });
+  } else if (hit.kind === "challenge") {
     const c = (st?.challenges ?? []).find((q) => q.id === hit.id);
     title = c?.label ?? "Provocare";
     items.push({ label: "Arată responsabilii", run: () => app.dispatch.focusChallenge(hit.id) });
@@ -1577,6 +1659,12 @@ function bindPanels() {
     });
   }
   $("#legend").addEventListener("click", (ev) => {
+    const chip = ev.target.closest("[data-poi-cat]");
+    if (chip) {
+      app.setPoiHidden(chip.dataset.poiCat, !app.poiHidden.has(chip.dataset.poiCat));
+      legendAt = 0;
+      return;
+    }
     if (!ev.target.closest("[data-act=toggle]")) return;
     setPref("legendOpen", !pref("legendOpen", true));
     legendDirty = true;
@@ -1617,6 +1705,7 @@ function init() {
   app.staff = new StaffDirectory(app);
   app.staffPanel = new StaffPanel(app, $("#staff-panel"));
   app.dispatch = new Dispatch(app);
+  app.poiList = new PoiList(app, $("#poi-panel"));
   app.menu = new ContextMenu($("#center"));
   app.tip = new Tooltip($("#center"));
   buildTopbar();
