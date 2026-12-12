@@ -31,9 +31,13 @@ class Anchor:
 
 @dataclass(frozen=True)
 class Clock:
-    """`anchors` sunt în ordinea orei reale; fără niciuna, ceasul este în modul `real`."""
+    """`now` este pe ceasul evenimentului; `wall_now`, pe cel real.
+
+    `anchors` sunt în ordinea orei reale; fără niciuna, ceasul este în modul `real`.
+    """
 
     now: datetime
+    wall_now: datetime
     simulated: bool = False
     anchors: tuple[Anchor, ...] = ()
 
@@ -52,7 +56,7 @@ def _floor(moment: datetime) -> datetime:
 
 def _clock(anchors: tuple[Anchor, ...], wall_now: datetime) -> Clock:
     now = anchors[-1].at(wall_now) if anchors else wall_now
-    return Clock(now=_floor(now), simulated=bool(anchors), anchors=anchors)
+    return Clock(now=_floor(now), wall_now=wall_now, simulated=bool(anchors), anchors=anchors)
 
 
 async def current(connection: AsyncConnection) -> Clock:
@@ -64,7 +68,7 @@ async def current(connection: AsyncConnection) -> Clock:
 
 
 def describe(clock: Clock) -> schemas.Clock:
-    wall_now = _floor(datetime.now(UTC))
+    wall_now = _floor(clock.wall_now)
     if not clock.anchors:
         return schemas.Clock(
             mode="real", running=True, speed=1, now=clock.now, wall_now=wall_now,

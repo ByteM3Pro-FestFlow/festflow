@@ -84,6 +84,7 @@ def test_wall_moments_use_the_anchor_of_their_time():
     evening = moment("2025-07-12T15:00:00Z")
     clock = Clock(
         now=evening,
+        wall_now=noon,
         simulated=True,
         anchors=(
             Anchor(noon, evening, 10, True),

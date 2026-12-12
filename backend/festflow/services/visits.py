@@ -16,14 +16,15 @@ Regulile:
   mai mult de `SILENCE`. O tăcere urmată de semnale noi, fără altă trecere, nu o întrerupe.
 """
 
+from bisect import bisect_left
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from itertools import groupby
 from operator import attrgetter
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Row, Select, Text, column, exists, or_, select, true, values
+from sqlalchemy import ColumnElement, Row, Select, Text, case, column, exists, select, true, values
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.orm import aliased
 
@@ -151,9 +152,10 @@ class _Timeline:
         """Până când se știe că a ținut o vizită fără ieșire, judecând la ora `at`."""
         if last_signal is None or at - last_signal <= SILENCE:
             return at
-        if self.last_enter is None:
-            return last_signal
-        return max(last_signal, self.last_enter + CONFIRMATION)
+        if self.last_enter is not None:
+            last_signal = max(last_signal, self.last_enter + CONFIRMATION)
+        # O intrare din aceeași secundă nu poate prelungi vizita dincolo de `at`.
+        return min(last_signal, at)
 
 
 def derive(
@@ -161,7 +163,9 @@ def derive(
 ) -> tuple[list[Visit], list[datetime]]:
     """Vizitele unui telefon și orele la care a ieșit din perimetru, după ce se știe la `now`."""
     timeline = _Timeline(perimeter_id)
-    ordered = sorted(crossings, key=attrgetter("at"))
+    # Două intrări din aceeași secundă în zone diferite se contrazic; ordinea după zonă face ca
+    # rezultatul să nu depindă de ordinea sosirii.
+    ordered = sorted(crossings, key=attrgetter("at", "zone_id"))
     for _, simultaneous in groupby(ordered, key=attrgetter("at")):
         for crossing in sorted(simultaneous, key=timeline.order):
             timeline.apply(crossing)
@@ -181,8 +185,13 @@ class Phone:
 
 
 def until(clock: Clock, event: type[LocationEvent]) -> ColumnElement[bool]:
-    """Evenimentele de până acum. Cele `wall` se compară abia după ce trec pe alt ceas."""
-    return or_(event.time_basis == "wall", event.occurred_at <= clock.now)
+    """Evenimentele de până acum, fiecare pe ceasul lui.
+
+    Un telefon cu ceasul înainte trimite momente din viitor; nu spun nimic despre acum.
+    """
+    return event.occurred_at <= case(
+        (event.time_basis == "wall", clock.wall_now), else_=clock.now
+    )
 
 
 def latest_event(clock: Clock, *columns: str, where: Callable[..., ColumnElement[bool]]) -> Select:
@@ -207,6 +216,31 @@ def latest_event(clock: Clock, *columns: str, where: Callable[..., ColumnElement
         .join(bases, true())
         .join(latest, true())
     )
+
+
+async def _merge_clocks(
+    connection: AsyncConnection, clock: Clock, by_device: dict[UUID, list[Crossing]]
+) -> None:
+    """Reface `previous_signal` la telefoanele cu momente pe ambele ceasuri.
+
+    Baza nu poate ordona `wall` cu `event`, deci semnalul dinainte se caută aici.
+    """
+    signals: dict[UUID, list[datetime]] = {}
+    for row in await connection.execute(
+        select(LocationEvent.device_id, LocationEvent.occurred_at, LocationEvent.time_basis).where(
+            LocationEvent.device_id.in_(by_device), LocationEvent.type != "approach"
+        )
+    ):
+        signals.setdefault(row.device_id, []).append(
+            clock.to_event(row.occurred_at, row.time_basis)
+        )
+    for device, crossings in by_device.items():
+        moments = sorted(signals[device])
+        for index, crossing in enumerate(crossings):
+            before = bisect_left(moments, crossing.at)
+            crossings[index] = replace(
+                crossing, previous_signal=moments[before - 1] if before else None
+            )
 
 
 async def load_phones(
@@ -269,10 +303,14 @@ async def load_phones(
             Crossing(at, row.zone_id, row.type == "zone_enter", previous)
         )
     last_signal: dict[UUID, datetime] = {}
+    mixed: set[UUID] = set()
     for row in await connection.execute(last_signals):
-        # Un telefon cu ceasul înainte nu poate fi văzut în viitor.
-        seen = min(clock.to_event(row.occurred_at, row.time_basis), clock.now)
+        seen = clock.to_event(row.occurred_at, row.time_basis)
+        if row.device_id in last_signal:
+            mixed.add(row.device_id)
         last_signal[row.device_id] = max(seen, last_signal.get(row.device_id, seen))
+    if mixed := mixed & by_device.keys():
+        await _merge_clocks(connection, clock, {device: by_device[device] for device in mixed})
     phones = []
     for device, items in by_device.items():
         owner = owners[device]

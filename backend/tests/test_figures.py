@@ -50,7 +50,7 @@ class Night:
 
     def now(self, local, simulated=False):
         async def current(_):
-            return clock.Clock(now=at(local), simulated=simulated)
+            return clock.Clock(now=at(local), wall_now=at(local), simulated=simulated)
 
         self.monkeypatch.setattr(clock, "current", current)
 
@@ -304,6 +304,53 @@ def test_exit_without_entry_and_events_in_the_same_second(night):
     assert times(stats) == {"arena": (1800, 1), "beraria": (1200, 1)}
 
 
+def test_two_zones_in_the_same_second_do_not_depend_on_arrival(night):
+    start = [enter(PERIMETER, "20:00"), seen("20:10")]
+    arena, bar = enter("arena", "22:00"), enter("beraria", "22:00")
+    for first, second in ((arena, bar), (bar, arena)):
+        device = night.phone(*start)
+        night.send(device, first)
+        night.send(device, second, seen("22:59"))
+        # Datele se contrazic, dar omul este într-un singur loc, și mereu în același.
+        assert times(night.stats(device)) == {"beraria": (3600, 1)}
+
+
+def test_entering_and_leaving_the_venue_in_the_same_second(night):
+    device = night.phone(
+        enter(PERIMETER, "20:00"), seen("20:10"), enter("arena", "22:00"), leave(PERIMETER, "22:00")
+    )
+    stats = night.stats(device)
+    assert (stats["total_seconds"], stats["zones"]) == (7200, [])
+
+
+@pytest.mark.parametrize("basis", ["event", "wall"])
+def test_a_signal_from_the_future_does_not_keep_a_phone_inside(night, basis):
+    device = night.phone(
+        *(
+            {**event, "time_basis": basis}
+            for event in (enter(PERIMETER, "20:00"), seen("20:10"), seen("23:30"))
+        )
+    )
+    stats = night.stats(device)
+    assert (stats["in_venue"], stats["total_seconds"]) == (False, 600)
+
+
+def test_signals_on_both_clocks_count_together(night):
+    def wall(*moments):
+        return [seen(moment, time_basis="wall") for moment in moments]
+
+    device = night.phone(
+        enter(PERIMETER, "20:00"), enter("arena", "20:10"),
+        *wall("20:20", "20:40", "21:00", "21:20"), leave(PERIMETER, "21:30"),
+    )  # fmt: skip
+    assert times(night.stats(device)) == {"arena": (4800, 1)}
+    device = night.phone(
+        enter(PERIMETER, "20:00"), *wall("20:25", "20:50", "21:15"),
+        enter(PERIMETER, "21:20"), leave(PERIMETER, "21:40"),
+    )  # fmt: skip
+    assert night.stats(device)["total_seconds"] == 6000
+
+
 def test_events_after_now_are_not_known_yet(night):
     device = night.phone(enter(PERIMETER, "22:00"), seen("22:55"), leave(PERIMETER, "23:10"))
     assert night.stats(device)["in_venue"] is True
@@ -345,7 +392,8 @@ def test_wall_events_go_through_the_clock(night, monkeypatch):
             return moment - timedelta(days=518) if time_basis == "wall" else moment
 
     async def current(_):
-        return Shifted(now=at("23:00"), simulated=True)
+        now = at("23:00")
+        return Shifted(now=now, wall_now=now + timedelta(days=518), simulated=True)
 
     monkeypatch.setattr(clock, "current", current)
 
