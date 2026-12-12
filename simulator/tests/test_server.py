@@ -681,33 +681,100 @@ def test_golden_evening():
 def test_local_requests_need_no_pin():
     from festflow_sim.server import route
 
-    assert route("/ws", None, "4242") == ("ws", "")
+    assert route("/ws", None, "4242") == ("ws", "local")
+    assert route("/ws", None, "") == ("ws", "local")
     assert route("/", None, "4242") == ("file", "index.html")
     assert route("/app.js?v=1", None, "") == ("file", "app.js")
 
 
-def test_public_requests_need_the_operator_pin():
+def test_public_requests_see_the_page_and_control_it_only_with_the_operator_pin():
     from festflow_sim.server import route
 
     good = "altceva=1; festflow_pin=4242"
-    assert route("/public/ws", good, "4242") == ("ws", "")
+    assert route("/public/ws", good, "4242") == ("ws", "control")
     assert route("/public/index.html", good, "4242") == ("file", "index.html")
-    assert route("/public/ws", None, "4242") == ("refuse", "")
-    assert route("/public/ws", "festflow_pin=0000", "4242") == ("refuse", "")
-    assert route("/public/index.html", None, "4242")[0] == "pin"
-    assert route("/public/style.css", "festflow_pin=424", "4242")[0] == "pin"
+    assert route("/public/ws", None, "4242") == ("ws", "view")
+    assert route("/public/ws", "festflow_pin=0000", "4242") == ("ws", "view")
+    assert route("/public/", None, "4242") == ("file", "index.html")
+    assert route("/public/index.html?doar-harta=1", None, "4242") == ("file", "index.html")
+    assert route("/public/style.css", "festflow_pin=424", "4242") == ("file", "style.css")
 
 
-def test_without_a_configured_pin_nothing_public_is_served():
+def test_the_pin_form_asks_until_the_pin_is_right_then_goes_back_to_the_page():
     from festflow_sim.server import route
 
-    assert route("/public/ws", "festflow_pin=", "") == ("refuse", "")
-    assert route("/public/index.html", "festflow_pin=", "")[0] == "pin"
+    assert route("/public/pin", None, "4242") == ("pin", "Introdu PIN-ul operatorului.")
+    assert route("/public/pin", "festflow_pin=0000", "4242") == (
+        "pin",
+        "PIN greșit. Încearcă din nou.",
+    )
+    assert route("/public/pin", "festflow_pin=4242", "4242") == ("back", "")
+
+
+def test_without_a_configured_pin_the_public_only_views():
+    from festflow_sim.server import route
+
+    assert route("/public/ws", "festflow_pin=", "") == ("ws", "view")
+    assert route("/public/ws", None, "") == ("ws", "view")
+    assert route("/public/index.html", "festflow_pin=", "") == ("file", "index.html")
+    assert route("/public/pin", "festflow_pin=", "")[0] == "pin"
 
 
 def test_a_public_path_cannot_reach_the_local_socket():
     from festflow_sim.server import route
 
     # The proxy always adds /public/; whatever follows is a file name, never the open socket.
-    assert route("/public/../ws", None, "4242")[0] == "pin"
+    assert route("/public/../ws", None, "4242") == ("file", "../ws")
     assert route("/public/..%2Fws", "festflow_pin=4242", "4242") == ("file", "..%2Fws")
+    assert route("/public//ws", None, "4242") == ("file", "ws")
+    assert route("/public/ws/", None, "4242") == ("file", "ws/")
+
+
+def test_a_view_only_connection_reads_everything_and_changes_nothing(room):
+    from festflow_sim.server import READ_ONLY_COMMANDS, VIEW_ONLY_MESSAGE
+
+    viewer = Client(None, view_only=True, public=True)
+    assert room.hello(viewer)["view_only"] is True
+    assert room.hello(viewer)["pin_control"] is False
+    assert room.hello(Client(None))["view_only"] is False
+    assert room.hello(Client(None, public=True))["pin_control"] is True
+    assert room.status(viewer)["type"] == "status"
+
+    before = (room.run_id, room.running, room.speed, room.engine.t, dict(room.engine.s))
+    people = len(room.engine.agents)
+    changing = [
+        {"cmd": "clock", "running": True},
+        {"cmd": "clock", "speed": 600},
+        {"cmd": "step", "seconds": 60},
+        {"cmd": "restart"},
+        {"cmd": "set", "key": "walk_speed", "value": 2.0},
+        {"cmd": "mode", "mode": "manual"},
+        {"cmd": "wave", "count": 50, "gate": room.world.map.gates[0].id},
+        {"cmd": "gate", "id": room.world.map.gates[0].id, "open": False},
+        {"cmd": "zone", "id": "arena", "closed": True},
+        {"cmd": "incident", "kind": "network_outage"},
+        {"cmd": "direct", "target": {"all": True}, "action": "leave"},
+        {"cmd": "puppet", "action": "add", "at": [300, 200]},
+        {"cmd": "staff", "action": "add", "role": "securitate", "count": 1, "zone": "arena"},
+        {"cmd": "challenge", "kind": "orice"},
+        {"cmd": "o-comanda-care-nu-exista-inca"},
+        {},
+    ]
+    for command in changing:
+        with pytest.raises(CommandError) as refused:
+            room.handle(viewer, command)
+        assert str(refused.value) == VIEW_ONLY_MESSAGE, command
+    assert (room.run_id, room.running, room.speed, room.engine.t, dict(room.engine.s)) == before
+    assert len(room.engine.agents) == people
+
+    # what a page needs to show the evening still answers
+    assert {"inspect", "watch", "series", "subscribe"} == READ_ONLY_COMMANDS
+    assert room.handle(viewer, {"cmd": "subscribe", "fps": 5})[0]["type"] == "ok"
+    assert room.handle(viewer, {"cmd": "series"})[0]["type"] == "series"
+    assert room.handle(viewer, {"cmd": "inspect", "target": {"zone": "arena"}})[0]["type"] == (
+        "inspect"
+    )
+    assert room.handle(viewer, {"cmd": "watch", "target": {"zone": "arena"}})[0]["type"] == "ok"
+    # the same command from a connection with control is applied
+    assert room.handle(Client(None), {"cmd": "clock", "running": True})[0]["type"] == "ok"
+    assert room.running

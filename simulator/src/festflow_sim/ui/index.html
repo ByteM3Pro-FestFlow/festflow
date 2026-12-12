@@ -46,6 +46,10 @@
       <button id="btn-restart" class="btn" title="Alege configurația și pornește o rulare nouă">Repornește…</button>
     </div>
 
+    <div id="view-only" class="view-badge hidden" title="Vezi simularea, fără să o poți schimba">
+      <span>Doar vizualizare</span><a class="btn btn-sm" href="pin">Control cu PIN</a>
+    </div>
+    <button id="btn-leave-control" class="btn btn-sm hidden" title="Renunță la control pe acest dispozitiv; harta rămâne vizibilă">Ieși din control</button>
     <button id="consistency-badge" class="badge badge-wait" title="Verificările de consistență">VERIFICĂRI —</button>
     <div id="conn" class="conn conn-wait" title="Conexiunea cu simulatorul"><span class="dot"></span><span id="conn-text">Se conectează…</span></div>
   </header>
@@ -116,6 +120,7 @@
       <div id="manual-banner" class="manual-banner hidden">MOD MANUAL · scenariul nu mai aduce oameni și incidente; doar ce adaugi tu</div>
       <div id="tool-hint" class="tool-hint"></div>
       <div id="legend" class="legend"></div>
+      <div id="map-clock" class="map-clock" title="Ora locală a serii simulate"></div>
       <div id="frame-info" class="frame-info"></div>
       <div class="resizer resizer-left" id="resize-left" title="Trage ca să schimbi lățimea panoului"></div>
       <div class="resizer resizer-right" id="resize-right" title="Trage ca să schimbi lățimea panoului"></div>

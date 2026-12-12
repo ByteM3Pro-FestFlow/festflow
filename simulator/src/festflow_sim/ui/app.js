@@ -101,6 +101,11 @@ const app = {
 
   /** Send a command; resolves to the reply or null (errors are toasted). */
   async command(obj, { quiet = false } = {}) {
+    if (this.viewOnly) {
+      // the controls are hidden; this catches whatever was missed, before the server refuses it
+      toast(VIEW_ONLY_TEXT, "error");
+      return null;
+    }
     try {
       const r = await this.conn.request(obj);
       if (!quiet) this.reportOk(obj, r);
@@ -367,7 +372,7 @@ const app = {
   },
 
   useTool(name, opts = {}) {
-    if (!TOOL_LABEL[name]) name = "select";
+    if (!TOOL_LABEL[name] || this.viewOnly || MAP_ONLY) name = "select";
     if (name === "direct" && opts.target) this.forms.direct.target = opts.target;
     if (name === "staff" && opts.staffMode) this.forms.staff.mode = opts.staffMode;
     this.tool = name;
@@ -484,6 +489,7 @@ const app = {
   },
 
   onRightClick(hit, ev, x, y) {
+    if (this.viewOnly || MAP_ONLY) return; // the menu holds only actions
     if (this.pick) return this.cancelPick();
     openContextMenu(hit, x, y);
   },
@@ -499,6 +505,7 @@ const app = {
   lastPuppetSend: 0,
   puppetTimer: null,
   onPuppetMove(id, at, final) {
+    if (this.viewOnly) return;
     const send = () => {
       this.lastPuppetSend = performance.now();
       this.conn.send({ cmd: "puppet", action: "move", id, at: [round1(at[0]), round1(at[1])] });
@@ -538,6 +545,12 @@ function clampInt(v, a, b) {
 }
 
 // ==================================================================== connection
+
+// ?doar-harta=1: only the map, its people and the legend, for an <iframe> in the site's pages.
+const MAP_ONLY = ["1", "", "da", "true"].includes(new URLSearchParams(location.search).get("doar-harta") ?? "0");
+// In a narrow embed the open legend would cover the map: it starts closed, one tap opens it.
+const LEGEND_OPEN = !(MAP_ONLY && window.innerWidth < 600);
+const VIEW_ONLY_TEXT = "Doar vizualizare. Introdu PIN-ul operatorului pentru control.";
 
 // Relativ la pagină, ca să meargă și când camera de control este servită sub o cale, ca /simulare/.
 const wsBase = location.pathname.replace(/[^/]*$/, "");
@@ -622,8 +635,24 @@ function updateFrameDerived() {
 
 // ==================================================================== hello / status
 
+/** Without the operator's PIN the server refuses every change: hide what would be refused. */
+function applyAccess() {
+  const hello = app.state.hello;
+  app.viewOnly = !!hello?.view_only;
+  document.body.classList.toggle("view-only", app.viewOnly);
+  $("#view-only").classList.toggle("hidden", !app.viewOnly);
+  $("#btn-leave-control").classList.toggle("hidden", !hello?.pin_control);
+  if (app.viewOnly && app.tool !== "select") app.useTool("select");
+}
+
+function leaveControl() {
+  document.cookie = `festflow_pin=; Path=${wsBase}; SameSite=Strict; Max-Age=0`;
+  location.reload();
+}
+
 function onHello() {
   const st = app.state;
+  applyAccess();
   app.sel = null;
   app.selData = null;
   app.highlightIds = null;
@@ -700,9 +729,11 @@ function renderTopbar() {
     $("#clock-date").textContent = localDate(hello.clock, t);
     const end = hello.clock.end_t;
     $("#clock-progress").style.width = end ? `${Math.max(0, Math.min(100, (t / end) * 100))}%` : "0";
+    $("#map-clock").textContent = full.slice(0, 5);
   } else if (st?.clock?.local) {
     $("#clock-hm").textContent = st.clock.local;
     $("#clock-s").textContent = "";
+    $("#map-clock").textContent = st.clock.local;
   }
   const c = st?.clock ?? {};
   const running = !!c.running;
@@ -1294,7 +1325,7 @@ function renderLegend(now) {
   legendDirty = false;
   legendAt = now;
   const el = $("#legend");
-  const open = pref("legendOpen", true);
+  const open = pref("legendOpen", LEGEND_OPEN);
   const n = C?.frame.n ?? app.state.frame?.n ?? 0;
   const rows = [`<button class="lg-title" data-act="toggle" title="Arată / ascunde legenda">${open ? "▾" : "▸"} Culoare: <b>${esc(COLOR_MODES[app.colorMode]?.label ?? "")}</b> · ${fmt(n)} pe hartă</button>`];
   if (open) {
@@ -1601,12 +1632,15 @@ function onKey(ev) {
     return;
   }
   if (typing(ev)) return;
+  const control = !app.viewOnly && !MAP_ONLY;
   if (ev.key === " ") {
     ev.preventDefault();
-    togglePlay();
-  } else if (ev.key === "+" || ev.key === "=") changeSpeed(1);
-  else if (ev.key === "-" || ev.key === "_") changeSpeed(-1);
-  else if (ev.key === "f" || ev.key === "F") app.view.fit();
+    if (control) togglePlay();
+  } else if (ev.key === "+" || ev.key === "=") {
+    if (control) changeSpeed(1);
+  } else if (ev.key === "-" || ev.key === "_") {
+    if (control) changeSpeed(-1);
+  } else if (ev.key === "f" || ev.key === "F") app.view.fit();
   else if (ev.key === "p" || ev.key === "P") setEmph(!app.emphStaff);
 }
 
@@ -1668,7 +1702,7 @@ function bindPanels() {
       return;
     }
     if (!ev.target.closest("[data-act=toggle]")) return;
-    setPref("legendOpen", !pref("legendOpen", true));
+    setPref("legendOpen", !pref("legendOpen", LEGEND_OPEN));
     legendDirty = true;
     legendAt = 0;
   });
@@ -1700,6 +1734,8 @@ function loop(now) {
 }
 
 function init() {
+  document.body.classList.toggle("map-only", MAP_ONLY);
+  $("#btn-leave-control").addEventListener("click", leaveControl);
   app.view = new MapView($("#map"), app);
   app.afterInspectorBuild = renderInspectorBack;
   app.inspector = new Inspector($("#inspector"), app);

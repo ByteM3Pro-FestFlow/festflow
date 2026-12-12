@@ -3,10 +3,15 @@
 import NumberFlow from "@number-flow/react";
 import { useEffect, useRef, useState } from "react";
 import type { Map as HartaGL } from "maplibre-gl";
-import { DoorClosed, DoorOpen, Lock, Maximize, Minus, Plus, Radio, Smartphone } from "lucide-react";
-import { CATEGORII, CENTRE, cate, creeazaHarta, culoare, incadreaza, pictograma } from "@/components/panou/harta";
+import type { GeoJSONSource } from "maplibre-gl";
+import { DoorClosed, DoorOpen, FlaskConical, Lock, Maximize, Minus, Plus, Radio, Smartphone } from "lucide-react";
+import {
+  CATEGORII, CENTRE, STRATURI_DOAR_INCINTA, STRATURI_DRUM, adaugaInele, benziInele, cate, creeazaHarta, culoare, incadreaza,
+  incadreazaDrum, pictograma,
+} from "@/components/panou/harta";
 import { Button } from "@/components/ui/button";
 import { type CategoriePunct, PORTI, PUNCTE_INTERES, type Punct, ZONE, type ZonaId, elemente } from "@/lib/harta";
+import { INELE_DRUM, INTRARE, type Inele, LATIME_INEL, PRAGURI, cifra, km, laDistanta, pragul, spre, useInele } from "@/lib/inele";
 import { intensitate, nivel } from "@/lib/incarcare";
 import { ANUNT_MS, type Marioneta, type Ocupare, type PunctLive, type Senzor, type Sosire } from "@/lib/live";
 import type { Alegere, Selectie, StareSim, Transformare } from "@/lib/simulator";
@@ -25,6 +30,14 @@ const CONTUR = new Map(ZONE.map((z) => [z.id, z.contur]));
 const ALEI = new Map(elemente("path").map((a) => [a.properties.id, a.geometry.coordinates]));
 /** Cât de aproape de o poartă trebuie apăsat, în pixeli, ca locul ales să fie poarta. */
 const LANGA_POARTA = 22;
+/** Mai aproape de intrare de atât, un telefon lăsat pe harta drumului este în incintă, nu pe un inel. */
+const RAZA_INCINTA = 400;
+/** Nu știm din ce parte vine un telefon: până e tras undeva, stă sub intrare, ca să nu acopere cifrele inelelor. */
+const EVANTAI = [0, 40, -40, 80, -80];
+const VEDERI = [
+  { id: "incinta", nume: "Incintă" },
+  { id: "drum", nume: "Drum" },
+] as const;
 
 type Alunecare = { de: Punct; la: Punct; inceput: number; bilet: boolean; marioneta?: string };
 type Puls = { zona: ZonaId; inceput: number; fel: "multi" | "cativa" | "plecare" };
@@ -75,8 +88,9 @@ export function HartaLive({
   const butoane = useRef(new Map<string, HTMLElement>());
   const [harta, setHarta] = useState<HartaGL | null>(null);
   const [eroare, setEroare] = useState(false);
-  // Standurile și toaletele ar acoperi oamenii, deci se văd doar cât este aleasă o categorie.
-  const [categorie, setCategorie] = useState<CategoriePunct | null>(null);
+  // Toate chioșcurile, activările și serviciile se văd din start, ca pe harta simulării; o categorie le alege
+  // doar pe ale ei, iar „Toate” apăsat a doua oară le ascunde, când acoperă oamenii.
+  const [categorie, setCategorie] = useState<CategoriePunct | "toate" | null>("toate");
   const [punct, setPunct] = useState<(typeof PUNCTE_INTERES)[number] | null>(null);
   const categorii = useRef(new Map<CategoriePunct, HTMLElement>());
   // Ce se schimbă la fiecare cadru stă în afara stării React.
@@ -84,7 +98,20 @@ export function HartaLive({
   const pulsuri = useRef<Puls[]>([]);
   const trase = useRef(new Map<string, Tragere>());
   const ultimulPuls = useRef(-1);
-  const asteptare = useRef(new Map<string, { pct: Punct; pana: number; dupa: number }>());
+  const asteptare = useRef(new Map<string, { pct: Punct; pana: number; dupa: number; inel?: number }>());
+  // Incinta sau drumul spre ea, cu inelele de distanță. Cât se alege un loc pentru simulator, rămâne incinta.
+  const [vedere, setVedere] = useState<(typeof VEDERI)[number]["id"]>("incinta");
+  const drum = INELE_DRUM && vedere === "drum" && !alegere;
+  const stareInele = useInele(drum);
+  const inele = stareInele.fel === "ok" ? stareInele.inele : null;
+  const peDrum = useRef({ drum, telefoane: new Map<string, Inele["puppets"][number]>() });
+  const fostDrum = useRef(false);
+  /** Direcția în care a fost lăsat ultima oară fiecare telefon; serverul știe doar distanța. */
+  const directii = useRef(new Map<string, number>());
+  const eticheteInele = useRef(new Map<number, HTMLElement>());
+  useEffect(() => {
+    peDrum.current = { drum, telefoane: new Map(drum ? inele?.puppets.map((p) => [p.device_id, p]) : []) };
+  }, [drum, inele]);
   const etichetePorti = useRef(new Map<string, HTMLElement>());
   const lista = useRef(marionete);
   const deDesenat = useRef({ sim, selectie });
@@ -111,7 +138,7 @@ export function HartaLive({
         if (inchis) return noua.remove();
         noua.touchZoomRotate.disableRotation();
         noua.keyboard.disableRotation();
-        noua.on("resize", () => incadreaza(noua));
+        noua.on("resize", () => (peDrum.current.drum ? incadreazaDrum : incadreaza)(noua));
         noua.on("click", (e) => laClic.current(e.point.x, e.point.y, e.lngLat.toArray() as Punct));
         noua.on("load", async () => {
           for (const [id, buton] of categorii.current) {
@@ -119,6 +146,7 @@ export function HartaLive({
             if (inchis) return;
             noua.addImage(id, imagine, { pixelRatio: 2 });
           }
+          adaugaInele(noua);
           incadreaza(noua);
           setHarta(noua);
         });
@@ -147,10 +175,23 @@ export function HartaLive({
   // O categorie aleasă se vede toată, chiar dacă pictogramele se suprapun.
   useEffect(() => {
     if (!harta) return;
-    harta.setFilter("puncte", categorie ? ["==", ["get", "categorie"], categorie] : null);
+    harta.setFilter("puncte", categorie && categorie !== "toate" ? ["==", ["get", "categorie"], categorie] : null);
     harta.setLayoutProperty("puncte", "icon-allow-overlap", true);
-    harta.setLayoutProperty("puncte", "visibility", categorie ? "visible" : "none");
-  }, [harta, categorie]);
+    harta.setLayoutProperty("puncte", "visibility", categorie && !drum ? "visible" : "none");
+  }, [harta, categorie, drum]);
+
+  useEffect(() => {
+    if (!harta) return;
+    for (const strat of STRATURI_DRUM) harta.setLayoutProperty(strat, "visibility", drum ? "visible" : "none");
+    for (const strat of STRATURI_DOAR_INCINTA) harta.setLayoutProperty(strat, "visibility", drum ? "none" : "visible");
+    // La pornire harta este deja pe incintă; se mișcă doar când se schimbă vederea.
+    if (drum) incadreazaDrum(harta, 600);
+    else if (fostDrum.current) incadreaza(harta, 600);
+    fostDrum.current = drum;
+  }, [harta, drum]);
+  useEffect(() => {
+    harta?.getSource<GeoJSONSource>("inele")?.setData(benziInele(inele?.rings ?? []));
+  }, [harta, inele]);
 
   // Fiecare punct alunecă de unde se vede acum spre noua lui poziție.
   useEffect(() => {
@@ -297,6 +338,13 @@ export function HartaLive({
         el.style.visibility = x < -20 || x > w + 20 || y < -20 || y > h + 20 ? "hidden" : "";
       }
 
+      const { drum: peDrumAcum, telefoane } = peDrum.current;
+      // Cifrele inelelor urcă de la intrare spre marginea de sus, la mijlocul fiecărei benzi.
+      for (const [prag, el] of eticheteInele.current) {
+        const { x, y } = harta.project(laDistanta(INTRARE, prag - LATIME_INEL / 2, harta.getBearing()));
+        el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+      }
+
       for (const [id, el] of etichete.current) {
         const { x, y } = harta.project(CENTRE.get(id)!);
         el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
@@ -315,7 +363,17 @@ export function HartaLive({
           punct.de = punct.la;
           asteptare.current.delete(m.device_id);
         } else if (tinta && acum > tinta.pana) asteptare.current.delete(m.device_id);
-        const pct = asteptare.current.get(m.device_id)?.pct ?? (punct ? unde(punct, acum) : coordonate(m));
+        // Pe drum, telefonul stă la mijlocul inelului lui, în direcția în care a fost lăsat.
+        const inel = peDrumAcum ? telefoane.get(m.device_id) : undefined;
+        if (inel && tinta?.inel === inel.distance_m) asteptare.current.delete(m.device_id);
+        const peInel =
+          inel &&
+          laDistanta(
+            INTRARE,
+            inel.distance_m - LATIME_INEL / 2,
+            directii.current.get(m.device_id) ?? harta.getBearing() + 180 + EVANTAI[i % EVANTAI.length],
+          );
+        const pct = asteptare.current.get(m.device_id)?.pct ?? peInel ?? (punct ? unde(punct, acum) : coordonate(m));
         // Un telefon care nu a fost încă așezat nicăieri așteaptă în colțul hărții.
         const tragere = trase.current.get(m.device_id);
         const loc = tragere?.pornita
@@ -346,6 +404,8 @@ export function HartaLive({
   };
   useEffect(() => {
     laClic.current = (x, y, pct) => {
+      // La 5 km, incinta e prea mică pentru a alege ceva din ea.
+      if (drum) return;
       const poarta = PORTI.find((g) => {
         const p = harta!.project(g.pct);
         return !g.personal && Math.hypot(p.x - x, p.y - y) < LANGA_POARTA;
@@ -377,9 +437,9 @@ export function HartaLive({
       <div className="absolute inset-0">
         <div ref={container} className="size-full" />
       </div>
-      <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0 size-full" />
+      <canvas ref={canvas} aria-hidden className={cn("pointer-events-none absolute inset-0 size-full", drum && "invisible")} />
 
-      <ul aria-label="Intrări" className={cn("pointer-events-none absolute inset-0", !harta && "invisible")}>
+      <ul aria-label="Intrări" className={cn("pointer-events-none absolute inset-0", (!harta || drum) && "invisible")}>
         {PORTI.map((g) => {
           const senzor = senzori.find((s) => s.gate_id === g.id);
           const poarta = sim?.stare.gates.find((x) => x.id === g.id);
@@ -422,7 +482,7 @@ export function HartaLive({
       </ul>
 
       {/* Cifrele stau sub telefoane: un telefon trebuie să poată fi apucat oriunde ar fi lăsat. */}
-      <div className={cn("pointer-events-none absolute inset-0", !harta && "invisible")}>
+      <div className={cn("pointer-events-none absolute inset-0", (!harta || drum) && "invisible")}>
         {ocupare?.zones.map((z) => {
           const { hidden, people = 0 } = z.people.total;
           const n = z.load === undefined ? null : nivel(z.load);
@@ -472,8 +532,46 @@ export function HartaLive({
         })}
       </div>
 
+      {drum && harta && (
+        <ul aria-label="Oameni pe drum spre intrare, pe inele de distanță" className="pointer-events-none absolute inset-0">
+          {PRAGURI.map((prag) => {
+            const inel = inele?.rings.find((r) => r.distance_m === prag);
+            return (
+              <li
+                key={prag}
+                ref={(el) => {
+                  if (el) eticheteInele.current.set(prag, el);
+                  else eticheteInele.current.delete(prag);
+                }}
+                className="absolute top-0 left-0 rounded-md bg-background/65 px-1.5 py-0.5 text-center text-[11px] leading-[1.2] whitespace-nowrap text-muted-foreground backdrop-blur-[3px] @2xl:px-2 @2xl:py-1 @2xl:text-xs"
+              >
+                <span className="block">
+                  <span className="font-medium text-foreground">{km(prag)}</span>
+                  {inel && (
+                    <>
+                      {" · "}
+                      <strong className="font-mono font-medium tabular-nums text-foreground">{cifra(inel.on_the_way)}</strong> pe drum
+                    </>
+                  )}
+                </span>
+                {inel && (
+                  <span className="block">
+                    sosesc în 15 min: <span className="font-mono tabular-nums text-foreground">{cifra(inel.arriving_15m)}</span>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       <div className={cn("pointer-events-none absolute inset-0", !harta && "invisible")}>
-        {marionete.map((m) => (
+        {marionete.map((m) => {
+          const inel = drum ? inele?.puppets.find((p) => p.device_id === m.device_id) : undefined;
+          const nume = `${m.label ?? "Telefon demo"}${
+            inel ? ` · la ${km(inel.distance_m)}${inel.eta_seconds ? `, ajunge în ${Math.max(1, Math.round(inel.eta_seconds / 60))} min` : ""}` : ""
+          }`;
+          return (
           <button
             key={m.device_id}
             ref={(el) => {
@@ -482,8 +580,8 @@ export function HartaLive({
             }}
             type="button"
             style={{ visibility: "hidden" }}
-            title={onMuta ? "Trage-mă pe hartă" : "Telefon al echipei. Se mută din Urmărire."}
-            aria-label={onMuta ? `${m.label ?? "Telefon demo"}: trage pe hartă sau folosește lista „Mută în”` : (m.label ?? "Telefon demo")}
+            title={onMuta ? (drum ? "Trage-mă pe un inel" : "Trage-mă pe hartă") : "Telefon al echipei. Se mută din Urmărire."}
+            aria-label={onMuta ? `${nume}: trage pe ${drum ? "un inel" : "hartă"} sau folosește lista „Mută în”` : nume}
             onPointerDown={(e) => {
               if (!onMuta || e.button !== 0 || trase.current.has(m.device_id)) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -502,6 +600,7 @@ export function HartaLive({
               if (!t.pornita && Math.hypot(e.clientX - t.deX, e.clientY - t.deY) < PRAG_TRAGERE) return;
               const { x, y } = locul(e);
               trase.current.set(m.device_id, { ...t, x: x + t.dx, y: y + t.dy, pornita: true });
+              if (drum) return;
               const zona = zonaDeSub(x + t.dx, y + t.dy);
               if (zona !== ales) onAlege?.(zona);
             }}
@@ -511,8 +610,18 @@ export function HartaLive({
               trase.current.delete(m.device_id);
               if (!t.pornita || !harta || !onMuta) return;
               onAlege?.(null);
-              const pct = harta.unproject([t.x, t.y]).toArray() as Punct;
-              asteptare.current.set(m.device_id, { pct, pana: performance.now() + ASTEPTARE_MS, dupa: m.sequence });
+              let pct = harta.unproject([t.x, t.y]).toArray() as Punct;
+              let inel: number | undefined;
+              if (drum) {
+                // Lăsat pe un inel, telefonul merge la mijlocul benzii, în direcția aleasă: sigur dincoace de prag.
+                const { metri, grade } = spre(INTRARE, pct);
+                inel = (metri > RAZA_INCINTA && pragul(metri)) || undefined;
+                if (inel) {
+                  pct = laDistanta(INTRARE, inel - LATIME_INEL / 2, grade);
+                  directii.current.set(m.device_id, grade);
+                } else directii.current.delete(m.device_id);
+              }
+              asteptare.current.set(m.device_id, { pct, pana: performance.now() + ASTEPTARE_MS, dupa: m.sequence, inel });
               if (!(await onMuta(m, pct))) asteptare.current.delete(m.device_id);
             }}
             onPointerCancel={(e) => {
@@ -529,17 +638,44 @@ export function HartaLive({
               <i className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rounded-full bg-foreground ring-2 ring-background" />
             </span>
             <span className="absolute inset-0 rounded-full ring-2 ring-foreground group-data-[ajunge=true]:motion-safe:animate-ping" aria-hidden />
-            <Smartphone aria-hidden className="size-4" /> {m.label ?? "Telefon demo"}
+            <Smartphone aria-hidden className="size-4" /> {nume}
           </button>
-        ))}
+          );
+        })}
       </div>
+
+      {INELE_DRUM && !alegere && (
+        <div role="group" aria-label="Ce arată harta" className="absolute top-3 right-3 flex gap-0.5 rounded-lg bg-card/88 p-0.5 shadow-lg ring-1 ring-foreground/15 backdrop-blur-[18px]">
+          {VEDERI.map((v) => (
+            <Button
+              key={v.id}
+              variant={vedere === v.id ? "default" : "ghost"}
+              className="h-10 px-3 text-xs lg:h-7.5"
+              aria-pressed={vedere === v.id}
+              disabled={!harta}
+              onClick={() => setVedere(v.id)}
+            >
+              {v.nume}
+            </Button>
+          ))}
+        </div>
+      )}
+      {drum && stareInele.fel !== "ok" && (
+        <p role="status" className="pointer-events-none absolute top-3 left-3 max-w-[calc(100%-11rem)] rounded-md bg-background/85 px-2 py-1 text-xs text-muted-foreground">
+          {stareInele.fel === "lipsa"
+            ? "Serverul nu dă încă inelele: se văd doar distanțele."
+            : stareInele.fel === "eroare"
+              ? "Inelele nu au putut fi citite. Se încearcă din nou."
+              : "Se citesc inelele…"}
+        </p>
+      )}
 
       {alegere && (
         <p role="status" className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-4 py-2 text-sm font-semibold whitespace-nowrap text-primary-foreground shadow-lg">
           Apasă pe hartă: {alegere.ce}
         </p>
       )}
-      {detalii && harta && (
+      {detalii && harta && !drum && (
         <dl
           aria-hidden
           className="pointer-events-none absolute bottom-4 left-4 hidden w-70 grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg bg-card/88 p-3.5 text-xs shadow-[0_12px_32px_rgb(0_0_0/0.32)] ring-1 ring-foreground/15 backdrop-blur-[18px] sm:grid [&_dd]:text-right [&_dd]:font-mono [&_dt]:text-muted-foreground"
@@ -558,8 +694,8 @@ export function HartaLive({
           </dd>
         </dl>
       )}
-      {punct && (
-        <p role="status" className="pointer-events-none absolute top-3 left-3 max-w-[70%] rounded-md bg-background/85 px-2 py-1 text-xs text-muted-foreground">
+      {punct && !drum && (
+        <p role="status" className="pointer-events-none absolute top-3 left-3 max-w-[calc(100%-11rem)] rounded-md bg-background/85 px-2 py-1 text-xs text-muted-foreground">
           <strong className="font-medium text-foreground">{punct.nume}</strong>,{" "}
           {CATEGORII.find((c) => c.id === punct.categorie)?.nume.toLowerCase()}, {ZONE.find((z) => z.id === punct.zona)?.nume}
         </p>
@@ -573,7 +709,7 @@ export function HartaLive({
         {[
           { nume: "Mărește harta", Icon: Plus, laClick: () => harta?.zoomIn() },
           { nume: "Micșorează harta", Icon: Minus, laClick: () => harta?.zoomOut() },
-          { nume: "Arată toată harta", Icon: Maximize, laClick: () => harta && incadreaza(harta, 400) },
+          { nume: "Arată toată harta", Icon: Maximize, laClick: () => harta && (drum ? incadreazaDrum : incadreaza)(harta, 400) },
         ].map((b) => (
           <Button key={b.nume} variant="secondary" size="icon-lg" className="size-11 lg:size-8.5" aria-label={b.nume} disabled={!harta} onClick={b.laClick}>
             <b.Icon />
@@ -581,6 +717,22 @@ export function HartaLive({
         ))}
       </div>
     </div>
+    {drum ? (
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          inel gol
+          <i className="h-1.5 w-14 rounded-full bg-linear-to-r from-bilet/10 to-bilet/60" />
+          mai mulți pe drum
+        </span>
+        <span>Doar vizitatorii cu bilet și cu aplicația, pe inele de 1 km în jurul intrării.</span>
+        <span>Știm distanța, nu direcția.</span>
+        {inele?.simulated && (
+          <span className="flex items-center gap-1 text-foreground">
+            <FlaskConical aria-hidden className="size-3.5" /> Date simulate
+          </span>
+        )}
+      </p>
+    ) : (
     <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
       <span className="flex items-center gap-1.5">
         <i className="size-1.5 rounded-full bg-bilet" /> cu bilet
@@ -600,7 +752,19 @@ export function HartaLive({
         <i className="size-1.5 rounded-full bg-plin" /> peste capacitate
       </span>
     </p>
-    <div role="group" aria-label="Puncte de interes" className="flex gap-1.5 overflow-x-auto py-1 sm:flex-wrap sm:overflow-visible">
+    )}
+    <div role="group" aria-label="Puncte de interes" className={cn("flex gap-1.5 overflow-x-auto py-1 sm:flex-wrap sm:overflow-visible", drum && "hidden")}>
+      <Button
+        variant={categorie === "toate" ? "default" : "secondary"}
+        className="h-11 shrink-0 gap-1.5 px-3 text-xs lg:h-8"
+        aria-pressed={categorie === "toate"}
+        onClick={() => {
+          setCategorie(categorie === "toate" ? null : "toate");
+          setPunct(null);
+        }}
+      >
+        Toate <span className="opacity-70">{PUNCTE_INTERES.length}</span>
+      </Button>
       {CATEGORII.map((c) => (
         <Button
           key={c.id}
@@ -612,7 +776,7 @@ export function HartaLive({
           className="h-11 shrink-0 gap-1.5 px-3 text-xs lg:h-8"
           aria-pressed={categorie === c.id}
           onClick={() => {
-            setCategorie(categorie === c.id ? null : c.id);
+            setCategorie(categorie === c.id ? "toate" : c.id);
             setPunct(null);
           }}
         >
