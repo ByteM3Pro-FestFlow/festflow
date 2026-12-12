@@ -25,7 +25,7 @@ Pentru al treilea fel, iPhone-ul trebuie pornit din Xcode, de pe un Mac cu macOS
 
 Fără planul oficial, demo-ul folosește o hartă proprie, construită după același model ca Nibiru: o promenadă cu acces liber, locații cu bilet lipite de ea și atracții de o parte și de alta. Nu pretinde că e harta lor, dar dovedește exact cazul lor.
 
-&#91;embedded content: harta demo · 9 zone, 3 senzori, la scară\]
+![Harta demo · 9 zone, 3 senzori, la scară](../simulator/data/demo-map.svg)
 
 Cum e gândită:
 
