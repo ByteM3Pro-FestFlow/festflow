@@ -31,7 +31,7 @@ const trei = (t: Partial<TreiScoruri> = {}): TreiScoruri => ({
 
 test("cele patru celule: valoarea de acum și ambele referințe", () => {
   assert.deepEqual(celule(trei()), [
-    { eticheta: "Acoperire medie", acum: "94%", referinte: ["doar dispecer 86%", "fără dispecer 71%"] },
+    { eticheta: "Acoperire medie", acum: "94%", referinte: ["doar dispecer 86%", "fără dispecer 70%"] },
     { eticheta: "Minute-om neacoperite", acum: "38 min-om", referinte: ["doar dispecer 96 min-om", "fără dispecer 212 min-om"] },
     { eticheta: "Cea mai lungă așteptare la poartă", acum: "9 min", referinte: ["doar dispecer 11 min", "fără dispecer 19 min"] },
     { eticheta: "Incidente pierdute", acum: "0", referinte: ["doar dispecer 1", "fără dispecer 3"] },
@@ -75,7 +75,7 @@ test("tabelul are cele unsprezece cifre, cu etichetele cerute și trei coloane",
   );
   assert.deepEqual(ETICHETE, r.map((x) => x.eticheta));
   assert.deepEqual(COLOANE(trei()), ["Cu agent", "Doar dispecer", "Fără dispecer"]);
-  assert.deepEqual(r[0].valori, ["94%", "86%", "71%"]);
+  assert.deepEqual(r[0].valori, ["94%", "86%", "70%"]);
   assert.deepEqual(r[1].valori, ["38 min-om", "96 min-om", "212 min-om"]);
   assert.deepEqual(r[2].valori, ["9 min", "11 min", "19 min"]);
   assert.deepEqual(r[3].valori, ["1.260 min-om", "1.260 min-om", "1.260 min-om"]);
@@ -106,4 +106,13 @@ test("vizitatorii din scor sub 10 nu se arată: „prea puțini”; zero rămân
 test("datele de probă dau un scor complet", () => {
   assert.equal(celule(TABLOU_PROBA.scor)?.length, 4);
   assert.equal(randuri(TABLOU_PROBA.scor)?.length, 11);
+});
+
+test("o cifră de scor care nu e număr sau e negativă se arată „–”", () => {
+  const r = randuri(trei({ acum: scor({ acoperireMedie: Number.NaN, minuteNeacoperite: -5, asteptareMaxSec: Number.POSITIVE_INFINITY, mutari: -1 }), referinte: null }))!;
+  assert.deepEqual(r[0].valori, ["–"]);
+  assert.deepEqual(r[1].valori, ["–"]);
+  assert.deepEqual(r[2].valori, ["–"]);
+  assert.deepEqual(r[10].valori, ["–"]);
+  assert.ok(r.every((x) => x.valori.every((v) => !v.includes("NaN") && !v.includes("Infinity"))));
 });

@@ -7,6 +7,18 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { COLOANE, arataScor, celule, randuri } from "@/lib/agent/scor";
 import type { TreiScoruri } from "@/lib/agent/tipuri";
+import { cn } from "@/lib/utils";
+
+/** Grila versiunii înguste: o coloană pe rulare. */
+const GRILA: Record<number, string> = { 1: "grid-cols-1", 3: "grid-cols-3" };
+
+function Separator({ className }: { className?: string }) {
+  return (
+    <span aria-hidden className={cn("font-normal text-muted-foreground", className)}>
+      ·
+    </span>
+  );
+}
 
 export type PropsScor = {
   /** `null` cât simulatorul nu a dat încă un scor. */
@@ -37,16 +49,21 @@ export function BandaScor({ scor }: PropsScor) {
   return (
     <Card size="sm" className="gap-2 px-3.5 py-2.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h2 className="text-xs font-semibold">Scorul simulatorului</h2>
-        <span aria-hidden className="text-xs text-muted-foreground">
-          ·
+        {/* Separatorul stă la sfârșitul bucății dinainte, ca un rând rupt să nu înceapă cu „·”. */}
+        <span className="flex items-center gap-x-2 whitespace-nowrap">
+          <h2 className="text-xs font-semibold">Scorul simulatorului</h2>
+          <Separator />
         </span>
-        <span className="flex items-center gap-1 text-xs font-medium">
+        <span className="flex items-center gap-1 text-xs font-medium whitespace-nowrap">
           <FlaskConical aria-hidden className="size-3.5" />
           Date simulate
+          <Separator className="ml-1" />
         </span>
-        <span className="text-xs text-muted-foreground">· la {scor.laOra}</span>
-        {!scor.referinte && <span className="text-xs text-muted-foreground">· fără rulări de referință pentru seara aceasta</span>}
+        <span className="text-xs whitespace-nowrap text-muted-foreground">
+          la {scor.laOra}
+          {!scor.referinte && <span aria-hidden> ·</span>}
+        </span>
+        {!scor.referinte && <span className="text-xs text-muted-foreground">fără rulări de referință pentru seara aceasta</span>}
         <Button
           variant="ghost"
           size="xs"
@@ -62,34 +79,61 @@ export function BandaScor({ scor }: PropsScor) {
 
       <div id={idTabel}>
         {deschis ? (
-          <Table className="tabular-nums sm:w-auto">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="h-7 pl-0">
-                  <span className="sr-only">Cifra</span>
-                </TableHead>
+          <>
+            {/* Pe un ecran îngust: fiecare cifră pe rândul ei, cu valorile sub numele coloanelor, fără derulare laterală. */}
+            <div className="flex flex-col gap-2 tabular-nums md:hidden">
+              <div aria-hidden className={cn("grid gap-x-3 text-xs text-muted-foreground", GRILA[coloane.length])}>
                 {coloane.map((c) => (
-                  <TableHead key={c} scope="col" className="h-7 pl-8 text-right">
-                    {c}
-                  </TableHead>
+                  <span key={c}>{c}</span>
                 ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rand.map((r) => (
-                <TableRow key={r.eticheta} className="hover:bg-transparent">
-                  <TableHead scope="row" className="h-auto py-1 pl-0 font-normal">
-                    {r.eticheta}
-                  </TableHead>
-                  {r.valori.map((v, i) => (
-                    <TableCell key={coloane[i]} className="py-1 pl-8 text-right">
-                      {v}
-                    </TableCell>
+              </div>
+              <dl className="flex flex-col divide-y divide-foreground/8 border-t border-foreground/8">
+                {rand.map((r) => (
+                  <div key={r.eticheta} className="flex flex-col gap-0.5 py-1.5">
+                    <dt className="text-xs text-muted-foreground">{r.eticheta}</dt>
+                    <dd className={cn("grid gap-x-3 text-sm", GRILA[coloane.length])}>
+                      {r.valori.map((v, i) => (
+                        <span key={coloane[i]}>
+                          <span className="sr-only">{coloane[i]}: </span>
+                          {v}
+                        </span>
+                      ))}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div className="hidden md:block">
+              <Table className="tabular-nums sm:w-auto">
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="h-7 pl-0">
+                      <span className="sr-only">Cifra</span>
+                    </TableHead>
+                    {coloane.map((c) => (
+                      <TableHead key={c} scope="col" className="h-7 pl-8 text-right">
+                        {c}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rand.map((r) => (
+                    <TableRow key={r.eticheta} className="hover:bg-transparent">
+                      <TableHead scope="row" className="h-auto py-1 pl-0 font-normal">
+                        {r.eticheta}
+                      </TableHead>
+                      {r.valori.map((v, i) => (
+                        <TableCell key={coloane[i]} className="py-1 pl-8 text-right">
+                          {v}
+                        </TableCell>
+                      ))}
+                    </TableRow>
                   ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                </TableBody>
+              </Table>
+            </div>
+          </>
         ) : (
           <dl className="grid grid-cols-2 gap-x-5 gap-y-2 sm:grid-cols-[repeat(4,auto)] sm:justify-between">
             {cel.map((c) => (

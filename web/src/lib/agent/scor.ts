@@ -1,12 +1,12 @@
 // Textele benzii cu scorul simulatorului. Cifrele se arată cum sunt: fără câștigători, fără săgeți, fără „mai bine”.
-import { textDurata, textMinuteOm, textNumar, textProcent, textSecunde, textVizitatori } from "./text.ts";
+import { textDurata, textMinuteOm, textNumar, textProcent, textVizitatori } from "./text.ts";
 import type { Scor, TreiScoruri } from "./tipuri";
 
 type Masura = { eticheta: string; text: (s: Scor) => string };
 
 const ACOPERIRE: Masura = { eticheta: "Acoperire medie", text: (s) => textProcent(s.acoperireMedie) };
 const NEACOPERITE: Masura = { eticheta: "Minute-om neacoperite", text: (s) => textMinuteOm(s.minuteNeacoperite) };
-const ASTEPTARE: Masura = { eticheta: "Cea mai lungă așteptare la poartă", text: (s) => textSecunde(s.asteptareMaxSec) };
+const ASTEPTARE: Masura = { eticheta: "Cea mai lungă așteptare la poartă", text: (s) => textDurata(s.asteptareMaxSec) };
 const PIERDUTE: Masura = { eticheta: "Incidente pierdute", text: (s) => textNumar(s.incidentePierdute) };
 
 /** Toate cifrele scorului, în ordinea tabelului. Vizitatorii (serviți, au renunțat, au intrat) nu se arată sub 10. */

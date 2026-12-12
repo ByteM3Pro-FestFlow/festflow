@@ -34,13 +34,13 @@ function Poarta({ p }: { p: PoartaPersonal }) {
         <dl className="mt-1.5 grid grid-cols-2 gap-x-4">
           <div className="flex min-w-0 flex-col-reverse">
             <dt className="mt-0.5 text-xs text-muted-foreground">sosesc în 15 min</dt>
-            <dd className={cn("font-heading text-3xl leading-none tabular-nums xl:text-4xl xl:leading-none", aspect.sosiri === "estompat" && "text-muted-foreground")}>
+            <dd className={cn("font-heading text-3xl tabular-nums xl:text-4xl", aspect.sosiri === "estompat" && "text-muted-foreground")}>
               {textSosiri(p.sosescIn15)}
             </dd>
           </div>
           <div className="flex min-w-0 flex-col-reverse">
             <dt className="mt-0.5 text-xs text-muted-foreground">{angajati.eticheta}</dt>
-            <dd className={cn("font-heading text-3xl leading-none tabular-nums xl:text-4xl xl:leading-none", aspect.angajati === "angajat" ? "text-angajat" : "text-muted-foreground")}>
+            <dd className={cn("font-heading text-3xl whitespace-nowrap tabular-nums xl:text-4xl", aspect.angajati === "angajat" ? "text-angajat" : "text-muted-foreground")}>
               {angajati.text}
             </dd>
           </div>

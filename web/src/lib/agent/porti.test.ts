@@ -95,7 +95,12 @@ test("o poartă învechită: „date vechi de N min”, rotunjit în jos și cel
   assert.deepEqual(textSursa(vechi(360)), { text: "date vechi de 6 min", ton: "vechi" });
   assert.deepEqual(textSursa(poarta({ invechit: true, vechimeSec: 0 })).text, "date vechi de 1 min");
   // Și o estimare prin împărțire, odată învechită, spune întâi că e veche.
-  assert.equal(textSursa({ ...IMPARTIRE, invechit: true, vechimeSec: 400 }).text, "date vechi de 6 min");
+  // O estimare prin împărțire, odată învechită, își păstrează marcajul.
+  assert.deepEqual(textSursa({ ...IMPARTIRE, invechit: true, vechimeSec: 400 }), { text: "Estimare · date vechi de 6 min", ton: "vechi" });
+  // O vechime care nu e număr: doar „date vechi”, fără minute.
+  assert.equal(textSursa(poarta({ invechit: true, vechimeSec: Number.NaN })).text, "date vechi");
+  assert.equal(textSursa(poarta({ invechit: true, vechimeSec: Number.POSITIVE_INFINITY })).text, "date vechi");
+  assert.equal(textSursa({ ...IMPARTIRE, invechit: true, vechimeSec: Number.NaN }).text, "Estimare · date vechi");
   assert.deepEqual(aspectPoarta(vechi(360)), { sosiri: "estompat", angajati: "estompat", rest: "estompat" });
 });
 
@@ -131,7 +136,8 @@ test("datele de probă: fiecare poartă are textele ei, fără zero în locul un
   assert.equal(textLipsa(est)?.text, "1 în plus");
   assert.equal(textLipsa(arena)?.text, "Acoperit");
   assert.equal(textSosiri(est.sosescIn15), "prea puțini");
-  assert.equal(textSursa(est).text, "date vechi de 6 min");
+  assert.equal(est.sursa, "impartire");
+  assert.equal(textSursa(est).text, "Estimare · date vechi de 6 min");
   assert.equal(linieCoada(arena), "coadă 170 · 4 min · 3 pe drum");
 });
 
@@ -157,4 +163,19 @@ test("doar lipsa necunoscută, restul cunoscut: niciun text de lipsă, nu „Fă
   const q = poarta({ deschisa: null });
   assert.equal(faraTablou(q), false);
   assert.equal(textLipsa(q)?.text, "Lipsesc 2");
+});
+
+test("cifrele porții nu arată niciodată „NaN”, o cifră negativă imposibilă sau „-0”", () => {
+  for (const n of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1]) {
+    assert.equal(textSosiri({ fel: "valoare", n }), "–", String(n));
+    assert.deepEqual(textAngajati(poarta({ prezenti: n, necesari: n })), { text: "– / –", eticheta: "angajați, din necesari" });
+    assert.equal(linieCoada(poarta({ coada: n, asteptareSec: n, peDrum: n })), "coadă – · așteptare – · – pe drum", String(n));
+  }
+  assert.equal(textSosiri({ fel: "valoare", n: -0 }), "0");
+  assert.deepEqual(textAngajati(poarta({ prezenti: -0, necesari: 9 })).text, "0 / 9");
+  // Lipsa își păstrează semnul; o lipsă care nu e număr nu se arată deloc.
+  assert.equal(textLipsa(poarta({ lipsa: -0 }))?.text, "Acoperit");
+  assert.equal(textLipsa(poarta({ lipsa: -2 }))?.text, "2 în plus");
+  assert.equal(textLipsa(poarta({ lipsa: Number.NaN })), null);
+  assert.equal(textLipsa(poarta({ lipsa: Number.POSITIVE_INFINITY })), null);
 });

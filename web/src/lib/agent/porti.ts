@@ -1,6 +1,6 @@
 // Textele cardurilor de porți. Fiecare cifră vine calculată de backend; aici doar se formatează.
 // În special lipsa de angajați se ia din câmpul `lipsa`, nu se socotește din necesari, prezenți și pe drum.
-import { textCifra, textNumar, textSecunde, textVizitatori } from "./text.ts";
+import { textCifra, textDurata, textNumar, textVizitatori } from "./text.ts";
 import type { Cifra, PoartaPersonal } from "./tipuri";
 
 /** `lipsa`: textul care cere atenție (culoarea de eroare); `discret`: text estompat; `vechi`: culoarea de avertizare. */
@@ -19,7 +19,8 @@ export const faraTablou = (p: Tablou): boolean =>
 export function textLipsa(p: Tablou): { text: string; ton: Ton } | null {
   if (faraTablou(p)) return { text: "Fără date", ton: "discret" };
   if (p.deschisa === false) return { text: "Închisă", ton: "discret" };
-  if (p.lipsa === null) return null;
+  // O lipsă care nu e număr nu se arată; altfel semnul ei spune ce lipsește sau ce e în plus.
+  if (p.lipsa === null || !Number.isFinite(p.lipsa)) return null;
   if (p.lipsa > 0) return { text: p.lipsa === 1 ? "Lipsește 1" : `Lipsesc ${p.lipsa}`, ton: "lipsa" };
   if (p.lipsa === 0) return { text: "Acoperit", ton: "discret" };
   return { text: `${-p.lipsa} în plus`, ton: "discret" };
@@ -36,7 +37,11 @@ const SURSE: Record<PoartaPersonal["sursa"], string> = {
 
 /** De unde vine estimarea și de când; o poartă învechită spune doar cât de vechi sunt datele. */
 export function textSursa(p: Pick<PoartaPersonal, "sursa" | "laOra" | "invechit" | "vechimeSec">): { text: string; ton: Ton } {
-  if (p.invechit) return { text: `date vechi de ${Math.max(1, Math.floor(p.vechimeSec / 60))} min`, ton: "vechi" };
+  if (p.invechit) {
+    const vechi = Number.isFinite(p.vechimeSec) ? `date vechi de ${Math.max(1, Math.floor(p.vechimeSec / 60))} min` : "date vechi";
+    // Estimarea prin împărțire rămâne marcată și când e veche.
+    return { text: p.sursa === "impartire" ? `Estimare · ${vechi}` : vechi, ton: "vechi" };
+  }
   return { text: `${SURSE[p.sursa]} · ${p.laOra}`, ton: "discret" };
 }
 
@@ -64,8 +69,13 @@ export function textAngajati(p: Tablou): { text: string; eticheta: string } {
 export function linieCoada(p: Pick<PoartaPersonal, "coada" | "asteptareSec" | "peDrum"> & Tablou): string {
   if (faraTablou(p)) return "";
   const parti: string[] = [];
-  if (p.coada !== null && p.coada > 0) parti.push(p.coada < 10 ? "prea puțini la coadă" : `coadă ${textVizitatori(p.coada)}`);
-  if (p.asteptareSec !== null && p.asteptareSec > 0) parti.push(textSecunde(p.asteptareSec));
-  if (p.peDrum !== null && p.peDrum > 0) parti.push(`${p.peDrum} pe drum`);
+  // O cifră care nu e număr sau e negativă se arată ca liniuță, nu se lasă deoparte ca una lipsă.
+  const rea = (n: number | null) => n !== null && (!Number.isFinite(n) || n < 0);
+  if (rea(p.coada)) parti.push("coadă –");
+  else if (p.coada !== null && p.coada > 0) parti.push(p.coada < 10 ? "prea puțini la coadă" : `coadă ${textVizitatori(p.coada)}`);
+  if (rea(p.asteptareSec)) parti.push("așteptare –");
+  else if (p.asteptareSec !== null && p.asteptareSec > 0) parti.push(textDurata(p.asteptareSec));
+  if (rea(p.peDrum)) parti.push("– pe drum");
+  else if (p.peDrum !== null && p.peDrum > 0) parti.push(`${textNumar(p.peDrum)} pe drum`);
   return parti.join(" · ");
 }

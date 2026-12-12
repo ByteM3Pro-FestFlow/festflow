@@ -278,7 +278,7 @@ export const TABLOU_PROBA: TablouAgent = {
       prezenti: 4,
       peDrum: 0,
       lipsa: -1,
-      sursa: "zone_apropiere",
+      sursa: "impartire",
       laOra: "21:34",
       vechimeSec: 360,
       invechit: true,
