@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { BaraDemo } from "@/components/demo";
 import "./globals.css";
 
 // Familiile din design/tokens.json: titluri și cifre mari, text, orele și etichetele de pe hartă.
@@ -16,7 +17,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ro" className={`dark ${titluri.variable} ${text.variable} ${etichete.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <BaraDemo />
+      </body>
     </html>
   );
 }
