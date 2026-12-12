@@ -1,14 +1,14 @@
 """puppet notify sequence
 
 Revision ID: 8d2f6b1a4c57
-Revises: 3c9a41d7e2b6
+Revises: 8d2f6b1c4e7a
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision: str = '8d2f6b1a4c57'
-down_revision: str | None = '3c9a41d7e2b6'
+down_revision: str | None = '8d2f6b1c4e7a'
 branch_labels: str | None = None
 depends_on: str | None = None
 
