@@ -570,3 +570,32 @@ dialog h2 { margin: 0 0 10px; font-size: 18px; }
   .tool-hint { max-width: calc(100% - 300px); min-width: 0; }
   .tile.hero .v { font-size: 30px; }
 }
+
+/* ------------------------------------------------------------ view only (public, without the operator's PIN) */
+.view-badge {
+  display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; border-radius: 6px;
+  border: 1px solid var(--warn); color: var(--warn); font-size: 13px; font-weight: 700;
+}
+.view-badge a { text-decoration: none; font-weight: 600; color: var(--text); }
+body.view-only .transport, body.view-only #mode-switch, body.view-only #dispatcher-toggle, body.view-only .scenario,
+body.view-only #sec-tools, body.view-only #sec-challenges, body.view-only #sec-incidents, body.view-only #sec-settings,
+body.view-only #inspector .actions, body.view-only #staff-panel .btn, body.view-only #dispatch-body .btn,
+body.view-only .tool-hint { display: none !important; }
+
+/* ------------------------------------------------------------ map only (?doar-harta=1, for an iframe) */
+.map-clock { display: none; }
+body.map-only { grid-template-rows: minmax(0, 1fr); }
+body.map-only #layout { grid-template-columns: minmax(0, 1fr); }
+body.map-only #topbar, body.map-only #left, body.map-only #right, body.map-only .map-top, body.map-only .map-zoom,
+body.map-only .lineup, body.map-only .manual-banner, body.map-only .tool-hint, body.map-only .frame-info,
+body.map-only .resizer, body.map-only .edge, body.map-only #toasts { display: none !important; }
+body.map-only #center { box-shadow: none; }
+body.map-only .legend { bottom: 8px; max-width: min(290px, calc(100% - 16px)); max-height: calc(100% - 60px); overflow: auto; }
+body.map-only .map-clock {
+  display: block; position: absolute; top: 8px; right: 8px; z-index: 3; padding: 3px 9px; border-radius: 6px;
+  background: rgba(15, 21, 28, 0.94); border: 1px solid var(--line-2); font: 700 14px var(--mono); color: var(--text);
+}
+body.map-only .map-clock:empty { display: none; }
+@media (max-width: 480px) {
+  body.map-only .legend { font-size: 12px; padding: 5px 8px 6px; max-width: min(230px, calc(100% - 16px)); }
+}
