@@ -1,0 +1,99 @@
+"""Uneltele MCP de citire: aceleași scheme ca în contract și aceleași cifre ca REST."""
+
+import json
+
+import pytest
+
+from festflow import config
+from festflow.mcp_server import CONTRACT
+from tests.conftest import REPO
+from tests.test_figures import EVENT, PATH, PERIMETER, Night, enter, leave
+from tests.test_mcp import TOKEN, serve, with_client
+
+# Uneltele din contract care nu au încă un serviciu în spate (vezi docs/13-mcp.md).
+WITHOUT_SERVICE = {"get_data_quality", "get_pois"}
+
+# Unealta, argumentele ei și ruta REST cu parametrii care trebuie să dea același răspuns.
+CASES = [
+    ("get_live_occupancy", {}, "occupancy", {}),
+    ("get_live_occupancy", {"event_id": EVENT, "zone_id": "arena"}, "occupancy", {"zone_id": "arena"}),
+    ("get_dwell_stats", {"event_id": EVENT}, "dwell", {}),
+    (
+        "get_dwell_stats",
+        {"evening": "2025-07-12", "zone_id": "beraria", "audience": "ticket"},
+        "dwell",
+        {"evening": "2025-07-12", "zone_id": "beraria", "audience": "ticket"},
+    ),
+    ("get_visitor_split", {}, "visitor-split", {}),
+    ("get_visitor_split", {"evening": "2025-07-12"}, "visitor-split", {"evening": "2025-07-12"}),
+    ("get_arrival_forecast", {}, "arrivals", {}),
+    ("get_artist_forecast", {}, "forecast", {}),
+    ("get_artist_forecast", {"artist_id": "nav"}, "forecast", {"artist_id": "nav"}),
+]
+
+
+@pytest.fixture
+def evening(api, monkeypatch):
+    """O seară mică: 12 cu bilet în arenă, 4 pe promenadă, câțiva la berărie."""
+    night = Night(api, monkeypatch)
+    night.now("23:00")
+    for device in night.phones(12, ticket=True):
+        body = {"favorite_artist_ids": ["nav"]}
+        api.put(f"/v1/devices/{device}/events/{EVENT}/preferences", json=body).raise_for_status()
+        night.send(device, enter(PERIMETER, "20:00"), enter("arena", "20:15"))
+    night.phones(11, enter(PERIMETER, "19:30"), enter("beraria", "19:40"), leave("beraria", "21:10"))
+    night.phones(4, enter(PERIMETER, "21:00"))
+    monkeypatch.setattr(config, "MCP_TOKEN", TOKEN)
+    with serve() as url:
+        yield night, url
+
+
+def call(url, name, arguments):
+    return with_client(url, lambda client: client.call_tool(name, arguments))
+
+
+@pytest.mark.parametrize(("name", "arguments", "route", "params"), CASES)
+def test_tool_returns_what_rest_returns(evening, name, arguments, route, params):
+    night, url = evening
+    result = call(url, name, arguments)
+    assert not result.is_error, result.content
+    assert result.structured_content == night.get(f"{PATH}/{route}", **params)
+
+
+def test_the_evening_has_visible_figures(evening):
+    # Altfel egalitatea de mai sus ar compara doar cifre ascunse.
+    _, url = evening
+    data = call(url, "get_live_occupancy", {}).structured_content
+    assert data["inside"]["total"]["hidden"] is False
+
+
+def test_unknown_event_is_a_tool_error(evening):
+    _, url = evening
+    result = call(url, "get_live_occupancy", {"event_id": "nu-exista"})
+    assert result.is_error
+    assert "Evenimentul nu există." in result.content[0].text
+
+
+def test_arguments_outside_the_contract_are_refused(evening):
+    _, url = evening
+    assert call(url, "get_dwell_stats", {"audience": "toti"}).is_error
+
+
+def test_registered_tools_are_the_contract(api, monkeypatch):
+    monkeypatch.setattr(config, "MCP_TOKEN", TOKEN)
+    with serve() as url:
+        tools = with_client(url, lambda client: client.list_tools()).tools
+    registered = {tool.name: tool for tool in tools if tool.name not in WITHOUT_SERVICE}
+    assert set(registered) == set(CONTRACT) - WITHOUT_SERVICE
+    for name, tool in registered.items():
+        spec = CONTRACT[name]
+        assert tool.title == spec["title"]
+        assert tool.description == spec["description"]
+        assert tool.input_schema == spec["inputSchema"]
+        assert tool.output_schema == spec["outputSchema"]
+        assert tool.annotations.model_dump(by_alias=True, exclude_none=True) == spec["annotations"]
+
+
+def test_the_copy_of_the_contract_is_current():
+    original = json.loads((REPO / "contracts/mcp/tools.json").read_text())
+    assert {tool["name"]: tool for tool in original["tools"]} == CONTRACT
