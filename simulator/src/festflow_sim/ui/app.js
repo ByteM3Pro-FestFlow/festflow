@@ -1421,6 +1421,7 @@ function describeHit(hit) {
         accent: roleStyle(role).color,
       };
     }
+    if (flags & FLAG.PUPPET && flags & FLAG.AUTO) return { title: `Telefon real #${hit.id} · merge singur`, lines: [`${STATE_LABELS[f.attrs[4 * i + 1]] ?? ""}, ${zn}`, "Click: unde merge și comutatorul · tras cu mouse-ul, se oprește"], accent: "#4fd18b" };
     if (flags & FLAG.PUPPET) return { title: `Marionetă #${hit.id}`, lines: [`telefon mutat cu mouse-ul, ${zn}`, "Unealta Marionetă: trage ca s-o muți"], accent: "#ff5fa2" };
     return {
       title: `Vizitator #${hit.id} · ${flags & FLAG.TICKET ? "cu bilet" : "promenadă"}${flags & FLAG.APP ? " · aplicație" : ""}`,

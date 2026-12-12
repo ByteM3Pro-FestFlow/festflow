@@ -41,6 +41,7 @@ from .world import INF, World
 APPROACH, QUEUE, WALK, DWELL, LINGER, LEAVE, GONE = 0, 1, 2, 3, 4, 5, 6
 VISITOR, STAFF, PUPPET = 0, 1, 2
 F_TICKET, F_APP, F_STAFF, F_PUPPET, F_MISMATCH, F_MANUAL = 1, 2, 4, 8, 16, 32
+F_AUTO = 64  # a real phone's marker walking on its own (autowalk.py)
 NO_ZONE, DEST_EXIT, DEST_POINT, DEST_NONE = 255, 254, 253, 255
 
 (
@@ -2222,6 +2223,11 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
             self.autowalk_dragged(a)  # a hand on the marker ends its walk
             self._place_puppet(a, x, y)
             return {"id": a.id}
+        if action == "auto":
+            on = c.get("on")
+            if not isinstance(on, bool):
+                raise CommandError("on: trebuie true sau false")
+            return {"id": a.id, "autowalk": self.autowalk(a.id, on)}
         if action == "remove":
             if a.external:
                 raise CommandError("un telefon real dispare când puntea lui îl scoate din API")

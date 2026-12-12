@@ -370,13 +370,14 @@ class ControlRoom:
 
     def _drain(self) -> None:
         e = self.engine
-        if not (e.new_devices or e.outbox or e.readings_outbox):
+        if not (e.new_devices or e.outbox or e.readings_outbox or e.queue_readings_outbox):
             return
         devices = e.device_manifest(e.new_devices) if self.publisher.wants_events else []
-        self.publisher.offer(devices, e.outbox, e.readings_outbox)
+        self.publisher.offer(devices, e.outbox, e.readings_outbox, e.queue_readings_outbox)
         e.new_devices = []
         e.outbox = []
         e.readings_outbox = []
+        e.queue_readings_outbox = []
 
     def advance(self, wall_dt: float) -> None:
         e = self.engine

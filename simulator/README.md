@@ -24,6 +24,8 @@ FESTFLOW_API_URL=http://127.0.0.1:8000 FESTFLOW_API_TOKEN=… uv run festflow-si
 
 Cu `--publish`, simulatorul trimite la API ce produc telefoanele și senzorii virtuali, pe aceeași cale ca telefoanele reale: înregistrează telefoanele, pune ceasul evenimentului și trimite loturi de cel mult 1.000, pe care le ține în coadă până la confirmare. Doar un lot refuzat cu 422 se aruncă; la orice altă eroare se reîncearcă. Tokenul vine doar din mediu, nu se scrie nicăieri.
 
+Tot cu `--publish` pleacă și citirile senzorilor virtuali de coadă, la `POST /v1/queue-readings`: câți oameni așteaptă la fiecare stand (`waiting`) și, la standurile cu coadă servită, așteptarea estimată (`wait_seconds`; la activări și atracții lipsește). Un senzor trimite cam la 30 de secunde simulate, imediat ce coada lui s-a schimbat cu cel puțin 3 oameni și doar la 2 minute simulate cât coada rămâne goală. Pleacă cel mult o cerere pe secundă reală, cu cel mult 500 de citiri; la viteze mari, când se strâng mai multe, se păstrează doar cea mai nouă citire a fiecărui senzor. Ca la senzorii de la porți, o cădere de rețea simulată nu le oprește, iar o rulare nouă le aruncă pe cele vechi. Un API care nu are încă adresa (404) nu oprește restul publicării: se spune o singură dată și se reîncearcă la 30 de secunde reale. Citirile de coadă nu intră în fișierul `--events-out` și nici în fluxul de aur.
+
 Cu `--publish --reset-api`, fiecare rulare nouă cere întâi API-ului să golească seara (`POST /v1/simulation/reset`). Fără el, datele rulării vechi rămân pe server. Folosește-l doar pe un API al tău: șterge datele simulate ale tuturor celor care îl folosesc.
 
 Cu `--publish`, marionetele se trag și din panoul FestFlow. Simulatorul citește `GET /v1/simulation/puppets` de cinci ori pe secundă, iar când `sequence` a unei marionete crește, o mută în motor la ținta din panou, trecută din `lat`/`lon` în metri; mutarea ajunge în motor în mai puțin de o secundă reală și nu oprește rularea. Se mută doar marionetele rulării curente: iPhone-urile pe care le conduce puntea de pe Mac și marionetele altor rulări sunt lăsate în pace. Prima citire a unei marionete și o `sequence` mai mică decât cea văzută ultima dată (după `POST /v1/simulation/reset`) doar fixează reperul, nu sunt mutări.
@@ -71,6 +73,7 @@ Cu `--speed N`, seara merge cu N× până la prima schimbare din scenariu (20:00
 - **Adaugi valuri de oameni** la o poartă sau direct într-un punct, cu pondere de bilete și de aplicație, destinație și durată de ședere.
 - **Intervii pe hartă.** Închizi și deschizi porți, zone și alei, schimbi capacități și culoare, trimiți oameni dintr-o regiune într-o zonă, îi scoți din incintă sau îi lași din nou să decidă singuri.
 - **Tragi o marionetă** cu mouse-ul și vezi vizitele ei închizându-se și deschizându-se.
+- **Lași un iPhone real să meargă singur.** Selectezi marcajul telefonului și pornești comutatorul „Merge singur” din fila „Detalii”: marcajul pleacă pe alei și se oprește în zone, după favoriții aleși în aplicație. Cât merge singur are un inel verde care se rotește, iar inspectorul arată unde merge și până când stă. Dacă îl tragi cu mouse-ul, rămâne unde l-ai lăsat, comutatorul trece pe oprit și inspectorul spune de ce. Comutatorul apare doar la telefoanele reale; timpul real minim al unei opriri este setarea „Oprirea minimă a unui telefon real care merge singur”.
 - **Muți personalul.** Personalul ajuns la o poartă îi dă culoare în plus, deci coada scade.
 - **Pornești dispecerul automat și îi dai provocări:** o urgență medicală, un val la o poartă, personal mai puțin. El mută personalul și spune de ce; tu vezi ce a rămas descoperit.
 - **Injectezi incidente:** rețea căzută, artist întârziat, evacuarea unei zone, trafic care îi întârzie pe cei aflați pe drum.
@@ -168,7 +171,7 @@ Un iPhone real, listat de API, este în simulator doar un marcaj: nu este om, nu
 
 | | Regula |
 | --- | --- |
-| Pornire | Oprit implicit. Se pornește pe fiecare telefon în parte, cu `Engine.autowalk(id, True)` |
+| Pornire | Oprit implicit. Se pornește pe fiecare telefon în parte, cu comutatorul „Merge singur” din camera de control (comanda `puppet`, acțiunea `auto`) |
 | Ținte | Ca un vizitator: după artiștii favoriți și oră, cu opriri la bar, la mâncare, la atracții și la scenă. Folosește chiar codul de decizie al vizitatorilor |
 | Favoriți | `Engine.autowalk_favorites(id, [artist_id, …])`. Cu cel puțin un favorit din programul serii, telefonul este tratat ca telefon cu bilet; fără, rămâne în zonele cu acces liber |
 | Mers | Doar pe alei, cu viteză de pieton. În zonă se oprește în treimea de locuri cea mai depărtată de margine |

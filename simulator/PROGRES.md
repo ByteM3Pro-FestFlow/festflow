@@ -2,6 +2,15 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 12 decembrie 2026: comutatorul „Merge singur” în camera de control (#157)
+
+**Stare:** gata, cu teste de protocol și verificat în pagină pe un simulator local cu un telefon real pus de mână în motor. Nu a fost încercat cu un iPhone adevărat: asta este #158.
+
+- **Protocol** (`PROTOCOL.md`, „Telefonul real care merge singur”): acțiunea `auto` la comanda `puppet`, `inspect.external` și `inspect.autowalk`, bitul 6 din `flags`. Toate câmpurile sunt opționale.
+- **Pagină:** comutatorul apare în inspector doar la un telefon real, în locul butonului „Șterge marioneta”. Marcajul are un inel verde care se rotește cât merge singur. Inspectorul arată starea, ținta, până când stă și de ce s-a oprit.
+- **Verificat în Chrome fără interfață:** pornit (ținta „Ascultă Oscar în Arena”, „Stă până la 20:42”), apoi tras cu `puppet move`: comutatorul trece pe oprit, cu „tras cu mouse-ul”. Fără erori în consolă.
+- **Teste:** trei teste noi în `tests/test_server.py`: comanda și starea din `inspect`, refuzul pentru o marionetă obișnuită, un vizitator și o conexiune doar de vizualizare, setarea schimbată din pagină.
+
 ## 12 decembrie 2026: mersul automat ajunge la punte, cu favoriții din API (#155)
 
 **Stare:** gata, cu teste pe API-ul fals. Nu a fost rulat cu puntea și cu un iPhone adevărat: asta este #158. Comutatorul din camera de control vine cu #157.
