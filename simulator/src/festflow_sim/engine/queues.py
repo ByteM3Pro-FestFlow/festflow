@@ -21,13 +21,19 @@ How it works, in short:
 - **Everything is on the 30-second grid of simulated time**, so the figures do not
   depend on the playback speed.
 
-The contract has no queue reading yet (issue #29), so these figures stay in the control
-room: they are not sent to the API.
+With `emit`, every sensor also reports to the API (`POST /v1/queue-readings`, sent by
+`publisher.py`): how many wait now and, for a line that is served, the estimated wait.
+A sensor reports about every 30 simulated seconds, at once when its queue moved by three
+people or more since its last report, and only every two simulated minutes while its
+queue stays empty. Like the gate sensors, they are not phones: a simulated network
+outage does not hold their readings.
 """
 
 from __future__ import annotations
 
 import math
+import random
+import uuid
 import zlib
 
 import numpy as np
@@ -35,6 +41,9 @@ import numpy as np
 QUEUE_INTERVAL_S = 30.0
 CELL_M = 4.0  # the raster that answers "which stand is nearest to this person"
 RECENT_TICKS = 60  # 30 minutes of 30-second ticks
+REPORT_INTERVAL_S = 30.0  # a sensor reports its queue this often
+REPORT_IDLE_S = 120.0  # with an empty, unchanged queue: just often enough to be seen alive
+REPORT_CHANGE = 3  # a queue that moved by this many people is reported at once
 
 # Local hour -> how much of its usual appetite a kind of stand has at that hour.
 _EVENING = (17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5)
@@ -115,6 +124,16 @@ def _appeal(poi_id: str, mode: str) -> float:
     return round(lo + (hi - lo) * (zlib.crc32(poi_id.encode()) % 1000) / 999.0, 3)
 
 
+def report_due(waiting: int, reported: int | None, since_s: float) -> bool:
+    """Whether a sensor with `waiting` people in line reports now, when its last report
+    said `reported` (None: it never reported) and was `since_s` simulated seconds ago."""
+    if reported is None or abs(waiting - reported) >= REPORT_CHANGE:
+        return True
+    if waiting == 0 and reported == 0:
+        return since_s >= REPORT_IDLE_S
+    return since_s >= REPORT_INTERVAL_S
+
+
 class QueueMixin:
     def _init_queues(self) -> None:
         w = self.world
@@ -144,6 +163,12 @@ class QueueMixin:
         self._q_tick = 0
         # Its own generator: the queues must never change the evening itself.
         self.queue_rng = np.random.default_rng([int(self.s["seed"]), 0x51E5E])
+        # What every sensor last reported to the API, and when. The ids of the readings
+        # have their own generator too: sending them changes no other id of the evening.
+        self.queue_readings_outbox: list[dict] = []
+        self.q_reported: list[int | None] = [None] * n
+        self.q_reported_t = np.zeros(n, dtype=np.float64)
+        self.queue_id_rng = random.Random(int(self.s["seed"]) * 1_000_003 + 0x51E5E)
         self._build_catchments()
         self._push(QUEUE_INTERVAL_S, _events(), None, 0)
 
@@ -237,6 +262,31 @@ class QueueMixin:
         self.q_max_wait = np.maximum(self.q_max_wait, self.q_len * self.q_service / self.q_servers)
         self._q_recent[self._q_tick % RECENT_TICKS] = served
         self._q_tick += 1
+        if self.emit:
+            self._report_queues()
+
+    def _report_queues(self) -> None:
+        """The readings due now, one per sensor at most (`report_due`). The wait is sent
+        only for a line that is served: at a stand people just stop at, it says nothing."""
+        wait = self._stand_wait_s()
+        now = self.iso()
+        for i, poi in enumerate(self.stands):
+            waiting = int(self.q_len[i])
+            if not report_due(waiting, self.q_reported[i], self.t - self.q_reported_t[i]):
+                continue
+            reading = {
+                "reading_id": str(uuid.UUID(int=self.queue_id_rng.getrandbits(128), version=4)),
+                "poi_id": poi.id,
+                "measured_at": now,
+                "time_basis": "event",
+                "waiting": waiting,
+                "virtual": True,
+            }
+            if KINDS[poi.category]["mode"] == "queue":
+                reading["wait_seconds"] = int(wait[i])
+            self.queue_readings_outbox.append(reading)
+            self.q_reported[i] = waiting
+            self.q_reported_t[i] = self.t
 
     # ------------------------------------------------------------------ what the page reads
 

@@ -6,6 +6,12 @@ Network I/O runs in a worker thread, so a slow or dead API never stalls the simu
 A simulated network outage is the phones' own: the engine keeps their events in an
 offline queue and hands them over when the network is back, so nothing here waits.
 
+The queue sensors' readings (`POST /v1/queue-readings`) go the same way, with two
+differences. They leave at most once a real second, and when more wait than one request
+takes, only the newest of each sensor is kept: what matters is the queue now. And an
+API that does not have the endpoint yet (404) is left alone for a while, without
+stopping anything else.
+
 A second thread reads the puppets' targets (`GET /v1/simulation/puppets`) a few times a
 second, so that a puppet dragged in the FestFlow panel moves in the engine too.
 """
@@ -22,6 +28,10 @@ from pathlib import Path
 
 BATCH = 1000
 DEVICE_BATCH = 5000
+QUEUE_BATCH = 500  # the contract's limit for one request of queue readings
+QUEUE_PERIOD_S = 1.0  # at most one request of queue readings in a real second
+QUEUE_MISSING_RETRY_S = 30.0  # an API without the endpoint is asked again this often
+QUEUE_PATH = "/v1/queue-readings"
 DROP_STATUSES = {422}  # the contract: only an unreadable batch is thrown away
 PUPPET_POLL_S = 0.2  # a drag in the panel reaches the engine well within a second
 PUPPET_TIMEOUT_S = 2.0
@@ -52,6 +62,10 @@ class Publisher:
         self.events: deque[dict] = deque()
         self.readings: deque[dict] = deque()
         self.devices: deque[dict] = deque()
+        self.queue_readings: deque[dict] = deque()
+        self._queue_next = 0.0  # no request of queue readings before this moment
+        self._queue_missing = False  # the API answered 404: said once, retried rarely
+        self.sent_queue_readings = 0
         self.clock: dict | None = None
         self.reset_remote = reset_remote
         self._reset_due = False
@@ -90,7 +104,15 @@ class Publisher:
 
     # ------------------------------------------------------------------ feeding
 
-    def offer(self, devices: list[dict], events: list[dict], readings: list[dict]) -> None:
+    def offer(
+        self,
+        devices: list[dict],
+        events: list[dict],
+        readings: list[dict],
+        queue_readings: list[dict] | tuple = (),
+    ) -> None:
+        """`queue_readings` are not written to the events file: the golden stream is
+        what the phones and the gate sensors produce."""
         if self._out is not None:
             # In the order a delivery pass sends them: phones, readings, events.
             for item in devices:
@@ -107,10 +129,24 @@ class Publisher:
             self.devices.extend(devices)
             self.events.extend(events)
             self.readings.extend(readings)
+            self.queue_readings.extend(queue_readings)
+            self._thin_queue_readings()
             self._puppets.update(d["device_id"] for d in devices if d.get("puppet"))
             self._ever.update(self._puppets)
-        if devices or events or readings:
+        if devices or events or readings or queue_readings:
             self._wake.set()
+
+    def _thin_queue_readings(self) -> None:
+        """Called with the lock held. Past the first request's worth, which may be on
+        the wire, keep only the newest reading of each sensor: at a high speed, or with
+        the API away, the queue stays small and what leaves next is the present."""
+        if len(self.queue_readings) <= QUEUE_BATCH:
+            return
+        tail = [self.queue_readings.pop() for _ in range(len(self.queue_readings) - QUEUE_BATCH)]
+        newest: dict[str, dict] = {}
+        for reading in tail:  # newest first
+            newest.setdefault(reading["poi_id"], reading)
+        self.queue_readings.extend(reversed(newest.values()))
 
     def set_clock(self, now_iso: str, speed: float, running: bool) -> None:
         if not self.enabled:
@@ -132,6 +168,7 @@ class Publisher:
             self.devices.clear()
             self.events.clear()
             self.readings.clear()
+            self.queue_readings.clear()
             self.clock = None
             self._reset_due = self.reset_remote
             self._puppets.clear()
@@ -155,10 +192,14 @@ class Publisher:
         return {
             "enabled": self.enabled,
             "online": self.online,
-            "queued": len(self.events) + len(self.readings) + len(self.devices),
+            "queued": len(self.events)
+            + len(self.readings)
+            + len(self.devices)
+            + len(self.queue_readings),
             "queued_events": len(self.events),
             "sent_events": self.sent_events,
             "sent_readings": self.sent_readings,
+            "sent_queue_readings": self.sent_queue_readings,
             "sent_devices": self.sent_devices,
             "rejected": self.rejected,
             "errors": self.errors,
@@ -335,8 +376,8 @@ class Publisher:
 
     def _pass(self) -> None:
         """One delivery pass, always in the order: remote reset, clock, devices,
-        sensor readings, phone events. A clock set later in the pass goes out before
-        the next batch."""
+        sensor readings, phone events, queue readings. A clock set later in the pass
+        goes out before the next batch."""
         if self.waiting:
             return
         with self._lock:
@@ -370,8 +411,43 @@ class Publisher:
             )
             self.sent_events += done
             sent += done
+            self._send_queue_readings(generation)
             if not sent:
                 break
+
+    def _send_queue_readings(self, generation: int) -> None:
+        """One request of queue readings, if a real second passed since the last one.
+        An API without the endpoint (404) is not an API that is down: it is said once,
+        the readings wait, thinned to the newest, and the endpoint is tried again
+        rarely. Any other failure is the publisher's usual one: keep and retry."""
+        if not self.queue_readings or time.monotonic() < self._queue_next:
+            return
+        self._queue_next = time.monotonic() + QUEUE_PERIOD_S
+        try:
+            done = self._send(
+                self.queue_readings,
+                QUEUE_BATCH,
+                QUEUE_PATH,
+                lambda b: {"readings": b},
+                generation,
+            )
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+            self._queue_next = time.monotonic() + QUEUE_MISSING_RETRY_S
+            if not self._queue_missing:
+                self._queue_missing = True
+                self.errors += 1
+                self.last_error = (
+                    f"{QUEUE_PATH}: HTTP 404, API-ul nu primește încă citirile de coadă; "
+                    f"reîncerc la {QUEUE_MISSING_RETRY_S:g} s, restul pleacă normal"
+                )
+                print(self.last_error, flush=True)
+            return
+        if self._queue_missing:
+            self._queue_missing = False
+            print(f"{QUEUE_PATH}: API-ul primește acum citirile de coadă", flush=True)
+        self.sent_queue_readings += done
 
     def _run(self) -> None:
         backoff = 0.5

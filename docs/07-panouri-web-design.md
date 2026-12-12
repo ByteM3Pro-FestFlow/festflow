@@ -102,6 +102,31 @@ Reguli:
 
 Varianta completă, de mai sus, rămâne pentru finală: acolo serverul alege momentul, după engagement, și trimite prin serviciul Apple.
 
+### Activările alese de vizitator, cu interval și anunț când e mai liber
+
+**Cerință:** vizitatorul își alege în aplicație activările care îl interesează și, dacă vrea, intervalul în care ar merge. De exemplu, la Essence, unde se face machiaj, își „programează” vizita fără o programare propriu-zisă. Aplicația îl anunță când activarea e mai liberă. Scopul are două părți: omul stă mai puțin la rând, iar publicul se împarte mai egal între activări.
+
+Cum merge, pentru vizitator:
+
+1. Din ecranul hărții deschide lista activărilor, bifează „Mă interesează” și, opțional, alege un interval din seara aceea, în pași de un sfert de oră.
+2. Când activarea e liberă, el e destul de aproape și e în intervalul ales, primește „Essence e mai liber acum · 3 min de mers”. La apăsare se deschide harta, cu activarea marcată.
+3. Pe hartă, zonele se pot colora după aglomerație (liber, se umple, aproape plin, plin), cu aceleași praguri ca în panou și cu starea scrisă în cuvinte, nu doar culoare. Este orientativ.
+
+Anunțul nu trebuie să umple activarea până ajunge omul. Regulile:
+
+- se trimite doar dacă zona activării este liberă și nu a crescut în ultimele trei citiri;
+- doar dacă drumul pe jos este scurt, cam sub 6 minute, altfel starea se schimbă până ajunge;
+- nu pleacă la toți odată: fiecare telefon așteaptă între 0 și 4 minute, o întârziere proprie lui, și verifică din nou înainte să anunțe;
+- cel mult un anunț pe activare pe seară și unul la 10 minute, în total, pe ora serii.
+
+| Ce | La semifinală | Mai târziu |
+| --- | --- | --- |
+| Cât de liberă e o activare | Încărcarea zonei în care se află; un stand de 5 m nu se poate măsura din GPS. Pe promenadă, unde nu există capacitate, nu se anunță | Senzorii de coadă de la standuri, pe care simulatorul îi are deja |
+| Cine primește anunțul | Hotărăște fiecare telefon, cu întârzierea lui | Serverul împarte locurile libere între cei interesați și trimite atâtea anunțuri câte locuri sunt |
+| Unde stau alegerile | Doar pe telefon | Pe server, cu acord, ca partenerul să vadă interesul în agregat |
+
+**Recomandări după profil.** Recomandările de activări după vârstă și gen cer date pe care aplicația nu le are și nu le ghicește. Se construiesc doar cu un acord separat, cu profilul completat de vizitator și cu posibilitatea de a-l șterge (`docs/10-gdpr-app-store.md`). Până atunci, recomandările pot porni din ce a ales deja omul: artiștii favoriți și activările bifate.
+
 ### Limitele variantei din demo
 
 Rolul se alege la intrare, fără parolă, deci separarea nu este o măsură de securitate. Până există endpoint-urile din `docs/06-backend.md`, cererile și răspunsurile stau în browser: se văd între taburile aceluiași browser, nu între două telefoane. O parte din colegi răspund simulat; răspunsurile date de oameni reali au prioritate.
@@ -198,6 +223,8 @@ Telefoanele controlate sunt excepția, pentru că sunt ale echipei și nu aparț
 **Gata înseamnă:** fără să citească nimic, cineva care privește panoul spune în 5 secunde unde sunt cei mai mulți oameni și unde tocmai au venit alții.
 
 ### O singură hartă, pentru urmărire și control
+
+**Pe fiecare pagină este o singură hartă.** Camera de control a simulatorului rămâne o pagină separată, la `/simulare`, și nu se pune într-un cadru lângă harta panoului: două hărți pe aceeași pagină încurcă și sacadează. Harta panoului arată tot ce arată și simularea: oamenii, standurile, activările și atracțiile, cu detaliile care apar pe măsură ce mărești.
 
 Pagina `/live` este și camera de control a serii. Harta este aceeași și arată doar ce a ajuns la API: telefoane, cifre pe zone, senzori. Peste ea, simulatorul adaugă personalul (pătrate), cozile de la intrări, zonele și aleile închise și provocările în curs. Opțiunile lui stau în coloana din dreapta, la „Control”, grupate pe ce conduci: public, locuri, personal, provocări, setări.
 

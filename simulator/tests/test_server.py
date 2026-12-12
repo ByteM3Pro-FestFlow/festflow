@@ -188,6 +188,7 @@ class FakeApi:
         self.delay = 0.0
         self.in_flight = 0
         self.seen: set[str] = set()
+        self.missing: set[str] = set()  # paths this API does not have yet: 404
         # Like the API: every puppet registered, its target and `sequence`.
         self.puppets: dict[str, dict] = {}
         self.puppet_reads = 0
@@ -216,6 +217,11 @@ class FakeApi:
                 outer.in_flight += 1
                 time.sleep(outer.delay)
                 outer.in_flight -= 1
+                if self.path in outer.missing:
+                    outer.missing_calls = getattr(outer, "missing_calls", 0) + 1
+                    self.send_response(404)
+                    self.end_headers()
+                    return
                 if outer.fail > 0 or outer.status != 200:
                     outer.fail = max(0, outer.fail - 1)
                     self.send_response(503 if outer.status == 200 else outer.status)
@@ -235,7 +241,8 @@ class FakeApi:
                             {"device_id": device["device_id"], "label": "", "sequence": 0},
                         )
                 items = body.get("events") or body.get("readings") or []
-                new = [i["id"] for i in items if i.get("id") not in outer.seen]
+                ids = [i["reading_id"] if "reading_id" in i else i["id"] for i in items]
+                new = [i for i in ids if i not in outer.seen]
                 outer.seen.update(new)
                 self._reply(
                     {"accepted": len(new), "duplicates": len(items) - len(new), "rejected": []}
