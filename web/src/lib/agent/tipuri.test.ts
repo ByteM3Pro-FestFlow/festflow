@@ -14,6 +14,7 @@ const egal = <E extends true>(): E => true as E;
 type SCifra = { fel: "valoare"; n: number } | { fel: "ascuns" } | { fel: "lipsa" };
 type SModAgent = "oprit" | "supravegheat" | "autonom";
 type SStareAgent =
+  | { fel: "indisponibil"; text: string }
   | { fel: "activ" }
   | { fel: "oprit" }
   | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string };

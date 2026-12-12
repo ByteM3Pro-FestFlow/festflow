@@ -57,6 +57,8 @@ export function aplica(t: TablouAgent, ev: Eveniment): TablouAgent {
         a.stare === "aplicata" && a.sePoateAnula ? { ...a, stare: "anulata", sePoateAnula: false } : null,
       );
     case "mod": {
+      // Un agent neconfigurat pe server nu are mod de schimbat.
+      if (t.stare.fel === "indisponibil") return t;
       const stare = stareDupaMod(ev.mod, t.stare);
       return ev.mod === t.mod && stare === t.stare ? t : { ...t, mod: ev.mod, stare };
     }
