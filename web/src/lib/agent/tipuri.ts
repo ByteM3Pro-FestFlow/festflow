@@ -10,7 +10,7 @@ export type StareAgent =
   | { fel: "oprit" }
   | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string /* ora serii, "21:40" */ };
 export type StareActiune =
-  | "propusa" | "in_executie" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
+  | "propusa" | "in_executie" | "in_anulare" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
 /** `automata`: agentul o aplică singur; `cu_accept`: așteaptă acceptul omului. */
 export type Treapta = "automata" | "cu_accept";
 export type Autor = "regula" | "agent" | "om";
@@ -28,13 +28,15 @@ export type Actiune = {
   expiraInMin?: number;
   /** Textul limitei care a oprit-o; doar la "refuzata". */
   motivRefuz?: string;
-  /** Ora serii la care a fost aplicată; doar la "aplicata" și "anulata". */
+  /** Ora serii la care a fost aplicată; doar la "aplicata", "in_anulare" și "anulata". */
   aplicataLa?: string;
+  /** De ce a fost refuzată ultima anulare cerută de om; doar la "aplicata". */
+  anulareRefuzata?: string;
   /** Vine de la server: anularea mai este posibilă. */
   sePoateAnula: boolean;
 };
-/** Un rând din rezultatul măsurat după o decizie: `maiBine` spune în ce sens e o îmbunătățire. */
-export type RandRezultat = { eticheta: string; inainte: Cifra; dupa: Cifra; unitate?: string; maiBine: "scade" | "creste" };
+/** Un rând din rezultatul măsurat după o decizie: `maiBine` spune în ce sens e o îmbunătățire, dacă serverul o știe. */
+export type RandRezultat = { eticheta: string; inainte: Cifra; dupa: Cifra; unitate?: string; maiBine?: "scade" | "creste" };
 export type Rezultat = { masuratLa: string; randuri: RandRezultat[] };
 export type Decizie = {
   id: string;
@@ -46,6 +48,10 @@ export type Decizie = {
   actiuni: Actiune[];
   rezultat: Rezultat | null;
   simulat: boolean;
+  /** "actiune": are acțiuni. "fara_actiune": agentul a hotărât să nu facă nimic, cu motiv. "intrebare": îl întreabă pe om. */
+  fel: "actiune" | "fara_actiune" | "intrebare";
+  /** Întrebarea pentru om; doar la "intrebare". Răspunsul se dă în chat. */
+  intrebare?: string;
 };
 /** Personalul unei porți față de sosirile din următoarele 15 minute. */
 export type PoartaPersonal = {

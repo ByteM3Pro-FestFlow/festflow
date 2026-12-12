@@ -25,6 +25,7 @@ const decizie = (id: string, actiuni: Actiune[], laOra = "21:30"): Decizie => ({
   actiuni,
   rezultat: null,
   simulat: true,
+  fel: "actiune",
 });
 
 const tablou = (decizii: Decizie[], extra: Partial<TablouAgent> = {}): TablouAgent => ({
@@ -77,12 +78,37 @@ test("respingerea trece acțiunile propuse în respinse", () => {
   assert.equal(t.decizii[0].actiuni[0].expiraInMin, undefined);
 });
 
-test("anularea trece în anulate doar acțiunile aplicate care se pot anula", () => {
+test("anularea trece în anulare doar acțiunile aplicate care se pot anula", () => {
   const t = aplica(baza(), { fel: "anuleaza", decizieId: "d3" });
+  assert.deepEqual(stari(t, "d3"), ["in_anulare", "aplicata"]);
+  const [a4] = t.decizii[2].actiuni;
+  assert.equal(a4.aplicataLa, "21:10", "ora la care fusese aplicată rămâne");
+});
+
+test("o anulare reușită trece acțiunile în anulare în anulate, iar acestea nu se mai anulează", () => {
+  const t = aplica(aplica(baza(), { fel: "anuleaza", decizieId: "d3" }), { fel: "anulata", decizieId: "d3" });
   assert.deepEqual(stari(t, "d3"), ["anulata", "aplicata"]);
   const [a4] = t.decizii[2].actiuni;
-  assert.equal(a4.sePoateAnula, false, "o acțiune anulată nu se mai anulează");
-  assert.equal(a4.aplicataLa, "21:10", "ora la care fusese aplicată rămâne");
+  assert.equal(a4.sePoateAnula, false);
+  assert.equal(a4.aplicataLa, "21:10");
+  assert.equal(aplica(t, { fel: "anulata", decizieId: "d3" }), t, "a doua oară nu schimbă nimic");
+  assert.equal(aplica(t, { fel: "anulare_refuzata", decizieId: "d3", text: "Nu." }), t, "nici un refuz după ce s-a anulat");
+});
+
+test("o anulare refuzată întoarce acțiunile la aplicate, cu motivul refuzului", () => {
+  const inAnulare = aplica(baza(), { fel: "anuleaza", decizieId: "d3" });
+  const t = aplica(inAnulare, { fel: "anulare_refuzata", decizieId: "d3", text: "Angajații sunt deja la post." });
+  assert.deepEqual(stari(t, "d3"), ["aplicata", "aplicata"]);
+  const [a4, a5] = t.decizii[2].actiuni;
+  assert.equal(a4.anulareRefuzata, "Angajații sunt deja la post.");
+  assert.equal(a4.sePoateAnula, true, "serverul spune dacă se mai poate anula; aici nu s-a schimbat");
+  assert.equal(a5, inAnulare.decizii[2].actiuni[1], "acțiunea care nu era în anulare rămâne neatinsă");
+  assert.equal(aplica(t, { fel: "anulare_refuzata", decizieId: "d3", text: "Nu." }), t, "al doilea refuz nu schimbă nimic");
+  assert.equal(aplica(t, { fel: "anulata", decizieId: "d3" }), t, "nici o confirmare după refuz");
+  // O nouă anulare șterge motivul vechi.
+  const iar = aplica(t, { fel: "anuleaza", decizieId: "d3" });
+  assert.equal(iar.decizii[2].actiuni[0].stare, "in_anulare");
+  assert.equal(iar.decizii[2].actiuni[0].anulareRefuzata, undefined);
 });
 
 test("un eveniment care nu se potrivește întoarce același obiect", () => {
@@ -96,6 +122,11 @@ test("un eveniment care nu se potrivește întoarce același obiect", () => {
     aplica(t, { fel: "anuleaza", decizieId: "necunoscuta" }),
     aplica(t, { fel: "executata", decizieId: "d1" }),
     aplica(t, { fel: "executata", decizieId: "necunoscuta" }),
+    aplica(t, { fel: "anulata", decizieId: "d3" }),
+    aplica(t, { fel: "anulata", decizieId: "necunoscuta" }),
+    aplica(t, { fel: "anulare_refuzata", decizieId: "d3", text: "Nu." }),
+    aplica(t, { fel: "anulare_refuzata", decizieId: "d1", text: "Nu." }),
+    aplica(t, { fel: "anulare_refuzata", decizieId: "necunoscuta", text: "Nu." }),
     aplica(t, { fel: "sterge_regula", id: "necunoscuta" }),
     aplica(t, { fel: "mod", mod: "autonom" }),
   ];

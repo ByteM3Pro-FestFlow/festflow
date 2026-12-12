@@ -8,6 +8,8 @@ export type Eveniment =
   | { fel: "respinge"; decizieId: string }
   | { fel: "anuleaza"; decizieId: string }
   | { fel: "executata"; decizieId: string }
+  | { fel: "anulata"; decizieId: string }
+  | { fel: "anulare_refuzata"; decizieId: string; text: string }
   | { fel: "mod"; mod: ModAgent }
   | { fel: "sterge_regula"; id: string }
   | { fel: "decizie_noua"; decizie: Decizie };
@@ -37,6 +39,13 @@ const faraTermen = (a: Actiune): Actiune => {
   return b;
 };
 
+/** Scoate motivul unei anulări refuzate mai demult: omul cere din nou. */
+const faraRefuzAnulare = (a: Actiune): Actiune => {
+  const b = { ...a };
+  delete b.anulareRefuzata;
+  return b;
+};
+
 function stareDupaMod(mod: ModAgent, stare: StareAgent): StareAgent {
   if (mod === "oprit") return stare.fel === "oprit" ? stare : { fel: "oprit" };
   return stare.fel === "activ" || stare.fel === "pauza" ? stare : { fel: "activ" };
@@ -53,9 +62,11 @@ export function aplica(t: TablouAgent, ev: Eveniment): TablouAgent {
         a.stare === "in_executie" ? { ...a, stare: "aplicata", aplicataLa: t.oraSerii, sePoateAnula: true } : null,
       );
     case "anuleaza":
-      return inActiuni(t, ev.decizieId, (a) =>
-        a.stare === "aplicata" && a.sePoateAnula ? { ...a, stare: "anulata", sePoateAnula: false } : null,
-      );
+      return inActiuni(t, ev.decizieId, (a) => (a.stare === "aplicata" && a.sePoateAnula ? { ...faraRefuzAnulare(a), stare: "in_anulare" } : null));
+    case "anulata":
+      return inActiuni(t, ev.decizieId, (a) => (a.stare === "in_anulare" ? { ...a, stare: "anulata", sePoateAnula: false } : null));
+    case "anulare_refuzata":
+      return inActiuni(t, ev.decizieId, (a) => (a.stare === "in_anulare" ? { ...a, stare: "aplicata", anulareRefuzata: ev.text } : null));
     case "mod": {
       const stare = stareDupaMod(ev.mod, t.stare);
       return ev.mod === t.mod && stare === t.stare ? t : { ...t, mod: ev.mod, stare };

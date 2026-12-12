@@ -7,7 +7,7 @@ import type { Actiune, Cifra, StareActiune } from "./tipuri.ts";
 
 const t = TABLOU_PROBA;
 const actiuni = (): Actiune[] => t.decizii.flatMap((d) => d.actiuni);
-const STARI: StareActiune[] = ["propusa", "in_executie", "aplicata", "refuzata", "respinsa", "anulata", "expirata", "esuata"];
+const STARI: StareActiune[] = ["propusa", "in_executie", "in_anulare", "aplicata", "refuzata", "respinsa", "anulata", "expirata", "esuata"];
 
 /** Unitățile care nu numără vizitatori: minute, procente, angajați. Orice altă cifră numără oameni din public. */
 const NU_SUNT_VIZITATORI = new Set(["min", "%", "angajați"]);
@@ -46,6 +46,12 @@ test("o decizie aplicată are rezultatul măsurat, înainte și după", () => {
   assert.ok(d.rezultat.randuri.length > 0);
 });
 
+test("o acțiune în anulare și una aplicată a cărei anulare a fost refuzată", () => {
+  const inAnulare = actiuni().find((x) => x.stare === "in_anulare");
+  assert.ok(inAnulare?.aplicataLa);
+  assert.ok(actiuni().some((x) => x.stare === "aplicata" && x.anulareRefuzata));
+});
+
 test("o acțiune refuzată spune limita care a oprit-o", () => {
   const a = actiuni().find((x) => x.stare === "refuzata");
   assert.ok(a?.motivRefuz);
@@ -59,8 +65,34 @@ test("câmpurile care țin de o stare apar doar la ea", () => {
   for (const a of actiuni()) {
     if (a.expiraInMin !== undefined) assert.equal(a.stare, "propusa", a.id);
     if (a.motivRefuz !== undefined) assert.equal(a.stare, "refuzata", a.id);
-    if (a.aplicataLa !== undefined) assert.ok(a.stare === "aplicata" || a.stare === "anulata", a.id);
+    if (a.aplicataLa !== undefined) assert.ok(a.stare === "aplicata" || a.stare === "in_anulare" || a.stare === "anulata", a.id);
+    if (a.anulareRefuzata !== undefined) assert.equal(a.stare, "aplicata", a.id);
   }
+});
+
+test("o decizie fără acțiune și o întrebare pentru om, ambele fără acțiuni", () => {
+  const nimic = t.decizii.filter((d) => d.fel === "fara_actiune");
+  const intrebari = t.decizii.filter((d) => d.fel === "intrebare");
+  assert.equal(nimic.length, 1);
+  assert.equal(intrebari.length, 1);
+  for (const d of [...nimic, ...intrebari]) assert.deepEqual(d.actiuni, [], d.id);
+  assert.ok(intrebari[0].intrebare && intrebari[0].intrebare.endsWith("?"));
+  for (const d of t.decizii) if (d.fel !== "intrebare") assert.equal(d.intrebare, undefined, d.id);
+  for (const d of t.decizii) if (d.fel === "actiune") assert.ok(d.actiuni.length > 0, d.id);
+});
+
+test("o decizie are cinci dovezi, deci cardul arată doar o parte din ele", () => {
+  assert.ok(t.decizii.some((d) => d.dovezi.length >= 5));
+});
+
+test("rezultatul este măsurat la 10 minute după decizie", () => {
+  const minute = (o: string) => {
+    const [h, m] = o.split(":").map(Number);
+    return (h < 12 ? h + 24 : h) * 60 + m;
+  };
+  const cuRezultat = t.decizii.filter((d) => d.rezultat);
+  assert.ok(cuRezultat.length > 0);
+  for (const d of cuRezultat) assert.equal(minute(d.rezultat!.masuratLa) - minute(d.laOra), 10, d.id);
 });
 
 test("o dovadă și sosirile unei porți sunt ascunse sub 10 telefoane", () => {

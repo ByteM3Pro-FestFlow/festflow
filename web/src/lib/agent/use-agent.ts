@@ -1,8 +1,9 @@
 "use client";
 
 // Datele secțiunii „Agent”. Deocamdată vin din datele de probă, iar comenzile le schimbă prin `aplica`, cu întârzierea
-// unui server: răspunsul după ~400 ms, o decizie acceptată devine aplicată după încă ~800 ms. Starea este una pentru
-// toată aplicația (numărul din bara laterală și pagina văd aceeași), deci rămâne și când omul trece prin alte secțiuni.
+// unui server: răspunsul după ~400 ms, o decizie acceptată devine aplicată după încă ~800 ms, iar una anulată trece
+// prin „în anulare” și devine anulată tot după ~800 ms. Starea este una pentru toată aplicația (numărul din bara
+// laterală și pagina văd aceeași), deci rămâne și când omul trece prin alte secțiuni.
 import { useSyncExternalStore } from "react";
 import { TABLOU_PROBA } from "./date-proba";
 import { type Eveniment, aplica, asteaptaAccept } from "./stare";
@@ -59,7 +60,10 @@ const COMENZI: ComenziAgent = {
       dupa(EXECUTIE_MS, () => trimite({ fel: "executata", decizieId })),
     ),
   respinge: (decizieId) => comanda({ fel: "respinge", decizieId }, "Decizia nu mai așteaptă acceptul."),
-  anuleaza: (decizieId) => comanda({ fel: "anuleaza", decizieId }, "Decizia nu mai poate fi anulată."),
+  anuleaza: (decizieId) =>
+    comanda({ fel: "anuleaza", decizieId }, "Decizia nu mai poate fi anulată.", () =>
+      dupa(EXECUTIE_MS, () => trimite({ fel: "anulata", decizieId })),
+    ),
   schimbaModul: (mod) => comanda({ fel: "mod", mod }, "Agentul este deja în acest mod."),
   stergeRegula: (id) => comanda({ fel: "sterge_regula", id }, "Regula nu mai există."),
 };

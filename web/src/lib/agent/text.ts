@@ -4,6 +4,7 @@ import type { Cifra, Decizie, ModAgent, StareActiune } from "./tipuri";
 export const STARI: Record<StareActiune, string> = {
   propusa: "Așteaptă acceptul",
   in_executie: "Se aplică",
+  in_anulare: "Se anulează",
   aplicata: "Aplicată",
   refuzata: "Oprită de o limită",
   respinsa: "Respinsă",
@@ -37,8 +38,8 @@ export function textSecunde(sec: number): string {
 /** O parte din 1, ca procent întreg: 0,94 → „94%”. */
 export const textProcent = (x: number) => `${Math.round(x * 100)}%`;
 
-// Ce cere atenție întâi: o propunere, apoi ce rulează, apoi ce a mers prost; la urmă ce s-a încheiat.
-const ORDINE: StareActiune[] = ["propusa", "in_executie", "esuata", "refuzata", "aplicata", "anulata", "respinsa", "expirata"];
+// Ce cere omul întâi: o propunere, apoi ce rulează (o execuție sau o anulare), apoi ce s-a aplicat și se mai poate anula; la urmă ce s-a oprit.
+const ORDINE: StareActiune[] = ["propusa", "in_executie", "in_anulare", "aplicata", "anulata", "refuzata", "esuata", "respinsa", "expirata"];
 
 /** Starea arătată pentru o decizie întreagă: a acțiunii ei care cere atenție întâi. */
 export const stareaDeciziei = (d: Decizie): StareActiune | null =>

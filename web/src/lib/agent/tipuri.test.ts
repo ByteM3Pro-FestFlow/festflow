@@ -17,7 +17,7 @@ type SStareAgent =
   | { fel: "activ" }
   | { fel: "oprit" }
   | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string };
-type SStareActiune = "propusa" | "in_executie" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
+type SStareActiune = "propusa" | "in_executie" | "in_anulare" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
 type STreapta = "automata" | "cu_accept";
 type SAutor = "regula" | "agent" | "om";
 type SLoc = { fel: "poarta" | "zona" | "stand" | "alee" | "incident"; id: string; nume: string };
@@ -32,9 +32,10 @@ type SActiune = {
   expiraInMin?: number;
   motivRefuz?: string;
   aplicataLa?: string;
+  anulareRefuzata?: string;
   sePoateAnula: boolean;
 };
-type SRandRezultat = { eticheta: string; inainte: SCifra; dupa: SCifra; unitate?: string; maiBine: "scade" | "creste" };
+type SRandRezultat = { eticheta: string; inainte: SCifra; dupa: SCifra; unitate?: string; maiBine?: "scade" | "creste" };
 type SRezultat = { masuratLa: string; randuri: SRandRezultat[] };
 type SDecizie = {
   id: string;
@@ -46,6 +47,8 @@ type SDecizie = {
   actiuni: SActiune[];
   rezultat: SRezultat | null;
   simulat: boolean;
+  fel: "actiune" | "fara_actiune" | "intrebare";
+  intrebare?: string;
 };
 type SPoartaPersonal = {
   id: string;
