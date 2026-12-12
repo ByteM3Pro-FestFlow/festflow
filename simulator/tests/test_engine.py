@@ -588,6 +588,40 @@ def test_a_wave_announced_ahead_arrives_after_its_lead_and_reports_its_approach(
     assert all(t0 + lead <= a.arrived_t for a in members)
 
 
+# A lead-0 wave of 300 ticket holders with the app, spread over an hour, on `teren-gol`,
+# played to t + 4000 s, measured on the code before `lead_s` existed (feat/simulator at
+# 10e1266) with the run in `test_a_wave_without_lead_reports_no_approach`.
+LEAD0_WAVE_DIGEST = "10036a12e6056e52e7cbca445b825a655f990130010b8aba4930c676dc9d4167"
+LEAD0_WAVE_EV_COUNTS = {
+    "zone_enter": 866,
+    "zone_exit": 343,
+    "location": 6808,
+    "approach": 0,
+    "sensor_readings": 78,
+}
+
+
+def test_a_wave_without_lead_reports_no_approach():
+    """Without a lead, nobody in a wave reports an approach, however long its spread."""
+
+    def run() -> Engine:
+        e = empty(emit=True)
+        wave = {"cmd": "wave", "count": 300, "gate": "poarta-vest", "spread_s": 3600}
+        wave_id = e.command(wave | {"ticket_share": 1.0, "app_share": 1.0})["wave_id"]
+        devices = {a.device_id for gid in e.waves[wave_id]["groups"] for a in e.groups[gid].members}
+        e.advance(4000)
+        assert e.approaching == 0 and e.inside == 300
+        assert not [
+            ev for ev in e.outbox if ev["type"] == "approach" and ev["device_id"] in devices
+        ]
+        return e
+
+    a, b = run(), run()
+    assert a.rng.getstate() == b.rng.getstate()
+    assert digest(a) == LEAD0_WAVE_DIGEST and a.ev_counts == LEAD0_WAVE_EV_COUNTS
+    assert failures(a) == []
+
+
 def test_a_wave_announced_ahead_still_comes_in_manual_mode():
     e = empty(staff_gate=0)
     e.command({"cmd": "mode", "mode": "manual"})
@@ -1044,6 +1078,32 @@ def test_a_gap_in_the_programme_absorbs_a_delay():
     assert hours(e, oscar) == ("20:15", "20:50")  # moved 5 minutes, not 30, no added gap
     assert programme(e)[oscar.index + 1 :] == planned[oscar.index + 1 :]  # NAV at 21:10
     assert_programme_holds(e)
+
+
+def test_the_minimum_left_before_closing_is_ten_minutes_or_the_whole_set():
+    e = empty()
+    ian = e.perfs[-1]  # 05:00–06:00
+    delay(e, "ian", 3000)
+    assert hours(e, ian) == ("05:50", "06:00") and ian.end_t - ian.start_t == 600
+    e = empty()
+    ian = e.perfs[-1]
+    before, logged = programme(e), len(e.log_entries)
+    with pytest.raises(CommandError, match="IAN"):
+        delay(e, "ian", 3001)  # 599 s left
+    assert programme(e) == before and len(e.log_entries) == logged
+    delay(e, "ian", 1800)  # cut at closing, shorter than its hour but over ten minutes
+    assert hours(e, ian) == ("05:30", "06:00")
+    assert_programme_holds(e)
+    # A set shorter than ten minutes keeps its own length as the minimum: it may move.
+    short = dataclasses.replace(
+        LINEUP.performances[-1], start_t=at("05:00"), end_t=at("05:00") + 300
+    )
+    lineup = dataclasses.replace(LINEUP, performances=[*LINEUP.performances[:-1], short])
+    e = Engine(WORLD, lineup, load_scenario("teren-gol"))
+    delay(e, "ian", 60)
+    assert hours(e, e.perfs[-1]) == ("05:01", "05:06")
+    with pytest.raises(CommandError, match="IAN"):
+        delay(e, "ian", 3300)  # 05:56: only 240 s of its 300 left
 
 
 def test_delays_in_a_row_keep_the_programme_whole():
