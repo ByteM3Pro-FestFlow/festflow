@@ -10,9 +10,12 @@ după `CONFIRMATION`, cu ora la care a intrat. De aceea amândouă se numără p
 moment, ultimul pe care îl acoperă și una, și cealaltă; altfel raportul ar sări la fiecare citire.
 """
 
-from collections.abc import Iterable
+import json
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import cache
+from pathlib import Path
 
 from sqlalchemy import Row, func, select
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -26,7 +29,9 @@ from festflow.services.visits import CONFIRMATION, Phone
 
 # Atâtea secunde reale fără nicio citire primită și senzorul apare „fără date”.
 SILENCE_SECONDS = 60
+# „Ultimele 5 minute”: pe ceasul evenimentului pentru citirile `event`, reale pentru cele `wall`.
 RECENT = timedelta(minutes=5)
+AUDIENCES: tuple[schemas.Audience, ...] = ("ticket", "promenade")
 # Un telefon de la marginea unei zone iese și reintră după GPS, fără să treacă prin poartă, iar
 # senzorul nu îl numără a doua oară. În simulare, jumătate dintre reintrări vin în cel mult două
 # minute; cine iese cu adevărat și se întoarce lipsește mai mult de atât.
@@ -43,6 +48,9 @@ class Reading:
     end: datetime
     count: int
     direction: str
+    wall: bool
+    """Citirea vine pe ceasul real, deci de la un senzor real."""
+    received_at: datetime
 
     def entering(self, start: datetime, end: datetime) -> float:
         """Intrările care cad în `[start, end]`, socotind trecerile întinse egal pe interval."""
@@ -66,8 +74,23 @@ class Gate:
     """Ora reală la care serverul a primit ultima citire, oricare ar fi momentul ei."""
 
     @property
+    def access(self) -> str:
+        # Harta are ultimul cuvânt: o coloană rămasă în urmă nu trebuie să bage personalul în reper.
+        return "staff" if self.sensor.gate_id in _staff_gates() else self.sensor.access
+
+    @property
     def counts_visitors(self) -> bool:
-        return self.sensor.access == "public"
+        return self.access == "public"
+
+
+@cache
+def _staff_gates() -> frozenset[str]:
+    """Porțile personalului din harta demo (`access: staff`)."""
+    demo_map = json.loads((Path(__file__).parents[1] / "seed_data/demo-map.geojson").read_text())
+    gates = (feature["properties"] for feature in demo_map["features"])
+    return frozenset(
+        gate["id"] for gate in gates if gate["kind"] == "gate" and gate.get("access") == "staff"
+    )
 
 
 async def load_gates(connection: AsyncConnection, event_id: str, clock: Clock) -> list[Gate]:
@@ -105,7 +128,12 @@ async def load_gates(connection: AsyncConnection, event_id: str, clock: Clock) -
             continue
         window = timedelta(seconds=row.window_seconds)
         start = clock.to_event(row.measured_at - window, row.time_basis)
-        readings[row.sensor_id].append(Reading(min(start, end), end, row.count, row.direction))
+        readings[row.sensor_id].append(
+            Reading(
+                min(start, end), end, row.count, row.direction,
+                wall=row.time_basis == "wall", received_at=row.received_at,
+            )  # fmt: skip
+        )
     return [
         Gate(
             sensor=sensor,
@@ -117,17 +145,20 @@ async def load_gates(connection: AsyncConnection, event_id: str, clock: Clock) -
     ]
 
 
-def _judged_at(clock: Clock) -> datetime:
-    """Ora reală față de care se măsoară tăcerea: acum sau, în pauză, clipa în care a început.
+def _silence(clock: Clock, since: datetime) -> float:
+    """Secundele reale trecute de la `since`, fără cele în care simularea a stat.
 
-    Cât simularea stă, senzorii virtuali nu au ce trimite; starea lor rămâne cea de la oprire.
+    Cât simularea stă, senzorii virtuali nu au ce trimite: starea lor rămâne cea de la oprire,
+    iar la pornire nu apar toți „fără date” până la prima citire.
     """
-    paused_since = None
-    for anchor in reversed(clock.anchors):
-        if anchor.running:
-            break
-        paused_since = anchor.wall
-    return paused_since or clock.wall_now
+    walls = [anchor.wall for anchor in clock.anchors]
+    # Înainte de prima ancoră, ceasul era cel real, deci mergea.
+    spans = zip([since, *walls], [*walls, clock.wall_now], [True, *(a.running for a in clock.anchors)])
+    return sum(
+        max((min(end, clock.wall_now) - max(start, since)).total_seconds(), 0.0)
+        for start, end, running in spans
+        if running
+    )
 
 
 def version(gates: Iterable[Gate]) -> tuple:
@@ -141,11 +172,13 @@ def counts(
     """Contoarele unei seri. Seara unui senzor începe la `opens_at`, când s-a încheiat cea
     dinainte: porțile se deschid înaintea primului concert, iar trecerile de atunci sunt ale ei.
     """
-    silent_before = _judged_at(clock) - timedelta(seconds=SILENCE_SECONDS)
 
     def count(gate: Gate) -> schemas.SensorCount:
         sensor = gate.sensor
-        heard = gate.last_received is not None and gate.last_received >= silent_before
+        heard = (
+            gate.last_received is not None
+            and _silence(clock, gate.last_received) <= SILENCE_SECONDS
+        )
         tonight = [
             reading for reading in gate.readings if opens_at < reading.end <= night.ends_at
         ]
@@ -154,7 +187,7 @@ def counts(
             name=sensor.name,
             gate_id=sensor.gate_id,
             zone_id=sensor.zone_id,
-            access=sensor.access,
+            access=gate.access,
             location=schemas.Coordinates(lat=sensor.lat, lon=sensor.lon),
             virtual=gate.virtual,
             status="ok" if heard else "no_data",
@@ -169,8 +202,15 @@ def counts(
             shown.total_out = sum(r.count for r in tonight if r.direction == "out")
         if heard:
             # Ultimele 5 minute ale unui senzor care tace nu se cunosc; zero ar fi o afirmație.
-            recent = clock.now - RECENT
-            shown.last_5m = sum(reading.count for reading in tonight if reading.end > recent)
+            # La viteza 72, 5 minute de eveniment sunt 4 secunde reale: omul care trece prin fața
+            # senzorului real ar dispărea imediat. Citirile `wall` se numără deci după ora reală
+            # la care au sosit; cele `event`, pe ceasul evenimentului.
+            recent, recently_received = clock.now - RECENT, clock.wall_now - RECENT
+            shown.last_5m = sum(
+                reading.count
+                for reading in tonight
+                if (reading.received_at > recently_received if reading.wall else reading.end > recent)
+            )
         return shown
 
     return schemas.SensorCounts(
@@ -188,28 +228,32 @@ def counts(
 def _reference(gates: list[Gate], start: datetime, end: datetime) -> tuple[float, datetime] | None:
     """Intrările numărate la porțile date de la `start` și momentul până la care sunt numărate.
 
-    Momentul este cel mai devreme dintre `end` și ultima citire a fiecărei porți care a trimis
-    ceva: dincolo de el, o poartă nu a spus încă nimic. `None` dacă nu a trimis niciuna.
+    Momentul este cel mai devreme dintre `end` și ultima citire a fiecărei porți: dincolo de el,
+    o poartă nu a spus încă nimic. O poartă care tace de la un moment încolo oprește deci
+    numărătoarea acolo, pentru toate, iar factorul rămâne cel de atunci, nu unul strâmb.
+
+    `None` dacă vreo poartă nu a trimis nimic în seara aceasta: telefoanele intrate pe la ea ar
+    rămâne în eșantion fără să fie în reper, iar factorul ar ieși prea mic.
     """
-    heard = [gate for gate in gates if gate.readings and gate.readings[-1].end > start]
-    if not heard:
+    if not gates or not all(gate.readings and gate.readings[-1].end > start for gate in gates):
         return None
-    until = min(end, *(gate.readings[-1].end for gate in heard))
-    entered = sum(reading.entering(start, until) for gate in heard for reading in gate.readings)
+    until = min(end, *(gate.readings[-1].end for gate in gates))
+    entered = sum(reading.entering(start, until) for gate in gates for reading in gate.readings)
     return entered, until
 
 
 def _entries(
-    phones: Iterable[Phone], audience: schemas.Audience, zone_ids: set[str | None],
+    phones: Iterable[Phone], audiences: Collection[schemas.Audience], zone_ids: set[str | None],
     start: datetime, end: datetime,
 ) -> tuple[int, int]:  # fmt: skip
-    """Intrările telefoanelor unui public în zonele date, în `[start, end]`, și câte telefoane sunt.
+    """Intrările telefoanelor din publicurile date în zonele date, în `[start, end]`, și câte
+    telefoane sunt.
 
     O vizită începută la mai puțin de `REENTRY` de la ieșirea din aceeași zonă nu este o intrare.
     """
     each = []
     for phone in phones:
-        if phone.audience != audience:
+        if phone.audience not in audiences:
             continue
         entries = 0
         left: dict[str, datetime] = {}
@@ -255,19 +299,26 @@ def scaling(
     others = [gate for gate in visitors if not gate.sensor.requires_ticket]
 
     counted = _reference(ticketed, opens_at, end)
-    zones = {gate.sensor.zone_id for gate in ticketed if gate.readings}
-    entries = _entries(phones, "ticket", zones, opens_at, counted[1] if counted else end)
+    zones = {gate.sensor.zone_id for gate in ticketed}
+    entries = _entries(phones, ["ticket"], zones, opens_at, counted[1] if counted else end)
     ticket = _factor("ticket", counted and counted[0], *entries)
 
     counted = _reference(others, opens_at, end)
     until = counted[1] if counted else end
+    if counted and ticket.basis == "none":
+        # Fără factorul `ticket`, oamenii cu bilet nu se pot scădea din intrările în complex:
+        # promenada i-ar primi pe toți cei cu bilet și fără aplicație. Cele două publicuri iau
+        # atunci același factor, din toate intrările în complex și din toate telefoanele intrate.
+        # Totalul rămâne cel numărat la porți; împărțirea presupune aceeași pondere a aplicației.
+        entries = _entries(phones, AUDIENCES, {perimeter_id}, opens_at, until)
+        return [_factor(audience, counted[0], *entries) for audience in AUDIENCES]
     reference = None
     if counted:
-        with_ticket, devices = _entries(phones, "ticket", {perimeter_id}, opens_at, until)
+        with_ticket, devices = _entries(phones, ["ticket"], {perimeter_id}, opens_at, until)
         # Un grup sub prag nu se scade: s-ar afla din reper, iar porțile se văd oricum.
         known = with_ticket * ticket.factor if devices >= estimates.MIN_GROUP else 0.0
         reference = max(counted[0] - known, 0.0)
-    entries = _entries(phones, "promenade", {perimeter_id}, opens_at, until)
+    entries = _entries(phones, ["promenade"], {perimeter_id}, opens_at, until)
     return [ticket, _factor("promenade", reference, *entries)]
 
 

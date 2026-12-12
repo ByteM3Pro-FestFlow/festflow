@@ -14,9 +14,12 @@ depends_on: str | None = None
 
 
 def upgrade() -> None:
-    # Senzorii existenți sunt la porți pentru vizitatori; intrarea personalului vine din hartă.
+    # Senzorii existenți sunt la porți pentru vizitatori, în afară de cel de mai jos.
     op.add_column('sensors', sa.Column('access', sa.Text(), server_default='public', nullable=False))
     op.create_check_constraint(op.f('ck_sensors_access'), 'sensors', "access IN ('public', 'staff')")
+    # Senzorul real stă la intrarea personalului. Fără asta, până la următoarea încărcare a
+    # datelor demo, trecerile lui ar intra în reperul promenadei.
+    op.execute("UPDATE sensors SET access = 'staff' WHERE gate_id = 'poarta-personal'")
 
 
 def downgrade() -> None:
