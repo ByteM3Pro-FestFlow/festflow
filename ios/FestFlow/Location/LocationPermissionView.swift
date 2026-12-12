@@ -24,7 +24,7 @@ struct LocationPermissionView: View {
                         isDone: permission.access == .always
                     )
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: Theme.Space.s) {
                         Text("Ce pleacă de pe telefon")
                             .font(.headline)
                         Text("Zonele vizitate și poziții rare din incintă, iar cu bilet activ, în ziua evenimentului, și cât de aproape ești și ora estimată a sosirii. Toate fără numele tău. Organizatorul vede doar totaluri de grup, ca să știe de câți oameni are nevoie la baruri și la intrări.")
@@ -37,7 +37,7 @@ struct LocationPermissionView: View {
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                .padding(.vertical, 12)
+                .padding(.vertical, Theme.Space.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(Theme.background)
@@ -60,7 +60,7 @@ struct LocationPermissionView: View {
                 .font(.title2)
                 .foregroundStyle(isDone ? Theme.open : Theme.secondaryText)
                 .accessibilityLabel(isDone ? "Pasul \(number), acordat" : "Pasul \(number)")
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 Text(title).font(.headline)
                 Text(detail).foregroundStyle(Theme.secondaryText)
             }
@@ -82,9 +82,9 @@ struct LocationPermissionView: View {
                 Button("Permite „Întotdeauna”") { permission.requestAlways() }
                     .buttonStyle(PrimaryButtonStyle())
                 if permission.isApproximate {
-                    Button("Deschide Setări", action: openSettings).frame(minHeight: 44)
+                    Button(action: openSettings) { textButtonLabel("Deschide Setări") }
                 } else {
-                    Button("Rămâi la „În timpul utilizării”") { dismiss() }.frame(minHeight: 44)
+                    Button { dismiss() } label: { textButtonLabel("Rămâi la „În timpul utilizării”") }
                 }
             case .whileUsing(canAskForAlways: false):
                 note("Pentru „Întotdeauna”, alege „Localizare” în Setări.")
@@ -99,9 +99,17 @@ struct LocationPermissionView: View {
             }
         }
         .padding(.horizontal, Theme.gutter)
-        .padding(.vertical, 12)
+        .padding(.vertical, Theme.Space.m)
         .frame(maxWidth: .infinity)
         .background(Theme.background)
+    }
+
+    /// Înălțimea stă în etichetă, nu în jurul butonului: un `.frame` pus pe buton lărgește doar locul, nu și
+    /// zona care răspunde la atingere, care rămânea cât rândul de text.
+    private func textButtonLabel(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
     }
 
     private func note(_ text: String) -> some View {
