@@ -81,4 +81,19 @@ export const PUNCTE_INTERES = elemente("poi").map(({ properties: p, geometry }) 
   pct: geometry.coordinates,
 }));
 
+const contine = (contur: Punct[], [lon, lat]: Punct) => {
+  let inauntru = false;
+  for (let i = 0, j = contur.length - 1; i < contur.length; j = i++) {
+    const [x1, y1] = contur[i];
+    const [x2, y2] = contur[j];
+    if (y1 > lat !== y2 > lat && lon < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1) inauntru = !inauntru;
+  }
+  return inauntru;
+};
+/** Zona în care cade un punct, promenada dacă e doar în perimetru, sau `null` în afara incintei. */
+export const zonaLa = (pct: Punct): ZonaId | null =>
+  contine(PERIMETRU.geometry.coordinates[0], pct)
+    ? (ZONE.find((z) => z.capacitate !== null && contine(z.contur, pct))?.id ?? PERIMETRU.properties.id)
+    : null;
+
 export const PROMENADA: ZonaId = PERIMETRU.properties.id;

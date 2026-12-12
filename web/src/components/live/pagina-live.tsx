@@ -3,12 +3,12 @@
 import NumberFlow from "@number-flow/react";
 import { useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { FlaskConical, Smartphone } from "lucide-react";
+import { CircleCheck, CircleDashed, FlaskConical, Smartphone } from "lucide-react";
 import { CENTRE } from "@/components/panou/harta";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { CADRU, type Punct, ZONE, type ZonaId } from "@/lib/harta";
-import { type Estimare, type Marioneta, type Moment, numeZona, oraLocala, useLive, useMarionete, useOra } from "@/lib/live";
+import { CADRU, PROMENADA, type Punct, ZONE, type ZonaId, zonaLa } from "@/lib/harta";
+import { type Estimare, type Marioneta, type Moment, type PunctLive, numeZona, oraLocala, useLive, useMarionete, useOra } from "@/lib/live";
 import { cn } from "@/lib/utils";
 import { HartaLive } from "./harta-live";
 
@@ -41,8 +41,43 @@ const durata = (secunde: number) => {
   return ore > 0 ? `${ore} h ${String(minute).padStart(2, "0")} min` : `${minute}:${String(s % 60).padStart(2, "0")}`;
 };
 
+const numeLoc = (zona: ZonaId | null) => (zona === null ? "în afara incintei" : zona === PROMENADA ? "promenadă" : numeZona(zona));
+
+/**
+ * Cele trei puncte de control, aceleași ca în aplicație: unde l-am pus, unde spune telefonul că este și ce zonă a
+ * confirmat serverul. Toate bifate înseamnă că panoul și telefonul arată același lucru.
+ */
+function Control({ m, punct }: { m: Marioneta; punct?: PunctLive }) {
+  const s = m.statistici;
+  const raportat = punct ? zonaLa([punct.lon, punct.lat]) : null;
+  // Pe promenadă telefonul nu e în nicio zonă, dar e în incintă.
+  const confirmat = !s?.in_venue ? null : (s.current_zone_id ?? PROMENADA);
+  const tinta = m.target ? zonaLa([m.target.lon, m.target.lat]) : undefined;
+  const pasi = [
+    { nume: "Mutat în", loc: tinta === undefined ? "nemutat" : numeLoc(tinta), gata: tinta !== undefined },
+    { nume: "Telefonul spune", loc: numeLoc(raportat), gata: tinta === undefined || raportat === tinta },
+    { nume: "Confirmat", loc: raportat === confirmat ? numeLoc(confirmat) : "se verifică", gata: raportat === confirmat },
+  ];
+  return (
+    <ol aria-label="Puncte de control" className="grid grid-cols-3 gap-2 rounded-md bg-muted p-2 text-xs">
+      {pasi.map((p) => {
+        const Icon = p.gata ? CircleCheck : CircleDashed;
+        return (
+          <li key={p.nume} className="min-w-0">
+            <span className="flex items-center gap-1 text-muted-foreground">
+              <Icon role="img" aria-label={p.gata ? "gata" : "în lucru"} className={cn("size-3.5 shrink-0", p.gata && "text-lejer")} />
+              {p.nume}
+            </span>
+            <span className="block font-medium break-words">{p.loc}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /** Un telefon al echipei: unde este și cronometrul fiecărei zone. Al zonei în care se află merge. */
-function Telefon({ m, ora, onMuta }: { m: Marioneta; ora: number | null; onMuta: (pct: Punct) => void }) {
+function Telefon({ m, punct, ora, onMuta }: { m: Marioneta; punct?: PunctLive; ora: number | null; onMuta: (pct: Punct) => void }) {
   const s = m.statistici;
   const nume = m.label ?? "Telefon demo";
   const trecut = s && ora !== null ? Math.max(0, (ora - Date.parse(s.as_of)) / 1000) : 0;
@@ -73,6 +108,7 @@ function Telefon({ m, ora, onMuta }: { m: Marioneta; ora: number | null; onMuta:
           <option value="afara">În afara incintei</option>
         </select>
       </div>
+      <Control m={m} punct={punct} />
       {s && s.zones.length > 0 && (
         <ul className="flex flex-col gap-1 pl-8 text-sm">
           {s.zones.map((z) => {
@@ -224,7 +260,11 @@ export function PaginaLive() {
                 ) : (
                   <ul className="flex flex-col divide-y">
                     {lista.map((m) => (
-                      <Telefon key={m.device_id} m={m} ora={ora} onMuta={(pct) => laMutare(m, pct)} />
+                      <Telefon
+                        key={m.device_id}
+                        m={m}
+                        punct={puncte.find((p) => p.puppet_device_id === m.device_id)}
+                        ora={ora} onMuta={(pct) => laMutare(m, pct)} />
                     ))}
                   </ul>
                 )}
