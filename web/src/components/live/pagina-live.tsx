@@ -3,7 +3,7 @@
 import NumberFlow from "@number-flow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { CircleCheck, CircleDashed, FastForward, FlaskConical, Pause, Play, Radio, Smartphone } from "lucide-react";
+import { BellRing, CircleCheck, CircleDashed, FastForward, FlaskConical, Pause, Play, Radio, Smartphone } from "lucide-react";
 import { ContinuousTabs } from "@/components/continuous-tabs";
 import { Marca, Vederi } from "@/components/vederi";
 import { CENTRE } from "@/components/panou/harta";
@@ -97,6 +97,36 @@ function PuncteControl({ m, punct }: { m: Marioneta; punct?: PunctLive }) {
   );
 }
 
+const RASPUNS_NOTIFICARE = {
+  trimisa: "Cerută. Apare pe telefon în câteva secunde, cu activarea cea mai apropiată de el.",
+  veche: "Serverul nu știe încă să ceară notificări.",
+  esuata: "Cererea nu a ajuns la server. Încearcă din nou.",
+} as const;
+
+/** Butonul de demo: telefonul primește o notificare despre activarea cea mai apropiată de locul în care se află. */
+function Notificare({ id, nume }: { id: string; nume: string }) {
+  const [stare, setStare] = useState<keyof typeof RASPUNS_NOTIFICARE | "trimit" | null>(null);
+  const cere = async () => {
+    setStare("trimit");
+    try {
+      const r = await fetch(`/api/server/marionete/${id}/notifica`, { method: "POST", headers: { "Content-Type": "application/json" } });
+      setStare(r.ok ? "trimisa" : r.status === 404 ? "veche" : "esuata");
+    } catch {
+      setStare("esuata");
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-8">
+      <Button variant="secondary" className="h-11 gap-1.5 lg:h-8" disabled={stare === "trimit"} onClick={cere} aria-label={`Trimite o notificare de activare pe ${nume}`}>
+        <BellRing aria-hidden /> Notificare de activare
+      </Button>
+      <span role="status" className={cn("text-sm", stare === "veche" || stare === "esuata" ? "text-destructive" : "text-muted-foreground")}>
+        {stare && stare !== "trimit" ? RASPUNS_NOTIFICARE[stare] : ""}
+      </span>
+    </div>
+  );
+}
+
 /** Un telefon al echipei: unde este și cronometrul fiecărei zone. Al zonei în care se află merge. */
 function Telefon({ m, rand, punct, ora, onMuta }: { m: Marioneta; rand: number; punct?: PunctLive; ora: number | null; onMuta: (pct: Punct) => void }) {
   const s = m.statistici;
@@ -130,6 +160,7 @@ function Telefon({ m, rand, punct, ora, onMuta }: { m: Marioneta; rand: number; 
         </select>
       </div>
       <PuncteControl m={m} punct={punct} />
+      <Notificare id={m.device_id} nume={nume} />
       {s && s.zones.length > 0 && (
         <ul className="flex flex-col gap-1 pl-8 text-sm">
           {s.zones.map((z) => {
