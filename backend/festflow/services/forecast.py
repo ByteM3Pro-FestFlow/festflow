@@ -327,6 +327,11 @@ async def _guests(
     return guests
 
 
+def _stays(leaves_at: datetime | None, since: datetime) -> bool:
+    """Dacă cel aflat înăuntru de la `since` mai are din fereastră; altfel nu se știe cât rămâne."""
+    return leaves_at is not None and since < leaves_at
+
+
 def _intervals(night: Row) -> list[tuple[datetime, datetime]]:
     intervals = []
     starts_at = night.starts_at
@@ -434,13 +439,12 @@ def _outlook(
         if partial:
             arrival = guest.next_arrival(now)
         if state == INSIDE:
-            # Măcar până la sfârșitul intervalului în curs.
-            corrected.cover(over, max(after_window, over + 1))
+            # Fără fereastră sau după ea: doar la sfârșitul intervalului în curs.
+            corrected.cover(over, after_window if _stays(leaves_at, now) else over + 1)
         elif arrival is not None and not evening_over:
             first = max(bisect_left(ends, arrival), over)
-            # Măcar la sfârșitul intervalului în care ajunge.
-            after = max(after_window, first + 1) if state == ON_THE_WAY else after_window
-            corrected.cover(first, after, partial)
+            # La fel pentru cine ajunge fără fereastră sau după ea.
+            corrected.cover(first, after_window if _stays(leaves_at, arrival) else first + 1, partial)
             if (index := slot(arrival)) < size:
                 arrivals_corrected.add(index, partial)
             for position, ahead in enumerate(NEXT):
@@ -452,9 +456,10 @@ def _outlook(
             start, end = starts[index], ends[index]
             state, arrival = guest.state(start)
             if state == INSIDE:
-                corrected.add(index)
+                if end < leaves_at if _stays(leaves_at, start) else True:
+                    corrected.add(index)
             elif state == ON_THE_WAY:
-                if arrival <= end:
+                if arrival <= end and (end < leaves_at if _stays(leaves_at, arrival) else True):
                     corrected.add(index)
                 if arrival < end:
                     arrivals_corrected.add(index)

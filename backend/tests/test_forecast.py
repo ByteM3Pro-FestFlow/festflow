@@ -214,8 +214,12 @@ def check_evening_at_2050(night):
     assert spans(corrected, "18:15", "18:30") == [ZERO]
     assert corrected("18:45") == some(9, 10)  # la 18:30: 10 neplecați, așteptați la 18:35
     assert spans(corrected, "19:00", "20:00") == [shown(10)]  # înăuntru
-    # La 20:00 și la 20:15 erau înăuntru 10 + 5; cei cu NAV erau așteptați abia la 20:40.
-    assert spans(corrected, "20:15", "20:30") == [shown(15)]
+    # La 20:00, fereastra celor 10 se termina la 20:05, deci nu mai erau așteptați la 20:15;
+    # rămân cei 5 fără favoriți, înăuntru de la 20:00.
+    assert corrected("20:15") == HIDDEN
+    # La 20:15 cei 10 erau totuși înăuntru, după fereastră: se numără doar în intervalul acela.
+    # Cei cu NAV erau așteptați abia la 20:40.
+    assert corrected("20:30") == shown(15)
     # La 20:30: 5 + 25 înăuntru, 35 fără semnal, așteptați la 20:40: 30 + 35 × 0,9 = 61,5.
     assert corrected("20:45") == some(62, 65)
     # Acum, pentru 21:00: 5 + 25 înăuntru, 12 ajung la 20:55, 12 neplecați: 42 + 10,8.
