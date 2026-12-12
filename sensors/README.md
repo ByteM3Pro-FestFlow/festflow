@@ -33,12 +33,23 @@ Pinii sunt cei fizici de pe Pi. Urmează etichetele de pe placa radarului, nu cu
 
 ## Instalare pe Pi
 
+Codul ajunge pe Pi de pe laptop, din rădăcina repo-ului (prima dată se oprește după copiere și spune ce lipsește):
+
 ```bash
+bash sensors/deploy.sh <utilizator>@<pi>.local
+```
+
+Apoi, o singură dată, pe Pi:
+
+```bash
+cd ~/festflow-sensor
 bash setup.sh
 sudo reboot
 ~/festflow-sensor-env/bin/python festflow_sensor.py --check
 bash install-service.sh
 ```
+
+După aceea, orice schimbare ajunge pe Pi cu aceeași comandă `deploy.sh`: copiază `sensors/` în `~/festflow-sensor` (fără aplicația de iPhone și fără teste), instalează pachetele, repornește serviciul și arată dacă radarul, laserul și trimiterea la server merg. Reglajele salvate (`settings.json`) și `/etc/festflow-sensor.env` rămân neatinse. Scriptul îl rulează un om; agenții nu fac deploy.
 
 `install-service.sh` face pe Pi fișierul `/etc/festflow-sensor.env` (nu intră în repo, îl citește doar root) cu cheia pentru aplicație și o afișează o dată. Pentru trimiterea la server, adaugă în el, cu `sudo nano /etc/festflow-sensor.env`, apoi `sudo systemctl restart festflow-sensor`:
 
@@ -80,6 +91,7 @@ Pornește aplicația în simulatorul de iPhone: se leagă singură la `127.0.0.1
 | Fișier | Ce ține |
 | --- | --- |
 | `festflow_sensor.py` | Pornirea, alegerea modului și API-ul pentru aplicație (`GET /data`, `POST /set`, `POST /reset` cu cheie) |
+| `deploy.sh` | Trimite codul de pe laptop pe Pi și repornește serviciul |
 | `drivers.py` | Radarul (UART, 256000 baud) și laserul (I2C) |
 | `gate.py` | Numărătoarea de la poartă |
 | `bar.py` | Logica cozii de la bar |
