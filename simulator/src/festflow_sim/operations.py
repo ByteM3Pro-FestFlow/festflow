@@ -28,7 +28,7 @@ from pathlib import Path
 
 from .engine import settings as settings_mod
 from .engine.dispatch import KEEP_ENDED_S, MAX_GATE_STAFF
-from .score import TIMELINE_STEP_S, baseline_path, score_at, totals_now
+from .score import baseline_path, totals_now
 
 ROLES = ("gate", "security", "medical")  # the contract's `StaffRole`, in this order
 ROLE_OF = {"poarta": "gate", "securitate": "security", "medical": "medical"}
@@ -315,8 +315,16 @@ def _incidents(engine, challenges: list[dict], names: dict, gates: dict) -> list
 # ---------------------------------------------------------------------- score
 
 
+# Counts of visitors in `ScoreTotals`: the project never lets a figure about fewer than
+# 10 visitors leave the simulator's own page, so a value from 1 to 9 is left out (the
+# contract makes all three optional). 0 and 10 or more are sent.
+VISITOR_COUNTS = ("stand_served", "stand_abandoned", "entered")
+SMALL_GROUP = range(1, 10)
+
+
 def _totals(values: dict) -> dict:
-    """A timeline point (`score.TIMELINE_KEYS`) with the contract's names (`ScoreTotals`)."""
+    """A timeline point (`score.TIMELINE_KEYS`) with the contract's names (`ScoreTotals`),
+    without a visitor count from 1 to 9."""
     out = {
         "coverage_mean": float(values["coverage_mean"]),
         "uncovered_staff_minutes": float(values["uncovered_staff_minutes"]),
@@ -331,21 +339,59 @@ def _totals(values: dict) -> dict:
     }
     if values["avg_response_s"] is not None:
         out["mean_response_seconds"] = int(round(values["avg_response_s"]))
+    for key in VISITOR_COUNTS:
+        if out[key] in SMALL_GROUP:
+            del out[key]
     return out
 
 
-ZERO_TOTALS = {
-    "coverage_mean": 1.0,
-    "uncovered_staff_minutes": 0.0,
-    "max_gate_wait_seconds": 0,
-    "gate_queue_person_minutes": 0.0,
-    "incidents_resolved": 0,
-    "incidents_failed": 0,
+# How a stored baseline is cut at any instant (`cut_baseline`). The timeline has a point
+# every 600 simulated seconds; between two points, the figures that grow continuously are
+# interpolated, so that a live run is not compared with a baseline up to ten minutes old.
+INTERPOLATED = {  # timeline key -> decimals (0: an integer)
+    "coverage_mean": 3,
+    "uncovered_staff_minutes": 1,
+    "gate_queue_person_minutes": 1,
     "stand_served": 0,
     "stand_abandoned": 0,
     "entered": 0,
     "moves": 0,
 }
+# The figures that change by events keep the last point at or before the instant.
+STEPPED = ("incidents_resolved", "incidents_failed", "max_gate_wait_s", "avg_response_s")
+START = {
+    **dict.fromkeys(INTERPOLATED, 0),
+    "coverage_mean": 1.0,
+    "incidents_resolved": 0,
+    "incidents_failed": 0,
+    "max_gate_wait_s": 0,
+    "avg_response_s": None,
+}  # the run's start, before the first point
+
+
+def cut_baseline(result: dict, t: float) -> dict:
+    """A stored score (`score.score`) cut at `t`, with the contract's names. The figures
+    that grow continuously are interpolated linearly between the two timeline points
+    around `t` (from the start, with `coverage_mean` 1, before the first point); those
+    that change by events are the last point at or before `t`. After the last point, the
+    last point. At a timeline point, exactly that point."""
+    timeline = result["timeline"]
+    keys, data = timeline["keys"], timeline["data"]
+    step, t0, last_t = timeline["step_s"], timeline["t0"], timeline["last_t"]
+    n = len(data[keys[0]]) if keys else 0
+    times = [min(float(t0 + i * step), float(last_t)) for i in range(n)]
+    points = [{k: data[k][i] for k in keys} for i in range(n)]
+    before = max((i for i, ti in enumerate(times) if ti <= t), default=None)
+    left_t, left = (0.0, START) if before is None else (times[before], points[before])
+    after = 0 if before is None else before + 1
+    values = dict(left)
+    if after < n and times[after] > left_t:
+        share = (t - left_t) / (times[after] - left_t)
+        right = points[after]
+        for key, decimals in INTERPOLATED.items():
+            value = left[key] + (right[key] - left[key]) * share
+            values[key] = round(value) if decimals == 0 else round(value, decimals)
+    return _totals(values)
 
 
 @cache
@@ -396,11 +442,10 @@ def _score(engine, staffing: dict, posts: list[dict], baselines: dict | None) ->
         "live": _totals(totals_now(engine)),
     }
     if baselines is not None and comparable(engine):
-        cut = {}
-        for name, mode in (("no_dispatcher", "off"), ("dispatcher_only", "on")):
-            point = score_at(baselines[mode], engine.t) if engine.t >= TIMELINE_STEP_S else None
-            cut[name] = dict(ZERO_TOTALS) if point is None else _totals(point)
-        out["baselines"] = cut
+        out["baselines"] = {
+            "no_dispatcher": cut_baseline(baselines["off"], engine.t),
+            "dispatcher_only": cut_baseline(baselines["on"], engine.t),
+        }
     return out
 
 

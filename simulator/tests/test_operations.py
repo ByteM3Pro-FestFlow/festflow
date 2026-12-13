@@ -30,15 +30,15 @@ from festflow_sim.cli import main
 from festflow_sim.engine.core import GONE, STAFF
 from festflow_sim.engine.dispatch import ACTIVE, KEEP_ENDED_S
 from festflow_sim.operations import (
-    ZERO_TOTALS,
     build_picture,
     clip,
     comparable,
+    cut_baseline,
     free_by_role,
     load_baselines,
 )
 from festflow_sim.publisher import OPERATIONS_PATH, Publisher
-from festflow_sim.score import TIMELINE_KEYS, TIMELINE_STEP_S, score_at
+from festflow_sim.score import TIMELINE_KEYS, TIMELINE_STEP_S, score_at, totals_now
 from festflow_sim.server import ControlRoom
 from test_engine import LINEUP, at, digest, make
 from test_server import wait_for
@@ -154,6 +154,9 @@ class Evening:
     bounds: list = field(default_factory=list)
     shapes: list = field(default_factory=list)
     baseline_cuts: list = field(default_factory=list)
+    cuts: dict = field(default_factory=dict)
+    gaps: dict = field(default_factory=dict)
+    small_counts: list = field(default_factory=list)
     live_vs_stored: list = field(default_factory=list)
     seen_states: dict = field(default_factory=dict)
     engine_states: dict = field(default_factory=dict)
@@ -340,16 +343,42 @@ def evening() -> Evening:
                 out.bounds.append((where, incident))
         for text in strings(p):
             out.patterns.add(raw.sub("N", text))
-        # Acceptance 3: baselines cut at the same instant as the stored files.
+        # Acceptance 3: baselines cut at the same instant; at a timeline point, exactly it.
         cut = p["score"].get("baselines")
         if cut is None:
             out.baseline_cuts.append((where, "missing"))
         else:
             for name, mode in (("no_dispatcher", "off"), ("dispatcher_only", "on")):
-                point = score_at(baselines[mode], e.t) if e.t >= TIMELINE_STEP_S else None
-                want = dict(ZERO_TOTALS) if point is None else mapped(point)
-                if cut[name] != want:
-                    out.baseline_cuts.append((where, name, cut[name], want))
+                out.cuts.setdefault(name, []).append((where, cut[name]))
+                on_grid = e.t % TIMELINE_STEP_S == 0 and e.t >= TIMELINE_STEP_S
+                if on_grid and cut[name] != mapped(score_at(baselines[mode], e.t)):
+                    out.baseline_cuts.append((where, name, cut[name]))
+            # How far the cut lags the live run, against the plain step (`score_at`).
+            if TIMELINE_STEP_S <= e.t < baselines["on"]["timeline"]["last_t"]:
+                left = mapped(score_at(baselines["on"], e.t))
+                right = mapped(
+                    score_at(baselines["on"], (e.t // TIMELINE_STEP_S + 1) * TIMELINE_STEP_S)
+                )
+                live = p["score"]["live"]
+                for key in CONTINUOUS:
+                    if all(key in x for x in (live, cut["dispatcher_only"], left, right)):
+                        out.gaps.setdefault(key, []).append(
+                            (
+                                abs(live[key] - cut["dispatcher_only"][key]),
+                                abs(live[key] - left[key]),
+                                abs(right[key] - left[key]),
+                                where,
+                            )
+                        )
+        # No count of 1 to 9 visitors, live or in a baseline; one is left out only then.
+        raw_live = totals_now(e)
+        for block, values in (("live", p["score"]["live"]), *(cut or {}).items()):
+            for key in VISITOR_COUNTS:
+                if values.get(key) in range(1, 10):
+                    out.small_counts.append((where, block, key, values[key]))
+        for key in VISITOR_COUNTS:
+            if (key in p["score"]["live"]) == (raw_live[key] in range(1, 10)):
+                out.small_counts.append((where, "live", key, "left out wrongly"))
         if e.t % TIMELINE_STEP_S == 0:
             # The run is the scenario as written, with the dispatcher on: its own figures
             # are the stored `on` baseline's, so the pictures did not steer it.
@@ -362,8 +391,41 @@ def evening() -> Evening:
     return out
 
 
+VISITOR_COUNTS = ("stand_served", "stand_abandoned", "entered")
+# The interpolated figures of a baseline cut; all but `coverage_mean` only grow.
+CONTINUOUS = (
+    "coverage_mean",
+    "uncovered_staff_minutes",
+    "gate_queue_person_minutes",
+    "stand_served",
+    "stand_abandoned",
+    "entered",
+    "moves",
+)
+GROWING = (
+    *CONTINUOUS[1:],
+    "incidents_resolved",
+    "incidents_failed",
+    "max_gate_wait_seconds",
+)
+STEPPED = ("incidents_resolved", "incidents_failed", "max_gate_wait_seconds")
+ZERO = {  # a run's start, before the first timeline point
+    "coverage_mean": 1.0,
+    "uncovered_staff_minutes": 0.0,
+    "max_gate_wait_seconds": 0,
+    "gate_queue_person_minutes": 0.0,
+    "incidents_resolved": 0,
+    "incidents_failed": 0,
+    "stand_served": 0,
+    "stand_abandoned": 0,
+    "entered": 0,
+    "moves": 0,
+}
+
+
 def mapped(point: dict) -> dict:
-    """A timeline point with the contract's names, recomputed here."""
+    """A timeline point with the contract's names, recomputed here: without a count of
+    visitors from 1 to 9."""
     out = {
         "coverage_mean": point["coverage_mean"],
         "uncovered_staff_minutes": point["uncovered_staff_minutes"],
@@ -378,7 +440,7 @@ def mapped(point: dict) -> dict:
     }
     if point["avg_response_s"] is not None:
         out["mean_response_seconds"] = int(round(point["avg_response_s"]))
-    return out
+    return {k: v for k, v in out.items() if k not in VISITOR_COUNTS or v not in range(1, 10)}
 
 
 # ---------------------------------------------------------------------- 1. valid
@@ -388,6 +450,7 @@ def test_every_picture_of_a_whole_challenge_evening_is_valid(evening):
     assert evening.pictures == 1620  # 06:30 − 17:00, one every 30 simulated seconds
     assert evening.invalid == []
     assert evening.shapes == []
+    assert evening.small_counts == []
     # Every challenge was in a picture within 30 s of starting and of ending, in every
     # state the engine gave it on the grid.
     assert len(evening.seen_states) == 7
@@ -556,7 +619,7 @@ def test_baselines_only_for_a_comparable_run(evening):
     e = make("seara-provocari")
     assert comparable(e)
     p = picture(e, baselines=stored)
-    assert p["score"]["baselines"] == {"no_dispatcher": ZERO_TOTALS, "dispatcher_only": ZERO_TOTALS}
+    assert p["score"]["baselines"] == {"no_dispatcher": ZERO, "dispatcher_only": ZERO}
     e.command({"cmd": "set", "key": "walk_speed", "value": 1.3})  # live: still comparable
     assert "baselines" in picture(e, baselines=stored)["score"]
     for other in ({"people": 5000}, {"seed": 13}, {"staff_security": 10}):
@@ -584,6 +647,162 @@ def test_live_score_is_the_timeline_at_the_same_instant(evening):
         "entered",
         "coverage_mean",
     }
+
+
+def timeline_points(result: dict) -> list[tuple[float, dict]]:
+    """The stored timeline as `(t, point)`, read here without `operations.py`."""
+    tl = result["timeline"]
+    n = len(tl["data"][tl["keys"][0]])
+    return [
+        (
+            min(float(tl["t0"] + i * tl["step_s"]), float(tl["last_t"])),
+            {k: tl["data"][k][i] for k in tl["keys"]},
+        )
+        for i in range(n)
+    ]
+
+
+@pytest.mark.parametrize("mode", ["off", "on"])
+def test_a_baseline_cut_at_a_timeline_point_is_that_point(evening, mode):
+    stored = load_baselines("seara-provocari")[mode]
+    points = timeline_points(stored)
+    assert len(points) == 81
+    for t, point in points:
+        assert cut_baseline(stored, t) == mapped(point), t
+    # After the last point, the last point; before the first, the run's start.
+    assert cut_baseline(stored, points[-1][0] + 3600) == mapped(points[-1][1])
+    assert cut_baseline(stored, 0.0) == ZERO
+    # In the evening's pictures, every one on the 600-second grid.
+    assert evening.baseline_cuts == []
+
+
+MIDWAY_ROUNDING = {
+    "coverage_mean": 0.0005,
+    "uncovered_staff_minutes": 0.05,
+    "gate_queue_person_minutes": 0.05,
+}
+
+
+@pytest.mark.parametrize("mode", ["off", "on"])
+def test_a_baseline_cut_midway_is_the_mean_of_the_two_points(mode):
+    stored = load_baselines("seara-provocari")[mode]
+    points = [(0.0, None), *timeline_points(stored)]
+    checked = 0
+    for (t0, a), (t1, b) in zip(points, points[1:], strict=False):
+        left = ZERO if a is None else mapped(a)
+        raw_left = ZERO if a is None else mapped_raw(a)
+        raw_right = mapped_raw(b)
+        cut = cut_baseline(stored, (t0 + t1) / 2)
+        for key in CONTINUOUS:
+            mean = (raw_left[key] + raw_right[key]) / 2
+            if key not in cut:  # a count of 1 to 9 visitors, left out
+                assert key in VISITOR_COUNTS and round(mean) in range(1, 10), (t0, key)
+                continue
+            # Within rounding: integers to the nearest, the rest to their decimals.
+            tolerance = MIDWAY_ROUNDING.get(key, 0.5)
+            assert abs(cut[key] - mean) <= tolerance + 1e-9, (t0, key, cut[key], mean)
+            checked += 1
+        for key in STEPPED:
+            assert cut[key] == left[key], (t0, key)
+        assert cut.get("mean_response_seconds") == left.get("mean_response_seconds")
+    assert checked >= 80 * len(CONTINUOUS) - 10
+
+
+def mapped_raw(point: dict) -> dict:
+    """`mapped` without leaving out the small visitor counts."""
+    return {
+        **mapped(point),
+        **{key: point[key] for key in VISITOR_COUNTS},
+    }
+
+
+def test_cut_every_30_seconds_never_goes_down(evening):
+    for name, cuts in evening.cuts.items():
+        assert len(cuts) == evening.pictures
+        last: dict = {}
+        for where, cut in cuts:
+            for key in GROWING:
+                if key in cut:  # a small visitor count is left out, not zero
+                    assert cut[key] >= last.get(key, 0), (name, where, key)
+                    last[key] = cut[key]
+        assert set(last) == set(GROWING)
+
+
+# The largest difference, over the challenge evening cut every 30 simulated seconds,
+# between the live run (the scenario as written, the dispatcher on) and its own stored
+# `dispatcher_only` baseline cut at the same instant: measured, rounded up a little. The
+# old cut, the last point at or before the instant, lagged by up to a whole interval:
+# 0.013, 17.5, 1279.0, 877, 643, 1067 and 7. Two peaks stay, where the evening jumps
+# rather than bends: the wave at the Vest gate (19:30, 900 visitors in five minutes) for
+# the queue's person-minutes, and the crowd of 21:40, whose 1 200 visitors are counted as
+# entered all at once on the 21:40 point, so the line from 21:30 runs ahead of the live
+# count for the whole interval (`entered`).
+CUT_BOUND = {
+    "coverage_mean": 0.01,
+    "uncovered_staff_minutes": 8.0,
+    "gate_queue_person_minutes": 520.0,
+    "stand_served": 45,
+    "stand_abandoned": 35,
+    "entered": 1150,
+    "moves": 5,
+}
+
+
+def test_the_cut_follows_a_live_run_within_one_intervals_curvature(evening):
+    assert set(evening.gaps) == set(CONTINUOUS)
+    for key, rows in evening.gaps.items():
+        interpolated = [r[0] for r in rows]
+        step = [r[1] for r in rows]
+        assert len(rows) > 1500, key
+        assert max(interpolated) <= CUT_BOUND[key], (key, max(interpolated))
+        # On average, at most half of what the plain step lags behind (a little more for
+        # `coverage_mean`, a running mean that does not only grow: 0.52 of it).
+        assert sum(interpolated) <= sum(step) * (0.6 if key == "coverage_mean" else 0.5), key
+        if key != "coverage_mean":  # a growing figure: never more than its interval grows
+            assert all(gap <= growth + 1e-9 for gap, _, growth, _ in rows), key
+
+
+def test_counts_of_1_to_9_visitors_are_left_out():
+    # Constructed instants: a timeline whose first point has a few visitors.
+    result = {
+        "timeline": {
+            "t0": 600,
+            "step_s": 600,
+            "last_t": 1200.0,
+            "keys": list(TIMELINE_KEYS),
+            "data": {
+                **{k: [0, 0] for k in TIMELINE_KEYS},
+                "coverage_mean": [1.0, 1.0],
+                "avg_response_s": [None, None],
+                "entered": [9, 40],
+                "stand_served": [10, 12],
+                "stand_abandoned": [0, 1],
+            },
+        }
+    }
+    assert cut_baseline(result, 0.0) == ZERO  # zeros are sent
+    at_300 = cut_baseline(result, 300.0)  # entered 4.5 -> 4, served 5: left out
+    assert "entered" not in at_300 and "stand_served" not in at_300
+    assert at_300["stand_abandoned"] == 0
+    at_600 = cut_baseline(result, 600.0)
+    assert "entered" not in at_600 and at_600["stand_served"] == 10
+    at_1200 = cut_baseline(result, 1200.0)
+    assert at_1200["entered"] == 40 and at_1200["stand_served"] == 12
+    assert "stand_abandoned" not in at_1200
+    # The first visitors of a real evening: live and in the baselines, left out until 10.
+    stored = load_baselines("seara-provocari")
+    e = make("seara-provocari")
+    seen = {"live": 0, "baseline": 0}
+    while e.t < 900:
+        e.run_until(e.t + 5)
+        score = picture(e, baselines=stored)["score"]
+        raw = totals_now(e)
+        assert ("entered" in score["live"]) == (raw["entered"] not in range(1, 10)), e.t
+        seen["live"] += raw["entered"] in range(1, 10)
+        for cut in score["baselines"].values():
+            assert all(cut.get(k) not in range(1, 10) for k in VISITOR_COUNTS), e.t
+            seen["baseline"] += "entered" not in cut
+    assert seen["live"] > 0 and seen["baseline"] > 0
 
 
 def test_score_now_counts_places_short_even_with_those_on_the_way():
