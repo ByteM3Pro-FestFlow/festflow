@@ -49,10 +49,9 @@ REGENERATE = (
     "`uv run festflow-sim golden` în simulator/ și verifică diferența înainte de commit."
 )
 
+# Seara fluxului. Fără `evening`, la sfârșitul fluxului (06:30) contractul dă tot pe ea: seara
+# abia încheiată rămâne cea implicită până la 12:00, ora locală.
 EVENING = "2025-07-12"
-# Seara pe care o dă contractul de acum fără `evening`, la sfârșitul fluxului (06:30): între
-# seri, următoarea. #69 propune seara abia încheiată.
-NEXT_EVENING = "2025-07-13"
 # Rutele care primesc `evening`.
 EVENING_FIGURES = ("dwell", "visitor-split", "arrivals", "sensors")
 # Pragul din contract (schema `Estimate`): 1–9 telefoane se ascund, zero se arată ca zero.
@@ -84,15 +83,6 @@ KNOWN = {
         "(8 cu bilet), referința simulatorului le ține în `outside_evening`; textul `CurvePoint` "
         "din contract („starts_at este inclus, ends_at nu”) este de partea simulatorului",
     ),
-    **{
-        (threshold, f"sensors senzor-poarta-{gate} out"): Known(
-            answered,
-            "dezacord #293: backend-ul taie seara senzorilor la 06:00, cum spune contractul, iar "
-            "referința simulatorului adună tot fluxul; nu s-a hotărât care parte se schimbă",
-        )
-        for threshold in PASSES
-        for gate, answered in (("arena", 1027), ("est", 298), ("vest", 399))
-    },
 }
 
 
@@ -684,35 +674,19 @@ def _evening_reads(golden: Golden, figure: str) -> list[tuple[str, Params]]:
 
 
 @pytest.mark.parametrize("figure", EVENING_FIGURES)
-def test_r3_without_evening_the_backend_reads_the_next_evening_as_the_contract_says(
+def test_r3_without_evening_the_backend_reads_the_evening_just_ended_as_the_contract_says(
     replay, golden, figure
 ):
-    """Contractul de acum (parametrul `evening`): între seri, implicit este următoarea."""
+    """Contractul (parametrul `evening`): după ce seara s-a încheiat, implicit rămâne ea până la
+    12:00, ora locală. Fluxul se termină la 06:30."""
     for at, params in _evening_reads(golden, figure):
         for threshold in PASSES:
             assert replay.api.read(figure, at, threshold, _without_evening(params))["evening"] == (
-                NEXT_EVENING
+                EVENING
             )
 
 
-@pytest.mark.parametrize(
-    "figure",
-    [
-        pytest.param(
-            figure,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason=(
-                    "#69: backend-ul urmează contractul de acum (între seri, seara următoare); "
-                    "testul așteaptă schimbarea de contract din #69 (implicit seara abia "
-                    "încheiată, până la 12:00 local), nu un defect al backend-ului"
-                ),
-            ),
-        )
-        for figure in EVENING_FIGURES
-    ],
-)
+@pytest.mark.parametrize("figure", EVENING_FIGURES)
 def test_r3_without_evening_the_figures_are_those_of_the_evening_just_ended(replay, golden, figure):
     for at, params in _evening_reads(golden, figure):
         for threshold in PASSES:
