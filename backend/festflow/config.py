@@ -97,8 +97,3 @@ AGENT_FALLBACKS = os.environ.get("AGENT_FALLBACKS", "1").strip().lower() not in 
     "0", "false", "no", "off",
 }  # fmt: skip
 AGENT_TIMEOUT_SECONDS = float(os.environ.get("AGENT_TIMEOUT_SECONDS", "60"))
-
-# Limitele de mai sus se verifică acum: o valoare greșită oprește pornirea, nu prima decizie.
-from festflow.services import guardrails  # noqa: E402
-
-guardrails.limits()
