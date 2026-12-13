@@ -32,10 +32,11 @@ import { type Cerere, cerePromovare, confirma, creeazaCerere, mobiliLiberi, reze
 import type { ZonaId } from "@/lib/harta";
 import { MOBILI, nevoi } from "@/lib/personal";
 import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
+import { plural } from "@/lib/romana";
 import type { StareZona } from "@/lib/simulare";
 import type { Selectie } from "@/lib/simulator";
 import { reiaDemo, reiaEchipa, schimba, schimbaCeasul } from "@/lib/stare-demo";
-import { cereriAcum, deschiseAdmin } from "@/lib/cereri-acum";
+import { cereriAcum, deschiseAdmin, inRezerva, vede } from "@/lib/cereri-acum";
 import { type Tura, tura as situatiaTurei } from "@/lib/tura";
 import { cn } from "@/lib/utils";
 import { type Seara, useSeara } from "./use-seara";
@@ -120,7 +121,18 @@ function Stare({ seara, className }: { seara: Seara; className?: string }) {
  * Ce are de făcut adminul: unde lipsesc oameni și ce zone pierd public. `personal` (doar cu AGENT_UI=1): de unde vine
  * personalul. De pe server, blocul arată tabloul operațional și nu pornește sondaje; altfel, calculul din panou.
  */
-function Dispecerat({ seara, personal: sursa, onDecizii }: { seara: Seara; personal: VederePersonal | null; onDecizii: () => void }) {
+function Dispecerat({
+  seara,
+  personal: sursa,
+  rezerva,
+  onDecizii,
+}: {
+  seara: Seara;
+  personal: VederePersonal | null;
+  /** Panoul știe sigur că e pe rezervă (`inRezerva`): doar atunci are voie să arate și să mute personalul numărat în browser. */
+  rezerva: boolean;
+  onDecizii: () => void;
+}) {
   const { personal, cereri, timp, acum, legat } = seara;
   const laConfirmare = ({ id }: Cerere) =>
     schimba((s) => {
@@ -153,7 +165,8 @@ function Dispecerat({ seara, personal: sursa, onDecizii }: { seara: Seara; perso
         lista={seara.promovare}
         masoara={(c) => seara.masoara(c.zona, c.trimisa)}
         liberi={mobiliLiberi(personal, cereri)}
-        cereri={cereri.filter((c) => c.promovare)}
+        cereri={rezerva ? cereri.filter((c) => c.promovare) : []}
+        faraPersonal={!rezerva}
         acum={acum}
         onIntreaba={(p) =>
           schimba((s) => {
@@ -205,7 +218,7 @@ function Tura({ seara, tura, onZona, server }: { seara: Seara; tura: Tura | null
             <MobilDinServer vedere={server} />
           ) : tura.mobil ? (
             <p className="border-t border-foreground/8 pt-3 text-sm">
-              Echipa fără zonă fixă: <span className="font-medium">{personal[MOBILI]}</span> colegi
+              Echipa fără zonă fixă: <span className="font-medium">{plural(personal[MOBILI], "coleg", "colegi")}</span>
             </p>
           ) : server ? (
             <EchipaDinServer vedere={server} zona={zona.id} />
@@ -248,27 +261,32 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
   // Personalul de pe server (AGENT_UI=1): ce a dat `SursaPersonal`; fără server, calculul local; fără flag, `null`.
   const [vedereServer, setVedereServer] = useState<VederePersonal | null>(null);
   const personalServer: VederePersonal | null = !agent || seara.sursa === "cauta" ? null : local ? LOCAL : (vedereServer ?? SE_CITESTE);
-  // Cererile care contează acum: cu personalul de pe server, nu și cele de redistribuire deschise (`lib/cereri-acum.ts`).
-  // Tura angajatului, întrebările noi, cele fără răspuns și numărul de lângă „Acum” citesc toate această listă.
-  const cereri = cereriAcum(seara.cereri, dinServer(personalServer) !== undefined);
+  // Cererile deschise contează doar când panoul știe sigur că e pe rezervă (`lib/cereri-acum.ts`): cu flagul pornit, nu
+  // cât se caută serverul, se citește personalul, vine de pe server sau nu mai vine. Tura angajatului, întrebările noi,
+  // cele fără răspuns, vibrația și numărul de lângă „Acum” citesc toate această listă.
+  const rezerva = inRezerva(agent, personalServer?.fel);
+  const cereri = cereriAcum(seara.cereri, rezerva);
   const tura = !admin && cont ? situatiaTurei(cont, cereri) : null;
   const titlu = useRef<HTMLHeadingElement>(null);
   const spreAgent = useRef(false);
   // Pe server, seara o conduce simulatorul, deci aplicația nu are ce porni sau derula.
   const comenzi = admin && local;
 
-  // O cerere nouă îl aduce pe angajat pe „Acum”, orice ar privi.
-  const intrebari = tura?.deschise.map((c) => c.id).join(",") ?? "";
-  const [vazute, setVazute] = useState(intrebari);
-  if (intrebari !== vazute) {
-    setVazute(intrebari);
-    if (intrebari.split(",").some((id) => id && !vazute.split(",").includes(id))) setSectiune("acum");
+  // O cerere pe care acest tab nu a arătat-o niciodată îl aduce pe angajat pe „Acum”, orice ar privi, și vibrează dacă
+  // nu are încă răspunsul lui. Ce s-a văzut nu se uită cât cererile sunt ascunse, deci o cerere care reapare nu mai face nimic.
+  const [vazute, setVazute] = useState<ReadonlySet<number>>(() => new Set());
+  const [vibratii, setVibratii] = useState(0);
+  const vazut = vede(vazute, tura?.deschise ?? [], tura?.eu.id ?? "");
+  if (vazut.vazute !== vazute) {
+    setVazute(vazut.vazute);
+    if (vazut.sari) setSectiune("acum");
+    if (vazut.vibreaza) setVibratii((n) => n + 1);
   }
-  const faraRaspuns = tura?.deschise.filter((c) => !c.raspunsuri.some((r) => r.id === tura.eu.id)).length ?? 0;
   useEffect(() => {
     // Telefoanele care pot vibrează; pe iPhone rămâne doar cardul.
-    if (faraRaspuns > 0) navigator.vibrate?.([140, 70, 140]);
-  }, [faraRaspuns]);
+    if (vibratii > 0) navigator.vibrate?.([140, 70, 140]);
+  }, [vibratii]);
+  const faraRaspuns = tura?.deschise.filter((c) => !c.raspunsuri.some((r) => r.id === tura.eu.id)).length ?? 0;
   // Ce așteaptă o hotărâre: la admin, cererile deschise; la angajat, cele fără răspuns.
   const deFacut = admin ? deschiseAdmin(cereri) : faraRaspuns;
 
@@ -545,7 +563,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                       // Pe un ecran îngust, ce e de făcut trece înaintea cifrelor.
                       <div className="order-first flex min-w-0 flex-col gap-4 xl:order-none">
                         {admin ? (
-                          <Dispecerat seara={seara} personal={personalServer} onDecizii={laDecizii} />
+                          <Dispecerat seara={seara} personal={personalServer} rezerva={rezerva} onDecizii={laDecizii} />
                         ) : (
                           <Tura seara={seara} tura={tura} onZona={laZona} server={dinServer(personalServer)} />
                         )}
