@@ -23,6 +23,10 @@ API_TOKEN = MCP_TOKEN
 # este la zi (`status: no_data`).
 OPERATIONS_STALE_SECONDS = int(os.environ.get("OPERATIONS_STALE_SECONDS", "60"))
 
+# După câte secunde reale fără rezultat expiră o comandă din coada simulatorului. Pauza
+# simulării nu oprește acest termen.
+COMMAND_EXPIRY_SECONDS = int(os.environ.get("COMMAND_EXPIRY_SECONDS", "30"))
+
 # Setările porților pentru `/gate-staffing` (`festflow/services/gate_staffing.py`), folosite cât
 # nu există un tablou operațional la zi; altfel vin din blocul lui `dispatcher`.
 GATE_TARGET_WAIT_SECONDS = int(os.environ.get("GATE_TARGET_WAIT_SECONDS", "120"))
