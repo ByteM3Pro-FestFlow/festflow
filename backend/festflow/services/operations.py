@@ -23,6 +23,13 @@ Regulile (contracts/openapi.yaml, `setSimulationOperations` și `getOperations`)
   în zonele evenimentului, ca la cozi; aleile (`closed_path_ids` și locurile `path`) sunt
   elementele `path` ale hărții. Un loc `incident` trebuie să fie printre `incidents` din același
   tablou. Mesajul numește doar primul loc necunoscut: unde stă în corp, felul și id-ul lui.
+  Intrarea personalului (`access: staff`, după hartă sau după senzor) nu are flux simulat, deci
+  în `gates` este respinsă la fel; ca loc al unui post rămâne permisă.
+- Niciun întreg din tablou (cozi, intrări, angajați, secunde, culoare, scor) nu trece de
+  `MAX_COUNT` (1.000.000), iar debitul unui culoar (`dispatcher.gate_lane_rate_per_minute`) stă
+  între 1 ÷ `MAX_COUNT` și `MAX_COUNT`; altfel tot tabloul este respins cu 422 (`out_of_range`,
+  funcție pură), ca necesarul pe porți să rămână un calcul cu numere finite. Schema din contract
+  nu se schimbă: limita este a serverului.
 - Datele sunt operaționale (angajați pe posturi, porți, incidente, standuri), nu despre
   vizitatori, deci nu trec prin pragul de 10. Vin mereu de la simulator: `simulated` este `true`.
 """
@@ -47,6 +54,10 @@ from festflow.services import commands, evening_lock, figures, queues, sensors
 from festflow.services.clock import Clock
 
 OPERATIONS_STALE_SECONDS = config.OPERATIONS_STALE_SECONDS  # setare, din config
+# Cel mai mare număr dintr-un tablou păstrat; peste el, tabloul este respins (`out_of_range`).
+MAX_COUNT = 1_000_000
+# Debitul unui culoar: singurul număr cu virgulă din tablou care împarte în necesarul pe porți.
+RATE_FIELD = "dispatcher.gate_lane_rate_per_minute"
 
 # Ce recitește panoul când se schimbă tabloul (`OperationsUpdated.topics`).
 TOPICS = ("operations", "gate_staffing", "situation")
@@ -65,14 +76,58 @@ class Picture:
 # Cum se numește în mesajul de eroare fiecare fel de loc.
 PLACE_WORDS = {
     "gate": "poarta", "zone": "zona", "poi": "standul", "path": "aleea", "incident": "incidentul",
+    "role": "rolul",
 }  # fmt: skip
 
 
 @dataclass(frozen=True)
 class UnknownPlace:
     where: str  # unde stă în corp, de exemplu `posts[1].place`
-    kind: str  # felul locului, ca în `Place.kind`
+    kind: str  # felul locului, ca în `Place.kind` (`role` pentru un rând din `staff_pool`)
     id: str
+    staff: bool = False  # poarta există, dar este intrarea personalului (doar în `gates`)
+
+
+@dataclass(frozen=True)
+class OutOfRange:
+    where: str  # unde stă în corp, de exemplu `gates[0].queue`
+
+
+def _numbers(value: Any, where: str) -> Iterator[tuple[str, int | float]]:
+    """Fiecare număr din corp, ca `(unde, valoare)`, în ordinea din corp; valorile logice nu."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from _numbers(item, f"{where}.{key}" if where else key)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _numbers(item, f"{where}[{index}]")
+    elif isinstance(value, int | float) and not isinstance(value, bool):
+        yield where, value
+
+
+def out_of_range(picture: schemas.OperationsUpdate) -> list[OutOfRange]:
+    """Numerele care nu încap în calcul: un întreg peste `MAX_COUNT` sau un debit de culoar în
+    afara intervalului [1 ÷ `MAX_COUNT`, `MAX_COUNT`]. Celelalte numere cu virgulă sunt rapoarte
+    între 0 și 1 sau totaluri ale scorului, care nu intră în niciun calcul."""
+    body = picture.model_dump(mode="python", by_alias=True, exclude_none=True)
+    found = []
+    for where, number in _numbers(body, ""):
+        if where == RATE_FIELD:
+            wrong = not 1 / MAX_COUNT <= number <= MAX_COUNT
+        else:
+            wrong = isinstance(number, int) and number > MAX_COUNT
+        if wrong:
+            found.append(OutOfRange(where))
+    return found
+
+
+def out_of_range_error(first: OutOfRange) -> ApiError:
+    """Doar locul din corp și limita: valoarea poate avea sute de cifre."""
+    if first.where == RATE_FIELD:
+        message = f"{first.where}: valoarea trebuie să fie între 0,000001 și 1.000.000."
+    else:
+        message = f"{first.where}: valoarea este peste 1.000.000."
+    return ApiError(422, "invalid", message)
 
 
 def _places(picture: schemas.OperationsUpdate) -> Iterator[tuple[str, str, str]]:
@@ -98,17 +153,24 @@ def unknown_places(
     zone_ids: Collection[str],
     poi_ids: Collection[str],
     path_ids: Collection[str],
+    staff_gate_ids: Collection[str] = (),
 ) -> list[UnknownPlace]:
-    """Locurile din tablou care nu sunt în harta evenimentului și incidentele care nu sunt în el."""
+    """Locurile din tablou care nu sunt în harta evenimentului și incidentele care nu sunt în el.
+
+    O poartă din `staff_gate_ids` (intrarea personalului) nu poate sta în `gates`: nu are flux
+    simulat. Ca loc al unui post sau al unui incident rămâne permisă.
+    """
     known = {
         "gate": gate_ids, "zone": zone_ids, "poi": poi_ids, "path": path_ids,
         "incident": {incident.id for incident in picture.incidents},
     }  # fmt: skip
-    return [
-        UnknownPlace(where, kind, place_id)
-        for where, kind, place_id in _places(picture)
-        if place_id not in known[kind]
-    ]
+    found = []
+    for where, kind, place_id in _places(picture):
+        if place_id not in known[kind]:
+            found.append(UnknownPlace(where, kind, place_id))
+        elif where.startswith("gates[") and place_id in staff_gate_ids:
+            found.append(UnknownPlace(where, kind, place_id, staff=True))
+    return found
 
 
 # Un loc care apare a doua oară are aceeași formă: unde stă în corp, felul și id-ul.
@@ -118,8 +180,8 @@ DuplicatePlace = UnknownPlace
 def _listed(picture: schemas.OperationsUpdate) -> Iterator[tuple[str, str, str]]:
     """Locurile care pot apărea o singură dată în tablou, ca `(unde, fel, id)`.
 
-    O poartă în `gates`, un loc (fel și id) în `posts`, un stand în `stands` și un `id` în
-    `incidents` (unic în rulare, după contract).
+    O poartă în `gates`, un loc (fel și id) în `posts`, un stand în `stands`, un `id` în
+    `incidents` (unic în rulare, după contract) și un rol în `staff_pool` („câte un rând pe rol”).
     """
     for index, gate in enumerate(picture.gates):
         yield f"gates[{index}].gate_id", "gate", gate.gate_id
@@ -129,12 +191,15 @@ def _listed(picture: schemas.OperationsUpdate) -> Iterator[tuple[str, str, str]]
         yield f"stands[{index}].poi_id", "poi", stand.poi_id
     for index, incident in enumerate(picture.incidents):
         yield f"incidents[{index}].id", "incident", incident.id
+    for index, row in enumerate(picture.staff_pool):
+        yield f"staff_pool[{index}].role", "role", row.role
 
 
 def duplicate_places(picture: schemas.OperationsUpdate) -> list[DuplicatePlace]:
     """Locurile care apar a doua oară în aceeași listă; `where` este locul celei de-a doua apariții.
 
-    Altfel aceeași poartă, același post sau același incident s-ar număra de două ori mai departe.
+    Altfel aceeași poartă, același post, același incident sau același rol s-ar număra de două ori
+    mai departe.
     Fiecare listă se verifică separat: o poartă din `gates` poate fi și post în `posts`.
     """
     seen: set[tuple[str, str, str]] = set()
@@ -163,6 +228,9 @@ def map_path_ids() -> frozenset[str]:
 
 def unknown_place_error(first: UnknownPlace) -> ApiError:
     """Doar locul din corp, felul și id-ul: nimic altceva din tablou nu ajunge în mesaj."""
+    if first.staff:
+        message = f"{first.where}: poarta {first.id} este intrarea personalului, fără flux simulat."
+        return ApiError(422, "invalid", message)
     among = "în harta evenimentului"
     if first.kind == "incident":
         among = "printre incidentele tabloului"
@@ -174,11 +242,17 @@ async def _require_known_places(
     connection: AsyncConnection, picture: schemas.OperationsUpdate
 ) -> None:
     event_id = picture.event_id
-    gates = select(Sensor.gate_id).where(Sensor.event_id == event_id)
-    gate_ids = set(await connection.scalars(gates))
+    gates = (await connection.execute(
+        select(Sensor.gate_id, Sensor.access).where(Sensor.event_id == event_id)
+    )).all()  # fmt: skip
+    gate_ids = {gate_id for gate_id, _ in gates}
+    # Ca `sensors.Gate.access`: harta are ultimul cuvânt, apoi coloana senzorului.
+    staff_gate_ids = {gate_id for gate_id, access in gates if access == "staff"}
+    staff_gate_ids |= sensors._staff_gates() & gate_ids
     zone_ids = set(await connection.scalars(select(Zone.id).where(Zone.event_id == event_id)))
     poi_ids = {poi_id for poi_id, point in queues.points().items() if point["zone_id"] in zone_ids}
-    if unknown := unknown_places(picture, gate_ids, zone_ids, poi_ids, map_path_ids()):
+    paths = map_path_ids()
+    if unknown := unknown_places(picture, gate_ids, zone_ids, poi_ids, paths, staff_gate_ids):
         raise unknown_place_error(unknown[0])
 
 
@@ -263,6 +337,8 @@ async def store(engine: AsyncEngine, update: schemas.OperationsUpdate) -> bool:
         # Un tablou scris în timpul golirii serii ar rămâne după ea.
         await evening_lock.writing(connection)
         await figures.require_event(connection, update.event_id)
+        if wrong := out_of_range(update):
+            raise out_of_range_error(wrong[0])
         if duplicates := duplicate_places(update):
             raise duplicate_place_error(duplicates[0])
         await _require_known_places(connection, update)
