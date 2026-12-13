@@ -191,12 +191,15 @@ def visible(devices):
 HIDDEN_ESTIMATE = schemas.Estimate(hidden=True)
 
 
-def gates_of(*rows, shown=True):
-    """`GateApproach` din `(gate_id, pe drum, sosesc în 15 minute)`."""
+def gates_of(*rows, shown=True, ring_arriving=None, ring_arriving_hidden=False):
+    """`GateApproach` din `(gate_id, pe drum, sosesc în 15 minute)`. Fără altă valoare, pe
+    inele sosesc exact cei cu intrare."""
     return GateApproach(
         gates=[GateTally(gate, Tally(on), Tally(soon)) for gate, on, soon in rows],
         shown=shown,
         factors=estimates.NO_REFERENCE,
+        ring_arriving=sum(soon for _, _, soon in rows) if ring_arriving is None else ring_arriving,
+        ring_arriving_hidden=ring_arriving_hidden,
     )
 
 
@@ -245,6 +248,42 @@ def test_n6_few_phones_on_the_way_not_arriving_hide_every_gate_while_gates_are_s
     assert split(visible(30), gates_of(*rows)) == expected
     # Cu `gates[].on_the_way` ascuns, scăderea nu se poate face.
     assert split(visible(30), gates_of(*rows, shown=False)) == shown_split(10, 10)
+
+
+@pytest.mark.parametrize("number", SMALL)
+def test_n6e_few_ring_phones_arriving_without_a_gate_hide_every_gate(number):
+    # Pe inele sosesc 20 cu intrare și `number` fără; incinta are încă 10 (dincolo de inele sau
+    # neplecați), deci a treia condiție vede `number` + 10.
+    approach = gates_of(("poarta-vest", 10, 10), ("poarta-est", 10, 10), ring_arriving=20 + number)
+    expected = ALL_HIDDEN if is_small(number) else shown_split(10, 10)
+    assert split(visible(30 + number), approach) == expected
+
+
+@pytest.mark.parametrize("number", SMALL)
+def test_n6f_a_hidden_ring_arriving_figure_hides_every_gate_when_phones_arrive_at_gates(number):
+    rows = (("poarta-vest", number, number), ("poarta-est", 0, 0))
+    approach = gates_of(*rows, ring_arriving=number + 10, ring_arriving_hidden=True)
+    # Alți 10 sosesc pe inele fără intrare, deci N6-e nu se aplică; Est are zero.
+    if number == 0:
+        assert split(visible(10), approach) == shown_split(0, 0)
+    else:
+        assert split(visible(number + 10), approach) == ALL_HIDDEN
+    # Cu 10 la Vest, inelul ascuns este singurul motiv; fără inel ascuns, se văd.
+    rows = (("poarta-vest", 10, 10), ("poarta-est", number, number))
+    hidden_ring = gates_of(*rows, ring_arriving=20 + number, ring_arriving_hidden=True)
+    shown_ring = gates_of(*rows, ring_arriving=20 + number)
+    assert split(visible(30 + number), hidden_ring) == ALL_HIDDEN
+    expected = ALL_HIDDEN if is_small(number) else shown_split(10, number)
+    assert split(visible(30 + number), shown_ring) == expected
+
+
+def test_n6ef_the_ring_facts_come_from_rings():
+    # 10 la Vest, 10 la Est, 3 fără zonă, toți la 3 km și sosesc: inelul de 3 km are 23 care
+    # sosesc, deci 3 fără intrare; un inel de 1 km cu 3 spre Vest are `arriving_15m` ascuns.
+    _, approach = ring_view((10, 3000, VEST, 5), (10, 3000, EST, 5), (3, 3000, None, 5))
+    assert (approach.ring_arriving, approach.ring_arriving_hidden) == (23, False)
+    _, approach = ring_view((10, 3000, VEST, 5), (3, 1000, VEST, 5), (10, 3000, EST, 5))
+    assert (approach.ring_arriving, approach.ring_arriving_hidden) == (23, True)
 
 
 def staffing_rows(approach, total, shown=None):
@@ -352,7 +391,11 @@ def test_no_small_group_can_be_found_by_subtraction_on_random_evenings():
             state, arrival = guest.state(NOW)
             expected += state == forecast.ON_THE_WAY and arrival < NOW + forecast.RING_AHEAD
         venue = forecast._estimate(Tally(expected), factors)
-        shown = GateApproach(approach.gates, not approach.hidden, factors)
+        shown = GateApproach(
+            approach.gates, not approach.hidden, factors,
+            approach.ring_arriving, approach.ring_arriving_hidden,
+        )  # fmt: skip
+        ring_soon = [published(forecast._estimate(r.arriving, factors, r.arriving_hidden)) for r in rings]
         arriving = {
             gate: published(estimate)
             for gate, (_, estimate) in gate_staffing.approach_split(venue, ENTRANCES, shown).items()
@@ -387,6 +430,12 @@ def test_no_small_group_can_be_found_by_subtraction_on_random_evenings():
             if all(value is not None for value in gate_on.values()):
                 for gate in ENTRANCES:
                     assert not is_small(gate_on[gate] - arriving[gate])
+            # N6-e: inelele minus intrările; N6-f: un `arriving_15m` ascuns pe un inel s-ar afla
+            # din intrări, deci atunci intrările sunt zero.
+            if None in ring_soon:
+                assert sum(arriving.values()) == 0
+            else:
+                assert not is_small(sum(ring_soon) - sum(arriving.values()))
     # Altfel testul ar verifica doar cifre ascunse.
     assert counts["gates shown"] > 500 and counts["arrivals shown"] > 500, counts
 

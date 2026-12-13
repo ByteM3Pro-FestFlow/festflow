@@ -98,7 +98,14 @@ N6. **Cifre ascunse cu `approach_zones`.** `arriving_15m` se ascunde la TOATE in
       sunt o parte din el, deci diferența este exact cea care s-ar afla prin scădere;
     - la o intrare, telefoanele pe drum spre ea care NU ajung în 15 minute (`on_the_way` din N3
       minus cele care ajung) sunt 1–9, cât `gates[].on_the_way` se vede (N4 hotărăște întâi,
-      apoi N6 îi citește rezultatul).
+      apoi N6 îi citește rezultatul);
+    - (N6-e) telefoanele de pe inele care ajung în 15 minute fără intrare (suma `arriving_15m` a
+      inelelor minus suma intrărilor care iau parte) sunt 1–9: altfel s-ar afla scăzând
+      `/gate-staffing` din `/approach-rings`;
+    - (N6-f) un inel are `arriving_15m` ascuns pe `/approach-rings` (după numărul lui sau după
+      regula complementului), iar intrările au împreună cel puțin un telefon care ajunge:
+      inelul ascuns s-ar afla din intrări, ca la a patra condiție din N4.
+    Suma inelelor și dacă vreunul este ascuns vin din același calcul `_rings` (`GateApproach`).
 
 Cifrele de aici despre poartă (culoare, coadă, angajați) sunt operaționale și nu se ascund;
 doar `arriving_15m` este despre vizitatori și trece prin `estimates`.
@@ -240,7 +247,13 @@ def approach_split(
     }
     if any(estimates.is_hidden(tally.devices) for tally in arriving.values()):
         return hidden
-    if estimates.is_hidden(total.devices - sum(tally.devices for tally in arriving.values())):
+    at_gates = sum(tally.devices for tally in arriving.values())
+    if estimates.is_hidden(total.devices - at_gates):
+        return hidden
+    # N6-e și N6-f: scăderea din inele.
+    if estimates.is_hidden(approach.ring_arriving - at_gates):
+        return hidden
+    if approach.ring_arriving_hidden and at_gates > 0:
         return hidden
     if approach.shown and any(
         estimates.is_hidden(gate.on_the_way.devices - gate.arriving.devices)

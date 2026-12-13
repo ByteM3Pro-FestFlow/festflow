@@ -146,7 +146,8 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
       schimbă: aceleași cifre și aceeași ascundere, cu sau fără zone.
   Numărătoarea pe intrări și ascunderea sunt funcții pure: `Guest.gate`, `_rings`,
   `_gates_hidden`. `/gate-staffing` citește de aici sosirile pe intrări (`get_gate_approach`),
-  cu regulile N5–N6 la începutul fișierului `gate_staffing.py`.
+  împreună cu suma `arriving_15m` a inelelor și dacă vreunul e ascuns, cu regulile N5–N6 la
+  începutul fișierului `gate_staffing.py`.
 - **Scalarea** trece doar prin `_factors`: factorul publicului cu bilet din seara cerută, așa cum
   este acum, aplicat tuturor intervalelor, și celor trecute, ca în `visitor-split`. Cât porțile
   nu au numărat destul, factorul este 1; când apare, toate cele trei curbe cresc împreună.
@@ -376,6 +377,10 @@ class Approach:
     """Intrările spre care duce cel puțin o zonă: elementele lui `gates` din `/approach-rings`."""
     hidden: bool
     """N4: `on_the_way` ascuns la toate intrările."""
+    ring_arriving: int = 0
+    """Telefoanele care sosesc în 15 minute, adunate pe toate inelele (N6-e)."""
+    ring_arriving_hidden: bool = False
+    """Dacă vreun inel are `arriving_15m` ascuns (N6-f)."""
 
 
 NO_APPROACH = Approach(gates=[], zoned=[], hidden=False)
@@ -741,6 +746,8 @@ def _rings(
             [loose[ring] for ring in order],
             [gate_on[gate].devices for gate in entrances if gate in zoned],
         ),
+        ring_arriving=sum(soon),
+        ring_arriving_hidden=any(soon_hidden),
     )
     return rings, puppets, approach
 
@@ -1124,6 +1131,10 @@ class GateApproach:
     shown: bool
     """Dacă `gates[].on_the_way` se vede pe `/approach-rings` (N4)."""
     factors: estimates.Factors
+    ring_arriving: int = 0
+    """Suma `arriving_15m` de pe inele, în telefoane (N6-e)."""
+    ring_arriving_hidden: bool = False
+    """Dacă vreun inel are `arriving_15m` ascuns (N6-f)."""
 
 
 async def get_gate_approach(engine: AsyncEngine, event_id: str) -> GateApproach | None:
@@ -1132,8 +1143,13 @@ async def get_gate_approach(engine: AsyncEngine, event_id: str) -> GateApproach 
     if not approach_zones_on():
         return None
     outlook = await _shared.outlook(engine, event_id, None)
+    approach = outlook.approach
     return GateApproach(
-        gates=outlook.approach.gates, shown=not outlook.approach.hidden, factors=outlook.factors
+        gates=approach.gates,
+        shown=not approach.hidden,
+        factors=outlook.factors,
+        ring_arriving=approach.ring_arriving,
+        ring_arriving_hidden=approach.ring_arriving_hidden,
     )
 
 
