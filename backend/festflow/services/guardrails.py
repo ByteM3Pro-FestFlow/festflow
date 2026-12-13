@@ -60,17 +60,25 @@ Autonomia (`autonomy`) o hotărăște codul, după felul acțiunii:
 `route` execută singur doar o acțiune `automatic` în modul `autonomous`; restul se propune,
 inclusiv în modul `off`.
 
+Oriunde o regulă numără o comandă `executing`, una `failed` contează exact la fel, până când un
+rezultat târziu o face `applied` sau `refused`: a rămas fără rezultat, dar simulatorul poate să
+o fi aplicat. Așa este în G4–G8 și în `undoable`. Doar ordinea de afișare a stărilor unei decizii
+(`DECISION_ORDER`) le ține separat, fiindcă nu numără nimic.
+
 O mutare „a plecat” (G4, G5) când este `executing` sau `failed`, ori când este `applied`,
 `undoing` sau `undone` și tabloul nu o arată încă: `shown` nu este exact `True`. `shown` înseamnă
-că tabloul dat lui `check` arată deja rezultatul comenzii; îl hotărăște apelantul, după regula
-scrisă la `Past`, iar modulul nu compară `at` cu `as_of`.
+că tabloul dat lui `check` arată deja rezultatul comenzii (la o acțiune `undone`, al comenzii
+inverse); îl hotărăște apelantul, după regula scrisă la `Past`, iar modulul nu compară `at` cu
+`as_of`.
 O mutare `failed` a rămas fără rezultat, dar simulatorul poate să o fi aplicat: oamenii ei se
 socotesc plecați de la postul sau din rezerva de unde au fost ceruți și nu se socotesc niciodată
 arătați de tablou, până la sfârșitul rulării (sau până când rezultatul târziu o face `applied`
 ori `refused`). Nicio mutare nu adaugă oameni la destinație: cei sosiți se văd doar în tablou.
-Oamenii eliberați de o anulare nu se întorc neapărat la postul lor, deci o mutare anulată și
-nearătată contează la fel ca una aplicată. Acțiunile `proposed`, respinse, expirate sau refuzate
-nu contează niciodată în G4–G8; cele `failed` contează în G4, G5 și G8, nu și în G6 sau G7.
+O mutare anulată de un om și-a luat oamenii de la destinație: una `undoing` mereu (inversa poate
+să fi fost aplicată deja), una `undone` cât tabloul nu arată eliberarea (`shown` nu este exact
+`True`). Oamenii eliberați de o anulare nu se întorc neapărat la postul lor, deci până atunci
+mutarea contează și ca plecată de la postul de unde a luat oamenii.
+Acțiunile `proposed`, respinse, expirate sau refuzate nu contează niciodată în G4–G8.
 `release_staff` nu este refuzat niciodată: doar eliberează oameni.
 
 `check` întoarce primul refuz, în ordinea de mai jos, sau `None`:
@@ -79,8 +87,10 @@ nu contează niciodată în G4–G8; cele `failed` contează în G4, G5 și G8, 
   înseamnă că lumea s-a mișcat cât omul s-a gândit; codul rămâne același.
 - G2 `unsupported_place`: `from` al unei mutări nu este o poartă, o zonă sau o alee (acolo stau
   angajații) sau `to` al ei este un `poi`: contractul spune că simulatorul refuză cu acest cod
-  un incident ca plecare și un `poi` ca destinație. Felul locului se verifică înainte să se
-  caute locul în tablou. `unknown_place`: un loc numit nu este în tablou: o poartă care nu este
+  un incident ca plecare și un `poi` ca destinație. La `notify_visitors`, același cod când
+  `target` nu este o zonă, o poartă sau un stand, ori când `suggest` nu este o zonă, un stand
+  sau, doar pentru o țintă poartă, o poartă: contractul numește aceste feluri. Felul locului se
+  verifică înainte să se caute locul în tablou. `unknown_place`: un loc numit nu este în tablou: o poartă care nu este
   în `gates` (nu ajunge să fie în `posts`), un `poi` care nu este în `stands`, un incident care
   nu este în `incidents` sau este `resolved` ori `failed`. Zonele și aleile nu se verifică. Se
   verifică `to` și `from` la `move_staff`, `gate_id`, `poi_id`, `target` și `suggest` la
@@ -90,13 +100,20 @@ nu contează niciodată în G4–G8; cele `failed` contează în G4, G5 și G8, 
   `present` (nu și `en_route`) pentru rol pe rândul din `posts` cu același `place` (fel și id; 0
   fără rând sau fără rol), minus mutările plecate cu același rol de la același post și minus
   mutările plecate cu același rol fără `from`: `free` din rezervă îi cuprinde și pe cei de la un
-  post peste necesar, deci acestea pot să fi plecat chiar de aici. Minimul este cel din limite
-  pentru rol; la o poartă deschisă, pentru rolul `gate`, cel mai mare dintre el și
-  `gate_min_staff` al dispecerului. Trece cât rămân cel puțin minimul.
+  post peste necesar, deci acestea pot să fi plecat chiar de aici. Se scad și mutările cu
+  același rol venite la acest post și anulate de un om, cât eliberarea lor nu se vede (vezi mai
+  sus); o mutare se scade o singură dată. Minimul este cel din limite pentru rol; la o poartă
+  deschisă, pentru rolul `gate`, cel mai mare dintre el și `gate_min_staff` al dispecerului.
+  Poarta se socotește deschisă și cât nu se știe cum este: `past` are o schimbare
+  `set_gate_open` a ei, care nu este o inversă, `executing`, `failed` sau `undoing`, ori
+  `applied` sau `undone` pe care tabloul nu o arată (`shown` nu este exact `True`). Doar minimul
+  porților depinde de ceva ce agentul poate schimba: zonele și aleile au minimul din limite, de
+  la standuri nu pleacă nimeni, iar `set_dispatcher` schimbă doar `enabled`, pe care minimul nu
+  îl citește. Trece cât rămân cel puțin minimul.
 - G5 `no_staff_available`: `move_staff` fără `from` cu `count` peste `free` din rezervă (0 fără
   rol; `pinned` nu se mai scade) minus mutările plecate fără `from` cu același rol.
 - G6 `post_cooldown`: (a) pauza obișnuită: o acțiune de dinainte, care nu este o inversă,
-  `executing` sau `applied`, cu mai puțin de `post_cooldown_seconds` în urmă, a atins același
+  `executing`, `failed` sau `applied`, cu mai puțin de `post_cooldown_seconds` în urmă, a atins același
   lucru; sau (b) pauza de după anularea unui om: o acțiune care a atins același lucru este
   `undoing` (ține mereu, cât inversa nu are rezultat) sau `undone` (ține până la `undone_at` plus
   `undo_hold_seconds`; fără `undone_at` ține mereu, fiindcă nu se știe când se termină).
@@ -108,8 +125,8 @@ nu contează niciodată în G4–G8; cele `failed` contează în G4, G5 și G8, 
   în tablou sau nu are loc se potrivește doar prin id-ul lui. Pentru celelalte, același
   `target_key`: culoarele anulate ale unei porți nu opresc o mutare spre ea, iar deschiderea
   anulată a porții nu oprește schimbarea culoarelor. La exact limita trece.
-- G7 `notification_rate_limit`: `notify_visitors` când o notificare `proposed`, `executing` sau
-  `applied` pentru același `target` are mai puțin de `notification_target_seconds`, sau când
+- G7 `notification_rate_limit`: `notify_visitors` când o notificare `proposed`, `executing`,
+  `failed` sau `applied` pentru același `target` are mai puțin de `notification_target_seconds`, sau când
   sunt deja cel puțin `notifications_per_window` asemenea notificări cu mai puțin de
   `notification_window_seconds` în urmă. Mesajul numește locul cu numele lui din tablou.
 - G8 `max_gate_lanes`: `set_gate_lanes` cu `lanes` peste reperul porții plus
@@ -133,11 +150,15 @@ nu contează niciodată în G4–G8; cele `failed` contează în G4, G5 și G8, 
   se socotește aplicată cu valoare necunoscută: ar opri și repetarea ei.
   Regula compară ora emiterii unei comenzi fără rezultat (ceasul evenimentului, din backend) cu
   `applied_at` al celor aplicate (de la simulator) și se bazează pe pauza obișnuită (G6), care
-  refuză a doua schimbare de culoare pe aceeași poartă cât prima este `executing` sau `applied`
-  și are mai puțin de `post_cooldown_seconds` de la `at`, pentru ca o abatere între cele două
-  ceasuri mai mică decât pauza să nu conteze.
+  refuză a doua schimbare de culoare pe aceeași poartă cât prima este `executing`, `failed` sau
+  `applied` și are mai puțin de `post_cooldown_seconds` de la `at`, pentru ca o abatere între
+  cele două ceasuri mai mică decât pauza să nu conteze.
   O primă schimbare de culoare pierdută de tot (fără rezultat până la sfârșit) ține poarta
   plafonată la valoarea ei până la sfârșitul rulării.
+
+Ce nu se verifică aici: `set_stand_servers` nu are aici altă limită decât maximul din contract
+(`servers`, cel mult 40), pe care îl ține schema acțiunii. Rolul pe care îl primește un incident
+îl hotărăște simulatorul, cu refuzul lui (`unsupported_place`), nu acest modul.
 
 Anularea:
 
@@ -146,7 +167,8 @@ Anularea:
   Fără ea, nu există inversă. `release_staff`, `notify_visitors` și felurile necunoscute nu au.
 - `undoable`: acțiunea este `applied`, are inversă, `now < undo_until`, este din rularea
   tabloului de acum și nicio acțiune mai nouă (`at >= applied_at`) a agentului, care nu este o
-  inversă, cu starea `executing`, `applied` sau `undoing`, nu a schimbat același `target_key`.
+  inversă, cu starea `executing`, `failed`, `applied` sau `undoing`, nu a schimbat același
+  `target_key`.
   Când cea nouă a fost anulată (`undone`), cea veche se poate anula din nou. O setare fără
   `applied_at` nu se poate anula. `move_staff` nu are `target_key`, deci nu este înlocuit
   niciodată. `later` nu conține acțiunea însăși.
@@ -213,8 +235,8 @@ COOLDOWN_KINDS = frozenset(
         "set_zone_closed", "set_path_closed", "set_dispatcher",
     }
 )  # fmt: skip
-# Ce a schimbat lumea de curând (G6).
-MOVED = frozenset({"executing", "applied"})
+# Ce a schimbat lumea de curând, sau poate să o fi schimbat (G6).
+MOVED = frozenset({"executing", "failed", "applied"})
 # O mutare cu aceste stări a plecat sau poate să fi plecat, orice ar arăta tabloul (G4, G5):
 # una `failed` nu are rezultat, dar simulatorul poate să o fi aplicat.
 LEFT = frozenset({"executing", "failed"})
@@ -227,9 +249,15 @@ EVER_APPLIED = frozenset({"applied", "undoing", "undone"})
 # O schimbare trimisă al cărei rezultat nu se știe: poate să fi fost aplicată (G8).
 UNSETTLED = frozenset({"executing", "failed"})
 # Ce contează în limita de notificări (G7): și propunerile care așteaptă.
-NOTIFIED = frozenset({"proposed", "executing", "applied"})
+NOTIFIED = frozenset({"proposed", "executing", "failed", "applied"})
 # Ce schimbă un loc după o acțiune deja aplicată și o face imposibil de anulat.
-SUPERSEDING = frozenset({"applied", "executing", "undoing"})
+SUPERSEDING = frozenset({"applied", "executing", "failed", "undoing"})
+# O setare cu aceste stări poate avea altă valoare decât arată tabloul, orice ar spune `shown`.
+SETTING_UNKNOWN = frozenset({"executing", "failed", "undoing"})
+# O setare cu aceste stări are valoarea din tablou doar când tabloul o arată.
+SETTING_UNLESS_SHOWN = frozenset({"applied", "undone"})
+# Cui i se poate trimite o notificare și ce alternativă poate avea (contractul).
+NOTIFY_KINDS = frozenset({"zone", "gate", "poi"})
 
 TRANSITIONS: Mapping[tuple[str, str], str] = MappingProxyType(
     {
@@ -388,8 +416,11 @@ class Past:
     """O acțiune de dinainte a agentului în aceeași rulare, așa cum a citit-o apelantul.
 
     `shown` este `True` numai dacă tabloul a fost primit după ce s-a înregistrat rezultatul
-    comenzii acestei acțiuni și `as_of` al lui nu este înaintea lui `applied_at`; pentru o mutare
-    anulată se referă la comanda mutării, nu la inversă. La îndoială, `False`.
+    comenzii acestei acțiuni și `as_of` al lui este strict după `applied_at`. Pentru o acțiune
+    `undone` se referă la comanda inversă: tabloul a fost primit după ce s-a înregistrat
+    rezultatul inversei și `as_of` al lui este strict după `undone_at` și strict după
+    `applied_at` al inversei, deci arată deja anularea. Pentru una `undoing` se referă tot la
+    comanda acțiunii. La același moment nu se știe ce a prins tabloul. La îndoială, `False`.
 
     `undone_at` este momentul la care omul a cerut anularea: apelantul îl ia din `issued_at` al
     comenzii inverse. O acțiune `undone` fără el ține pauza de după anulare pentru totdeauna.
@@ -405,7 +436,8 @@ class Past:
     undo: bool = False
     # Ce a raportat simulatorul la aplicare (G8 citește `previous_lanes`).
     effect: schemas.CommandEffect | None = None
-    # Tabloul dat lui `check` arată deja rezultatul comenzii; contează doar dacă este exact `True`.
+    # Tabloul dat lui `check` arată deja rezultatul comenzii (la una `undone`, al inversei);
+    # contează doar dacă este exact `True`.
     shown: bool = False
     # Pe ceasul evenimentului: când a cerut omul anularea (`issued_at` al comenzii inverse).
     undone_at: datetime | None = None
@@ -579,6 +611,24 @@ def _check_places(action: Any, picture: schemas.OperationsUpdate) -> schemas.Ref
             "Angajații pot fi trimiși doar la o poartă, o zonă, o alee sau un incident, nu la "
             f"{_place(action.to.kind, action.to.id, {})}.",
         )
+    if _kind(action) == "notify_visitors":
+        target = _key(action.target)
+        if target[0] not in NOTIFY_KINDS:
+            return _refusal(
+                "unsupported_place",
+                "O notificare ajunge doar la cei dintr-o zonă, de la o poartă sau de lângă un "
+                f"stand, nu la {_place(*target, {})}.",
+            )
+        suggest = _key(action.suggest)
+        # O poartă este o alternativă doar pentru cei de la altă poartă.
+        if suggest is not None and (
+            suggest[0] not in NOTIFY_KINDS or (suggest[0] == "gate" and target[0] != "gate")
+        ):
+            return _refusal(
+                "unsupported_place",
+                "Alternativa unei notificări este o zonă, un stand sau, pentru cei de la o "
+                f"poartă, altă poartă, nu {_place(*suggest, {})}.",
+            )
     for place in _named_places(action):
         if not _exists(picture, place):
             ended = " sau s-a încheiat" if place[0] == "incident" else ""
@@ -597,6 +647,39 @@ def _left(earlier: Past) -> bool:
     return earlier.status in LEFT_UNLESS_SHOWN and earlier.shown is not True
 
 
+def _released(earlier: Past) -> bool:
+    """Oamenii unei mutări anulate au plecat (sau poate au plecat) de la destinația ei."""
+    if earlier.status == "undoing":
+        # Inversa poate să fi fost aplicată deja; `shown` spune doar că se vede mutarea.
+        return True
+    return earlier.status == "undone" and earlier.shown is not True
+
+
+def _gone(earlier: Past, action: Any, source: Key) -> bool:
+    """Oamenii acestei mutări de dinainte lipsesc (sau pot lipsi) de la post față de tablou."""
+    # Mutările de la acest post și cele din rezervă, care pot să fi plecat tot de aici.
+    if _key(action.from_) in (source, None) and _left(earlier):
+        return True
+    # Cei veniți aici printr-o mutare pe care un om a anulat-o au fost eliberați.
+    return _key(action.to) == source and _released(earlier)
+
+
+def _open_unknown(past: Iterable[Past], gate_id: str) -> bool:
+    """Agentul a deschis sau a închis poarta, iar tabloul poate să nu arate cum este acum."""
+    for earlier in past:
+        if (
+            earlier.undo
+            or _kind(earlier.action) != "set_gate_open"
+            or earlier.action.gate_id != gate_id
+        ):
+            continue
+        if earlier.status in SETTING_UNKNOWN:
+            return True
+        if earlier.status in SETTING_UNLESS_SHOWN and earlier.shown is not True:
+            return True
+    return False
+
+
 def _moves(past: Iterable[Past]) -> Iterable[tuple[Past, Any]]:
     for earlier in past:
         if _kind(earlier.action) == "move_staff":
@@ -607,12 +690,15 @@ def _post(picture: schemas.OperationsUpdate, place: Key) -> schemas.PostStaffing
     return next((post for post in picture.posts if (post.place.kind, post.place.id) == place), None)
 
 
-def _minimum(picture: schemas.OperationsUpdate, place: Key, role: str, limits: Limits) -> int:
+def _minimum(
+    picture: schemas.OperationsUpdate, place: Key, role: str, past: Sequence[Past], limits: Limits
+) -> int:
     floor = limits.min_staff_at_post.get(role, 1)
     kind, id = place
     if kind == "gate" and role == "gate":
         gate = next((gate for gate in picture.gates if gate.gate_id == id), None)
-        if gate is not None and gate.open:
+        # Cât nu se știe dacă poarta este deschisă, minimul este cel mai mare dintre cele două.
+        if (gate is not None and gate.open) or _open_unknown(past, id):
             floor = max(floor, picture.dispatcher.gate_min_staff)
     return floor
 
@@ -626,16 +712,14 @@ def _check_post(
     present = 0
     if post is not None:
         present = next((row.present for row in post.staff if row.role == action.role), 0)
-    # Mutările de la acest post și cele din rezervă, care pot să fi plecat tot de aici.
+    # Fiecare mutare se scade o singură dată, oricâte motive ar avea.
     gone = sum(
         earlier_action.count
         for earlier, earlier_action in _moves(past)
-        if earlier_action.role == action.role
-        and _key(earlier_action.from_) in (source, None)
-        and _left(earlier)
+        if earlier_action.role == action.role and _gone(earlier, earlier_action, source)
     )
     available = present - gone
-    floor = _minimum(picture, source, action.role, limits)
+    floor = _minimum(picture, source, action.role, past, limits)
     if available - action.count >= floor:
         return None
     name = (post.place.name if post is not None else None) or _place(*source, {})

@@ -290,8 +290,8 @@ def test_g1_never_refuses_release_staff(pic):
         act("set_stand_open", poi_id="toaleta-vest", open=False),
         notify(target=("poi", "toaleta-vest")),
         notify(target=("gate", "poarta-nord")),
-        notify(target=("incident", "incident-7")),
-        notify(suggest=("gate", "poarta-nord")),
+        notify(target=("gate", "poarta-vest"), suggest=("gate", "poarta-nord")),
+        notify(suggest=("poi", "toaleta-vest")),
     ],
 )
 def test_g2_refuses_an_unknown_place(action):
@@ -310,8 +310,9 @@ def test_g2_refuses_an_unknown_place(action):
         act("set_stand_servers", poi_id="food-corner-bar", servers=2),
         act("set_zone_closed", zone_id="zona-inexistenta", closed=True),
         act("set_path_closed", path_id="nu-exista--nici-asta", closed=True),
-        notify(target=("zone", "zona-inexistenta"), suggest=("gate", "poarta-vest")),
-        notify(target=("incident", "incident-4"), suggest=("poi", "food-corner-bar")),
+        notify(target=("zone", "zona-inexistenta"), suggest=("poi", "food-corner-bar")),
+        notify(target=("gate", "poarta-vest"), suggest=("gate", "poarta-est")),
+        notify(target=("gate", "poarta-vest"), suggest=("zone", "zona-inexistenta")),
     ],
 )
 def test_g2_passes_known_places_and_does_not_check_zones_or_paths(action):
@@ -332,6 +333,43 @@ def test_g2_a_move_to_a_stand_is_unsupported(stand):
     # Tabloul vechi se spune întâi (G1); o notificare pentru cei de lângă stand rămâne permisă.
     assert refused(move(to=("poi", stand)), fresh=False) == "stale_picture"
     assert refused(notify(target=("poi", "food-corner-bar"))) is None
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        # C5: contractul numește ținta: `zone`, `gate` sau `poi`.
+        notify(target=("incident", "incident-4")),
+        notify(target=("path", "aleea-mare")),
+        # Felul se verifică înainte să se caute locul în tablou.
+        notify(target=("incident", "incident-99")),
+        # Alternativa: o zonă, un stand sau, doar pentru o țintă poartă, o poartă.
+        notify(suggest=("incident", "incident-4")),
+        notify(suggest=("path", "aleea-mare")),
+        notify(suggest=("gate", "poarta-vest")),
+        notify(target=("zone", "beraria"), suggest=("gate", "poarta-vest")),
+        notify(target=("zone", "beraria"), suggest=("gate", "poarta-nord")),
+    ],
+)
+def test_g2_a_notification_goes_only_where_the_contract_says(action):
+    refusal = guardrails.check(action, PICTURE, True, [], NOW, LIMITS)
+    assert refusal is not None and refusal.code == "unsupported_place"
+    assert refusal.message.endswith(".") and len(refusal.message) <= 300
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        notify(target=("zone", "beraria")),
+        notify(target=("gate", "poarta-vest")),
+        notify(target=("poi", "food-corner-bar")),
+        notify(target=("zone", "beraria"), suggest=("zone", "food-corner")),
+        notify(target=("zone", "beraria"), suggest=("poi", "food-corner-bar")),
+        notify(target=("gate", "poarta-vest"), suggest=("gate", "poarta-est")),
+    ],
+)
+def test_g2_a_notification_to_a_zone_gate_or_stand_passes(action):
+    assert refused(action) is None
 
 
 def test_g2_a_gate_only_in_posts_is_unknown():
@@ -389,6 +427,108 @@ def test_g4_ignores_the_dispatcher_at_a_closed_gate():
     assert refused(move(source=("gate", "poarta-est"), to=("zone", "beraria"))) is None
     action = move(count=2, source=("gate", "poarta-est"), to=("zone", "beraria"))
     assert refused(action) == "min_staff_at_post"
+
+
+def opening(status, shown=False, gate_id="poarta-est", open=True, undo=False):
+    action = act("set_gate_open", gate_id=gate_id, open=open)
+    return past(action, status, undo=undo, shown=shown, undone_at=NOW - timedelta(hours=2))
+
+
+@pytest.mark.parametrize(
+    ("status", "shown"),
+    [
+        ("executing", False),
+        ("executing", True),
+        ("failed", False),
+        ("failed", True),
+        ("undoing", False),
+        ("undoing", True),
+        ("applied", False),
+        ("applied", None),
+        # Doar `True` înseamnă „se vede”.
+        ("applied", 1),
+        ("undone", False),
+        ("undone", "da"),
+    ],
+)
+@pytest.mark.parametrize("open", [True, False])
+def test_g4_a_gate_change_the_picture_may_not_show_keeps_the_larger_minimum(status, shown, open):
+    # C2: Poarta Est e închisă în tablou, cu 2 angajați de poartă; dispecerul cere 2 la una
+    # deschisă. Cât nu se știe dacă agentul a deschis-o, de acolo nu pleacă niciunul.
+    action = move(source=("gate", "poarta-est"), to=("zone", "beraria"))
+    assert refused(action, [opening(status, shown, open=open)]) == "min_staff_at_post"
+
+
+@pytest.mark.parametrize("status", ["applied", "undone"])
+def test_g4_a_gate_change_the_picture_shows_uses_the_picture(status):
+    action = move(source=("gate", "poarta-est"), to=("zone", "beraria"))
+    assert refused(action, [opening(status, True)]) is None
+
+
+@pytest.mark.parametrize("status", ["proposed", "refused", "rejected", "expired"])
+def test_g4_a_gate_change_that_never_left_changes_nothing(status):
+    action = move(source=("gate", "poarta-est"), to=("zone", "beraria"))
+    assert refused(action, [opening(status)]) is None
+
+
+def test_g4_only_a_change_of_that_gate_s_open_state_counts():
+    action = move(source=("gate", "poarta-est"), to=("zone", "beraria"))
+    # Altă poartă, inversa trimisă de o anulare și culoarele aceleiași porți nu spun nimic.
+    assert refused(action, [opening("failed", gate_id="poarta-vest")]) is None
+    assert refused(action, [opening("executing", undo=True)]) is None
+    lanes_change = past(act("set_gate_lanes", gate_id="poarta-est", lanes=2), "failed")
+    assert refused(action, [lanes_change]) is None
+    # Minimul celorlalte roluri nu depinde de poartă.
+    posts = [staffing("gate", "poarta-est", "Acces rapid Est", gate=2, security=2)]
+    guard = move(role="security", source=("gate", "poarta-est"), to=("zone", "beraria"))
+    assert refused(guard, [opening("failed")], pic=picture(posts=posts)) is None
+
+
+LONG_AGO = NOW - timedelta(hours=2)
+FROM_BAR = move(role="security", source=("zone", "beraria"), to=("gate", "poarta-vest"))
+
+
+def arrived(
+    status, shown, source=("gate", "poarta-est"), role="security", to=("zone", "beraria")
+):
+    """O mutare de dinainte spre berărie, de la alt post, anulată de un om cu mult timp în urmă."""
+    earlier = move(role=role, to=to, source=source)
+    return past(earlier, status, at=LONG_AGO, shown=shown, undone_at=LONG_AGO)
+
+
+@pytest.mark.parametrize(
+    ("status", "shown"),
+    [("undone", False), ("undone", None), ("undone", 1), ("undoing", False), ("undoing", True)],
+)
+def test_g4_an_undone_move_took_its_people_from_the_destination(status, shown):
+    # C3: berăria are 2 de pază în tablou, minimum 1. Unul venise printr-o mutare pe care un om
+    # a anulat-o, iar tabloul nu arată încă eliberarea: de fapt mai este unul.
+    assert refused(FROM_BAR, [arrived(status, shown)]) == "min_staff_at_post"
+
+
+def test_g4_an_undone_move_the_picture_shows_is_not_subtracted():
+    assert refused(FROM_BAR, [arrived("undone", True)]) is None
+
+
+@pytest.mark.parametrize("status", ["applied", "executing", "failed"])
+def test_g4_a_move_that_was_not_undone_takes_nobody_from_its_destination(status):
+    assert refused(FROM_BAR, [arrived(status, False, source=("gate", "poarta-vest"))]) is None
+
+
+def test_g4_an_undone_move_counts_only_at_its_own_destination_and_role():
+    assert refused(FROM_BAR, [arrived("undone", False, to=("zone", "food-corner"))]) is None
+    assert refused(FROM_BAR, [arrived("undone", False, role="medical")]) is None
+    assert refused(FROM_BAR, [arrived("undone", False, to=("gate", "beraria"))]) is None
+
+
+def test_g4_an_undone_move_is_subtracted_once():
+    # Venită din rezervă și anulată: contează și ca plecată din rezervă, și ca eliberată de la
+    # destinație, dar oamenii ei se scad o singură dată. Din 3 de pază, minimum 1, pleacă 1.
+    posts = [staffing("zone", "beraria", "Berăria Nibiru", security=3)]
+    lost = [arrived("undone", False, source=None)]
+    assert refused(FROM_BAR, lost, pic=picture(posts=posts)) is None
+    two = move(count=2, role="security", source=("zone", "beraria"), to=("gate", "poarta-vest"))
+    assert refused(two, lost, pic=picture(posts=posts)) == "min_staff_at_post"
 
 
 def test_g4_ignores_the_dispatcher_for_other_roles_at_an_open_gate():
@@ -689,10 +829,65 @@ def test_g6_ignores_an_undo():
     assert refused(move(to=("gate", "poarta-est")), [past(earlier, at=RECENT, undo=True)]) is None
 
 
-@pytest.mark.parametrize("status", ["proposed", "refused", "failed", "rejected", "expired"])
+@pytest.mark.parametrize("status", ["proposed", "refused", "rejected", "expired"])
 def test_g6_ignores_actions_that_did_not_change_anything(status):
     earlier = move(to=("gate", "poarta-est"))
     assert refused(move(to=("gate", "poarta-est")), [past(earlier, status, at=RECENT)]) is None
+
+
+@pytest.mark.parametrize(
+    ("earlier", "action"),
+    [
+        (move(to=("gate", "poarta-est")), move(to=("gate", "poarta-est"))),
+        (
+            act("set_gate_lanes", gate_id="poarta-vest", lanes=3),
+            act("set_gate_lanes", gate_id="poarta-vest", lanes=3),
+        ),
+        (
+            act("set_gate_open", gate_id="poarta-vest", open=False),
+            act("set_gate_open", gate_id="poarta-vest", open=True),
+        ),
+        (
+            act("set_stand_servers", poi_id="food-corner-bar", servers=2),
+            act("set_stand_servers", poi_id="food-corner-bar", servers=3),
+        ),
+        (
+            act("set_stand_open", poi_id="food-corner-bar", open=False),
+            act("set_stand_open", poi_id="food-corner-bar", open=True),
+        ),
+        (
+            act("set_zone_closed", zone_id="beraria", closed=True),
+            act("set_zone_closed", zone_id="beraria", closed=False),
+        ),
+        (
+            act("set_path_closed", path_id="poarta-vest--j-nord-vest", closed=True),
+            act("set_path_closed", path_id="poarta-vest--j-nord-vest", closed=False),
+        ),
+        (act("set_dispatcher", enabled=False), act("set_dispatcher", enabled=True)),
+    ],
+    ids=lambda action: action.kind,
+)
+def test_g6_a_failed_command_starts_the_cooldown(earlier, action):
+    # C1: o comandă fără rezultat poate să fi fost aplicată, deci ține pauza ca una `executing`.
+    assert refused(action, [past(earlier, "failed", at=RECENT)]) == "post_cooldown"
+    assert refused(action, [past(earlier, "executing", at=RECENT)]) == "post_cooldown"
+    assert refused(action, [past(earlier, "failed", at=SETTLED)]) is None
+
+
+def test_failed_counts_wherever_executing_counts():
+    # C1: o singură regulă pentru tot modulul.
+    sets = {
+        name: value
+        for name, value in vars(guardrails).items()
+        if isinstance(value, frozenset) and "executing" in value
+    }
+    assert {"MOVED", "LEFT", "UNSETTLED", "NOTIFIED", "SUPERSEDING", "SETTING_UNKNOWN"} <= set(sets)
+    for name, value in sets.items():
+        assert "failed" in value, name
+    assert (
+        "Oriunde o regulă numără o comandă `executing`, una `failed` contează exact la fel, până "
+        "când un rezultat târziu o face `applied` sau `refused`"
+    ) in plain(guardrails.__doc__)
 
 
 # Ce era înainte la Poarta Vest, ca reperul lui G8 să fie cunoscut (2 culoare).
@@ -760,9 +955,20 @@ def test_g7_counts_proposed_executing_and_applied(status):
     assert refused(notify(), [past(notify(), status, at=NOW)]) == "notification_rate_limit"
 
 
-@pytest.mark.parametrize("status", ["refused", "failed", "rejected", "expired", "undone"])
+@pytest.mark.parametrize("status", ["refused", "rejected", "expired", "undone"])
 def test_g7_ignores_notifications_that_did_not_go(status):
     assert refused(notify(), [past(notify(), status, at=NOW)]) is None
+
+
+def test_g7_a_failed_notification_counts_like_one_in_flight():
+    # C1: aceeași țintă, apoi fereastra: 6 notificări fără rezultat în ultima oră.
+    assert refused(notify(), [past(notify(), "failed", at=NOW)]) == "notification_rate_limit"
+    lost = [
+        past(notify(target=("zone", f"zona-{index}")), "failed", at=NOW - timedelta(minutes=20))
+        for index in range(6)
+    ]
+    assert refused(notify(), lost) == "notification_rate_limit"
+    assert refused(notify(), lost[:5]) is None
 
 
 def test_g7_compares_target_kind_and_id():
@@ -984,9 +1190,6 @@ def test_g7_names_the_target_from_the_picture():
     note = notify(target=("zone", "beraria"))
     message = guardrails.check(note, PICTURE, True, [past(note, at=NOW)], NOW, LIMITS).message
     assert "Berăria Nibiru" in message
-    note = notify(target=("incident", "incident-4"))
-    message = guardrails.check(note, PICTURE, True, [past(note, at=NOW)], NOW, LIMITS).message
-    assert "Incident" in message
     note = notify(target=("zone", "zona-fara-nume"))
     message = guardrails.check(note, PICTURE, True, [past(note, at=NOW)], NOW, LIMITS).message
     assert "zona zona-fara-nume" in message
@@ -1041,7 +1244,7 @@ def test_g7_the_name_of_a_gate_comes_from_gates_before_posts():
             "no_staff_available",
         ),
         # G2 și G7.
-        (notify(suggest=("gate", "poarta-nord")), [past(notify(), at=NOW)], True, "unknown_place"),
+        (notify(suggest=("poi", "toaleta-vest")), [past(notify(), at=NOW)], True, "unknown_place"),
     ],
 )
 def test_check_returns_the_first_rule_that_fails(action, past_actions, fresh, expected):
@@ -1676,12 +1879,17 @@ def test_undoable_a_setting_needs_applied_at():
     assert can_undo(move(), effect=None, applied_at=None)
 
 
-@pytest.mark.parametrize(
-    "status", ["proposed", "refused", "failed", "rejected", "expired", "undone"]
-)
+@pytest.mark.parametrize("status", ["proposed", "refused", "rejected", "expired", "undone"])
 def test_undoable_ignores_later_actions_that_changed_nothing(status):
     newer = past(act("set_gate_lanes", gate_id="poarta-vest", lanes=5), status, at=NOW)
     assert can_undo(later=[newer])
+
+
+def test_undoable_a_newer_failed_change_supersedes():
+    # C1: schimbarea nouă nu are rezultat, dar poate să fi fost aplicată peste cea veche.
+    newer = past(act("set_gate_lanes", gate_id="poarta-vest", lanes=5), "failed", at=NOW)
+    assert not can_undo(later=[newer])
+    assert can_undo(later=[past(newer.action, "failed", at=NOW, undo=True)])
 
 
 def test_undoable_ignores_older_changes_and_other_targets():
@@ -2309,9 +2517,17 @@ def test_the_module_tells_the_callers_what_they_must_keep():
     # A3
     assert (
         "`shown` este `True` numai dacă tabloul a fost primit după ce s-a înregistrat rezultatul "
-        "comenzii acestei acțiuni și `as_of` al lui nu este înaintea lui `applied_at`; pentru o "
-        "mutare anulată se referă la comanda mutării, nu la inversă. La îndoială, `False`."
+        "comenzii acestei acțiuni și `as_of` al lui este strict după `applied_at`."
     ) in plain(Past.__doc__)
+    # C3 și C4
+    assert (
+        "Pentru o acțiune `undone` se referă la comanda inversă: tabloul a fost primit după ce "
+        "s-a înregistrat rezultatul inversei și `as_of` al lui este strict după `undone_at`"
+    ) in plain(Past.__doc__)
+    assert "La îndoială, `False`." in plain(Past.__doc__)
+    # C6
+    assert "`set_stand_servers` nu are aici altă limită" in rules
+    assert "Rolul pe care îl primește un incident" in rules
     # A4 și A6
     assert "`issued_at`" in plain(Past.__doc__)
     assert "nu sare peste pauză" in rules
@@ -2481,27 +2697,34 @@ def moves_model(seed, sequences, strict_shown=True):
 
     Oamenii stau la posturi sau în rezervă (`free` înseamnă aici doar rezerva). Comenzile se
     aplică în ordinea trimiterii, dar mai târziu; rezultatul vine târziu, după ce comanda a fost
-    dată drept pierdută, sau deloc; tabloul este o fotografie mai veche. Apelantul din model pune
-    `shown` după regula de la `Past`; la același moment (`as_of == applied_at`) nu se știe dacă
-    fotografia a prins mutarea, deci rămâne `False`. Întoarce ce s-a întâmplat și de câte ori
-    simulatorul a aplicat o mutare a agentului care lasă postul sub minim (`below_minimum`) sau a
-    trebuit să refuze una din rezervă fiindcă nu mai erau oameni liberi (`pool_short`).
+    dată drept pierdută, sau deloc; tabloul este o fotografie mai veche. Agentul mută oameni și
+    deschide sau închide porți; oamenii anulează mutări aplicate, iar eliberarea scoate oamenii
+    de la destinație și îi pune în rezervă, tot cu întârziere. Apelantul din model pune `shown`
+    după regula de la `Past`; la același moment nu se știe ce a prins fotografia, deci rămâne
+    `False`. Întoarce ce s-a întâmplat și de câte ori simulatorul a aplicat o mutare a agentului
+    care lasă postul sub minim (`below_minimum`) sau a trebuit să refuze una din rezervă fiindcă
+    nu mai erau oameni liberi (`pool_short`).
     """
     rng = random.Random(seed)
     places = [("gate", id) for id in GATES] + [("zone", id) for id in ZONES]
     counts = dict.fromkeys(
-        ["approved", "moved", "lost", "late", "unsettled", "below_minimum", "pool_short"], 0
-    )
+        [
+            "approved", "moved", "lost", "late", "unsettled", "released", "switched",
+            "below_minimum", "pool_short",
+        ],
+        0,
+    )  # fmt: skip
     example = None
     events = (
         ["tick"] * 2 + ["snap"] * 2 + ["publish"] * 2 + ["propose"] * 5 + ["apply"] * 3
-        + ["deliver"] * 2 + ["expire"]
+        + ["deliver"] * 3 + ["expire"] + ["undo"] * 3
     )  # fmt: skip
     for _ in range(sequences):
         limits = Limits(
             max_staff_per_move=rng.randint(1, 5),
             min_staff_at_post={role: rng.randint(0, 3) for role in ROLES},
             post_cooldown_seconds=rng.choice([1, 300]),
+            undo_hold_seconds=rng.choice([1, 1800]),
         )
         open_gates = {id: rng.random() < 0.7 for id in GATES}
         dispatcher = {
@@ -2519,22 +2742,39 @@ def moves_model(seed, sequences, strict_shown=True):
         present = {(place, role): rng.randint(0, 8) for place in places for role in ROLES}
         reserve = {role: rng.randint(0, 8) for role in ROLES}
         now = AS_OF
+
+        def photo():
+            return {
+                "present": dict(present), "reserve": dict(reserve), "open": dict(open_gates),
+                "as_of": now,
+            }  # fmt: skip
+
         # `order` numără ce află backendul, în ordine: rezultate înregistrate și tablouri primite.
         order = 1
-        taken = {"present": dict(present), "reserve": dict(reserve), "as_of": now}
+        taken = photo()
         board = {**taken, "received": 0}
         actions, queue = [], []
 
         def seen(item):
-            if item["status"] != "applied" or item["recorded"] >= board["received"]:
+            # Comanda care trebuie să se vadă: inversa pentru o acțiune anulată, altfel a ei.
+            if item["status"] == "undone":
+                command = item["release"]
+            elif item["status"] in ("applied", "undoing"):
+                command = item
+            else:
+                return False
+            if command["recorded"] is None or command["recorded"] >= board["received"]:
                 return False
             if strict_shown:
-                return board["as_of"] > item["applied_at"]
-            return board["as_of"] >= item["applied_at"]
+                return board["as_of"] > command["applied_at"]
+            return board["as_of"] >= command["applied_at"]
 
         def history():
             return [
-                Past(action=item["action"], status=item["status"], at=item["at"], shown=seen(item))
+                Past(
+                    action=item["action"], status=item["status"], at=item["at"],
+                    shown=seen(item), undone_at=item["undone_at"],
+                )  # fmt: skip
                 for item in actions
             ]
 
@@ -2543,17 +2783,22 @@ def moves_model(seed, sequences, strict_shown=True):
             if event == "tick":
                 now += timedelta(seconds=rng.choice([1, 30, 120, 301, 400]))
             elif event == "snap":
-                taken = {"present": dict(present), "reserve": dict(reserve), "as_of": now}
+                taken = photo()
             elif event == "publish":
                 board = {**taken, "received": order}
                 order += 1
             elif event == "propose":
-                source = rng.choice(places + [None, None])
-                to = rng.choice([place for place in places if place != source])
-                action = move(rng.choice([1, 1, 2, 2, 3, 6]), rng.choice(ROLES), to, source)
+                if rng.random() < 0.2:
+                    action = act(
+                        "set_gate_open", gate_id=rng.choice(GATES), open=rng.random() < 0.5
+                    )
+                else:
+                    source = rng.choice(places + [None, None])
+                    to = rng.choice([place for place in places if place != source])
+                    action = move(rng.choice([1, 1, 2, 2, 3, 6]), rng.choice(ROLES), to, source)
                 pic = picture(
                     as_of=stamp(board["as_of"]),
-                    gates=[gate(id, id, open_gates[id]) for id in GATES],
+                    gates=[gate(id, id, board["open"][id]) for id in GATES],
                     posts=[
                         staffing(
                             *place, place[1], **{r: board["present"][(place, r)] for r in ROLES}
@@ -2575,7 +2820,7 @@ def moves_model(seed, sequences, strict_shown=True):
                     )
                     item = {
                         "action": action, "status": "executing", "at": now, "where": "queued",
-                        "recorded": None, "applied_at": None,
+                        "recorded": None, "applied_at": None, "undone_at": None, "release": None,
                     }  # fmt: skip
                     actions.append(item)
                     queue.append(item)
@@ -2583,7 +2828,21 @@ def moves_model(seed, sequences, strict_shown=True):
                 item = queue.pop(0)
                 if item["where"] != "queued":
                     continue
+                if "of" in item:
+                    # Eliberarea: cei care mai sunt la destinație trec în rezervă.
+                    action = item["of"]["action"]
+                    target = ((action.to.kind, action.to.id), action.role)
+                    back = min(action.count, present[target])
+                    present[target] -= back
+                    reserve[action.role] += back
+                    item["where"], item["applied_at"] = "applied", now
+                    continue
                 action = item["action"]
+                if action.kind == "set_gate_open":
+                    open_gates[action.gate_id] = action.open
+                    counts["switched"] += 1
+                    item["where"], item["applied_at"] = "applied", now
+                    continue
                 target = ((action.to.kind, action.to.id), action.role)
                 if action.from_ is None:
                     if reserve[action.role] < action.count:
@@ -2601,7 +2860,7 @@ def moves_model(seed, sequences, strict_shown=True):
                         counts["below_minimum"] += 1
                         example = example or (
                             "below_minimum", present[origin], action.count, floor(*origin),
-                            [(e.status, e.shown) for e in history()],
+                            [(e.action.kind, e.status, e.shown) for e in history()],
                         )  # fmt: skip
                     present[origin] -= action.count
                     counts["moved"] += 1
@@ -2609,13 +2868,23 @@ def moves_model(seed, sequences, strict_shown=True):
                 item["where"], item["applied_at"] = "applied", now
             elif event == "deliver":
                 waiting = [item for item in actions if item["where"] in ("applied", "refused")]
+                waiting += [
+                    item["release"]
+                    for item in actions
+                    if item["release"] is not None and item["release"]["where"] == "applied"
+                ]
                 if waiting:
                     item = rng.choice(waiting)
-                    counts["late"] += item["status"] == "failed"
-                    if item["where"] == "applied":
+                    if "of" in item:
+                        moved = item["of"]
+                        moved["status"] = guardrails.next_status(moved["status"], "undo_applied")
+                        counts["released"] += 1
+                    elif item["where"] == "applied":
+                        counts["late"] += item["status"] == "failed"
                         item["status"] = guardrails.next_status(item["status"], "result_applied")
                         item["at"] = item["applied_at"]
                     else:
+                        counts["late"] += item["status"] == "failed"
                         item["status"] = guardrails.next_status(item["status"], "result_refused")
                     item["where"], item["recorded"] = "reported", order
                     order += 1
@@ -2628,6 +2897,21 @@ def moves_model(seed, sequences, strict_shown=True):
                     counts["lost"] += 1
                     if item["where"] == "queued" and rng.random() < 0.5:
                         item["where"] = "dropped"
+            elif event == "undo":
+                applied = [
+                    item
+                    for item in actions
+                    if item["status"] == "applied" and item["action"].kind == "move_staff"
+                ]
+                if applied:
+                    # Un om anulează o mutare: inversa pleacă la coadă, ca orice comandă.
+                    item = rng.choice(applied)
+                    item["status"] = guardrails.next_status(item["status"], "undo_sent")
+                    item["undone_at"] = now
+                    item["release"] = {
+                        "of": item, "where": "queued", "recorded": None, "applied_at": None,
+                    }  # fmt: skip
+                    queue.append(item["release"])
     return counts, example
 
 
@@ -2642,6 +2926,56 @@ def test_property_posts_keep_their_minimum_when_results_are_lost_or_late():
     assert counts["unsettled"] > SEQUENCES
     assert counts["lost"] > SEQUENCES // 2
     assert counts["late"] > SEQUENCES // 4
+    # C2 și C3: porți deschise sau închise de agent și mutări anulate de oameni.
+    assert counts["switched"] > SEQUENCES // 4
+    assert counts["released"] > SEQUENCES // 8
+
+
+def test_property_nothing_changes_twice_within_the_cooldown_whatever_the_result():
+    # C1: fiecare fel de acțiune, cu rezultatul sosit, în drum sau pierdut.
+    rng = random.Random(1313)
+    actions = [
+        move(to=("gate", "poarta-est")),
+        act("set_gate_lanes", gate_id="poarta-vest", lanes=3),
+        act("set_gate_open", gate_id="poarta-vest", open=False),
+        act("set_gate_open", gate_id="poarta-vest", open=True),
+        act("set_stand_servers", poi_id="food-corner-bar", servers=2),
+        act("set_stand_servers", poi_id="food-corner-bar", servers=4),
+        act("set_stand_open", poi_id="food-corner-bar", open=False),
+        act("set_zone_closed", zone_id="beraria", closed=True),
+        act("set_zone_closed", zone_id="beraria", closed=False),
+        act("set_path_closed", path_id="poarta-vest--j-nord-vest", closed=True),
+        act("set_dispatcher", enabled=False),
+        act("set_dispatcher", enabled=True),
+    ]
+    allowed_total, lost_total = 0, 0
+    for _ in range(SEQUENCES):
+        limits = Limits(post_cooldown_seconds=rng.choice([60, 300, 900]))
+        history, allowed = [], []
+        seconds = 0
+        for _ in range(rng.randint(1, 30)):
+            seconds += rng.choice([0, 1, 59, 60, 120, 300, 600])
+            now = AS_OF + timedelta(seconds=seconds)
+            action = rng.choice(actions)
+            if guardrails.check(action, PICTURE, True, history, now, limits) is None:
+                status = rng.choice(["executing", "applied", "failed"])
+                history.append(Past(action=action, status=status, at=now, effect=KNOWN_LANES))
+                allowed.append((seconds, guardrails.target_key(action) or "move"))
+                lost_total += status == "failed"
+        allowed_total += len(allowed)
+        for index, (first, thing) in enumerate(allowed):
+            for second, other in allowed[index + 1 :]:
+                if other == thing:
+                    assert second - first >= limits.post_cooldown_seconds
+    assert allowed_total > 4 * SEQUENCES
+    assert lost_total > SEQUENCES
+
+
+def test_the_contract_s_most_servers_is_kept_by_the_schema():
+    # C6: `servers` are în contract `maximum: 40`; `check` nu mai pune altă limită.
+    assert refused(act("set_stand_servers", poi_id="food-corner-bar", servers=40)) is None
+    with pytest.raises(ValueError):
+        act("set_stand_servers", poi_id="food-corner-bar", servers=41)
 
 
 def test_property_notifications_never_break_the_rate_limit():
@@ -2670,7 +3004,7 @@ def test_property_notifications_never_break_the_rate_limit():
                 history.append(
                     Past(
                         action=action,
-                        status=rng.choice(["proposed", "executing", "applied"]),
+                        status=rng.choice(["proposed", "executing", "applied", "failed"]),
                         at=now,
                     )
                 )
