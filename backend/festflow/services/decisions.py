@@ -19,6 +19,10 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
   decizie, doar pentru `action`. O decizie `action` fără acțiuni, una `no_action` sau `question`
   cu acțiuni, o `question` fără întrebare ori o acțiune `release_staff` (agentul nu o propune
   niciodată: există doar ca inversă a unei mutări) sunt greșeli de program (`ValueError`).
+  Cu `expect_run_id` (bucla agentului), după blocări se citesc rularea tabloului și modul: fără
+  tablou, cu altă rulare sau cu modul `off`, `record` nu scrie nimic (nicio decizie, nicio
+  acțiune, nicio comandă, niciun `revision`, niciun mesaj live) și întoarce `None`. Fără el,
+  `record` păstrează decizia ca mai sus.
 - D2 `_send`: citește tabloul (`operations.latest`) și `past`, cheamă `check`; un refuz trece
   acțiunea în `refused` (`guardrail_refused`) fără nicio comandă; altfel o pune în coadă
   (`purpose="apply"`), păstrează `command_id` și o trece în `executing` (`sent`). `issuer` este
@@ -802,8 +806,14 @@ async def _send(
     return status
 
 
-async def record(engine: AsyncEngine, event_id: str, draft: Draft) -> schemas.Decision:
-    """D1: păstrează decizia și trimite ce poate pleca singur, într-o singură tranzacție."""
+async def record(
+    engine: AsyncEngine, event_id: str, draft: Draft, *, expect_run_id: str | None = None
+) -> schemas.Decision | None:
+    """D1: păstrează decizia și trimite ce poate pleca singur, într-o singură tranzacție.
+
+    Întoarce decizia păstrată. Doar cu `expect_run_id` poate întoarce `None`: tabloul lipsește,
+    este al altei rulări sau modul este `off`, citite sub blocări, deci nu s-a scris nimic.
+    """
     validate_draft(draft)
     async with engine.begin() as connection:
         await _writing(connection, event_id)
@@ -811,6 +821,9 @@ async def record(engine: AsyncEngine, event_id: str, draft: Draft) -> schemas.De
         world = await _world(connection, event_id)
         decided_at = world.clock.now
         mode = await agent_state.mode(connection, event_id)
+        if expect_run_id is not None and (world.run_id != expect_run_id or mode == "off"):
+            # Sub blocări: nici o golire a serii, nici un tablou nou nu mai pot intra până la commit.
+            return None
         decision_id = uuid4()
         await connection.execute(
             insert(AgentDecision).values(

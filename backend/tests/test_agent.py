@@ -847,6 +847,82 @@ def test_an_exception_after_the_models_reply_also_waits(evening, database, monke
     assert step(evening, model).status == "executing" and model.calls == 2
 
 
+def test_problems_that_cannot_be_marked_after_the_decision_wait_like_a_model_failure(
+    evening, database, monkeypatch, real_seconds
+):
+    """`_note` cade după ce decizia s-a păstrat: încă o încercare imediat, apoi aceeași
+    așteptare de secunde reale ca după un eșec al modelului, fără pauză."""
+    tries = []
+
+    async def broken(*arguments, **keywords):
+        tries.append(arguments)
+        raise RuntimeError("problemele văzute nu s-au scris")
+
+    monkeypatch.setattr(situation, "mark_handled", broken)
+    model = Model(answer=lambda messages: reply(nothing()))
+    with pytest.raises(RuntimeError):
+        step(evening, model)
+    assert len(tries) == 2
+    # Încă două treceri, fără nicio secundă reală: modelul nu mai este chemat.
+    assert step(evening, model) is None
+    assert step(evening, model) is None
+    assert model.calls == 1 and len(stored(database)) == 1
+    left = state(database)
+    assert left["paused_code"] is None and left["last_heartbeat_at"] is None
+    # După așteptare, încă un apel; o decizie dublată este acceptată.
+    real_seconds.advance(config.AGENT_RETRY_SECONDS)
+    with pytest.raises(RuntimeError):
+        step(evening, model)
+    assert model.calls == 2 and len(stored(database)) == 2
+
+
+@pytest.mark.parametrize("broken_name", ["record", "resume", "evaluate"])
+def test_any_exception_after_the_models_reply_waits(
+    evening, database, monkeypatch, real_seconds, broken_name
+):
+    """O excepție în `decisions.record` sau în pașii de după răspuns (ridicarea pauzei, a doua
+    evaluare a situației): o singură chemare în `AGENT_RETRY_SECONDS` secunde reale, fără pauză."""
+    during = None
+    if broken_name == "resume":
+        # Pauza unui eșec de dinainte se ridică după răspuns; ridicarea cade.
+        evening.portal.call(
+            agent_state.pause, engine_of(evening), EVENT, "model_unavailable", "Modelul nu răspunde."
+        )
+        target = agent_state
+    elif broken_name == "evaluate":
+        # A doua evaluare a situației, după un ceas mutat cât s-a gândit modelul.
+        engine = engine_of(evening)
+
+        async def during():
+            await clock_at(engine, after(600))
+            await store(engine, picture(as_of=after(600)))
+
+        target = situation
+    else:
+        target = decisions
+    name = broken_name
+    model = Model(answer=lambda messages: reply(nothing()), during=during)
+    real = getattr(target, name)
+    raised = []
+
+    async def broken(*arguments, **keywords):
+        # O singură dată, după răspunsul modelului.
+        if model.calls >= 1 and not raised:
+            raised.append(name)
+            raise RuntimeError("după răspunsul modelului")
+        return await real(*arguments, **keywords)
+
+    monkeypatch.setattr(target, name, broken)
+    with pytest.raises(RuntimeError):
+        step(evening, model)
+    assert raised == [name] and model.calls == 1
+    for _ in range(3):
+        assert step(evening, model) is None
+    assert model.calls == 1 and stored(database) == [] and queued(database) == []
+    real_seconds.advance(config.AGENT_RETRY_SECONDS)
+    assert step(evening, model).kind == "no_action" and model.calls == 2
+
+
 # --- 5. Fără tablou, modul `off`, agentul oprit ---
 
 
@@ -1149,6 +1225,122 @@ def test_mode_off_in_a_later_round_stops_before_recording(evening, database):
     assert step(evening, model) is None and model.calls == 2
     assert payload(results(model.requests[1])[0])["status"] == "accepted"
     assert nothing_left(database)
+
+
+# Schimbările care sosesc după ce pasul 7 a citit modul și tabloul: după a doua evaluare a
+# situației sau chiar în `decisions.record`, înaintea blocărilor lui.
+
+
+def change_of(engine, change: str):
+    async def new_run():
+        await store(engine, picture(run_id="alta-rulare", as_of=after(600)))
+
+    async def reset():
+        await simulation.reset(engine)
+
+    async def off():
+        await agent_state.set_mode(engine, EVENT, "off")
+
+    return {"run": new_run, "reset": reset, "off": off}[change]
+
+
+@pytest.fixture
+def decision_messages(monkeypatch):
+    """Mesajele live `decision` trimise de servicii."""
+    sent = []
+    real = live.publish
+
+    def publish(event_id, name, data):
+        if name == "decision":
+            sent.append(data)
+        return real(event_id, name, data)
+
+    monkeypatch.setattr(live, "publish", publish)
+    return sent
+
+
+def nothing_recorded(database, decision_messages) -> bool:
+    """Nicio decizie, nicio acțiune, nicio comandă `apply`, niciun mesaj `decision`."""
+    count = database.execute(
+        "SELECT (SELECT count(*) FROM agent_decisions), (SELECT count(*) FROM"
+        " agent_decision_actions), (SELECT count(*) FROM simulation_commands"
+        " WHERE purpose = 'apply')"
+    ).fetchone()
+    return tuple(count) == (0, 0, 0) and decision_messages == []
+
+
+@pytest.mark.parametrize("change", ["run", "reset", "off"])
+def test_a_change_right_after_the_second_evaluation_records_nothing(
+    evening, database, monkeypatch, decision_messages, change
+):
+    """Ceasul mutat cu 10 minute cere o evaluare nouă; o rulare nouă, o golire a serii sau
+    modul `off` sosesc imediat după ea, înainte de `decisions.record`."""
+    engine = engine_of(evening)
+
+    async def during():
+        await clock_at(engine, after(600))
+        await store(engine, picture(as_of=after(600)))
+
+    model = Model(reply(move(), finish()), during=during)
+    real = situation.evaluate
+    injected = []
+
+    async def evaluate(*arguments, **keywords):
+        found = await real(*arguments, **keywords)
+        if model.calls == 1 and not injected:
+            injected.append(change)
+            await change_of(engine, change)()
+        return found
+
+    monkeypatch.setattr(situation, "evaluate", evaluate)
+    assert step(evening, model) is None and model.calls == 1 and injected == [change]
+    assert nothing_recorded(database, decision_messages)
+    # Aruncată ca la pasul 7: fără problemele văzute, fără momentul apelului, fără așteptare.
+    assert handled(database) == {} and agent._failed_at == {}
+    assert state(database)["last_heartbeat_at"] is None
+
+
+@pytest.mark.parametrize("change", ["run", "reset", "off"])
+def test_a_change_inside_record_before_its_locks_records_nothing(
+    evening, database, monkeypatch, decision_messages, change
+):
+    """Aceleași schimbări, după toate citirile buclei, chiar în `decisions.record`, înainte ca
+    el să ia `evening_lock.writing`: verificarea de sub blocări le prinde."""
+    engine = engine_of(evening)
+    model = Model(reply(move(), finish()))
+    real = decisions._writing
+    injected = []
+
+    async def writing(*arguments, **keywords):
+        if model.calls == 1 and not injected:
+            injected.append(change)
+            await change_of(engine, change)()
+        return await real(*arguments, **keywords)
+
+    monkeypatch.setattr(decisions, "_writing", writing)
+    assert step(evening, model) is None and model.calls == 1 and injected == [change]
+    assert nothing_recorded(database, decision_messages)
+    assert handled(database) == {} and agent._failed_at == {}
+    assert state(database)["last_heartbeat_at"] is None
+    # Nimic rămas fără rulare după o golire a serii.
+    assert database.execute(
+        "SELECT count(*) FROM agent_decisions WHERE run_id IS NULL"
+    ).fetchone()[0] == 0
+
+
+def test_the_loop_records_with_the_run_of_its_context(evening, database, monkeypatch):
+    """`record` primește rularea tabloului din care s-a făcut contextul."""
+    seen = []
+    real = decisions.record
+
+    async def record(*arguments, **keywords):
+        seen.append(keywords.get("expect_run_id"))
+        return await real(*arguments, **keywords)
+
+    monkeypatch.setattr(decisions, "record", record)
+    decision = step(evening, Model(reply(move(), finish())))
+    assert seen == ["seara-agent-7f3a"] and decision.run_id == "seara-agent-7f3a"
+    assert decision.actions[0].status == "executing" and len(queued(database)) == 1
 
 
 # --- 8. Un singur apel deodată ---

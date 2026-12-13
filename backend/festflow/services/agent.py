@@ -64,10 +64,16 @@ decizie păstrată și la fiecare apel eșuat. Rularea pentru care a fost pus se
 7. După răspunsul modelului se citesc din nou modul, ceasul și tabloul. Modul `off`, altă
    rulare sau niciun tablou (golirea serii): totul se aruncă, fără decizie. Ceasul evenimentului
    mutat cu mai mult de `AGENT_STALE_EVENT_SECONDS` față de context: situația se evaluează din
-   nou, iar dacă problema sau incidentul declanșatorului a dispărut se păstrează o decizie
-   `no_action` cu dovezile citate de model. `decisions.record` verifică oricum fiecare acțiune
-   pe tabloul cel mai nou.
-8. `decisions.record`, apoi problemele văzute și momentul apelului, într-o tranzacție care ia
+   nou, modul și tabloul se citesc încă o dată după evaluare (aceleași motive aruncă tot), iar
+   dacă problema sau incidentul declanșatorului a dispărut se păstrează o decizie `no_action`
+   cu dovezile citate de model. `decisions.record` verifică oricum fiecare acțiune pe tabloul
+   cel mai nou.
+8. `decisions.record(..., expect_run_id=context.run_id)`: sub blocările lui (`evening_lock`,
+   `order_lock`, rândul tabloului) citește încă o dată rularea și modul și nu scrie nimic dacă
+   tabloul lipsește, este al altei rulări sau modul este `off`. Așa nici o golire a serii, nici
+   un tablou nou, nici modul `off` venite după pasul 7 nu lasă o decizie. Atunci trecerea se
+   oprește ca la pasul 7: fără problemele văzute, fără momentul apelului și fără așteptare.
+   Altfel urmează problemele văzute și momentul apelului, într-o tranzacție care ia
    `evening_lock.writing` și scrie doar dacă rularea este tot cea a contextului.
 
 Cât se gândește modelul, trecerea nu ține nicio conexiune și niciun blocaj în afară de cele de
@@ -83,7 +89,11 @@ reale; momentul se ține în proces, pe un ceas monoton (`monotonic`, pe care te
 înlocuiesc). Următorul apel reușit ridică pauza și șterge momentul. Orice altă excepție din
 rundele unei decizii pornește aceeași așteptare de secunde reale (o greșeală de program nu
 cheamă modelul la fiecare trecere), fără pauză și fără momentul apelului, și iese din `step`;
-sarcina de fundal (`run`) o scrie în jurnal și merge mai departe.
+sarcina de fundal (`run`) o scrie în jurnal și merge mai departe. La fel orice excepție de după
+răspunsul modelului: în citirile pasului 7, în `decisions.record`, în problemele văzute și în
+momentul apelului (`_note`). Dacă `_note` cade după ce decizia s-a păstrat, se încearcă încă o
+dată, imediat; dacă pică și a doua oară, se aplică așteptarea, iar după ea modelul poate fi
+chemat din nou pentru aceeași situație: o decizie dublată mai târziu este acceptată.
 
 **Rezultatul unei decizii** (`measure_outcomes`), la 10 minute pe ceasul evenimentului: o decizie
 fără nicio acțiune aplicată (`applied`, `undoing` sau `undone`) nu se măsoară
@@ -505,6 +515,22 @@ def _gone(
     return False
 
 
+async def _current(
+    engine: AsyncEngine, event_id: str, run_id: str
+) -> tuple[event_clock.Clock, operations.Picture] | None:
+    """Ceasul și tabloul de acum, sau `None` dacă decizia nu mai are rost: agentul indisponibil,
+    modul `off`, niciun tablou (golirea serii) sau tabloul altei rulări."""
+    async with engine.connect() as connection:
+        mode = await agent_state.mode(connection, event_id)
+        clock = await event_clock.current(connection)
+        picture = await operations.latest(connection, event_id, clock)
+    if not agent_state.available() or mode == "off":
+        return None
+    if picture is None or picture.run_id != run_id:
+        return None
+    return clock, picture
+
+
 async def _still_wanted(
     engine: AsyncEngine,
     event_id: str,
@@ -515,18 +541,20 @@ async def _still_wanted(
 ) -> tuple[decisions.Draft | None, bool]:
     """Pasul 7: decizia de păstrat după ce s-au citit din nou modul, ceasul și tabloul, sau
     `None` dacă totul se aruncă; și dacă problemele contextului se socotesc văzute."""
-    async with engine.connect() as connection:
-        mode = await agent_state.mode(connection, event_id)
-        clock = await event_clock.current(connection)
-        picture = await operations.latest(connection, event_id, clock)
-    if not agent_state.available() or mode == "off":
+    now = await _current(engine, event_id, context.run_id)
+    if now is None:
         return None, False
-    if picture is None or picture.run_id != context.run_id:
-        return None, False
+    clock, picture = now
     moved = abs((clock.now - context.as_of).total_seconds())
     if moved <= config.AGENT_STALE_EVENT_SECONDS:
         return draft, True
     found = await situation.evaluate(engine, event_id)
+    # Evaluarea poate dura: o golire a serii, o rulare nouă sau modul `off` venite între timp
+    # aruncă tot înainte de `decisions.record` (care le verifică oricum sub blocările lui).
+    now = await _current(engine, event_id, context.run_id)
+    if now is None:
+        return None, False
+    _, picture = now
     if not _gone(trigger, found.problems, picture):
         return draft, True
     changed = decisions.Draft(
@@ -573,17 +601,43 @@ async def _call(engine: AsyncEngine, event_id: str, model: Model) -> schemas.Dec
         _failed_at[event_id] = monotonic()
         raise
     _failed_at.pop(event_id, None)
+    try:
+        return await _keep(engine, event_id, context, trigger, draft, cited)
+    except Exception:
+        # După răspunsul modelului, orice eroare oprește apelurile ca un eșec al modelului.
+        _failed_at[event_id] = monotonic()
+        raise
+
+
+async def _keep(
+    engine: AsyncEngine,
+    event_id: str,
+    context: Context,
+    trigger: Trigger,
+    draft: decisions.Draft,
+    cited: list[schemas.Evidence],
+) -> schemas.Decision | None:
+    """Pașii 7 și 8, după răspunsul modelului; `None` dacă decizia s-a aruncat."""
     if await _paused_code(engine, event_id) == MODEL_UNAVAILABLE[0]:
         await agent_state.resume(engine, event_id)
     draft, seen = await _still_wanted(engine, event_id, context, trigger, draft, cited)
     if draft is None:
         return None
-    decision = await decisions.record(engine, event_id, draft)
+    decision = await decisions.record(engine, event_id, draft, expect_run_id=context.run_id)
+    if decision is None:
+        # Aruncată sub blocările lui `record`: nimic de notat, fără așteptare.
+        return None
     threshold = agent_triggers.settings().severity - agent_triggers.EPSILON
     handled = {
         problem.id: problem.severity for problem in context.problems if problem.severity >= threshold
     }
-    await _note(engine, event_id, context.run_id, handled if seen else None, decision.id)
+    seen_now = handled if seen else None
+    try:
+        await _note(engine, event_id, context.run_id, seen_now, decision.id)
+    except Exception as error:
+        # Decizia s-a păstrat deja: încă o încercare, imediat; a doua eroare iese din `step`.
+        log.warning("Momentul apelului nu s-a putut scrie pentru %s: %s", event_id, _brief(error))
+        await _note(engine, event_id, context.run_id, seen_now, decision.id)
     return decision
 
 
