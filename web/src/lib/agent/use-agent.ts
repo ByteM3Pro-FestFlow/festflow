@@ -29,3 +29,6 @@ export function useAgent(): { tablou: TablouAgent; comenzi: ComenziAgent; asteap
   const t = useSyncExternalStore(magazin.abonare, magazin.stare, () => TABLOU_GOL);
   return { tablou: t, comenzi: magazin.comenzi, asteaptaAccept: asteaptaAccept(t) };
 }
+
+/** Salvează o regulă propusă în chat; regula intră în lista paginii din răspunsul rutei. */
+export const adaugaRegula = (text: string) => magazin.adaugaRegula(text);

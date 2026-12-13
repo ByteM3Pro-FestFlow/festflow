@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CONVERSATIE_GOALA, type Conversatie, type EvChat, LIMITA_RASPUNS, deTrimis, laLimita, pasChat, poateReincerca } from "./chat.ts";
+import { CONVERSATIE_GOALA, type Conversatie, type EvChat, LIMITA_RASPUNS, deTrimis, laLimita, pasChat, poateReincerca, textNumarator } from "./chat.ts";
 
 const ID = "6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90";
 const pasi = (c: Conversatie, ...ev: EvChat[]) => ev.reduce(pasChat, c);
@@ -232,4 +232,10 @@ test("regula propusă: se salvează doar la cerere, cu stările ei", () => {
   // O regulă a unui schimb care nu mai există (conversație nouă) se ignoră.
   const n = pasChat(d, { fel: "noua" });
   assert.equal(pasChat(n, { fel: "regula", id: i2, pas: "salvata" }), n);
+});
+
+test("numărătorul întrebării apare de la 3 500 de caractere, cu spații la mii", () => {
+  assert.equal(textNumarator(3499), "");
+  assert.equal(textNumarator(3812), "3 812 / 4 000");
+  assert.equal(textNumarator(4000), "4 000 / 4 000");
 });

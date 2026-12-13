@@ -155,3 +155,12 @@ export function pasChat(c: Conversatie, ev: EvChat): Conversatie {
       return inSchimb(c, ev.id, (s) => pasRegula(s, { eroare: ev.text }));
   }
 }
+
+/** De la câte caractere se arată numărătorul de sub câmpul întrebării. */
+export const PRAG_NUMARATOR = 3500;
+
+/** Grupele de trei cifre se despart cu un spațiu care nu se rupe: „3 812”. */
+const cuSpatii = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+
+/** Numărătorul întrebării, „3 812 / 4 000”; nimic sub prag. */
+export const textNumarator = (lungime: number) => (lungime < PRAG_NUMARATOR ? "" : `${cuSpatii(lungime)} / ${cuSpatii(LIMITA_TEXT)}`);
