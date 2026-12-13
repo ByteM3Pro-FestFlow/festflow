@@ -98,6 +98,8 @@ def database(postgres_dsn, seeded_database):
         connection.execute("UPDATE tickets SET device_id = NULL, status = 'issued', registered_at = NULL")
         for table in (
             "location_events", "sensor_readings", "queue_readings", "puppet_targets", "clock_anchors",
+            "operations_snapshots", "simulation_commands", "agent_decision_actions",
+            "agent_decisions", "agent_policies", "agent_state", "situation_problems",
         ):
             connection.execute(f"DELETE FROM {table}")
         connection.execute("DELETE FROM tickets WHERE code NOT LIKE 'FF-DEMO-%'")

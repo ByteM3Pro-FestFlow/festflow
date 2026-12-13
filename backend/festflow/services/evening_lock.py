@@ -1,7 +1,8 @@
 """Golirea serii se exclude cu orice scriere despre telefoane.
 
 Altfel, un eveniment sau un bilet scris în timpul golirii ar arăta spre un telefon tocmai șters.
-Scrierile obișnuite nu se așteaptă între ele.
+Scrierile obișnuite nu se așteaptă între ele. Regula ține și pentru tabelele serii ale agentului
+de operațiuni: tablourile, comenzile, deciziile cu acțiunile lor și problemele.
 """
 
 from sqlalchemy import func, select
