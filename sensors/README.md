@@ -179,6 +179,6 @@ Dacă schimbi forma răspunsului `/data`, schimbă și `ios/Sources/SensorData.s
 - Doar cu radarul, cine trece repede (1,4 m/s) la 30 cm de unitate este pierdut cam o dată din zece; de la 45 cm în sus, sub o dată din o sută. De aceea unitatea stă cu 30–50 cm în spatele marginii trecerii.
 - Doar cu radarul, cine intră cu cel puțin 15 cm peste linie, se oprește acolo și se întoarce este numărat ca o trecere.
 - Radarul vede cel mult trei ținte; o coadă de peste 4–6 oameni iese subnumărată.
-- Coada de citiri netrimise stă în memorie: se pierde dacă Pi-ul repornește.
+- Citirile netrimise de mai mult de 10 secunde se scriu în `queue.json`, lângă `settings.json`, și se reiau la pornire; cu rețea, pe card nu se scrie nimic. După o repornire a Pi-ului se trimit doar cele al căror moment era deja știut: dacă Pi-ul nu și-a verificat ora deloc de la pornire și apoi repornește, citirile acelea se numără la `lost` în `/data` și nu pleacă cu o oră greșită. Coada ține 5.000 de citiri (aproape 7 ore fără rețea); peste atât, cele mai vechi se pierd și se numără tot acolo.
 - Laserul VL53L0X măsoară o singură distanță, nu o imagine de adâncime. O imagine reală ar cere un senzor ToF cu mai multe zone, de exemplu VL53L5CX (8×8).
 - Vederea „din unitate” presupune unitatea la 1,2 m și oameni de 1,75 m; arată unde sunt oamenii, nu cum arată.
