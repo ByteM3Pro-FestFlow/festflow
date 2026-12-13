@@ -47,14 +47,84 @@ async function cerePin(r: Response): Promise<boolean> {
   }
 }
 
+/** O comandă refuzată pentru PIN, care așteaptă PIN-ul dat în fereastră. */
+type Asteptare = {
+  /** Al câtelea a plecat: comenzile se repetă în ordinea în care au plecat, nu în cea a refuzurilor. */
+  nr: number;
+  trimite: (pin: string) => Promise<Response>;
+  /** PIN-ul cu care a fost refuzată ultima dată; cu același PIN nu mai pleacă. */
+  refuzataCu: string;
+  gata: (r: Response | null) => void;
+  esec: (e: unknown) => void;
+};
+
+/** Comenzile care așteaptă, pe fereastră; `ruleaza` spune că fereastra e deja deschisă pentru ele. */
+type Coada = { asteapta: Asteptare[]; ruleaza: boolean };
+const cozi = new WeakMap<IntrebarePin, Coada>();
+let numarate = 0;
+
+function salveaza(stocare: Stocare | null | undefined, pin: string) {
+  try {
+    stocare?.setItem(CHEIE_PIN, pin);
+  } catch {
+    // Fără sessionStorage, PIN-ul merge doar pentru comenzile care așteaptă acum.
+  }
+}
+
 /**
- * Trimite o scriere cu PIN-ul ținut minte. La 401 `pin` cere PIN-ul și repetă comanda o dată pentru fiecare PIN dat,
- * până trece sau omul renunță (`null`: comanda nu mai pleacă). Fără fereastră înregistrată, 401 ajunge la cine a cerut.
+ * Fereastra, o singură dată pentru toate comenzile care așteaptă. La fiecare PIN dat, fiecare comandă care așteaptă
+ * pleacă o dată cu el, pe rând, în ordinea în care a plecat; cele refuzate din nou rămân, iar fereastra le cere alt PIN
+ * („PIN greșit”). „Renunță” le scoate pe toate (`null`). Fereastra se închide când nu mai așteaptă nimeni.
+ */
+async function ruleaza(intrebare: IntrebarePin, coada: Coada, stocare: Stocare | null | undefined, gresit: boolean) {
+  coada.ruleaza = true;
+  const scoate = (a: Asteptare) => coada.asteapta.splice(coada.asteapta.indexOf(a), 1);
+  try {
+    while (coada.asteapta.length > 0) {
+      const pin = await intrebare.cere(gresit);
+      if (pin === null) {
+        for (const a of coada.asteapta.splice(0)) a.gata(null);
+        return;
+      }
+      salveaza(stocare, pin);
+      // `find` pe lista vie: o comandă venită cât se repetă celelalte intră și ea, la locul ei.
+      for (let a = coada.asteapta.find((x) => x.refuzataCu !== pin); a; a = coada.asteapta.find((x) => x.refuzataCu !== pin)) {
+        let r: Response;
+        try {
+          r = await a.trimite(pin);
+        } catch (e) {
+          scoate(a);
+          a.esec(e);
+          continue;
+        }
+        if (await cerePin(r)) {
+          a.refuzataCu = pin;
+          continue;
+        }
+        scoate(a);
+        a.gata(r);
+      }
+      gresit = true;
+    }
+  } catch (e) {
+    for (const a of coada.asteapta.splice(0)) a.esec(e);
+  } finally {
+    coada.ruleaza = false;
+    intrebare.gata();
+  }
+}
+
+/**
+ * Trimite o scriere cu PIN-ul ținut minte. La 401 `pin` comanda așteaptă PIN-ul în fereastra paginii, una singură
+ * pentru toate comenzile refuzate, și pleacă din nou o dată pentru fiecare PIN dat, până trece sau omul renunță (`null`:
+ * comanda nu mai pleacă). Nicio comandă nu pleacă de două ori cu același PIN și niciuna nu se pierde. Fără fereastră
+ * înregistrată, 401 ajunge la cine a cerut.
  */
 export async function cuPin(
   trimite: (pin: string) => Promise<Response>,
   { stocare = stocareaBrowserului(), intrebare = intrebareaPaginii }: { stocare?: Stocare | null; intrebare?: IntrebarePin | null } = {},
 ): Promise<Response | null> {
+  const nr = ++numarate;
   const citit = (() => {
     try {
       return stocare?.getItem(CHEIE_PIN) ?? "";
@@ -62,23 +132,14 @@ export async function cuPin(
       return "";
     }
   })();
-  let r = await trimite(citit);
+  const r = await trimite(citit);
   if (!intrebare || !(await cerePin(r))) return r;
-  let gresit = citit !== "";
-  try {
-    for (;;) {
-      const pin = await intrebare.cere(gresit);
-      if (pin === null) return null;
-      try {
-        stocare?.setItem(CHEIE_PIN, pin);
-      } catch {
-        // Fără sessionStorage, PIN-ul merge doar pentru comanda aceasta.
-      }
-      r = await trimite(pin);
-      if (!(await cerePin(r))) return r;
-      gresit = true;
-    }
-  } finally {
-    intrebare.gata();
-  }
+  let coada = cozi.get(intrebare);
+  if (!coada) cozi.set(intrebare, (coada = { asteapta: [], ruleaza: false }));
+  const c = coada;
+  return new Promise((gata, esec) => {
+    c.asteapta.push({ nr, trimite, refuzataCu: citit, gata, esec });
+    c.asteapta.sort((x, y) => x.nr - y.nr);
+    if (!c.ruleaza) void ruleaza(intrebare, c, stocare, citit !== "");
+  });
 }
