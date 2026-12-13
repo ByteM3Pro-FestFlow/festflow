@@ -123,9 +123,13 @@ def api(database, seeded_database, monkeypatch):
 def no_model_network(monkeypatch):
     """Niciun test nu ajunge la API-ul modelului și niciunul nu are o cheie.
 
-    Un test care construiește `AnthropicModel` fără să-i dea un client fals pică: clientul
-    adevărat al SDK-ului nu se poate construi. `anthropic` se importă aici, în timpul testelor;
-    că `festflow.main` nu îl importă se verifică într-un proces separat.
+    Paza înlocuiește constructorul (`__init__`) claselor de client ale SDK-ului, nu doar numele
+    din modulul `anthropic`: oricum ar fi scrisă clasa (`anthropic.AsyncAnthropic`,
+    `anthropic.AsyncClient`, `anthropic.Client`, `from anthropic import ...` sau prin
+    `anthropic._client`), construirea ei pică testul. Un test care vrea alt client îl dă
+    modelului (`AnthropicModel(client)`) sau înlocuiește el numele din modul. `anthropic` se
+    importă aici, în timpul testelor; că `festflow.main` nu îl importă se verifică într-un proces
+    separat.
     """
     import anthropic
 
@@ -135,5 +139,9 @@ def no_model_network(monkeypatch):
     def forbidden(*arguments, **keywords):
         pytest.fail("Un test a construit clientul adevărat al modelului", pytrace=False)
 
-    monkeypatch.setattr(anthropic, "AsyncAnthropic", forbidden)
-    monkeypatch.setattr(anthropic, "Anthropic", forbidden)
+    clients = {
+        getattr(anthropic, name)
+        for name in ("AsyncAnthropic", "Anthropic", "AsyncClient", "Client")
+    }
+    for client in clients:
+        monkeypatch.setattr(client, "__init__", forbidden)

@@ -14,6 +14,7 @@ import httpx2
 import pytest
 from anthropic.types.beta import BetaMessage, BetaTextBlock, BetaThinkingBlock, BetaToolUseBlock
 
+import fakes
 from fakes import FakeModel, call, reply
 from festflow import config
 from festflow.services import agent_model
@@ -21,8 +22,9 @@ from festflow.services.agent_model import AnthropicModel, ModelUnavailable, Repl
 
 BACKEND = Path(__file__).parents[1]
 MODULE = BACKEND / "festflow" / "services" / "agent_model.py"
-# Clasa adevărată, luată la import, înainte ca paza din `conftest.py` să o înlocuiască.
-REAL_CLIENT = anthropic.AsyncAnthropic
+# Parametrii constructorului adevărat, luați la import, înainte ca paza din `conftest.py` să-l
+# înlocuiască.
+CONSTRUCTOR = set(inspect.signature(anthropic.AsyncAnthropic).parameters)
 
 SYSTEM = "Promptul de sistem."
 TOOLS = [{"name": "no_action", "description": "d", "strict": True, "input_schema": {}}]
@@ -117,15 +119,35 @@ def test_effort_comes_from_the_settings(monkeypatch):
     assert client.beta.messages.requests[0]["output_config"] == {"effort": "medium"}
 
 
+@pytest.mark.parametrize(("value", "sent"), [("LOW", "low"), (" High ", "high"), ("xhigh", "xhigh"),
+                                             ("max", "max")])
+def test_effort_is_normalised(value, sent, monkeypatch):
+    monkeypatch.setattr(config, "AGENT_EFFORT", value)
+    client = StubClient(message())
+    respond(client)
+    assert client.beta.messages.requests[0]["output_config"] == {"effort": sent}
+
+
+@pytest.mark.parametrize("value", ["fast", "", "minimal", "lowest"])
+def test_an_unknown_effort_stops_the_constructor(value, monkeypatch):
+    monkeypatch.setattr(config, "AGENT_EFFORT", value)
+    with pytest.raises(ValueError, match="AGENT_EFFORT"):
+        AnthropicModel(StubClient(message()))
+    # Și înainte să încerce clientul adevărat (pe care paza l-ar opri).
+    with pytest.raises(ValueError, match="AGENT_EFFORT"):
+        AnthropicModel()
+
+
 def test_the_installed_sdk_accepts_every_keyword():
-    # Un client adevărat, cu o cheie falsă: se construiește fără să atingă rețeaua.
-    client = REAL_CLIENT(api_key="test", timeout=5, max_retries=1)
-    beta = inspect.signature(client.beta.messages.create).parameters
-    plain = inspect.signature(client.messages.create).parameters
+    # Metodele claselor de resurse, fără niciun client construit.
+    from anthropic.resources.beta.messages import AsyncMessages as BetaMessages
+    from anthropic.resources.messages import AsyncMessages
+
+    beta = inspect.signature(BetaMessages.create).parameters
+    plain = inspect.signature(AsyncMessages.create).parameters
     assert BETA_KEYWORDS <= set(beta)
     assert PLAIN_KEYWORDS <= set(plain)
-    constructor = inspect.signature(REAL_CLIENT).parameters
-    assert {"timeout", "max_retries"} <= set(constructor)
+    assert {"timeout", "max_retries"} <= CONSTRUCTOR
 
 
 def test_the_default_client_gets_no_key_from_the_code(monkeypatch):
@@ -140,6 +162,19 @@ def test_the_guard_stops_a_real_client():
     with pytest.raises(pytest.fail.Exception):
         AnthropicModel()
     assert "ANTHROPIC_API_KEY" not in os.environ
+
+
+def test_the_guard_does_not_depend_on_how_the_class_is_spelled():
+    from anthropic import AsyncAnthropic, AsyncClient, Client
+    from anthropic._client import Anthropic
+
+    spellings = [anthropic.AsyncAnthropic, anthropic.Anthropic, anthropic.AsyncClient,
+                 anthropic.Client, AsyncAnthropic, AsyncClient, Client, Anthropic]
+    for spelling in spellings:
+        with pytest.raises(pytest.fail.Exception):
+            spelling(api_key="dummy-key-not-real-0000")
+        with pytest.raises(pytest.fail.Exception):
+            spelling()
 
 
 # --- Răspunsul ---
@@ -236,13 +271,79 @@ def test_each_error_becomes_model_unavailable_without_its_text(
         assert (unavailable.code, unavailable.status_code) == (code, status)
         assert str(unavailable) == code
         # Nimic din excepția inițială: nici textul, nici excepția legată de ea.
-        assert unavailable.__cause__ is None and unavailable.__suppress_context__
+        assert unavailable.__cause__ is None and unavailable.__context__ is None
         assert SECRET not in repr(unavailable.args)
     assert caplog.records
     for record in caplog.records:
         assert SECRET not in record.getMessage()
         assert record.exc_info is None
         assert type(error).__name__ in record.getMessage()
+
+
+# O cheie falsă, evident nefolosibilă, în antetul cererii din care vine eroarea.
+DUMMY_KEY = "dummy-key-not-real-0000"
+
+
+def keyed_error(kind):
+    """O eroare a SDK-ului construită pe o cerere care poartă cheia falsă în `x-api-key`."""
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages",
+                             headers={"x-api-key": DUMMY_KEY})
+    if kind is anthropic.APITimeoutError:
+        return kind(request)
+    if kind is anthropic.APIConnectionError:
+        return kind(request=request)
+    return kind("Eroare", response=httpx2.Response(401, request=request), body=None)
+
+
+def raised_by(kind):
+    # Nici clientul, nici eroarea nu sunt variabile ale acestui cadru: cadrul intră în
+    # `__traceback__`-ul erorii prinse.
+    try:
+        respond(StubClient(keyed_error(kind)))
+    except ModelUnavailable as caught:
+        return caught
+    raise AssertionError("nicio eroare")
+
+
+def reachable(error):
+    """Tot ce se poate atinge din eroare prin `__cause__`, `__context__` și variabilele cadrelor
+    din `__traceback__` (cu listele și dicționarele lor), urmând orice excepție găsită."""
+    seen, found, pending = set(), [], [error]
+    while pending:
+        item = pending.pop()
+        if id(item) in seen:
+            continue
+        seen.add(id(item))
+        found.append(item)
+        if isinstance(item, BaseException):
+            pending += [item.__cause__, item.__context__]
+            frame = item.__traceback__
+            while frame is not None:
+                pending += list(frame.tb_frame.f_locals.values())
+                frame = frame.tb_next
+        elif isinstance(item, dict):
+            pending += list(item.keys()) + list(item.values())
+        elif isinstance(item, list | tuple | set | frozenset):
+            pending += list(item)
+    return [item for item in found if item is not None]
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [anthropic.AuthenticationError, anthropic.RateLimitError, anthropic.APITimeoutError,
+     anthropic.APIConnectionError],
+    ids=lambda kind: kind.__name__,
+)
+def test_nothing_of_the_sdk_error_stays_reachable(kind, monkeypatch):
+    for fallbacks in (True, False):
+        monkeypatch.setattr(config, "AGENT_FALLBACKS", fallbacks)
+        unavailable = raised_by(kind)
+        assert unavailable.__cause__ is None
+        assert unavailable.__context__ is None
+        for item in reachable(unavailable):
+            assert not isinstance(item, anthropic.AnthropicError), type(item).__name__
+            assert not isinstance(item, httpx2.Request | httpx2.Response | httpx2.Headers)
+            assert DUMMY_KEY not in repr(item)
 
 
 def test_other_exceptions_are_not_hidden():
@@ -266,7 +367,7 @@ def test_fake_model_plays_its_script_and_records_copies():
     # Copia de la momentul apelului: adăugarea de după nu o schimbă.
     assert model.requests[1].messages == [{"role": "user", "content": "primul"}]
     assert answer.tool_calls[0].name == "no_action"
-    assert [block["type"] for block in answer.content] == ["thinking", "tool_use"]
+    assert [block.type for block in answer.content] == ["thinking", "tool_use"]
     assert "primul" in model.received()
     with pytest.raises(AssertionError):
         asyncio.run(model.respond(SYSTEM, TOOLS, messages))
@@ -278,6 +379,85 @@ def test_fake_model_is_a_model():
 
     assert signature(FakeModel.respond) == signature(AnthropicModel.respond)
     assert isinstance(reply(), Reply) and reply().stop_reason == "end_turn"
+
+
+def shape(reply_):
+    """Felurile din care este făcut un `Reply`, ca două răspunsuri să se poată compara."""
+    return (
+        type(reply_),
+        type(reply_.stop_reason),
+        type(reply_.content),
+        [type(block) for block in reply_.content],
+        [(type(item), type(item.id), type(item.name), type(item.input))
+         for item in reply_.tool_calls],
+        type(reply_.model),
+    )
+
+
+MOVE = call("move_staff", {"role": "gate", "count": 2}, id="toolu_1")
+FINISH = call("finish_decision", {"summary": "s", "reasoning": "r", "evidence": []}, id="toolu_2")
+SHAPES = {
+    "doar text": {"text": "Nimic de făcut."},
+    "un apel": {"calls": [MOVE]},
+    "două apeluri": {"calls": [MOVE, FINISH], "text": "Mut doi angajați."},
+    "conținut gol": {"thinking": False},
+}
+
+
+@pytest.mark.parametrize("case", SHAPES.values(), ids=SHAPES.keys())
+def test_a_fake_reply_has_the_shape_of_a_real_one(case):
+    calls = case.get("calls", [])
+    text, thinking = case.get("text"), case.get("thinking", True)
+    fake = asyncio.run(
+        FakeModel(reply(*calls, text=text, thinking=thinking)).respond(SYSTEM, TOOLS, MESSAGES)
+    )
+    # Răspunsul adevărat, scris aici fără `fakes`: blocurile SDK-ului, prin clientul fals.
+    content = [BetaThinkingBlock(type="thinking", thinking="", signature="semnătură")] if thinking else []
+    if text is not None:
+        content.append(BetaTextBlock(type="text", text=text))
+    content += [BetaToolUseBlock(type="tool_use", id=item.id, name=item.name, input=item.input)
+                for item in calls]
+    real = respond(StubClient(message("tool_use" if calls else "end_turn", content)))
+    assert shape(fake) == shape(real)
+    assert (fake.stop_reason, fake.tool_calls) == (real.stop_reason, real.tool_calls)
+    assert [block.model_dump() for block in fake.content] == [
+        block.model_dump() for block in real.content
+    ]
+    if not thinking:
+        assert fake.content == [] and real.content == []
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "code"),
+    [("refusal", "model_refused"), ("max_tokens", "model_incomplete"),
+     ("pause_turn", "model_incomplete"), ("ceva_nou", "model_incomplete")],
+)
+def test_a_fake_with_an_unusable_stop_reason_raises_like_the_wrapper(stop_reason, code):
+    with pytest.raises(ModelUnavailable) as wrapper:
+        respond(StubClient(message(stop_reason)))
+    scripted = reply(call("no_action", {"reasoning": "x", "evidence": []}), stop_reason=stop_reason)
+    assert not isinstance(scripted, Reply)
+    model = FakeModel(scripted)
+    with pytest.raises(ModelUnavailable) as fake:
+        asyncio.run(model.respond(SYSTEM, TOOLS, MESSAGES))
+    assert (fake.value.code, fake.value.status_code) == (wrapper.value.code, None) == (code, None)
+    # Și un `Reply` scris de mână cu un asemenea motiv nu ajunge la buclă.
+    handmade = Reply(stop_reason=stop_reason, content=[])
+    with pytest.raises(ModelUnavailable) as again:
+        asyncio.run(FakeModel(handmade).respond(SYSTEM, TOOLS, MESSAGES))
+    assert again.value.code == code
+
+
+def test_what_the_fake_received_is_plain_json_with_the_blocks():
+    model = FakeModel(reply(text="Text de bloc"), reply(call("no_action", {"reasoning": "x",
+                                                                           "evidence": []})))
+    messages = [{"role": "user", "content": "primul"}]
+    first = asyncio.run(model.respond(SYSTEM, TOOLS, messages))
+    messages.append({"role": "assistant", "content": first.content})
+    asyncio.run(model.respond(SYSTEM, TOOLS, messages))
+    received = model.received()
+    assert '"text": "Text de bloc"' in received and '"type": "thinking"' in received
+    assert fakes.message().content[0].type == "thinking"
 
 
 # --- Importuri și cheia ---
