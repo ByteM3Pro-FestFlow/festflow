@@ -138,6 +138,21 @@ test("no_data: fără date, cu vârsta în minute; orice status necunoscut tot f
   assert.deepEqual(mapat(operatiuni({ status: "stale" })).stare, { fel: "fara_date", minute: 1, aSosit: true });
 });
 
+test("no_data la margini: `as_of` null fără vârstă, vârsta rotunjită în jos, vârsta zero e o vârstă știută", () => {
+  // `as_of` null, ca și lipsa lui: niciun tablou, deci „nu a sosit încă”, nu „e vechi”.
+  const nul = mapat(operatiuni({ status: "no_data", age_seconds: undefined, as_of: null }));
+  assert.deepEqual(nul.stare, { fel: "fara_date", minute: null, aSosit: false });
+  assert.deepEqual(vederePersonal({ ok: true, date: nul }), { fel: "fara_date", text: "Fără date: tabloul operațional nu a sosit încă." });
+  // 119 s sunt 1 min (în jos), nu 2.
+  const aproape = mapat(operatiuni({ status: "no_data", age_seconds: 119 }));
+  assert.deepEqual(aproape.stare, { fel: "fara_date", minute: 1, aSosit: true });
+  assert.deepEqual(vederePersonal({ ok: true, date: aproape }), { fel: "fara_date", text: "Fără date: tabloul operațional nu a mai sosit de 1 min." });
+  // 0 s este o vârstă știută: textul cu minute, nu cel cu ora tabloului.
+  const zero = mapat(operatiuni({ status: "no_data", age_seconds: 0, as_of: "2025-07-12T18:47:00Z" }));
+  assert.deepEqual(zero.stare, { fel: "fara_date", minute: 1, aSosit: true });
+  assert.deepEqual(vederePersonal({ ok: true, date: zero }), { fel: "fara_date", text: "Fără date: tabloul operațional nu a mai sosit de 1 min." });
+});
+
 test("rândurile stricate se lasă deoparte și se numără", () => {
   const stricate = [
     null,
