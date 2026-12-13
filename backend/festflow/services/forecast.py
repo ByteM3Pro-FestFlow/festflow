@@ -57,10 +57,15 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
   Pentru intervalul în curs și pentru cele viitoare, este prognoza de acum.
 - **Sosirile** sunt intrările în perimetru. Cele prezise sunt începuturile ferestrelor, cu rata
   de bază. În seria corectată, fiecare telefon apare în cel mult un interval: cel în care a
-  intrat prima oară în seara aceea sau, dacă nu a intrat, cel în care este așteptat acum (ETA
-  ori fereastra neplecatului). Seria adunată dă deci publicul așteptat să sosească. Ce cade
-  înaintea serii se numără în primul interval, pe toate cele trei curbe. La sosirile măsurate,
-  `devices` sunt telefoane distincte pe interval: cine iese și reintră apare în ambele.
+  intrat prima oară între `starts_at` și `ends_at` sau, dacă nu a intrat, cel în care este
+  așteptat acum (ETA ori fereastra neplecatului). Seria adunată dă deci publicul așteptat să
+  sosească în seară. Un interval `[starts_at, ends_at)` numără doar ce cade în el (#292): o
+  sosire înaintea serii sau de la sfârșitul ei încolo nu ține de niciun interval, pe niciuna
+  dintre cele trei curbe. Cine a intrat înaintea serii este totuși înăuntru: prezența,
+  cardurile și `next_15m`–`next_60m` nu se schimbă. Dacă iese și reintră în seară, reintrarea
+  este sosirea intervalului ei, în seria măsurată și în cea corectată, ca în referința
+  simulatorului (`expected.py`), care numără vizitele începute în interval. La sosirile
+  măsurate, `devices` sunt telefoane distincte pe interval: cine iese și reintră apare în ambele.
 - **Cardul unui concert început** rămâne la starea de la ora de start, cu tot cu
   `expected_at_start` (cei dinăuntru, cei de pe drum la timp și neplecații cu rata de bază).
   Acolo `inside` este egal cu `actual_at_start`.
@@ -580,7 +585,10 @@ def _outlook(
     everyone = list(guests.values())
 
     def slot(moment: datetime) -> int:
-        """Intervalul în care cade un moment; ce e înaintea serii ține de primul."""
+        """Intervalul `[starts_at, ends_at)` al unei sosiri. Ce cade înaintea serii sau de la
+        sfârșitul ei încolo nu ține de niciun interval: întoarce `size`."""
+        if not night.starts_at <= moment < night.ends_at:
+            return size
         return bisect_right(ends, moment)
 
     predicted, arrivals_predicted = _Series(size), _Series(size)
@@ -604,13 +612,12 @@ def _outlook(
             until = leaves_at if _stays(leaves_at, since) else since + LINGER
             return bisect_left(ends, until)
 
-        # Intrările măsurate, o dată pe interval; ce e înaintea serii ține de primul interval.
+        # Intrările măsurate, o dată pe interval. O intrare dinaintea serii nu este sosirea
+        # niciunui interval, deși telefonul este înăuntru; o reintrare din seară este.
         entered = {
             slot(stay.start)
             for stay in guest.stays
-            if stay.start <= now
-            and stay.start < night.ends_at
-            and (stay.end is None or stay.end > night.starts_at)
+            if stay.start <= now and night.starts_at <= stay.start < night.ends_at
         }
         for index in entered:
             arrivals_actual.add(index)

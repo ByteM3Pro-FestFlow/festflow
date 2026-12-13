@@ -15,12 +15,15 @@ Un telefon fără niciun semnal se numără cu 0,9.
 """
 
 import random
-from datetime import timedelta
+from datetime import date, datetime, timedelta
+from itertools import zip_longest
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
-from festflow.services import clock, forecast
+from festflow.services import clock, estimates, forecast
+from festflow.services.visits import Phone, Visit
 from tests.test_sensors import counted, send
 from tests.test_figures import EVENT, HIDDEN, PATH, PERIMETER, Night, at, enter, leave, seen, shown, stamp
 
@@ -185,11 +188,12 @@ def test_before_anyone_arrives_the_curve_comes_from_preferences(night):
 
     arrivals = night.arrivals()
     expected = curve(arrivals["intervals"], "predicted")
-    # Începuturile ferestrelor: 17:30 (înaintea serii, deci în primul interval), 18:35 și 20:40.
-    assert expected("18:15") == some(9, 10)
+    # Începuturile ferestrelor: 17:30 (înaintea serii, deci în niciun interval, #292), 18:35 și
+    # 20:40.
+    assert expected("18:15") == ZERO
     assert expected("18:45") == some(9, 10)
     assert expected("20:45") == some(54, 60)
-    assert sum(point["predicted"]["devices"] for point in arrivals["intervals"]) == 80
+    assert sum(point["predicted"]["devices"] for point in arrivals["intervals"]) == 70
     assert [point["corrected"] for point in arrivals["intervals"]] == [
         point["predicted"] for point in arrivals["intervals"]
     ]
@@ -501,6 +505,250 @@ def test_corrected_arrivals_count_each_phone_once(night):
     assert [arrivals[name] for name in ("next_15m", "next_30m", "next_60m")] == [
         shown(10), shown(10), some(21, 22),
     ]  # fmt: skip
+
+
+def local(moment):
+    """Ora locală a unui moment din răspuns, `"18:15"`."""
+    return (datetime.fromisoformat(moment) + timedelta(hours=3)).strftime("%H:%M")
+
+
+def arrived(intervals, name):
+    """Valorile diferite de zero ale unei serii de sosiri, după ora locală a începutului."""
+    return {
+        local(point["starts_at"]): point[name]
+        for point in intervals
+        if point.get(name) not in (None, ZERO)
+    }
+
+
+def present(points, name):
+    """Valorile diferite de zero ale unei curbe de prezență, după ora locală a sfârșitului."""
+    return {
+        local(point["ends_at"]): (point[name]["people"], point[name]["devices"])
+        for point in points
+        if point.get(name) not in (None, ZERO)
+    }
+
+
+def fill(first, last, people, devices):
+    """Aceeași valoare la sfârșiturile de interval dintre două ore, inclusiv."""
+    moment, values = at(first), {}
+    while moment <= at(last):
+        values[(moment + timedelta(hours=3)).strftime("%H:%M")] = (people, devices)
+        moment += timedelta(minutes=15)
+    return values
+
+
+# Curba prezisă din ferestrele de mai jos, aceeași la orice oră: prezența nu se schimbă cu #292.
+# Badd G (21, 17:30–18:50), Candyboii (12, 18:00–19:25), Killa Fonic (13, 18:35–20:05), IAN (29,
+# 04:30–06:20, tăiat la 06:00), fiecare cu 0,9.
+WINDOWS_PRESENT = {
+    **fill("18:15", "18:30", 30, 33),  # 33 × 0,9 = 29,7
+    "18:45": (41, 46),  # 46 × 0,9 = 41,4
+    **fill("19:00", "19:15", 23, 25),  # Badd G a plecat: 25 × 0,9 = 22,5
+    **fill("19:30", "20:00", 12, 13),
+    **fill("04:30", "06:00", 26, 29),
+}
+
+
+def test_arrivals_count_only_what_happened_inside_the_evening(night):
+    """#292: un interval `[starts_at, ends_at)` numără doar ce s-a întâmplat în el. Cine intră
+    înaintea serii este înăuntru, dar nu este sosirea niciunui interval; la fel cine intră exact la
+    `ends_at` sau după. Prezența, cifrele care privesc înainte și cardurile rămân cum erau."""
+    groups = {
+        "early": night.crowd(10, "badd-g"),  # fereastră 17:30–18:50
+        "last_second": night.crowd(11, "badd-g"),
+        "on_time": night.crowd(12, "candyboii"),  # fereastră 18:00–19:25
+        "inside": night.crowd(13, "killa-fonic"),  # fereastră 18:35–20:05
+        "last": night.crowd(14, "ian"),  # fereastră 04:30–06:20
+        "after": night.crowd(15, "ian"),
+    }
+    night.each(groups["early"], enter(PERIMETER, "17:40"), leave(PERIMETER, "19:00"))
+    night.each(groups["last_second"], enter(PERIMETER, "17:59:59"), leave(PERIMETER, "18:20"))
+    night.each(groups["on_time"], enter(PERIMETER, "18:00"), leave(PERIMETER, "18:40"))
+    night.each(groups["inside"], enter(PERIMETER, "18:07"), leave(PERIMETER, "18:31"))
+    night.each(groups["last"], enter(PERIMETER, "05:59:59"), leave(PERIMETER, "06:20"))
+    night.each(groups["after"], enter(PERIMETER, "06:00"), leave(PERIMETER, "06:20"))
+    # Începuturile ferestrelor: 17:30 (înaintea serii, deci în niciun interval), 18:00 (exact
+    # `starts_at`, deci în primul), 18:35 și 04:30.
+    windows = {"18:00": some(11, 12), "18:30": some(12, 13), "04:30": some(26, 29)}
+
+    # 17:00: nimeni nu a intrat; cei fără semnal sunt așteptați la începutul ferestrei.
+    night.now("17:00", simulated=True)
+    arrivals = night.arrivals()
+    assert arrived(arrivals["intervals"], "predicted") == windows
+    assert arrived(arrivals["intervals"], "corrected") == windows
+    assert all("actual" not in point for point in arrivals["intervals"])
+    # Cei 21 ai lui Badd G sunt așteptați la 17:30: în nicio bară, dar în următoarea oră.
+    assert (arrivals["next_15m"], arrivals["next_30m"], arrivals["next_60m"]) == (ZERO, ZERO, some(19, 21))
+    result = night.forecast()
+    assert present(result["curve"], "predicted") == WINDOWS_PRESENT
+    assert present(result["curve"], "corrected") == WINDOWS_PRESENT
+    assert result["peak"]["predicted"]["people"] == some(41, 46)
+    assert night.card("badd-g") == card("upcoming", 21, not_departed=21, expected=some(19, 21))
+
+    # 18:10: cei 21 intrați înaintea serii sunt înăuntru, dar nu au sosit în primul interval.
+    night.now("18:10", simulated=True)
+    arrivals = night.arrivals()
+    assert arrived(arrivals["intervals"], "predicted") == windows
+    assert arrived(arrivals["intervals"], "actual") == {"18:00": shown(25)}  # 12 + 13
+    # Cei 13 ai lui Killa Fonic au sosit deja: nu mai sunt așteptați la 18:35.
+    assert arrived(arrivals["intervals"], "corrected") == {"18:00": shown(25), "04:30": some(26, 29)}
+    assert (arrivals["next_15m"], arrivals["next_30m"], arrivals["next_60m"]) == (ZERO, ZERO, ZERO)
+    result = night.forecast()
+    assert present(result["curve"], "actual") == {"18:15": (46, 46)}  # 10 + 11 + 12 + 13
+    assert present(result["curve"], "predicted") == WINDOWS_PRESENT
+    # Cei dinăuntru rămân până la sfârșitul ferestrei lor; IAN, neplecați, cu 0,9.
+    assert present(result["curve"], "corrected") == {
+        **fill("18:15", "18:45", 46, 46),
+        **fill("19:00", "19:15", 25, 25),
+        **fill("19:30", "20:00", 13, 13),
+        **fill("04:30", "06:00", 26, 29),
+    }
+    assert result["peak"]["actual"]["people"] == shown(46)
+    assert night.card("badd-g") == card("live", 21, inside=21, expected=shown(21), actual=shown(21))
+    occupancy = night.get(f"{PATH}/occupancy")
+    assert occupancy["inside"]["ticket"] == shown(46)
+
+    # 06:30: seara s-a încheiat. Intrarea de la 05:59:59 ține de ultimul interval, cea de la
+    # 06:00 de niciunul.
+    night.now("06:30", simulated=True)
+    arrivals = night.arrivals()
+    measured = {"18:00": shown(25), "05:45": shown(14)}
+    assert arrived(arrivals["intervals"], "actual") == measured
+    assert arrived(arrivals["intervals"], "corrected") == measured
+    assert arrived(arrivals["intervals"], "predicted") == windows
+    # Telefoanele intrate prima oară în seară: 12 + 13 + 14, fiecare o dată.
+    assert sum(point["actual"]["devices"] for point in arrivals["intervals"]) == 39
+    assert (arrivals["next_15m"], arrivals["next_30m"], arrivals["next_60m"]) == (ZERO, ZERO, ZERO)
+    result = night.forecast()
+    assert present(result["curve"], "actual") == {
+        "18:15": (46, 46),
+        "18:30": (35, 35),  # cei 11 au plecat la 18:20
+        "18:45": (10, 10),  # au rămas cei 10 intrați la 17:40
+        "06:00": (29, 29),  # la 06:00: 14 + 15
+    }
+    assert present(result["curve"], "corrected") == {
+        "18:15": (46, 46),
+        "18:30": (35, 35),
+        "18:45": (10, 10),
+        # La 04:30 și 04:45 cei 29 erau în fereastră fără semnal; la 05:00 IAN începuse.
+        **fill("04:30", "04:45", 26, 29),
+        "06:00": (29, 29),
+    }
+    assert present(result["curve"], "predicted") == WINDOWS_PRESENT
+
+
+def test_a_first_interval_left_with_few_phones_is_hidden(night):
+    # 20 intrați înaintea serii și 4 în primul interval: sosirile primului interval sunt 4.
+    night.each(night.crowd(20), enter(PERIMETER, "17:50"))
+    night.each(night.crowd(4), enter(PERIMETER, "18:05"))
+    night.now("18:10", simulated=True)
+    [first, *rest] = night.arrivals()["intervals"]
+    assert (first["actual"], first["corrected"], first["predicted"]) == (HIDDEN, HIDDEN, ZERO)
+    assert all(point["corrected"] == ZERO for point in rest)
+    # Înăuntru sunt toți 24.
+    assert curve(night.forecast()["curve"], "actual")("18:15") == shown(24)
+
+
+# --- Sosirile pe intervale, fără bază de date ---
+
+STARTS_AT, ENDS_AT = at("18:00"), at("06:00")
+# Marginile serii și ale intervalelor, ca să cadă des exact pe ele.
+EDGES = [STARTS_AT + timedelta(minutes=15 * index) for index in range(49)]
+
+
+def moment(chance):
+    """Un moment între 14:00 și 07:00, des pe o margine sau la o secundă de ea."""
+    if chance.random() < 0.4:
+        return chance.choice(EDGES) + timedelta(seconds=chance.choice((-1, 0, 0, 1)))
+    return at("14:00") + timedelta(seconds=chance.randrange(17 * 3600))
+
+
+def random_evening(chance):
+    """Telefoane cu bilet, cu vizite în perimetru (unele cu reintrări) și ferestre, și un „acum”."""
+    now = moment(chance)
+    phones, guests = [], {}
+    for _ in range(chance.randrange(0, 60)):
+        device = uuid4()
+        times = sorted({moment(chance) for _ in range(chance.choice((0, 1, 2, 2, 4, 6)))})
+        visits = [
+            # Telefonul vede doar vizitele de până acum; cea în curs nu are încă sfârșit.
+            Visit("perimetru", start, end if end is not None and end <= now else None)
+            for start, end in zip_longest(times[::2], times[1::2])
+            if start <= now
+        ]
+        phones.append(
+            Phone(device, "ticket", virtual=True, puppet=False, label=None, visits=visits, departures=[])
+        )
+        guest = guests[device] = forecast.Guest(virtual=True)
+        guest.stays, guest.stay_starts = visits, [visit.start for visit in visits]
+        if chance.random() < 0.6:
+            guest.arrives_at = moment(chance)
+            guest.leaves_at = guest.arrives_at + timedelta(minutes=chance.randrange(1, 300))
+    snapshot = SimpleNamespace(
+        event_id=EVENT,
+        clock=clock.Clock(now=now, wall_now=now, simulated=True),
+        perimeter_id="perimetru",
+        phones=phones,
+    )
+    night = SimpleNamespace(evening=date(2025, 7, 12), starts_at=STARTS_AT, ends_at=ENDS_AT)
+    outlook = forecast._outlook(snapshot, night, [], guests, estimates.NO_REFERENCE)
+    return outlook, guests
+
+
+def test_arrivals_are_exactly_the_entries_inside_the_evening_on_random_data():
+    """Pe 200 de seri la întâmplare, cu identitățile care țin exact:
+
+    - `actual` al intervalului i = telefoanele distincte cu o intrare în `[starts_i, ends_i)`,
+      până acum; deci Σ `actual` = Σ, pe telefoane, câte intervale diferite au o intrare a lui,
+      care este numărul de telefoane cu prima intrare a serii în `[starts_at, ends_at)` când
+      nimeni nu reintră într-un alt interval, și mai mare altfel;
+    - `corrected` (aici fără ETA și fără favoriți de așteptat) = fiecare telefon cu o intrare în
+      seară, o singură dată, în intervalul primei lui intrări din `[starts_at, ends_at)`; o
+      intrare dinaintea serii nu îl ține departe de intervalul reintrării;
+    - `predicted` = ferestrele numărate care încep în `[starts_i, ends_i)`, cu rata de bază.
+    """
+    chance = random.Random(292)
+    for _ in range(200):
+        outlook, guests = random_evening(chance)
+        now = outlook.now
+        intervals = outlook.intervals
+        assert len(intervals) == 48
+
+        def slot(when):
+            return next(
+                (index for index, (start, end) in enumerate(intervals) if start <= when < end), None
+            )
+
+        entries = {
+            device: [
+                slot(visit.start) for visit in guest.stays if visit.start <= now and slot(visit.start) is not None
+            ]
+            for device, guest in guests.items()
+        }
+        actual = [0] * 48
+        for slots in entries.values():
+            for index in set(slots):
+                actual[index] += 1
+        first = [0] * 48
+        for slots in entries.values():
+            if slots:
+                first[min(slots)] += 1
+        predicted = [0] * 48
+        for guest in guests.values():
+            if guest.counted and (index := slot(guest.arrives_at)) is not None:
+                predicted[index] += 1
+
+        assert [tally.devices for tally in outlook.arrivals_actual] == actual
+        assert all(tally.partial == 0 for tally in outlook.arrivals_actual)
+        assert sum(actual) == sum(len(set(slots)) for slots in entries.values())
+        if all(len(set(slots)) <= 1 for slots in entries.values()):
+            assert sum(actual) == sum(1 for slots in entries.values() if slots)
+        assert [tally.devices for tally in outlook.arrivals_corrected] == first
+        assert sum(first) == sum(1 for slots in entries.values() if slots)
+        assert [tally.devices for tally in outlook.arrivals_predicted] == predicted
+        assert all(tally.partial == tally.devices for tally in outlook.arrivals_predicted)
 
 
 def test_filters_and_unknown_resources(night):
