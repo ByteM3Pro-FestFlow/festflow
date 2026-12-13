@@ -13,6 +13,7 @@ import json
 import os
 import random
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -2018,3 +2019,149 @@ def test_z11_a_reset_is_one_operations_updated_with_decisions_and_no_decision(ap
     assert topics == ["operations", "gate_staffing", "situation", "decisions"]
     assert api.get(DECISIONS).json()["decisions"] == []
 
+
+# --- Z12: ordinea blocărilor pe arborele unit, sub încărcare ---
+
+LOCK_SEARCH_OPERATIONS = int(os.environ.get("DECISIONS_LOCK_SEARCH_OPERATIONS", "400"))
+RUNS = ("seara-agent-7f3a", "rulare-b")
+
+
+def _deadlocks(database) -> int:
+    """Impasurile găsite de bază. Conexiunile își trimit numărătorile cel mult o dată pe secundă,
+    deci se citește după o pauză și fără instantaneul păstrat de conexiunea de test."""
+    time.sleep(1.5)
+    database.execute("SELECT pg_stat_clear_snapshot()")
+    return database.execute(
+        "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()"
+    ).fetchone()[0]
+
+
+def test_z12_mixed_writers_never_deadlock_and_leave_no_old_run_pollable(
+    world, database, monkeypatch, caplog
+):
+    """Trecerile, deciziile (cu și fără acțiuni), acceptările, anulările, tablourile a două rulări
+    care alternează, citirile cozii, rezultatele și golirile, deodată, pe conexiuni separate, cu
+    `COMMAND_EXPIRY_SECONDS` mic, ca `expire_stale` să concureze cu restul. Numărul de operații:
+    `DECISIONS_LOCK_SEARCH_OPERATIONS` (implicit 400)."""
+    import httpx
+
+    from sqlalchemy import text as text_sql
+
+    monkeypatch.setattr(commands, "COMMAND_EXPIRY_SECONDS", 1)
+    set_mode(world, "autonomous")
+    engine = world.app.state.engine
+    rng = random.Random(12)
+    counts: dict = {}
+    problems: list = []
+    before = _deadlocks(database)
+    turn = {"run": 0}
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=world.app), base_url="http://t",
+            headers={"Authorization": f"Bearer {TOKEN}"}, timeout=120,
+        ) as client:  # fmt: skip
+
+            async def picture():
+                turn["run"] += 1
+                run_id = RUNS[turn["run"] // 5 % 2]
+                as_of = after(turn["run"])
+                return await client.put(
+                    "/v1/simulation/operations", json=peak(run_id=run_id, as_of=as_of)
+                )
+
+            async def one(index):
+                kind = rng.choice(
+                    ["record", "record", "no_action", "accept", "reject", "undo", "undo",
+                     "tick", "result", "result", "result", "poll", "picture", "picture"]
+                )  # fmt: skip
+                response = None
+                if index % 211 == 210:
+                    kind = "reset"
+                    response = await client.post("/v1/simulation/reset")
+                    await client.put(
+                        "/v1/simulation/clock", json={"now": START, "speed": 1, "running": False}
+                    )
+                    turn["run"] = 0
+                    await picture()
+                elif kind == "record":
+                    actions = rng.choice(
+                        [[MOVE], [NOTIFY], [LANES], [{**MOVE, "count": 1}, LANES],
+                         [pool_move(1, {"kind": "gate", "id": "poarta-vest"})]]
+                    )  # fmt: skip
+                    await decisions.record(engine, EVENT, draft(*actions))
+                elif kind == "no_action":
+                    await decisions.record(engine, EVENT, draft(kind="no_action"))
+                elif kind in ("accept", "reject", "undo"):
+                    listing = (await client.get(DECISIONS)).json().get("decisions", [])
+                    if listing:
+                        chosen = rng.choice(listing)["id"]
+                        response = await client.post(f"{DECISIONS}/{chosen}/{kind}")
+                elif kind == "tick":
+                    await decisions.tick(engine, EVENT)
+                elif kind == "poll":
+                    response = await client.get("/v1/simulation/commands")
+                elif kind == "result":
+                    pending = (await client.get("/v1/simulation/commands")).json()["commands"]
+                    if not pending:
+                        # Un rezultat târziu, pentru o comandă deja expirată.
+                        async with engine.connect() as connection:
+                            rows = await connection.execute(
+                                text_sql(
+                                    "SELECT id, action FROM simulation_commands"
+                                    " WHERE result IS NULL ORDER BY sequence DESC LIMIT 5"
+                                )
+                            )
+                            pending = [{"id": str(row.id), "action": row.action} for row in rows]
+                    if pending:
+                        command = rng.choice(pending)
+                        body = rng.choice(
+                            [applied(staff_moved=1, previous_lanes=2), refused()]
+                            if command["action"]["kind"] == "set_gate_lanes"
+                            else [applied(staff_moved=1), applied(staff_moved=1), refused(),
+                                  refused("nothing_to_release")]
+                        )  # fmt: skip
+                        response = await client.post(
+                            f"/v1/simulation/commands/{command['id']}/result", json=body
+                        )
+                else:
+                    response = await picture()
+                return kind, None if response is None else response.status_code, response
+
+            async def guarded(index, gate):
+                async with gate:
+                    kind = "?"
+                    try:
+                        kind, code, response = await asyncio.wait_for(one(index), 60)
+                        counts[(kind, code)] = counts.get((kind, code), 0) + 1
+                        if code is not None and code >= 500:
+                            problems.append((kind, code, response.text[:200]))
+                    except TimeoutError:
+                        problems.append((kind, "lock_timeout", index))
+                    except Exception as error:  # noqa: BLE001 — orice eroare este o problemă
+                        problems.append((kind, type(error).__name__, str(error)[:300]))
+
+            gate = asyncio.Semaphore(12)
+            await asyncio.gather(*(guarded(index, gate) for index in range(LOCK_SEARCH_OPERATIONS)))
+            # Ultima citire a cozii expiră ce a rămas fără rezultat; apoi nicio comandă `pending`
+            # nu poate fi a altei rulări decât tabloul păstrat.
+            await client.get("/v1/simulation/commands")
+
+    with caplog.at_level("ERROR", logger="festflow.services.decisions"):
+        world.portal.call(scenario)
+    deadlocks = _deadlocks(database) - before
+    tick_errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    old_run = database.execute(
+        "SELECT count(*) FROM simulation_commands c LEFT JOIN operations_snapshots s"
+        " ON s.event_id = c.event_id WHERE c.status = 'pending'"
+        " AND (s.run_id IS NULL OR c.run_id IS DISTINCT FROM s.run_id)"
+    ).fetchone()[0]
+    operations_run = sum(counts.values())
+    print(
+        "Z12 search: operations", operations_run, "deadlocks", deadlocks, "problems",
+        len(problems), "tick errors", len(tick_errors), "old-run pollable", old_run,
+        "counts", sorted(counts.items(), key=str),
+    )  # fmt: skip
+    assert operations_run == LOCK_SEARCH_OPERATIONS
+    assert (deadlocks, problems, tick_errors, old_run) == (0, [], [], 0)
+    assert any(kind == "poll" for kind, _ in counts) and any(kind == "reset" for kind, _ in counts)
