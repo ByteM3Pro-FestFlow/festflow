@@ -17,11 +17,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 PI_DIR="${PI_DIR:-festflow-sensor}"      # relativ la home-ul de pe Pi
 
 echo "== Copiez sensors/ pe $TARGET:~/$PI_DIR =="
-# Aplicația de iPhone, testele, reglajele salvate și fișierele de mediu nu pleacă pe Pi;
+# Aplicația de iPhone, testele, reglajele salvate, coada de citiri și fișierele de mediu nu pleacă pe Pi;
 # ce e exclus nici nu se șterge de acolo.
 rsync -az --delete -e "ssh -o ConnectTimeout=8" \
   --exclude ios/ --exclude tests/ --exclude __pycache__/ \
-  --exclude settings.json --exclude '*.env' --exclude .gitignore \
+  --exclude settings.json --exclude 'queue.json*' --exclude '*.env' --exclude .gitignore \
   "$HERE/" "$TARGET:$PI_DIR/"
 
 REMOTE=$(cat <<'EOF'
