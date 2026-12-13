@@ -59,6 +59,8 @@ AGENT_PROPOSAL_EVENT_SECONDS = int(os.environ.get("AGENT_PROPOSAL_EVENT_SECONDS"
 AGENT_PROPOSAL_REAL_SECONDS = int(os.environ.get("AGENT_PROPOSAL_REAL_SECONDS", "60"))
 AGENT_UNDO_EVENT_SECONDS = int(os.environ.get("AGENT_UNDO_EVENT_SECONDS", "1800"))
 AGENT_UNDO_REAL_SECONDS = int(os.environ.get("AGENT_UNDO_REAL_SECONDS", "120"))
+# Cât timp, după ce un om a anulat o acțiune, agentul nu atinge din nou același lucru.
+AGENT_UNDO_HOLD_SECONDS = int(os.environ.get("AGENT_UNDO_HOLD_SECONDS", "1800"))
 
 # Declanșatorii buclei agentului (`festflow/services/agent_triggers.py`). Secundele sunt pe ceasul
 # evenimentului.
@@ -77,3 +79,8 @@ AGENT_FALLBACKS = os.environ.get("AGENT_FALLBACKS", "1").strip().lower() not in 
     "0", "false", "no", "off",
 }  # fmt: skip
 AGENT_TIMEOUT_SECONDS = float(os.environ.get("AGENT_TIMEOUT_SECONDS", "60"))
+
+# Limitele de mai sus se verifică acum: o valoare greșită oprește pornirea, nu prima decizie.
+from festflow.services import guardrails  # noqa: E402
+
+guardrails.limits()
