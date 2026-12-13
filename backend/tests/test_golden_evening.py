@@ -77,12 +77,6 @@ class Known:
 # schimbă și cifrele ajung să se potrivească, primul pică și al doilea trece (XPASS, deci tot
 # roșu): atunci se șterge intrarea de aici, cu ambele teste ei.
 KNOWN = {
-    ("exact", "arrivals 2025-07-12T15:00:00Z ticket"): Known(
-        {"hidden": False, "people": 25, "devices": 9},
-        "dezacord #292: backend-ul numără în primul interval și intrările de dinainte de 18:00 "
-        "(8 cu bilet), referința simulatorului le ține în `outside_evening`; textul `CurvePoint` "
-        "din contract („starts_at este inclus, ends_at nu”) este de partea simulatorului",
-    ),
 }
 
 
