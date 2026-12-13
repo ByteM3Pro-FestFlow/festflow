@@ -1,10 +1,10 @@
 """Apelul la model: singurul fișier care importă `anthropic` și singurul care atinge rețeaua.
 
 Fișierul se importă doar când agentul este pornit; cu `AGENT_ENABLED` oprit, nimic de la pornirea
-API-ului nu îl atinge. `anthropic` se încarcă abia când se construiește `AnthropicModel`: bucla
-și modelul cu reguli fixe (`agent_scripted.py`) folosesc `Model`, `Reply`, `ToolCall` și
-`ModelUnavailable` de aici fără SDK, deci cu `AGENT_SCRIPTED` pornit `anthropic` nu se încarcă
-deloc.
+API-ului nu îl atinge. `anthropic` se încarcă abia când `AnthropicModel` își construiește
+clientul sau răspunde: bucla și modelul cu reguli fixe (`agent_scripted.py`) folosesc `Model`,
+`Reply`, `ToolCall` și `ModelUnavailable` de aici fără SDK, deci cu `AGENT_SCRIPTED` pornit
+`anthropic` nu se încarcă deloc.
 
 - `Model` este ce cere bucla: `respond(system, tools, messages) -> Reply`. Testele folosesc un
   model înregistrat (`tests/fakes.py`), niciodată pe acesta.
@@ -114,8 +114,10 @@ def reply_from(response: Any) -> Reply:
     return Reply(stop_reason=stop_reason, content=content, tool_calls=calls, model=response.model)
 
 
-def _unavailable(sdk: Any, error: Exception) -> ModelUnavailable:
-    code = next(code for name, code in ERRORS if isinstance(error, getattr(sdk, name)))
+def _unavailable(error: Exception) -> ModelUnavailable:
+    import anthropic  # deja încărcat: eroarea vine de la el
+
+    code = next(code for name, code in ERRORS if isinstance(error, getattr(anthropic, name)))
     status_code = getattr(error, "status_code", None)
     status_code = status_code if isinstance(status_code, int) else None
     # Doar felul și codul HTTP: mesajul excepției poate purta detalii ale cererii.
@@ -127,17 +129,17 @@ class AnthropicModel:
     """Modelul din API-ul Anthropic. `client` se dă doar în teste, ca un obiect fără rețea."""
 
     def __init__(self, client: Any = None) -> None:
-        # Singurul import al SDK-ului: abia aici, nu la importul fișierului.
-        import anthropic
-
         if client is None:
+            import anthropic  # SDK-ul se încarcă abia aici, nu la importul fișierului
+
             client = anthropic.AsyncAnthropic(
                 timeout=config.AGENT_TIMEOUT_SECONDS, max_retries=MAX_RETRIES
             )
-        self._sdk = anthropic
         self._client = client
 
     async def respond(self, system: str, tools: list[dict], messages: list[dict]) -> Reply:
+        import anthropic  # cu un client dat din afară (teste), SDK-ul se încarcă aici
+
         arguments: dict[str, Any] = {
             "model": MODEL,
             "max_tokens": MAX_TOKENS,
@@ -153,6 +155,6 @@ class AnthropicModel:
                 )
             else:
                 response = await self._client.messages.create(**arguments)
-        except self._sdk.AnthropicError as error:
-            raise _unavailable(self._sdk, error) from None
+        except anthropic.AnthropicError as error:
+            raise _unavailable(error) from None
         return reply_from(response)
