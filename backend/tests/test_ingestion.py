@@ -141,12 +141,27 @@ def test_invalid_contract_example_does_not_break_the_batch(send, database, path)
         approach(distance_m=True),
         # Fără limită, valoarea nu ar încăpea în bază și lotul s-ar retrimite la nesfârșit.
         approach(eta_seconds=10**30),
+        approach(approach_zone_id="Not A Slug"),
+        approach(approach_zone_id="apropiere-vest", lat=43.9),
     ],
     ids=lambda bad: None,
 )
 def test_invalid_event(send, database, bad):
     assert send(bad)["rejected"] == [{"id": bad["id"], "reason": "invalid"}]
     assert count(database) == 0
+
+
+def test_an_approach_with_a_zone_is_accepted_like_one_without(send, database):
+    plain, in_zone = approach(), approach(approach_zone_id="apropiere-vest")
+    assert send(in_zone) == send(plain) == {"accepted": 1, "duplicates": 0, "rejected": []}
+    assert send(in_zone) == {"accepted": 0, "duplicates": 1, "rejected": []}
+    assert count(database) == 2
+
+
+def test_an_approach_zone_unknown_to_the_map_does_not_reject_the_event(send, database):
+    unknown = approach(approach_zone_id="zona-de-apropiere-necunoscuta")
+    assert send(unknown) == {"accepted": 1, "duplicates": 0, "rejected": []}
+    assert count(database) == 1
 
 
 def test_not_a_number_is_rejected_without_an_error(send, api):

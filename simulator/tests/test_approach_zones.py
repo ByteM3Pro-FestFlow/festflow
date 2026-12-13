@@ -60,7 +60,7 @@ def test_the_world_knows_the_stretch_of_road_of_each_zone():
 def test_the_golden_evening_and_the_default_keep_the_zones_off():
     assert Engine(WORLD, LINEUP, load_scenario("seara-mica")).s["approach_zones"] is False
     assert Engine(WORLD, LINEUP, None).s["approach_zones"] is False
-    for name in ("seara-agent", "seara-demo", "seara-plina", "seara-provocari"):
+    for name in ("seara-agent", "seara-grea", "seara-demo", "seara-plina", "seara-provocari"):
         assert Engine(WORLD, LINEUP, load_scenario(name)).s["approach_zones"] is True
 
 

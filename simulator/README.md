@@ -122,6 +122,61 @@ La momentul 4, notificarea de la 22:11 ajunge la 1.838 de telefoane; 217 grupuri
 
 **Momentul 3 se poate face doar la barul însuși.** În motor, cererea unui stand vine de la oamenii cei mai apropiați de el; cine găsește coadă prea lungă renunță, nu merge la barul vecin. De aceea răspunsul bun pune barmani chiar la cele două baruri, iar la 21:15 îi retrage.
 
+## Seara grea
+
+Scenariul `seara-grea` este seara cu cele mai multe peripeții: șapte acte, șaisprezece necazuri, câte două-trei deodată. Este făcută ca agentul de operațiuni să aibă nevoie de tot ce poate face: fiecare dintre cele zece acțiuni ale lui este răspunsul bun undeva. `seara-agent` rămâne seara scurtă de prezentare; aceasta este proba grea.
+
+```bash
+uv run festflow-sim run --scenario seara-grea --start --port 8766
+FESTFLOW_API_URL=… FESTFLOW_API_TOKEN=… uv run festflow-sim run --scenario seara-grea --publish --reset-api --start
+uv run festflow-sim score --scenario seara-grea --dispatcher on
+```
+
+Nu da `--speed`: scenariul își pune singur viteza. Ceasul merge la 24× de la două minute înaintea fiecărui act, 14 minute simulate (35 de secunde reale), la 72× în rest și la 240× înainte de 18:05 și după 00:25. Toată seara ține 9 minute și 47 de secunde reale.
+
+Setările sunt cele din `seara-agent` (6.000 de oameni din program, dispecerul pornit, culoare de 12 treceri pe minut, 2 oameni la fiecare poartă, medicii la punctele de prim ajutor, nu în Arena), cu 8 oameni de securitate în loc de 10: în actele cu două necazuri deodată nu ajung pentru amândouă. Cu valurile și cu mulțimea de la actul 4, seara are 10.800 de oameni.
+
+| # | Actul | Ora simulată | Timp real de la pornire | Ce se întâmplă | Un răspuns bun | Acțiunile agentului |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `doua-valuri` | 18:10–18:55 | 0:24 | Un tren cu 1.200 de oameni spre Acces rapid Est (18:30–18:37) și, anunțate zece minute mai târziu, autocare cu 900 spre Acces rapid Vest (18:35–18:43). Personalul liber nu ajunge pentru amândouă porțile la maximum | 5 oameni și 4 culoare la Est, 4 oameni și 4 culoare la Vest; toți eliberați la 18:55 | `move_staff`, `set_gate_lanes`, `release_staff` |
+| 2 | `poarta-uitata` | 19:05–19:45 | 1:33 | Acces rapid Est rămâne închis după o verificare, exact când sosesc 900 de oameni pentru Killa Fonic. Nu este o defecțiune, dar nimeni nu îl deschide până la 19:40; oamenii ocolesc spre Vest. La 19:12, un conflict la Food Corner cere trei oameni de securitate | Poarta se deschide după un minut | `set_gate_open` |
+| 3 | `baruri` | 20:00–20:40 | 2:42 | Schimbul de tură dinaintea lui Oscar: barurile 10 și 12 din Arena rămân cu câte un barman, iar barul 11 rămâne închis, până la 20:35 | Barul 11 se deschide; barurile cu peste 10 minute de așteptare primesc câte patru barmani, retrași la 20:35 | `set_stand_open`, `set_stand_servers` |
+| 4 | `beraria-inchisa` | 20:50–21:30 | 3:47 | Berăria rămâne închisă după curățenie, în pauza dinaintea lui NAV, până la 21:25. La 20:58, o urgență medicală în Parcul de Distracții; la 21:02, 800 de oameni pornesc spre Scena Centrală | Berăria se deschide după un minut; trei oameni de securitate ajung la Scena Centrală înaintea mulțimii | `set_zone_closed`, `move_staff`, `release_staff` |
+| 5 | `parc-blocat` | 21:40–22:20 | 4:52 | Bariera de pe singura alee spre Parcul de Distracții rămâne pusă până la 22:15: cine e înăuntru nu mai iese și nimeni nu mai intră. Muzeul Planetelor pierde public de la 21:20 și ajunge la „Zone de promovat” | Aleea se deschide după un minut; la 21:58, o notificare către toată incinta propune Muzeul Planetelor | `set_path_closed`, `notify_visitors` |
+| 6 | `fara-medic` | 22:40–23:20 | 6:05 | Lil Tecca umple Arena, unde nu este niciun medic. La 22:50, un sfert dintre oamenii de securitate ies din tură; la 23:00, o urgență medicală în Arena cere doi medici | Medicul cel mai apropiat așteaptă în Arena de la 22:41 | `move_staff`, `release_staff` |
+| 7 | `dispecer-cazut` | 23:30–00:20 | 7:10 | Dispecerul automat se oprește și nu mai pornește singur. La 23:32 se anunță ultimul tren, 1.000 de oameni spre Acces rapid Vest (23:42–23:50); la 23:40 A$AP Rocky întârzie 15 minute; la 23:48, un conflict în Arena cere doi oameni de securitate | Dispecerul este repornit după un minut; 6 oameni și 4 culoare la Vest, eliberați la 00:10 | `set_dispatcher`, `move_staff`, `set_gate_lanes`, `release_staff` |
+
+Fiecare necaz se vede în tabloul pe care îl primește agentul: valurile anunțate și conflictele ca incidente, poarta, barul, zona și aleea ca închise fără niciun incident pe ele, barurile prin citirile cozilor, dispecerul prin comutatorul lui.
+
+**Comparația.** Aceeași seară, rulată de trei ori: fără dispecer, cu dispecerul singur (scenariul așa cum e scris, deci fără dispecer după 23:30) și cu un răspuns bun scris de mână peste dispecer, la un minut după primul semn al fiecărui necaz. Răspunsul scris de mână este un reper, nu agentul: 24 de comenzi, cu toate cele zece feluri de acțiune, date doar din ce arată tabloul în acel moment. Este în `tests/test_seara_grea.py`.
+
+| Cifra | Fără dispecer | Dispecerul singur | Răspunsul scris de mână |
+| --- | ---: | ---: | ---: |
+| 1. Oameni × minute la cozile celor două porți, 18:10–18:55 | 20.099 | 11.551 | 3.463 |
+| 1. Cea mai lungă așteptare la Est și la Vest | 1.145 s și 739 s | 314 s și 895 s | 206 s și 130 s |
+| 2. Minute cu Acces rapid Est închis, 19:05–19:45 | 35 | 35 | 1 |
+| 2. Oameni × minute pe ocolul spre Vest | 11.700,0 | 11.614,8 | 970,1 |
+| 3. Renunțați la barurile 10 și 12, 20:00–20:40 | 352 | 374 | 22 |
+| 3. Serviți la barul 11, 20:00–20:40 | 26 | 16 | 132 |
+| 4. Oameni în Berărie la 21:10 | 45 | 80 | 248 |
+| 4. Mulțimea spre Scena Centrală | pierdută | pierdută | rezolvată în 420 s |
+| 5. Oameni în Parcul de Distracții la 21:45 și la 22:10 | 382 și 382 | 433 și 433 | 423 și 348 |
+| 5. Oameni în Muzeul Planetelor la 22:15 | 127 | 86 | 835 |
+| 6. Urgența medicală din Arena: primul medic ajunge după | pierdută | 171 s | 0 s |
+| 7. Dispecerul la 00:20 | oprit | oprit | pornit |
+| 7. Cea mai lungă așteptare la Acces rapid Vest, 23:30–00:20 | 872 s | 1.322 s | 72 s |
+| 7. Ultimul tren și conflictul din Arena | pierdute | pierdute | rezolvate |
+| Toată seara: provocări rezolvate / pierdute | 0 / 9 | 4 / 5 | 8 / 1 |
+| Toată seara: minute în care a lipsit câte un om | 5.469,0 | 1.701,0 | 939,0 |
+| Toată seara: oameni × minute la intrări (cozi plus ocol) | 44.811,0 | 38.069,8 | 7.709,1 |
+| Toată seara: renunțați la standuri | 11.083 | 10.920 | 10.371 |
+
+Cifrele sunt pentru sămânța implicită (12). Testele le verifică și pe sămânța 31, iar pragurile lor vin din cea mai slabă dintre semințele 12, 5 și 31; pe toate trei, dispecerul singur rezolvă 4 provocări din 9, iar răspunsul scris de mână 8.
+
+**Necazul pe care nu îl câștigă nimeni** este tura redusă de la 22:50: posturile cer mai mulți oameni decât au rămas, orice s-ar ordona. Este acolo ca să îngreuneze actele 6 și 7, nu ca probă pentru agent.
+
+**Ce nu măsoară încă seara.** O acțiune greșită (o zonă redeschisă în timpul unei evacuări, o poartă golită de personal) nu este pedepsită separat de scor; se vede doar prin cozi și posturi descoperite. La actul 7, cu dispecerul singur așteptarea la Vest este mai lungă decât fără dispecer deloc: oamenii mutați de dispecer până la 23:30 rămân unde i-a lăsat. Partea de 35% care urmează o notificare este o presupunere a simulării.
+
 ## Ce poți face din camera de control
 
 - **Rulezi configurații diferite.** Alegi un scenariu și apeși „Repornește”; în același dialog schimbi populația, ponderile, sămânța și personalul. Scenariile sunt fișiere în `scenarios/`.
@@ -239,7 +294,7 @@ Pe drum, telefoanele cu bilet trimit `approach` la fiecare inel de distanță (5
 - **Când pleacă evenimentul.** O singură dată pe zonă și pe telefon, la 20 m în interiorul zonei, cu distanța și timpul de drum din acel moment. Un grup care pornește din interiorul zonei depărtate o numește de unde pornește. Inelele se trec în afara oricărei zone (zonele se opresc înainte de 1 km), deci un eveniment de inel nu poartă niciodată zonă.
 - **Cine le numește.** 80% dintre grupuri vin pe un drum cu zone; restul rămân doar pe inele, ca un telefon cu precizie slabă sau venit pe alt drum. Partea de 80% este o presupunere a simulării.
 - **Nu schimbă seara.** Tragerile vin dintr-un generator separat: cu setarea pornită sau oprită, seara este aceeași om cu om, doar cu evenimente `approach` în plus (pe `seara-provocari`, 3.937 în loc de 2.820 până la 21:00).
-- **Unde este pornită.** În `seara-agent`, `seara-demo`, `seara-plina` și `seara-provocari`. Seara de aur (`seara-mica`) o ține oprită, deci fluxul ei de aur nu s-a schimbat.
+- **Unde este pornită.** În `seara-agent`, `seara-grea`, `seara-demo`, `seara-plina` și `seara-provocari`. Seara de aur (`seara-mica`) o ține oprită, deci fluxul ei de aur nu s-a schimbat.
 - **Ce lipsește:** un grup trimis la altă poartă după ce a numit o zonă (poartă închisă) nu își corectează zona; backendul îl vede intrând pe cealaltă poartă.
 
 ### Senzorii din incintă

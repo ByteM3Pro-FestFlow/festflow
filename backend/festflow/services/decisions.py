@@ -19,6 +19,10 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
   decizie, doar pentru `action`. O decizie `action` fără acțiuni, una `no_action` sau `question`
   cu acțiuni, o `question` fără întrebare ori o acțiune `release_staff` (agentul nu o propune
   niciodată: există doar ca inversă a unei mutări) sunt greșeli de program (`ValueError`).
+  Cu `expect_run_id` (bucla agentului), după blocări se citesc rularea tabloului și modul: fără
+  tablou, cu altă rulare sau cu modul `off`, `record` nu scrie nimic (nicio decizie, nicio
+  acțiune, nicio comandă, niciun `revision`, niciun mesaj live) și întoarce `None`. Fără el,
+  `record` păstrează decizia ca mai sus.
 - D2 `_send`: citește tabloul (`operations.latest`) și `past`, cheamă `check`; un refuz trece
   acțiunea în `refused` (`guardrail_refused`) fără nicio comandă; altfel o pune în coadă
   (`purpose="apply"`), păstrează `command_id` și o trece în `executing` (`sent`). `issuer` este
@@ -76,8 +80,10 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
   mare, crescător. `revision` din răspuns este ca în contract (`DecisionList`).
 - D11 golirea serii o anunță o singură dată `live.announce_reset` (din `simulation.reset`), cu
   subiectele din `operations.RESET_TOPICS`, printre care `decisions`; de aici nu se anunță nimic.
-- D12 `set_outcome` păstrează rezultatul și anunță decizia; `due_outcomes` dă doar deciziile
-  rulării de acum.
+- D12 `set_outcome` păstrează rezultatul și anunță decizia, doar dacă tabloul păstrat acum (citit
+  sub blocări) este al rulării pe care s-a măsurat (`run_id`, dat de apelant), iar decizia nu are
+  încă un rezultat și este a aceleiași rulări; altfel întoarce `None` fără nicio schimbare. O
+  rulare schimbată oricând înainte de scriere refuză rezultatul, iar o rulare nu revine. `due_outcomes` dă doar deciziile rulării de acum.
 - D13 textele de aici sunt în română și spun „decizie”.
 
 Rezultatele comenzilor (`_result_step`, funcție pură): `result_*` și `no_result` doar pentru
@@ -669,6 +675,33 @@ async def list_(
     )
 
 
+async def list_decisions(
+    engine: AsyncEngine,
+    event_id: str,
+    after_revision: int | None = None,
+    status: str | None = None,
+    limit: int | None = None,
+) -> schemas.DecisionList:
+    """`listDecisions` și unealta MCP `list_decisions`: fără `limit`, `DEFAULT_LIMIT`.
+
+    Nu trece deciziile la zi: ruta cheamă întâi `tick_quietly`, MCP doar citește.
+    """
+    async with engine.connect() as connection:
+        return await list_(connection, event_id, after_revision, status, limit or DEFAULT_LIMIT)
+
+
+async def get_decision(engine: AsyncEngine, event_id: str, decision_id: UUID) -> schemas.Decision:
+    """`getDecision` și unealta MCP `get_decision`: o decizie necunoscută este `NotFound`.
+
+    Nu trece deciziile la zi: ruta cheamă întâi `tick_quietly`, MCP doar citește.
+    """
+    async with engine.connect() as connection:
+        decision = await get(connection, event_id, decision_id)
+    if decision is None:
+        raise NotFound()
+    return decision
+
+
 async def recent(connection: AsyncConnection, event_id: str, limit: int) -> list[schemas.Decision]:
     """Cele mai noi decizii, primele cele mai noi, pentru contextul agentului."""
     rows = (
@@ -837,8 +870,14 @@ async def _send(
     return status
 
 
-async def record(engine: AsyncEngine, event_id: str, draft: Draft) -> schemas.Decision:
-    """D1: păstrează decizia și trimite ce poate pleca singur, într-o singură tranzacție."""
+async def record(
+    engine: AsyncEngine, event_id: str, draft: Draft, *, expect_run_id: str | None = None
+) -> schemas.Decision | None:
+    """D1: păstrează decizia și trimite ce poate pleca singur, într-o singură tranzacție.
+
+    Întoarce decizia păstrată. Doar cu `expect_run_id` poate întoarce `None`: tabloul lipsește,
+    este al altei rulări sau modul este `off`, citite sub blocări, deci nu s-a scris nimic.
+    """
     validate_draft(draft)
     async with engine.begin() as connection:
         await _writing(connection, event_id)
@@ -846,6 +885,9 @@ async def record(engine: AsyncEngine, event_id: str, draft: Draft) -> schemas.De
         world = await _world(connection, event_id)
         decided_at = world.clock.now
         mode = await agent_state.mode(connection, event_id)
+        if expect_run_id is not None and (world.run_id != expect_run_id or mode == "off"):
+            # Sub blocări: nici o golire a serii, nici un tablou nou nu mai pot intra până la commit.
+            return None
         decision_id = uuid4()
         await connection.execute(
             insert(AgentDecision).values(
@@ -1289,17 +1331,40 @@ async def undo(engine: AsyncEngine, event_id: str, decision_id: UUID) -> schemas
 
 
 async def set_outcome(
-    engine: AsyncEngine, event_id: str, decision_id: UUID, outcome: schemas.DecisionOutcome
-) -> schemas.Decision:
-    """D12: păstrează rezultatul măsurat și anunță decizia."""
+    engine: AsyncEngine,
+    event_id: str,
+    decision_id: UUID,
+    outcome: schemas.DecisionOutcome,
+    *,
+    run_id: str,
+) -> schemas.Decision | None:
+    """D12: păstrează rezultatul măsurat și anunță decizia.
+
+    `run_id` este rularea tabloului pe care s-a măsurat. Scrie doar dacă tabloul păstrat acum este
+    al acelei rulări, iar decizia nu are încă un rezultat și este a aceleiași rulări; altfel nu
+    schimbă nimic, nu anunță nimic și întoarce `None`.
+    """
     async with engine.begin() as connection:
+        # `_writing` ține deja rândul tabloului `FOR SHARE`: rularea citită aici rămâne până la commit.
         await _writing(connection, event_id)
         await _lock(connection, event_id, decision_id)
-        await connection.execute(
+        stored_run = await connection.scalar(
+            select(OperationsSnapshot.run_id).where(OperationsSnapshot.event_id == event_id)
+        )
+        if stored_run is None or stored_run != run_id:
+            # Rularea s-a schimbat oricând înainte de scriere: cifrele pot fi ale altei rulări.
+            return None
+        written = await connection.execute(
             update(AgentDecision)
-            .where(AgentDecision.id == decision_id)
+            .where(
+                AgentDecision.id == decision_id,
+                AgentDecision.outcome.is_(None),
+                AgentDecision.run_id == run_id,
+            )
             .values(outcome=_dump(outcome))
         )
+        if written.rowcount != 1:
+            return None
         decisions = await _finish(connection, event_id, [decision_id])
     _announce(event_id, decisions)
     return decisions[0]

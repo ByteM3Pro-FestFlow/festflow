@@ -8,9 +8,19 @@ Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
 - **Harta:** un fel nou de element, `approach_zone` (`id`, `name`, `gate_id`), câte două zone pe fiecare intrare publică, late de cel puțin 100 m, în afara perimetrului și în ultimul inel. Regulile sunt în `festflow-sim map check`; descrierea, în `map/README.md`.
 - **Motorul:** cu setarea `approach_zones`, telefoanele cu bilet trimit un `approach` cu `approach_zone_id` când intră într-o zonă, o singură dată pe zonă. 80% dintre grupuri vin pe un drum cu zone (presupunere). Generator separat (`approach_rng`): seara rămâne aceeași om cu om.
-- **Scenarii:** pornită în `seara-agent`, `seara-demo`, `seara-plina`, `seara-provocari`; oprită în seara de aur, al cărei flux nu s-a schimbat. Reperele de scor nu s-au schimbat.
+- **Scenarii:** pornită în `seara-agent`, `seara-grea`, `seara-demo`, `seara-plina`, `seara-provocari`; oprită în seara de aur, al cărei flux nu s-a schimbat. Reperele de scor nu s-au schimbat.
 - **Măsurat** pe `seara-provocari` până la 21:00: 3.937 de evenimente `approach` în loc de 2.820; restul cifrelor sunt identice.
 - **Ce lipsește:** grupul trimis la altă poartă după ce a numit o zonă nu își corectează zona; adevărul „câți vin spre fiecare poartă” nu este încă în `status`.
+## 13 decembrie 2026: `seara-grea`, seara cu cele mai multe peripeții
+
+**Stare:** gata, cu teste și repere de scor.
+
+- **Scenariul:** `scenarios/seara-grea.toml`, șapte acte și șaisprezece necazuri, câte două-trei deodată, între 18:10 și 00:20; 9 minute și 47 de secunde reale. Fiecare dintre cele zece acțiuni ale agentului este răspunsul bun undeva.
+- **Necazuri noi față de `seara-agent`:** două valuri anunțate la porți diferite, o poartă, un bar, o zonă și o alee uitate închise (fără incident pe ele), o mulțime spre Scena Centrală, tură redusă la securitate și dispecerul automat care se oprește la 23:30.
+- **Măsurat** (sămânța 12; fără dispecer / dispecerul singur / răspunsul scris de mână): provocări rezolvate 0 / 4 / 8 din 9; minute în care a lipsit câte un om 5.469 / 1.701 / 939; oameni × minute la intrări 44.811 / 38.070 / 7.709. La fel pe semințele 5 și 31.
+- **Teste:** `tests/test_seara_grea.py` (11 teste): fiecare act se vede cu dispecerul singur și este rezolvat de răspunsul scris de mână, care folosește toate cele zece feluri de acțiune și dă înapoi tot ce a luat.
+- **Repere:** `baselines/seara-grea.on.json` și `.off.json`.
+- **Ce lipsește:** scorul nu pedepsește separat o acțiune greșită; tura redusă de la 22:50 nu poate fi câștigată de nimeni.
 
 ## 13 decembrie 2026: vizitatorii reacționează la o notificare (`notify`, prima parte din #240)
 
