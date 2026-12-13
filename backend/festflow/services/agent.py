@@ -118,6 +118,12 @@ decât `off`. Modelul este `ScriptedModel` cu `AGENT_SCRIPTED`, altfel `Anthropi
 construiește o singură dată, la pornirea aplicației: o setare greșită oprește pornirea, nu pune
 agentul în pauză mai târziu. Cheia o citește doar SDK-ul.
 
+**Ce nu verifică nimeni.** Textul liber al modelului (`summary`, `reasoning`, o întrebare) se
+păstrează așa cum l-a scris, limitat doar ca lungime (`agent_tools`). Promptul de sistem îi
+interzice să numească sau să descrie o persoană și să inventeze cifre, dar niciun cod nu citește
+textul ca să verifice asta. Textul liber din tabloul simulatorului (`label` și `text` ale unui
+incident) ajunge la model așa cum a fost trimis.
+
 Conținutul unui răspuns (`Reply.content`) sunt blocurile SDK-ului: bucla le pune înapoi ca atare
 și nu citește din ele (vede doar dacă lista este goală); apelurile de unelte se citesc doar din
 `Reply.tool_calls`.
