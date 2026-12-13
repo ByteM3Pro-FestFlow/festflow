@@ -14,7 +14,7 @@ Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 - **Amprenta:** `notify_rng`, `notifications` și `_notify_seq` au secțiunea lor în `engine/digest.py`; scriptul de determinism are două notificări.
 - **Cititorul de comenzi:** limita textului este 180, ca în contract.
 - **Teste:** `tests/test_notify.py` (37): cine este atins pentru fiecare fel de audiență, doar aplicația (seara fără telefoane este aceeași cu și fără notificare), partea 0, 1 și cea implicită, o tragere pe grup atins, cei dirijați și cei care pleacă, fanii, zona fără bilet, fiecare refuz cu starea neschimbată, aceeași notificare de două ori dă aceeași seară.
-- **Ce lipsește din #240:** propunerea unei alte intrări (mutarea grupurilor între porți), scurtarea pe loc a cozilor de la standuri (`redirected`), setările pentru partea care reacționează și `status.notifications`. Testul momentului `zona` din `seara-agent` rămâne sărit până când răspunsul scris de mână folosește notificarea.
+- **Ce lipsește din #240:** propunerea unei alte intrări (mutarea grupurilor între porți), scurtarea pe loc a cozilor de la standuri (`redirected`), setările pentru partea care reacționează și `status.notifications`. Momentul `zona` din `seara-agent` are acum răspuns: răspunsul scris de mână trimite la 22:11 o notificare către toată incinta cu Muzeul Planetelor propus (1.838 de telefoane, 217 grupuri, 654 de oameni pe sămânța 12); la 22:25 în muzeu sunt 747 de oameni față de 99 cu dispecerul singur, iar panoul nu îl mai listează din 22:18. Cifrele răspunsului scris de mână din `README.md` sunt remăsurate.
 
 ## 13 decembrie 2026: ordine pentru personal în motor (`staff_send`, `staff_free`)
 

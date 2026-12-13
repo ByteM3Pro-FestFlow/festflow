@@ -86,7 +86,7 @@ Setările: 6.000 de oameni din program, dispecerul pornit, 2 oameni de poartă l
 | 1 | `tren`: val de la tren la Acces rapid Est | 18:40–19:25 | 0:34 | 24× (18:38–19:12) | Un tren anunțat la 18:40 aduce 1.200 de oameni între 19:00 și 19:07. Dispecerul îi vede abia cu cinci minute înainte, iar personalul ajunge când coada s-a format | La anunț: 8 oameni de poartă și de securitate la Acces rapid Est și 4 culoare în loc de 2, eliberați la 19:25 |
 | 2 | `poarta`: Acces rapid Vest se blochează | 19:45–20:20 | 2:25 | 24× (19:43–20:12) | 1.500 de oameni pentru Oscar ajung la Vest între 19:40 și 19:50; la 19:45 poarta se blochează 12 minute. Coada ocolește și ajunge la Est după 8–14 minute, iar personalul vine după ea | La blocare: 8 oameni și 4 culoare la Acces rapid Est, înainte să ajungă coada |
 | 3 | `baruri`: două baruri din Arena, fără personal | 20:40–21:15 | 3:59 | 24× (20:38–21:00) | La schimbul de tură de la 20:40, barurile 10 și 12 din Arena rămân cu câte un singur barman în loc de 20. În 1–3 minute coada trece de 10 minute și oamenii renunță; barurile din Berărie sunt libere. La 21:15 vine tura următoare și cozile se golesc în câteva minute. Dispecerul nu se ocupă de standuri | La primul semn: patru barmani la fiecare dintre cele două baruri, până la 21:15 |
-| 4 | `zona`: Muzeul Planetelor pierde public | 21:35–22:25 | 5:18 | 72×, apoi 24× (21:55–22:20) | Muzeul atrage mult mai puțin; pe la 22:10 partea lui din public scade cu peste 35% și panoul îl trece la „Zone de promovat” | O notificare care promovează zona (comanda vine într-un task ulterior) |
+| 4 | `zona`: Muzeul Planetelor pierde public | 21:35–22:25 | 5:18 | 72×, apoi 24× (21:55–22:20) | Muzeul atrage mult mai puțin; pe la 22:10 partea lui din public scade cu peste 35% și panoul îl trece la „Zone de promovat” | La un minut după ce panoul o trece la „Zone de promovat”: o notificare către toată incinta, cu Muzeul Planetelor propus |
 | 5 | `medical`: urgență medicală în Arena, fără medic acolo | 22:45–23:20 | 7:02 | 24× (22:43–23:15) | Lil Tecca cântă în Arena (22:25–00:00): peste 1.600 de oameni la 22:45, tot mai mulți spre A$AP Rocky, dar niciun medic. La 23:00, o urgență în Arena cere doi medici. Dispecerul trimite primul medic abia atunci, de la punctul de prim ajutor | Medicul cel mai apropiat așteaptă în Arena; se mută doar medici, nimeni nu e luat de la o poartă |
 | 6 | `intarziere`: A$AP Rocky întârzie | 23:40–00:30 | 8:38 | 72× | A$AP Rocky începe la 00:15 în loc de 00:00, iar prognoza concertului se mută | Nimic de făcut în simulator |
 
@@ -104,17 +104,19 @@ Orele sunt și în scenariu, ca listă de citit de program (`[[moments]]`, cu `i
 | 2. Oameni × minute la coada de la Est, 19:45–20:20 | 15.446 | 4.112 | 240 |
 | 3. Minute cu peste 10 minute de așteptare la barurile 10 și 12, 20:40–21:15 | 34 și 34 | 33 și 34 | 1 și 6 |
 | 3. Renunțați la barurile 10 și 12, 20:40–21:15 | 362 | 389 | 11 |
-| 3. Cea mai lungă așteptare la un bar din Arena în restul serii (fără 20:40–21:30) | 62 s | 50 s | 50 s |
+| 3. Cea mai lungă așteptare la un bar din Arena în restul serii (fără 20:40–21:30) | 62 s | 50 s | 72 s |
 | 3. Cea mai lungă așteptare la barurile din Berărie, 20:40–21:15 | 56 s | 48 s | 32 s |
 | 4. „De promovat” după regula panoului, prima dată | 22:11 | 22:10 | 22:09 |
+| 4. „De promovat”, ultima dată până la 22:25 | 22:25 | 22:25 | 22:18 |
+| 4. Oameni în Muzeul Planetelor la 22:25 | 105 | 99 | 747 |
 | 5. Urgența medicală din Arena: primul medic ajunge după | pierdută | 155 s | 0 s |
-| Toată seara: minute în care a lipsit câte un om | 4.174,5 | 367,5 | 289,0 |
+| Toată seara: minute în care a lipsit câte un om | 4.174,5 | 367,5 | 307,5 |
 | Toată seara: provocări rezolvate / pierdute | 1 / 2 | 3 / 0 | 3 / 0 |
-| Toată seara: oameni × minute la intrări (cozi plus ocolul de la poarta blocată) | 45.377,6 | 21.390,1 | 14.687,0 |
-| din care la cozile porților | 29.405 | 7.860 | 1.851 |
+| Toată seara: oameni × minute la intrări (cozi plus ocolul de la poarta blocată) | 45.377,6 | 21.390,1 | 14.662,0 |
+| din care la cozile porților | 29.405 | 7.860 | 1.826 |
 | din care pe ocolul de la Acces rapid Vest, cât e blocată | 15.972,6 | 13.530,1 | 12.836,0 |
 
-Momentul 4 nu are încă un răspuns în simulator. Cifrele sunt pentru sămânța implicită (12); testele le verifică și pe sămânța 31, iar pragurile lor vin din cea mai slabă dintre semințele 12, 5 și 31 (cifrele tuturor sunt în comentariile din `tests/test_seara_agent.py`). Cifrele sunt măsurate cu regulile porții închise din #297: minutele pierdute pe ocol intră în totalul intrărilor și nu depind aproape deloc de răspuns, fiindcă drumul până la cealaltă poartă e același.
+La momentul 4, notificarea de la 22:11 ajunge la 1.838 de telefoane; 217 grupuri (654 de oameni) merg la muzeu, ca vizitatori liberi. Partea care reacționează (35%) este o presupunere a simulării. Cei 650 de oameni în plus din muzeu cer și pază acolo, de aceea minutele în care a lipsit câte un om cresc puțin față de varianta fără notificare. Cifrele sunt pentru sămânța implicită (12); testele le verifică și pe sămânța 31, iar pragurile lor vin din cea mai slabă dintre semințele 12, 5 și 31 (cifrele tuturor sunt în comentariile din `tests/test_seara_agent.py`). Cifrele sunt măsurate cu regulile porții închise din #297: minutele pierdute pe ocol intră în totalul intrărilor și nu depind aproape deloc de răspuns, fiindcă drumul până la cealaltă poartă e același.
 
 **Ce face fiecare parte a răspunsului bun la porți.** Doar culoarele în plus, fără oameni trimiși, aproape nu schimbă nimic la tren (172 s în loc de 177 s): cu mai multe culoare, dispecerul trimite mai puțin personal. La poarta blocată, tot doar culoarele duc așteptarea de la Est de la 500 s la 171 s. Oamenii și culoarele împreună dau 22 s și 27 s.
 
@@ -225,7 +227,7 @@ Agentul poate anunța vizitatorii: „Muzeul Planetelor este liber acum”, „b
 - **Cu o zonă propusă**, o parte dintre grupurile atinse merg acolo, ca oameni liberi. Partea implicită este 35%: o presupunere a simulării, nu o cifră măsurată.
 - **Nu pleacă** cei dirijați de mână, cei care pleacă acasă, cei pe care zona nu îi primește și fanii al căror concert cântă acum sau începe în cel mult 30 de minute.
 - **Alegerea** se trage dintr-un generator al notificărilor, separat de al serii: o seară fără notificări este aceeași ca înainte, iar aceeași notificare la aceeași oră dă aceeași seară.
-- **Ce lipsește:** propunerea unei alte intrări (mutarea oamenilor între porți) și scurtarea pe loc a cozilor de la standurile din locul părăsit. Acesta este răspunsul la momentul `zona` din `seara-agent`; testul lui din `tests/test_seara_agent.py` este încă sărit.
+- **Ce lipsește:** propunerea unei alte intrări (mutarea oamenilor între porți) și scurtarea pe loc a cozilor de la standurile din locul părăsit. Acesta este răspunsul la momentul `zona` din `seara-agent`, verificat în `tests/test_seara_agent.py`.
 
 Câmpurile și refuzurile sunt în `PROTOCOL.md`, „Notificări către vizitatori”.
 
