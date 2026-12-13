@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from festflow import schemas
 from festflow.services import clock as event_clock
-from festflow.services import estimates, figures, sensors
+from festflow.services import estimates, figures, operations, sensors
 from festflow.services.clock import Clock
 from festflow.services.figures import Snapshot
 from festflow.services.visits import Phone, latest_event
@@ -40,9 +40,15 @@ class Frame:
     sensors: schemas.SensorCounts
     readings: tuple
     """Se schimbă la orice citire nouă de senzor."""
+    picture: operations.Picture | None = None
+    """Ultimul tablou operațional; lipsește înainte de primul."""
 
 
-def build_frame(snapshot: Snapshot, positions: dict[UUID, tuple[float, float]]) -> Frame:
+def build_frame(
+    snapshot: Snapshot,
+    positions: dict[UUID, tuple[float, float]],
+    picture: operations.Picture | None = None,
+) -> Frame:
     now = snapshot.clock.now
     dots = []
     whereabouts = {}
@@ -62,6 +68,7 @@ def build_frame(snapshot: Snapshot, positions: dict[UUID, tuple[float, float]]) 
         version=hash((visits, *(scale.factor for scale in snapshot.scaling))),
         sensors=sensors.counts(snapshot.event_id, snapshot.clock, night, night.opens_at, snapshot.gates),
         readings=sensors.version(snapshot.gates),
+        picture=picture,
     )
 
 
@@ -109,7 +116,11 @@ class LiveHub:
             if frame is None or time.monotonic() - taken_at >= TICK_SECONDS * 0.9:
                 async with self.engine.connect() as connection:
                     snapshot = await figures.load_snapshot(connection, event_id)
-                    frame = build_frame(snapshot, await load_positions(connection, snapshot.clock))
+                    frame = build_frame(
+                        snapshot,
+                        await load_positions(connection, snapshot.clock),
+                        await operations.latest(connection, event_id, snapshot.clock),
+                    )
                 # Vârsta se numără de la sfârșitul citirii. Altfel, o citire lungă ar fi deja veche
                 # când e gata, iar fiecare panou care așteaptă ar relua-o.
                 self.frames[event_id] = (time.monotonic(), frame)
@@ -180,11 +191,93 @@ def _message(name: str, data: schemas.Output) -> str:
     return f"event: {name}\ndata: {data.model_dump_json(exclude_none=True)}\n\n"
 
 
+class Listeners:
+    """Mesajele pe care le trimite un serviciu, nu citirea de fiecare secundă: `agent`, de exemplu.
+
+    Fiecare conexiune deschisă are coada ei. Un mesaj publicat ajunge doar la conexiunile deschise
+    atunci; la conectare, starea completă se citește din bază. Este una pe proces, nu una pe
+    aplicație, ca un serviciu să poată publica fără cerere, de exemplu din bucla agentului.
+    """
+
+    def __init__(self) -> None:
+        self.queues: dict[str, set[tuple[asyncio.AbstractEventLoop, asyncio.Queue[str]]]] = {}
+
+    def subscribe(self, event_id: str) -> asyncio.Queue[str]:
+        queue: asyncio.Queue[str] = asyncio.Queue()
+        self.queues.setdefault(event_id, set()).add((asyncio.get_running_loop(), queue))
+        return queue
+
+    def unsubscribe(self, event_id: str, queue: asyncio.Queue[str]) -> None:
+        listening = self.queues.get(event_id, set())
+        listening -= {entry for entry in listening if entry[1] is queue}
+        if not listening:
+            self.queues.pop(event_id, None)
+
+    def publish(self, event_id: str, name: str, data: schemas.Output) -> None:
+        text = _message(name, data)
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        for loop, queue in list(self.queues.get(event_id, ())):
+            if loop is running:
+                queue.put_nowait(text)
+            elif loop.is_closed():
+                # Bucla conexiunii s-a încheiat fără să-și închidă coada.
+                self.unsubscribe(event_id, queue)
+            else:
+                # O coadă asyncio nu se atinge din alt fir.
+                loop.call_soon_threadsafe(queue.put_nowait, text)
+
+
+LISTENERS = Listeners()
+
+
+def publish(event_id: str, name: str, data: schemas.Output) -> None:
+    """Trimite mesajul tuturor panourilor deschise pe eveniment. Se apelează după `commit`."""
+    LISTENERS.publish(event_id, name, data)
+
+
+async def announce_reset(engine: AsyncEngine) -> None:
+    """După golirea serii (după `commit`): un singur `operations_updated` la fiecare conexiune
+    deschisă, cu toate subiectele din `operations.TOPICS`, ca panoul să recitească tabloul golit.
+
+    Se trimite și fără tablou, la orice eveniment cu panouri deschise: contractul anunță golirea,
+    nu doar dispariția tabloului. Tura care vede apoi tabloul lipsă nu mai trimite nimic.
+    """
+    async with engine.connect() as connection:
+        now = (await event_clock.current(connection)).now
+    message = schemas.OperationsUpdated(as_of=now, topics=list(operations.TOPICS))
+    for event_id in list(LISTENERS.queues):
+        publish(event_id, "operations_updated", message)
+
+
+async def _agent(hub: LiveHub, event_id: str) -> str:
+    """Starea agentului, ca la `GET .../agent/mode`; fără rând, cea implicită."""
+    # Importul stă aici: `agent_state` publică prin acest modul.
+    from festflow.services import agent_state
+
+    async with hub.engine.connect() as connection:
+        return _message("agent", await agent_state.get(connection, event_id))
+
+
 async def messages(hub: LiveHub, event_id: str) -> AsyncIterator[str]:
     """Mesajele unei conexiuni: întâi starea completă, apoi doar ce se schimbă."""
+    # Coada se deschide înaintea citirii stării agentului, ca o schimbare de între ele să nu se piardă.
+    queue = LISTENERS.subscribe(event_id)
+    try:
+        async for message in _ticks(hub, event_id, queue):
+            yield message
+    finally:
+        LISTENERS.unsubscribe(event_id, queue)
+
+
+async def _ticks(hub: LiveHub, event_id: str, queue: asyncio.Queue[str]) -> AsyncIterator[str]:
     key = secrets.token_bytes(16)
     anchors = occupancy = before = counted = None
     aggregates_at, aggregates_of = 0.0, None
+    pictured = None
+    greeted = False
     while True:
         started = time.monotonic()
         frame = await hub.frame(event_id)
@@ -218,4 +311,32 @@ async def messages(hub: LiveHub, event_id: str) -> AsyncIterator[str]:
                     topics=["dwell", "arrivals", "visitor_split", "forecast", "data_quality"],
                 ),
             )
-        await asyncio.sleep(max(0.0, TICK_SECONDS - (time.monotonic() - started)))
+        # Un tablou nou (sau unul care a trecut între la zi și vechi) se anunță o dată pe tură,
+        # deci cel mult o dată pe secundă oricâte sosesc; unul ignorat nu schimbă nimic. Un tablou
+        # dispărut (golirea serii) l-a anunțat deja `announce_reset`, prin coadă.
+        if (picture := frame.picture) is None:
+            pictured = None
+        elif (shown := (picture.run_id, picture.as_of, picture.fresh, picture.body)) != pictured:
+            pictured = shown
+            yield _message(
+                "operations_updated",
+                schemas.OperationsUpdated(as_of=picture.as_of, topics=list(operations.TOPICS)),
+            )
+        # Starea agentului vine la conectare după celelalte mesaje ale primei ture; apoi, doar
+        # când se schimbă, prin coadă.
+        if not greeted:
+            greeted = True
+            yield await _agent(hub, event_id)
+        # Până la următoarea citire, mesajele publicate pleacă imediat ce sosesc.
+        deadline = started + TICK_SECONDS
+        while True:
+            while not queue.empty():
+                yield queue.get_nowait()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                await asyncio.sleep(0)
+                break
+            try:
+                yield await asyncio.wait_for(queue.get(), remaining)
+            except TimeoutError:
+                break

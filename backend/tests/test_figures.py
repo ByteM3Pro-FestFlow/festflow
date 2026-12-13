@@ -298,10 +298,11 @@ def test_without_a_simulation_the_default_evening_is_the_last_one(api, monkeypat
 
 @pytest.mark.parametrize(
     "now, evening",
-    [("10:00", "2025-07-13"), ("18:00", "2025-07-12"), ("05:59", "2025-07-12"), ("06:00", "2025-07-13")],
+    [("10:00", "2025-07-12"), ("18:00", "2025-07-12"), ("05:59", "2025-07-12"), ("06:00", "2025-07-12")],
 )
 def test_default_evening(night, now, evening):
-    # „10:00” este deja dimineața de 13 iulie: între seri se alege următoarea.
+    # „06:00” și „10:00” sunt deja dimineața de 13 iulie: seara abia încheiată rămâne până la
+    # 12:00 ora locală. Momentele de trecere sunt în `test_default_evening.py`.
     night.now(now)
     assert night.get(f"{PATH}/dwell")["evening"] == evening
 
