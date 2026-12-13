@@ -11,10 +11,11 @@ on:
 permissions:
   contents: read
 
-# Un PR nou împins oprește rularea veche a aceluiași PR; pe main fiecare push își termină
-# rularea, ca să se vadă ce commit a stricat ceva.
+# Un PR nou împins oprește rularea veche a aceluiași PR. Pe main fiecare rulare are grupul ei
+# (după numărul rulării), deci nicio rulare nu este oprită și nici scoasă din așteptare de una mai nouă:
+# se vede ce commit a stricat ceva.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -106,7 +107,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres"
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30

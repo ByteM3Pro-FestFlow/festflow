@@ -21,15 +21,16 @@
 #     iar valoarea numește un agent sau are o adresă @anthropic.com;
 #   - o formulă de atribuire la începutul liniei (după semne, emoji, Markdown), urmată direct
 #     de un nume: „Generated with Claude Code”, „> Scris de Claude”, „🤖 Generated with [Claude]”;
-#   - `noreply@anthropic.com` oriunde, un link spre o sesiune de agent (claude.ai/code/session_,
-#     chatgpt.com/codex/tasks/), un subiect de commit care începe cu `aider:`;
+#   - o identitate cu adresă Anthropic (`Nume <…@anthropic.com>`) oriunde, un link spre o sesiune
+#     de agent (claude.ai/code/session_, chatgpt.com/codex/tasks/, app.devin.ai/sessions/), un
+#     subiect de commit care începe cu `aider:`;
 #   - autorul sau committer-ul unui commit cu un nume sau o adresă ca mai sus.
 # Un nume pomenit ca subiect („Route complex tasks to Fable”, „Mesajul este generat cu Claude
 # prin API”) nu pică.
 set -uo pipefail
 export LC_ALL=C
 
-NAMES='claude|anthropic|fable|opus|sonnet|haiku|mythos|chatgpt|openai|gpt-[0-9][[:alnum:]._-]*|codex|copilot|cursor|gemini|devin|aider|claudecode|claudebot|windsurf|jules'
+NAMES='claude|anthropic|fable|opus|sonnet|haiku|mythos|chatgpt|openai|gpt-[0-9][[:alnum:]._-]*|codex|copilot|cursor|gemini|devin|aider|claudecode|claudebot|cursoragent|opencode|windsurf|jules'
 # În localizarea C, octeții unei litere cu diacritice (UTF-8) sunt peste 0x7f: contează ca litere.
 HI=$'\x80'-$'\xff'
 EDGE="[^[:alnum:]$HI]"
@@ -40,10 +41,13 @@ TRAILER_RE="$TRAILER_KEY(.*$EDGE)?($NAMES)($EDGE|\$)"
 TRAILER_ANTHROPIC_RE="$TRAILER_KEY.*@anthropic\\.com($EDGE|\$)"
 S='[[:space:]]+'
 A='(ă|Ă|e)?'
-PHRASES="generated${S}(with|by)|made${S}with|created${S}(with|by)|written${S}by|authored${S}by|built${S}with|co-authored${S}by|generat${A}${S}(cu|de)|scris${A}${S}de|creat${A}${S}(cu|de)|realizat${A}${S}cu"
-PHRASE_RE="^[^[:alnum:]]*($PHRASES)[^[:alnum:]$HI]*($NAMES)($EDGE|\$)"
-SESSION_RE='claude\.ai/code/session_|chatgpt\.com/codex/tasks/'
+PHRASES="generated${S}(with|by|using)|made${S}(with|by)|created${S}(with|by)|written${S}(by|with)|authored${S}by|built${S}with|co-authored${S}by|assisted${S}by|generat${A}${S}(cu|de)|scris${A}${S}de|creat${A}${S}(cu|de)|realizat${A}${S}cu"
+# Înaintea formulei pot sta semne și un număr de listă („1. ”, „2) ”).
+PHRASE_RE="^[^[:alnum:]]*([0-9]+[.)][^[:alnum:]]*)?($PHRASES)[^[:alnum:]$HI]*($NAMES)($EDGE|\$)"
+SESSION_RE='claude\.ai/code/session_|chatgpt\.com/codex/tasks/|app\.devin\.ai/sessions/'
 ANTHROPIC_EMAIL_RE='@anthropic\.com$'
+# Adresa în forma unei identități, `Nume <adresă>`; pomenită în proză (ca în CLAUDE.md) nu pică.
+ANTHROPIC_IDENTITY_RE='<[^<>[:space:]]*@anthropic\.com>'
 
 found=0
 text_found=0
@@ -53,24 +57,25 @@ lines_of() { printf '%s\n' "$1" | tr '\r' '\n'; }
 # Aceeași linie, cu domeniile adreselor de email scoase: `ana@opus-studio.ro` devine `ana@`.
 without_domains() { sed -E 's/@[[:alnum:]._-]+/@/g'; }
 
-# Afișează fiecare linie care se potrivește regulii și ține minte că a găsit ceva.
-report() { # unde regulă linii-filtrate grep-opțiuni tipar
-  local where="$1" rule="$2" text="$3" flags="$4" pattern="$5" hits line
-  hits="$(printf '%s\n' "$text" | grep "$flags" -- "$pattern")" || return 0
+# Afișează fiecare linie care se potrivește regulii și ține minte că a găsit ceva. Când
+# regula se aplică pe o formă filtrată a textului, se afișează linia originală.
+report() { # unde regulă text-căutat grep-opțiuni tipar [text-afișat]
+  local where="$1" rule="$2" text="$3" flags="$4" pattern="$5" shown="${6:-$3}" numbers n
+  numbers="$(printf '%s\n' "$text" | grep -n "$flags" -- "$pattern" | cut -d: -f1)" || return 0
   found=1
   case "$where" in commit*) ;; *) text_found=1 ;; esac
-  while IFS= read -r line; do
-    printf '%s: %s: %s\n' "$where" "$rule" "$line"
-  done <<<"$hits"
+  for n in $numbers; do
+    printf '%s: %s: %s\n' "$where" "$rule" "$(printf '%s\n' "$shown" | sed -n "${n}p")"
+  done
 }
 
 check_text() { # unde text
   local lines
   lines="$(lines_of "$2")"
-  report "$1" "trailer cu agent" "$(printf '%s\n' "$lines" | without_domains)" -iE "$TRAILER_RE"
+  report "$1" "trailer cu agent" "$(printf '%s\n' "$lines" | without_domains)" -iE "$TRAILER_RE" "$lines"
   report "$1" "trailer cu adresă Anthropic" "$lines" -iE "$TRAILER_ANTHROPIC_RE"
   report "$1" "formulă de atribuire" "$lines" -iE "$PHRASE_RE"
-  report "$1" "adresă Anthropic" "$lines" -iF "noreply@anthropic.com"
+  report "$1" "identitate cu adresă Anthropic" "$lines" -iE "$ANTHROPIC_IDENTITY_RE"
   report "$1" "link spre o sesiune de agent" "$lines" -iE "$SESSION_RE"
 }
 
@@ -114,7 +119,16 @@ fi
 
 if [ -n "$mode" ]; then
   case "$mode" in
-    range) commits="$(git rev-list "$target" --)" || { echo "interval invalid: $target" >&2; exit 2; } ;;
+    range)
+      # Un PR spre o ramură de domeniu aduce des și commit-uri din main. Ele au fost judecate la
+      # intrarea în main și autorul PR-ului nu le poate schimba: cu ATTRIBUTION_ALREADY_ON=<ref>
+      # se sar commit-urile la care se ajunge din acel ref (dacă ref-ul există).
+      skip=""
+      if [ -n "${ATTRIBUTION_ALREADY_ON:-}" ] && git rev-parse -q --verify "$ATTRIBUTION_ALREADY_ON^{commit}" >/dev/null; then
+        skip="^$ATTRIBUTION_ALREADY_ON"
+      fi
+      # shellcheck disable=SC2086  # $skip este gol sau un singur argument
+      commits="$(git rev-list "$target" $skip --)" || { echo "interval invalid: $target" >&2; exit 2; } ;;
     one) commits="$(git rev-list --no-walk "$target" --)" || { echo "commit invalid: $target" >&2; exit 2; } ;;
     history) commits="$(git rev-list "$target" --)" || { echo "commit invalid: $target" >&2; exit 2; } ;;
   esac
