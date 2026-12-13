@@ -83,6 +83,13 @@ export interface paths {
          *     arate cronometrul unei zone oprindu-se și al alteia pornind. Nu are unealtă MCP.
          *     Duratele sunt pe ceasul evenimentului; o vizită încă deschisă intră cu durata
          *     de până la `as_of`.
+         *
+         *     `visits` și `stay` sunt pentru povestea „Festivalul tău” din aplicație: telefonul
+         *     suprapune vizitele la scene cu programul și află la ce artiști a stat vizitatorul.
+         *     Sunt intervale pe zone, fără coordonate, derivate la fiecare citire din evenimentele
+         *     telefonului: nu se păstrează separat și dispar odată cu ele. Rămân doar în acest
+         *     răspuns. Nu intră în fluxul live, în rapoarte sau în MCP, iar panoul, care cere
+         *     răspunsul doar pentru marionete, nu le afișează.
          */
         get: operations["getVisitorStats"];
         put?: never;
@@ -404,6 +411,9 @@ export interface paths {
          * @description Trecerile numărate de un senzor nu vin din date personale, deci nu se ascund
          *     niciodată. Un senzor care tace are `status: no_data` și nu are cifre; asta nu
          *     înseamnă zero treceri. Nu are unealtă MCP în v1.
+         *
+         *     Trecerile unei seri sunt cele din citirile care țin de ea (vezi „Seara
+         *     implicită” în `contracts/README.md`), nu doar cele dintre `starts_at` și `ends_at`.
          */
         get: operations["getSensorCounts"];
         put?: never;
@@ -424,7 +434,8 @@ export interface paths {
         /**
          * Coada de acum la fiecare punct de interes care are senzor de coadă.
          * @description Câte un element pentru fiecare punct de interes care a trimis cel puțin o citire
-         *     în seara în curs, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
+         *     ce ține de seara implicită (vezi „Seara implicită” în `contracts/README.md`),
+         *     până la `as_of`, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
          *     listă; asta nu înseamnă că este liber.
          *
          *     Sunt numărători într-un punct, ca la senzorii de la porți: exacte, fără
@@ -1254,6 +1265,48 @@ export interface components {
             zones: components["schemas"]["VisitorZoneTime"][];
             /** @description Același timp, adunat pe tip de zonă. */
             by_type: components["schemas"]["VisitorTypeTime"][];
+            /**
+             * @description Vizitele din zone din seara cerută, una câte una, în ordinea în care au început.
+             *     Perimetrul nu apare aici, ci în `stay`. Sunt aceleași vizite din care ies
+             *     `zones`: câte una pentru fiecare vizită numărată în `zones[].visits`, iar
+             *     duratele lor adunate pe zonă dau `zones[].seconds`, la secundă.
+             *     Serverul o trimite mereu, goală dacă telefonul nu a fost în nicio zonă. Este
+             *     opțională doar ca un client nou să poată citi răspunsul unui server mai vechi;
+             *     lipsa ei înseamnă „doar totaluri”.
+             */
+            visits?: components["schemas"]["VisitorVisit"][];
+            /** @description Lipsește dacă telefonul nu a fost în perimetru în seara cerută. */
+            stay?: components["schemas"]["VisitorStay"];
+        };
+        /**
+         * @description O vizită într-o zonă, pe ceasul evenimentului: partea ei din seara cerută, de până
+         *     la `as_of`. O vizită care trece de miezul nopții rămâne întreagă, fiindcă seara
+         *     ține până dimineața; una care trece de începutul sau de sfârșitul serii este
+         *     tăiată acolo.
+         */
+        VisitorVisit: {
+            zone_id: components["schemas"]["Slug"];
+            /** @description Intrarea în zonă; cel mai devreme, începutul serii. */
+            start: components["schemas"]["Timestamp"];
+            /**
+             * @description Ieșirea din zonă; cel mai târziu, sfârșitul serii. Pentru o vizită încă
+             *     deschisă este `as_of`.
+             */
+            end: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description Intervalul petrecut în perimetru în seara cerută, pe ceasul evenimentului. Cine a
+         *     ieșit și a revenit are un singur interval, de la prima sosire la ultima plecare;
+         *     timpul petrecut efectiv înăuntru rămâne `total_seconds`.
+         */
+        VisitorStay: {
+            /** @description Prima intrare în perimetru; cel mai devreme, începutul serii. */
+            arrival: components["schemas"]["Timestamp"];
+            /**
+             * @description Ultima ieșire din perimetru; cel mai târziu, sfârșitul serii. Cât telefonul
+             *     este încă înăuntru, este `as_of`.
+             */
+            departure: components["schemas"]["Timestamp"];
         };
         VisitorZoneTime: {
             zone_id: components["schemas"]["Slug"];
@@ -1272,7 +1325,7 @@ export interface components {
         Event: {
             event_id: components["schemas"]["Slug"];
             name: string;
-            /** @description Fusul orar IANA al locului, pentru afișare. De exemplu `Europe/Bucharest`. */
+            /** @description Fusul orar IANA al locului, pentru afișare și pentru ora 12:00 din regula serii implicite. De exemplu `Europe/Bucharest`. */
             timezone: string;
             starts_at: components["schemas"]["Timestamp"];
             ends_at: components["schemas"]["Timestamp"];
@@ -1814,8 +1867,10 @@ export interface components {
         };
         /**
          * @description Câți oameni reprezintă un telefon: `factor = reference_count / sample_entries`,
-         *     pe seara în curs, niciodată sub 1. Senzorii numără toți oamenii care trec, cu
-         *     sau fără aplicație; o citire `unknown` se împarte egal între intrări și ieșiri.
+         *     pe seara implicită, cu reperul și eșantionul numărate pe fereastra citirilor ei
+         *     (vezi „Seara implicită” în `contracts/README.md`), niciodată sub 1. Senzorii
+         *     numără toți oamenii care trec, cu sau fără aplicație; o citire `unknown` se
+         *     împarte egal între intrări și ieșiri.
          *
          *     - `ticket`: reperul sunt intrările numărate la porțile care dau într-o zonă cu
          *       bilet; eșantionul sunt intrările telefoanelor cu bilet în acele zone.
@@ -1882,7 +1937,7 @@ export interface components {
             virtual: boolean;
             status: components["schemas"]["SensorStatus"];
             last_reading_at?: components["schemas"]["Timestamp"];
-            /** @description Toate trecerile serii. Cifrele lipsesc când senzorul nu a trimis nimic în seara cerută. */
+            /** @description Toate trecerile serii, din citirile care țin de ea (vezi „Seara implicită” în `contracts/README.md`). Cifrele lipsesc când senzorul nu a trimis nicio citire care ține de seara cerută. */
             total?: number;
             /** @description Lipsește, ca și `total_out`, când senzorul a trimis doar citiri `unknown`. */
             total_in?: number;
@@ -1896,8 +1951,9 @@ export interface components {
             /** @description Adevărat dacă ceasul este simulat sau dacă cel puțin o coadă vine de la un senzor virtual. */
             simulated: boolean;
             /**
-             * @description Punctele de interes care au trimis cel puțin o citire în seara în curs, în
-             *     ordinea `poi_id`.
+             * @description Câte un element pentru fiecare punct de interes care a trimis cel puțin o
+             *     citire ce ține de seara implicită (vezi „Seara implicită” în
+             *     `contracts/README.md`), până la `as_of`, în ordinea `poi_id`.
              */
             queues: components["schemas"]["PoiQueue"][];
         };
@@ -3227,10 +3283,23 @@ export interface components {
         EventId: components["schemas"]["Slug"];
         /**
          * @description Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-         *     seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-         *     evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-         *     modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-         *     seară; panoul trimite seara explicit până pornește simularea.
+         *     seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+         *     întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+         *     pe fiecare concert).
+         *
+         *     Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+         *     real, și după ferestrele din `Event.evenings`:
+         *
+         *     1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+         *     2. între două seri, cea abia încheiată, până la 12:00 ora locală
+         *        (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+         *     3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+         *        12:00, ultima.
+         *
+         *     Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+         *     Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+         *     implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+         *     întoarce tot programul.
          */
         Evening: components["schemas"]["EveningDate"];
         /** @description Păstrează doar această zonă în lista `zones`. */
@@ -3390,10 +3459,23 @@ export interface operations {
             query?: {
                 /**
                  * @description Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-                 *     seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-                 *     evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-                 *     modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-                 *     seară; panoul trimite seara explicit până pornește simularea.
+                 *     seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+                 *     întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+                 *     pe fiecare concert).
+                 *
+                 *     Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+                 *     real, și după ferestrele din `Event.evenings`:
+                 *
+                 *     1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+                 *     2. între două seri, cea abia încheiată, până la 12:00 ora locală
+                 *        (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+                 *     3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+                 *        12:00, ultima.
+                 *
+                 *     Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+                 *     Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+                 *     implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+                 *     întoarce tot programul.
                  */
                 evening?: components["parameters"]["Evening"];
             };
@@ -3406,7 +3488,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Timpul petrecut în incintă și pe zone. */
+            /** @description Timpul petrecut în incintă și pe zone, cu vizitele serii. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3469,10 +3551,23 @@ export interface operations {
             query?: {
                 /**
                  * @description Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-                 *     seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-                 *     evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-                 *     modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-                 *     seară; panoul trimite seara explicit până pornește simularea.
+                 *     seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+                 *     întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+                 *     pe fiecare concert).
+                 *
+                 *     Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+                 *     real, și după ferestrele din `Event.evenings`:
+                 *
+                 *     1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+                 *     2. între două seri, cea abia încheiată, până la 12:00 ora locală
+                 *        (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+                 *     3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+                 *        12:00, ultima.
+                 *
+                 *     Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+                 *     Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+                 *     implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+                 *     întoarce tot programul.
                  */
                 evening?: components["parameters"]["Evening"];
             };
@@ -3866,10 +3961,23 @@ export interface operations {
             query?: {
                 /**
                  * @description Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-                 *     seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-                 *     evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-                 *     modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-                 *     seară; panoul trimite seara explicit până pornește simularea.
+                 *     seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+                 *     întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+                 *     pe fiecare concert).
+                 *
+                 *     Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+                 *     real, și după ferestrele din `Event.evenings`:
+                 *
+                 *     1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+                 *     2. între două seri, cea abia încheiată, până la 12:00 ora locală
+                 *        (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+                 *     3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+                 *        12:00, ultima.
+                 *
+                 *     Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+                 *     Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+                 *     implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+                 *     întoarce tot programul.
                  */
                 evening?: components["parameters"]["Evening"];
                 /** @description Păstrează doar această zonă în lista `zones`. */
@@ -3930,10 +4038,23 @@ export interface operations {
             query?: {
                 /**
                  * @description Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-                 *     seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-                 *     evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-                 *     modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-                 *     seară; panoul trimite seara explicit până pornește simularea.
+                 *     seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+                 *     întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+                 *     pe fiecare concert).
+                 *
+                 *     Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+                 *     real, și după ferestrele din `Event.evenings`:
+                 *
+                 *     1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+                 *     2. între două seri, cea abia încheiată, până la 12:00 ora locală
+                 *        (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+                 *     3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+                 *        12:00, ultima.
+                 *
+                 *     Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+                 *     Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+                 *     implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+                 *     întoarce tot programul.
                  */
                 evening?: components["parameters"]["Evening"];
             };
@@ -3963,10 +4084,23 @@ export interface operations {
             query?: {
                 /**
                  * @description Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-                 *     seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-                 *     evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-                 *     modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-                 *     seară; panoul trimite seara explicit până pornește simularea.
+                 *     seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+                 *     întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+                 *     pe fiecare concert).
+                 *
+                 *     Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+                 *     real, și după ferestrele din `Event.evenings`:
+                 *
+                 *     1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+                 *     2. între două seri, cea abia încheiată, până la 12:00 ora locală
+                 *        (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+                 *     3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+                 *        12:00, ultima.
+                 *
+                 *     Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+                 *     Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+                 *     implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+                 *     întoarce tot programul.
                  */
                 evening?: components["parameters"]["Evening"];
             };
@@ -4073,10 +4207,23 @@ export interface operations {
             query?: {
                 /**
                  * @description Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-                 *     seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-                 *     evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-                 *     modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-                 *     seară; panoul trimite seara explicit până pornește simularea.
+                 *     seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+                 *     întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+                 *     pe fiecare concert).
+                 *
+                 *     Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+                 *     real, și după ferestrele din `Event.evenings`:
+                 *
+                 *     1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+                 *     2. între două seri, cea abia încheiată, până la 12:00 ora locală
+                 *        (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+                 *     3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+                 *        12:00, ultima.
+                 *
+                 *     Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+                 *     Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+                 *     implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+                 *     întoarce tot programul.
                  */
                 evening?: components["parameters"]["Evening"];
             };
@@ -4106,10 +4253,23 @@ export interface operations {
             query?: {
                 /**
                  * @description Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-                 *     seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-                 *     evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-                 *     modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-                 *     seară; panoul trimite seara explicit până pornește simularea.
+                 *     seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+                 *     întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+                 *     pe fiecare concert).
+                 *
+                 *     Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+                 *     real, și după ferestrele din `Event.evenings`:
+                 *
+                 *     1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+                 *     2. între două seri, cea abia încheiată, până la 12:00 ora locală
+                 *        (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+                 *     3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+                 *        12:00, ultima.
+                 *
+                 *     Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+                 *     Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+                 *     implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+                 *     întoarce tot programul.
                  */
                 evening?: components["parameters"]["Evening"];
                 /** @description Păstrează doar cardurile acestui artist. Curbele rămân întregi. */
@@ -4334,10 +4494,23 @@ export interface operations {
             query?: {
                 /**
                  * @description Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-                 *     seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-                 *     evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-                 *     modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-                 *     seară; panoul trimite seara explicit până pornește simularea.
+                 *     seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+                 *     întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+                 *     pe fiecare concert).
+                 *
+                 *     Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+                 *     real, și după ferestrele din `Event.evenings`:
+                 *
+                 *     1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+                 *     2. între două seri, cea abia încheiată, până la 12:00 ora locală
+                 *        (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+                 *     3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+                 *        12:00, ultima.
+                 *
+                 *     Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+                 *     Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+                 *     implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+                 *     întoarce tot programul.
                  */
                 evening?: components["parameters"]["Evening"];
             };
