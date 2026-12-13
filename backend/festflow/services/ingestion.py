@@ -111,7 +111,11 @@ async def ingest_sensor_readings(engine: AsyncEngine, items: list[Any]) -> schem
             elif reading.id in rows:
                 duplicates += 1
             else:
-                rows[reading.id] = dict(reading)
+                rows[reading.id] = {
+                    name: value
+                    for name, value in dict(reading).items()
+                    if name not in schemas.UNSTORED_READING_FIELDS
+                }
         accepted = 0
         if rows:
             written = await connection.scalars(
