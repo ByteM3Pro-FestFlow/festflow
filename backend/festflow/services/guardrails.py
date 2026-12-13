@@ -9,9 +9,13 @@ Pentru apelanți: verifică și trimite câte o acțiune pe rând, sub un singur
 starea `executing`. `past` înseamnă TOATE acțiunile agentului din rularea curentă (`run_id`), de
 la începutul ei, cu `effect` pentru cele aplicate, niciodată o fereastră de timp sau doar
 acțiunile unei decizii, și niciodată acțiunea verificată. Tabloul și `fresh` vin din același
-`operations.Picture`, citit în aceeași tranzacție cu `past`. `shown` și `undone_at` le
-calculează apelantul: regula lui `shown` este la `Past`, iar `undone_at` este `issued_at` al
-comenzii inverse. `past` poate fi orice iterabil; `check` îl citește o singură dată.
+`operations.Picture`, citit în aceeași tranzacție cu `past`. `shown`, `undone_at` și `released`
+le calculează apelantul: regulile lui `shown` și `released` sunt la `Past`, iar `undone_at` este
+`issued_at` al comenzii inverse. `released` este `True` numai pentru un `move_staff` la care o
+inversă (anularea unui om sau eliberarea automată de la `undo_until`) a fost aplicată, ori
+eliberarea automată a fost refuzată cu `nothing_to_release`, iar tabloul a fost primit după ce
+s-a înregistrat acel rezultat și este de strict după momentul lui; altfel `False`. `past` poate
+fi orice iterabil; `check` îl citește o singură dată.
 
 Toate funcțiile sunt pure: nu citesc ceasul, mediul sau baza și nu trimit nimic. „Acum” și
 limitele vin ca argumente; doar `limits()` citește setările din `config`. Momentele trebuie să
@@ -40,12 +44,13 @@ Limitele și setările lor (secundele sunt pe ceasul evenimentului, în afară d
 care nu este un număr întreg (nici `None`, nici `True`) sau este negativă; `max_staff_per_move`
 sub 1 sau peste 20, maximul din contract; `post_cooldown_seconds`, `notification_target_seconds`
 sau `notification_window_seconds` zero; `notifications_per_window` sub 1 sau peste 1000;
-`undo_hold_seconds` sub 1; orice durată peste 7 zile; `max_gate_lanes_increase` peste 40;
-`min_staff_at_post` care nu este o mapare sau are altă cheie decât rolurile cunoscute (`gate`,
-`security`, `medical`). Un rol care lipsește din `min_staff_at_post` are minimul 1. `config` doar
-citește setările; `festflow/main.py` cheamă `limits()` la import, deci o setare `AGENT_*` greșită
-oprește pornirea aplicației, nu prima decizie. `Limits` este imuabilă și se poate folosi drept
-cheie (are `hash`).
+`undo_hold_seconds` sub 1 sau sub `post_cooldown_seconds` (altfel o schimbare anulată de un om
+s-ar putea repeta mai repede decât pauza obișnuită); orice durată peste 7 zile;
+`max_gate_lanes_increase` peste 40; `min_staff_at_post` care nu este o mapare sau are altă
+cheie decât rolurile cunoscute (`gate`, `security`, `medical`). Un rol care lipsește din
+`min_staff_at_post` are minimul 1. `config` doar citește setările; `festflow/main.py` cheamă
+`limits()` la import, deci o setare `AGENT_*` greșită oprește pornirea aplicației, nu prima
+decizie. `Limits` este imuabilă și se poate folosi drept cheie (are `hash`).
 
 Autonomia (`autonomy`) o hotărăște codul, după felul acțiunii:
 
@@ -78,6 +83,12 @@ O mutare anulată de un om și-a luat oamenii de la destinație: una `undoing` m
 să fi fost aplicată deja), una `undone` cât tabloul nu arată eliberarea (`shown` nu este exact
 `True`). Oamenii eliberați de o anulare nu se întorc neapărat la postul lor, deci până atunci
 mutarea contează și ca plecată de la postul de unde a luat oamenii.
+Oamenii aduși la un post de o mutare a agentului sunt fixați acolo și pleacă la eliberare:
+anularea unui om sau eliberarea automată pe care backendul o trimite la `undo_until` pentru
+orice mutare care nu merge la un incident și care nu trece prin `check`. Deci nu se socotesc
+pentru minimul postului până când tabloul arată eliberarea: o mutare spre post `executing` sau
+`failed`, `applied` cu `released` care nu este exact `True` (orice ar spune `shown`), `undoing`
+sau `undone` cu `shown` care nu este exact `True`.
 Acțiunile `proposed`, respinse, expirate sau refuzate nu contează niciodată în G4–G8.
 `release_staff` nu este refuzat niciodată: doar eliberează oameni.
 
@@ -101,8 +112,10 @@ Acțiunile `proposed`, respinse, expirate sau refuzate nu contează niciodată �
   fără rând sau fără rol), minus mutările plecate cu același rol de la același post și minus
   mutările plecate cu același rol fără `from`: `free` din rezervă îi cuprinde și pe cei de la un
   post peste necesar, deci acestea pot să fi plecat chiar de aici. Se scad și mutările cu
-  același rol venite la acest post și anulate de un om, cât eliberarea lor nu se vede (vezi mai
-  sus); o mutare se scade o singură dată. Minimul este cel din limite pentru rol; la o poartă
+  același rol venite la acest post (`to` este postul, fel și id), cât eliberarea lor nu se vede
+  (vezi mai sus): oamenii fixați de agent nu țin minimul postului. O mutare spre un incident nu
+  se scade, nici dacă incidentul este la acest post. O mutare se scade o singură dată.
+  Minimul este cel din limite pentru rol; la o poartă
   deschisă, pentru rolul `gate`, cel mai mare dintre el și `gate_min_staff` al dispecerului.
   Poarta se socotește deschisă și cât nu se știe cum este: `past` are o schimbare
   `set_gate_open` a ei, care nu este o inversă, `executing`, `failed` sau `undoing`, ori
@@ -111,7 +124,10 @@ Acțiunile `proposed`, respinse, expirate sau refuzate nu contează niciodată �
   la standuri nu pleacă nimeni, iar `set_dispatcher` schimbă doar `enabled`, pe care minimul nu
   îl citește. Trece cât rămân cel puțin minimul.
 - G5 `no_staff_available`: `move_staff` fără `from` cu `count` peste `free` din rezervă (0 fără
-  rol; `pinned` nu se mai scade) minus mutările plecate fără `from` cu același rol.
+  rol; `pinned` nu se mai scade) minus mutările plecate fără `from` cu același rol. G5 nu scade
+  o mutare nesosită care pleacă de la un post, deși `free` cuprinde și surplusul posturilor;
+  atunci simulatorul refuză cu `no_staff_available`, totul sau nimic, deci nicio limită nu se
+  încalcă.
 - G6 `post_cooldown`: (a) pauza obișnuită: o acțiune de dinainte, care nu este o inversă,
   `executing`, `failed` sau `applied`, cu mai puțin de `post_cooldown_seconds` în urmă, a atins același
   lucru; sau (b) pauza de după anularea unui om: o acțiune care a atins același lucru este
@@ -129,6 +145,10 @@ Acțiunile `proposed`, respinse, expirate sau refuzate nu contează niciodată �
   `failed` sau `applied` pentru același `target` are mai puțin de `notification_target_seconds`, sau când
   sunt deja cel puțin `notifications_per_window` asemenea notificări cu mai puțin de
   `notification_window_seconds` în urmă. Mesajul numește locul cu numele lui din tablou.
+  G6 și G7 măsoară o comandă fără rezultat de la ora emiterii ei: un simulator care ar aplica o
+  comandă mai târziu decât fereastra ar putea face ca două schimbări să ajungă mai aproape decât
+  limita; simulatorul citește coada în fiecare secundă reală, deci într-o seară obișnuită nu se
+  întâmplă.
 - G8 `max_gate_lanes`: `set_gate_lanes` cu `lanes` peste reperul porții plus
   `max_gate_lanes_increase`. Reperul este `previous_lanes` al celei mai vechi schimbări
   `set_gate_lanes` a agentului pe acea poartă care a fost aplicată vreodată (nu este o inversă
@@ -242,6 +262,9 @@ MOVED = frozenset({"executing", "failed", "applied"})
 LEFT = frozenset({"executing", "failed"})
 # O mutare cu aceste stări a plecat, cât tabloul nu o arată încă (G4, G5).
 LEFT_UNLESS_SHOWN = frozenset({"applied", "undoing", "undone"})
+# Oamenii aduși la un post de o mutare cu aceste stări pot fi acolo, fixați, orice ar arăta
+# tabloul (G4); o mutare `applied` se scade cât eliberarea ei nu se vede (`released`).
+BROUGHT = frozenset({"executing", "failed"})
 # Ce a anulat un om (G6).
 UNDONE = frozenset({"undoing", "undone"})
 # O schimbare cu aceste stări a fost aplicată vreodată (G8).
@@ -392,6 +415,12 @@ class Limits:
             raise ValueError(f"notifications_per_window trece de {MOST_NOTIFICATIONS}")
         if self.undo_hold_seconds < 1:
             raise ValueError("undo_hold_seconds trebuie să fie cel puțin 1")
+        if self.undo_hold_seconds < self.post_cooldown_seconds:
+            # Altfel o schimbare anulată de un om s-ar putea repeta mai repede decât pauza.
+            raise ValueError(
+                "undo_hold_seconds nu poate fi mai mic decât post_cooldown_seconds "
+                f"({self.undo_hold_seconds} < {self.post_cooldown_seconds})"
+            )
         for item in fields(self):
             if item.name.endswith("_seconds") and getattr(self, item.name) > LONGEST_SECONDS:
                 raise ValueError(f"{item.name} trece de 7 zile")
@@ -424,6 +453,12 @@ class Past:
 
     `undone_at` este momentul la care omul a cerut anularea: apelantul îl ia din `issued_at` al
     comenzii inverse. O acțiune `undone` fără el ține pauza de după anulare pentru totdeauna.
+
+    `released` este `True` numai pentru un `move_staff` la care o inversă (anularea unui om sau
+    eliberarea automată de la `undo_until`) a fost aplicată, ori eliberarea automată a fost
+    refuzată cu `nothing_to_release`, iar tabloul a fost primit după ce s-a înregistrat acel
+    rezultat și `as_of` al lui este strict după momentul lui. Orice altceva, și orice alt fel de
+    acțiune: `False`. Se citește doar ca `is True`.
     """
 
     action: schemas.Action
@@ -441,6 +476,9 @@ class Past:
     shown: bool = False
     # Pe ceasul evenimentului: când a cerut omul anularea (`issued_at` al comenzii inverse).
     undone_at: datetime | None = None
+    # Tabloul arată deja eliberarea oamenilor aduși de această mutare; contează doar dacă este
+    # exact `True`.
+    released: bool = False
 
 
 def limits() -> Limits:
@@ -655,13 +693,26 @@ def _released(earlier: Past) -> bool:
     return earlier.status == "undone" and earlier.shown is not True
 
 
+def _pinned(earlier: Past) -> bool:
+    """Oamenii aduși la post de această mutare nu se socotesc acolo: o eliberare îi ia (G4)."""
+    if earlier.status in BROUGHT:
+        # Poate să fi fost aplicată, iar tabloul poate să o arate deja.
+        return True
+    if earlier.status == "applied":
+        # Eliberarea automată de la `undo_until` nu trece prin `check`; doar `True` înseamnă
+        # că tabloul o arată.
+        return earlier.released is not True
+    return _released(earlier)
+
+
 def _gone(earlier: Past, action: Any, source: Key) -> bool:
     """Oamenii acestei mutări de dinainte lipsesc (sau pot lipsi) de la post față de tablou."""
     # Mutările de la acest post și cele din rezervă, care pot să fi plecat tot de aici.
     if _key(action.from_) in (source, None) and _left(earlier):
         return True
-    # Cei veniți aici printr-o mutare pe care un om a anulat-o au fost eliberați.
-    return _key(action.to) == source and _released(earlier)
+    # Cei aduși aici de agent pleacă la eliberare (anularea unui om sau cea de la `undo_until`).
+    # O mutare spre un incident nu are aici `to` egal cu postul, deci nu se scade.
+    return _key(action.to) == source and _pinned(earlier)
 
 
 def _open_unknown(past: Iterable[Past], gate_id: str) -> bool:
