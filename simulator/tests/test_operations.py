@@ -639,6 +639,8 @@ def test_live_score_is_the_timeline_at_the_same_instant(evening):
         "max_gate_wait_s",
         "moves",
         "gate_queue_person_minutes",
+        # Already inside `gate_queue_person_minutes`; the picture does not send it apart.
+        "gate_diverted_person_minutes",
         "incidents_resolved",
         "incidents_failed",
         "avg_response_s",
