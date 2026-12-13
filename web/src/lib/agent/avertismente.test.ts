@@ -42,3 +42,13 @@ test("un PIN greșit: cel mult o linie pe minut", () => {
   j.a.dupaPaza({ status: 401, cod: "pin" }, true);
   assert.deepEqual(j.linii, [AVERTISMENT_PIN_GRESIT, AVERTISMENT_PIN_GRESIT]);
 });
+
+test("fără CONTROL_PIN, o scriere prea mare a trecut deja de PIN: e o comandă și spune o dată că panoul nu cere PIN", () => {
+  const j = jurnal();
+  j.a.dupaPaza({ status: 413, cod: "prea_mare" }, false);
+  j.a.dupaPaza({ status: 413, cod: "prea_mare" }, false);
+  assert.deepEqual(j.linii, [AVERTISMENT_FARA_PIN]);
+  const cuPin = jurnal();
+  cuPin.a.dupaPaza({ status: 413, cod: "prea_mare" }, true);
+  assert.deepEqual(cuPin.linii, [], "cu PIN, o scriere prea mare nu spune nimic");
+});

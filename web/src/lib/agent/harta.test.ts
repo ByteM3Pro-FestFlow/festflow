@@ -253,3 +253,43 @@ test("insigna: fără loc liber în cadru, nu se desenează", () => {
   // Colțul hărții, cu eticheta porții peste tot ce rămâne în cadru lângă cerc.
   assert.equal(pozitieInsigna({ x: 2, y: 2 }, INSIGNA, true, CADRU, [{ x: 0, y: 0, w: 60, h: 40 }]), null);
 });
+
+// --- Runda 3: cu secțiunea „Agent” oprită, harta trage după ea doar ajutoarele ei, fără textele fluxului ---
+
+/** Modulele încărcate de un fișier, urmând importurile care nu sunt doar de tip (`import type`). */
+function inchidere(start: string): Set<string> {
+  const vazute = new Set<string>();
+  const radacina = join(import.meta.dirname, "..");
+  const rezolva = (din: string, spec: string): string | null => {
+    const baza = spec.startsWith("@/lib/") ? join(radacina, spec.slice("@/lib/".length)) : spec.startsWith(".") ? join(din, "..", spec) : null;
+    if (baza === null) return null;
+    for (const c of [baza, `${baza}.ts`, `${baza}.tsx`]) {
+      try {
+        readFileSync(c);
+        if (/\.tsx?$/.test(c)) return c;
+      } catch {}
+    }
+    return null;
+  };
+  const viziteaza = (f: string) => {
+    if (vazute.has(f)) return;
+    vazute.add(f);
+    for (const m of readFileSync(f, "utf8").matchAll(/^import\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gm)) {
+      const tinta = rezolva(f, m[1]);
+      if (tinta) viziteaza(tinta);
+    }
+  };
+  viziteaza(join(import.meta.dirname, start));
+  return new Set([...vazute].map((f) => f.slice(radacina.length + 1)));
+}
+
+test("harta și catalogul ei nu încarcă textele fluxului, magazinul, rutele sau PIN-ul", () => {
+  for (const start of ["harta.ts", "catalog-harta.ts"]) {
+    const incarcate = [...inchidere(start)].filter((f) => f.startsWith("agent/"));
+    assert.deepEqual(
+      incarcate.filter((f) => !["agent/harta.ts", "agent/catalog-harta.ts", "agent/cuvinte.ts"].includes(f)),
+      [],
+      `${start} încarcă: ${incarcate.join(", ")}`,
+    );
+  }
+});
