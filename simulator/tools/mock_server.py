@@ -14,6 +14,10 @@ commands.
 
 The points of interest (`hello.map.pois`, `poi_categories`) come from
 `mock_pois.json`, a snapshot of the 177 points of the detailed demo map.
+
+`status.agent` (the Agent tab) has every part: the link, the backend's agent, an applied
+and a refused command and a three-way score; `hello.moments` too. With `--agent off` it is
+`{"enabled": false}`, as a simulator without `--publish --operations` sends it.
 """
 
 from __future__ import annotations
@@ -195,11 +199,54 @@ CHALLENGES = [
 CHALLENGE_ROLE = {"medical": "medical", "fight": "securitate", "gate_rush": "poarta"}
 ROLE_NAME = {"poarta": "Poartă", "securitate": "Securitate", "medical": "Medical"}
 STAFF_SPEED = 2.0  # m/s simulated, straight lines: it is a mock
+MOMENTS = [
+    {
+        "id": "deschidere",
+        "title": "Porțile se deschid",
+        "text": "Primul val la intrări.",
+        "start_t": 0,
+        "end_t": 5400,
+    },
+    {
+        "id": "val-vest",
+        "title": "Val la Acces rapid Vest",
+        "text": "Un tren sosește.",
+        "start_t": 8400,
+        "end_t": 10800,
+    },
+    {
+        "id": "urgenta",
+        "title": "Urgență medicală în Arenă",
+        "text": "",
+        "start_t": 12600,
+        "end_t": 14400,
+    },
+]
+
+
+def mock_totals(t: float, k: float) -> dict:
+    """`ScoreTotals` shaped like the real ones, growing with the evening; `k` is how well
+    the run does (0 nobody, 1 the dispatcher, more with the agent)."""
+    h = max(0.0, t) / 3600
+    return {
+        "coverage_mean": min(1.0, 0.7 + 0.1 * k),
+        "uncovered_staff_minutes": round(60 * h / (1 + k), 1),
+        "max_gate_wait_seconds": int(600 / (1 + k)),
+        "gate_queue_person_minutes": round(900 * h / (1 + k), 1),
+        "incidents_resolved": int(k * 2),
+        "incidents_failed": max(0, 2 - int(k * 2)),
+        "stand_served": int(1200 * h),
+        "stand_abandoned": int(150 * h / (1 + k)),
+        "entered": int(2000 * h),
+        "moves": int(10 * k * h),
+        **({"mean_response_seconds": int(140 / (1 + k))} if k else {}),
+    }
 
 
 class Sim:
-    def __init__(self, n: int, run_id: int = 1) -> None:
+    def __init__(self, n: int, run_id: int = 1, agent: bool = True) -> None:
         self.run_id = run_id
+        self.agent_on = agent
         self.t = 9000.0
         self.running = True
         self.speed = 10.0
@@ -650,6 +697,8 @@ class Sim:
                 {"id": "medical", "name": "Medical"},
             ],
             "challenges": CHALLENGES,
+            "moments": MOMENTS,
+            "run_uid": f"mock{self.run_id:028d}",
         }
 
     def zone_rows(self):
@@ -785,6 +834,67 @@ class Sim:
             "watch": watch,
             "staffing": self.staffing(),
             "challenges": self.challenges,
+            "agent": self.agent(),
+        }
+
+    def agent(self):
+        """`status.agent` with every part present (PROTOCOL.md, „Agentul de operațiuni”)."""
+        if not self.agent_on:
+            return {"enabled": False}
+        t = self.t
+        return {
+            "enabled": True,
+            "run_uid": f"mock{self.run_id:028d}",
+            "link": {
+                "pictures_sent": int(t // 30),
+                "last_picture_age_s": 0.4,
+                "commands_applied": 1,
+                "commands_refused": 1,
+                "ok": True,
+                "error": None,
+            },
+            "backend": {
+                "mode": "autonomous",
+                "status": "running",
+                "available": True,
+                "paused_reason": None,
+            },
+            "commands": [
+                {
+                    "seq": 2,
+                    "t": 9060.0,
+                    "issuer": "human",
+                    "kind": "set_gate_lanes",
+                    "text": "Poarta „poarta-x”: 3 culoare de bază: Poarta „poarta-x” nu există "
+                    "în simulator.",
+                    "status": "refused",
+                    "code": "unknown_place",
+                    "decision": None,
+                },
+                {
+                    "seq": 1,
+                    "t": 9030.0,
+                    "issuer": "agent",
+                    "kind": "set_gate_lanes",
+                    "text": "Acces rapid Vest: 3 culoare de bază",
+                    "status": "applied",
+                    "code": None,
+                    "decision": "5be1c0d2",
+                },
+            ],
+            "score": {
+                "now": {
+                    "coverage": 0.86,
+                    "needs_open": 2,
+                    "staff_shortfall": 3,
+                    "incidents_open": 1,
+                },
+                "live": mock_totals(t, 1.4),
+                "baselines": {
+                    "no_dispatcher": mock_totals(t, 0.0),
+                    "dispatcher_only": mock_totals(t, 1.0),
+                },
+            },
         }
 
     def staff_fields(self, a):
@@ -954,9 +1064,10 @@ class Sim:
 
 
 class Server:
-    def __init__(self, n: int) -> None:
+    def __init__(self, n: int, agent: bool = True) -> None:
         self.n = n
-        self.sim = Sim(n)
+        self.agent = agent
+        self.sim = Sim(n, agent=agent)
         self.clients: dict = {}
 
     async def handler(self, ws):
@@ -1017,7 +1128,7 @@ class Server:
                 sim.add_log("info", "settings", f"{msg['key']} = {msg['value']}")
                 await ws.send(json.dumps({"type": "settings", "values": sim.values}))
             elif cmd == "restart":
-                self.sim = Sim(self.n, sim.run_id + 1)
+                self.sim = Sim(self.n, sim.run_id + 1, agent=self.agent)
                 self.sim.values.update(msg.get("settings") or {})
                 for other, c in self.clients.items():
                     c["log_seq"] = 0
@@ -1192,8 +1303,11 @@ async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--n", type=int, default=400)
+    parser.add_argument(
+        "--agent", choices=("on", "off"), default="on", help="status.agent: every part, or off"
+    )
     args = parser.parse_args()
-    server = Server(args.n)
+    server = Server(args.n, agent=args.agent == "on")
     asyncio.create_task(server.ticker())
     async with serve(
         server.handler, "127.0.0.1", args.port, process_request=static, max_size=2**22

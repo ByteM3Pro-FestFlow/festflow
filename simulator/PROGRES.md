@@ -2,6 +2,17 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: fila „Agent” în camera de control (pasul S10)
+
+**Stare:** gata, cu teste. Doar de citit: nicio comandă nouă, nimic din motor atins; seara de aur și reperele sunt neatinse. Stă peste coada de comenzi (#329), care stă peste tabloul operațional (#305).
+
+- **Ce arată:** legătura cu backend-ul („conectat”, „fără răspuns de N s” sau problema care ține), modul și starea agentului de pe backend, scorul pe trei coloane („Fără dispecer”, „Doar dispecer”, „Acum”, cu ▲ ▼ = față de „Doar dispecer”), valorile clipei, comenzile din coadă aplicate sau refuzate în rulare (cine, ce, la ce oră, codul refuzului) și momentele scenariului, când există. Fără `--publish --operations`, o singură propoziție. Detaliile: `README.md`, „Fila Agent”.
+- **Protocol:** `status.agent`, mereu prezent (`{"enabled": false}` fără flux). Scorul este blocul celui mai nou tablou, nu un calcul nou; `stand_served`, `stand_abandoned` și `entered` între 1 și 9 devin `null` („sub 10”).
+- **Cod:** `server.py` (`agent_status`, lista comenzilor ținută lângă `pull_commands`), `publisher.py` (firul `agent-mode` pentru `GET /v1/events/{event_id}/agent/mode` la 3 secunde, 404 fără eroare și reîntrebat la 30 de secunde; `link()`), `ui/agent.js` (funcții pure, testate din Node).
+- **Teste:** `tests/test_agent_status.py` (fiecare stare a blocului, numărătorile legăturii, lista de 30 golită la repornire, scorul egal cu al tabloului, fără repere la o rulare necomparabilă, backend-ul cu agent, fără agent și căzut, un apel de mod care atârnă 6 secunde nu întârzie nici tabloul, nici rezultatul unei comenzi, nicio etichetă de angajat și niciun număr mic de vizitatori într-o seară cu 40 de comenzi), `tools/agent_tab_check.mjs` (comparațiile, formatele, momentul curent, tăierea la 30, ce se desenează în fiecare stare), `tools/ui_smoke.mjs` (fila, pe machetă cu `--agent=full` și `--agent=off`, și pe serverul adevărat).
+- **Față de backend-ul de probă** (local, pe 8030, „Seară cu provocări” la 72×, cam 30 de secunde reale): trei comenzi puse în coadă au apărut în filă, două aplicate (una de la agent, una de la om) și una refuzată cu `unknown_place`; legătura „conectat”; backend-ul nu are încă agentul (404), deci antetul spune „fără agent pe server”, fără nicio eroare. `ui_smoke` a trecut pe același server.
+- **Unde se abate de la planul taskului:** cele două culori noi stau în `style.css` ca nume pentru culori existente ale temei, nu în `tokens.css`, care trebuie să rămână copia exactă a `design/generated/tokens.css` (`tests/test_theme.py`); rândul „incidente rezolvate / pierdute” este împărțit în două rânduri, ca fiecare să aibă semnul lui.
+
 ## 13 decembrie 2026: simulatorul citește coada de comenzi și răspunde la fiecare (pasul S2, jumătatea cozii)
 
 **Stare:** gata, cu teste, în spatele aceleiași opțiuni ca tabloul operațional (`--operations` sau `FESTFLOW_OPERATIONS=1`). Motorul, scenariile, seara de aur și reperele sunt neatinse; fără opțiune nu pleacă nicio cerere spre coadă. Stă peste tabloul operațional (#305).

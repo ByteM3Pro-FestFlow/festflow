@@ -27,6 +27,12 @@ hands its result back (`offer_command_result`), which is posted to
 past a command only once its result got a final answer, so a result is never lost while the
 process lives: a network failure keeps it and tries again on the next poll.
 
+With `operations` a fourth thread asks the backend for its agent's state
+(`GET /v1/events/{event_id}/agent/mode`) every three real seconds, for the control room's
+Agent tab: a backend without the agent (404) is asked again every 30 real seconds and is
+no error, and the call never waits in front of a picture or a command. `link()` says how
+the road to the backend is doing: pictures, commands and the problems that last.
+
 A second thread reads the puppets' targets (`GET /v1/simulation/puppets`) a few times a
 second, so that a puppet dragged in the FestFlow panel moves in the engine too. The same
 thread reads, once a minute, the favourite artists each real phone chose in the app: a
@@ -58,6 +64,11 @@ COMMANDS_POLL_S = 1.0  # the queue is read once a real second, and at once after
 COMMANDS_MIN_GAP_S = 0.1  # never two reads closer than this, even after results
 COMMANDS_MISSING_RETRY_S = 30.0  # an API without the queue is asked again this often
 COMMANDS_TIMEOUT_S = 3.0
+AGENT_MODE_PATH = "/v1/events/{event_id}/agent/mode"
+MODE_POLL_S = 3.0  # the agent's state on the backend is asked for this often
+MODE_MISSING_RETRY_S = 30.0  # a backend without the agent is asked again this often
+MODE_TIMEOUT_S = 2.0
+LINK_STALE_S = 30.0  # with no picture accepted for this long the link is not ok
 DROP_STATUSES = {422}  # the contract: only an unreadable batch is thrown away
 PUPPET_POLL_S = 0.2  # a drag in the panel reaches the engine well within a second
 PUPPET_TIMEOUT_S = 2.0
@@ -117,6 +128,11 @@ class Publisher:
         self._commands_wake = threading.Event()
         self.commands_applied = 0
         self.commands_refused = 0
+        # The Agent tab: when the API last accepted a picture, the problems that last on
+        # each road to it (road -> text, newest last) and the agent's state there.
+        self._picture_ok_at: float | None = None
+        self._link_errors: dict[str, str] = {}
+        self._agent_mode: dict | None = None  # None: never answered, or no agent there (404)
         self.clock: dict | None = None
         self.reset_remote = reset_remote
         self._reset_due = False
@@ -154,6 +170,8 @@ class Publisher:
             threading.Thread(target=self._poll_puppets, name="puppets", daemon=True).start()
             if self.commands_enabled:
                 threading.Thread(target=self._poll_commands, name="commands", daemon=True).start()
+            if self.operations_enabled:
+                threading.Thread(target=self._poll_mode, name="agent-mode", daemon=True).start()
 
     @property
     def wants_events(self) -> bool:
@@ -380,6 +398,7 @@ class Publisher:
                 return
             if error.code == 404:
                 self._commands_next = time.monotonic() + COMMANDS_MISSING_RETRY_S
+                self._link("commands", f"{COMMANDS_PATH}: HTTP 404, API-ul nu are coada de comenzi")
                 if not self._commands_missing:
                     self._commands_missing = True
                     self.errors += 1
@@ -395,6 +414,7 @@ class Publisher:
             self._commands_fail(f"{COMMANDS_PATH}: {str(error)[:150]}")
             return
         self._commands_failing = False
+        self._link("commands", None)
         if self._commands_missing:
             self._commands_missing = False
             print(f"{COMMANDS_PATH}: API-ul are acum coada de comenzi", flush=True)
@@ -408,6 +428,7 @@ class Publisher:
     def _commands_fail(self, text: str) -> None:
         """A failed call to the queue: said in `last_error`, counted in `errors` once per
         spell of failures, not once a second while the API is away."""
+        self._link("commands", text)
         if not self._commands_failing:
             self._commands_failing = True
             self.errors += 1
@@ -487,6 +508,75 @@ class Publisher:
             self._commands_last = now
             self._commands_next = now + COMMANDS_POLL_S
             self._read_commands(generation)
+
+    # ------------------------------------------------------------------ the agent tab
+
+    def _link(self, road: str, error: str | None) -> None:
+        """A problem on one road to the backend (`operations`, `commands`, `delivery`,
+        `mode`), or None when its last call went well. `link` says the newest one."""
+        with self._lock:
+            self._link_errors.pop(road, None)
+            if error:
+                self._link_errors[road] = error
+
+    def link(self, now: float | None = None) -> dict:
+        """`status.agent.link` (PROTOCOL.md): pictures and commands, and whether the road to
+        the backend works now."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            errors = list(self._link_errors.values())
+            at = self._picture_ok_at
+        age = None if at is None else round(max(0.0, now - at), 1)
+        return {
+            "pictures_sent": self.sent_operations,
+            "last_picture_age_s": age,
+            "commands_applied": self.commands_applied,
+            "commands_refused": self.commands_refused,
+            "ok": not errors and age is not None and age <= LINK_STALE_S,
+            "error": errors[-1] if errors else None,
+        }
+
+    def agent_mode(self) -> dict | None:
+        """The agent's state on the backend, as it last answered: `mode`, `status`,
+        `available`, `paused_reason`. None while it never answered or has no agent."""
+        with self._lock:
+            return None if self._agent_mode is None else dict(self._agent_mode)
+
+    def _read_mode(self) -> float:
+        """Ask the backend for its agent once. Returns how long to wait before the next
+        question: 404 is a backend without the agent, no error, asked again rarely; any
+        other failure keeps the last known state and is said in `link`."""
+        path = AGENT_MODE_PATH.format(event_id=urllib.parse.quote(self.event_id, safe=""))
+        try:
+            answer = self._call("GET", path, None, timeout=MODE_TIMEOUT_S)
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                with self._lock:
+                    self._agent_mode = None
+                self._link("mode", None)
+                return MODE_MISSING_RETRY_S
+            self._link("mode", f"Starea agentului de pe backend: HTTP {error.code}")
+            return MODE_POLL_S
+        except Exception as error:  # the network: the last known state stays
+            self._link("mode", f"Starea agentului de pe backend: {str(error)[:150]}")
+            return MODE_POLL_S
+        state = _agent_state(answer)
+        if state is None:
+            self._link("mode", "Starea agentului de pe backend: un răspuns fără mod și stare")
+            return MODE_POLL_S
+        with self._lock:
+            self._agent_mode = state
+        self._link("mode", None)
+        return MODE_POLL_S
+
+    def _poll_mode(self) -> None:
+        """On a thread of its own, so a slow backend never holds a picture or a command.
+        Like the other roads, it waits for the start when the API keeps its data."""
+        while not self._stop:
+            pause = 0.1 if self.waiting else self._read_mode()
+            deadline = time.monotonic() + pause
+            while not self._stop and time.monotonic() < deadline:
+                time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
 
     # ------------------------------------------------------------------ puppets
 
@@ -836,6 +926,7 @@ class Publisher:
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 self._picture_next = time.monotonic() + OPERATIONS_MISSING_RETRY_S
+                self._link("operations", f"{OPERATIONS_PATH}: HTTP 404, API-ul nu primește tabloul")
                 if not self._picture_missing:
                     self._picture_missing = True
                     self.errors += 1
@@ -849,6 +940,7 @@ class Publisher:
             if error.code not in DROP_STATUSES:
                 raise
             message = _server_message(error)
+            self._link("operations", f"Tablou refuzat (HTTP {error.code}): {message}")
             with self._lock:
                 if self._picture is picture:
                     self._picture = None
@@ -865,6 +957,8 @@ class Publisher:
                 raise _NewRun
             if self._picture is picture:
                 self._picture = None
+            self._picture_ok_at = time.monotonic()
+        self._link("operations", None)
         if self._picture_missing:
             self._picture_missing = False
             print(f"{OPERATIONS_PATH}: API-ul primește acum tabloul operațional", flush=True)
@@ -882,6 +976,7 @@ class Publisher:
                 self._pass()
                 self.online = True
                 backoff = 0.5
+                self._link("delivery", None)
             except _NewRun:
                 self._wake.set()
             except Exception as error:  # network down, 401, 404, 5xx: keep the queue, retry
@@ -889,9 +984,30 @@ class Publisher:
                     self.errors += 1
                 self.last_error = str(error)[:200]
                 self.online = False
+                self._link("delivery", f"Livrarea spre API: {str(error)[:150]}")
                 time.sleep(backoff)
                 backoff = min(10.0, backoff * 2)
                 self._wake.set()
+
+
+def _agent_state(answer) -> dict | None:
+    """The four fields of `AgentState` the Agent tab shows, passed on as the backend sends
+    them; `paused_reason` is the message of the backend's `Refusal`. None for an answer
+    without a mode and a status."""
+    if not isinstance(answer, dict):
+        return None
+    mode, status = answer.get("mode"), answer.get("status")
+    if not isinstance(mode, str) or not isinstance(status, str):
+        return None
+    reason = answer.get("paused_reason")
+    if isinstance(reason, dict):
+        reason = reason.get("message")
+    return {
+        "mode": mode[:40],
+        "status": status[:40],
+        "available": bool(answer.get("available", False)),
+        "paused_reason": reason[:300] if isinstance(reason, str) and reason else None,
+    }
 
 
 def _server_message(error: urllib.error.HTTPError) -> str:
