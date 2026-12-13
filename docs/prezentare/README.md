@@ -1,13 +1,13 @@
 # Prezentarea proiectului
 
-`FestFlow-prezentare.pdf` este prezentarea de 17 pagini a proiectului, cu accent pe agentul de operațiuni supravegheat de om: cum hotărăște, ce vede și ce apasă omul, cifrele serii agentului din simulator și ce este în `main` la 13 decembrie 2026.
+`FestFlow-prezentare.pdf` este prezentarea de 15 pagini a proiectului, în ordinea pitch-ului: aglomerația care costă bani, FestFlow pe scurt (colectăm datele și le folosim), Demo 1 (seara simulată, analizată de Claude prin MCP și de agent, în timp real), apoi cum colectăm datele (aplicația plus senzorul de la porți), confidențialitatea și ce este în `main` la 13 decembrie 2026.
 
 Sursa este `index.html`, cu literele din `fonts/` și imaginile din `img/`. Culorile, razele și literele sunt cele din `design/tokens.json`, tema închisă: fundal plat, fără degradeuri și fără umbre.
 
 Imaginile:
 
 - `agent-*.png`: trei capturi ale secțiunii „Agent”, făcute pe serverul de probă din `web/e2e/server-de-proba.mts`;
-- `drum.jpg` și `business-standuri.jpg`: capturi din panou, cu date simulate;
+- `live.jpg`, `drum.jpg` și `business-standuri.jpg`: capturi din panou, cu date simulate;
 - `app-festivalul-tau.jpg` și `poveste-*.jpg`: capturi din aplicația de iPhone în tema unică, luate din `ios/capturi/` și micșorate la 660 px lățime.
 
 PDF-ul se reface dintr-un browser: deschide `index.html` în Chrome și tipărește în PDF, cu pagina de 1280 × 720 px, fără margini și cu fundalurile pornite. Fără fereastră, din acest director:
@@ -17,4 +17,4 @@ PDF-ul se reface dintr-un browser: deschide `index.html` în Chrome și tipăre�
   --allow-file-access-from-files --print-to-pdf=FestFlow-prezentare.pdf "file://$PWD/index.html"
 ```
 
-Cifrele din pagina „Seara agentului” sunt cele din `simulator/README.md` (sămânța 12). Când se măsoară o seară întreagă cu agentul, se schimbă pagina 11 și lista „În lucru” de pe pagina 16.
+Cifrele din pagina „Ce aduce anticiparea” sunt cele din `simulator/README.md` (sămânța 12). Când se măsoară o seară întreagă cu agentul, se schimbă pagina 8 și lista „În lucru” de pe pagina 14.
