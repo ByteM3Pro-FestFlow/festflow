@@ -4,13 +4,14 @@ Valorile așteptate sunt calculate de mână, în comentarii. Orele sunt cele lo
 12 iulie 2025, ca în `test_figures.py`.
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
 from festflow.services import estimates, figures
-from tests.conftest import run_command
+from tests.conftest import REPO, run_command
 from tests.test_figures import EVENT, HIDDEN, PATH, PERIMETER, Night, enter, leave, seen, shown, stamp
 from tests.test_live import Stream, moment
 
@@ -229,6 +230,81 @@ def test_the_migration_marks_the_staff_entrance_without_the_seed(database, seede
     run_command(seeded_database, "alembic", "upgrade", "head")
     rows = database.execute("SELECT id, access FROM sensors ORDER BY map_order").fetchall()
     assert rows == [(VEST, "public"), (EST, "public"), (ARENA, "public"), (STAFF, "staff")]
+
+
+# --- Câmpurile de siguranță ale numărătorii (#402), primite și încă nepăstrate ---
+
+SURE = {"people_now": 2, "inferred_count": 1, "saturated": False}
+READING_COLUMNS = "id, sensor_id, measured_at, time_basis, window_seconds, count, direction, virtual"
+
+
+def ingest(api, *readings):
+    response = api.post("/v1/sensor-readings", json={"readings": list(readings)})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_new_fields_change_no_row_and_no_response(night, database):
+    plain = [counted(VEST, 40, "22:50"), counted(VEST, 3, "22:58", "out"), counted(EST, 7, "22:59")]
+    reads = (f"{PATH}/sensors", f"{PATH}/data-quality", f"{PATH}/occupancy")
+
+    def snapshot():
+        rows = database.execute(f"SELECT {READING_COLUMNS} FROM sensor_readings ORDER BY id").fetchall()
+        return rows, [night.api.get(path).content for path in reads]
+
+    send(night.api, *plain)
+    before = snapshot()
+    database.execute("DELETE FROM sensor_readings")
+    send(night.api, *({**reading, **SURE} for reading in plain))
+    # Aceleași rânduri și aceiași octeți: nicio cheie nouă, niciun `null`.
+    assert snapshot() == before
+    sensor_keys = set().union(*(sensor.keys() for sensor in sensors(night.api).values()))
+    assert sensor_keys.isdisjoint({"people_now", "inferred_total", "saturated", "calibration"})
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"people_now": 4},
+        {"people_now": -1},
+        {"people_now": "2"},
+        {"people_now": None},
+        {"saturated": "true"},
+        {"saturated": 1},
+        {"inferred_count": 5},
+        {"inferred_count": -1},
+    ],
+    ids=lambda changes: None,
+)
+def test_a_bad_new_field_rejects_only_its_reading(night, database, changes):
+    bad, good = counted(VEST, 4, "22:50", **changes), counted(VEST, 4, "22:55")
+    assert ingest(night.api, bad, good) == {
+        "accepted": 1, "duplicates": 0, "rejected": [{"id": bad["id"], "reason": "invalid"}],
+    }  # fmt: skip
+    assert database.execute("SELECT count(*) FROM sensor_readings").fetchone() == (1,)
+
+
+def test_inferred_count_may_equal_count(night):
+    send(night.api, counted(VEST, 4, "22:50", inferred_count=4, people_now=0, saturated=True))
+
+
+@pytest.mark.parametrize(
+    "path", sorted((REPO / "contracts/examples/sensor-readings").glob("*.json")), ids=lambda p: p.stem
+)
+def test_valid_contract_examples_are_not_invalid(night, path):
+    content = json.loads(path.read_text())
+    readings = content.get("readings", [content])
+    assert ingest(night.api, *readings)["rejected"] == []
+
+
+@pytest.mark.parametrize(
+    "path",
+    sorted((REPO / "contracts/examples/invalid/sensor-readings").glob("*.json")),
+    ids=lambda p: p.stem,
+)
+def test_invalid_contract_examples_are_rejected(night, path):
+    invalid = json.loads(path.read_text())
+    assert ingest(night.api, invalid)["rejected"] == [{"id": invalid["id"], "reason": "invalid"}]
 
 
 # --- Fluxul live ---
