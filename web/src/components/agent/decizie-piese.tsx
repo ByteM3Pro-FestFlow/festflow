@@ -2,8 +2,11 @@
 
 // Piesele comune cardului din flux și inspectorului: eticheta stării și butoanele unei decizii.
 import { Button } from "@/components/ui/button";
+import { CATALOG_HARTA } from "@/lib/agent/catalog-harta";
 import { type Comanda, type Eticheta, TEXT_COMANDA, butoane, tintaFocus } from "@/lib/agent/flux";
-import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
+import { locDeAratat } from "@/lib/agent/harta";
+import type { ComenziAgent, Decizie, Loc } from "@/lib/agent/tipuri";
+import type { Selectie } from "@/lib/simulator";
 import { cn } from "@/lib/utils";
 import { useZbor } from "./decizie-zbor";
 
@@ -25,6 +28,39 @@ export function recupereazaFocus(candidati: string[]) {
     const id = tintaFocus(candidati, (x) => document.getElementById(x) !== null);
     if (id) document.getElementById(id)?.focus();
   });
+}
+
+/**
+ * Cine arată locul unei decizii pe harta panoului; lipsește când secțiunea „Agent” stă singură, fără hartă. Primește și
+ * ce să aleagă pe hartă, deja potrivit cu catalogul ei, ca aplicația să nu încarce codul agentului cu secțiunea oprită.
+ */
+export type LaLoc = (decizie: Decizie, loc: Loc, selectie: Selectie) => void;
+
+/** Locul deciziei, dacă harta îl poate arăta și există cine să-l arate. */
+export const locPeHarta = (d: Decizie, onLoc?: LaLoc) => (onLoc ? locDeAratat(d, CATALOG_HARTA) : null);
+
+/**
+ * „Arată pe hartă”: un buton de text liniștit, în culoarea rândului cu ora și locul, după un „·”, ca să se citească
+ * „21:36 · Acces rapid Vest · Arată pe hartă”. Accentul rămâne al acțiunii principale. Fără loc arătabil, nu apare.
+ */
+export function ButonHarta({ decizie, onLoc, className }: { decizie: Decizie; onLoc?: LaLoc; className?: string }) {
+  const pe = locPeHarta(decizie, onLoc);
+  if (!pe || !onLoc) return null;
+  return (
+    <span className="text-muted-foreground">
+      <span aria-hidden> · </span>
+      <button
+        type="button"
+        onClick={() => onLoc(decizie, pe.loc, pe.selectie)}
+        className={cn(
+          "rounded-sm text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring",
+          className,
+        )}
+      >
+        Arată pe hartă<span className="sr-only">: {pe.loc.nume}</span>
+      </button>
+    </span>
+  );
 }
 
 const CULOARE_TON = { accent: "font-medium text-primary", eroare: "text-destructive", discret: "text-muted-foreground" } as const;
