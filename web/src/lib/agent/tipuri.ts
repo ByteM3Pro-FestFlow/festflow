@@ -164,8 +164,11 @@ export type PosturiServer = {
   rezerva: Rezerva[];
   necitite: number;
 };
-/** O regulă permanentă dată agentului de om. */
-export type Regula = { id: string; text: string; adaugataLa: string };
+/**
+ * O regulă permanentă dată agentului de om. `sursa`: de unde vine (propusă în chat și confirmată, sau scrisă în panou);
+ * `null` când serverul spune altceva. Ora adăugării nu se arată: e pe ceasul real, nu pe al serii.
+ */
+export type Regula = { id: string; text: string; sursa: "chat" | "panou" | null };
 /** Părțile paginii care se citesc separat de pe server; fiecare poate lipsi fără să le strice pe celelalte. */
 export type ParteTablou = "decizii" | "porti" | "scor" | "reguli";
 export type TablouAgent = {

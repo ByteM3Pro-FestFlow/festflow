@@ -29,6 +29,8 @@ export function useAgent(): { tablou: TablouAgent; comenzi: ComenziAgent; asteap
   return { tablou: t, comenzi: magazin.comenzi, asteaptaAccept: asteaptaAccept(t) };
 }
 
+/** Salvează o regulă propusă în chat; regula intră în lista paginii din răspunsul rutei. */
+export const adaugaRegula = (text: string) => magazin.adaugaRegula(text);
 /**
  * Personalul din tabloul operațional, pentru „Unde e nevoie de oameni”, tabelul zonelor și echipa angajatului.
  * `admin`: din magazinul secțiunii „Agent” (aceeași citire și același flux ca pagina ei); altfel, din magazinul care

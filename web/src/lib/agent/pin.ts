@@ -119,30 +119,47 @@ async function ruleaza(intrebare: IntrebarePin, coada: Coada, stocare: Stocare |
 /**
  * Trimite o scriere cu PIN-ul ținut minte. La 401 `pin` comanda așteaptă PIN-ul în fereastra paginii, una singură
  * pentru toate comenzile refuzate, și pleacă din nou o dată pentru fiecare PIN dat, până trece sau omul renunță (`null`:
- * comanda nu mai pleacă). Nicio comandă nu pleacă de două ori cu același PIN, nici cu unul refuzat mai demult, și niciuna
- * nu se pierde. Fără fereastră
- * înregistrată, 401 ajunge la cine a cerut.
+ * comanda nu mai pleacă). Dacă între timp s-a ținut minte un PIN nou (dat pentru altă comandă), comanda încearcă întâi
+ * o dată cu el, fără fereastră. Nicio comandă nu pleacă de două ori cu același PIN, nici cu unul refuzat mai demult, și
+ * niciuna nu se pierde. Fără fereastră înregistrată, 401 ajunge la cine a cerut.
  */
 export async function cuPin(
   trimite: (pin: string) => Promise<Response>,
   { stocare = stocareaBrowserului(), intrebare = intrebareaPaginii }: { stocare?: Stocare | null; intrebare?: IntrebarePin | null } = {},
 ): Promise<Response | null> {
   const nr = ++numarate;
-  const citit = (() => {
-    try {
-      return stocare?.getItem(CHEIE_PIN) ?? "";
-    } catch {
-      return "";
-    }
-  })();
-  const r = await trimite(citit);
+  const citit = citeste(stocare);
+  let r = await trimite(citit);
   if (!intrebare || !(await cerePin(r))) return r;
-  let coada = cozi.get(intrebare);
-  if (!coada) cozi.set(intrebare, (coada = { asteapta: [], ruleaza: false }));
-  const c = coada;
+  const refuzataCu = new Set([citit]);
+  const cozii = () => {
+    let coada = cozi.get(intrebare);
+    if (!coada) cozi.set(intrebare, (coada = { asteapta: [], ruleaza: false }));
+    return coada;
+  };
+  // Cât a fost comanda pe drum, omul poate să fi dat PIN-ul în fereastră (pentru altă comandă) sau în alt loc: dacă
+  // PIN-ul ținut minte acum e unul cu care comanda nu a fost încă refuzată, ea pleacă o dată cu el, fără fereastră. Cu
+  // fereastra deschisă, comanda intră în așteptarea ei, ca până acum, și pleacă acolo cu PIN-ul dat.
+  const acum = citeste(stocare);
+  if (!cozii().ruleaza && !refuzataCu.has(acum)) {
+    r = await trimite(acum);
+    if (!(await cerePin(r))) return r;
+    refuzataCu.add(acum);
+  }
+  const c = cozii();
+  const gresit = [...refuzataCu].some((p) => p !== "");
   return new Promise((gata, esec) => {
-    c.asteapta.push({ nr, trimite, refuzataCu: new Set([citit]), gata, esec });
+    c.asteapta.push({ nr, trimite, refuzataCu, gata, esec });
     c.asteapta.sort((x, y) => x.nr - y.nr);
-    if (!c.ruleaza) void ruleaza(intrebare, c, stocare, citit !== "");
+    if (!c.ruleaza) void ruleaza(intrebare, c, stocare, gresit);
   });
+}
+
+/** PIN-ul ținut minte, sau „” fără el ori fără sessionStorage. */
+function citeste(stocare: Stocare | null | undefined): string {
+  try {
+    return stocare?.getItem(CHEIE_PIN) ?? "";
+  } catch {
+    return "";
+  }
 }

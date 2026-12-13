@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -89,6 +90,9 @@ class Scenario:
     puppets: list[dict] = field(default_factory=list)
     # Playback speed changes on the simulated clock, (t, speed), in order of t.
     speeds: list[tuple[float, float]] = field(default_factory=list)
+    # The moments to watch (`[[moments]]`), in order on the clock:
+    # {"id", "title", "text", "start_t", "end_t"}.
+    moments: list[dict] = field(default_factory=list)
 
 
 def _puppet(scenario_id: str, item: dict) -> dict:
@@ -116,6 +120,65 @@ def _speed(scenario_id: str, item: dict) -> tuple[float, float]:
     return (local_to_t(item["at"]), float(speed))
 
 
+_HOUR = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+MOMENT_KEYS = ("id", "title", "text", "at", "until")
+
+
+def _moments(scenario_id: str, items: list) -> list[dict]:
+    """`[[moments]]`: what to watch and when, for the demo script, the score and the API.
+    Each one lies inside the run (17:00–06:30), after the one before it, without overlap."""
+    moments: list[dict] = []
+    for item in items:
+        mid = item.get("id") if isinstance(item, dict) else None
+        if not isinstance(mid, str) or not mid:
+            raise ValueError(f"{scenario_id}: fiecare moment are nevoie de `id`")
+        unknown = sorted(set(item) - set(MOMENT_KEYS))
+        if unknown:
+            raise ValueError(
+                f"{scenario_id}: momentul {mid} are chei necunoscute: {', '.join(unknown)} "
+                f"(se pot folosi {', '.join(MOMENT_KEYS)})"
+            )
+        if any(m["id"] == mid for m in moments):
+            raise ValueError(f"{scenario_id}: momentul {mid} apare de două ori")
+        for key in ("title", "text"):
+            if not isinstance(item.get(key), str) or not item[key].strip():
+                raise ValueError(f"{scenario_id}: momentul {mid} are nevoie de `{key}`")
+        for key in ("at", "until"):
+            if not isinstance(item.get(key), str) or not _HOUR.match(item[key]):
+                raise ValueError(
+                    f'{scenario_id}: `{key}` al momentului {mid} este o oră, de exemplu "18:40"'
+                )
+        start_t, end_t = local_to_t(item["at"]), local_to_t(item["until"])
+        for key, t in (("at", start_t), ("until", end_t)):
+            if t > END_T:  # 06:31–16:59: before the run starts or after it ends
+                raise ValueError(
+                    f"{scenario_id}: `{key}` al momentului {mid} ({item[key]}) este în afara "
+                    "serii, care ține de la 17:00 la 06:30"
+                )
+        if not start_t < end_t:
+            raise ValueError(f"{scenario_id}: momentul {mid} se termină înainte să înceapă")
+        if moments and start_t <= moments[-1]["start_t"]:
+            raise ValueError(
+                f"{scenario_id}: momentul {mid} începe înaintea lui {moments[-1]['id']}; "
+                "momentele se scriu în ordinea orelor"
+            )
+        if moments and start_t < moments[-1]["end_t"]:
+            raise ValueError(
+                f"{scenario_id}: momentul {mid} începe înainte să se termine "
+                f"{moments[-1]['id']}; momentele nu se suprapun"
+            )
+        moments.append(
+            {
+                "id": mid,
+                "title": item["title"],
+                "text": item["text"],
+                "start_t": start_t,
+                "end_t": end_t,
+            }
+        )
+    return moments
+
+
 def load_scenario(scenario_id: str) -> Scenario:
     path = SCENARIO_DIR / f"{scenario_id}.toml"
     if not path.is_file():
@@ -140,6 +203,7 @@ def load_scenario(scenario_id: str) -> Scenario:
         incidents=incidents,
         puppets=[_puppet(scenario_id, item) for item in raw.get("puppets", [])],
         speeds=sorted(_speed(scenario_id, item) for item in raw.get("clock", [])),
+        moments=_moments(scenario_id, raw.get("moments", [])),
     )
 
 

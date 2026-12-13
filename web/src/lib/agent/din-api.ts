@@ -9,6 +9,7 @@
 // - Un obiect care nu are forma contractului întoarce `{ ok: false }`, nu un obiect pe jumătate umplut.
 import type { components } from "../api/schema";
 import { oraLocala } from "../ora.ts";
+import { idValid, textRegulaCurat } from "./rute.ts";
 import type {
   Actiune,
   CeasSerii,
@@ -559,11 +560,28 @@ export function posturiDinApi(x: unknown, numeLoc?: NumeLoc): Mapat<PosturiServe
 
 // --- Regulile ------------------------------------------------------------------------------------------------------
 
-/** `PolicyList`, în ordinea în care au fost adăugate. Ora este pe ceasul real (`created_at`), ca în contract. */
+/**
+ * O regulă de arătat: id-ul un UUID (altfel nu ajunge nici în browser, nici într-o cale spre server) și un text care,
+ * curățat (`textRegulaCurat`: fără caractere de control și de format, cu o literă sau o cifră), are 1..280 de caractere.
+ */
+const esteRegula = (p: unknown): p is J => obiect(p) && idValid(p.id) && textRegulaCurat(p.text) !== null && moment(p.created_at);
+/** `source` din contract: `chat` (propusă în chat, confirmată de om), `human` (scrisă în panou); altceva, necunoscut. */
+const SURSE_REGULA: Record<string, Regula["sursa"]> = { chat: "chat", human: "panou" };
+const regula = (p: J): Regula => ({
+  id: p.id as string,
+  text: textRegulaCurat(p.text) as string,
+  sursa: typeof p.source === "string" && Object.hasOwn(SURSE_REGULA, p.source) ? SURSE_REGULA[p.source] : null,
+});
+
+/** `PolicyList`, în ordinea în care au fost adăugate. O regulă care nu are forma contractului se aruncă, restul rămân. */
 export function reguliDinApi(x: unknown): Mapat<Regula[]> {
-  if (!obiect(x) || !lista(x.policies) || !x.policies.every((p) => obiect(p) && text(p.id) && text(p.text) && moment(p.created_at)))
-    return gresit("regulile nu au forma contractului");
-  return bun((x.policies as J[]).map((p) => ({ id: p.id as string, text: p.text as string, adaugataLa: ora(p.created_at as string) })));
+  if (!obiect(x) || !lista(x.policies)) return gresit("regulile nu au forma contractului");
+  return bun(x.policies.filter(esteRegula).map(regula));
+}
+
+/** O singură `Policy`: răspunsul lui `addPolicy`. */
+export function regulaDinApi(x: unknown): Mapat<Regula> {
+  return esteRegula(x) ? bun(regula(x)) : gresit("regula nu are forma contractului");
 }
 
 // --- Fluxul live ---------------------------------------------------------------------------------------------------

@@ -434,7 +434,7 @@ export const TABLOU_PROBA: TablouAgent = {
     },
   },
   reguli: [
-    { id: "r-beraria", text: "Berăria Nibiru rămâne cu cel puțin 3 angajați.", adaugataLa: "19:15" },
-    { id: "r-notificari", text: "Notificările către vizitatori pleacă doar după acceptul meu.", adaugataLa: "20:02" },
+    { id: "r-beraria", text: "Berăria Nibiru rămâne cu cel puțin 3 angajați.", sursa: "panou" },
+    { id: "r-notificari", text: "Notificările către vizitatori pleacă doar după acceptul meu.", sursa: "chat" },
   ],
 };

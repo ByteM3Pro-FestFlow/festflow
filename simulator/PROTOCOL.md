@@ -30,6 +30,7 @@ Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziți
               "zone_id": "arena", "start_t": 25200, "end_t": 30600, "popularity": 1.0}],
   "scenarios": [{"id": "seara-demo", "name": "Seara demo", "description": "…"}],
   "scenario": "seara-demo",
+  "moments": [{"id": "tren", "title": "Val de la tren la Acces rapid Est", "text": "…", "start_t": 6000, "end_t": 8700}],
   "settings": [{"key": "walk_speed", "label": "Viteza de mers", "group": "Mișcare", "type": "number",
                 "min": 0.5, "max": 2.0, "step": 0.05, "unit": "m/s", "live": true, "value": 1.15, "help": "…"}],
   "staff_roles": [{"id": "poarta", "name": "Poartă"}, {"id": "securitate", "name": "Securitate"}, {"id": "medical", "name": "Medical"}]
@@ -37,6 +38,10 @@ Mesajele text sunt JSON cu câmpul `type`. Mesajele binare sunt cadre cu poziți
 ```
 
 `hello` mai are două câmpuri despre conexiunea care îl primește, nu despre rulare: `"view_only": true` când conexiunea doar vede simularea și `"pin_control": true` când controlul vine din PIN-ul operatorului. Vezi „Doar vizualizare”, mai jos.
+
+`moments` sunt momentele de urmărit ale scenariului rulat, din `[[moments]]` (vezi `README.md`, „Seara agentului”), în ordinea orelor: `id`, `title` și `text` (o propoziție: la ce să te uiți), `start_t` (când apare primul semn) și `end_t` (când s-a încheiat), în secunde simulate. Un scenariu fără momente trimite o listă goală. Câmpul este opțional: un motor mai vechi nu îl trimite, iar o pagină care nu îl cunoaște îl ignoră.
+
+`hello.run_uid` (adăugat; o pagină veche îl ignoră) este numele opac al rulării, de exemplu `"9f1c0e…"`: 32 de caractere hexazecimale, altul la fiecare rulare nouă, inclusiv după repornirea procesului. Este `run_id` din tabloul operațional trimis la API (`PUT /v1/simulation/operations`, vezi `README.md`, „Tabloul operațional”). Vine din `uuid4`, nu din generatoarele motorului, deci nu schimbă seara. `run_id` numeric rămâne cel de până acum: numără rulările acestui proces, pentru pagină.
 
 `map.pois` sunt punctele de interes din hartă (standuri, toalete, activări ale partenerilor; vezi `map/README.md`): `x`, `y` în metri, `zone_id` este zona care le conține sau id-ul perimetrului pentru promenadă, iar `brand`, `legend` și `legend_section` lipsesc când nu au valoare. `map.poi_categories` dă cele opt categorii în ordinea de afișat (`toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`), cu eticheta și numărul de puncte al fiecăreia. Punctele sunt doar pentru afișare: oamenii din simulare nu merg încă la ele. Cine este în jurul unui punct se află cu `inspect` pe o regiune.
 
@@ -84,7 +89,7 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
   "now_playing": {"performance_id": "nav", "name": "NAV", "start_t": 15000, "end_t": 18900},
   "next_up": {"performance_id": "lil-tecca", "name": "Lil Tecca", "start_t": 19500, "end_t": 24000},
   "incidents": [{"id": 4, "kind": "network_outage", "label": "Rețea căzută", "until_t": 14000}],
-  "publisher": {"enabled": false, "online": true, "phones_offline": false, "queued": 0, "queued_events": 0, "sent_events": 0, "sent_readings": 0, "sent_queue_readings": 0, "sent_devices": 0, "rejected": 0, "errors": 0, "last_error": "", "target": "", "puppet_moves": 0},
+  "publisher": {"enabled": false, "online": true, "phones_offline": false, "queued": 0, "queued_events": 0, "sent_events": 0, "sent_readings": 0, "sent_queue_readings": 0, "sent_devices": 0, "rejected": 0, "errors": 0, "last_error": "", "target": "", "puppet_moves": 0, "operations_enabled": false, "sent_operations": 0, "commands_applied": 0, "commands_refused": 0},
   "events": {"zone_enter": 5100, "zone_exit": 4300, "location": 61000, "approach": 3900, "sensor_readings": 480},
   "phones": {"devices": 2100, "fixes": 410000, "fixes_ignored": 0, "offline_queued": 0},
   "sensors": {"sensors": 155, "queue_sensors": 152, "gate_sensors": 3, "queue": 314, "served": 21500, "abandoned": 1900,
@@ -93,7 +98,8 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
                          "served_30m": 1450, "abandoned": 1100, "wait_s": 1160, "max_wait_s": 1293}],
               "rows": [[12, 160, 840, 95, 30, 210, 3, 1]]},
   "consistency": {"ok": true, "checked_t": 13500.0, "checks": [{"id": "conservation", "label": "Oameni: toți sunt undeva", "ok": true, "severity": "error", "detail": "6000 = 2100 pe drum + 40 la coadă + 2900 înăuntru + 800 plecați + 160 nu au venit"}]},
-  "watch": null
+  "watch": null,
+  "agent": {"enabled": false}
 }
 ```
 
@@ -104,7 +110,7 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 - Rularea pornește oprită (`clock.running: false`), cu viteza 72; cu `festflow-sim run --start` pornește singură, iar `--speed` dă viteza de pornire. `effective_speed` este viteza obținută de fapt; scade sub `speed` când motorul nu ține pasul.
 - `clock.speed` se poate schimba și fără o comandă: scenariul programează schimbări de viteză la ore simulate (`[[clock]]`, vezi `README.md`). Fiecare apare în jurnal, cu `kind: "clock"`.
 - `totals.held` sunt oamenii din scenariu a căror sosire este reținută în modul manual. `totals.queued` sunt cei de la cozile de la intrările în complex; cozile de la poarta Arenei țin de `inside`.
-- `gates[].lanes` este `base_lanes` (schimbat cu comanda `gate`) plus `staff`, personalul de poartă ajuns la post. `wait_s` este coada împărțită la debit.
+- `gates[].lanes` este `base_lanes` (schimbat cu comanda `gate`) plus `staff`, personalul de poartă ajuns la post. `wait_s` este coada împărțită la debit. La o poartă închisă la care stau oameni la coadă, `wait_s` este cât stau ei deja la poarta închisă (de la cea mai târzie dintre clipa închiderii și clipa în care s-a format coada) plus cât ar dura coada dacă poarta s-ar redeschide acum, la debitul pe care îl avea în clipa închiderii: culoarele sau personalul adăugate cât e închisă nu servesc pe nimeni, deci nu schimbă nimic până la redeschidere. La o poartă închisă fără coadă este 0.
 - `paths[].density` este în oameni pe metru pătrat, iar `speed_factor` este viteza de mers față de aleea liberă (între 0,1 și 1).
 - `consistency.checks[].severity` este `error` sau `warn`. Doar un `error` picat face `consistency.ok` fals; orice `error` picat este un defect al motorului. Verificările sunt descrise în `README.md`.
 - `incidents[]` au `id`, `kind`, `label` și, după caz, `until_t` și `zone` (indexul zonei evacuate).
@@ -113,8 +119,11 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 - `in_5m`, `out_5m`, `arrivals_5m` și `departures_5m` acoperă ultimele cinci minute simulate întregi plus minutul în curs.
 - Marionetele sunt telefoane, nu oameni: intră la `zones[].devices`, `phone_devices` și `phone_false`, dar nu la `people`.
 - Marionetele declarate în scenariu (`[[puppets]]`, vezi `README.md`) sunt pe hartă de la începutul rulării, cu eticheta lor, ca și cum ar fi fost adăugate cu `puppet` `add` la 17:00.
+- `publisher.operations_enabled` (adăugat) este adevărat când simulatorul trimite tabloul operațional (`festflow-sim run --publish --operations` sau `FESTFLOW_OPERATIONS=1`), iar `publisher.sent_operations` (adăugat) numără tablourile primite de API. Un tablou refuzat cu 422 crește `publisher.rejected` și apare în `log` ca `error` cu `kind: "operations"` și mesajul serverului; un API fără adresă (404) este spus o singură dată în `last_error`. Fără opțiune, `operations_enabled` este fals, `sent_operations` rămâne 0 și nu pleacă nicio cerere spre `/v1/simulation/operations`.
+- `publisher.commands_applied` și `publisher.commands_refused` (adăugate) numără comenzile din coada backend-ului (`GET /v1/simulation/commands`, vezi „Coada de comenzi” în `README.md`) pe care simulatorul le-a aplicat, respectiv refuzat, de la pornirea procesului. Fiecare comandă se numără o singură dată, oricâte ori ar veni din coadă. Coada se citește doar cu `--operations`; fără opțiune, ambele rămân 0 și nu pleacă nicio cerere spre `/v1/simulation/commands`. Fiecare comandă aplicată sau refuzată este o intrare în `log`, `info` sau `warn`, cu `kind: "agent"` sau `kind: "human"`, după cine a emis-o; problemele de transport (un rezultat respins cu 409 sau 422, o seară golită pe backend) sunt intrări `error` sau `warn` cu `kind: "publisher"`. Niciuna nu numește un angajat. Pagina nu are nevoie de un mesaj nou: o comandă din coadă care schimbă dispecerul trimite și mesajul `settings`, ca un `set` din pagină.
 - Cu `--publish`, marionetele rulării curente se mută și din panoul FestFlow: simulatorul citește `GET /v1/simulation/puppets` de cinci ori pe secundă și, când `sequence` a unei marionete crește, o mută la țintă, ca un `puppet` `move`. Pagina vede mutarea în cadre și în `inspect`, fără un mesaj nou. `publisher.puppet_moves` numără mutările venite așa.
 - Tot cu `--publish`, telefoanele reale ale echipei, pe care puntea de pe Mac le înregistrează în API ca marionete cu eticheta „iPhone …”, apar aici ca marionete: aceleași cadre, același `inspect` (`role: "puppet"`, `device_id` al telefonului, `app: false`). Sunt doar un semn pe hartă: simulatorul nu le înregistrează, nu trimite evenimente pentru ele și nu le numără la oameni sau la telefoane; telefonul real raportează singur. Un `puppet` `move` pe una trimite ținta la `POST /v1/simulation/puppets/{device_id}/move`, iar o țintă schimbată în API o mută aici. Apar când API-ul le listează și dispar când nu le mai listează; `puppet` `remove` pe una este refuzat. Un `puppet` `notify` pe una cere telefonului o notificare de la activarea cea mai apropiată de locul în care se află: simulatorul trimite `POST /v1/simulation/puppets/{device_id}/notify`, fără corp și cu același token, pe firul marionetelor (bucla motorului nu așteaptă rețeaua); API-ul crește `notify_sequence`, iar puntea de pe Mac, care urmărește contorul, afișează notificarea pe telefon. Rezultatul vine ca intrare în `log` cu `kind: "notify"`: `info` „iPhone 1: am cerut o notificare de activare” sau `error` dacă API-ul răspunde 404 (backend neactualizat ori telefonul nu mai este marionetă) sau nu răspunde. Pagina o arată și ca mesaj scurt celui care a apăsat butonul.
+- `agent` (adăugat) este ce arată fila „Agent”: legătura cu backend-ul, starea agentului de pe backend, comenzile din coadă aplicate în rulare și scorul din tabloul operațional. Vezi „Agentul de operațiuni: `status.agent`”, mai jos.
 - Senzorul de la poarta Arenei numără și personalul care trece; cei de la intrările în complex numără doar vizitatori, pentru că personalul nu iese din incintă.
 
 ### `inspect` (răspuns la comanda `inspect`)
@@ -143,7 +152,7 @@ Precizări pentru `inspect`:
 
 ### `log` (când apar intrări noi)
 
-`{"type": "log", "entries": [{"seq": 41, "t": 12000, "level": "info"|"warn"|"error", "kind": "wave"|"gate"|"zone"|"path"|"incident"|"clock"|"settings"|"consistency"|"staff"|"manual"|"lineup"|"publisher"|"notify", "text": "Val de 300 de oameni la Acces rapid Vest"}]}`. La conectare vin ultimele 200.
+`{"type": "log", "entries": [{"seq": 41, "t": 12000, "level": "info"|"warn"|"error", "kind": "wave"|"gate"|"zone"|"path"|"incident"|"clock"|"settings"|"consistency"|"staff"|"manual"|"lineup"|"publisher"|"notify"|"operations"|"agent"|"human", "text": "Val de 300 de oameni la Acces rapid Vest"}]}`. La conectare vin ultimele 200.
 
 ### `settings` (după orice `set`)
 
@@ -171,7 +180,7 @@ Fiecare comandă este JSON cu `cmd` și, opțional, `req` (un număr întors în
 | `incident` | `kind`: `network_outage` (`duration_s`), `artist_delay` (`performance_id`, `delay_s`), `evacuate` (`zone_id`), `arrival_delay` (`delay_s`, întârzie pe cei aflați pe drum), `clear` (`id`) | Injectează sau încheie un incident. La `artist_delay`, concertul se mută cu `delay_s` și își păstrează durata; fiecare concert de după el se mută doar cât să nu înceapă înainte de sfârșitul celui dinainte, fără pauză adăugată, deci o pauză din program absoarbe întârzierea. Niciun concert nu se termină după închidere (06:00): cel care nu mai încape se scurtează. Dacă un concert ar rămâne cu mai puțin decât `min(durata lui, 10 minute)`, comanda este refuzată și nu schimbă nimic („întârzierea ar lăsa IAN fără timp până la închidere”) |
 | `direct` (doar vizitatori) | `target`: `{"agents": [id]}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"region": {"x", "y", "r"}}` sau `{"all": true}`; `action`: `goto` (`zone: id` sau `at: [x, y]`), `leave`, `release` | Dirijează oameni: îi trimite într-o zonă sau într-un punct de pe promenadă, îi scoate din incintă (pe la o poartă deschisă; dacă toate sunt închise, așteaptă la poarta lor) sau îi lasă din nou să decidă singuri. `result: {"affected": 42}` |
 | `puppet` | `action`: `add` (`at: [x, y]`, `ticket?: bool`, `label?`), `move` (`id`, `at: [x, y]`), `remove` (`id`), `auto` (`id`, `on: bool`), `notify` (`id`) | Marioneta: un telefon mutat cu mouse-ul. `move` se poate trimite des, în timpul tragerii; primește `ok`, dar nu și un `status` nou. `result: {"id": 9001}`. `auto` pornește sau oprește mersul automat al unui telefon real și este refuzat pentru o marionetă obișnuită; `result: {"id": 9001, "autowalk": {…}}`. `notify` cere o notificare de activare pe un telefon real (vezi mai sus, la telefoanele reale ale echipei): `result: {"id": 9001}` spune doar că cererea a fost primită, iar rezultatul vine în `log`. Este refuzat pentru o marionetă obișnuită sau alt om („Doar telefoanele reale primesc notificări.”), fără `--publish` și în modul doar vizualizare |
-| `staff` | `action`: `add` (`role`, `count?`, `gate?: id` sau `zone?: id` sau `at?: [x, y]`), `dispatch` (`ids: [id]`, `gate?` sau `zone?` sau `at?`), `remove` (`ids`) | Personal: adaugă, trimite la un post, scoate. Personalul de la o poartă îi dă culoare în plus |
+| `staff` | `action`: `add` (`role`, `count?`, `gate?: id` sau `zone?: id` sau `at?: [x, y]`), `dispatch` (`ids: [id]`, `gate?` sau `zone?` sau `at?`), `remove` (`ids`) | Personal: adaugă, trimite la un post, scoate. Personalul de la o poartă îi dă culoare în plus. Un id repetat în `ids` este refuzat („id repetat”), la `dispatch`, `remove` și `release` |
 | `stand` | `id` (un senzor de coadă, de exemplu `senzor-bar-12`), `open?: bool`, `servers?: int` (1–40) | Închide sau deschide un stand, ori schimbă câți oameni servește deodată. Cei aflați la coada unui stand închis renunță. `result: {"id", "open", "servers"}` |
 | `inspect` | `target`: `{"agent": id}`, `{"group": id}`, `{"wave": id}`, `{"zone": id}`, `{"gate": id}`, `{"path": id}` sau `{"region": {"x", "y", "r"}}` | Întoarce un `inspect` |
 | `watch` | `target` ca la `inspect`, sau `null` | Ținta apare în `status.watch` la fiecare `status` |
@@ -261,14 +270,15 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
                  "staff_ids": [815], "need_id": "gate:poarta-vest"}],
   "score": {"coverage": 0.92, "needs_open": 1, "staff_shortfall": 1, "challenges_open": 1, "challenges_resolved": 3,
             "challenges_failed": 0, "challenges_cleared": 0, "moves": 14,
-            "avg_response_s": 95, "max_gate_wait_s": 240, "uncovered_staff_minutes": 12.5}
+            "avg_response_s": 95, "max_gate_wait_s": 240, "uncovered_staff_minutes": 12.5,
+            "gate_diverted_person_minutes": 0.0}
 }
 ```
 
 - `staff[].state` este `post` (la post), `moving` (în drum spre post), `patrol` (patrulează), `responding` (în drum spre o provocare) sau `working` (lucrează la o provocare). `post.kind` este `gate`, `zone`, `point` sau `patrol`; `post.id` lipsește la `point` și `patrol`. `post.at` este locul postului pe hartă (poarta, centrul zonei sau punctul de pe alee) și lipsește doar la `patrol`. `challenge_id` este provocarea la care răspunde omul, altfel `null`. `need_id` este nevoia pe care o acoperă, dacă există. Pozițiile vin din cadrul binar, după `id`.
 - `needs[]` sunt locurile unde este nevoie de personal acum, ordonate după `severity` (0–1). Câți oameni cere fiecare (`required`) se recalculează la 30 de secunde simulate; câți sunt acolo și câți sunt pe drum (`present`, `en_route`, `shortfall`) se numără în clipa mesajului, deci se potrivesc mereu cu `gates[].staff` și cu `staff[]`. La fel `score.coverage`, `needs_open` și `staff_shortfall`. `kind` este `gate`, `zone`, `path`, `medical` sau `security`; `ref` este id-ul porții, al zonei sau al aleii, ori `challenge:<id>`. `shortfall` este `required − present − en_route`, niciodată sub zero. `x`, `y` dau locul nevoii pe hartă: poarta, centrul zonei, mijlocul aleii sau locul provocării.
 - `decisions[]` sunt ultimele hotărâri ale dispecerului, cele mai noi la sfârșit; apar și în jurnal, cu `kind: "dispatcher"`.
-- `score.coverage` este partea de nevoi acoperite (1 când nu lipsește nimeni). `uncovered_staff_minutes` adună, de la începutul rulării, minutele simulate în care a lipsit câte un om.
+- `score.coverage` este partea de nevoi acoperite (1 când nu lipsește nimeni). `uncovered_staff_minutes` adună, de la începutul rulării, minutele simulate în care a lipsit câte un om. `max_gate_wait_s` este cea mai lungă `gates[].wait_s` văzută la ciclurile de 30 de secunde, deci numără și așteptarea la o poartă închisă cu coadă. `gate_diverted_person_minutes` (adăugat, cumulat) adună, pentru fiecare om trimis spre altă intrare pentru că a lui s-a închis (cei de la coada ei în clipa închiderii și cei care ajung la ea cât e închisă), minutele dintre clipa trimiterii și noua lui oră de sosire; o pagină veche îl ignoră.
 
 ### `status.challenges`
 
@@ -297,19 +307,23 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 | --- | --- | --- | --- |
 | `medical` | `place`, `severity` (1–3, atâția medici) | Doar personal `medical` | Medicii stau la fața locului 4 minute pentru fiecare grad de gravitate; cu mai puțini medici durează mai mult. Pierdută dacă nu ajunge nimeni până la `deadline_t` |
 | `security` | `place`, `guards` (1–6) | Doar `securitate` | 5 minute de lucru cu toți cei ceruți; la fel ca mai sus |
-| `gate_surge` | `gate` (o intrare în complex), `count`, `spread_s`, `lead_s` (0–3600, implicit 0, „Anunțat cu”) | Personalul trimis la acea poartă | Toți intră și așteptarea nu a trecut de `disp_fail_wait_s`. Cu `lead_s`, valul sosește peste atâtea secunde: așteptarea se judecă abia de atunci, termenul se mută cu `lead_s`, iar `text` începe cu „sosesc de la …”. Prognoza dispecerului îl vede doar în ultimele cinci minute dinainte de sosire |
+| `gate_surge` | `gate` (o intrare în complex), `count`, `spread_s`, `lead_s` (0–3600, implicit 0, „Anunțat cu”) | Personalul trimis la acea poartă | Toți intră și așteptarea nu a trecut de `disp_fail_wait_s`. Cât poarta valului e deschisă, se judecă așteptarea ei; cât e închisă, cea mai lungă `gates[].wait_s` dintre intrările în complex (valul stă atunci la cealaltă intrare sau la poarta închisă). Nu se încheie „rezolvată” cât timp cineva din val este încă afară. Cu `lead_s`, valul sosește peste atâtea secunde: așteptarea se judecă abia de atunci, termenul se mută cu `lead_s`, iar `text` începe cu „sosesc de la …”. Prognoza dispecerului îl vede doar în ultimele cinci minute dinainte de sosire |
 | `crowd` | `zone`, `count` | Securitatea trimisă în zonă | Zona are câți oameni de securitate cere, în cel mult 15 minute |
 | `staff_shortage` | `share` (0,05–1), `role` (`any`, `poarta`, `securitate`, `medical`) | — | La cel mult 15 minute după plecare, nicio nevoie nu mai are lipsă |
-| `gate_failure` | `gate` (o intrare în complex), `duration_s` | — | Poarta se redeschide singură; reușită dacă așteptarea la intrările rămase nu a trecut de `disp_fail_wait_s` |
+| `gate_failure` | `gate` (o intrare în complex), `duration_s` | — | Poarta se redeschide singură; reușită dacă `gates[].wait_s` la celelalte intrări în complex, deschise sau închise, nu a trecut de `disp_fail_wait_s`. Doar poarta blocată și coada ei sunt lăsate deoparte; poarta Arenei nu contează |
 
-- La `medical` și `security` cu `gate`, incidentul este lângă poartă, pe aleea ei, și are `gate_id`. `required` și `present` sunt oamenii ceruți și cei ajunși. La `gate_surge` și `crowd`, `required`, `present` și `responders` sunt ale porții sau ale zonei; la `staff_shortage` sunt totalurile tuturor nevoilor; la `gate_failure`, ale celorlalte porți.
+- La `medical` și `security` cu `gate`, incidentul este lângă poartă, pe aleea ei, și are `gate_id`. `required` și `present` sunt oamenii ceruți și cei ajunși. La `gate_surge` și `crowd`, `required`, `present` și `responders` sunt ale porții sau ale zonei; la `staff_shortage` sunt totalurile tuturor nevoilor; la `gate_failure`, ale tuturor celorlalte porți, deschise sau închise.
 - Personalul care răspunde la un incident merge de 1,8 ori mai repede decât de obicei.
 - Un om din personal trimis de mână la locul unui incident (aceeași zonă, aceeași poartă sau la cel mult 20 m pe aceeași alee) intră la `responders` când ajunge, dacă are rolul potrivit și dacă incidentul nu are deja câți oameni cere (`required`); cei în plus rămân acolo ca personal obișnuit.
-- **Un om acoperă un singur lucru.** Cine răspunde la un incident de lângă o poartă nu este numărat și ca un culoar al porții (`gates[].staff`); redevine culoar când incidentul se încheie, dacă a rămas la poartă.
+- **Un om acoperă un singur lucru.** Cine răspunde la un incident de lângă o poartă nu este numărat și ca un culoar al porții (`gates[].staff`); redevine culoar când incidentul se încheie (rezolvat, pierdut sau închis de mână), dacă a rămas la poartă, inclusiv când poarta aceea este chiar postul lui de bază.
 - **Mai multe incidente deodată:** fiecare primește primul om înainte ca vreunul să primească al doilea. Un incident nou, la care nu răspunde nimeni, poate lua un om de la un incident care are cel puțin doi.
 - **Incident pe o alee închisă:** nu este trimis nimeni, iar `text` spune „aleea este închisă: nimeni nu poate ajunge”. Dacă aleea se închide cât cineva este pe drum, omul este chemat înapoi.
 - **Porțile:** `required` este numărul de culoare în plus de care e nevoie pentru ca așteptarea celor de la coadă să nu treacă de `disp_gate_wait_s`. Cât așteptarea este peste țintă, dispecerul nu ia pe nimeni de la poarta aceea, nici pentru un incident.
-- **`series`** are în plus cheile `coverage`, `needs_open` și `staff_shortfall`.
+- **Poarta închisă cu coadă:** cât stau oameni la coada unei porți închise, poarta păstrează nevoia pe care ar avea-o dacă s-ar redeschide acum (cel puțin `disp_gate_min`), cu eticheta „Poartă închisă cu coadă la …”, `detail` „coadă N, poarta închisă, așteptare X min” și gravitatea cel puțin a unei cozi peste țintă. Scorul (`required`, `coverage`, `uncovered_staff_minutes`) păstrează nevoia întreagă, dar dispecerul nu trimite și nu ține acolo mai mult de `disp_gate_min` oameni: o poartă închisă nu servește pe nimeni, deci cine e peste minim poate fi luat pentru alte nevoi. Nevoia se socotește cu culoarele din clipa închiderii. O poartă închisă fără nimeni la coadă nu are nevoie, ca înainte.
+- **Prognoza sosirilor** (nevoile porților, „Val așteptat la …”) numără o singură dată fiecare grup pe drum, inclusiv pe cei trimiși spre altă intrare, și lasă deoparte grupurile care nu vor veni: cele care nu mai vin deloc și cele care ar ajunge după închiderea porților.
+- **Personal pus de mână pe o alee:** cine stă de mână (`staff add` sau `staff dispatch` cu `at`) într-un punct de pe o alee este steward al ei cât timp aleea are nevoie de stewarzi (`path:<id>`): de la sosire, dacă nevoia există atunci, sau de la primul ciclu de 30 de secunde după ce apare. E numărat la `present`, grăbește mersul pe alee și dispecerul nu mai trimite alții. Când nevoia aleii dispare, nu mai este steward, dar rămâne unde a fost pus. Încetează și când pleacă. Cine răspunde la un incident acolo nu este și steward.
+- **Texte în română:** numerele scrise de dispecer în jurnal, în `needs[].detail` și în `challenges[].text` au virgulă zecimală („așteptare 1,3 min”). Câmpurile numerice din JSON rămân numere.
+- **`series`** are în plus cheile `coverage`, `needs_open`, `staff_shortfall` și `gate_diverted_person_minutes` (valoarea cumulată din `score`, la fiecare minut).
 - **`consistency`** are în plus verificarea `staffing`.
 - **Scenarii:** o provocare se programează ca incident, cu `kind = "challenge"`, `challenge = "<fel>"` și câmpurile ei; un punct de pe hartă se scrie `point = [x, y]`, pentru că `at` este ora.
 - **Comenzi programate:** un scenariu poate rula la o oră fixă o comandă obișnuită de operator, cu `kind = "command"`, `cmd = "<comandă>"` și câmpurile ei (de exemplu `cmd = "zone"`, `id = "muzeul-planetelor"`, `pull = 0.2`). Sunt permise doar `gate`, `zone`, `path`, `stand`, `wave`, `staff` și `set`; un punct se scrie tot `point = [x, y]`. Comanda trece prin aceeași validare și lasă aceeași linie în jurnal ca una dată din pagină, dar nu intră în istoricul comenzilor operatorului. În modul manual nu rulează; una refuzată apare în jurnal ca „Incident din scenariu respins: …”, iar seara continuă. Un `cmd` nepermis oprește încărcarea scenariului. Din pagină, `{"cmd": "incident", "kind": "command", …}` este refuzat. Un `set` programat nu trimite mesajul `settings`: pagina vede valoarea nouă la următorul `hello`.
@@ -317,6 +331,33 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 ### `inspect` pentru personal
 
 Pe lângă câmpurile de mai sus, un om din personal are `pinned`, `need_id`, `challenge_id` (dacă răspunde la o provocare) și `shift` (`{"posts": [{"t": 0, "text": "…"}]}`, pe unde a fost mutat). Mai are `staff_state` (ca `staff[].state`), `home` (postul de bază, în forma lui `post` din `staffing`) și `eta_s`.
+
+## Agentul de operațiuni: `status.agent`
+
+Adăugat; o pagină veche îl ignoră, iar o pagină nouă tratează lipsa lui ca pe un flux oprit. Fila „Agent” din pagină îl arată (vezi `README.md`, „Fila Agent”). Este doar de citit: nu există nicio comandă nouă, iar o conexiune doar vizualizare primește exact același bloc.
+
+Este mereu prezent în `status`. Fără fluxul operațional (fără `--publish --operations`) este doar `{"enabled": false}`. Cu el:
+
+```json
+"agent": {
+  "enabled": true,
+  "run_uid": "9f1c0e…",
+  "link": {"pictures_sent": 412, "last_picture_age_s": 0.4, "commands_applied": 7, "commands_refused": 2,
+           "ok": true, "error": null},
+  "backend": {"mode": "autonomous", "status": "running", "available": true, "paused_reason": null},
+  "commands": [{"seq": 9, "t": 13530.0, "issuer": "agent", "kind": "set_gate_lanes",
+                "text": "Acces rapid Vest: 3 culoare de bază", "status": "applied", "code": null,
+                "decision": "5be1c0d2"}],
+  "score": {"now": {…}, "live": {…}, "baselines": {"no_dispatcher": {…}, "dispatcher_only": {…}}}
+}
+```
+
+- `run_uid` este cel din `hello`: numele rulării din tabloul operațional.
+- `link` este legătura cu backend-ul. `pictures_sent` și `commands_applied`, `commands_refused` sunt cifrele din `publisher` (`sent_operations`, `commands_applied`, `commands_refused`), numărate de la pornirea procesului. `last_picture_age_s` sunt secundele reale de când API-ul a primit ultimul tablou, `null` până la primul. `error` este ultima problemă care ține încă (un tablou refuzat, coada de comenzi care nu răspunde, livrarea căzută, întrebarea despre modul agentului cu alt răspuns decât 200 sau 404), `null` când nu este niciuna; o problemă dispare la primul apel reușit pe același drum. `ok` este adevărat când nu este nicio problemă și ultimul tablou a fost primit în ultimele 30 de secunde reale.
+- `backend` este starea agentului de pe backend (`GET /v1/events/{event_id}/agent/mode`, contractul `AgentState`), întrebată pe un fir propriu la 3 secunde reale, deci nu întârzie niciodată un tablou sau un rezultat. Valorile `mode`, `status` și `available` trec așa cum le trimite backend-ul; pagina arată ca text o valoare pe care nu o cunoaște. `paused_reason` este mesajul din `paused_reason` al backend-ului sau `null`. Lipsește cât backend-ul nu are agentul (404), fără nicio eroare; atunci se întreabă din nou la 30 de secunde reale. Orice alt răspuns păstrează ultima stare cunoscută și se vede în `link.error`.
+- `commands` sunt comenzile din coada backend-ului aplicate sau refuzate în această rulare, cea mai nouă prima, cel mult 30. `seq` le numără în rulare, de la 1; `t` este ora simulată la care s-au aplicat; `issuer` este `agent` sau `human`; `kind` este felul acțiunii din contract (`set_gate_lanes`, `move_staff`…; `null` dacă lipsește); `text` spune în română ce cere comanda, cu numele locurilor, iar la una refuzată și motivul; `status` este `applied` sau `refused`; `code` este codul refuzului (`unknown_place`…) sau `null`; `decision` sunt primele 8 caractere ale `decision_id`, sau `null`. O comandă citită din nou nu apare de două ori. Un `restart` golește lista.
+- `score` este blocul `score` al celui mai nou tablou construit (`README.md`, „Tabloul operațional”), nu un calcul nou: `now` (`coverage`, `needs_open`, `staff_shortfall`, `incidents_open`), `live` și, doar pentru o rulare comparabilă cu reperele, `baselines`, tăiate la aceeași oră. Lipsește cât nu există încă niciun tablou. Singura diferență față de tablou: `stand_served`, `stand_abandoned` și `entered` sunt numere de vizitatori, iar o valoare între 1 și 9 devine `null` (pagina scrie „sub 10”). Tabloul poate lăsa deja afară una dintre aceste chei când valoarea este între 1 și 9: pentru ele, o cheie care lipsește înseamnă tot „sub 10”.
+- Niciun câmp nu numește un angajat și niciunul nu are un număr de vizitatori între 1 și 9.
 
 ## Doar vizualizare
 

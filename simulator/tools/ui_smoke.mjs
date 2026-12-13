@@ -1,18 +1,25 @@
 // Smoke test for the control-room protocol, using the UI's own decoder and reducers.
 //
-//   node tools/ui_smoke.mjs [ws://127.0.0.1:8765/ws]
+//   node tools/ui_smoke.mjs [ws://127.0.0.1:8765/ws] [--agent=full|off]
 //
 // Checks: hello, a status, a binary frame that decodes consistently, one inspect
 // round trip (agent if any dots, else the first zone), staff (flag bit 2 and the
 // inspect fields the Personal tab uses), the optional dispatcher / challenges
 // messages when the server sends them, the points of interest in hello.map when
-// present, series, and that the page files are served. Exits non-zero on failure.
+// present, series, the Agent tab rendered from status.agent, and that the page files are
+// served. `--agent=full` requires the tab's three score columns and one applied and one
+// refused command (the mock sends them); `--agent=off` requires the off-state sentence.
+// Exits non-zero on failure.
 
 import { decodeFrame, FLAG } from "../src/festflow_sim/ui/protocol.js";
 import { createState, reduce, applyFrame, watchData } from "../src/festflow_sim/ui/store.js";
 import { Connection } from "../src/festflow_sim/ui/net.js";
+import { localTime } from "../src/festflow_sim/ui/protocol.js";
+import { renderAgent, visibleCommands, OFF_TEXT } from "../src/festflow_sim/ui/agent.js";
 
-const url = process.argv[2] || "ws://127.0.0.1:8765/ws";
+const args = process.argv.slice(2);
+const url = args.find((a) => !a.startsWith("--")) || "ws://127.0.0.1:8765/ws";
+const expectAgent = (args.find((a) => a.startsWith("--agent=")) ?? "").slice("--agent=".length);
 const state = createState();
 const seen = { hello: false, status: false, frame: false, log: 0, unknown: [] };
 const problems = [];
@@ -84,7 +91,7 @@ const conn = new Connection(url, {
 
 async function httpCheck() {
   const base = url.replace(/^ws/, "http").replace(/\/ws$/, "");
-  for (const p of ["/", "/app.js", "/style.css", "/protocol.js", "/store.js", "/sensors.js", "/standqueue.js", "/unitview.js", "/theme.js", "/tokens.css", "/fonts/Inter-Regular.ttf"]) {
+  for (const p of ["/", "/app.js", "/style.css", "/protocol.js", "/store.js", "/sensors.js", "/standqueue.js", "/unitview.js", "/theme.js", "/agent.js", "/tokens.css", "/fonts/Inter-Regular.ttf"]) {
     try {
       const r = await fetch(base + p);
       const ct = r.headers.get("content-type") || "";
@@ -188,6 +195,7 @@ async function run() {
     ok(`unknown command -> error "${e.message}"`);
   }
 
+  agentChecks();
   await staffChecks();
   await dispatcherChecks();
   poiChecks();
@@ -214,6 +222,42 @@ async function staffChecks() {
   check(roles.has(d?.staff_role), `staff_role "${d?.staff_role}" is one of hello.staff_roles`);
   check("post" in (d ?? {}) && "at_post" in (d ?? {}), `staff inspect has post=${JSON.stringify(d?.post)} at_post=${d?.at_post}`);
   check(typeof d?.label === "string" && d.label.length > 0, `staff label "${d?.label}"`);
+}
+
+/** The Agent tab, opened on the status the server sent: status.agent is always there. */
+function agentChecks() {
+  const agent = state.status?.agent;
+  if (!check(agent && typeof agent === "object", `status.agent present (enabled=${agent?.enabled})`)) return;
+  const ctx = { localTime: (t) => localTime(state.hello.clock, t), moments: state.hello.moments, t: state.status.t };
+  const html = renderAgent(agent, ctx);
+  const text = html.replace(/<[^>]+>/g, " ");
+  check(!/<button|<input|<select/.test(html), "the Agent tab has no controls");
+  if (agent.enabled !== true) {
+    check(text.trim() === OFF_TEXT, `Agent tab, feed off: „${text.trim()}”`);
+    if (expectAgent === "full") fail("status.agent is off, --agent=full wanted every part");
+    return;
+  }
+  if (expectAgent === "off") fail("status.agent is on, --agent=off wanted the feed off");
+  const l = agent.link ?? {};
+  check(typeof agent.run_uid === "string" && agent.run_uid === (state.hello.run_uid ?? agent.run_uid), `status.agent.run_uid = ${agent.run_uid}`);
+  check(["pictures_sent", "commands_applied", "commands_refused"].every((k) => Number.isInteger(l[k])) && typeof l.ok === "boolean", `status.agent.link: ${l.pictures_sent} pictures, ${l.commands_applied} applied, ${l.commands_refused} refused, ok=${l.ok}, error=${l.error}`);
+  if (agent.backend) check(typeof agent.backend.mode === "string" && typeof agent.backend.status === "string", `status.agent.backend: ${agent.backend.mode} / ${agent.backend.status}`);
+  else check(text.includes("fără agent pe server"), "no backend agent: the tab says so");
+  const columns = ["Fără dispecer", "Doar dispecer", "Acum"].filter((c) => text.includes(c));
+  if (agent.score?.baselines) check(columns.length === 3, `Agent tab: the three score columns (${columns.join(" | ")})`);
+  else if (agent.score) check(text.includes("Acum") && columns.length === 1, "Agent tab: only „Acum”, no baselines");
+  else ok("status.agent has no score yet");
+  if (expectAgent === "full") check(!!agent.score?.baselines, "--agent=full: the score has baselines");
+  const listed = visibleCommands(agent.commands);
+  const applied = listed.filter((c) => c.status === "applied");
+  const refused = listed.filter((c) => c.status === "refused");
+  for (const c of [applied[0], refused[0]].filter(Boolean)) {
+    const shows = html.includes(c.status === "refused" ? "refuzată" : "aplicată") && (!c.code || html.includes(c.code));
+    check(shows, `Agent tab: a${c.status === "refused" ? " refused" : "n applied"} command (${c.issuer}, ${c.kind}${c.code ? `, ${c.code}` : ""}) renders`);
+  }
+  if (expectAgent === "full") check(applied.length > 0 && refused.length > 0, `--agent=full: one applied and one refused command (${applied.length} / ${refused.length})`);
+  if (!listed.length) check(text.includes("Nicio comandă primită"), "Agent tab: the empty commands state");
+  if (Array.isArray(state.hello.moments) && state.hello.moments.length) check(text.includes("Momente"), `Agent tab: ${state.hello.moments.length} moments`);
 }
 
 const POI_CATEGORIES = new Set(["toilet", "food", "drink", "shop", "activation", "attraction", "service", "medical"]);

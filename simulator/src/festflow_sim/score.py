@@ -28,8 +28,11 @@ decimals, minutes and seconds to one:
 - `gates.by_gate[<gate>]`: `entered` is the gate's `in_total`; `queue_person_minutes` the
   sum over simulated minutes of the people queuing there (`queue:<gate>` series), for the
   site entrances and the Arena gate alike; `peak_queue` the maximum of that series.
-  `gates.queue_person_minutes` is the total over gates; `gates.max_wait_s` the engine's
-  cumulative value.
+  `gates.diverted_person_minutes` is the engine's `gate_diverted_person_minutes`: the
+  minutes lost walking round to another entrance by everyone sent round by a closed one.
+  `gates.queue_person_minutes` is the total over gates plus those diverted minutes: from
+  the visitor's side, walking round a closed gate is time lost at the entrance exactly
+  like queuing. `gates.max_wait_s` is the engine's cumulative value.
 - `incidents`: `resolved`, `failed`, `cleared`, `avg_response_s` are the engine's
   counters (`avg_response_s` is null until someone has answered a challenge). `list`
   comes from the samples, ordered by `started_t` then `id`, with each challenge's last
@@ -81,6 +84,7 @@ TIMELINE_KEYS = (
     "max_gate_wait_s",
     "moves",
     "gate_queue_person_minutes",
+    "gate_diverted_person_minutes",
     "incidents_resolved",
     "incidents_failed",
     "avg_response_s",
@@ -133,6 +137,59 @@ def _queue_kinds(sensors: dict) -> list[dict]:
     return [k for k in sensors["kinds"] if k["mode"] == "queue"]
 
 
+def _counters(engine: Engine) -> dict:
+    """The engine's cumulative counters of a timeline point, read at the engine's time."""
+    st = engine.staffing_status()["score"]
+    kinds = _queue_kinds(engine.queues_status())
+    return {
+        "uncovered_staff_minutes": round(float(st["uncovered_staff_minutes"]), 1),
+        "max_gate_wait_s": round(float(st["max_gate_wait_s"]), 1),
+        "moves": st["moves"],
+        "gate_diverted_person_minutes": round(float(st["gate_diverted_person_minutes"]), 1),
+        "incidents_resolved": st["challenges_resolved"],
+        "incidents_failed": st["challenges_failed"],
+        "avg_response_s": _seconds(st["avg_response_s"]),
+        "stand_served": sum(k["served"] for k in kinds),
+        "stand_abandoned": sum(k["abandoned"] for k in kinds),
+        "entered": engine.arrivals,
+    }
+
+
+def _coverage_mean(series: dict, t: float, closing_t: float) -> float:
+    """The mean of the per-minute `coverage` series from 18:00 up to `t`, capped at
+    closing; 1.0 before 18:00."""
+    points = [
+        v
+        for i, v in enumerate(series.get("coverage", []))
+        if EVENING_T <= GRID_S * (i + 1) <= t and GRID_S * (i + 1) < closing_t
+    ]
+    return round(sum(points) / len(points), 3) if points else 1.0
+
+
+def _queue_minutes(series: dict, gate_id: str, t: float) -> float:
+    """People × minutes at one gate's queue up to `t`."""
+    return round(float(sum(_upto(series.get(f"queue:{gate_id}", []), t))), 1)
+
+
+def totals_now(engine: Engine) -> dict:
+    """The figures of a timeline point (`TIMELINE_KEYS`) for a live engine at its current
+    time, computed by the same code as the timeline: at a grid point of a headless run it
+    equals that point (`tests/test_score.py`). Reading it does not change the evening."""
+    t = engine.t
+    series = engine.series(None)["data"]
+    counters = _counters(engine)
+    return {
+        **counters,
+        # Queue minutes plus the minutes lost walking round a closed gate, as in the timeline.
+        "gate_queue_person_minutes": round(
+            sum(_queue_minutes(series, g.info.id, t) for g in engine.gates)
+            + counters["gate_diverted_person_minutes"],
+            1,
+        ),
+        "coverage_mean": _coverage_mean(series, t, engine.closing_t),
+    }
+
+
 def _sample(engine: Engine, samples: Samples, t: float) -> None:
     for item in engine.challenges_status():
         view = {key: item[key] for key in CHALLENGE_FIELDS}
@@ -143,22 +200,7 @@ def _sample(engine: Engine, samples: Samples, t: float) -> None:
         samples.challenges[item["id"]] = view
     end = t >= samples.until_t
     if t % TIMELINE_STEP_S == 0 or end:
-        st = engine.staffing_status()["score"]
-        kinds = _queue_kinds(engine.queues_status())
-        samples.timeline.append(
-            {
-                "t": float(t),
-                "uncovered_staff_minutes": round(float(st["uncovered_staff_minutes"]), 1),
-                "max_gate_wait_s": round(float(st["max_gate_wait_s"]), 1),
-                "moves": st["moves"],
-                "incidents_resolved": st["challenges_resolved"],
-                "incidents_failed": st["challenges_failed"],
-                "avg_response_s": _seconds(st["avg_response_s"]),
-                "stand_served": sum(k["served"] for k in kinds),
-                "stand_abandoned": sum(k["abandoned"] for k in kinds),
-                "entered": engine.arrivals,
-            }
-        )
+        samples.timeline.append({"t": float(t), **_counters(engine)})
     if end:
         samples.final = engine.status()  # includes the last consistency check
         samples.consistency_failed += _failed_checks(samples.final["consistency"], t)
@@ -249,17 +291,13 @@ def score(engine: Engine, samples: Samples) -> dict:
     closing_t = engine.closing_t
 
     def coverage_mean(t: float) -> float:
-        points = [
-            v
-            for i, v in enumerate(series.get("coverage", []))
-            if EVENING_T <= GRID_S * (i + 1) <= t and GRID_S * (i + 1) < closing_t
-        ]
-        return round(sum(points) / len(points), 3) if points else 1.0
+        return _coverage_mean(series, t, closing_t)
 
     gate_ids = [g["id"] for g in final["gates"]]
+    diverted = round(float(st["gate_diverted_person_minutes"]), 1)
 
     def queue_minutes(gid: str, t: float) -> float:
-        return round(float(sum(_upto(series.get(f"queue:{gid}", []), t))), 1)
+        return _queue_minutes(series, gid, t)
 
     by_gate = {}
     for g in final["gates"]:
@@ -325,7 +363,10 @@ def score(engine: Engine, samples: Samples) -> dict:
         t = point["t"]
         point = {
             **point,
-            "gate_queue_person_minutes": round(sum(queue_minutes(g, t) for g in gate_ids), 1),
+            "gate_queue_person_minutes": round(
+                sum(queue_minutes(g, t) for g in gate_ids) + point["gate_diverted_person_minutes"],
+                1,
+            ),
             "coverage_mean": coverage_mean(t),
         }
         for key in TIMELINE_KEYS:
@@ -354,7 +395,10 @@ def score(engine: Engine, samples: Samples) -> dict:
         },
         "gates": {
             "max_wait_s": round(float(st["max_gate_wait_s"]), 1),
-            "queue_person_minutes": round(sum(queue_minutes(g, until) for g in gate_ids), 1),
+            "queue_person_minutes": round(
+                sum(queue_minutes(g, until) for g in gate_ids) + diverted, 1
+            ),
+            "diverted_person_minutes": diverted,
             "by_gate": by_gate,
         },
         "incidents": incidents,
@@ -398,6 +442,7 @@ def final_figures(result: dict) -> dict:
         "max_gate_wait_s": result["gates"]["max_wait_s"],
         "moves": result["staff"]["moves"],
         "gate_queue_person_minutes": result["gates"]["queue_person_minutes"],
+        "gate_diverted_person_minutes": result["gates"]["diverted_person_minutes"],
         "incidents_resolved": result["incidents"]["resolved"],
         "incidents_failed": result["incidents"]["failed"],
         "avg_response_s": result["incidents"]["avg_response_s"],
