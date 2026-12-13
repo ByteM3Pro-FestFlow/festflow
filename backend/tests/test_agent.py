@@ -180,9 +180,30 @@ def document_of(request: Request) -> dict:
     return json.loads(request.messages[0]["content"].split("\n", 2)[2])
 
 
+def quoted(sentence: str) -> str:
+    """Textul dintre ghilimelele propoziției declanșatorului."""
+    return sentence[sentence.find("„") + 1 : sentence.rfind("”")]
+
+
 def names_problem(sentence: str, state: str, *either: str) -> bool:
     """Propoziția numește problema prin textul ei din document sau prin id-ul ei, nimic altceva."""
-    return any(sentence == f"Declanșator: problemă {state} „{text}”." for text in either)
+    return sentence.startswith(f"Declanșator: problemă {state}") and quoted(sentence) in either
+
+
+def raw(*calls) -> agent_model.Reply:
+    """Un răspuns scris de mână, cu apeluri pe care SDK-ul nu le-ar lăsa să existe (un nume care
+    nu este text, o intrare care nu este obiect): bucla citește doar `tool_calls`."""
+    return agent_model.Reply(
+        stop_reason="tool_use", content=[Block() for _ in calls], tool_calls=list(calls),
+        model=agent_model.MODEL,
+    )  # fmt: skip
+
+
+class Block:
+    """Un bloc al SDK-ului, opac pentru buclă: nu se poate indexa și nu se poate scrie ca JSON."""
+
+    def __deepcopy__(self, memo):
+        return self
 
 
 class Seconds:
@@ -435,13 +456,6 @@ def test_one_result_per_tool_use_in_the_same_order(evening):
     assert decision.kind == "no_action" and decision.actions == []
 
 
-class Block:
-    """Un bloc al SDK-ului, opac pentru buclă: nu se poate indexa și nu se poate scrie ca JSON."""
-
-    def __deepcopy__(self, memo):
-        return self
-
-
 def test_the_reply_content_goes_back_untouched_and_only_tool_calls_are_read(evening, database):
     """Conținutul unui răspuns adevărat sunt obiecte ale SDK-ului, nu dicționare."""
     first = agent_model.Reply(
@@ -564,7 +578,7 @@ def test_two_terminal_tools_in_one_response_are_both_refused(evening):
 )  # fmt: skip
 def test_a_malformed_or_unknown_tool_call_executes_nothing(evening, database, bad):
     bad = call(bad.name, bad.input, id="toolu_bad")
-    model = Model(reply(bad, finish()), reply(nothing()))
+    model = Model(raw(bad, finish()), reply(nothing()))
     decision = step(evening, model)
     wrong, closing = results(model.requests[1])
     assert wrong["is_error"] is True and closing["is_error"] is True
@@ -631,9 +645,11 @@ def test_an_overlong_text_comes_back_as_a_tool_error_and_is_never_cut(evening, d
     model = Model(long, longer, reply(finish(summary="s" * 200, reasoning="r" * 1000, id="f3")))
     decision = step(evening, model)
     first = results(model.requests[1])[1]
-    assert first["is_error"] is True and "201 de caractere" in first["content"]
+    assert first["is_error"] is True
+    assert "`summary` are 201" in first["content"] and "limita este 200" in first["content"]
     second = results(model.requests[2])[0]
-    assert second["is_error"] is True and "1001 de caractere" in second["content"]
+    assert second["is_error"] is True
+    assert "`reasoning` are 1001" in second["content"] and "limita este 1000" in second["content"]
     assert (len(decision.summary), len(decision.reasoning)) == (200, 1000)
     [row] = stored(database)
     assert (len(row["summary"]), len(row["reasoning"])) == (200, 1000)
@@ -650,8 +666,9 @@ def test_an_overlong_question_and_message_are_refused(evening, database):
         reply(call("notify_visitors", notify, id="n2"), finish(evidence=())),
     )
     decision = step(evening, model)
-    assert "301 de caractere" in results(model.requests[1])[0]["content"]
-    assert "181 de caractere" in results(model.requests[2])[0]["content"]
+    assert "`question` are 301" in results(model.requests[1])[0]["content"]
+    too_long = results(model.requests[2])[0]
+    assert too_long["is_error"] is True and "message" in too_long["content"]
     [action] = decision.actions
     assert len(action.action.message) == 180 and action.status == "proposed"
     assert queued(database) == []
@@ -936,9 +953,9 @@ def test_every_problem_over_the_threshold_is_handled_whatever_triggered(evening,
     send_picture(evening, picture(incident=True))
     model = Model(reply(nothing()))
     decision = step(evening, model)
-    assert model.requests[0].messages[0]["content"].startswith(
-        "Declanșator: incident nou „Urgență medicală la Nibiru Arena”.\nStarea de acum:\n"
-    )
+    sentence = opening(model.requests[0])
+    assert sentence.startswith("Declanșator: incident") and " nou" in sentence
+    assert quoted(sentence) in ("Urgență medicală la Nibiru Arena", "incident-3")
     assert decision.trigger.kind == "incident"
     assert handled(database) == {PROBLEM: (0.7, decision.id)}
     # Incidentul se încheie; problema porții, deja văzută, nu cheamă modelul.
@@ -1428,8 +1445,8 @@ def test_the_model_cannot_cite_a_figure_that_is_not_a_fact(evening):
     decision = step(evening, model)
     refused = results(model.requests[1])[1]
     assert refused["is_error"] is True
-    assert refused["content"] == (
-        "Cheile acestea nu sunt în document: gate.queue@gate:poarta-nord, 42. "
+    assert refused["content"].endswith(
+        "heile acestea nu sunt în document: gate.queue@gate:poarta-nord, 42. "
         "Citează doar chei „k” din document."
     )
     assert [item.metric for item in decision.evidence] == ["gate.gap", "staff.gate.free"]

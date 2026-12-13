@@ -72,7 +72,12 @@ def sentences(context, problem_id) -> list[str]:
     """Propoziția buclei pentru problemă și cele care o numesc doar prin id."""
     problem = next(problem for problem in context.problems if problem.id == problem_id)
     written = agent._sentence(Trigger(kind="problem", problem=problem), context)
-    return [written, f"problemă nouă „{problem_id}”.", f"problemă agravată {problem_id}."]
+    return [
+        written,
+        f"problemă nouă „{problem_id}”.",
+        f"problemă agravată, cu id-ul „{problem_id}” din `problems`.",
+        f"problemă agravată {problem_id}.",
+    ]
 
 
 def first_message(sentence, context) -> list[dict]:
@@ -204,7 +209,11 @@ def test_rule_2_for_a_new_incident_named_by_its_label_or_its_id():
     by_label = answer("incident nou „Urgență medicală la Nibiru Arena”.", context)
     assert by_label[0] == move_to("medical", 2, "incident", "incident-3")
     assert answer("incident nou „incident-3”.", context) == by_label
+    assert answer("incident medical nou, cu id-ul „incident-3” din `incidents`.", context) == by_label
     assert answer("incident nou incident-3.", context) == by_label
+    # Și propoziția scrisă de cod, oricare ar fi forma ei.
+    [incident] = [item for item in context.incidents if item.id == "incident-3"]
+    assert answer(Trigger(kind="incident", incident=incident).sentence(), context) == by_label
 
 
 def test_rule_2_without_free_staff_of_the_role_asks_the_human():
