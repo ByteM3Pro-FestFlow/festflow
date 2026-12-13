@@ -147,3 +147,16 @@ test("chat: textele unei cereri care nu a ajuns la agent sunt ale chatului, nu a
   assert.equal(eroareChat({ fel: "forma" }).corp.text, nuRaspunde);
   for (const i of [{ fel: "retea" as const }, { fel: "raspuns" as const, status: 403 }]) assert.doesNotMatch(eroareChat(i).corp.text, /Comanda/);
 });
+
+test("regula nouă: doar spații, caractere de lățime zero sau de control se refuză; acestea se scot din text", () => {
+  const c = (text: string) => regulaDinCorp(JSON.stringify({ text }));
+  for (const gol of ["   ", "\u200b", "\u200b\u200c\u200d", "\u2060\ufeff", "\u0000\u0007\u001f", "\u007f\u0085\u009f", " \u200b \t\n \ufeff "])
+    assert.equal(c(gol), null, JSON.stringify(gol));
+  assert.equal(c(" \u200bNu lăsa\u0007 medicul\ufeff singur.\u200d "), "Nu lăsa medicul singur.");
+  assert.equal(c(`${"x".repeat(280)}\u200b`), "x".repeat(280));
+  assert.equal(c("x".repeat(281)), null);
+});
+
+test("chat: textul pentru prea multe conversații deschise", () => {
+  assert.equal(TEXTE.ocupat, "Sunt prea multe conversații deschise acum. Încearcă din nou peste puțin.");
+});

@@ -11,6 +11,8 @@ export type CodEroare =
   | "anulat"
   /** Chatul: agentul nu este disponibil (503 de la server). */
   | "indisponibil"
+  /** Chatul: sunt deja prea multe conversații deschise în panou (429). */
+  | "ocupat"
   /** O regulă nouă: sunt deja 20 (409 de la server). */
   | "limita_reguli";
 export type Eroare = { ok: false; cod: CodEroare; text: string; decizie?: Decizie };
@@ -103,11 +105,15 @@ export function chatDinCorp(corp: string): { role: "user" | "assistant"; text: s
 }
 
 /** Corpul unei reguli noi: `{ "text": "…" }`; textul fără spațiile de la capete, 1..280 de caractere. */
+/** Lățime zero (U+200B–U+200D, U+2060, U+FEFF) și caracterele de control C0 și C1. */
+const INVIZIBILE = /[\u200B-\u200D\u2060\uFEFF\u0000-\u001F\u007F-\u009F]/g;
+
 export function regulaDinCorp(corp: string): string | null {
   if (corp.length > 2048) return null;
   const x = jsonSigur(corp);
   if (!obiectCu(x, ["text"]) || typeof x.text !== "string") return null;
-  const text = x.text.trim();
+  // Caracterele de lățime zero și cele de control nu se văd: o regulă doar din ele (și spații) e goală.
+  const text = x.text.replace(INVIZIBILE, "").trim();
   return text.length >= 1 && text.length <= LIMITA_REGULA ? text : null;
 }
 
@@ -126,6 +132,7 @@ export const TEXTE: Record<Exclude<CodEroare, "nu_mai_merge" | "negasit">, strin
   server: "Serverul a răspuns cu o eroare. Încearcă din nou.",
   forma: "Serverul a răspuns, dar panoul nu înțelege răspunsul.",
   indisponibil: "Agentul nu este disponibil acum, deci nu poate răspunde.",
+  ocupat: "Sunt prea multe conversații deschise acum. Încearcă din nou peste puțin.",
   limita_reguli: "Sunt deja 20 de reguli. Șterge una ca să o poți salva pe aceasta.",
 };
 
