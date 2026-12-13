@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { esteAngajati, eticheta, etichetaActiune, randuriRezultat, textValoare } from "@/lib/agent/flux";
 import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
-import { ButoaneDecizie, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, idCard, recupereazaFocus } from "./decizie-piese";
+import { ButoaneDecizie, ButonHarta, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, type LaLoc, idCard, locPeHarta, recupereazaFocus } from "./decizie-piese";
 
 export type PropsInspector = {
   /** Decizia aleasă în flux; `null` când nu e aleasă niciuna. */
@@ -15,6 +15,8 @@ export type PropsInspector = {
   comenzi: Pick<ComenziAgent, "accepta" | "respinge" | "anuleaza">;
   oraSerii: string;
   onInchide: () => void;
+  /** Arată locul deciziei pe harta panoului; fără el, inspectorul nu oferă „Arată pe hartă”. */
+  onLoc?: LaLoc;
 };
 
 const ID_INCHIDE = "inspector-inchide";
@@ -35,7 +37,7 @@ export function Inspector({ decizie, ...rest }: PropsInspector) {
   return <Detalii decizie={decizie} {...rest} />;
 }
 
-function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "decizie"> & { decizie: Decizie }) {
+function Detalii({ decizie: d, comenzi, onInchide, onLoc }: Omit<PropsInspector, "decizie"> & { decizie: Decizie }) {
   const radacina = useRef<HTMLDivElement>(null);
 
   // La închidere, focusul care era în inspector se întoarce pe cardul deciziei, ca tastatura să nu-și piardă locul;
@@ -62,6 +64,7 @@ function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "deciz
   }, [d.id]);
 
   const rezultat = d.rezultat ? randuriRezultat(d.rezultat) : [];
+  const loc = locPeHarta(d, onLoc)?.loc;
 
   return (
     <Card
@@ -79,6 +82,12 @@ function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "deciz
           <p className="text-xs text-muted-foreground">
             <time className="font-mono">{d.laOra}</time> · <EtichetaStare e={eticheta(d)} />
           </p>
+          {loc && (
+            <p className="text-xs text-muted-foreground">
+              {loc.nume}
+              <ButonHarta decizie={d} onLoc={onLoc} />
+            </p>
+          )}
         </div>
         <Button id={ID_INCHIDE} variant="ghost" size="sm" className="motion-reduce:transition-none motion-reduce:active:scale-100" onClick={inchide}>
           Închide

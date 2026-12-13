@@ -4,7 +4,7 @@ import { useState } from "react";
 import { type Filtru, filtreaza, numarAsteapta } from "@/lib/agent/flux";
 import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
-import { ID_FILTRU } from "./decizie-piese";
+import { ID_FILTRU, type LaLoc } from "./decizie-piese";
 import { CardDecizie } from "./flux-card";
 
 export type PropsFlux = {
@@ -16,10 +16,12 @@ export type PropsFlux = {
   /** Comenzile pe care fluxul le poate oferi direct pe rând. */
   comenzi: Pick<ComenziAgent, "accepta" | "respinge" | "anuleaza">;
   oraSerii: string;
+  /** Arată locul unei decizii pe harta panoului. */
+  onLoc?: LaLoc;
 };
 
 /** Fluxul deciziilor agentului, cele mai noi întâi: un card pe decizie, iar un clic pe card o deschide în inspector. */
-export function FluxDecizii({ decizii, aleasa, onAlege, comenzi }: PropsFlux) {
+export function FluxDecizii({ decizii, aleasa, onAlege, comenzi, onLoc }: PropsFlux) {
   const [filtru, setFiltru] = useState<Filtru>("toate");
   const optiuni: { id: Filtru; nume: string }[] = [
     { id: "toate", nume: "Toate" },
@@ -60,7 +62,7 @@ export function FluxDecizii({ decizii, aleasa, onAlege, comenzi }: PropsFlux) {
         <ul className="flex flex-col gap-2">
           {vizibile.map((d) => (
             <li key={d.id}>
-              <CardDecizie decizie={d} ales={d.id === aleasa} onAlege={onAlege} comenzi={comenzi} />
+              <CardDecizie decizie={d} ales={d.id === aleasa} onAlege={onAlege} comenzi={comenzi} onLoc={onLoc} />
             </li>
           ))}
         </ul>
