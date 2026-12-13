@@ -137,6 +137,59 @@ def _queue_kinds(sensors: dict) -> list[dict]:
     return [k for k in sensors["kinds"] if k["mode"] == "queue"]
 
 
+def _counters(engine: Engine) -> dict:
+    """The engine's cumulative counters of a timeline point, read at the engine's time."""
+    st = engine.staffing_status()["score"]
+    kinds = _queue_kinds(engine.queues_status())
+    return {
+        "uncovered_staff_minutes": round(float(st["uncovered_staff_minutes"]), 1),
+        "max_gate_wait_s": round(float(st["max_gate_wait_s"]), 1),
+        "moves": st["moves"],
+        "gate_diverted_person_minutes": round(float(st["gate_diverted_person_minutes"]), 1),
+        "incidents_resolved": st["challenges_resolved"],
+        "incidents_failed": st["challenges_failed"],
+        "avg_response_s": _seconds(st["avg_response_s"]),
+        "stand_served": sum(k["served"] for k in kinds),
+        "stand_abandoned": sum(k["abandoned"] for k in kinds),
+        "entered": engine.arrivals,
+    }
+
+
+def _coverage_mean(series: dict, t: float, closing_t: float) -> float:
+    """The mean of the per-minute `coverage` series from 18:00 up to `t`, capped at
+    closing; 1.0 before 18:00."""
+    points = [
+        v
+        for i, v in enumerate(series.get("coverage", []))
+        if EVENING_T <= GRID_S * (i + 1) <= t and GRID_S * (i + 1) < closing_t
+    ]
+    return round(sum(points) / len(points), 3) if points else 1.0
+
+
+def _queue_minutes(series: dict, gate_id: str, t: float) -> float:
+    """People × minutes at one gate's queue up to `t`."""
+    return round(float(sum(_upto(series.get(f"queue:{gate_id}", []), t))), 1)
+
+
+def totals_now(engine: Engine) -> dict:
+    """The figures of a timeline point (`TIMELINE_KEYS`) for a live engine at its current
+    time, computed by the same code as the timeline: at a grid point of a headless run it
+    equals that point (`tests/test_score.py`). Reading it does not change the evening."""
+    t = engine.t
+    series = engine.series(None)["data"]
+    counters = _counters(engine)
+    return {
+        **counters,
+        # Queue minutes plus the minutes lost walking round a closed gate, as in the timeline.
+        "gate_queue_person_minutes": round(
+            sum(_queue_minutes(series, g.info.id, t) for g in engine.gates)
+            + counters["gate_diverted_person_minutes"],
+            1,
+        ),
+        "coverage_mean": _coverage_mean(series, t, engine.closing_t),
+    }
+
+
 def _sample(engine: Engine, samples: Samples, t: float) -> None:
     for item in engine.challenges_status():
         view = {key: item[key] for key in CHALLENGE_FIELDS}
@@ -147,23 +200,7 @@ def _sample(engine: Engine, samples: Samples, t: float) -> None:
         samples.challenges[item["id"]] = view
     end = t >= samples.until_t
     if t % TIMELINE_STEP_S == 0 or end:
-        st = engine.staffing_status()["score"]
-        kinds = _queue_kinds(engine.queues_status())
-        samples.timeline.append(
-            {
-                "t": float(t),
-                "uncovered_staff_minutes": round(float(st["uncovered_staff_minutes"]), 1),
-                "max_gate_wait_s": round(float(st["max_gate_wait_s"]), 1),
-                "moves": st["moves"],
-                "gate_diverted_person_minutes": round(float(st["gate_diverted_person_minutes"]), 1),
-                "incidents_resolved": st["challenges_resolved"],
-                "incidents_failed": st["challenges_failed"],
-                "avg_response_s": _seconds(st["avg_response_s"]),
-                "stand_served": sum(k["served"] for k in kinds),
-                "stand_abandoned": sum(k["abandoned"] for k in kinds),
-                "entered": engine.arrivals,
-            }
-        )
+        samples.timeline.append({"t": float(t), **_counters(engine)})
     if end:
         samples.final = engine.status()  # includes the last consistency check
         samples.consistency_failed += _failed_checks(samples.final["consistency"], t)
@@ -254,18 +291,13 @@ def score(engine: Engine, samples: Samples) -> dict:
     closing_t = engine.closing_t
 
     def coverage_mean(t: float) -> float:
-        points = [
-            v
-            for i, v in enumerate(series.get("coverage", []))
-            if EVENING_T <= GRID_S * (i + 1) <= t and GRID_S * (i + 1) < closing_t
-        ]
-        return round(sum(points) / len(points), 3) if points else 1.0
+        return _coverage_mean(series, t, closing_t)
 
     gate_ids = [g["id"] for g in final["gates"]]
     diverted = round(float(st["gate_diverted_person_minutes"]), 1)
 
     def queue_minutes(gid: str, t: float) -> float:
-        return round(float(sum(_upto(series.get(f"queue:{gid}", []), t))), 1)
+        return _queue_minutes(series, gid, t)
 
     by_gate = {}
     for g in final["gates"]:

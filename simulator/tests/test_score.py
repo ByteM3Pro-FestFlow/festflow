@@ -650,3 +650,29 @@ def test_check_baselines_with_nothing_to_check(make, tmp_path, monkeypatch, caps
 def test_scenario_and_dispatcher_are_required(args, capsys):
     assert cli.main(["score", *args]) == 2
     assert capsys.readouterr().out == ""
+
+
+# ---------------------------------------------------------------------- live totals
+
+
+@pytest.mark.parametrize("dispatcher", [True, False], ids=["on", "off"])
+def test_totals_now_equals_the_timeline_point(dispatcher):
+    """`totals_now` on a live engine, read at every 600-second grid point of a headless
+    run (a callable in the script runs at that instant, before the sample), equals the
+    timeline point the score keeps for it."""
+    seen: dict[float, dict] = {}
+
+    def read(engine: Engine) -> None:
+        seen[engine.t] = score.totals_now(engine)
+
+    script = [(float(t), read) for t in range(600, 48601, 600)]
+    engine, samples = score.run_evening(
+        "seara-provocari", {"dispatcher": dispatcher}, script=script
+    )
+    result = score.score(engine, samples)
+    assert len(seen) == 81 and samples.refused == []
+    for t, live in seen.items():
+        point = score.score_at(result, t)
+        assert point["t"] == t
+        assert live == {k: point[k] for k in score.TIMELINE_KEYS}, t
+    assert result == provocari(dispatcher)  # reading it did not change the evening

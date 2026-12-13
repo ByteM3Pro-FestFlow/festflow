@@ -16,6 +16,7 @@ import os
 import sys
 import time
 import traceback
+import uuid
 from pathlib import Path
 
 from websockets.asyncio.server import ServerConnection, serve
@@ -29,6 +30,7 @@ from .demo_map.projection import to_local, to_wgs84
 from .engine import CommandError, Engine, World, list_scenarios, load_lineup, load_scenario
 from .engine.autowalk import STOPPED_BY_DRAG
 from .engine.core import GONE, PUPPET
+from .operations import build_picture, load_baselines
 from .publisher import Publisher
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -42,6 +44,10 @@ AUTOWALK_SEND_S = 2.0
 # What a view-only connection may send: these read the simulation or change only what
 # that one page receives. Anything else, also a command added later, is refused.
 READ_ONLY_COMMANDS = frozenset({"inspect", "watch", "series", "subscribe"})
+# The operations picture: one every 30 simulated seconds, and at least one every 20 real
+# seconds, also while the clock stands (README, „Tabloul operațional”).
+OPERATIONS_GRID_S = 30.0
+OPERATIONS_EVERY_WALL_S = 20.0
 VIEW_ONLY_MESSAGE = "Doar vizualizare. Introdu PIN-ul operatorului pentru control."
 
 
@@ -71,6 +77,8 @@ class ControlRoom:
         self.engine: Engine
         self._status_due = 0.0
         self._clock_due = 0.0
+        self._operations_wall = 0.0  # when the last operations picture was handed over
+        self._operations_next_t = 0.0  # the next multiple of 30 simulated seconds
         self._new_run(scenario_id, overrides)
         if publisher.enabled and publisher.waiting:
             text = "API-ul păstrează datele pe care le are până la „Pornește”"
@@ -88,6 +96,9 @@ class ControlRoom:
         )
         self.scenario_id = scenario_id
         self.run_id += 1
+        # The run's name for the API: new for every run, also after a restart of the
+        # process. Random on purpose, from the wall, never from an engine generator.
+        self.run_uid = uuid.uuid4().hex
         self.running = False
         self.real_phones: dict[str, int] = {}  # device_id -> its marker in this engine
         self._favs_given: dict[str, list[str]] = {}  # the favourites the engine has of each
@@ -97,6 +108,45 @@ class ControlRoom:
         self._follow_speed_plan()
         self._sync_sensor_window()
         self._push_clock()
+        self._baselines = load_baselines(scenario_id) if self.publisher.operations_enabled else None
+        self.offer_operations()
+
+    def offer_operations(self, now: float | None = None) -> bool:
+        """Build the operations picture now and hand it to the publisher, which keeps only
+        the newest. Outside the engine's event loop, between two calls that advance it.
+        Nothing happens without `--operations`. Returns whether a picture was built."""
+        if not self.publisher.operations_enabled:
+            return False
+        e = self.engine
+        picture = build_picture(
+            e, event_id=self.publisher.event_id, run_id=self.run_uid, baselines=self._baselines
+        )
+        self.publisher.offer_operations(picture)
+        self._operations_wall = time.monotonic() if now is None else now
+        self._operations_next_t = (e.t // OPERATIONS_GRID_S + 1) * OPERATIONS_GRID_S
+        return True
+
+    def operations_due(self, now: float | None = None) -> bool:
+        """One picture when the engine crossed a multiple of 30 simulated seconds (one
+        only, at the engine's time, however many it crossed), or when 20 real seconds went
+        by without one. Returns whether a picture was built."""
+        if not self.publisher.operations_enabled:
+            return False
+        now = time.monotonic() if now is None else now
+        if (
+            self.engine.t >= self._operations_next_t
+            or now - self._operations_wall >= OPERATIONS_EVERY_WALL_S
+        ):
+            return self.offer_operations(now)
+        return False
+
+    def pull_operations_errors(self) -> int:
+        """Pictures the API refused (422): each one is an error in the log, with the
+        server's message. Returns how many were written."""
+        errors = self.publisher.take_operations_errors()
+        for text in errors:
+            self.engine.log("error", "operations", text)
+        return len(errors)
 
     def autostart(self, speed: float | None = None, start: bool = False) -> None:
         """`festflow-sim run --speed N --start`: what the operator would otherwise do in
@@ -139,6 +189,7 @@ class ControlRoom:
         message["view_only"] = bool(client and client.view_only)
         message["pin_control"] = bool(client and client.public and not client.view_only)
         message["run_id"] = self.run_id
+        message["run_uid"] = self.run_uid
         message["scenario"] = self.scenario_id
         message["scenarios"] = [
             {"id": s.id, "name": s.name, "description": s.description} for s in list_scenarios()
@@ -216,6 +267,7 @@ class ControlRoom:
             self._drain()
             self._follow_speed_plan()
             self._push_clock()
+            self.offer_operations()
             return [{"type": "ok", "req": req, "result": {"t": e.t}}]
         if name == "restart":
             scenario_id = c.get("scenario") or self.scenario_id
@@ -284,6 +336,8 @@ class ControlRoom:
             if moved.external:  # a real phone: the API gets the target, the bridge follows
                 lon, lat = to_wgs84(self.world.map.anchor, e.pos(moved))
                 self.publisher.move_real_phone(moved.device_id, lat, lon)
+        if name != "puppet":  # a puppet is a phone: nothing of it is in the picture
+            self.offer_operations()  # the backend sees a change made by hand at once
         out = [{"type": "ok", "req": req, "result": result}]
         if name == "set":
             out.append({"_broadcast": {"type": "settings", "values": dict(e.s)}})
@@ -421,6 +475,7 @@ class ControlRoom:
         self.effective_speed += 0.2 * (achieved - self.effective_speed)
         self._drain()
         self._follow_speed_plan()
+        self.operations_due()
         if e.t >= e.end_t:
             self.running = False
             e.log("info", "clock", "Seara s-a încheiat")
@@ -467,7 +522,9 @@ class ControlRoom:
                 self.sync_favorites()
                 self.pull_puppets()
                 self.pull_notifications()
+                self.pull_operations_errors()
                 self.advance(wall_dt)
+                self.operations_due()  # also while the clock stands
                 self.push_autowalk()
             except Exception:  # an engine bug must be visible, not fatal
                 traceback.print_exc()
