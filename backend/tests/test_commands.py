@@ -533,12 +533,16 @@ def test_a_later_enqueue_waits_until_an_open_one_commits(api):
                     )
 
             task = asyncio.ensure_future(enqueue_b())
-            # Cât A este deschisă, B nu termină și coada nu arată nimic.
-            done, _ = await asyncio.wait({task}, timeout=0.5)
+            # Cât A este deschisă, B stă la `order_lock` și coada nu arată nimic. Fără blocare,
+            # B s-ar încheia întâi: se vede imediat, fără să depindă de vreo durată.
+            waiting = asyncio.ensure_future(waiting_at_a_lock(engine))
+            await asyncio.wait({task, waiting}, return_when=asyncio.FIRST_COMPLETED)
+            finished_early = task.done()
+            waiting.cancel()
             during = await commands.pending(engine)
             await transaction.commit()
             second = await asyncio.wait_for(task, timeout=10)
-        return first, second, bool(done), during
+        return first, second, finished_early, during
 
     first, second, finished_early, during = api.portal.call(scenario)
     assert not finished_early
@@ -749,27 +753,57 @@ def answer(api, method: str, path: str):
         return f"{type(error).__name__}: {str(error)[:200]}"
 
 
+def waits(postgres_dsn, wait_event: str, timeout: float = 10.0) -> None:
+    """Așteaptă până când o tranzacție stă la o blocare de felul dat (`pg_stat_activity`).
+
+    `advisory` este blocarea serii; `transactionid` este un rând ținut de altă tranzacție.
+    Fiecare întrebare este o tranzacție nouă, deci vede starea de acum.
+    """
+    deadline = time.monotonic() + timeout
+    with psycopg.connect(postgres_dsn, autocommit=True) as watcher:
+        while not watcher.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+            "AND wait_event_type = 'Lock' AND wait_event = %s",
+            [wait_event],
+        ).fetchone()[0]:
+            assert time.monotonic() < deadline, f"nicio tranzacție nu stă la {wait_event}"
+            time.sleep(0.01)
+
+
 def test_a_reset_racing_a_poll_never_deadlocks(api, database, postgres_dsn):
     """Scenariul verificării: citirea ia rândurile pe index, golirea în ordinea din tabel.
 
     A treia conexiune ține o comandă din mijloc, ca citirea să rămână la jumătatea rândurilor cât
-    pornește golirea. Fără blocarea serii la citire, cele două se blocau reciproc.
+    pornește golirea. Fără blocarea serii la citire, cele două se blocau reciproc. Nimic nu
+    doarme: testul așteaptă până când baza arată fiecare tranzacție la blocarea ei.
     """
     fill_applied(database, 10_000)
     # Ordinea din tabel este C, B, A, iar cea din index A, B, C: rândul ținut este B.
     middle = shuffled_stale(database, 3)[1]
-    holder = psycopg.connect(postgres_dsn)
-    try:
-        holder.execute("SELECT 1 FROM simulation_commands WHERE id = %s FOR UPDATE", [middle])
-        with ThreadPoolExecutor(2) as pool:
-            poll = pool.submit(answer, api, "get", POLL)
-            time.sleep(0.5)
-            reset = pool.submit(answer, api, "post", RESET)
-            time.sleep(1.0)
-            holder.commit()
-            results = (poll.result(timeout=30), reset.result(timeout=30))
-    finally:
-        holder.close()
+    finished: list[str] = []
+
+    def timed(name, method, path):
+        try:
+            return answer(api, method, path)
+        finally:
+            finished.append(name)
+
+    with ThreadPoolExecutor(2) as pool:
+        holder = psycopg.connect(postgres_dsn)
+        try:
+            holder.execute("SELECT 1 FROM simulation_commands WHERE id = %s FOR UPDATE", [middle])
+            poll = pool.submit(timed, "poll", "get", POLL)
+            # Citirea a luat blocarea serii și stă la rândul B.
+            waits(postgres_dsn, "transactionid")
+            reset = pool.submit(timed, "reset", "post", RESET)
+            # Ordinea în care au luat blocările: citirea ține blocarea serii și stă la rândul B;
+            # golirea stă la blocarea serii, deci nu a atins niciun rând. Niciuna nu s-a încheiat.
+            waits(postgres_dsn, "advisory")
+            assert finished == []
+        finally:
+            # Eliberează rândul B și când testul pică, altfel firele ar aștepta la nesfârșit.
+            holder.close()
+        results = (poll.result(timeout=30), reset.result(timeout=30))
     assert results == (200, 204)
     assert database.execute("SELECT count(*) FROM simulation_commands").fetchone() == (0,)
 
