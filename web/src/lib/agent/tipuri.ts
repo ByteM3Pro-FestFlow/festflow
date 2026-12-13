@@ -97,17 +97,20 @@ export type PoartaPersonal = {
   /** Vârsta tabloului operațional, în secunde, cum o spune serverul; `null` când nu o spune. */
   laOra: string; vechimeSec: number | null; invechit: boolean;
 };
-/** `null`: simulatorul nu trimite cifra (de exemplu, timpul de răspuns înainte de primul incident). */
+/**
+ * `null`: simulatorul nu trimite cifra (de exemplu, timpul de răspuns înainte de primul incident) sau a trimis una
+ * negativă, pe care contractul nu o permite.
+ */
 export type Scor = {
-  acoperireMedie: number;          // 0..1, media de la începutul serii
-  minuteNeacoperite: number;       // minute-om
-  asteptareMaxSec: number;
+  acoperireMedie: number | null;          // 0..1, media de la începutul serii
+  minuteNeacoperite: number | null;       // minute-om
+  asteptareMaxSec: number | null;
   minuteCoadaPorti: number | null; // minute-om petrecute la cozile porților
-  incidenteRezolvate: number; incidentePierdute: number;
+  incidenteRezolvate: number | null; incidentePierdute: number | null;
   raspunsMediuSec: number | null;
   serviti: number | null; renuntari: number | null;   // la standuri
   intrati: number | null;
-  mutari: number;                  // mutări de angajați
+  mutari: number | null;                  // mutări de angajați
 };
 /** Scorul simulatorului pentru rularea de acum și pentru cele două rulări de referință ale aceleiași seri. */
 export type TreiScoruri = {

@@ -486,22 +486,61 @@ test("focusul merge pe card, apoi pe titlul inspectorului, apoi pe filtru", () =
   assert.equal(tintaFocus(lant, exista([])), null);
 });
 
-test("o cifră negativă venită greșit de la server este o liniuță, oricare ar fi unitatea", () => {
-  for (const unitate of [undefined, "angajați", "oameni", "s", "%", "raport", "culoare"])
-    assert.equal(textValoare({ fel: "valoare", n: -5 }, unitate, false), "–", String(unitate));
-  assert.equal(textValoare({ fel: "valoare", n: -3 }, "angajați", true), "–");
-  assert.deepEqual(vizibila({ fel: "valoare", n: -5 }, false), { fel: "lipsa" });
-  assert.equal(textCifra({ fel: "valoare", n: -5 }), "–");
-  assert.equal(textCifra({ fel: "valoare", n: -5 }, "min"), "–");
-  // −0 rămâne zero.
-  assert.equal(textCifra({ fel: "valoare", n: -0 }), "0");
+// Cifrele cu semn: `GateStaffingRow.gap` e negativ când sunt angajați în plus, iar `Evidence.value` și cifrele
+// rezultatului nu au minim. Un număr negativ finit e o cifră ca oricare: cu semnul minus adevărat (U+2212) și în verdict.
+test("o cifră negativă se arată cu semnul minus, în orice unitate", () => {
+  // Dovada `gate.gap`, în angajați: doi în plus.
+  assert.equal(textValoare({ fel: "valoare", n: -2 }, "angajați", false), "−2 angajați");
+  assert.equal(textValoare({ fel: "valoare", n: -1 }, "angajați", false), "−1 angajat");
+  assert.equal(textValoare({ fel: "valoare", n: -20 }, "angajați", false), "−20 de angajați");
+  // Fără unitate (`count`), culoare și o unitate necunoscută panoului.
+  assert.equal(textValoare({ fel: "valoare", n: -3 }, undefined, false), "−3");
+  assert.equal(textValoare({ fel: "valoare", n: -1 }, "culoare", false), "−1 culoar");
+  assert.equal(textValoare({ fel: "valoare", n: -2 }, "culoare", false), "−2 culoare");
+  assert.equal(textValoare({ fel: "valoare", n: -5 }, "min", false), "−5 min");
+  assert.equal(textValoare({ fel: "valoare", n: -1240 }, "oameni", false), "−1.240 de oameni");
+  assert.equal(textValoare({ fel: "valoare", n: -0.05 }, "raport", false), "−5%");
+  assert.equal(textValoare({ fel: "valoare", n: -5 }, "%", false), "−5%");
+  assert.equal(textValoare({ fel: "valoare", n: -95 }, "s", false), "−1 min 35 s");
+  assert.deepEqual(vizibila({ fel: "valoare", n: -5 }, false), { fel: "valoare", n: -5 });
+  assert.equal(textCifra({ fel: "valoare", n: -5 }), "−5");
+  assert.equal(textCifra({ fel: "valoare", n: -5 }, "min"), "−5 min");
 });
 
-test("o cifră negativă nu intră într-un verdict „mai bine” sau „mai rău”", () => {
-  const [r] = randuriRezultat({
+test("doar un număr care nu e finit e „–”; −0 este 0", () => {
+  for (const unitate of [undefined, "angajați", "oameni", "s", "%", "raport", "culoare", "min"])
+    for (const n of [NaN, Infinity, -Infinity]) assert.equal(textValoare({ fel: "valoare", n }, unitate, false), "–", `${n} ${unitate}`);
+  assert.equal(textCifra({ fel: "valoare", n: -0 }), "0");
+  assert.equal(textValoare({ fel: "valoare", n: -0 }, "raport", false), "0%");
+  assert.equal(textValoare({ fel: "valoare", n: -0.001 }, "raport", false), "0%");
+  assert.equal(textSecunde(-0), "0 s");
+});
+
+test("o cifră despre vizitatori rămâne ascunsă sub 10 și cu semnul minus", () => {
+  assert.equal(textValoare({ fel: "valoare", n: -5 }, "oameni", true), "prea puțini");
+  assert.equal(textValoare({ fel: "valoare", n: -12 }, "oameni", true), "−12 oameni");
+});
+
+test("o cifră negativă intră în verdict ca oricare alta", () => {
+  const [lipsa, ocupare, creste] = randuriRezultat({
     masuratLa: "21:50",
-    randuri: [{ eticheta: "Coadă", inainte: { fel: "valoare", n: -5 }, dupa: { fel: "valoare", n: 20 }, maiBine: "scade", vizitatori: false }],
+    randuri: [
+      // `gate.gap`: 2 lipsă → 1 în plus; mai puțin e mai bine.
+      { eticheta: "Lipsă la poartă", inainte: { fel: "valoare", n: 2 }, dupa: { fel: "valoare", n: -1 }, unitate: "angajați", maiBine: "scade", vizitatori: false },
+      // `zone.occupancy_change`, ca raport: 10% → −5%.
+      { eticheta: "Schimbarea ocupării", inainte: { fel: "valoare", n: 0.1 }, dupa: { fel: "valoare", n: -0.05 }, unitate: "raport", maiBine: "scade", vizitatori: false },
+      { eticheta: "Culoare libere", inainte: { fel: "valoare", n: -2 }, dupa: { fel: "valoare", n: -1 }, unitate: "culoare", maiBine: "scade", vizitatori: false },
+    ],
   });
-  assert.equal(r.sens, null);
-  assert.equal(r.text, "Coadă – → 20");
+  assert.equal(lipsa.text, "Lipsă la poartă 2 angajați → −1 angajat, mai bine");
+  assert.equal(lipsa.sens, "mai bine");
+  assert.equal(ocupare.text, "Schimbarea ocupării 10% → −5%, mai bine");
+  assert.equal(creste.text, "Culoare libere −2 culoare → −1 culoar, mai rău");
+});
+
+test("culoarele, cu pluralul românesc", () => {
+  assert.equal(textValoare({ fel: "valoare", n: 1 }, "culoare", false), "1 culoar");
+  assert.equal(textValoare({ fel: "valoare", n: 2 }, "culoare", false), "2 culoare");
+  assert.equal(textValoare({ fel: "valoare", n: 20 }, "culoare", false), "20 de culoare");
+  assert.equal(textValoare({ fel: "valoare", n: 0 }, "culoare", false), "0 culoare");
 });

@@ -152,10 +152,13 @@ export function stareAgentDinApi(x: unknown): Mapat<{ mod: ModAgent; stare: Star
 
 // --- Cifre ---------------------------------------------------------------------------------------------------------
 
-/** O estimare despre oameni: ascunsă sub 10 telefoane, lipsă fără `people`. */
+/**
+ * O estimare despre oameni: ascunsă sub 10 telefoane, lipsă fără `people`. Regula datelor se aplică închis la eroare:
+ * doar `hidden: false` lasă cifra să treacă; `hidden` lipsă sau de alt tip (de exemplu textul "true") o ascunde.
+ */
 function cifraEstimare(e: unknown): Cifra {
   if (!obiect(e)) return { fel: "lipsa" };
-  if (e.hidden === true) return { fel: "ascuns" };
+  if (e.hidden !== false) return { fel: "ascuns" };
   return numar(e.people) ? { fel: "valoare", n: e.people } : { fel: "lipsa" };
 }
 
@@ -412,20 +415,24 @@ const esteTotal = (t: unknown): t is J =>
   numar(t.incidents_failed) &&
   numar(t.moves);
 
+/**
+ * Totalurile unei rulări. Toate câmpurile au `minimum: 0` în contract: o valoare negativă este o eroare a datelor și
+ * devine `null` („–”) aici, nu în textele comune, care arată cifrele cu semn ca atare.
+ */
 function scor(t: J): Scor {
-  const nr = (v: unknown) => (numar(v) ? v : null);
+  const nr = (v: unknown) => (numar(v) && v >= 0 ? v + 0 : null);
   return {
-    acoperireMedie: t.coverage_mean as number,
-    minuteNeacoperite: t.uncovered_staff_minutes as number,
-    asteptareMaxSec: t.max_gate_wait_seconds as number,
+    acoperireMedie: nr(t.coverage_mean),
+    minuteNeacoperite: nr(t.uncovered_staff_minutes),
+    asteptareMaxSec: nr(t.max_gate_wait_seconds),
     minuteCoadaPorti: nr(t.gate_queue_person_minutes),
-    incidenteRezolvate: t.incidents_resolved as number,
-    incidentePierdute: t.incidents_failed as number,
+    incidenteRezolvate: nr(t.incidents_resolved),
+    incidentePierdute: nr(t.incidents_failed),
     raspunsMediuSec: nr(t.mean_response_seconds),
     serviti: nr(t.stand_served),
     renuntari: nr(t.stand_abandoned),
     intrati: nr(t.entered),
-    mutari: t.moves as number,
+    mutari: nr(t.moves),
   };
 }
 

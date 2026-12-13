@@ -74,17 +74,17 @@ type SPoartaPersonal = {
   invechit: boolean;
 };
 type SScor = {
-  acoperireMedie: number;
-  minuteNeacoperite: number;
-  asteptareMaxSec: number;
+  acoperireMedie: number | null;
+  minuteNeacoperite: number | null;
+  asteptareMaxSec: number | null;
   minuteCoadaPorti: number | null;
-  incidenteRezolvate: number;
-  incidentePierdute: number;
+  incidenteRezolvate: number | null;
+  incidentePierdute: number | null;
   raspunsMediuSec: number | null;
   serviti: number | null;
   renuntari: number | null;
   intrati: number | null;
-  mutari: number;
+  mutari: number | null;
 };
 type STreiScoruri = {
   laOra: string;

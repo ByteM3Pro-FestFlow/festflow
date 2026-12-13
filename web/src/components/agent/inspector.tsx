@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import { FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { esteAngajati, eticheta, etichetaActiune, randuriRezultat, textValoare } from "@/lib/agent/flux";
+import { esteAngajati, eticheta, etichetaActiune, etichetaSimulat, randuriRezultat, textValoare } from "@/lib/agent/flux";
 import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 import { ButoaneDecizie, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, idCard, recupereazaFocus } from "./decizie-piese";
@@ -87,10 +87,10 @@ function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "deciz
 
       <div className="flex flex-col gap-4 px-(--card-spacing) text-sm">
         <div className="flex flex-col gap-1.5">
-          {d.simulat && (
+          {etichetaSimulat(d) && (
             <p className="flex items-center gap-1.5 text-xs font-medium">
               <FlaskConical aria-hidden className="size-3.5" />
-              Date simulate
+              {etichetaSimulat(d)}
             </p>
           )}
           <p className="text-muted-foreground">{d.motiv}</p>

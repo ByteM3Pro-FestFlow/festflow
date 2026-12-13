@@ -1,6 +1,6 @@
 // Ce arată fluxul deciziilor și inspectorul: eticheta stării, butoanele, dovezile de pe card, rezultatul după 10 minute
 // și comenzile aflate în zbor. Totul e pur, ca să se poată testa fără browser; componentele doar îl afișează.
-import { plural, stareaDeciziei, textCifra, textSecunde } from "./text.ts";
+import { numarCuSemn, plural, stareaDeciziei, textCifra, textSecunde } from "./text.ts";
 import type { Actiune, Cifra, Decizie, Raspuns, Rezultat, StareActiune } from "./tipuri";
 
 /**
@@ -85,6 +85,9 @@ export function butoane(d: Decizie): Butoane {
   };
 }
 
+/** Eticheta datelor simulate din inspector: vine din `Decision.simulated` al fiecărei decizii. */
+export const etichetaSimulat = (d: Decizie): string | null => (d.simulat ? "Date simulate" : null);
+
 /** Numele locului din prima acțiune care are unul. */
 export const locDecizie = (d: Decizie): string | null => d.actiuni.find((a) => a.loc)?.loc?.nume ?? null;
 
@@ -103,21 +106,25 @@ export const textOameni = (n: number) => plural(n, "om", "oameni");
 export const esteAngajati = (unitate?: string) => unitate === "angajați";
 
 /**
- * Cifra pe care o vede omul: o cifră despre vizitatori sub 10 devine ascunsă (chiar dacă serverul o trimite, ca să nu
- * apară niciodată un grup mai mic de 10 persoane), un număr care nu e finit sau e negativ devine lipsă, iar −0 devine 0.
- * Cifrele dovezilor și ale rezultatului sunt numărători, durate sau oameni: una negativă e o eroare a datelor, deci
- * se arată ca liniuță și nu intră în niciun verdict.
+ * Cifra pe care o vede omul: o cifră despre vizitatori sub 10 (în valoare absolută) devine ascunsă, chiar dacă serverul
+ * o trimite, ca să nu apară niciodată un grup mai mic de 10 persoane; un număr care nu e finit devine lipsă, iar −0
+ * devine 0. Un număr negativ finit rămâne cifră: contractul are cifre cu semn (o lipsă de angajați negativă înseamnă
+ * angajați în plus, o schimbare a ocupării poate scădea), deci se arată cu minus și intră în verdict.
  * Regula celor 10 ține de `vizitatori`, nu de unitate: „5 persoane” e la fel de ascuns ca „5”.
  */
 export function vizibila(c: Cifra, vizitatori: boolean): Cifra {
   if (c.fel !== "valoare") return c;
-  if (!Number.isFinite(c.n) || c.n < 0) return { fel: "lipsa" };
-  if (vizitatori && c.n > 0 && c.n < 10) return { fel: "ascuns" };
+  if (!Number.isFinite(c.n)) return { fel: "lipsa" };
+  const marime = Math.abs(c.n);
+  if (vizitatori && marime > 0 && marime < 10) return { fel: "ascuns" };
   return c.n === 0 ? { fel: "valoare", n: 0 } : c;
 }
 
+/** Culoarele de la porți: „1 culoar”, „2 culoare”, „20 de culoare”. */
+export const textCuloare = (n: number) => plural(n, "culoar", "culoare");
+
 /**
- * O cifră cu unitatea ei, cum se arată omului, după `vizibila`. Unitățile: „angajați” și „oameni” cu plural, „s” ca
+ * O cifră cu unitatea ei, cum se arată omului, după `vizibila`. Unitățile: „angajați”, „oameni” și „culoare” cu plural, „s” ca
  * durată, „%” lipit de număr, „raport” (o parte din 1) ca procent; orice altă unitate se scrie după număr.
  */
 export function textValoare(c: Cifra, unitate: string | undefined, vizitatori: boolean): string {
@@ -131,10 +138,12 @@ export function textValoare(c: Cifra, unitate: string | undefined, vizitatori: b
       return textOameni(n);
     case "s":
       return textSecunde(n);
+    case "culoare":
+      return textCuloare(n);
     case "%":
-      return `${n.toLocaleString("ro-RO")}%`;
+      return `${numarCuSemn(n)}%`;
     case "raport":
-      return `${Math.round(n * 100) || 0}%`;
+      return `${numarCuSemn(Math.round(n * 100) || 0)}%`;
     default:
       return textCifra(v, unitate);
   }

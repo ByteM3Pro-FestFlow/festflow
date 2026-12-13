@@ -16,7 +16,8 @@ import {
   SURSA_NECUNOSCUTA,
 } from "./din-api.ts";
 import { AMPRENTE, LISTA_DECIZII, NECESAR_PORTI, OPERATIUNI, REGULI, STARE_AGENT } from "./din-api.exemple.ts";
-import { eticheta } from "./flux.ts";
+import { chipuri, etichetaSimulat, eticheta, randuriRezultat } from "./flux.ts";
+import { randuri as randuriScor } from "./scor.ts";
 import type { Decizie } from "./tipuri";
 
 type S = components["schemas"];
@@ -275,6 +276,62 @@ test("rezultatul: estimările sunt despre vizitatori și pot fi ascunse; `better
   assert.equal(culoare.maiBine, undefined);
 });
 
+test("cifrele cu semn rămân cifre: `gate.gap` cu angajați în plus și o ocupare care scade", () => {
+  const x = copie(DECIZIE);
+  x.evidence = [{ metric: "gate.gap", label: "Angajați lipsă", unit: "staff", value: -2, source: "gate_staffing", as_of: "2025-07-12T18:30:00Z" }];
+  x.outcome = {
+    measured_at: "2025-07-12T18:40:40Z",
+    figures: [
+      { metric: "gate.gap", label: "Angajați lipsă", unit: "staff", source: "gate_staffing", before: 2, after: -1, better: "lower" },
+      { metric: "zone.occupancy_change", label: "Schimbarea ocupării", unit: "ratio", source: "occupancy", before: 0.1, after: -0.05, better: "lower" },
+    ],
+  };
+  const d = decizie(x);
+  assert.deepEqual(d.dovezi[0].cifra, { fel: "valoare", n: -2 });
+  assert.equal(chipuri(d)[0].valoare, "−2 angajați");
+  assert.deepEqual(
+    randuriRezultat(d.rezultat!).map((r) => r.text),
+    ["Angajați lipsă 2 angajați → −1 angajat, mai bine", "Schimbarea ocupării 10% → −5%, mai bine"],
+  );
+});
+
+test("o estimare fără `hidden` boolean este ascunsă: nicio cifră nu iese (regula datelor, închis la eroare)", () => {
+  const cuEstimare = (estimate: unknown) => {
+    const x = copie(DECIZIE);
+    x.evidence = [{ metric: "gate.arriving_15m", label: "Sosiri", unit: "people", estimate: estimate as S["Estimate"], source: "arrivals", as_of: "2025-07-12T18:30:00Z" }];
+    return decizie(x).dovezi[0].cifra;
+  };
+  assert.deepEqual(cuEstimare({ hidden: "true", people: 7 }), { fel: "ascuns" });
+  assert.deepEqual(cuEstimare({ people: 7 }), { fel: "ascuns" });
+  assert.deepEqual(cuEstimare({ hidden: 0, people: 70 }), { fel: "ascuns" });
+  assert.deepEqual(cuEstimare({ hidden: false, people: 70 }), { fel: "valoare", n: 70 });
+  // La fel la sosirile unei porți.
+  const porti = copie(NECESAR_PORTI);
+  porti.gates[0].arriving_15m = { people: 7 } as S["Estimate"];
+  const m = portiDinApi(porti, OPERATIUNI);
+  assert.ok(m.ok);
+  assert.deepEqual(m.valoare.porti[0].sosescIn15, { fel: "ascuns" });
+});
+
+test("rezultatul: o estimare ascunsă înainte sau după dă „prea puțini” și niciun verdict", () => {
+  const x = copie(DECIZIE);
+  x.outcome = {
+    measured_at: "2025-07-12T18:40:40Z",
+    figures: [
+      { metric: "gate.queue", label: "Coadă", unit: "people", source: "queues", before_estimate: { hidden: true }, after_estimate: { hidden: false, people: 40 }, better: "lower" },
+      { metric: "gate.queue", label: "Coadă", unit: "people", source: "queues", before_estimate: { hidden: false, people: 180 }, after_estimate: { hidden: true }, better: "lower" },
+    ],
+  };
+  const [inainte, dupa] = randuriRezultat(decizie(x).rezultat!);
+  assert.deepEqual([inainte.inainte, inainte.dupa, inainte.sens], ["prea puțini", "40 de oameni", null]);
+  assert.deepEqual([dupa.inainte, dupa.dupa, dupa.sens], ["180 de oameni", "prea puțini", null]);
+});
+
+test("`Decision.simulated` hotărăște eticheta „Date simulate” din inspector", () => {
+  assert.equal(etichetaSimulat(decizie({ ...copie(DECIZIE), simulated: true })), "Date simulate");
+  assert.equal(etichetaSimulat(decizie({ ...copie(DECIZIE), simulated: false })), null);
+});
+
 test("declanșatorul: problemă, incident, verificarea periodică și un fel nou", () => {
   const cu = (trigger: DecizieApi["trigger"]) => decizie({ ...copie(DECIZIE), trigger }).declansator;
   assert.equal(cu({ kind: "incident", incident_id: "incident-3", place: { kind: "incident", id: "incident-3", name: "Urgență medicală" } }), "Incident nou · Urgență medicală");
@@ -464,6 +521,22 @@ test("scorul: fără rulări de referință, fără scor, tablou vechi", () => {
   assert.equal(vechi.valoare.scor.acum?.mutari, 14, "ultimele cifre rămân");
   assert.equal(scorDinApi({ ...OPERATIUNI, score: { live: { coverage_mean: "mult" } } }).ok, false);
   assert.equal(scorDinApi({ score: {} }).ok, false);
+});
+
+test("scorul: câmpurile au minim 0 în contract, deci o valoare negativă este „–”, hotărât aici", () => {
+  const x = copie(OPERATIUNI);
+  x.score!.live.coverage_mean = -0.1;
+  x.score!.live.moves = -3;
+  x.score!.live.mean_response_seconds = -5;
+  const m = scorDinApi(x);
+  assert.ok(m.ok && m.valoare.scor?.acum);
+  assert.equal(m.valoare.scor.acum.acoperireMedie, null);
+  assert.equal(m.valoare.scor.acum.mutari, null);
+  assert.equal(m.valoare.scor.acum.raspunsMediuSec, null);
+  const acum = randuriScor(m.valoare.scor)!.map((r) => r.valori[0]);
+  assert.equal(acum[0], "–", "acoperirea");
+  assert.equal(acum[6], "–", "răspunsul mediu");
+  assert.equal(acum[10], "–", "mutările");
 });
 
 // --- Regulile ---
