@@ -338,6 +338,7 @@ export interface paths {
          * Câți oameni sunt pe drum, pe inelele de distanță din jurul locației.
          * @description Doar telefoanele cu bilet trimit `approach`, deci publicul de promenadă nu apare
          *     pe inele. Un telefon este pe drum după aceeași regulă ca în prognoză și în sosiri.
+         *     Cu zone de apropiere în hartă, `gates` spune și spre ce intrare în complex vin.
          */
         get: operations["getApproachRings"];
         put?: never;
@@ -1524,7 +1525,14 @@ export interface components {
         };
         /**
          * @description Telefonul unui vizitator cu bilet a trecut un prag de distanță pe drumul spre
-         *     locație. Nu conține coordonate, doar distanța și ETA.
+         *     locație sau a intrat într-o zonă de apropiere. Nu conține coordonate, doar
+         *     distanța, ETA și, dacă este cazul, id-ul zonei de apropiere.
+         *
+         *     Un telefon aflat într-o zonă de apropiere poate trimite un `approach` și fără să
+         *     fi trecut un prag nou, cel mult o dată pe seară pentru fiecare zonă. Pentru
+         *     intrarea spre care vine telefonul contează ultimul lui `approach` care numește o
+         *     zonă, trimis în seara aceea, după ultima ieșire: un `approach` de după, fără
+         *     `approach_zone_id`, îi schimbă inelul, nu și intrarea.
          */
         ApproachEvent: {
             id: components["schemas"]["Uuid"];
@@ -1544,6 +1552,15 @@ export interface components {
              *     telefonul nu l-a putut calcula; atunci serverul îl estimează din distanță.
              */
             eta_seconds?: number;
+            /**
+             * @description Zona de apropiere în care se află telefonul: `id`-ul unui element cu
+             *     `kind: approach_zone` din harta evenimentului (`map/demo-map.geojson`), care
+             *     are și `gate_id`, intrarea în complex spre care duce. Telefonul își
+             *     potrivește singur poziția cu zonele, pe dispozitiv; poziția nu pleacă de pe
+             *     el. Lipsește când telefonul nu este în nicio zonă. Un id necunoscut hărții
+             *     nu respinge evenimentul: se tratează ca lipsă.
+             */
+            approach_zone_id?: components["schemas"]["Slug"];
         };
         LocationEventBatch: {
             events: components["schemas"]["LocationEvent"][];
@@ -1715,8 +1732,8 @@ export interface components {
         /**
          * @description Publicul cu bilet aflat pe drum, pe inelele de distanță din `approach_thresholds_m`.
          *     Doar telefoanele cu bilet trimit `approach`; publicul de promenadă nu este urmărit în
-         *     afara perimetrului. Serverul știe inelul fiecărui telefon, nu și direcția: nu există
-         *     coordonate. Un telefon este pe drum cât ultimul lui semn este un `approach` trimis
+         *     afara perimetrului. Serverul știe inelul fiecărui telefon și, cu zone de apropiere în
+         *     hartă, intrarea în complex spre care vine; nu există coordonate. Un telefon este pe drum cât ultimul lui semn este un `approach` trimis
          *     după ultima ieșire și nu a intrat încă; iese din cifre la 30 de minute după ora la
          *     care trebuia să ajungă, dacă nu a intrat.
          */
@@ -1730,6 +1747,18 @@ export interface components {
              *     depărtat la cel mai apropiat.
              */
             rings: components["schemas"]["ApproachRing"][];
+            /**
+             * @description Câte un element pentru fiecare intrare în complex spre care duce cel puțin o
+             *     zonă de apropiere din hartă, în ordinea din hartă. Lipsește când harta nu
+             *     are zone de apropiere. Telefoanele pe drum care nu au numit nicio zonă apar
+             *     doar pe inele.
+             *
+             *     **Cifre ascunse.** `on_the_way` este ascuns la toate intrările dacă vreo
+             *     intrare ar avea între 1 și 9 telefoane sau dacă telefoanele pe drum care nu
+             *     au numit nicio zonă ar fi între 1 și 9, în total sau pe vreun inel: altfel
+             *     cifra ascunsă s-ar afla prin scădere, din celelalte intrări sau din inele.
+             */
+            gates?: components["schemas"]["ApproachGate"][];
             /**
              * @description iPhone-urile echipei aflate pe drum, cu nume. Sunt singurele telefoane numite și
              *     nu se ascund sub pragul de 10; în cifrele inelelor se numără ca orice telefon.
@@ -1751,6 +1780,18 @@ export interface components {
              *     plus 15 minute.
              */
             arriving_15m: components["schemas"]["Estimate"];
+        };
+        /**
+         * @description O intrare în complex și publicul cu bilet care vine spre ea: telefoanele pe drum
+         *     al căror ultim `approach` cu zonă numește o zonă de apropiere legată de această
+         *     intrare (`gate_id` din hartă).
+         */
+        ApproachGate: {
+            /** @description O intrare în complex din hartă; niciodată o poartă din interior sau una de personal. */
+            gate_id: components["schemas"]["Slug"];
+            name?: string;
+            /** @description Oamenii pe drum spre această intrare, care nu au intrat încă. */
+            on_the_way: components["schemas"]["Estimate"];
         };
         /** @description Un iPhone al echipei aflat pe drum și inelul în care se află. */
         PuppetApproach: {
@@ -4182,6 +4223,26 @@ export interface operations {
                      *             "hidden": false,
                      *             "people": 0,
                      *             "devices": 0
+                     *           }
+                     *         }
+                     *       ],
+                     *       "gates": [
+                     *         {
+                     *           "gate_id": "poarta-vest",
+                     *           "name": "Acces rapid Vest",
+                     *           "on_the_way": {
+                     *             "hidden": false,
+                     *             "people": 95,
+                     *             "devices": 19
+                     *           }
+                     *         },
+                     *         {
+                     *           "gate_id": "poarta-est",
+                     *           "name": "Acces rapid Est",
+                     *           "on_the_way": {
+                     *             "hidden": false,
+                     *             "people": 60,
+                     *             "devices": 12
                      *           }
                      *         }
                      *       ],

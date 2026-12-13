@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Map as HartaGL } from "maplibre-gl";
 import { Beer, BriefcaseMedical, FerrisWheel, Handshake, Info, ShoppingBag, Toilet, Utensils } from "lucide-react";
 import { INTRARE, type Inele, LATIME_INEL, PRAGURI, cerc } from "@/lib/inele";
-import { CADRU, type CategoriePunct, PERIMETRU, PORTI, PUNCTE_INTERES, type Punct, ZONE, elemente } from "@/lib/harta";
+import { CADRU, type CategoriePunct, PERIMETRU, PORTI, PUNCTE_INTERES, type Punct, ZONE, ZONE_APROPIERE, elemente } from "@/lib/harta";
 
 /** Harta oficială e rotită față de nord; așa zonele stau drepte pe ecran. */
 export const ROTIRE = 20;
@@ -94,7 +94,7 @@ export function incadreazaDrum(harta: HartaGL, duration = 0) {
 }
 
 /** Straturile drumului; se văd doar cât harta arată drumul. */
-export const STRATURI_DRUM = ["inele", "inele-linie", "intrare"];
+export const STRATURI_DRUM = ["inele", "inele-linie", "apropiere", "apropiere-linie", "intrare"];
 /** Straturile incintei care, micșorate la 5 km, ar fi doar o pată. */
 export const STRATURI_DOAR_INCINTA = ["zone-halou", "porti"];
 
@@ -151,6 +151,19 @@ export function adaugaInele(harta: HartaGL) {
     },
     "perimetru",
   );
+  // Zonele de apropiere din hartă, plate, cu contur: de unde vin oamenii spre fiecare intrare. Fără ele, sursa e goală.
+  harta.addSource("apropiere", {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: ZONE_APROPIERE.map((z) => poligon(z.id, z.contur)) },
+  });
+  harta.addLayer({ id: "apropiere", type: "fill", source: "apropiere", layout: ascuns, paint: { "fill-color": culoare("bilet"), "fill-opacity": 0.08 } });
+  harta.addLayer({
+    id: "apropiere-linie",
+    type: "line",
+    source: "apropiere",
+    layout: ascuns,
+    paint: { "line-color": culoare("bilet"), "line-opacity": 0.85, "line-width": 1.5 },
+  });
   harta.addLayer({
     id: "intrare",
     type: "circle",

@@ -2,6 +2,7 @@ import { Card } from "@/components/ui/card";
 import { textFaraDate } from "@/lib/agent/text";
 import { type Ton, aspectPoarta, esteCuvant, linieCoada, textAngajati, textLipsa, textSosiri, textSursa } from "@/lib/agent/porti";
 import type { PoartaPersonal } from "@/lib/agent/tipuri";
+import { idCardPoarta } from "@/lib/spre-intrari";
 import { cn } from "@/lib/utils";
 
 export type PropsPorti = {
@@ -34,7 +35,8 @@ function Poarta({ p }: { p: PoartaPersonal }) {
   const coada = linieCoada(p);
   return (
     <li className="min-w-0">
-      <Card size="sm" className="h-full gap-0 px-3.5 py-2">
+      {/* Ținta legăturii din „Spre intrări” de pe harta drumului: primește focusul, fără să intre în ordinea tastei Tab. */}
+      <Card id={idCardPoarta(p.id)} tabIndex={-1} size="sm" className="h-full scroll-mt-20 gap-0 px-3.5 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <div className="flex items-baseline justify-between gap-3">
           <h3 title={p.nume} className={cn("truncate text-sm font-medium", aspect.rest === "estompat" && "text-muted-foreground")}>{p.nume}</h3>
           {lipsa && (
