@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { CirclePause } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,6 +13,8 @@ export type PropsMod = {
   mod: Mod;
   stare: StareAgent;
   onMod: (mod: Mod) => Promise<Raspuns>;
+  /** Ce stă în rând imediat după comutator (butonul „Întreabă agentul”). */
+  langaComutator?: ReactNode;
 };
 
 const FARA_RASPUNS = "Modul nu s-a schimbat: serverul nu a răspuns.";
@@ -21,7 +23,7 @@ const FARA_RASPUNS = "Modul nu s-a schimbat: serverul nu a răspuns.";
  * Bara modului: comutatorul Oprit / Supravegheat / Autonom, starea agentului și ce înseamnă modul ales.
  * Mai puțină autonomie merge dintr-un clic; trecerea pe Autonom se confirmă aici, în card.
  */
-export function ModAgent({ mod, stare, onMod }: PropsMod) {
+export function ModAgent({ mod, stare, onMod, langaComutator }: PropsMod) {
   const [s, setS] = useState(() => comutator(mod));
   // Modul din date (alt tab, serverul) ține comutatorul la zi.
   const [vazut, setVazut] = useState(mod);
@@ -106,6 +108,7 @@ export function ModAgent({ mod, stare, onMod }: PropsMod) {
               );
             })}
           </div>
+          {langaComutator}
           {stare.fel !== "pauza" && (
             <p role="status" className="text-sm font-medium">
               {textStare(stare)}
