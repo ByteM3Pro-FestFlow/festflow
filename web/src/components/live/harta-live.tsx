@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { type CategoriePunct, PORTI, PUNCTE_INTERES, type Punct, ZONE, type ZonaId, elemente } from "@/lib/harta";
 import { INELE_DRUM, INTRARE, type Inele, LATIME_INEL, PRAGURI, cifra, km, laDistanta, pragul, spre, useInele } from "@/lib/inele";
 import { intensitate, nivel } from "@/lib/incarcare";
-import { scurtAgent, textAgent, textAgentLa } from "@/lib/agent/harta";
+import { pozitieInsigna, scurtAgent, textAgent, textAgentLa } from "@/lib/agent/harta";
 import { ANUNT_MS, type Marioneta, type Ocupare, type PunctLive, type Senzor, type Sosire } from "@/lib/live";
 import { oameniAcum, useOameni } from "@/lib/oameni";
 import type { Alegere, Selectie, StareSim, Transformare } from "@/lib/simulator";
@@ -64,8 +64,6 @@ const coordonate = (m: Marioneta): Punct | undefined => m.target && [m.target.lo
 
 /** „+3”: angajații trimiși de agent la un loc, ca o insignă de număr, în violetul angajaților, plată. */
 const INSIGNA = "rounded-full bg-angajat px-1.5 text-xs leading-4 font-semibold whitespace-nowrap text-background tabular-nums";
-/** Cât de departe de centrul cercului unei porți stă insigna: raza cercului (5), conturul (2) și câțiva pixeli. */
-const LANGA_CERC = 10;
 
 export const HartaLive = memo(function HartaLive({
   puncte,
@@ -341,10 +339,11 @@ export const HartaLive = memo(function HartaLive({
           const stanga = Math.min(Math.max(x - lat / 2, 4), latime - lat - 4);
           // Porțile sunt pe margine: eticheta stă dedesubt sau, la marginea de jos, deasupra.
           const sub = y + 12 + inalt < inaltime;
+          const ascunsa = x < -20 || x > latime + 20 || y < -20 || y > inaltime + 20;
           etichetaSub.set(g.id, sub);
-          cutiiPorti.push({ x: stanga, y: sub ? y + 10 : y - 10 - inalt, w: lat, h: inalt });
+          if (!ascunsa) cutiiPorti.push({ x: stanga, y: sub ? y + 10 : y - 10 - inalt, w: lat, h: inalt });
           el.style.transform = `translate(${stanga}px, ${sub ? y + 10 : y - 10 - inalt}px)`;
-          el.style.visibility = x < -20 || x > latime + 20 || y < -20 || y > inaltime + 20 ? "hidden" : "";
+          el.style.visibility = ascunsa ? "hidden" : "";
         }
         // Cifrele inelelor urcă de la intrare spre marginea de sus, la mijlocul fiecărei benzi.
         for (const [prag, el] of eticheteInele.current) {
@@ -358,27 +357,18 @@ export const HartaLive = memo(function HartaLive({
           cutii.push({ x: x - lat / 2 - 4, y: y - inalt / 2 - 4, w: lat + 8, h: inalt + 8 });
           el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
         }
-        // Insigna agentului stă lângă cercul porții, de partea opusă etichetei ei. Regula, aceeași pentru toate porțile:
-        // întâi spre stânga, pe partea opusă etichetei; apoi spre dreapta, pe aceeași parte; apoi în stânga cercului;
-        // apoi în dreapta lui. Se alege prima poziție care nu atinge eticheta unei zone sau a unei porți.
+        // Insigna agentului stă lângă cercul porții, după regula din `pozitieInsigna`; fără loc liber în cadru, nu se
+        // desenează (propoziția ei rămâne pentru cititorul de ecran).
         for (const g of PORTI) {
           const el = insigne.current.get(g.id);
           if (!el) continue;
           const { w: lat, h: inalt } = marimi.get(el)!;
           const { x, y } = harta.project(g.pct);
-          const sus = etichetaSub.get(g.id) ?? true;
-          const vertical = sus ? y - LANGA_CERC - inalt : y + LANGA_CERC;
-          const pozitii = [
-            { x: x - lat - 1, y: vertical },
-            { x: x + 1, y: vertical },
-            { x: x - LANGA_CERC - lat, y: y - inalt / 2 },
-            { x: x + LANGA_CERC, y: y - inalt / 2 },
-          ];
-          const ocupat = [...cutii, ...cutiiPorti];
-          const p =
-            pozitii.find((c) => !ocupat.some((q) => c.x < q.x + q.w && c.x + lat > q.x && c.y < q.y + q.h && c.y + inalt > q.y)) ?? pozitii[0];
-          el.style.transform = `translate(${Math.min(Math.max(p.x, 2), latime - lat - 2)}px, ${Math.min(Math.max(p.y, 2), inaltime - inalt - 2)}px)`;
-          el.style.visibility = x < -20 || x > latime + 20 || y < -20 || y > inaltime + 20 ? "hidden" : "";
+          const p = pozitieInsigna({ x, y }, { lat, inalt }, etichetaSub.get(g.id) ?? true, { latime, inaltime }, [...cutii, ...cutiiPorti]);
+          const inafara = x < -20 || x > latime + 20 || y < -20 || y > inaltime + 20;
+          if (p) el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+          const ascunsa = String(!p || inafara);
+          if (el.dataset.ascunsa !== ascunsa) el.dataset.ascunsa = ascunsa;
         }
       }
 
@@ -608,13 +598,11 @@ export const HartaLive = memo(function HartaLive({
   const insigneAgent = portiAgent.length + (ocupare?.zones.filter((z) => deLaAgent("zona", z.zone_id) !== undefined).length ?? 0);
   return (
     <>
-    {/* `tabIndex={-1}`: focusul poate fi adus aici din afară (după ce se închide o evidențiere), fără ca harta să intre în ordinea tastei Tab și fără inel. */}
     <div
-      data-harta
-      role="region"
-      aria-label="Hartă"
-      tabIndex={-1}
-      className={cn("@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-clip caroiaj rounded-lg bg-background ring-1 ring-foreground/8 outline-none", alegere && "cursor-crosshair ring-2 ring-primary [&_canvas]:cursor-crosshair")}
+      // Doar cu secțiunea „Agent” pornită: un loc cu nume unde focusul poate fi adus din afară (după ce se închide o
+      // evidențiere), fără ca harta să intre în ordinea tastei Tab și fără inel. Fără ea, containerul rămâne cum era.
+      {...(agent !== undefined && { "data-harta": "", role: "region", "aria-label": "Hartă", tabIndex: -1 })}
+      className={cn("@container relative aspect-[5/4] max-h-[calc(100svh-13rem)] min-h-96 w-full overflow-clip caroiaj rounded-lg bg-background ring-1 ring-foreground/8", agent !== undefined && "outline-none", alegere && "cursor-crosshair ring-2 ring-primary [&_canvas]:cursor-crosshair")}
     >
       {/* MapLibre pune pe container propria poziționare, deci dimensiunea vine din părinte. */}
       <div className="absolute inset-0">
@@ -699,13 +687,13 @@ export const HartaLive = memo(function HartaLive({
                 {inchisa && <Lock role="img" aria-label="închisă" className="size-4 text-plin" />}
                 {n && n.culoare !== "lejer" && <n.Icon aria-hidden className={cn("size-4", n.text)} />}
                 {hidden ? "sub 10" : <NumberFlow value={people} locales="ro-RO" transformTiming={{ duration: 450, easing: "ease-out" }} />}
+                {/* Pe rândul cifrei, după ea, ca eticheta să nu crească în înălțime. `aria-label` spune propoziția întreagă. */}
+                {nAgent !== undefined && (
+                  <span data-agent-chip={nAgent} aria-hidden className={INSIGNA}>
+                    {scurtAgent(nAgent)}
+                  </span>
+                )}
               </span>
-              {/* Eticheta are `aria-label`, care spune deja propoziția întreagă. */}
-              {nAgent !== undefined && (
-                <span data-agent-chip={nAgent} aria-hidden className={cn(INSIGNA, "mt-0.5 inline-block")}>
-                  {scurtAgent(nAgent)}
-                </span>
-              )}
               {sosire && (
                 // Animație CSS, nu `motion`: pornește o dată și nu o ia de la capăt la fiecare mesaj nou.
                 <span
@@ -733,9 +721,12 @@ export const HartaLive = memo(function HartaLive({
                 else insigne.current.delete(g.id);
               }}
               data-agent-insigna={n}
-              className={cn(INSIGNA, "absolute top-0 left-0")}
+              className="group absolute top-0 left-0 flex"
             >
-              <span aria-hidden>{scurtAgent(n)}</span>
+              {/* Când nu are loc liber, se ascunde doar desenul; propoziția rămâne pentru cititorul de ecran. */}
+              <span aria-hidden className={cn(INSIGNA, "group-data-[ascunsa=true]:invisible")}>
+                {scurtAgent(n)}
+              </span>
               <span className="sr-only">{textAgentLa(n, g.nume)}</span>
             </li>
           ))}
