@@ -12,7 +12,12 @@ dependencies = [
 festflow-sim = "festflow_sim.cli:main"
 
 [dependency-groups]
-dev = ["jsonschema>=4.26.0", "pytest>=8", "ruff>=0.8"]
+dev = [
+    "jsonschema>=4.26.0",
+    "pytest>=8",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.8",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -23,6 +28,9 @@ packages = ["src/festflow_sim"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# One worker per core, one test file per worker at a time: the whole-evening fixtures of
+# a file are computed once. `-n 0` runs everything in this process, as before.
+addopts = "-n auto --dist loadfile"
 
 [tool.ruff]
 line-length = 100

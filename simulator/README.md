@@ -510,6 +510,7 @@ Cele două culori ale celor care emit comenzi sunt două nume noi în `style.css
 
 ```bash
 uv run pytest                           # testele, inclusiv seara de aur
+uv run pytest -n 0                      # aceleași teste, pe rând, într-un singur proces
 uv run ruff check . && uv run ruff format --check .
 node tools/ui_smoke.mjs                 # verifică protocolul pe un server pornit
 node tools/ui_smoke.mjs ws://127.0.0.1:8765/ws --agent=full   # cere fila Agent completă (machetă: tools/mock_server.py)
