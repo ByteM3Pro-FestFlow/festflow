@@ -10,7 +10,7 @@
     "name": { "$ref": "#/$defs/Slug" },
     "festflow": { "$ref": "#/$defs/Meta" },
     "bbox": {
-      "description": "[lon minim, lat minim, lon maxim, lat maxim] al perimetrului.",
+      "description": "[lon minim, lat minim, lon maxim, lat maxim] al perimetrului. Zonele de apropiere stau în afara lui.",
       "type": "array",
       "prefixItems": [
         { "$ref": "#/$defs/Longitude" },
@@ -32,12 +32,40 @@
           { "$ref": "#/$defs/SensorFeature" },
           { "$ref": "#/$defs/PathNodeFeature" },
           { "$ref": "#/$defs/PathFeature" },
-          { "$ref": "#/$defs/PoiFeature" }
+          { "$ref": "#/$defs/PoiFeature" },
+          { "$ref": "#/$defs/ApproachZoneFeature" }
         ]
       }
     }
   },
   "$defs": {
+    "ApproachZoneFeature": {
+      "description": "O zonă de apropiere: un poligon din afara incintei, pe un drum pe care se vine la o intrare publică. Telefonul unui vizitator cu bilet trimite doar id-ul zonei în care se află, niciodată coordonate. Zonele nu se suprapun și stau în afara `bbox`.",
+      "type": "object",
+      "required": ["type", "properties", "geometry"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "Feature" },
+        "geometry": { "$ref": "#/$defs/PolygonGeometry" },
+        "properties": {
+          "type": "object",
+          "required": ["kind", "id", "name", "gate_id"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "approach_zone" },
+            "id": {
+              "description": "Unic în toată harta; este valoarea trimisă în `approach_zone_id`.",
+              "$ref": "#/$defs/Slug"
+            },
+            "name": { "type": "string", "minLength": 1 },
+            "gate_id": {
+              "description": "Intrarea publică în complex spre care duce zona.",
+              "$ref": "#/$defs/Slug"
+            }
+          }
+        }
+      }
+    },
     "Slug": {
       "description": "Id stabil: litere mici fără diacritice, cifre, cratime.",
       "type": "string",
