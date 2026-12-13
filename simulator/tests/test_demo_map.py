@@ -271,6 +271,123 @@ def _problems(demo_map) -> str:
     return "\n".join(validate(demo_map))
 
 
+# --- Approach zones: outside the venue, one road per public entrance ----------
+
+
+def test_two_approach_zones_lead_to_each_site_entrance(demo_map):
+    assert [(z.id, z.gate_id) for z in demo_map.approach_zones] == [
+        ("apropiere-vest-alee", "poarta-vest"),
+        ("apropiere-vest-gara", "poarta-vest"),
+        ("apropiere-est-faleza", "poarta-est"),
+        ("apropiere-est-statiune", "poarta-est"),
+    ]
+
+
+def test_approach_zones_are_wide_outside_the_venue_and_inside_the_last_ring(demo_map):
+    perimeter = Polygon(demo_map.perimeter)
+    measured = {}
+    for zone in demo_map.approach_zones:
+        poly = Polygon(zone.polygon)
+        gate = ShapelyPoint(demo_map.gate(zone.gate_id).position)
+        assert _min_width(poly) >= 100.0, zone.id
+        assert poly.distance(perimeter) >= 10.0, zone.id
+        assert not any(demo_map.in_perimeter(p) for p in zone.polygon), zone.id
+        far = max(gate.distance(ShapelyPoint(p)) for p in zone.polygon)
+        assert far <= 1000.0, zone.id
+        measured[zone.id] = (round(gate.distance(poly)), round(far))
+    # The figures in map/README.md.
+    assert measured == {
+        "apropiere-vest-alee": (30, 335),
+        "apropiere-vest-gara": (360, 904),
+        "apropiere-est-faleza": (70, 353),
+        "apropiere-est-statiune": (378, 941),
+    }
+
+
+def test_a_point_is_in_at_most_one_approach_zone(demo_map):
+    polygons = [Polygon(z.polygon) for z in demo_map.approach_zones]
+    for i, first in enumerate(polygons):
+        for second in polygons[i + 1 :]:
+            assert first.distance(second) > 0
+
+
+def test_geojson_carries_the_approach_zones_last_and_keeps_the_venue_box(demo_map, collection):
+    features = collection["features"]
+    approach = [f for f in features if f["properties"]["kind"] == "approach_zone"]
+    assert features[-len(approach) :] == approach
+    assert [f["properties"] for f in approach][0] == {
+        "kind": "approach_zone",
+        "id": "apropiere-vest-alee",
+        "name": "Aleea spre Accesul Vest",
+        "gate_id": "poarta-vest",
+    }
+    assert all(f["geometry"]["type"] == "Polygon" for f in approach)
+    # Read back, the zones are where the source puts them, to the centimetre.
+    back = from_geojson(collection)
+    for source, copy in zip(demo_map.approach_zones, back.approach_zones, strict=True):
+        assert (copy.id, copy.name, copy.gate_id) == (source.id, source.name, source.gate_id)
+        for there, here in zip(copy.polygon, source.polygon, strict=True):
+            assert math.dist(there, here) < 0.02
+    # The box stays the venue's: every approach zone reaches outside it.
+    min_lon, min_lat, max_lon, max_lat = collection["bbox"]
+    for feature in approach:
+        assert any(
+            not (min_lon <= lon <= max_lon and min_lat <= lat <= max_lat)
+            for lon, lat in feature["geometry"]["coordinates"][0]
+        )
+
+
+def _with_approach(demo_map, zone_id, **changes):
+    zones = tuple(replace(z, **changes) if z.id == zone_id else z for z in demo_map.approach_zones)
+    return replace(demo_map, approach_zones=zones)
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        (
+            {"polygon": ((-330, 372), (20, 372), (20, 492), (-330, 492))},
+            "apropiere-vest-alee: overlaps the perimeter",
+        ),
+        (
+            {"polygon": ((-330, 372), (-5, 372), (-5, 492), (-330, 492))},
+            "apropiere-vest-alee: is 5.0 m from it",
+        ),
+        (
+            {"polygon": ((-330, 372), (-30, 372), (-30, 452), (-330, 452))},
+            "apropiere-vest-alee: narrower than 100 m (narrowest side 80.0 m)",
+        ),
+        (
+            {"polygon": ((-1100, 372), (-30, 372), (-30, 492), (-1100, 492))},
+            "apropiere-vest-alee: reaches 1102 m from poarta-vest, maximum is 1000 m",
+        ),
+        (
+            {"polygon": ((-500, 372), (-30, 372), (-30, 492), (-500, 492))},
+            "approach zones apropiere-vest-alee and apropiere-vest-gara overlap",
+        ),
+        ({"gate_id": "poarta-arena"}, "gate 'poarta-arena' is not a public site entrance"),
+        ({"gate_id": "poarta-personal"}, "gate 'poarta-personal' is not a public site entrance"),
+        ({"gate_id": "poarta-nord"}, "gate 'poarta-nord' is not a public site entrance"),
+        ({"id": "arena"}, "approach zone id 'arena' is already the id of a zone"),
+        ({"id": "toaleta-vest"}, "approach zone id 'toaleta-vest' is already the id of a poi"),
+        ({"id": "apropiere-vest-gara"}, "approach zone id 'apropiere-vest-gara' is used 2 times"),
+        (
+            {"id": "Apropiere Vest"},
+            "approach zone id 'Apropiere Vest' is not a lowercase-dash slug",
+        ),
+    ],
+)
+def test_validate_rejects_a_broken_approach_zone(demo_map, changes, problem):
+    assert problem in _problems(_with_approach(demo_map, "apropiere-vest-alee", **changes))
+
+
+def test_validate_wants_an_approach_zone_for_every_public_entrance(demo_map):
+    west_only = tuple(z for z in demo_map.approach_zones if z.gate_id == "poarta-vest")
+    problems = _problems(replace(demo_map, approach_zones=west_only))
+    assert "gate poarta-est: no approach zone leads to this public entrance" in problems
+    assert "poarta-arena" not in problems and "poarta-personal" not in problems
+
+
 def test_validate_rejects_a_zone_narrower_than_the_gps_threshold(demo_map):
     narrow = ((37, 327), (70, 327), (70, 388), (37, 388))
     assert "zone beraria: narrower than 40 m" in _problems(
@@ -704,6 +821,7 @@ def test_geojson_structure(demo_map, collection):
         "path_node": len(demo_map.nodes),
         "path": len(demo_map.paths),
         "poi": len(demo_map.pois),
+        "approach_zone": 4,
     }
     ids = [(f["properties"]["kind"], f["properties"]["id"]) for f in collection["features"]]
     assert len(ids) == len(set(ids))
@@ -724,6 +842,8 @@ def test_geojson_structure(demo_map, collection):
             positions = geometry["coordinates"]
         else:
             positions = [geometry["coordinates"]]
+        if feature["properties"]["kind"] == "approach_zone":
+            continue  # outside the venue, so outside its box
         for lon, lat in positions:
             assert min_lon <= lon <= max_lon
             assert min_lat <= lat <= max_lat
@@ -1007,7 +1127,7 @@ def test_the_schema_enums_are_the_model_ones(schema):
         for ref in schema["properties"]["features"]["items"]["oneOf"]
     }
     assert {defs[k]["properties"]["properties"]["properties"]["kind"]["const"] for k in kinds} == {
-        "perimeter", "zone", "gate", "sensor", "path_node", "path", "poi",
+        "perimeter", "zone", "gate", "sensor", "path_node", "path", "poi", "approach_zone",
     }  # fmt: skip
 
 

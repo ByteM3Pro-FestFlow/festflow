@@ -39,6 +39,7 @@ def validate(m: DemoMap) -> list[str]:
     problems += _check_gates_and_sensors(m, perimeter, zone_polygons)
     problems += _check_graph(m, perimeter, zone_polygons)
     problems += _check_pois(m, perimeter, zone_polygons)
+    problems += _check_approach_zones(m, perimeter)
     return problems
 
 
@@ -51,6 +52,7 @@ def _check_ids(m: DemoMap) -> list[str]:
         "node": [n.id for n in m.nodes],
         "path": [p.id for p in m.paths],
         "poi": [p.id for p in m.pois],
+        "approach zone": [z.id for z in m.approach_zones],
     }
     for what, ids in groups.items():
         for item_id, count in Counter(ids).items():
@@ -69,6 +71,12 @@ def _check_ids(m: DemoMap) -> list[str]:
     for poi_id in dict.fromkeys(groups["poi"]):
         if poi_id in taken:
             problems.append(f"poi id {poi_id!r} is already the id of a {taken[poi_id]}")
+    # An approach zone travels alone on a phone's event, so its id is unique in the whole map too.
+    for poi_id in groups["poi"]:
+        taken.setdefault(poi_id, "poi")
+    for zone_id in dict.fromkeys(groups["approach zone"]):
+        if zone_id in taken:
+            problems.append(f"approach zone id {zone_id!r} is already the id of a {taken[zone_id]}")
     return problems
 
 
@@ -306,4 +314,57 @@ def _check_pois(m: DemoMap, perimeter: Polygon, polygons: dict[str, Polygon]) ->
                     f"pois {first.id} and {second.id} are {gap:.1f} m apart, "
                     f"minimum is {rules.min_poi_spacing_m:g} m"
                 )
+    return problems
+
+
+def _check_approach_zones(m: DemoMap, perimeter: Polygon) -> list[str]:
+    """Approach zones: outside the venue, wide enough for a coarse fix, each leading to one
+    public entrance and lying inside the last distance ring around it. A phone is in at
+    most one of them, and every public entrance has at least one."""
+    problems = []
+    rules = m.rules
+    entrances = {g.id: g for g in m.gates if not g.staff_only and g.zone_id == m.perimeter_id}
+    polygons: dict[str, Polygon] = {}
+    for zone in m.approach_zones:
+        poly = Polygon(zone.polygon)
+        if not poly.is_valid:
+            problems.append(f"approach zone {zone.id}: polygon is not valid (self-intersecting?)")
+            continue
+        polygons[zone.id] = poly
+        gate = entrances.get(zone.gate_id)
+        if gate is None:
+            problems.append(
+                f"approach zone {zone.id}: gate {zone.gate_id!r} is not a public site entrance"
+            )
+        else:
+            far = max(ShapelyPoint(gate.position).distance(ShapelyPoint(p)) for p in zone.polygon)
+            if far > rules.max_approach_distance_m + _TOLERANCE_M:
+                problems.append(
+                    f"approach zone {zone.id}: reaches {far:.0f} m from {gate.id}, "
+                    f"maximum is {rules.max_approach_distance_m:g} m"
+                )
+        margin = poly.distance(perimeter)
+        if margin < rules.min_perimeter_margin_m - _TOLERANCE_M:
+            what = "overlaps the perimeter" if margin == 0 else f"is {margin:.1f} m from it"
+            problems.append(
+                f"approach zone {zone.id}: {what}, it must stay outside the perimeter by "
+                f"at least {rules.min_perimeter_margin_m:g} m"
+            )
+        width = _min_width(poly)
+        eroded = poly.buffer(-(rules.min_approach_width_m / 2.0 - _TOLERANCE_M))
+        too_thin = eroded.is_empty or eroded.geom_type != "Polygon"
+        if width < rules.min_approach_width_m - _TOLERANCE_M or too_thin:
+            problems.append(
+                f"approach zone {zone.id}: narrower than {rules.min_approach_width_m:g} m "
+                f"(narrowest side {width:.1f} m)"
+            )
+    ids = list(polygons)
+    for i, first in enumerate(ids):
+        for second in ids[i + 1 :]:
+            if polygons[first].intersection(polygons[second]).area > _TOLERANCE_M:
+                problems.append(f"approach zones {first} and {second} overlap")
+    covered = {z.gate_id for z in m.approach_zones}
+    for gate_id in entrances:
+        if gate_id not in covered:
+            problems.append(f"gate {gate_id}: no approach zone leads to this public entrance")
     return problems
