@@ -7,15 +7,24 @@ gravitatea calculată de mână în comentarii. Restul trec prin API, peste baza
 import asyncio
 import json
 import random
+import time
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy import text
 
 from festflow import config, schemas
 from festflow.services import (
-    commands, evening_lock, forecast, gate_staffing, operations, simulation, situation,
+    commands,
+    estimates,
+    evening_lock,
+    forecast,
+    gate_staffing,
+    operations,
+    simulation,
+    situation,
 )  # fmt: skip
 from festflow.services.clock import Anchor, Clock
 from festflow.services.situation import Inputs
@@ -31,7 +40,9 @@ HIDDEN = schemas.Estimate(hidden=True)
 
 
 def visible(people, devices=None):
-    return schemas.Estimate(hidden=False, people=people, devices=people if devices is None else devices)
+    return schemas.Estimate(
+        hidden=False, people=people, devices=people if devices is None else devices
+    )
 
 
 def example():
@@ -190,7 +201,9 @@ def test_zone_capacity_thresholds(people, kind, grade):
     if kind is None:
         assert found == []
     else:
-        assert dump(found) == [{"id": f"{kind.replace('_', '-')}:arena", "kind": kind, "severity": grade}]
+        assert dump(found) == [
+            {"id": f"{kind.replace('_', '-')}:arena", "kind": kind, "severity": grade}
+        ]
 
 
 def test_a_zone_gives_one_capacity_problem_and_zones_without_capacity_are_skipped():
@@ -293,7 +306,8 @@ def test_incident_understaffed(kind, responding, grade):
 
 
 @pytest.mark.parametrize(
-    "state, expected", [("open", 1), ("responding", 1), ("working", 1), ("resolved", 0), ("failed", 0)]
+    "state, expected",
+    [("open", 1), ("responding", 1), ("working", 1), ("resolved", 0), ("failed", 0)],
 )
 def test_incident_understaffed_only_while_it_is_worked_on(state, expected):
     assert len(situation.incidents_understaffed(picture([incident(state=state)]))) == expected
@@ -445,7 +459,10 @@ def test_zone_evidence():
 
 def test_stand_evidence():
     [with_wait] = situation.stand_queues(queues(queue(3, 720)))
-    assert [item["metric"] for item in evidence(with_wait)] == ["stand.wait_seconds", "stand.waiting"]
+    assert [item["metric"] for item in evidence(with_wait)] == [
+        "stand.wait_seconds",
+        "stand.waiting",
+    ]
     assert [item["value"] for item in evidence(with_wait)] == [720, 3]
     [without] = situation.stand_queues(queues(queue(25)))
     assert evidence(without) == [
@@ -470,7 +487,9 @@ def test_gate_evidence_and_the_evening_peak_example():
     [found] = situation.gates_understaffed(answer)
     assert (found.id, found.severity) == ("gate-understaffed:poarta-vest", 0.7)
     assert found.place == schemas.Place(kind="gate", id="poarta-vest", name="Acces rapid Vest")
-    assert [(item["metric"], item.get("value", item.get("estimate"))) for item in evidence(found)] == [
+    assert [
+        (item["metric"], item.get("value", item.get("estimate"))) for item in evidence(found)
+    ] == [
         ("gate.gap", 2),
         ("gate.staff_needed", 3),
         ("gate.staff_present", 1),
@@ -550,20 +569,41 @@ def test_a_hidden_peak_is_no_problem():
     assert situation.forecast_peak(prognosis(600, HIDDEN)) == []
 
 
+def test_no_figure_under_ten_people_is_shown():
+    # Zece telefoane, dar nouă oameni (rata de prezență): nicio problemă și nicio dovadă.
+    nine = visible(9, 10)
+    assert situation.forecast_peak(prognosis(600, nine)) == []
+    assert len(situation.forecast_peak(prognosis(600, visible(10, 11)))) == 1
+    assert situation.zone_capacity(occupancy(zone(nine, 10))) == []
+    [found] = situation.gates_understaffed(staffing(gate(2, arriving=nine)))
+    assert "gate.arriving_15m" not in [item.metric for item in found.evidence]
+    # Zero rămâne zero: se arată.
+    [found] = situation.gates_understaffed(staffing(gate(2, arriving=ZERO)))
+    assert found.evidence[3].estimate == ZERO
+
+
 def test_no_problem_ever_rests_on_a_small_group():
     """Ocupări, sosiri și vârfuri la întâmplare: nicio estimare ascunsă sau de 1–9 telefoane."""
     generator = random.Random(20261213)
     for _ in range(2000):
 
         def figure():
-            devices = generator.choice([0, generator.randint(1, 9), generator.randint(10, 400)])
+            devices = generator.choice(
+                [0, generator.randint(1, 9), generator.randint(10, 12), generator.randint(10, 400)]
+            )
             if 0 < devices < 10:
                 return HIDDEN
-            return visible(devices * generator.randint(1, 5), devices)
+            # Oamenii pot fi și sub telefoane (o rată de prezență sub 1 la prognoză).
+            return visible(estimates.rounded(devices * generator.uniform(0.85, 5)), devices)
 
         found = situation.detect(
             inputs(
-                occupancy=occupancy(zone(figure(), generator.randint(1, 300))),
+                occupancy=occupancy(
+                    zone(
+                        figure(),
+                        generator.choice([generator.randint(1, 15), generator.randint(1, 300)]),
+                    )
+                ),
                 gate_staffing=staffing(gate(generator.randint(0, 5), arriving=figure())),
                 forecast=prognosis(generator.randint(-60, 1500), figure()),
                 picture=picture([]),
@@ -575,6 +615,7 @@ def test_no_problem_ever_rests_on_a_small_group():
                 if item.estimate is not None:
                     assert not item.estimate.hidden
                     assert not 0 < item.estimate.devices < 10
+                    assert not 0 < item.estimate.people < 10, finding
 
 
 # --- 5. Fără tablou la zi, porțile și incidentele tac ---
@@ -636,8 +677,16 @@ def test_the_sentence_of_each_kind():
         "La Acces rapid Vest lipsește 1 angajat pentru sosirile din următoarele 15 minute."
     )
     assert one(situation.incidents_understaffed(picture([incident(responding=1)]))) == (
-        "Pentru incidentul medical „Urgență medicală la Nibiru Arena” sunt trimiși 1 din "
+        "Pentru incidentul medical „Urgență medicală la Nibiru Arena” este trimis 1 din "
         "2 angajați ceruți."
+    )
+    assert one(situation.incidents_understaffed(picture([incident(responding=0)]))) == (
+        "Pentru incidentul medical „Urgență medicală la Nibiru Arena” sunt trimiși 0 din "
+        "2 angajați ceruți."
+    )
+    assert one(situation.incidents_understaffed(picture([incident(required=3, responding=2)]))) == (
+        "Pentru incidentul medical „Urgență medicală la Nibiru Arena” sunt trimiși 2 din "
+        "3 angajați ceruți."
     )
     security = incident("security", label="Încăierare la Berăria Nibiru", deadline_at=deadline(90))
     assert one(situation.incident_deadlines(picture([security]), NOW)) == (
@@ -645,8 +694,13 @@ def test_the_sentence_of_each_kind():
         "secunde și niciun angajat nu este la fața locului."
     )
     assert one(situation.forecast_peak(prognosis(900))) == (
-        "Vârful prognozat începe în 15 minute: 2.400 de oameni în incintă."
+        "Vârful prognozat al publicului cu bilet începe în 15 minute: 2.400 de oameni."
     )
+    # Minute întregi, jumătățile în sus, cel puțin unul.
+    for seconds, minutes in ((1, "1 minut"), (61, "1 minut"), (89, "1 minut"), (90, "2 minute")):
+        assert one(situation.forecast_peak(prognosis(seconds, visible(15, 12)))) == (
+            f"Vârful prognozat al publicului cu bilet începe în {minutes}: 15 oameni."
+        )
     assert one(situation.stale_operations(picture(seconds_old=61), NOW)) == (
         "Tabloul operațional nu s-a mai actualizat de 61 de secunde."
     )
@@ -676,10 +730,10 @@ def test_texts_use_the_agreed_words():
     texts = [finding.summary for finding in found] + [
         item.label for finding in found for item in finding.evidence
     ]
-    for text in texts:
-        lowered = text.lower()
+    for sentence in texts:
+        lowered = sentence.lower()
         for avoided in ("staff", "voluntar", "hotărâre", "aglomerat", "critic"):
-            assert avoided not in lowered, text
+            assert avoided not in lowered, sentence
     summaries = {finding.kind: finding.summary for finding in found}
     assert "aproape plin" in summaries["zone_near_capacity"].lower()
     assert "peste capacitate" in summaries["zone_over_capacity"].lower()
@@ -786,7 +840,10 @@ def test_the_answer_is_sorted_and_matches_the_contract(api, night):
     answer = get(api)
     schemas.Situation.model_validate(answer)
     assert answer["simulated"] is True and answer["as_of"] == stamp("21:30")
-    keys = [(-problem["severity"], problem["first_seen_at"], problem["id"]) for problem in answer["problems"]]
+    keys = [
+        (-problem["severity"], problem["first_seen_at"], problem["id"])
+        for problem in answer["problems"]
+    ]
     assert keys == sorted(keys)
     # Incidentul: 1,0 de două ori; poarta de vest: gap 1 (4 culoare, 2 angajați, 1 prezent).
     assert [(problem["id"], problem["severity"]) for problem in answer["problems"]] == [
@@ -965,3 +1022,146 @@ def test_a_reset_that_holds_the_evening_makes_the_evaluation_wait(api, database,
 
 def test_the_situation_lock_has_its_own_key():
     assert len({situation.SITUATION_KEY, evening_lock.KEY, commands.ORDER_KEY}) == 3
+
+
+# --- O singură evaluare pe eveniment, împărțită între cei care așteaptă ---
+
+
+class Stalled:
+    """Prognoza, cu numărătoare: fiecare evaluare o cere o dată. Apelul `stall` (de la 1) se
+    oprește până la `release`; apelul `fail` ridică o eroare."""
+
+    def __init__(self, monkeypatch, stall=1, fail=None):
+        self.real = forecast.get_forecast
+        self.calls = 0
+        self.stall, self.fail = stall, fail
+        self.reached = self.release = None
+        monkeypatch.setattr(forecast, "get_forecast", self.forecast)
+
+    def arm(self):
+        """În bucla aplicației: evenimentele se fac acolo."""
+        self.reached, self.release = asyncio.Event(), asyncio.Event()
+
+    async def forecast(self, engine, event_id, evening=None, artist_id=None):
+        self.calls += 1
+        number = self.calls
+        if number == self.stall:
+            self.reached.set()
+            await self.release.wait()
+        if number == self.fail:
+            raise RuntimeError("prognoza a căzut")
+        return await self.real(engine, event_id, evening, artist_id)
+
+
+def test_an_older_evaluation_never_overwrites_a_newer_one(api, database, night, monkeypatch):
+    """Evaluarea 1 citește incidentul rezolvat și stă; un tablou nou îl redeschide; evaluarea 2
+    sosește. Problema văzută de 2 nu se pierde când 1 termină: rândul, „văzută prima oară” și ce
+    a scris agentul rămân."""
+    problem = "incident-understaffed:incident-5"
+    put(api, with_incident(state="resolved"))
+    opened = schemas.OperationsUpdate.model_validate(with_incident())
+    engine = api.app.state.engine
+    stalled = Stalled(monkeypatch)
+
+    async def scenario():
+        stalled.arm()
+        first = asyncio.ensure_future(situation.evaluate(engine, EVENT))
+        await stalled.reached.wait()
+        await operations.store(engine, opened)
+        second = asyncio.ensure_future(situation.evaluate(engine, EVENT))
+        await asyncio.sleep(0.3)
+        stalled.release.set()
+        return await first, await second
+
+    older, newer = api.portal.call(scenario)
+    # Cine a sosit cât rula evaluarea 1 primește cifre citite după ce a sosit.
+    assert problem not in [item.id for item in older.problems]
+    assert problem in [item.id for item in newer.problems]
+    decision = uuid4()
+    database.execute(
+        "UPDATE situation_problems SET agent_severity = 0.4, agent_decision_id = %s "
+        "WHERE problem_id = %s",
+        (decision, problem),
+    )
+    night.now("21:35")
+    assert by_id(get(api))[problem]["first_seen_at"] == stamp("21:30")
+    first, _, _, _, agent_severity, agent_decision = rows(database)[problem]
+    assert (first, agent_severity, agent_decision) == (at("21:30"), 0.4, decision)
+
+
+def test_fifty_callers_share_a_few_evaluations_and_two_connections(api, night, monkeypatch):
+    put(api, with_incident())
+    night.phones(12, enter(PERIMETER, "21:00"), enter("arena", "21:05"), seen("21:29"))
+    engine = api.app.state.engine
+    pool = engine.sync_engine.pool
+    stalled = Stalled(monkeypatch, stall=None)
+    peak = [0]
+
+    def checkout(*_):
+        peak[0] = max(peak[0], pool.checkedout())
+
+    async def scenario():
+        started = time.monotonic()
+        answers = await asyncio.gather(
+            *(situation.evaluate(engine, EVENT) for _ in range(50)), return_exceptions=True
+        )
+        return answers, time.monotonic() - started
+
+    sqlalchemy_event.listen(pool, "checkout", checkout)
+    try:
+        answers, seconds = api.portal.call(scenario)
+    finally:
+        sqlalchemy_event.remove(pool, "checkout", checkout)
+    print(
+        f"\n50 de apeluri: {stalled.calls} evaluări, cel mult {peak[0]} conexiuni, {seconds:.2f} s"
+    )
+    assert [answer for answer in answers if isinstance(answer, BaseException)] == []
+    assert stalled.calls <= 3
+    assert peak[0] <= 2
+    assert {tuple(item.id for item in answer.problems) for answer in answers} == {
+        ("incident-understaffed:incident-5", "gate-understaffed:poarta-vest")
+    }
+
+
+def test_a_failed_shared_evaluation_fails_its_callers_and_frees_the_gate(api, night, monkeypatch):
+    engine = api.app.state.engine
+    # Prima evaluare stă; cele două care așteaptă o împart pe a doua, care cade.
+    stalled = Stalled(monkeypatch, stall=1, fail=2)
+
+    async def scenario():
+        stalled.arm()
+        first = asyncio.ensure_future(situation.evaluate(engine, EVENT))
+        await stalled.reached.wait()
+        waiting = [asyncio.ensure_future(situation.evaluate(engine, EVENT)) for _ in range(2)]
+        await asyncio.sleep(0.05)
+        stalled.release.set()
+        answers = await asyncio.gather(first, *waiting, return_exceptions=True)
+        return answers, await situation.evaluate(engine, EVENT)
+
+    (first, *waiting), after = api.portal.call(scenario)
+    assert isinstance(first, schemas.Situation)
+    assert [type(answer) for answer in waiting] == [RuntimeError, RuntimeError]
+    assert waiting[0] is waiting[1]
+    assert isinstance(after, schemas.Situation)
+    assert stalled.calls == 3
+
+
+def test_a_cancelled_caller_does_not_cancel_the_shared_evaluation(api, night, monkeypatch):
+    engine = api.app.state.engine
+    stalled = Stalled(monkeypatch, stall=1)
+
+    async def scenario():
+        stalled.arm()
+        first = asyncio.ensure_future(situation.evaluate(engine, EVENT))
+        await stalled.reached.wait()
+        leaving, staying = (asyncio.ensure_future(situation.evaluate(engine, EVENT)) for _ in "ab")
+        await asyncio.sleep(0.05)
+        leaving.cancel()
+        stalled.release.set()
+        answers = await asyncio.gather(first, leaving, staying, return_exceptions=True)
+        return answers
+
+    first, leaving, staying = api.portal.call(scenario)
+    assert isinstance(first, schemas.Situation) and isinstance(staying, schemas.Situation)
+    assert isinstance(leaving, asyncio.CancelledError)
+    assert stalled.calls == 2
