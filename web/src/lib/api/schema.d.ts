@@ -1590,6 +1590,24 @@ export interface components {
             direction: "in" | "out" | "unknown";
             /** @description Adevărat pentru citirile generate de simulator. */
             virtual: boolean;
+            /**
+             * @description Câți oameni vede senzorul în dreptul lui la `measured_at`. Îl trimite doar un
+             *     senzor care poate deosebi doi sau trei oameni care trec împreună; ceilalți,
+             *     și senzorii virtuali, îl lasă deoparte.
+             */
+            people_now?: number;
+            /**
+             * @description Câte dintre trecerile din `count` au fost văzute de un singur senzor sau
+             *     deduse, nu confirmate de amândoi. Cel mult `count`. Lipsește la senzorii care
+             *     nu fac deosebirea.
+             */
+            inferred_count?: number;
+            /**
+             * @description Adevărat când, în interval, senzorul a fost la limita lui de ținte urmărite
+             *     deodată: `count` este atunci un minim, nu o numărătoare exactă. Lipsa
+             *     câmpului înseamnă că senzorul nu spune nimic despre asta.
+             */
+            saturated?: boolean;
         };
         SensorReadingBatch: {
             readings: components["schemas"]["SensorReading"][];
@@ -1985,6 +2003,41 @@ export interface components {
             total_out?: number;
             /** @description Trecerile din ultimele 5 minute. */
             last_5m?: number;
+            /**
+             * @description Câți oameni sunt acum în dreptul senzorului, din ultima lui citire. Apare doar
+             *     la un senzor care trimite `people_now` și doar cât are semnal (`status: ok`).
+             */
+            people_now?: number;
+            /**
+             * @description Câte dintre trecerile din `total` au fost văzute de un singur senzor sau
+             *     deduse. Lipsește la senzorii care nu trimit `inferred_count`.
+             */
+            inferred_total?: number;
+            /**
+             * @description Adevărat dacă vreo citire din ultimele 5 minute a fost `saturated`: cifra
+             *     este atunci un minim, iar panoul scrie „numărătoare minimă”. Lipsește la
+             *     senzorii care nu trimit câmpul.
+             */
+            saturated?: boolean;
+            /** @description Lipsește la un senzor necalibrat; panoul scrie atunci „Necalibrat”. */
+            calibration?: components["schemas"]["SensorCalibration"];
+        };
+        /**
+         * @description Calibrarea unui senzor real, făcută de un om la poartă: numără de mână un număr
+         *     de treceri și le compară cu ce a numărat senzorul. Vine din proprietățile
+         *     senzorului din harta evenimentului (`map/demo-map.geojson`), ca să existe un
+         *     singur loc în care se scrie.
+         */
+        SensorCalibration: {
+            /**
+             * Format: date
+             * @description Ziua calibrării.
+             */
+            measured_on: string;
+            /** @description Câte treceri au fost numărate de mână. */
+            sample_passes: number;
+            /** @description Diferența dintre senzor și numărătoarea de mână, în procente din `sample_passes`. */
+            error_percent: number;
         };
         Queues: {
             event_id: components["schemas"]["Slug"];
