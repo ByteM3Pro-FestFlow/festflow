@@ -1,4 +1,5 @@
 // Textele comune ale secțiunii „Agent”, ca toate cardurile să spună la fel aceleași lucruri.
+import { numar, plural } from "../romana.ts";
 import type { Cifra, Decizie, ModAgent, StareActiune } from "./tipuri";
 
 export const MODURI: { id: ModAgent; nume: string }[] = [
@@ -12,7 +13,7 @@ export const MODURI: { id: ModAgent; nume: string }[] = [
  * Contractul are cifre care pot fi negative (`GateStaffingRow.gap` la angajați în plus, `Evidence.value`, cifrele
  * rezultatului), deci un număr negativ finit se arată ca oricare altul.
  */
-export const numarCuSemn = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("ro-RO")}`;
+export const numarCuSemn = numar;
 
 /** O cifră, cum se arată: sub 10 telefoane „prea puțini”, lipsă sau un număr care nu e finit o liniuță, −0 ca 0. */
 export function textCifra(c: Cifra, unitate?: string): string {
@@ -65,19 +66,8 @@ export const textMinuteOm = (n: number | null) => (bun(n) ? `${textNumar(n)} min
 /** O durată care poate lipsi. */
 export const textDurata = (sec: number | null) => (bun(sec) ? textSecunde(sec + 0) : "–");
 
-// Numere în română: „1 angajat”, „2 angajați”, „20 de angajați”. „de” vine de la 20 în sus, când ultimele două cifre
-// sunt 00 sau între 20 și 99 (101 angajați, 120 de angajați).
-const cuDe = (n: number) => {
-  const rest = Math.abs(n) % 100;
-  return Math.abs(n) >= 20 && (rest === 0 || rest >= 20);
-};
-
-/** „1 angajat”, „2 angajați”, „20 de angajați”; cu semn: „−1 angajat”, „−2 angajați”. */
-export function plural(n: number, unu: string, multi: string): string {
-  const numar = numarCuSemn(n);
-  if (Math.abs(n) === 1) return `${numar} ${unu}`;
-  return cuDe(n) ? `${numar} de ${multi}` : `${numar} ${multi}`;
-}
+// Numere în română: „1 angajat”, „2 angajați”, „20 de angajați”. Regula stă în `lib/romana.ts`, comună cu restul panoului.
+export { plural };
 
 /** „1 decizie așteaptă acceptul”, „20 de decizii așteaptă acceptul”; nimic la zero. */
 export const textDeciziiAsteapta = (n: number) => (n > 0 ? `${plural(n, "decizie", "decizii")} așteaptă acceptul` : "");

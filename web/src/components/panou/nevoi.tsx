@@ -5,6 +5,7 @@ import { type Cerere, situatie } from "@/lib/cereri";
 import { nivel } from "@/lib/incarcare";
 import type { Nevoie } from "@/lib/personal";
 import { ora } from "@/lib/program";
+import { plural } from "@/lib/romana";
 import { cn } from "@/lib/utils";
 
 const procent = (x: number) => `${Math.round(x * 100)}%`;
@@ -26,7 +27,8 @@ export function TitluCuEticheta({ children, eticheta }: { children: React.ReactN
     </div>
   );
 }
-export const angajati = (n: number) => (n === 1 ? "1 angajat" : `${n} angajați`);
+/** „1 angajat”, „2 angajați”, „20 de angajați”: aceeași regulă ca în blocul de pe server (`lib/romana.ts`). */
+export const angajati = (n: number) => plural(n, "angajat", "angajați");
 
 /** Primele nume, ca o zonă cu mulți angajați să nu umple cardul. */
 const nume = (alesi: { nume: string }[]) =>
