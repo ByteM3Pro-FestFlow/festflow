@@ -12,6 +12,7 @@ import asyncio
 import copy
 import json
 import logging
+import math
 import os
 import subprocess
 import sys
@@ -1979,7 +1980,8 @@ def background(database, seeded_database, monkeypatch):
     monkeypatch.setattr(config, "API_TOKEN", TOKEN)
     monkeypatch.setattr(config, "AGENT_ENABLED", True)
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
-    monkeypatch.setattr(config, "AGENT_POLL_SECONDS", 0.03)
+    # Cea mai scurtă pauză pe care o primesc setările buclei.
+    monkeypatch.setattr(config, "AGENT_POLL_SECONDS", 0.1)
 
     built = []
 
@@ -2082,6 +2084,93 @@ def test_a_model_that_cannot_be_built_stops_the_start(background, monkeypatch):
     with pytest.raises(ValueError, match="AGENT_EFFORT"):
         with background():
             pytest.fail("aplicația a pornit cu un model care nu se poate construi")
+
+
+BAD_LOOP_SETTINGS = [
+    ("AGENT_POLL_SECONDS", value, "între 0.1 și 60")
+    for value in (0, -1, 0.05, 61, math.nan, math.inf, -math.inf, "abc", True)
+] + [
+    ("AGENT_RETRY_SECONDS", value, "între 1 și 3600")
+    for value in (0, -15, 0.5, 3601, math.nan, math.inf, "cincisprezece")
+] + [
+    ("AGENT_STALE_EVENT_SECONDS", value, "cel puțin 1")
+    for value in (0, -180, 0.5, math.nan, math.inf, "trei minute")
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("name", "value", "allowed"), BAD_LOOP_SETTINGS)
+def test_a_bad_loop_setting_stops_the_start(background, database, monkeypatch, name, value, allowed):
+    """Ca o limită greșită: aplicația nu pornește, iar eroarea numește setarea și intervalul."""
+    monkeypatch.setattr(config, name, value)
+    model = Model()
+    with pytest.raises(ValueError, match=name) as refused:
+        with background(model):
+            pytest.fail("aplicația a pornit cu o setare greșită a buclei")
+    assert allowed in str(refused.value)
+    assert background.built == [] and model.calls == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("AGENT_POLL_SECONDS", 0.1), ("AGENT_POLL_SECONDS", 60), ("AGENT_RETRY_SECONDS", 1),
+     ("AGENT_RETRY_SECONDS", 3600), ("AGENT_STALE_EVENT_SECONDS", 1)],
+)  # fmt: skip
+def test_loop_settings_at_their_bounds_start(background, monkeypatch, name, value):
+    monkeypatch.setattr(config, name, value)
+    with background(Model()) as api:
+        assert api.app.state.agent_task is not None
+
+
+def test_the_default_loop_settings_start():
+    assert (config.AGENT_POLL_SECONDS, config.AGENT_RETRY_SECONDS) == (2, 15)
+    assert config.AGENT_STALE_EVENT_SECONDS == 180
+    agent.settings()
+
+
+def starting(**environment) -> subprocess.CompletedProcess:
+    """Pornește aplicația într-un proces separat, cu modelul cu reguli fixe și setările date."""
+    script = (
+        "import asyncio, festflow.main as main\n"
+        "async def go():\n"
+        "    async with main.lifespan(main.app):\n"
+        "        assert main.app.state.agent_task is not None\n"
+        "asyncio.run(go())\n"
+    )
+    base = {
+        name: value for name, value in os.environ.items()
+        if not name.startswith(("AGENT_", "ANTHROPIC_"))
+    }  # fmt: skip
+    base.update(
+        DATABASE_URL="postgresql+psycopg://x:x@127.0.0.1:1/x", REDIS_URL="redis://127.0.0.1:1/0",
+        AGENT_ENABLED="1", AGENT_SCRIPTED="1", **environment,
+    )  # fmt: skip
+    return subprocess.run(
+        [sys.executable, "-c", script], cwd=BACKEND, env=base, capture_output=True, text=True,
+        check=False,
+    )  # fmt: skip
+
+
+def test_settings_from_the_environment_stop_the_start_with_their_name():
+    """Din mediu, ca pe server: textul nu oprește importul lui `config`, ci pornirea buclei."""
+    assert starting().returncode == 0
+    for name, text in (
+        ("AGENT_POLL_SECONDS", "abc"), ("AGENT_RETRY_SECONDS", "nan"),
+        ("AGENT_STALE_EVENT_SECONDS", "0"), ("AGENT_POLL_SECONDS", "inf"),
+    ):  # fmt: skip
+        result = starting(**{name: text})
+        assert result.returncode != 0
+        assert "ValueError" in result.stderr and name in result.stderr
+
+
+def test_with_the_agent_off_a_bad_loop_setting_is_not_checked():
+    script = (
+        "import sys, asyncio, festflow.main as main\n"
+        "async def go():\n"
+        "    async with main.lifespan(main.app):\n"
+        "        assert main.app.state.agent_task is None\n"
+        "asyncio.run(go())"
+    )
+    assert imported(script, AGENT_POLL_SECONDS="abc", AGENT_RETRY_SECONDS="-1") == []
 
 
 def test_the_scripted_model_starts_the_task_without_a_key(background, database, monkeypatch):

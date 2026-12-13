@@ -108,11 +108,15 @@ altfel nu se păstrează nimic pentru ea, nici acum, nici mai târziu (`due_outc
 deciziile rulării de acum). Scrierea (`decisions.set_outcome(..., run_id=...)`) mai verifică o
 dată, sub blocările ei, că decizia nu are încă un rezultat și că este a rulării date.
 
-**Sarcina de fundal** (`start`, `run`) pornește din `main.py` doar cu `AGENT_ENABLED` și doar
-dacă agentul este disponibil: la fiecare `AGENT_POLL_SECONDS` secunde reale, o trecere pentru
-fiecare eveniment cu modul altul decât `off`. Modelul este `ScriptedModel` cu `AGENT_SCRIPTED`,
-altfel `AnthropicModel`, și se construiește o singură dată, la pornirea aplicației: o setare
-greșită oprește pornirea, nu pune agentul în pauză mai târziu. Cheia o citește doar SDK-ul.
+**Sarcina de fundal** (`start`, `run`): `main.py` cheamă `start` doar cu `AGENT_ENABLED`. Întâi
+`start` verifică setările buclei (`settings`): `AGENT_POLL_SECONDS` între 0,1 și 60,
+`AGENT_RETRY_SECONDS` între 1 și 3600 și `AGENT_STALE_EVENT_SECONDS` cel puțin 1, toate numere
+finite. Altceva (zero, negativ, NaN, infinit, text) oprește pornirea aplicației cu un `ValueError`
+care numește setarea și intervalul, ca o limită greșită. Apoi, doar dacă agentul este disponibil,
+la fiecare `AGENT_POLL_SECONDS` secunde reale, o trecere pentru fiecare eveniment cu modul altul
+decât `off`. Modelul este `ScriptedModel` cu `AGENT_SCRIPTED`, altfel `AnthropicModel`, și se
+construiește o singură dată, la pornirea aplicației: o setare greșită oprește pornirea, nu pune
+agentul în pauză mai târziu. Cheia o citește doar SDK-ul.
 
 Conținutul unui răspuns (`Reply.content`) sunt blocurile SDK-ului: bucla le pune înapoi ca atare
 și nu citește din ele (vede doar dacă lista este goală); apelurile de unelte se citesc doar din
@@ -121,6 +125,7 @@ Conținutul unui răspuns (`Reply.content`) sunt blocurile SDK-ului: bucla le pu
 
 import asyncio
 import logging
+import math
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -771,12 +776,39 @@ async def run(app: Any, model: Model) -> None:
         await asyncio.sleep(max(SHORTEST_POLL_SECONDS, config.AGENT_POLL_SECONDS))
 
 
+# Intervalele setărilor buclei: (minim, maxim), cu `None` pentru „fără maxim”.
+LOOP_SETTINGS = {
+    "AGENT_POLL_SECONDS": (0.1, 60),
+    "AGENT_RETRY_SECONDS": (1, 3600),
+    "AGENT_STALE_EVENT_SECONDS": (1, None),
+}
+
+
+def settings() -> None:
+    """Verifică setările buclei; o valoare greșită ridică `ValueError` cu numele și intervalul.
+
+    Fiecare trebuie să fie un număr finit (nu text, nu `bool`, nu NaN, nu infinit) în interval.
+    """
+    for name, (low, high) in LOOP_SETTINGS.items():
+        value = getattr(config, name)
+        allowed = f"între {low} și {high}" if high is not None else f"cel puțin {low}"
+        number = isinstance(value, int | float) and not isinstance(value, bool)
+        if (
+            not number
+            or not math.isfinite(value)
+            or value < low
+            or (high is not None and value > high)
+        ):
+            raise ValueError(f"{name} trebuie să fie un număr finit {allowed}, nu {value!r}")
+
+
 def start(app: Any) -> asyncio.Task | None:
     """Pornește sarcina de fundal, dacă agentul este disponibil; o cheamă `main.py` la pornire.
 
-    Modelul se construiește aici, o singură dată: dacă nu se poate construi (o setare greșită),
-    excepția oprește pornirea aplicației.
+    Întâi verifică setările buclei (`settings`), apoi construiește modelul, o singură dată: o
+    setare greșită sau un model care nu se poate construi opresc pornirea aplicației.
     """
+    settings()
     if not agent_state.available():
         return None
     return asyncio.create_task(run(app, build_model()))

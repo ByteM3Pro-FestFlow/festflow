@@ -104,9 +104,22 @@ AGENT_TIMEOUT_SECONDS = float(os.environ.get("AGENT_TIMEOUT_SECONDS", "60"))
 # modelul fără ca situația să fie verificată din nou. AGENT_SCRIPTED (1, true sau yes) pune în
 # locul modelului unul cu reguli fixe, fără rețea și fără cheie (`agent_scripted.py`), pentru
 # verificări.
-AGENT_POLL_SECONDS = float(os.environ.get("AGENT_POLL_SECONDS", "2"))
+# Cele trei setări ale buclei se citesc ca numere, iar un text care nu este număr rămâne text:
+# `agent.settings()` le verifică intervalele la pornirea buclei și oprește aplicația cu numele
+# setării. Cu agentul oprit, nimic nu le verifică.
+
+
+def _loop_number(name: str, default: str) -> float | str:
+    text = os.environ.get(name, default)
+    try:
+        return float(text)
+    except ValueError:
+        return text
+
+
+AGENT_POLL_SECONDS = _loop_number("AGENT_POLL_SECONDS", "2")
 # După un apel eșuat la model, câte secunde reale nu mai pleacă niciun apel pentru acel eveniment,
 # orice l-ar declanșa.
-AGENT_RETRY_SECONDS = float(os.environ.get("AGENT_RETRY_SECONDS", "15"))
-AGENT_STALE_EVENT_SECONDS = int(os.environ.get("AGENT_STALE_EVENT_SECONDS", "180"))
+AGENT_RETRY_SECONDS = _loop_number("AGENT_RETRY_SECONDS", "15")
+AGENT_STALE_EVENT_SECONDS = _loop_number("AGENT_STALE_EVENT_SECONDS", "180")
 AGENT_SCRIPTED = os.environ.get("AGENT_SCRIPTED", "").strip().lower() in {"1", "true", "yes"}
