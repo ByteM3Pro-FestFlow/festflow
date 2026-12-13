@@ -5,9 +5,14 @@ cifră despre vizitatori dintr-un grup de 1–9 telefoane, nimic despre o persoa
 telefon și nicio coordonată. Aici se aplică încă o dată, chiar dacă un serviciu ar greși: o
 `Estimate` cu `hidden: false`, dar cu `devices` între 1 și 9 sau cu `people` între 1 și 9, și un
 `Count` cu `value` între 1 și 9 se arată ca `{"hidden": true}`, fără cheie, fără număr și fără
-`Fact`. Zero rămâne zero. Cifrele despre angajați (culoare, oameni la un post, angajați la un
-incident), cozile măsurate la porți și la standuri și celelalte cifre ale tabloului operațional
-sunt date operaționale, nu grupuri de vizitatori, și pot fi mici.
+`Fact`. Zero rămâne zero. O cifră în oameni venită greșit ca `value` (unitatea `people`, nu
+`estimate`) se ascunde la fel, în secțiuni, în dovezi, în `recent_decisions[].outcome` și în
+`outcome_figures`; capacitatea unei zone (`zone.capacity`) este o setare, nu un grup. Când o
+cifră despre vizitatori a unui loc este ascunsă, gradul de ocupare al aceluiași loc
+(`zone.occupancy_ratio`) se ascunde și el, peste tot: raportul înmulțit cu capacitatea ar da
+oamenii înapoi. Cifrele despre angajați (culoare, oameni la un post, angajați la un incident),
+cozile măsurate la porți și la standuri și celelalte cifre ale tabloului operațional sunt date
+operaționale, nu grupuri de vizitatori, și pot fi mici.
 
 Regulile (proiectul buclei, secțiunea 3):
 
@@ -48,8 +53,12 @@ Regulile (proiectul buclei, secțiunea 3):
   secțiune nu se repetă; una care nu are (capacitatea zonei, senzorii tăcuți, coada unui stand
   din afara listei) apare în `problems[].evidence` ca cifră și devine `Fact`. Aceeași cheie are
   o singură valoare în document: dacă două citiri dau valori
-  diferite, câștigă secțiunea, citită direct din serviciul ei. O problemă cu o estimare care ar
-  trebui ascunsă își pierde și textul (`summary`) și toate cifrele în oameni sau rapoarte.
+  diferite, câștigă secțiunea, citită direct din serviciul ei. Secțiunile și problemele se citesc
+  în momente puțin diferite, pe un ceas care merge (`situation.evaluate` citește din nou
+  serviciile), deci o astfel de ciocnire se poate întâmpla; atunci câștigă secțiunea. Două
+  posturi în același loc nu pot exista: tabloul care le are este respins (`duplicate_places`).
+  O problemă cu o cifră despre vizitatori care ar trebui ascunsă își pierde și textul
+  (`summary`) și toate cifrele în oameni sau rapoarte.
 - Dacă vreo poartă ar avea `arriving_15m` ascuns, se ascunde la toate porțile, ca în
   `gate_staffing` (R5): altfel cea ascunsă s-ar afla prin scădere.
 - Ordinea este fixă: porțile după id, zonele în ordinea hărții, problemele ca la `situation`,
@@ -60,12 +69,14 @@ Regulile (proiectul buclei, secțiunea 3):
   posturi, 5 standuri și 5 decizii; peste plafon se scot, pe rând, posturile cu gravitatea cea
   mai mică, apoi standurile cu așteptarea cea mai mică, apoi deciziile cele mai vechi, până
   încape. `truncated` spune câte au rămas pe dinafară din fiecare. Problemele și incidentele nu
-  se scot niciodată.
+  se scot niciodată: dacă după toate tăieturile documentul tot trece de plafon, `truncated` are
+  `"over_cap": true` și jurnalul primește un singur WARNING, doar cu numărul de octeți.
 - `BETTER` spune în ce direcție este mai bine pentru metricile pe care rezultatul unei decizii
   le compară; o metrică din afara tabelului nu are `better`.
 """
 
 import json
+import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from datetime import UTC, datetime
@@ -80,6 +91,8 @@ from festflow.services import gate_staffing, guardrails, operations, queues, sit
 from festflow.services.clock import Clock
 from festflow.services.operations import Picture
 
+logger = logging.getLogger(__name__)
+
 MIN_GROUP = estimates.MIN_GROUP
 MAX_POSTS = 15
 MAX_STANDS = 5
@@ -91,6 +104,8 @@ ENDED_INCIDENTS = frozenset({"resolved", "failed"})
 ROLES: tuple[schemas.StaffRole, ...] = ("gate", "security", "medical")
 # Într-o problemă cu o estimare ascunsă, cifrele cu aceste unități se ascund și ele.
 VISITOR_UNITS = frozenset({"people", "ratio"})
+# Cifre cu unitatea `people` care sunt setări, nu grupuri de vizitatori: nu se ascund.
+PEOPLE_SETTINGS = frozenset({"zone.capacity"})
 HIDDEN = {"hidden": True}
 HIDDEN_SUMMARY = "Prea puțini: cifrele de vizitatori ale acestei probleme sunt ascunse."
 
@@ -132,6 +147,8 @@ LABELS: dict[str, tuple[str, schemas.MetricUnit]] = {
     "sample.phones_inside": ("Telefoane în incintă", "count"),
     **_role_labels(),
 }
+# Rapoartele unui loc (gradul de ocupare): ascunse odată cu cifrele de vizitatori ale locului.
+RATIO_METRICS = tuple(sorted(metric for metric, (_, unit) in LABELS.items() if unit == "ratio"))
 
 # În ce direcție este mai bine (proiectul, secțiunea 3.2).
 BETTER: dict[str, Literal["lower", "higher"]] = {
@@ -241,6 +258,27 @@ def safe_estimate(figure: schemas.Estimate) -> schemas.Estimate:
     return schemas.Estimate.of(hidden=False, people=people, devices=figure.devices)
 
 
+def small_people(metric: str, unit: str | None, value: float) -> bool:
+    """O cifră în oameni dată ca `value` (nu ca `estimate`) care trebuie ascunsă: 1–9."""
+    return unit == "people" and metric not in PEOPLE_SETTINGS and _small(value)
+
+
+def hidden_visitors(item: schemas.Evidence) -> bool:
+    """Dovada este o cifră despre vizitatori care trebuie ascunsă (estimare sau `value`)."""
+    if item.estimate is not None:
+        return visible_people(item.estimate) is None
+    return item.value is not None and small_people(item.metric, item.unit, item.value)
+
+
+def is_ratio(metric: str, unit: str | None) -> bool:
+    return unit == "ratio" or metric in RATIO_METRICS
+
+
+def _where(key: str) -> str | None:
+    """Locul din cheie (`zone:arena`), sau `None` pentru o cifră fără loc."""
+    return key.partition("@")[2] or None
+
+
 def _number(value: float) -> int | float:
     """O valoare întreagă păstrată ca `float` (`3.0`) se arată ca întreg."""
     if isinstance(value, float) and value.is_integer():
@@ -263,6 +301,8 @@ class Sheet:
         self.facts: dict[str, Fact] = {}
         self.shown: dict[str, int | float] = {}
         self.hidden: set[str] = set()
+        # Locurile (`zone:arena`) cu o cifră despre vizitatori ascunsă.
+        self.tainted: set[str] = set()
 
     def _register(self, key: str, evidence: schemas.Evidence, shown: int | float) -> dict:
         if key not in self.shown:
@@ -270,10 +310,30 @@ class Sheet:
             self.shown[key] = shown
         return {"v": self.shown[key], "k": key}
 
-    def _hide(self, key: str) -> dict:
+    def _hide(self, key: str, *, visitors: bool = False) -> dict:
+        """Ascunde cheia; pentru o cifră despre vizitatori, și rapoartele locului ei."""
         if key not in self.facts:
             self.hidden.add(key)
+            if visitors and (where := _where(key)) is not None:
+                self.tainted.add(where)
+                kind = where.partition(":")[0]
+                for metric in RATIO_METRICS:
+                    ratio = f"{metric}@{where}"
+                    if metric.partition(".")[0] == kind and ratio not in self.facts:
+                        self.hidden.add(ratio)
         return dict(HIDDEN)
+
+    def masked(self, metric: str, unit: str | None, place: schemas.Place | None) -> bool:
+        """Cheia este ascunsă, sau este un raport al unui loc cu cifrele de vizitatori ascunse.
+
+        O cifră deja arătată rămâne cum este: aceeași cheie are o singură valoare în document.
+        """
+        key = fact_key(metric, place)
+        if key in self.facts:
+            return False
+        if key in self.hidden:
+            return True
+        return place is not None and is_ratio(metric, unit) and place_text(place) in self.tainted
 
     def value(
         self,
@@ -285,9 +345,11 @@ class Sheet:
     ) -> dict:
         """O cifră operațională (angajați, culoare, cozi, secunde)."""
         key = fact_key(metric, place)
-        if key in self.hidden:
-            return dict(HIDDEN)
         label, unit = LABELS[metric]
+        if self.masked(metric, unit, place):
+            return self._hide(key)
+        if small_people(metric, unit, amount):
+            return self._hide(key, visitors=True)
         evidence = schemas.Evidence.of(
             metric=metric, label=label, unit=unit, place=place, value=amount, source=source,
             as_of=as_of,
@@ -306,7 +368,7 @@ class Sheet:
         key = fact_key(metric, place)
         people = visible_people(figure)
         if people is None or key in self.hidden:
-            return self._hide(key)
+            return self._hide(key, visitors=True)
         label, unit = LABELS[metric]
         evidence = schemas.Evidence.of(
             metric=metric, label=label, unit=unit, place=place, estimate=safe_estimate(figure),
@@ -327,16 +389,16 @@ class Sheet:
     def reference(self, item: schemas.Evidence, hide_visitors: bool) -> dict | str:
         """O dovadă a unei probleme: cheia, dacă o secțiune are cifra, altfel cifra însăși."""
         key = fact_key(item.metric, item.place)
-        if key in self.hidden or (hide_visitors and item.unit in VISITOR_UNITS):
+        masked = self.masked(item.metric, item.unit, item.place)
+        if masked or (hide_visitors and item.unit in VISITOR_UNITS):
             return self._hide(key)
         if key in self.shown:
             return key
+        if hidden_visitors(item):
+            return self._hide(key, visitors=True)
         if item.estimate is not None:
-            people = visible_people(item.estimate)
-            if people is None:
-                return self._hide(key)
             safe = item.model_copy(update={"estimate": safe_estimate(item.estimate)})
-            return self._register(key, safe, people)
+            return self._register(key, safe, visible_people(item.estimate))
         if item.value is None:
             return self._hide(key)
         return self._register(key, item, _number(item.value))
@@ -448,12 +510,17 @@ def problems_section(
     sheet: Sheet, problems: Sequence[schemas.Problem], now: datetime
 ) -> list[dict]:
     """Problemele de la `situation.evaluate`, în ordinea lor; după celelalte secțiuni."""
+    # Întâi tot ce trebuie ascuns, din toate problemele: o problemă care vine mai devreme în
+    # listă nu poate arăta raportul unui loc ale cărui cifre de vizitatori le ascunde una de după.
+    for problem in problems:
+        for item in problem_evidence(problem):
+            if hidden_visitors(item):
+                sheet._hide(fact_key(item.metric, item.place), visitors=True)
     rows = []
     for problem in problems:
         evidence = problem_evidence(problem)
         tainted = any(
-            (item.estimate is not None and visible_people(item.estimate) is None)
-            or fact_key(item.metric, item.place) in sheet.hidden
+            hidden_visitors(item) or sheet.masked(item.metric, item.unit, item.place)
             for item in evidence
         )
         entry: dict[str, Any] = {
@@ -647,7 +714,8 @@ def staff_section(sheet: Sheet, picture: Picture | None, limit: int = MAX_POSTS)
     return {
         "pool": pool,
         "posts": [_post(sheet, post, as_of) for post in ranked_posts(picture)[:limit]],
-        "dispatcher": body.dispatcher.model_dump(mode="json"),
+        # Fără `null`: un câmp lipsă lipsește și aici.
+        "dispatcher": body.dispatcher.model_dump(mode="json", exclude_none=True),
         "closed_path_ids": sorted(body.closed_path_ids or []),
     }
 
@@ -665,13 +733,41 @@ def policies_section(policies: Sequence[str]) -> list[str]:
     return list(policies)
 
 
-def _outcome_value(value: float | None, figure: schemas.Estimate | None) -> Any:
+def _outcome_value(
+    figure: schemas.OutcomeFigure, side: Literal["before", "after"], tainted: Collection[str]
+) -> Any:
+    """O parte a cifrei din rezultat: numărul, `{"hidden": true}` sau `None` dacă lipsește.
+
+    `tainted` sunt locurile care au, de aceeași parte, o cifră despre vizitatori ascunsă.
+    """
+    value, estimate = getattr(figure, side), getattr(figure, f"{side}_estimate")
     if value is not None:
+        if small_people(figure.metric, figure.unit, value):
+            return dict(HIDDEN)
+        if (
+            figure.place is not None
+            and is_ratio(figure.metric, figure.unit)
+            and place_text(figure.place) in tainted
+        ):
+            return dict(HIDDEN)
         return _number(value)
-    if figure is not None:
-        people = visible_people(figure)
+    if estimate is not None:
+        people = visible_people(estimate)
         return dict(HIDDEN) if people is None else people
     return None
+
+
+def _outcome_tainted(
+    figures: Sequence[schemas.OutcomeFigure], side: Literal["before", "after"]
+) -> set[str]:
+    """Locurile cu o cifră despre vizitatori ascunsă de o parte a rezultatului."""
+    return {
+        place_text(figure.place)
+        for figure in figures
+        if figure.place is not None
+        and not is_ratio(figure.metric, figure.unit)
+        and _outcome_value(figure, side, ()) == HIDDEN
+    }
 
 
 def decisions_section(
@@ -693,12 +789,15 @@ def decisions_section(
             ]
         if decision.outcome is not None and decision.outcome.figures:
             outcome = []
-            for figure in decision.outcome.figures:
+            figures = decision.outcome.figures
+            before_tainted = _outcome_tainted(figures, "before")
+            after_tainted = _outcome_tainted(figures, "after")
+            for figure in figures:
                 row: dict[str, Any] = {"label": figure.label}
                 if figure.place is not None:
                     row["place"] = place_text(figure.place)
-                before = _outcome_value(figure.before, figure.before_estimate)
-                after = _outcome_value(figure.after, figure.after_estimate)
+                before = _outcome_value(figure, "before", before_tainted)
+                after = _outcome_value(figure, "after", after_tainted)
                 if before is not None:
                     row["before"] = before
                 if after is not None:
@@ -784,6 +883,12 @@ def assemble(inputs: Inputs, max_bytes: int = MAX_BYTES) -> Context:
             break
         # Întâi posturile cu gravitatea cea mai mică, apoi standurile, apoi deciziile vechi.
         keep[next(index for index, number in enumerate(keep) if number)] -= 1
+    if len(_dump(document).encode()) > max_bytes:
+        # Nu mai are ce scoate: problemele și incidentele rămân, iar documentul o spune.
+        document["truncated"] = {**document.get("truncated", {}), "over_cap": True}
+        logger.warning(
+            "Contextul agentului trece de plafon: %d octeți", len(_dump(document).encode())
+        )
     picture = inputs.picture
     return Context(
         as_of=inputs.clock.now,
@@ -845,18 +950,39 @@ def outcome_figures(
     evidence: Sequence[schemas.Evidence],
     facts_now: Mapping[str, Fact],
     *,
-    hidden_now: Collection[str] = (),
+    hidden_now: Collection[str],
 ) -> list[schemas.OutcomeFigure]:
     """Fiecare dovadă a deciziei lângă cifra cu aceeași cheie de acum, în ordinea dovezilor.
 
     O cifră care nu mai există se lasă deoparte; una care există, dar acum este ascunsă
-    (`hidden_now`, de obicei `Context.hidden`), rămâne cu `after_estimate: {"hidden": true}`.
+    (`hidden_now`, obligatoriu, de obicei `Context.hidden`), rămâne cu
+    `after_estimate: {"hidden": true}`. Aceeași regulă ca în document, de ambele părți: o cifră
+    în oameni de 1–9 (estimare sau `value`) se ascunde, iar raportul unui loc cu o cifră despre
+    vizitatori ascunsă se ascunde odată cu ea.
     """
+    tainted_before = {
+        place_text(item.place)
+        for item in evidence
+        if item.place is not None and hidden_visitors(item)
+    }
+    tainted_now = {where for key in hidden_now if (where := _where(key)) is not None}
+    tainted_now |= {
+        where
+        for key, fact in facts_now.items()
+        if (where := _where(key)) is not None and hidden_visitors(fact.evidence)
+    }
     result = []
     for item in evidence:
         key = fact_key(item.metric, item.place)
         fact = facts_now.get(key)
-        if fact is None and key not in hidden_now:
+        where = place_text(item.place) if item.place is not None else None
+        ratio = is_ratio(item.metric, item.unit)
+        hidden = (
+            key in hidden_now
+            or (fact is not None and hidden_visitors(fact.evidence))
+            or (ratio and where in tainted_now)
+        )
+        if fact is None and not hidden:
             continue
         values: dict[str, Any] = {
             "metric": item.metric,
@@ -868,9 +994,11 @@ def outcome_figures(
         }
         if item.estimate is not None:
             values["before_estimate"] = safe_estimate(item.estimate)
+        elif hidden_visitors(item) or (ratio and where in tainted_before):
+            values["before_estimate"] = schemas.Estimate(hidden=True)
         else:
             values["before"] = item.value
-        if fact is None:
+        if hidden or fact is None:  # `fact is None` ajunge aici doar ascunsă
             values["after_estimate"] = schemas.Estimate(hidden=True)
         elif fact.evidence.estimate is not None:
             values["after_estimate"] = safe_estimate(fact.evidence.estimate)

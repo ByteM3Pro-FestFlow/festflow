@@ -5,8 +5,11 @@ Primele teste sunt pe funcțiile pure, cu răspunsuri de servicii făcute de mâ
 prin baza demo (`build`).
 """
 
+import dataclasses
 import functools
+import inspect
 import json
+import logging
 import random
 import re
 import sys
@@ -483,7 +486,8 @@ def test_zones_section():
             "ratio": zone_figure("food-corner", "occupancy_ratio", 0.9833),
         },
     ]  # fmt: skip
-    assert sheet.hidden == {"zone.occupancy@zone:beraria"}
+    # Gradul de ocupare se ascunde odată cu oamenii zonei.
+    assert sheet.hidden == {"zone.occupancy@zone:beraria", "zone.occupancy_ratio@zone:beraria"}
     body = example()
     body["closed_zone_ids"] = ["beraria"]
     closed = agent_context.zones_section(Sheet(), occupancy(), picture(body))
@@ -944,18 +948,6 @@ def test_the_evening_peak_is_whole_and_under_the_cap():
     print(f"mărimea serii din exemplu: {size} octeți")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Ținta de 6 kB nu se atinge cu forma cerută: cele ~100 de cifre {v, k} ale serii din "
-        "exemplu iau singure ~4,5 kB, iar textele și structura încă ~5,8 kB."
-    ),
-)
-def test_the_evening_peak_fits_the_target():
-    size = len(render(assemble(inputs())).encode())
-    assert size < agent_context.TARGET_BYTES, size
-
-
 def large_inputs():
     body = example()
     body["posts"] += [
@@ -1126,8 +1118,8 @@ def test_outcome_figures():
             "source": "forecast", "before": 780.0, "after": 780.0,
         },
     ]  # fmt: skip
-    # Fără `hidden_now`, cifra ascunsă acum se lasă deoparte.
-    assert [item.metric for item in outcome_figures(cited, now.facts)] == [
+    # Fără cheia ei în `hidden_now`, cifra ascunsă acum se lasă deoparte.
+    assert [item.metric for item in outcome_figures(cited, now.facts, hidden_now=())] == [
         "gate.gap", "forecast.seconds_to_peak",
     ]  # fmt: skip
 
@@ -1152,7 +1144,7 @@ def test_outcome_better_comes_from_the_table():
     }  # fmt: skip
     context = assemble(inputs())
     cited = [fact.evidence for fact in context.facts.values()]
-    for figure in outcome_figures(cited, context.facts):
+    for figure in outcome_figures(cited, context.facts, hidden_now=context.hidden):
         assert figure.better == BETTER.get(figure.metric)
 
 
@@ -1162,8 +1154,240 @@ def test_a_problem_evidence_without_place_finds_its_fact():
     [vest] = [p for p in context.problems if p.id == "gate-understaffed:poarta-vest"]
     assert all(item.place is None for item in vest.evidence)
     cited = agent_context.problem_evidence(vest)
-    found = outcome_figures(cited, context.facts)
+    found = outcome_figures(cited, context.facts, hidden_now=context.hidden)
     assert [figure.metric for figure in found] == [item.metric for item in vest.evidence]
+
+
+# --- Plasa de siguranță: ce nu dă niciun serviciu adevărat, dar s-ar putea întâmpla ---
+
+BERARIA = schemas.Place(kind="zone", id="beraria", name="Berăria Nibiru")
+COMEDY = schemas.Place(kind="zone", id="sala-comedie", name="The Fool")
+NORTH = schemas.Place(kind="gate", id="poarta-nord", name="Poarta de nord")
+SOUTH = schemas.Place(kind="gate", id="poarta-sud", name="Poarta de sud")
+
+
+def problem(problem_id, kind, summary, evidence, place=None, grade=0.9):
+    return situation.Finding(problem_id, kind, grade, summary, evidence, place).problem(NOW)
+
+
+def ratio_evidence(value, place=None):
+    item = situation.value("zone.occupancy_ratio", value, "occupancy", NOW)
+    return item if place is None else item.model_copy(update={"place": place})
+
+
+def people_value(metric, value, place=None):
+    """O cifră în oameni dată greșit ca `value`, nu ca `estimate`."""
+    item = situation.value(metric, value, "gate_staffing", NOW)
+    return item if place is None else item.model_copy(update={"place": place})
+
+
+def outcome_decision(*figures):
+    return decision(
+        10, "action", "Trimit 2 angajați de poartă la Acces rapid Vest.",
+        [action("Trimit 2 angajați de poartă la Acces rapid Vest.", "applied")],
+        schemas.DecisionOutcome(measured_at=NOW, figures=list(figures)),
+    )  # fmt: skip
+
+
+def test_a_hidden_visitor_figure_hides_the_ratio_of_its_place():
+    """Q1: raportul × capacitatea dă înapoi oamenii, deci se ascunde odată cu ei."""
+    capacity = situation.value("zone.capacity", 1000, "occupancy", NOW)
+    over = "Zona {} este peste capacitate: 95 % din capacitate."
+    found = [
+        # Berăria: ascunsă la ocupare, dar o problemă citită altă dată are doar raportul.
+        problem("zone-over-capacity:beraria", "zone_over_capacity", over.format("Berăria Nibiru"),
+                [capacity, ratio_evidence(0.95)], BERARIA),
+        # Sala de comedie nu are rând la ocupare: o problemă doar cu raportul vine înaintea
+        # celei care arată 5 telefoane.
+        problem("zone-over-capacity:sala-comedie", "zone_over_capacity", over.format("The Fool"),
+                [capacity, ratio_evidence(0.95)], COMEDY),
+        problem("zone-near-capacity:sala-comedie", "zone_near_capacity", over.format("The Fool"),
+                [situation.estimate("zone.occupancy", visible(950, 5), "occupancy", NOW),
+                 capacity, ratio_evidence(0.95)], COMEDY, 0.7),
+    ]  # fmt: skip
+    hidden_zone = zone("beraria", "Berăria Nibiru", schemas.Estimate(hidden=True), 1000, 0.95)
+    outcome = outcome_decision(
+        schemas.OutcomeFigure(
+            metric="zone.occupancy", label="Oameni în zonă", unit="people", place=BERARIA,
+            source="occupancy", before_estimate=visible(900),
+            after_estimate=schemas.Estimate(hidden=True),
+        ),
+        schemas.OutcomeFigure(
+            metric="zone.occupancy_ratio", label="Grad de ocupare", unit="ratio", place=BERARIA,
+            source="occupancy", before=0.9, after=0.95, better="lower",
+        ),
+    )  # fmt: skip
+    context = assemble(
+        inputs(
+            occupancy=occupancy(hidden_zone),
+            situation=schemas.Situation(event_id=EVENT, as_of=NOW, simulated=True, problems=found),
+            decisions=[outcome],
+        )
+    )
+    text = render(context)
+    for place in ("zone:beraria", "zone:sala-comedie"):
+        assert f"zone.occupancy_ratio@{place}" not in context.facts, place
+        assert f"zone.occupancy_ratio@{place}" in context.hidden, place
+    rows = {row["id"]: row for row in context.document["problems"]}
+    for row in rows.values():
+        assert row["summary"] == agent_context.HIDDEN_SUMMARY, row["id"]
+        assert "evidence" not in row, row["id"]
+    assert "ratio" not in context.document["zones"][0]
+    assert "0.95" not in text and "95 %" not in text and "950" not in text
+    # Rezultatul unei decizii: raportul de după se ascunde lângă oamenii ascunși de după.
+    [row] = context.document["recent_decisions"]
+    assert row["outcome"][1] == {
+        "label": "Grad de ocupare", "place": "zone:beraria", "before": 0.9, "after": HIDDEN,
+    }  # fmt: skip
+    # Și la rezultatul calculat acum: raportul rămâne, ascuns.
+    [figure] = outcome_figures(
+        [ratio_evidence(0.9, BERARIA)], context.facts, hidden_now=context.hidden
+    )
+    assert figure.before == 0.9 and figure.after is None
+    assert figure.after_estimate == schemas.Estimate(hidden=True)
+    # Ascunși înainte: raportul de dinainte se ascunde și el.
+    before = [
+        situation.estimate("zone.occupancy", visible(40, 4), "occupancy", NOW).model_copy(
+            update={"place": BERARIA}
+        ),
+        ratio_evidence(0.04, BERARIA),
+    ]
+    facts_now = {
+        "zone.occupancy_ratio@zone:beraria": Fact(
+            "zone.occupancy_ratio@zone:beraria", ratio_evidence(0.5, BERARIA)
+        )
+    }
+    [ratio] = outcome_figures(before, facts_now, hidden_now=())
+    assert ratio.before is None and ratio.before_estimate == schemas.Estimate(hidden=True)
+    assert ratio.after == 0.5
+    assert_every_number_is_a_fact(context)
+
+
+def test_people_given_as_a_plain_value_are_hidden_like_an_estimate():
+    """Q2: o cifră în oameni venită ca `value` se ascunde la 1–9, ca o estimare."""
+    found = [
+        problem("gate-understaffed:poarta-nord", "gate_understaffed",
+                "La Poarta de nord sosesc 4 oameni în 15 minute.",
+                [people_value("gate.arriving_15m", 4),
+                 situation.value("gate.gap", 2, "gate_staffing", NOW)], NORTH),
+        problem("gate-understaffed:poarta-sud", "gate_understaffed",
+                "La Poarta de sud sosesc 12 oameni în 15 minute.",
+                [people_value("gate.arriving_15m", 12)], SOUTH, 0.6),
+        problem("forecast-peak:forecast", "forecast_peak", "Vârful are 7 oameni.",
+                [people_value("forecast.peak", 7)], grade=0.3),
+    ]  # fmt: skip
+    outcome = outcome_decision(
+        schemas.OutcomeFigure(
+            metric="gate.arriving_15m", label="Sosiri în 15 minute", unit="people", place=NORTH,
+            source="gate_staffing", before=7, after=15,
+        ),
+        schemas.OutcomeFigure(
+            metric="gate.gap", label="Angajați lipsă", unit="staff", place=NORTH,
+            source="gate_staffing", before=2, after=1, better="lower",
+        ),
+    )  # fmt: skip
+    context = assemble(
+        inputs(
+            # Vârful a trecut: secțiunea nu are `forecast.peak`, deci cifra vine doar din problemă.
+            forecast=prognosis(starts_at=at(17), ends_at=at(18)),
+            situation=schemas.Situation(event_id=EVENT, as_of=NOW, simulated=True, problems=found),
+            decisions=[outcome],
+        )
+    )
+    text = render(context)
+    rows = {row["id"]: row for row in context.document["problems"]}
+    north = rows["gate-understaffed:poarta-nord"]
+    assert north["summary"] == agent_context.HIDDEN_SUMMARY
+    # Cifrele operaționale rămân, oricât de mici.
+    assert north["evidence"] == [F("gate.gap@gate:poarta-nord", 2)]
+    assert rows["forecast-peak:forecast"]["summary"] == agent_context.HIDDEN_SUMMARY
+    assert "evidence" not in rows["forecast-peak:forecast"]
+    for key in ("gate.arriving_15m@gate:poarta-nord", "forecast.peak"):
+        assert key not in context.facts and key in context.hidden, key
+    # 12 nu este un grup mic.
+    south = rows["gate-understaffed:poarta-sud"]
+    assert south["summary"] == "La Poarta de sud sosesc 12 oameni în 15 minute."
+    assert south["evidence"] == [F("gate.arriving_15m@gate:poarta-sud", 12)]
+    assert "4 oameni" not in text and "7 oameni" not in text
+    for fact in context.facts.values():
+        if fact.evidence.unit == "people" and fact.evidence.value is not None:
+            assert not 0 < fact.evidence.value < 10, fact.key
+    [row] = context.document["recent_decisions"]
+    assert row["outcome"] == [
+        {"label": "Sosiri în 15 minute", "place": "gate:poarta-nord", "before": HIDDEN,
+         "after": 15},
+        {"label": "Angajați lipsă", "place": "gate:poarta-nord", "before": 2, "after": 1},
+    ]  # fmt: skip
+    # `outcome_figures`: înainte și după, cu aceeași regulă; angajații rămân.
+    def fact(metric, value, place):
+        return Fact(fact_key(metric, place), people_value(metric, value, place))
+
+    cited = [
+        people_value("gate.arriving_15m", 6, NORTH), people_value("gate.arriving_15m", 3, SOUTH),
+        situation.value("gate.gap", 2, "gate_staffing", NOW).model_copy(update={"place": NORTH}),
+    ]  # fmt: skip
+    now = {
+        item.key: item
+        for item in (
+            fact("gate.arriving_15m", 5, NORTH), fact("gate.arriving_15m", 20, SOUTH),
+            Fact("gate.gap@gate:poarta-nord", situation.value("gate.gap", 1, "gate_staffing", NOW)),
+        )
+    }  # fmt: skip
+    north_now, south_now, gap = outcome_figures(cited, now, hidden_now=())
+    assert north_now.before is None and north_now.after is None
+    assert north_now.before_estimate == north_now.after_estimate == schemas.Estimate(hidden=True)
+    assert south_now.before_estimate == schemas.Estimate(hidden=True) and south_now.after == 20
+    assert (gap.before, gap.after) == (2, 1)
+    assert_every_number_is_a_fact(context)
+
+
+def test_outcome_figures_requires_hidden_now():
+    """Q3: cine uită cifrele ascunse acum nu poate chema funcția."""
+    context = assemble(inputs())
+    cited = [context.facts["gate.gap@gate:poarta-vest"].evidence]
+    parameter = inspect.signature(outcome_figures).parameters["hidden_now"]
+    assert parameter.default is inspect.Parameter.empty
+    with pytest.raises(TypeError):
+        outcome_figures(cited, context.facts)
+
+
+def test_still_over_the_cap_says_so_and_warns_once(caplog):
+    """Q4: tot peste plafon după ce s-a scos tot ce se putea: `over_cap` și un singur WARNING."""
+    large = large_inputs()
+    with caplog.at_level(logging.WARNING, logger=agent_context.__name__):
+        context = assemble(large, max_bytes=1000)
+    size = len(render(context).encode())
+    assert size > 1000
+    truncated = context.document["truncated"]
+    assert truncated["over_cap"] is True
+    assert len(context.document["problems"]) == len(large.situation.problems)
+    records = [record for record in caplog.records if record.name == agent_context.__name__]
+    assert len(records) == 1 and records[0].levelno == logging.WARNING
+    # Doar numărul de octeți: nimic din document.
+    assert records[0].args == (size,)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger=agent_context.__name__):
+        fits = assemble(large)
+    assert "over_cap" not in fits.document["truncated"]
+    assert not [record for record in caplog.records if record.name == agent_context.__name__]
+
+
+def test_the_dispatcher_has_no_null():
+    """Q5: un câmp lipsă din setările dispecerului lipsește și din document."""
+    shown = picture()
+    settings = schemas.DispatcherSettings.model_construct(
+        enabled=True, gate_target_wait_seconds=120, gate_lane_rate_per_minute=25.0,
+        gate_min_staff=1, gate_max_staff=None,
+    )  # fmt: skip
+    shown = dataclasses.replace(shown, body=shown.body.model_copy(update={"dispatcher": settings}))
+    section = agent_context.staff_section(Sheet(), shown)
+    assert section["dispatcher"] == {
+        "enabled": True, "gate_target_wait_seconds": 120, "gate_lane_rate_per_minute": 25.0,
+        "gate_min_staff": 1,
+    }  # fmt: skip
+    # Necesarul pe porți vine din tabloul întreg: aici contează doar secțiunea angajaților.
+    text = render(assemble(dataclasses.replace(inputs(), picture=shown)))
+    assert "null" not in text
 
 
 # --- 10. Regulile stau la începutul modulului ---
