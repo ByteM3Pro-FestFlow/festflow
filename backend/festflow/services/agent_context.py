@@ -56,11 +56,10 @@ Regulile (proiectul buclei, secțiunea 3):
   incidentele după `opened_at` și id, standurile după așteptare (cele fără cifre la urmă),
   posturile după gravitate, deciziile cele mai noi primele. `render` sortează cheile, deci
   aceleași intrări dau aceiași octeți.
-- Mărimea: ținta este sub 6 kB pentru seara demo, plafonul este 12 kB. Se arată cel mult 15
-  posturi, 5 standuri și 5 decizii; peste plafon se scot, pe rând, posturile cu gravitatea cea
-  mai mică, apoi standurile cu așteptarea cea mai mică, apoi deciziile cele mai vechi, până
-  încape. `truncated` spune câte au rămas pe dinafară din fiecare. Problemele și incidentele nu
-  se scot niciodată.
+- Mărimea: plafonul este 12 kB. Se arată cel mult 15 posturi, 5 standuri și 5 decizii; peste
+  plafon se scot, pe rând, posturile cu gravitatea cea mai mică, apoi standurile cu așteptarea
+  cea mai mică, apoi deciziile cele mai vechi, până încape. `truncated` spune câte au rămas pe
+  dinafară din fiecare. Problemele și incidentele nu se scot niciodată.
 - `BETTER` spune în ce direcție este mai bine pentru metricile pe care rezultatul unei decizii
   le compară; o metrică din afara tabelului nu are `better`.
 """

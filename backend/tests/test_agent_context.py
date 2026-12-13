@@ -943,18 +943,6 @@ def test_the_evening_peak_is_whole_and_under_the_cap():
     print(f"mărimea serii din exemplu: {size} octeți")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Ținta de 6 kB nu se atinge cu forma cerută: cele ~100 de cifre {v, k} ale serii din "
-        "exemplu iau singure ~4,5 kB, iar textele și structura încă ~5,8 kB."
-    ),
-)
-def test_the_evening_peak_fits_the_target():
-    size = len(render(assemble(inputs())).encode())
-    assert size < agent_context.TARGET_BYTES, size
-
-
 def large_inputs():
     body = example()
     body["posts"] += [
@@ -1265,6 +1253,34 @@ def test_build_uses_decisions_recent_when_no_reader_is_given(api, evening, monke
     assert calls == [(EVENT, 5)]
     [recent_row] = context.document["recent_decisions"]
     assert recent_row["summary"] == "Trimit 2 angajați de poartă la Acces rapid Vest."
+
+
+def test_build_renders_a_decision_kept_by_the_real_decisions_module(api, evening):
+    """Fără cititor dat, `build` citește `decisions.recent`: o decizie păstrată apare în document."""
+    from festflow.services import decisions as kept
+
+    engine = api.app.state.engine
+    draft = kept.Draft(
+        kind="action",
+        trigger=schemas.DecisionTrigger(kind="heartbeat"),
+        summary="Trimit 2 angajați de poartă la Acces rapid Vest.",
+        reasoning="La Acces rapid Vest lipsesc angajați de poartă.",
+        evidence=[],
+        actions=[move()],
+        model="claude-opus-5-5",
+    )
+    recorded = call(api, kept.record, engine, EVENT, draft)
+    context = call(api, agent_context.build, engine, EVENT)
+    [row] = context.document["recent_decisions"]
+    [action_row] = row.pop("actions")
+    assert row == {"minutes_ago": 0, "kind": "action", "summary": draft.summary}
+    assert action_row == {
+        "summary": recorded.actions[0].summary, "status": recorded.actions[0].status,
+    }  # fmt: skip
+    assert f'"summary":"{draft.summary}"' in render(context)
+    # Id-ul deciziei și al comenzii nu intră în document.
+    assert str(recorded.id) not in render(context)
+    assert_every_number_is_a_fact(context)
 
 
 def test_build_without_a_picture(api, monkeypatch):
