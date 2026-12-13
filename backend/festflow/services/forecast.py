@@ -43,15 +43,21 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
   mai sus, iar în curba măsurată intră ca orice telefon cu bilet.
 - **Grupuri mici de ferestre.** O fereastră intră în curba prezisă, în sosirile prezise și, cât
   telefonul nu a dat niciun semnal, în cele corectate doar dacă, printre ferestrele numărate,
-  cel puțin 10 fac aceeași treaptă a curbei cu ea (încep în `(ends[i-1], ends[i]]`), cel puțin
-  10 încep în același interval de sosire `[starts_i, ends_i)` și cel puțin 10 pleacă în același
-  interval (`_mark_groups`). Altfel grupul ar face o treaptă cât el și s-ar afla din diferența
-  dintre două puncte ale curbei sau dintre curbă și sosiri, deși cardul și sosirile lui sunt
-  ascunse; o fereastră care începe exact la o margine este în treapta unui interval și în
-  sosirile următorului. Ferestrele care încep înaintea serii sunt un grup al lor (la fel cele
-  care ar începe de la `ends_at` încolo): nu intră în sosiri. Un astfel de grup sub 10 lipsește
-  din curbe; aceste reguli de grup sunt singura schimbare din afara sosirilor adusă de tăierea
-  lor la marginile serii (#292). După primul semnal, telefonul se numără din ce s-a măsurat.
+  cel puțin 10 sunt în aceeași celulă de sosire cu ea și cel puțin 10 pleacă în același
+  interval (`_mark_groups`). Celula este fie interiorul unui interval, `(ends[i-1], ends[i])`,
+  fie un singur moment de margine: `starts_at` sau sfârșitul unui interval. O treaptă a curbei
+  ține ferestrele din `(ends[i-1], ends[i]]`, deci un interior și marginea care îl închide, iar
+  sosirile unui interval pe cele din `[starts_i, ends_i)`, deci marginea care îl deschide și
+  interiorul: orice diferență dintre cifrele arătate este făcută din celule și din grupuri de
+  plecare de 0 sau de cel puțin 10 ferestre. Un grup mai mic ar face o treaptă cât el și s-ar
+  afla din diferența dintre două puncte ale curbei sau dintre curbă și sosiri, deși cardul și
+  sosirile lui sunt ascunse. Ferestrele care încep înaintea serii nu intră în sosiri și sunt
+  celule ale lor: cele care mai sunt la primul punct al curbei (prezența de acolo minus
+  sosirile primului interval) și cele plecate până atunci; la fel cele care încep după
+  `ends_at`. O celulă sub 10 lipsește din curbe; aceste reguli de grup sunt singura schimbare
+  din afara sosirilor adusă de tăierea lor la marginile serii (#292). O fereastră ține cel puțin
+  `ARRIVE_BEFORE` plus `STAY_AFTER`, mai mult decât un interval, deci nu începe și nu se încheie
+  între aceleași două puncte. După primul semnal, telefonul se numără din ce s-a măsurat.
   Curba măsurată și partea din cea corectată care vine din semnale sunt, ca seria din
   `visitor-split`, intrări minus ieșiri: diferența dintre două puncte nu este un grup anume.
 - **„Corectat” pentru un interval trecut** este ultima prognoză de dinaintea sfârșitului lui,
@@ -62,9 +68,9 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
   ultimul semnal când telefonul tace peste prag, iar telefonul dispare din intervalele de după.
   Pentru intervalul în curs și pentru cele viitoare, este prognoza de acum.
 - **Sosirile** sunt intrările în perimetru. Cele prezise sunt începuturile ferestrelor, cu rata
-  de bază. Un interval `[starts_at, ends_at)` numără doar ce cade în el (#292): o sosire
-  înaintea serii sau de la sfârșitul ei încolo nu ține de niciun interval, pe niciuna dintre
-  cele trei curbe. Cine a intrat înaintea serii este totuși înăuntru: prezența, cardurile și
+  de bază. Un interval `[starts_at, ends_at)` numără doar ce cade în el (#292): o intrare
+  măsurată sau un început de fereastră dinaintea serii ori de la sfârșitul ei încolo nu ține de
+  niciun interval. Cine a intrat înaintea serii este totuși înăuntru: prezența, cardurile și
   `next_15m`–`next_60m` nu se schimbă.
 - **Sosirile măsurate** sunt intrările din fiecare interval; `devices` sunt telefoane distincte
   pe interval, deci cine iese și reintră apare în ambele. O reintrare în seară a unui telefon
@@ -75,7 +81,12 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
   pe drum după ETA sau neplecat după fereastra lui numărată. Un telefon se numără o dată pe
   interval. Într-un interval încheiat, corectatul este deci măsuratul, telefon cu telefon; cele
   două diferă doar prin cei încă așteptați. Seria adunată numără, ca cea măsurată, o dată pe
-  interval pe cine iese și reintră.
+  interval pe cine iese și reintră. Cel așteptat înaintea serii (pe drum cu ETA înainte de
+  `starts_at`, sau neplecat cu fereastra numărată începută înainte) nu a intrat încă: în seria
+  de sosiri momentul lui este cel mai devreme `starts_at`, deci ține de primul interval, așa cum
+  un ETA trecut înseamnă „sosește acum”. Prezența, cardurile și `next_15m`–`next_60m` îl numără
+  de la momentul lui. Odată intrat înaintea serii, nu mai este sosirea niciunui interval
+  (tăierea privește intrările măsurate) și este înăuntru, în grupul celor intrați devreme.
 - **Cardul unui concert început** rămâne la starea de la ora de start, cu tot cu
   `expected_at_start` (cei dinăuntru, cei de pe drum la timp și neplecații cu rata de bază).
   Acolo `inside` este egal cu `actual_at_start`.
@@ -90,7 +101,12 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
   vine întâi) sunt un grup al lor: prezența de acolo minus sosirile primului interval i-ar da pe
   ei. Dacă sunt 1–9, sosirile măsurate și corectate ale primului interval se ascund, oricare ar
   fi cifra lor. Diferența dintre două puncte ale curbei măsurate rămâne, ca mai sus, intrări
-  minus ieșiri.
+  minus ieșiri. Înaintea serii, primul punct al curbei corectate minus sosirile corectate ale
+  primului interval este făcut din trei grupuri: cei dinăuntru acum numărați la primul punct,
+  cei așteptați exact la sfârșitul primului interval (sunt în treapta lui, dar în sosirile
+  următorului) și cei așteptați în primul interval fără să mai fie numărați la sfârșitul lui
+  (ajunși cu cel puțin `LINGER` înainte, sau cu fereastra încheiată până atunci). Dacă unul
+  dintre ele are 1–9 telefoane, sosirile corectate ale primului interval se ascund.
 - **Inelele de distanță** (`/approach-rings`) numără aceleași telefoane „pe drum” ca prognoza,
   la `now`, după distanța ultimului lor `approach`. Inelul este cel mai mic prag din
   `approach_thresholds_m` care este cel puțin cât distanța: un semnal de la 2.950 m ține de
@@ -440,49 +456,46 @@ async def _guests(
 
 
 def _mark_groups(guests: list[Guest], ends: list[datetime], starts_at: datetime) -> None:
-    """Alege ferestrele care intră în curbe: cele cu cel puțin `MIN_GROUP` ferestre numărate
-    care sosesc în aceeași treaptă a curbei, cel puțin atâtea în același interval de sosire și
-    cel puțin atâtea care pleacă în același interval.
+    """Alege ferestrele care intră în curbe: cele cu cel puțin `MIN_GROUP` ferestre numărate în
+    aceeași celulă de sosire și cel puțin atâtea care pleacă în același interval.
 
     Un grup mai mic ar face în curbă o treaptă cât el, deci s-ar afla din diferența dintre două
-    puncte, deși cardul și sosirile lui sunt ascunse. Treapta curbei de la sfârșitul intervalului
-    i ține ferestrele din `(ends[i-1], ends[i]]`, iar sosirile intervalului, pe cele din
-    `[starts_i, ends_i)`: o fereastră care începe exact la o margine este în treapta unui interval
-    și în sosirile următorului, deci trebuie să fie în grupuri de 10 în ambele, altfel prezența
-    minus sosirile ar da-o. Ferestrele care încep înaintea serii sau de la sfârșitul ei încolo
-    sunt câte un grup al lor: nu intră în sosiri. Scoaterea unui grup poate micșora altul, deci
-    se repetă până nu mai iese nimeni.
+    puncte sau dintre curbă și sosiri, deși cardul și sosirile lui sunt ascunse. Treapta curbei de
+    la sfârșitul intervalului i ține ferestrele din `(ends[i-1], ends[i]]`, iar sosirile
+    intervalului, pe cele din `[starts_i, ends_i)`: o fereastră care începe exact la o margine
+    este în treapta unui interval și în sosirile următorului. De aceea celula este fie interiorul
+    unui interval, `(ends[i-1], ends[i])`, fie un singur moment de margine (`starts_at` sau
+    sfârșitul unui interval): o treaptă este un interior plus marginea care îl închide, sosirile
+    unui interval sunt marginea care îl deschide plus interiorul, deci orice diferență dintre ele
+    este făcută din celule de 0 sau de cel puțin `MIN_GROUP` ferestre. Ferestrele care încep
+    înaintea serii nu intră în sosiri și sunt celule ale lor: cele care mai sunt la primul punct
+    al curbei (prezența de acolo minus sosirile primului interval) și cele plecate până atunci,
+    care nu apar nicăieri. La fel cele care încep după `ends_at`. Scoaterea unui grup poate
+    micșora altul, deci se repetă până nu mai iese nimeni.
     """
     alive = [guest for guest in guests if guest.leaves_at is not None]
+    edges = {starts_at, *ends}
     for guest in alive:
         guest.first = bisect_left(ends, guest.arrives_at)
         guest.after = bisect_left(ends, guest.leaves_at)
 
-    def outside(guest: Guest) -> int | None:
-        """-1 înaintea serii, `len(ends)` de la sfârșitul ei; altfel `None`."""
+    def cell(guest: Guest) -> tuple[str, object]:
+        """Celula de sosire a ferestrei."""
         if guest.arrives_at < starts_at:
-            return -1
-        return len(ends) if ends and guest.arrives_at >= ends[-1] else None
-
-    def step(guest: Guest) -> int:
-        """Treapta curbei în care intră fereastra."""
-        found = outside(guest)
-        return guest.first if found is None else found
-
-    def opens(guest: Guest) -> int:
-        """Intervalul de sosire `[start, end)` al ferestrei."""
-        found = outside(guest)
-        return bisect_right(ends, guest.arrives_at) if found is None else found
+            # Cele care mai sunt la primul punct al curbei, separat de cele plecate până atunci.
+            return "before", guest.after > 0
+        if guest.arrives_at in edges:
+            return "edge", guest.arrives_at
+        # Interiorul intervalului; `len(ends)` pentru ce începe după seară.
+        return "inside", guest.first
 
     while True:
-        stepping = Counter(step(guest) for guest in alive)
-        opening = Counter(opens(guest) for guest in alive)
+        arriving = Counter(cell(guest) for guest in alive)
         leaving = Counter(guest.after for guest in alive)
         kept = [
             guest
             for guest in alive
-            if stepping[step(guest)] >= estimates.MIN_GROUP
-            and opening[opens(guest)] >= estimates.MIN_GROUP
+            if arriving[cell(guest)] >= estimates.MIN_GROUP
             and leaving[guest.after] >= estimates.MIN_GROUP
         ]
         if len(kept) == len(alive):
@@ -645,6 +658,10 @@ def _outlook(
     evening_over = now >= night.ends_at
     # Intervalul în curs (`size` în afara serii) și câți sunt așteptați în el fără să fi intrat.
     current, waiting = slot(now), 0
+    # Înaintea serii: grupurile prin care primul punct al curbei corectate diferă de sosirile
+    # corectate ale primului interval. Cei dinăuntru numărați la primul punct, cei așteptați
+    # numărați acolo fără să sosească în interval și cei care sosesc în el fără să fie numărați.
+    staying = only_present = only_arriving = 0
 
     _mark_groups(everyone, ends, night.starts_at)
     rings, puppets = _rings(guests, thresholds, now, evening_over)
@@ -680,12 +697,19 @@ def _outlook(
             arrival = guest.next_arrival(now) if guest.counted else None
         if state == INSIDE:
             corrected.cover(over, after(now))
+            staying += not begun and after(now) > 0
         elif arrival is not None and not evening_over:
-            corrected.cover(max(bisect_left(ends, arrival), over), after(arrival), partial)
-            if (index := slot(arrival)) < size and index not in entered:
+            step = max(bisect_left(ends, arrival), over)
+            corrected.cover(step, after(arrival), partial)
+            # Cel așteptat înaintea serii nu a intrat încă: sosește, cel mai devreme, la `starts_at`.
+            if (index := slot(max(arrival, night.starts_at))) < size and index not in entered:
                 arrivals_corrected.add(index, partial)
                 if index == current:
                     waiting += 1
+            if not begun:
+                present = step == 0 < after(arrival)
+                only_present += present and index != 0
+                only_arriving += index == 0 and not present
             for position, ahead in enumerate(NEXT):
                 if arrival < now + ahead:
                     next_arrivals[position] = next_arrivals[position].plus(partial)
@@ -735,6 +759,10 @@ def _outlook(
         hidden or (index == current and estimates.is_hidden(waiting))
         for index, hidden in enumerate(actual_hidden)
     ]
+    # Înaintea serii, primul punct al curbei corectate minus sosirile corectate ale primului
+    # interval este făcut din cele trei grupuri: unul de 1–9 ascunde sosirile.
+    if corrected_hidden and any(map(estimates.is_hidden, (staying, only_present, only_arriving))):
+        corrected_hidden[0] = True
     return Outlook(
         event_id=snapshot.event_id,
         night=night,
