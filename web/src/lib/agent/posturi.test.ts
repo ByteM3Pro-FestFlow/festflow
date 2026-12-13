@@ -122,13 +122,20 @@ test("posturile: câmpurile opționale lipsă rămân lipsă; numele din harta c
 });
 
 test("no_data: fără date, cu vârsta în minute; orice status necunoscut tot fără date", () => {
-  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: 200 })).stare, { fel: "fara_date", minute: 3 });
-  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: 61 })).stare, { fel: "fara_date", minute: 1 });
+  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: 200 })).stare, { fel: "fara_date", minute: 3, aSosit: true });
+  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: 61 })).stare, { fel: "fara_date", minute: 1, aSosit: true });
   // Sub un minut (nu ar trebui, dar) tot „1 min”, nu „0 min”.
-  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: 5 })).stare, { fel: "fara_date", minute: 1 });
+  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: 5 })).stare, { fel: "fara_date", minute: 1, aSosit: true });
   // Înainte de primul tablou: fără vârstă.
-  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: undefined, as_of: undefined, posts: [], staff_pool: [] })).stare, { fel: "fara_date", minute: null });
-  assert.deepEqual(mapat(operatiuni({ status: "stale" })).stare, { fel: "fara_date", minute: 1 });
+  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: undefined, as_of: undefined, posts: [], staff_pool: [] })).stare, { fel: "fara_date", minute: null, aSosit: false });
+  // Un tablou vechi fără vârstă: a sosit, dar nu se știe de cât timp.
+  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: undefined })).stare, { fel: "fara_date", minute: null, aSosit: true });
+  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: -3 })).stare, { fel: "fara_date", minute: null, aSosit: true });
+  assert.deepEqual(mapat(operatiuni({ status: "no_data", age_seconds: "mult" })).stare, { fel: "fara_date", minute: null, aSosit: true });
+  // Un `as_of` care nu e o oră tot spune că a sosit ceva.
+  const stricat = mapat(operatiuni({ status: "no_data", age_seconds: null, as_of: "ieri" }));
+  assert.deepEqual([stricat.stare, stricat.laMs], [{ fel: "fara_date", minute: null, aSosit: true }, null]);
+  assert.deepEqual(mapat(operatiuni({ status: "stale" })).stare, { fel: "fara_date", minute: 1, aSosit: true });
 });
 
 test("rândurile stricate se lasă deoparte și se numără", () => {
@@ -149,16 +156,42 @@ test("rândurile stricate se lasă deoparte și se numără", () => {
     postApi({ since: "ieri" }),
     postApi({ staff: "multi" }),
     postApi({ staff: [{ role: "gate", present: -1, en_route: 0 }] }),
+    postApi({ staff: [{ role: "gate", present: 1, en_route: 0.5 }] }),
+    postApi({ staff: [{ role: "gate", present: 100_001, en_route: 0 }] }),
+    // Numere uriașe: întregi pentru JavaScript, dar nu un număr de angajați.
+    postApi({ required: 1e21, shortfall: 1e21 }),
+    postApi({ required: 100_001 }),
+    postApi({ present: 100_001 }),
+    postApi({ en_route: 1e6 }),
+    postApi({ pinned: 100_001 }),
+    postApi({ shortfall: 100_001 }),
+    postApi({ required: Infinity }),
   ];
   const d = mapat(
     operatiuni({
       posts: [postApi(), ...stricate],
-      staff_pool: [{ role: "gate", total: 1, free: 1, pinned: 0 }, { role: "gate", total: -1, free: 0, pinned: 0 }, { role: "gate" }, 7],
+      staff_pool: [
+        { role: "gate", total: 1, free: 1, pinned: 0 },
+        { role: "gate", total: -1, free: 0, pinned: 0 },
+        { role: "gate" },
+        7,
+        { role: "gate", total: 10, free: -1, pinned: 0 },
+        { role: "medical", total: 10, free: 1.5, pinned: 0 },
+        { role: "security", total: 10, free: 2, pinned: -1 },
+        { role: "security", total: 100_001, free: 0, pinned: 0 },
+      ],
     }),
   );
   assert.equal(d.posturi.length, 1);
-  assert.equal(d.rezerva.length, 1);
-  assert.equal(d.necitite, stricate.length + 3);
+  assert.deepEqual(d.rezerva, [{ rol: "poarta", total: 1, liberi: 1, fixati: 0 }]);
+  assert.equal(d.necitite, stricate.length + 7);
+});
+
+test("limita numărului de angajați: 100.000 trece, 100.001 nu", () => {
+  const d = mapat(operatiuni({ posts: [postApi({ required: 100_000, present: 0, en_route: 0, pinned: 0, shortfall: 100_000 })], staff_pool: [{ role: "gate", total: 100_000, free: 100_000, pinned: 0 }] }));
+  assert.equal(d.posturi[0].necesar, 100_000);
+  assert.equal(d.rezerva[0].liberi, 100_000);
+  assert.equal(d.necitite, 0);
 });
 
 test("un tablou fără forma contractului este o eroare, nu un tablou gol", () => {
@@ -264,22 +297,29 @@ test("pluralele: 1, 2, 19, 20, 101", () => {
 
 test("rândul rezervei", () => {
   const r = (rol: Rezerva["rol"], liberi: number): Rezerva => ({ rol, total: liberi + 3, liberi, fixati: 1 });
-  assert.equal(textRezerva([r("medical", 1), r("poarta", 2), r("paza", 4)]), "Liberi acum: 4 de pază · 2 la porți · 1 medical");
+  assert.equal(textRezerva([r("medical", 1), r("poarta", 2), r("paza", 4)]), "Liberi acum: 4 la pază · 2 la porți · 1 medical");
   assert.equal(textRezerva([r("medical", 0), r("poarta", 2), r("paza", 0)]), "Liberi acum: 2 la porți");
   assert.equal(textRezerva([r("medical", 2), r("alt", 1), r("alt", 2)]), "Liberi acum: 2 medicali · 3 cu alt rol");
-  assert.equal(textRezerva([r("medical", 20), r("paza", 1000)]), "Liberi acum: 1.000 de pază · 20 de medicali");
+  assert.equal(textRezerva([r("medical", 20), r("paza", 1000)]), "Liberi acum: 1.000 la pază · 20 de medicali");
+  assert.equal(textRezerva([r("paza", 1), r("poarta", 21), r("medical", 20)]), "Liberi acum: 1 la pază · 21 la porți · 20 de medicali");
   assert.equal(textRezerva([r("medical", 0), r("paza", 0)]), "Niciun angajat liber acum.");
   assert.equal(textRezerva([]), "");
   assert.equal(partiRezerva([]), null);
-  assert.deepEqual(partiRezerva([r("paza", 4)]), [{ n: "4", rest: "de pază" }]);
+  assert.deepEqual(partiRezerva([r("paza", 4)]), [{ n: "4", rest: "la pază" }]);
 });
 
 test("ora tabloului, „de la” și „fără date”", () => {
   assert.equal(textSursa(ms("2025-07-12T18:42:00Z")), "Din tabloul operațional al serverului · 21:42");
   assert.equal(textSursa(null), "Din tabloul operațional al serverului");
   assert.equal(textDeLa(ms("2025-07-12T18:30:00Z")), "de la 21:30");
-  assert.equal(textFaraTablou(4), "Fără date: tabloul operațional nu a mai sosit de 4 min.");
-  assert.equal(textFaraTablou(null), "Fără date: tabloul operațional nu a sosit încă.");
+  assert.equal(textFaraTablou(4, true, ms("2025-07-12T18:42:00Z")), "Fără date: tabloul operațional nu a mai sosit de 4 min.");
+  // Fără vârstă, ora tabloului pe ceasul serii.
+  assert.equal(textFaraTablou(null, true, ms("2025-07-12T18:47:00Z")), "Fără date: tabloul operațional nu a mai sosit de la 21:47.");
+  // Un tablou a cărui oră nu se poate citi.
+  assert.equal(textFaraTablou(null, true, null), "Fără date: tabloul operațional e vechi.");
+  assert.equal(textFaraTablou(null, true, Number.NaN), "Fără date: tabloul operațional e vechi.");
+  // Niciun tablou.
+  assert.equal(textFaraTablou(null, false, null), "Fără date: tabloul operațional nu a sosit încă.");
 });
 
 test("vederea personalului după starea părții", () => {
@@ -288,6 +328,8 @@ test("vederea personalului după starea părții", () => {
   assert.deepEqual(vederePersonal({ ok: false, text: "serverul nu a răspuns la timp" }), { fel: "fara_date", text: TEXT_SERVER_TACE });
   const nodata = mapat(operatiuni({ status: "no_data", age_seconds: 300 }));
   assert.deepEqual(vederePersonal({ ok: true, date: nodata }), { fel: "fara_date", text: "Fără date: tabloul operațional nu a mai sosit de 5 min." });
+  const faraVarsta = mapat(operatiuni({ status: "no_data", age_seconds: undefined, as_of: "2025-07-12T18:47:00Z" }));
+  assert.deepEqual(vederePersonal({ ok: true, date: faraVarsta }), { fel: "fara_date", text: "Fără date: tabloul operațional nu a mai sosit de la 21:47." });
   const date = mapat(
     operatiuni({
       posts: [
@@ -300,4 +342,7 @@ test("vederea personalului după starea părții", () => {
   const v = vederePersonal({ ok: true, date });
   assert.equal(v.fel, "server");
   assert.deepEqual(v.fel === "server" && v.peZona, { arena: { prezenti: 3, necesar: 6, peDrum: 1, lipsa: 2 } });
+  assert.equal(v.fel === "server" && v.rezerva, "Liberi acum: 4 la pază · 2 la porți · 1 medical");
+  const faraRezerva = vederePersonal({ ok: true, date: mapat(operatiuni({ staff_pool: [] })) });
+  assert.equal(faraRezerva.fel === "server" && faraRezerva.rezerva, "");
 });

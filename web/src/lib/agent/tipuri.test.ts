@@ -109,7 +109,7 @@ type SPost = {
 };
 type SRezerva = { rol: SRolAngajat; total: number; liberi: number; fixati: number };
 type SPosturiServer = {
-  stare: { fel: "ok" } | { fel: "fara_date"; minute: number | null };
+  stare: { fel: "ok" } | { fel: "fara_date"; minute: number | null; aSosit: boolean };
   laMs: number | null;
   simulat: boolean;
   posturi: SPost[];

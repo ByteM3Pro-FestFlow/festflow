@@ -462,8 +462,10 @@ const ROLURI: Record<S["StaffRole"], RolAngajat> = { gate: "poarta", security: "
 /** Un rol pe care panoul nu îl cunoaște încă rămâne, ca „alt rol”: angajații lui tot se numără. */
 const rol = (r: unknown): RolAngajat => din(ROLURI, r) ?? "alt";
 
-/** Un număr de angajați: întreg și nenegativ, cum cere contractul. */
-const angajati = (x: unknown): x is number => numar(x) && Number.isInteger(x) && x >= 0;
+/** Cel mai mare număr de angajați pe care panoul îl crede: peste el, rândul e o eroare a datelor. */
+export const MAX_ANGAJATI = 100_000;
+/** Un număr de angajați: întreg, între 0 și `MAX_ANGAJATI`. */
+const angajati = (x: unknown): x is number => numar(x) && Number.isInteger(x) && x >= 0 && x <= MAX_ANGAJATI;
 /** Un text opțional al serverului: lipsă, `null` sau gol înseamnă că nu e. */
 const textOptional = (x: unknown): string | undefined => (text(x) && x.trim() ? x : undefined);
 
@@ -541,7 +543,12 @@ export function posturiDinApi(x: unknown, numeLoc?: NumeLoc): Mapat<PosturiServe
   const varsta = numar(x.age_seconds) && x.age_seconds >= 0 ? x.age_seconds : null;
   return bun({
     // Statusul se citește închis la eroare: doar `ok` lasă cifrele să se vadă.
-    stare: x.status === "ok" ? { fel: "ok" } : { fel: "fara_date", minute: varsta === null ? null : Math.max(1, Math.floor(varsta / 60)) },
+    // `aSosit`: serverul are un tablou (`as_of` dat), chiar dacă nu spune cât de vechi e; un `as_of` care nu e o oră
+    // tot spune că a sosit ceva, iar textul devine „e vechi”.
+    stare:
+      x.status === "ok"
+        ? { fel: "ok" }
+        : { fel: "fara_date", minute: varsta === null ? null : Math.max(1, Math.floor(varsta / 60)), aSosit: x.as_of !== undefined && x.as_of !== null },
     laMs: moment(x.as_of) ? Date.parse(x.as_of) : null,
     simulat: x.simulated,
     posturi,

@@ -186,3 +186,41 @@ test("personalul căzut: 5xx sau rețea se reîncearcă la bătaie, 404 abia la 
   assert.ok(r.cereri.length > k, "după 30 s se cere din nou");
   opreste();
 });
+
+test("după o reconectare a fluxului, magazinul angajatului recitește doar personalul", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c, undefined, ["posturi"]);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  const inainte = r.cereri.length;
+  r.posturi = { ok: true, date: POSTURI(4) };
+  r.pe()!.inchis();
+  r.pe()!.deschis();
+  await gol();
+  await c.treci(BATAIE_MS);
+  const dupa = r.cereri.slice(inainte);
+  assert.deepEqual(dupa, ["tablou posturi"], "o singură citire, doar a personalului");
+  const parti = dupa.flatMap((x) => x.replace(/^tablou /, "").split(","));
+  for (const p of ["agent", "decizii", "porti", "scor", "reguli", "toate"]) assert.ok(!parti.includes(p), p);
+  assert.ok(!r.cereri.some((x) => x.startsWith("dupa")), "nicio cerere de decizii");
+  assert.equal(lipsa(m.stare().posturi), 4);
+  opreste();
+});
+
+test("magazinul întreg, după o reconectare, recitește tot tabloul, personalul inclus", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  r.pe()!.inchis();
+  r.pe()!.deschis();
+  await gol();
+  assert.ok(r.cereri.filter((x) => x === "tablou toate").length >= 2);
+  opreste();
+});

@@ -150,12 +150,13 @@ export type Post = {
 /** Angajații unui rol aflați în tură; `liberi` și `fixati` sunt părți din `total`. */
 export type Rezerva = { rol: RolAngajat; total: number; liberi: number; fixati: number };
 /**
- * Personalul din tabloul operațional al serverului (`GET .../operations`). `fara_date`: tabloul nu a mai sosit de
- * `minute` minute (`null` când serverul nu a primit niciunul); cifrele sunt atunci ultimele știute și nu se arată.
- * `necitite`: rândurile care nu au forma contractului și au fost lăsate deoparte.
+ * Personalul din tabloul operațional al serverului (`GET .../operations`). `fara_date`: tabloul nu mai vine; cifrele
+ * sunt atunci ultimele știute și nu se arată. `minute`: de cât timp, când serverul spune (`age_seconds`); `aSosit`:
+ * serverul a primit cândva un tablou (are `as_of`), chiar dacă nu spune de când. `necitite`: rândurile care nu au
+ * forma contractului și au fost lăsate deoparte.
  */
 export type PosturiServer = {
-  stare: { fel: "ok" } | { fel: "fara_date"; minute: number | null };
+  stare: { fel: "ok" } | { fel: "fara_date"; minute: number | null; aSosit: boolean };
   /** Momentul tabloului pe ceasul serii, în ms; `null` înainte de primul tablou. */
   laMs: number | null;
   simulat: boolean;

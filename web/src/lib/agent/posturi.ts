@@ -2,7 +2,7 @@
 // oameni”, textele lor și cifrele pe zone pentru tabel și pentru echipa angajatului. Pur, fără React: nicio cifră nu se
 // calculează aici, doar se aleg, se ordonează și se scriu cele trimise de server.
 import { oraLocala } from "../ora.ts";
-import { numarCuSemn, plural } from "./text.ts";
+import { numar as numarCuSemn, plural } from "../romana.ts";
 import type { Parte, Post, PosturiServer, Rezerva, RolAngajat } from "./tipuri";
 
 /** Câte carduri arată blocul; restul se numără într-un rând. */
@@ -44,14 +44,14 @@ export const TEXT_SERVER_TACE = "Fără date: serverul nu răspunde.";
 const ORDINE_ROLURI: RolAngajat[] = ["paza", "poarta", "medical", "alt"];
 
 /**
- * Câți angajați liberi are un rol, în două bucăți, ca cifra să poată fi colorată: „4” + „de pază”, „2” + „la porți”,
+ * Câți angajați liberi are un rol, în două bucăți, ca cifra să poată fi colorată: „4” + „la pază”, „2” + „la porți”,
  * „1” + „medical”, „20” + „de medicali”, „3” + „cu alt rol”.
  */
 function liberiDeRol(rol: RolAngajat, n: number): { n: string; rest: string } {
   const cifra = numarCuSemn(n);
   switch (rol) {
     case "paza":
-      return { n: cifra, rest: "de pază" };
+      return { n: cifra, rest: "la pază" };
     case "poarta":
       return { n: cifra, rest: "la porți" };
     case "medical":
@@ -75,7 +75,7 @@ export function partiRezerva(rezerva: Rezerva[]): { n: string; rest: string }[] 
 export const TEXT_NIMENI_LIBER = "Niciun angajat liber acum.";
 export const INCEPUT_REZERVA = "Liberi acum:";
 
-/** Rândul rezervei ca text: „Liberi acum: 4 de pază · 2 la porți · 1 medical”; „Niciun angajat liber acum.”; sau "". */
+/** Rândul rezervei ca text: „Liberi acum: 4 la pază · 2 la porți · 1 medical”; „Niciun angajat liber acum.”; sau "". */
 export function textRezerva(rezerva: Rezerva[]): string {
   const parti = partiRezerva(rezerva);
   if (parti === null) return "";
@@ -83,9 +83,16 @@ export function textRezerva(rezerva: Rezerva[]): string {
   return `${INCEPUT_REZERVA} ${parti.map((p) => `${p.n} ${p.rest}`).join(" · ")}`;
 }
 
-/** Tabloul nu a mai sosit: „Fără date: tabloul operațional nu a mai sosit de 3 min.” */
-export const textFaraTablou = (minute: number | null) =>
-  minute === null ? "Fără date: tabloul operațional nu a sosit încă." : `Fără date: tabloul operațional nu a mai sosit de ${minute} min.`;
+/**
+ * Tabloul nu mai vine. Cu vârsta lui: „… nu a mai sosit de 3 min.”; fără vârstă, cu ora lui pe ceasul serii: „… nu a mai
+ * sosit de la 21:47.”; cu un tablou a cărui oră nu se poate citi: „… e vechi.”; fără niciun tablou: „… nu a sosit încă.”
+ */
+export function textFaraTablou(minute: number | null, aSosit: boolean, laMs: number | null): string {
+  if (minute !== null) return `Fără date: tabloul operațional nu a mai sosit de ${minute} min.`;
+  if (!aSosit) return "Fără date: tabloul operațional nu a sosit încă.";
+  const ora = laMs === null ? "" : oraLocala(laMs);
+  return /^\d\d:\d\d$/.test(ora) ? `Fără date: tabloul operațional nu a mai sosit de la ${ora}.` : "Fără date: tabloul operațional e vechi.";
+}
 
 /** Personalul unei zone din tabloul serverului, adunat din posturile ei. */
 export type PostZona = { prezenti: number; necesar: number; peDrum: number; lipsa: number };
@@ -100,7 +107,8 @@ export type PostZona = { prezenti: number; necesar: number; peDrum: number; lips
  */
 export type VederePersonal =
   | { fel: "se_citeste" }
-  | { fel: "server"; date: PosturiServer; peZona: Record<string, PostZona> }
+  /** `rezerva`: rândul rezervei, scris (`textRezerva`), pentru angajatul fără zonă fixă. */
+  | { fel: "server"; date: PosturiServer; peZona: Record<string, PostZona>; rezerva: string }
   | { fel: "fara_date"; text: string }
   | { fel: "panou" }
   | { fel: "local" };
@@ -112,7 +120,7 @@ export function vederePersonal(parte: Parte<PosturiServer> | null): VederePerson
   if (parte === null) return { fel: "se_citeste" };
   if (!parte.ok) return parte.neimplementat ? { fel: "panou" } : { fel: "fara_date", text: TEXT_SERVER_TACE };
   const d = parte.date;
-  if (d.stare.fel === "fara_date") return { fel: "fara_date", text: textFaraTablou(d.stare.minute) };
+  if (d.stare.fel === "fara_date") return { fel: "fara_date", text: textFaraTablou(d.stare.minute, d.stare.aSosit, d.laMs) };
   const peZona: Record<string, PostZona> = {};
   for (const p of d.posturi) {
     if (p.loc.fel !== "zona") continue;
@@ -122,5 +130,5 @@ export function vederePersonal(parte: Parte<PosturiServer> | null): VederePerson
     z.peDrum += p.peDrum;
     z.lipsa += p.lipsa;
   }
-  return { fel: "server", date: d, peZona };
+  return { fel: "server", date: d, peZona, rezerva: textRezerva(d.rezerva) };
 }
