@@ -504,4 +504,4 @@ def test_existing_messages_do_not_change_with_a_picture(night, monkeypatch):
     stream = Stream(night.api, monkeypatch)
     _, passed = stream.until("operations_updated")
     assert passed == ["clock", "positions", "occupancy", "sensors", "aggregates_updated"]
-    assert stream.names(3) == ["positions", "positions", "positions"]
+    assert stream.names(4) == ["agent", "positions", "positions", "positions"]
