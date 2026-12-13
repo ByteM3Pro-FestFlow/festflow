@@ -1,13 +1,13 @@
 import { connection } from "next/server";
 import { agentPornit } from "@/lib/agent/flag";
 import { arePin } from "@/lib/api/simulator";
-import { type Mapat, ceasDinApi, deciziiDinApi, portiDinApi, reguliDinApi, scorDinApi, stareAgentDinApi } from "@/lib/agent/din-api";
+import { type Mapat, ceasDinApi, deciziiDinApi, portiDinApi, posturiDinApi, reguliDinApi, scorDinApi, stareAgentDinApi } from "@/lib/agent/din-api";
 import { numeLoc } from "@/lib/agent/nume-loc";
 import { type Iesire, textAgentLipsa, textParte } from "@/lib/agent/rute";
 import type { InstantaneuAgent, Parte } from "@/lib/agent/tipuri";
 import { CALE, cere, gresit, json, reusit } from "./comun";
 
-type NumeParte = "agent" | "decizii" | "porti" | "scor" | "reguli";
+type NumeParte = "agent" | "decizii" | "porti" | "scor" | "reguli" | "posturi";
 
 /** Ce a răspuns serverul la un apel, ca parte a paginii: datele transformate sau de ce lipsesc. */
 function parte<T>(r: { iesire: Iesire; date: unknown }, transforma: (date: unknown) => Mapat<T>, text = textParte): Parte<T> {
@@ -25,7 +25,7 @@ const NIMIC = Promise.resolve(null);
 /**
  * Tabloul secțiunii „Agent”, din apeluri paralele. Fiecare parte reușește sau nu pe cont propriu: dacă necesarul pe
  * porți nu răspunde, porțile spun asta, iar restul vine. `?parti=porti,scor` cere doar unele părți (după un mesaj
- * `operations_updated`). Răspunsul este mereu 200 cu modelul de vedere, niciodată o pagină de eroare.
+ * `operations_updated`); `posturi` este personalul din tabloul operațional. Răspunsul este mereu 200 cu modelul de vedere, niciodată o pagină de eroare.
  */
 export async function GET(cerere: Request) {
   await connection();
@@ -38,7 +38,7 @@ export async function GET(cerere: Request) {
     vrea("agent") ? cere(`${CALE}/agent/mode`) : NIMIC,
     vrea("decizii") ? cere(`${CALE}/agent/decisions?limit=50`) : NIMIC,
     vrea("porti") ? cere(`${CALE}/gate-staffing`) : NIMIC,
-    vrea("porti") || vrea("scor") ? cere(`${CALE}/operations`) : NIMIC,
+    vrea("porti") || vrea("scor") || vrea("posturi") ? cere(`${CALE}/operations`) : NIMIC,
     vrea("reguli") ? cere(`${CALE}/agent/policies`) : NIMIC,
   ]);
 
@@ -63,6 +63,12 @@ export async function GET(cerere: Request) {
     const p = parte(operatiuni, scorDinApi);
     if (p.ok) simulate.push(p.date.simulat);
     tot.scor = p.ok ? { ok: true, date: p.date.scor } : p;
+  }
+  if (vrea("posturi") && operatiuni) {
+    // Personalul din tabloul operațional: doar modelul de vedere pleacă spre browser, niciodată rândurile serverului.
+    const p = parte(operatiuni, (d) => posturiDinApi(d, numeLoc));
+    if (p.ok) simulate.push(p.date.simulat);
+    tot.posturi = p;
   }
   if (reguli) tot.reguli = parte(reguli, reguliDinApi);
   tot.simulat = simulate.length > 0 ? simulate.some(Boolean) : null;

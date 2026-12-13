@@ -21,6 +21,7 @@ export const TABLOU_PROBA: TablouAgent = {
   reguliInZbor: [],
   cerePin: true,
   faraDate: {},
+  posturi: null,
   simulat: true,
   decizii: [
     {

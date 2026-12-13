@@ -562,18 +562,21 @@ test("mesajele fluxului live care privesc agentul", () => {
     golite: true,
     porti: false,
     scor: false,
+    posturi: false,
   });
   assert.deepEqual(mesajDinApi("operations_updated", { as_of: "2025-07-12T18:41:00Z", topics: ["gate_staffing", "situation"] }, CTX), {
     fel: "operatiuni",
     golite: false,
     porti: true,
     scor: false,
+    posturi: false,
   });
   assert.deepEqual(mesajDinApi("operations_updated", { as_of: "2025-07-12T18:41:00Z", topics: ["operations"] }, CTX), {
     fel: "operatiuni",
     golite: false,
     porti: true,
     scor: true,
+    posturi: true,
   });
   assert.equal(mesajDinApi("clock", { now: "2025-07-12T18:41:00Z", speed: 10, running: false }, CTX)?.fel, "ceas");
   // Ce nu privește agentul sau nu are forma contractului nu oprește nimic.

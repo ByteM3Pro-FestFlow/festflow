@@ -1,9 +1,12 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TitluCuEticheta } from "@/components/panou/nevoi";
+import type { DinServer } from "@/lib/agent/posturi";
 import type { Personal } from "@/lib/personal";
 import type { ZonaId } from "@/lib/harta";
 import { intensitate, nivel } from "@/lib/incarcare";
 import { VIZITATORI_PER_ANGAJAT, type StareZona, afiseaza } from "@/lib/simulare";
+import { numar } from "@/lib/romana";
 import { cn } from "@/lib/utils";
 
 function tendinta(t: StareZona["tendinta"]) {
@@ -35,6 +38,24 @@ function Incarcare({ zona: { incarcare: valoare, capacitate } }: { zona: StareZo
   );
 }
 
+/**
+ * Angajații unei zone din tabloul serverului: „5 din 6”, doar „3” când zona nu mai cere pe nimeni (necesar zero), „–”
+ * fără post pe server, „fără date” când tabloul nu vine. Când posturile zonei, adunate, au lipsă, dedesubt „lipsesc N” („lipsește 1”),
+ * cu tonul pe care cardurile porților îl dau lipsei. Cifrele trec prin același format ca restul panoului („1.500”).
+ */
+function AngajatiServer({ vedere, zona }: { vedere: DinServer; zona: ZonaId }) {
+  if (vedere.fel === "fara_date") return <span className="text-muted-foreground">fără date</span>;
+  const p = vedere.fel === "server" ? vedere.peZona[zona] : undefined;
+  if (!p) return <span className="text-muted-foreground">–</span>;
+  return (
+    <>
+      <span className="text-base text-angajat">{numar(p.prezenti)}</span>
+      <span className="ml-2 inline-block min-w-12 text-left text-muted-foreground">{p.necesar > 0 && `din ${numar(p.necesar)}`}</span>
+      {p.lipsa > 0 && <span className="block text-xs font-semibold text-destructive">{p.lipsa === 1 ? "lipsește 1" : `lipsesc ${numar(p.lipsa)}`}</span>}
+    </>
+  );
+}
+
 export function TabelZone({
   zone,
   ales,
@@ -43,6 +64,8 @@ export function TabelZone({
   editabil,
   personal,
   onPersonal,
+  dinServer,
+  eticheta,
 }: {
   zone: StareZona[];
   /** Zona aleasă pe hartă. */
@@ -54,15 +77,26 @@ export function TabelZone({
   editabil: boolean;
   personal: Personal;
   onPersonal: (zona: ZonaId, cati: number) => void;
+  /**
+   * Cu AGENT_UI=1 și personalul de pe server: angajații pe zone vin din tabloul operațional, doar de citit. Fără el
+   * (flag oprit sau calcul în panou), tabelul de dinainte, în care adminul scrie numărul.
+   */
+  dinServer?: DinServer;
+  /** Cu AGENT_UI=1 și personalul calculat în panou: de ce (`ETICHETA_LOCAL`, `ETICHETA_PANOU` din `nevoi.tsx`). */
+  eticheta?: string;
 }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Zone</CardTitle>
-        <CardDescription>
-          {editabil && "Scrie câți angajați sunt în fiecare zonă. "}Necesarul e de 1 angajat la {VIZITATORI_PER_ANGAJAT} de vizitatori, pentru{" "}
-          {server ? "câți sunt acum" : "ora următoare"}.
-        </CardDescription>
+        <TitluCuEticheta eticheta={dinServer ? undefined : eticheta}>Zone</TitluCuEticheta>
+        {dinServer ? (
+          <CardDescription>Angajații pe zone vin din tabloul operațional al serverului.</CardDescription>
+        ) : (
+          <CardDescription>
+            {editabil && "Scrie câți angajați sunt în fiecare zonă. "}Necesarul e de 1 angajat la {VIZITATORI_PER_ANGAJAT} de vizitatori, pentru{" "}
+            {server ? "câți sunt acum" : "ora următoare"}.
+          </CardDescription>
+        )}
       </CardHeader>
       <CardContent>
         <Table>
@@ -94,7 +128,12 @@ export function TabelZone({
                   <TableCell className="text-right">
                     {z.timpMediu === null ? "–" : `${z.timpMediu} min`}
                   </TableCell>
-                  {!filtrat && (
+                  {!filtrat && dinServer && (
+                    <TableCell className="text-right">
+                      <AngajatiServer vedere={dinServer} zona={z.id} />
+                    </TableCell>
+                  )}
+                  {!filtrat && !dinServer && (
                     <TableCell className="text-right">
                       {editabil ? (
                       <input

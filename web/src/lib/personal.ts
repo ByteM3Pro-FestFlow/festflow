@@ -1,3 +1,9 @@
+// REZERVĂ FĂRĂ SERVER. Personalul calculat în browser: necesarul pe zone din cifrele panoului și mutările între zone.
+// Cu AGENT_UI=1 și panoul legat la un server care trimite tabloul operațional, „Unde e nevoie de oameni”, tabelul
+// zonelor și echipa angajatului citesc personalul de pe server (`lib/agent/posturi.ts`) și nu folosesc nimic de aici.
+// Rămâne pentru cazurile în care serverul nu dă personalul: flagul oprit, simularea locală fără server și un server
+// fără endpoint-ul tabloului (404); acolo, panoul îl calculează singur și o spune lângă titlu. Promovarea zonelor
+// (angajații fără zonă fixă, `MOBILI`) se sprijină tot pe el.
 import { PROMENADA, type ZonaId } from "./harta";
 
 export type Personal = Record<ZonaId, number>;

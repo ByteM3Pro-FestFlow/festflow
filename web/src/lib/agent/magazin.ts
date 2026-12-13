@@ -3,6 +3,8 @@
 // - Cât are ascultători: citește tabloul (`GET /api/server/agent`), ascultă fluxul live, bate la 5 secunde și mișcă
 //   ceasul serii o dată pe secundă. Fără ascultători nu rulează nimic și nu pleacă nicio cerere; la întoarcere se
 //   citește din nou totul.
+// - Personalul (`posturi`) vine din tabloul operațional, ca porțile și scorul: se recitește la `operations_updated` cu
+//   subiectul `operations` și, căzut, după aceleași reguli ca orice parte.
 // - Bătaia: cât fluxul nu merge, citește tot tabloul. Cât merge, citește doar ce lipsește: o parte căzută la fiecare
 //   bătaie (una fără endpoint, 404, la 30 s), regulile la 30 s (nu au mesaj live), ceasul cât nu se știe. Când fluxul
 //   revine după ce a căzut, se citește tot tabloul.
@@ -29,8 +31,8 @@ export const RAR_MS = 30_000;
 /** Ceasul serii se mișcă în pagină o dată pe secundă, ca timpul rămas al unei propuneri să nu sară. */
 export const SECUNDA_MS = 1000;
 
-export type ParteCeruta = "agent" | "decizii" | "porti" | "scor" | "reguli";
-const TOATE: ParteCeruta[] = ["agent", "decizii", "porti", "scor", "reguli"];
+export type ParteCeruta = "agent" | "decizii" | "porti" | "scor" | "reguli" | "posturi";
+const TOATE: ParteCeruta[] = ["agent", "decizii", "porti", "scor", "reguli", "posturi"];
 
 export type Transport = {
   /** Tabloul, cu părțile cerute (`null`: toate; `[]`: doar ceasul). Aruncă dacă ruta nu răspunde cu un tablou. */
@@ -66,7 +68,12 @@ function raspunsRuta(x: unknown): RaspunsRuta | null {
   return r.ok === false && typeof r.text === "string" ? r : null;
 }
 
-export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeLoc) {
+/**
+ * `parti`: ce citește magazinul (implicit tot tabloul). Angajatul (`/user`) citește doar `posturi`: nu are secțiunea
+ * „Agent”, deci nu cere deciziile, modul sau regulile.
+ */
+export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeLoc, citite: readonly ParteCeruta[] = TOATE) {
+  const toate = TOATE.filter((p) => citite.includes(p));
   let tablou = TABLOU_GOL;
   const ascultatori = new Set<() => void>();
 
@@ -214,7 +221,13 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
           epoca++;
           trimite({ fel: "decizii_golite" });
         }
-        const parti: ParteCeruta[] = [...(m.golite ? ["decizii" as const] : []), ...(m.porti ? ["porti" as const] : []), ...(m.scor ? ["scor" as const] : [])];
+        const ce: [boolean, ParteCeruta][] = [
+          [m.golite, "decizii"],
+          [m.porti, "porti"],
+          [m.scor, "scor"],
+          [m.posturi, "posturi"],
+        ];
+        const parti = ce.filter(([da, p]) => da && toate.includes(p)).map(([, p]) => p);
         if (parti.length > 0) cere(parti);
         return;
       }
@@ -228,10 +241,10 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
   function bate() {
     const acum = timp.acum();
     const de = new Set<ParteCeruta>();
-    if (!fluxDeschis) for (const p of TOATE) de.add(p);
+    if (!fluxDeschis) for (const p of toate) de.add(p);
     else {
       for (const p of cazute.keys()) de.add(p);
-      if (acum - (citita.get("reguli") ?? -Infinity) >= RAR_MS) de.add("reguli");
+      if (toate.includes("reguli") && acum - (citita.get("reguli") ?? -Infinity) >= RAR_MS) de.add("reguli");
       if (!laZi) void puneLaZi();
     }
     // O parte pe care serverul nu o are încă (404) se cere doar la 30 s.
@@ -248,7 +261,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
   }
 
   function porneste() {
-    cere(TOATE);
+    cere(toate);
     opresteFlux = transport.flux({
       mesaj,
       deschis() {
@@ -257,7 +270,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
         if (fluxCazut) {
           // Cât a lipsit fluxul s-a putut schimba orice: tot tabloul, apoi schimbările deciziilor.
           fluxCazut = false;
-          cere(TOATE);
+          cere(toate);
         } else void puneLaZi();
       },
       inchis() {
