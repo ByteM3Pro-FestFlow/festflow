@@ -17,12 +17,17 @@ Simulatorul nu primește conexiuni: citește des coada și raportează rezultatu
 `created_at` și `resolved_at` sunt ore reale, date de bază; `issued_at` este pe ceasul
 evenimentului, din `clock.py`.
 
-Două alegeri de care trebuie să țină cine pune comenzi în coadă:
+Blocările, de care trebuie să țină oricine scrie în `simulation_commands`:
 
-- `enqueue` ia `evening_lock.writing`, ca golirea serii să nu lase în urmă o comandă scrisă în
-  timpul ei. Un apelant care ține deja blocate rânduri pe care golirea le șterge poate ajunge la
-  un impas cu ea; PostgreSQL îl oprește pe unul dintre cei doi cu o eroare, nu așteaptă la
-  nesfârșit. Pune comanda în coadă cât mai devreme în tranzacție.
+- Orice funcție de aici care scrie (`enqueue`, `expire_stale`, `expire_other_runs`, `record`) ia
+  întâi `evening_lock.writing`, înaintea oricărui rând. Golirea serii ia aceeași blocare exclusiv
+  înainte să șteargă comenzile, deci nu ajunge niciodată să blocheze rânduri în altă ordine decât
+  o citire a cozii: una o așteaptă pe cealaltă. Blocarea este comună între cei care scriu, deci
+  două citiri ale cozii sau o citire și un `enqueue` nu se așteaptă. Luată a doua oară în aceeași
+  tranzacție (de exemplu în `operations.store`), nu schimbă nimic.
+- Ordinea este mereu: `evening_lock.writing`, apoi `order_lock` (doar cine ia un număr), apoi
+  rândurile. Cine ține deja rânduri și abia apoi ia blocarea serii poate intra în impas cu o
+  golire care așteaptă: de aceea apelantul ia blocarea serii la începutul tranzacției.
 - `created_at` este `now()` din bază, adică începutul tranzacției care pune comanda în coadă. O
   tranzacție lungă îi lasă simulatorului mai puțin de COMMAND_EXPIRY_SECONDS după ce comanda
   devine vizibilă, deci tranzacția apelantului trebuie să fie scurtă.
@@ -30,6 +35,9 @@ Două alegeri de care trebuie să țină cine pune comenzi în coadă:
   în ordinea în care au fost luate: altfel o citire cu `after` ar sări peste o comandă încă
   nescrisă. Blocarea ține până la sfârșitul tranzacției și oprește orice altă scriere de
   comenzi sau de decizii, încă un motiv ca tranzacția să fie scurtă.
+- Comenzile expiră doar la citirea cozii. Cine are nevoie de expirare fără o citire (trecerea
+  periodică a serviciului de decizii) cheamă singur `expire_stale(connection)`; funcția își ia
+  singură blocarea serii.
 """
 
 from datetime import datetime, timedelta
@@ -73,11 +81,12 @@ _COLUMNS = (
 def normalise_notified(notified: dict[str, Any]) -> dict[str, Any]:
     """`effect.notified` vine de la simulator, deci regula din `Count` se aplică din nou aici.
 
-    Între 1 și 9 telefoane, sau o valoare lângă `hidden: true`, devine `{"hidden": true}`, fără
-    valoare. Zero rămâne zero; de la 10 în sus cifra se arată.
+    Între 1 și 9 telefoane, o valoare lângă `hidden: true` sau `hidden: false` fără valoare
+    (contractul îl permite, dar nu spune câți) devine `{"hidden": true}`, fără valoare. Zero
+    rămâne zero; de la 10 în sus cifra se arată.
     """
     value = notified.get("value")
-    if notified.get("hidden") or (value is not None and estimates.is_hidden(value)):
+    if notified.get("hidden") or value is None or estimates.is_hidden(value):
         return {"hidden": True}
     return notified
 
@@ -172,7 +181,9 @@ async def expire_stale(connection: AsyncConnection, now: datetime | None = None)
     """Trece în `expired` comenzile `pending` mai vechi de COMMAND_EXPIRY_SECONDS; întoarce id-urile lor.
 
     `now` este ora reală; implicit, ora tranzacției din bază, aceeași care a dat `created_at`.
+    Se poate chema singură, în orice tranzacție: își ia blocarea serii.
     """
+    await evening_lock.writing(connection)
     moment = func.now() if now is None else now
     # Strict mai vechi decât termenul: la exact COMMAND_EXPIRY_SECONDS comanda încă așteaptă.
     deadline = moment - timedelta(seconds=COMMAND_EXPIRY_SECONDS)
@@ -187,6 +198,7 @@ async def expire_stale(connection: AsyncConnection, now: datetime | None = None)
 
 async def expire_other_runs(connection: AsyncConnection, event_id: str, run_id: str) -> list[UUID]:
     """Trece în `expired` comenzile `pending` ale evenimentului emise pentru altă rulare (sau fără rulare)."""
+    await evening_lock.writing(connection)
     statement = (
         update(SimulationCommand)
         .where(
@@ -202,7 +214,11 @@ async def expire_other_runs(connection: AsyncConnection, event_id: str, run_id: 
 
 
 async def pending(engine: AsyncEngine, after: int = 0) -> schemas.SimulationCommandList:
-    """Comenzile care așteaptă, după `after`, în ordinea `sequence`; cele expirate ies întâi."""
+    """Comenzile care așteaptă, după `after`, în ordinea `sequence`; cele expirate ies întâi.
+
+    `expire_stale` ia blocarea serii înaintea oricărui rând, deci o golire a serii pornită în
+    același timp așteaptă citirea sau este așteptată de ea, fără impas.
+    """
     async with engine.begin() as connection:
         await expire_stale(connection)
         if after >= MAX_SEQUENCE:
@@ -224,6 +240,7 @@ async def record(
     Rândul rămâne blocat până la sfârșitul tranzacției, deci două rezultate trimise deodată
     trec unul după altul: al doilea îl vede pe primul.
     """
+    await evening_lock.writing(connection)
     locked = _select().where(SimulationCommand.id == command_id).with_for_update()
     row = (await connection.execute(locked)).first()
     if row is None:

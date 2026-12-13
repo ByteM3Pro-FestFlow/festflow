@@ -111,6 +111,48 @@ def unknown_places(
     ]
 
 
+# Un loc care apare a doua oară are aceeași formă: unde stă în corp, felul și id-ul.
+DuplicatePlace = UnknownPlace
+
+
+def _listed(picture: schemas.OperationsUpdate) -> Iterator[tuple[str, str, str]]:
+    """Locurile care pot apărea o singură dată în tablou, ca `(unde, fel, id)`.
+
+    O poartă în `gates`, un loc (fel și id) în `posts`, un stand în `stands` și un `id` în
+    `incidents` (unic în rulare, după contract).
+    """
+    for index, gate in enumerate(picture.gates):
+        yield f"gates[{index}].gate_id", "gate", gate.gate_id
+    for index, post in enumerate(picture.posts):
+        yield f"posts[{index}].place", post.place.kind, post.place.id
+    for index, stand in enumerate(picture.stands or []):
+        yield f"stands[{index}].poi_id", "poi", stand.poi_id
+    for index, incident in enumerate(picture.incidents):
+        yield f"incidents[{index}].id", "incident", incident.id
+
+
+def duplicate_places(picture: schemas.OperationsUpdate) -> list[DuplicatePlace]:
+    """Locurile care apar a doua oară în aceeași listă; `where` este locul celei de-a doua apariții.
+
+    Altfel aceeași poartă, același post sau același incident s-ar număra de două ori mai departe.
+    Fiecare listă se verifică separat: o poartă din `gates` poate fi și post în `posts`.
+    """
+    seen: set[tuple[str, str, str]] = set()
+    repeated = []
+    for where, kind, place_id in _listed(picture):
+        key = (where.split("[", 1)[0], kind, place_id)
+        if key in seen:
+            repeated.append(DuplicatePlace(where, kind, place_id))
+        seen.add(key)
+    return repeated
+
+
+def duplicate_place_error(second: DuplicatePlace) -> ApiError:
+    """Ca la un loc necunoscut: doar locul din corp, felul și id-ul."""
+    message = f"{second.where}: {PLACE_WORDS[second.kind]} {second.id} apare de două ori în tablou."
+    return ApiError(422, "invalid", message)
+
+
 @cache
 def map_path_ids() -> frozenset[str]:
     """Aleile din harta demo."""
@@ -221,6 +263,8 @@ async def store(engine: AsyncEngine, update: schemas.OperationsUpdate) -> bool:
         # Un tablou scris în timpul golirii serii ar rămâne după ea.
         await evening_lock.writing(connection)
         await figures.require_event(connection, update.event_id)
+        if duplicates := duplicate_places(update):
+            raise duplicate_place_error(duplicates[0])
         await _require_known_places(connection, update)
         stored = (await connection.execute(statement)).first() is not None
         if stored:
