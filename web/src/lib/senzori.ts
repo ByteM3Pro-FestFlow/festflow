@@ -1,6 +1,7 @@
 // Senzorii de la intrări (GET /v1/events/{event_id}/sensors, mesajul live `sensors`).
 // Trecerile numărate nu sunt date personale: nu se ascund niciodată, deci nu trec prin `afiseaza` („sub 10” e doar pentru oameni).
 import type { components } from "./api/schema";
+import { type PrecizieSenzor, precizieSenzor } from "./senzor-real.ts";
 
 type Senzor = components["schemas"]["SensorCount"];
 type Contoare = components["schemas"]["SensorCounts"];
@@ -29,6 +30,8 @@ export type RandSenzor = {
   fara_sens?: number;
   /** Ora ultimei citiri, pe ceasul serii (ora României), cu secunde. */
   ultima: string | null;
+  /** Cât de sigură e numărătoarea; doar la senzorul real. */
+  precizie?: PrecizieSenzor;
 };
 
 const ceas = new Intl.DateTimeFormat("ro-RO", {
@@ -55,6 +58,7 @@ export function randuriSenzori(s: Contoare | null): RandSenzor[] {
       ramasi: sens ? x.total_in! - x.total_out! : undefined,
       fara_sens: sens ? undefined : x.total,
       ultima: x.last_reading_at ? ceas.format(Date.parse(x.last_reading_at)) : null,
+      precizie: precizieSenzor(x),
     };
   });
   return [...randuri.filter((r) => r.real), ...randuri.filter((r) => !r.real)];
