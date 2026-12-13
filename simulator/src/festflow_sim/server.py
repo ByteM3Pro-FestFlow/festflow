@@ -30,6 +30,8 @@ from .demo_map.projection import to_local, to_wgs84
 from .engine import CommandError, Engine, World, list_scenarios, load_lineup, load_scenario
 from .engine.autowalk import STOPPED_BY_DRAG
 from .engine.core import GONE, PUPPET
+from .inbox import apply as apply_command
+from .inbox import log_entry
 from .operations import build_picture, load_baselines
 from .publisher import Publisher
 
@@ -79,6 +81,7 @@ class ControlRoom:
         self._clock_due = 0.0
         self._operations_wall = 0.0  # when the last operations picture was handed over
         self._operations_next_t = 0.0  # the next multiple of 30 simulated seconds
+        self._settings_due = False  # a command from the queue changed a setting
         self._new_run(scenario_id, overrides)
         if publisher.enabled and publisher.waiting:
             text = "API-ul păstrează datele pe care le are până la „Pornește”"
@@ -103,6 +106,9 @@ class ControlRoom:
         self.real_phones: dict[str, int] = {}  # device_id -> its marker in this engine
         self._favs_given: dict[str, list[str]] = {}  # the favourites the engine has of each
         self._walk_sent: dict[str, tuple[float, tuple[float, float]]] = {}  # when, where
+        # The backend's commands answered in this run: id -> result. One read again is
+        # answered with its result, never applied twice.
+        self._command_results: dict[str, dict] = {}
         self.publisher.reset()
         self._speed_plan = list(scenario.speeds)
         self._follow_speed_plan()
@@ -147,6 +153,36 @@ class ControlRoom:
         for text in errors:
             self.engine.log("error", "operations", text)
         return len(errors)
+
+    def pull_commands(self) -> int:
+        """The commands the publisher read from the backend's queue, in `sequence` order:
+        each is applied once, on this thread, which owns the engine (`inbox.apply`), and
+        its result goes back to the publisher to be posted. One read again gets the result
+        it already had. Also while the clock stands: applied at the simulated time of now.
+        After an applied command a fresh operations picture goes out. Returns how many
+        commands were taken."""
+        e = self.engine
+        for level, text in self.publisher.take_command_notes():
+            e.log(level, "publisher", text)
+        commands = self.publisher.take_commands()
+        changed = False
+        for command in commands:
+            command_id = command["id"]
+            result = self._command_results.get(command_id)
+            if result is not None:
+                self.publisher.offer_command_result(command_id, result, fresh=False)
+                continue
+            result = apply_command(e, command, self.run_uid)
+            self._command_results[command_id] = result
+            e.log(*log_entry(e, command, result))
+            self.publisher.offer_command_result(command_id, result)
+            if result["status"] == "applied":
+                changed = True
+                if command["action"]["kind"] == "set_dispatcher":
+                    self._settings_due = True
+        if changed:
+            self.offer_operations()
+        return len(commands)
 
     def autostart(self, speed: float | None = None, start: bool = False) -> None:
         """`festflow-sim run --speed N --start`: what the operator would otherwise do in
@@ -523,6 +559,7 @@ class ControlRoom:
                 self.pull_puppets()
                 self.pull_notifications()
                 self.pull_operations_errors()
+                self.pull_commands()  # also while the clock stands
                 self.advance(wall_dt)
                 self.operations_due()  # also while the clock stands
                 self.push_autowalk()
@@ -534,6 +571,9 @@ class ControlRoom:
                     "consistency",
                     "Eroare internă în motor; simularea s-a oprit (vezi consola)",
                 )
+            if self._settings_due:  # as after a `set` from the page
+                self._settings_due = False
+                await self.broadcast({"type": "settings", "values": dict(self.engine.s)})
             frames: dict[bool, bytes] = {}
             for client in list(self.clients):
                 if now >= client.next_frame:

@@ -31,7 +31,7 @@ Cu `--publish --reset-api`, fiecare rulare nouă cere întâi API-ului să golea
 
 Cu `--publish`, marionetele se trag și din panoul FestFlow. Simulatorul citește `GET /v1/simulation/puppets` de cinci ori pe secundă, iar când `sequence` a unei marionete crește, o mută în motor la ținta din panou, trecută din `lat`/`lon` în metri; mutarea ajunge în motor în mai puțin de o secundă reală și nu oprește rularea. Se mută doar marionetele rulării curente: iPhone-urile pe care le conduce puntea de pe Mac și marionetele altor rulări sunt lăsate în pace. Prima citire a unei marionete și o `sequence` mai mică decât cea văzută ultima dată (după `POST /v1/simulation/reset`) doar fixează reperul, nu sunt mutări.
 
-Cu `--publish --operations` (sau `FESTFLOW_OPERATIONS=1` în mediu, pentru Docker), simulatorul trimite și tabloul operațional, la `PUT /v1/simulation/operations`: vezi [Tabloul operațional](#tabloul-operațional). Fără opțiune, nu se construiește și nu pleacă niciun tablou, iar simulatorul se poartă exact ca înainte. `--operations` fără `--publish` oprește comanda cu codul 2; variabila de mediu fără `--publish` nu are efect.
+Cu `--publish --operations` (sau `FESTFLOW_OPERATIONS=1` în mediu, pentru Docker), simulatorul trimite și tabloul operațional, la `PUT /v1/simulation/operations`: vezi [Tabloul operațional](#tabloul-operațional). Tot cu ea citește și aplică comenzile din coada backend-ului: vezi [Coada de comenzi](#coada-de-comenzi). Fără opțiune, nu se construiește și nu pleacă niciun tablou, nu se citește coada, iar simulatorul se poartă exact ca înainte. `--operations` fără `--publish` oprește comanda cu codul 2; variabila de mediu fără `--publish` nu are efect.
 
 Cu `--wait-for-start`, API-ul rămâne neatins (nici golire, nici ceas) până la prima comandă care pornește seara: „Pornește”, un pas sau „Repornește”. Așa rulează în Docker, ca o repornire a containerului să nu șteargă singură seara. Motorul nu își ține starea pe disc, deci după o repornire „Pornește” începe o seară nouă, de la 17:00.
 
@@ -371,6 +371,47 @@ Agentul de operațiuni din backend are nevoie de ce ar ști un centru de operaț
 **Răspunsurile API-ului.** 204 înseamnă primit (`publisher.sent_operations` crește). Un API mai vechi, fără adresă (404), este spus o singură dată în `last_error`; restul publicării merge mai departe, iar adresa se reîncearcă la 30 de secunde reale, cu cel mai nou tablou. 422 înseamnă un tablou greșit: apare în jurnal ca `error` (`kind: "operations"`), cu mesajul serverului, crește `publisher.rejected` și nu se mai retrimite. 401 și 403 se tratează ca la celelalte cereri. La orice altă eroare, sau fără răspuns, rămâne cel mai nou tablou și se reîncearcă.
 
 **Nu schimbă seara.** Tabloul doar citește motorul: nu mută pe nimeni, nu trage din generatoarele lui și nu scrie în jurnal. `tests/test_operations.py` rulează „Seară cu provocări” cu un tablou la fiecare 30 de secunde și o compară, la 23:00, cu o rulare fără tablouri (aceeași amprentă, aceeași stare a generatoarelor, același scor), iar cifrele `live` sunt chiar cele ale reperului `on` la fiecare punct al liniei de timp. Fără `--operations`, nu se construiește niciun tablou.
+
+## Coada de comenzi
+
+Agentul de operațiuni din backend și omul care îl supraveghează schimbă lumea simulată prin comenzi puse într-o coadă (interfața „C1”, `contracts/openapi.yaml`: `listSimulationCommands`, `reportCommandResult`, `SimulationCommand`, `CommandResult`). Simulatorul nu primește conexiuni: cu `--publish --operations` (sau `FESTFLOW_OPERATIONS=1`), cel care trimite tabloul operațional citește și coada. Fără opțiune nu pleacă nicio cerere spre coadă și simulatorul se poartă exact ca înainte. Codul este în `src/festflow_sim/inbox.py` (ce înseamnă o comandă pentru motor), `publisher.py` (citirea și răspunsurile) și `server.py` (aplicarea).
+
+**Ce se citește.** `GET /v1/simulation/commands?after=<cursor>`, o dată pe secundă reală și imediat după ce un rezultat a fost primit, ca o rafală să treacă repede; și cât ceasul stă, și în timpul unei căderi de rețea simulate (ea ține doar evenimentele telefoanelor). Comenzile ajung în camera de control în ordinea `sequence`. Camera de control le aplică la fiecare tură a buclei ei, pe firul care ține motorul, deci niciodată în mijlocul unui pas, și trimite rezultatul la `POST /v1/simulation/commands/{id}/result`. Ținta: răspuns în cel mult două secunde reale de la apariția comenzii în coadă (în proba cu backend-ul, între 0,06 și 1,05 secunde). După o comandă aplicată pleacă imediat un tablou operațional nou, în limita celor două pe secundă reală.
+
+**O singură dată.** Camera de control ține, pentru rularea curentă, rezultatul fiecărei comenzi, după `id`. O comandă citită din nou (rezultatul ei nu a ajuns încă sau nu a fost primit) nu se mai aplică: pleacă același rezultat. Cursorul trece de o comandă abia după un răspuns definitiv la rezultatul ei, așa că un rezultat nu se pierde cât trăiește procesul:
+
+| Răspuns la rezultat | Ce face simulatorul |
+| --- | --- |
+| 200 | Gata; coada se citește din nou imediat |
+| 404 | Backend-ul nu mai are comanda (seara lui a fost golită): rezultatul se aruncă, iar jurnalul o spune o singură dată, `warn`, `kind: "publisher"` |
+| 409 | Backend-ul are deja alt rezultat pentru comandă, deci ceva e greșit undeva: `error` în jurnal, rezultatul se aruncă |
+| 422 | Rezultatul nu va fi primit niciodată: `error` în jurnal, cu mesajul serverului, crește `publisher.rejected`, rezultatul se aruncă |
+| altceva sau niciun răspuns | Rezultatul așteaptă și se trimite din nou la următoarea citire |
+
+Un `after` pe care backend-ul nu îl recunoaște (404 sau 422) face ca citirea să o ia de la 0. Un backend fără coadă (404 la `after=0`) este spus o singură dată în `last_error`, restul publicării merge mai departe și coada se încearcă din nou la 30 de secunde reale.
+
+**Cele zece feluri.** O comandă cere starea deja în vigoare: este `applied`, cu `previous_*` egal cu valoarea cerută. Valoarea `previous_*` se citește din motor chiar înainte de aplicare, în același apel. Comanda motorului poartă cine a cerut-o (`issuer`, `decision_id`) de îndată ce motorul are jurnalul de comenzi.
+
+| `kind` | Comanda motorului | `effect` | Refuzuri proprii |
+| --- | --- | --- | --- |
+| `move_staff` | `staff_send` (rolul tradus: `gate` → `poarta`, `security` → `securitate`), `order` = id-ul comenzii | `staff_moved` | codul motorului; `count` în afara 1–20: `out_of_range` |
+| `release_staff` | `staff_free` cu `order` = `command_id` | `staff_moved` (câți au fost eliberați) | `nothing_to_release` (de la motor) |
+| `set_gate_lanes` | `gate` cu `lanes` | `previous_lanes` (culoarele de bază) | poartă necunoscută: `unknown_place`; în afara 1–40: `out_of_range` |
+| `set_gate_open` | `gate` cu `open` | `previous_open` | `unknown_place`; o poartă blocată de o defecțiune (`gate_failure` activă) cerută deschisă: `conflict` |
+| `set_stand_servers` | `stand` pe `senzor-<poi_id>` | `previous_servers` | nu e un stand cu coadă: `unknown_place`; în afara 1–40: `out_of_range` |
+| `set_stand_open` | `stand` cu `open` | `previous_open` | `unknown_place` |
+| `set_zone_closed` | `zone` cu `closed` | `previous_closed` | zonă necunoscută: `unknown_place`; perimetrul, pe care backend-ul îl știe, dar motorul nu îl poate închide: `unsupported_place` |
+| `set_path_closed` | `path` cu `closed` | `previous_closed` | `unknown_place` |
+| `notify_visitors` | `notify`: ținta devine `audience` (zonă, poartă de intrare, stand prin senzorul lui; perimetrul înseamnă toată incinta), alternativa devine `suggest`, textul se taie la 140 de caractere | `notified`: `{hidden: false, value: n}` pentru 0 și de la 10 în sus, `{hidden: true}` între 1 și 9 | alee sau incident: `unsupported_place`; poartă propusă altora decât celor de la o poartă, sau invers: `unsupported_place`; zonă sau poartă propusă închisă: `conflict`; restul, codul motorului |
+| `set_dispatcher` | `set` `dispatcher` | `previous_enabled` | — |
+
+Înaintea oricărei acțiuni: o comandă cu `run_id` al altei rulări este refuzată cu `stale_run` (fără `run_id` se aplică); după sfârșitul serii, `finished`; un `kind` necunoscut, `unsupported_action`. Orice alt refuz al motorului este `invalid_command`, cu mesajul lui. Un refuz nu schimbă nimic. Mesajele au cel mult 300 de caractere și nu numesc niciun angajat: un mesaj al motorului care ar numi unul este înlocuit cu un text neutru. O eroare a motorului care nu este un refuz se scrie în jurnal ca `error` și primește `invalid_command`, cu un mesaj neutru; camera de control merge mai departe.
+
+**Ce lipsește încă din motor.** Ordinele pentru personal (`staff_send`, `staff_free`, codurile de refuz ale motorului), notificările (`notify`) și jurnalul cu `issuer` sunt construite în alte taskuri. `inbox.engine_supports(engine)` le caută în motor și este singurul loc care întreabă. Până ajung, `move_staff`, `release_staff` și `notify_visitors` sunt refuzate cu `unsupported_action` și un mesaj în română, iar motorul primește comanda fără cine a cerut-o. Refuzurile celor șapte feluri care merg azi sunt verificate de simulator înainte de a chema motorul, nu deduse din textul lui.
+
+**În pauză și după o repornire.** Cât ceasul stă, comenzile se aplică la ora simulată de atunci (`applied_at`), iar efectul se vede când ceasul pornește; tabloul nou pleacă imediat. „Repornește” (o rulare nouă, alt `run_id`) golește comenzile citite, rezultatele netrimise și rezultatele ținute minte; comenzile rulării vechi care mai apar în coadă sunt refuzate cu `stale_run`. În practică backend-ul le expiră deja când primește tabloul rulării noi, înainte ca simulatorul să le citească.
+
+**În camera de control.** Fiecare comandă aplicată sau refuzată este o intrare în jurnal, `info` sau `warn`, cu `kind: "agent"` sau `kind: "human"`, de exemplu „Agentul: Acces rapid Est: 4 culoare de bază (aplicată)”. `status.publisher.commands_applied` și `commands_refused` le numără. O comandă care schimbă dispecerul trimite paginii și mesajul `settings`, ca un `set` din pagină.
 
 ## Comenzi de dezvoltare
 
