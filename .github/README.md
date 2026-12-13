@@ -87,3 +87,58 @@ Dacă pică un commit, scoate linia: `git commit --amend` pentru ultimul commit,
 - **Ce nu se citește.** Verificarea citește doar commit-urile (autor, committer, mesaj), titlul și descrierea PR-ului. Conținutul fișierelor (cod, documentație, `AUTHORS`, `CONTRIBUTORS`, `package.json`) nu este citit: partea aceea a regulii din `CLAUDE.md` rămâne în grija celui care verifică PR-ul.
 - **La un push pe `main`.** Se verifică commit-urile dintre vechiul și noul vârf. Dacă vechiul vârf este zero sau nu se cunoaște, se verifică toată istoria până la noul vârf (`--history`, câteva zeci de secunde).
 - **Textele PR-ului.** Titlul și descrierea ajung la script doar prin variabilele de mediu `PR_TITLE` și `PR_BODY`, niciodată scrise direct într-o comandă. Un text cu `` ` ``, `$(…)` sau ghilimele nu se execută.
+
+## Proba cap-coadă
+
+`scripts/e2e-smoke.sh` pornește de la zero un backend și simulatorul, lasă „Seară mică” să se joace live prin API și compară cifrele backend-ului cu cele calculate independent de simulator. Fiecare echipă o rulează la punctele ei de control. Nu este în `ci.yml`.
+
+```bash
+bash .github/scripts/e2e-smoke.sh <port-backend> <port-simulator>   # ambele obligatorii, din intervalul echipei
+```
+
+Pe un Mac cu Docker durează circa 30 de secunde. Cere `uv`, `curl` și Docker pornit (sau `SMOKE_POSTGRES_DSN`). Merge cu bash 3.2 (macOS) și cu bash de pe Linux.
+
+### Ce face
+
+1. Pornește un PostgreSQL cu PostGIS gol: un container `festflow-smoke-<pid>` din imaginea din `backend/tests/conftest.py`, publicat doar pe `127.0.0.1`, pe un port ales de Docker.
+2. Rulează `alembic upgrade head` și `python -m festflow.seed`, ca `conftest.py`, apoi backend-ul cu `uvicorn` pe `127.0.0.1:<port-backend>`, cu toate valorile implicite. Înainte să pornească simulatorul, care cere `--reset-api`, proba verifică cu `lsof` (sau `ss`) că pe port ascultă chiar uvicorn-ul pornit de ea. Altfel se oprește, ca să nu golească backend-ul altcuiva. **Fără Redis:** backend-ul îl folosește doar în `/health` și în unealta MCP de stare, nu în cifre. `REDIS_URL` arată spre o adresă pe care nu răspunde nimic, ca în teste, iar proba așteaptă din `/health` doar `"database": "ok"`.
+3. Pornește simulatorul: `festflow-sim run --scenario seara-mica --publish --reset-api --start --speed 3600` pe `127.0.0.1:<port-simulator>`. Tokenul este generat la fiecare rulare și ajunge doar în mediul celor două procese, ca `MCP_TOKEN` pentru backend și `FESTFLOW_API_TOKEN` pentru simulator. Nu se scrie nicăieri. Sfârșitul se citește din mesajele `status` ale camerei de control (`scripts/e2e_wait.py`): seara s-a terminat (`clock.finished`) și coada publicatorului este goală (`publisher.queued == 0`; un lot iese din coadă doar după ce API-ul îl confirmă). Apoi simulatorul se oprește, ca nimic să nu mai scrie în API.
+4. `scripts/e2e_compare.py` (doar biblioteca standard) oprește ceasul API-ului pe rând la fiecare moment din `phones` (19:00, 21:00, 23:00, 00:30, 02:00, 04:00, 06:30) și citește ocuparea. Apoi lasă ceasul oprit la 06:30 (`2025-07-13T03:30:00Z`) și citește seara `2025-07-12`, mereu cu `evening` dat explicit. Celulele și regulile sunt cele din `backend/tests/test_golden_evening.py`: ocuparea pe zonă și în perimetru la fiecare moment, cu toată seara în bază, față de `phones` (R5, R6), timpul petrecut pe zonă și public (R7), sosirile pe 15 minute, împărțirea bilet / promenadă și totalurile senzorilor (R8), `as_of`, `evening` și `simulated` ale fiecărei citiri (R3, R9). Fiecare comparație rulează de două ori, ca în test: `contract`, cu pragul de 10 telefoane așa cum este livrat, apoi `exact`, cu backend-ul repornit cu `estimates.MIN_GROUP = 1`, ca fiecare celulă să-și arate telefoanele. În plus, la `contract`, telefoanele, evenimentele și citirile de senzori livrate trebuie să fie exact cele din fluxul de aur, fără niciun lot refuzat. La 3600×, fereastra senzorilor este de 300 s, ca în fluxul de aur, deci și numărul citirilor este fix: 972.
+5. Scrie câte un rând pe grup („N celule, M diferă”), fiecare celulă care diferă, cu cifra așteptată și cea primită, apoi `SMOKE OK: <n> cifre comparate` sau `SMOKE PICAT: <n> diferențe`.
+
+Ieșiri: `0` cifrele se potrivesc, `1` cel puțin o celulă diferă, `2` un pas nu a putut rula (port ocupat sau rezervat, Docker oprit, backend-ul nu a pornit, simulatorul nu a terminat la timp). Mesajul spune care pas a picat.
+
+### Diferențele cunoscute
+
+Ca `KNOWN` din `test_golden_evening.py`. Pentru aceste celule, proba scrie un rând `CUNOSCUT #…` și nu pică doar dacă backend-ul dă exact cifra cunoscută sau cifra așteptată. Orice a treia valoare pică.
+
+| Issue | Celula | Backend | Așteptat |
+| --- | --- | --- | --- |
+| #292 | `arrivals 2025-07-12T15:00:00Z ticket`, doar în trecerea `exact` (în `contract` ambele sunt ascunse) | 9 telefoane | 1 |
+
+Când una dintre părți se repară, intrarea se scoate din `KNOWN` în `e2e_compare.py`, împreună cu cazul ei din autotest (`python3 .github/scripts/e2e_compare.py selftest --verbose`).
+
+### Variabile de mediu
+
+| Variabilă | Ce face |
+| --- | --- |
+| `SMOKE_POSTGRES_DSN` | `postgresql://…` spre o bază goală, doar de test. Proba nu mai pornește niciun container, dar migrează baza, încarcă datele demo și golește seara simulată. Gândită pentru CI. |
+| `SMOKE_EXPECTED` | Alt fișier de cifre așteptate decât `simulator/tests/golden/seara-mica-expected.json`, de exemplu o copie modificată, ca să vezi proba picând. |
+| `SMOKE_SIM_TIMEOUT` | Câte secunde poate dura seara cu livrarea (implicit 150). |
+| `UV` | Calea spre `uv`, dacă nu este în `PATH` și nici în `~/.local/bin`. |
+
+Variabilele `AGENT_*`, `FESTFLOW_*`, `FEATURE_*`, `FLAG_*`, `MCP_TOKEN`, `DATABASE_URL`, `REDIS_URL`, `CONTROL_PIN`, `ANTHROPIC_API_KEY` și celelalte variabile ale backend-ului se scot din mediu înainte de pornire, ca nicio setare a stivei tale să nu schimbe rezultatul.
+
+### Ce nu atinge niciodată
+
+- Oprește doar procesele pornite de ea, după pid, și doar containerul pornit de ea, după id-ul primit de la `docker run`. Curățarea rulează la orice ieșire, și la eroare sau Ctrl-C.
+- Nu oprește, nu șterge și nu repornește nimic altceva. Nu rulează `docker compose`, nu construiește imagini și nu atinge containerele altor echipe.
+- Refuză porturile stivei demo (3000, 8000, 8765, 5432, 6379) și un port pe care ascultă deja ceva pe `127.0.0.1`.
+- Nu scrie nimic în repo. Jurnalele stau într-un director temporar, șters la sfârșit.
+
+### Dacă proba a fost oprită forțat
+
+Un `kill -9`, o mașină adormită sau timeout-ul unei unelte opresc scriptul fără curățare. Rămân atunci containerul `festflow-smoke-<pid>`, backend-ul și simulatorul, iar rularea următoare spune doar că portul este ocupat. La pornire, proba arată containerele `festflow-smoke-<pid>` al căror script nu mai rulează și, pentru un port ocupat, comanda cu care vezi cine ascultă. Nu șterge și nu oprește nimic singură: altă echipă poate rula proba în același timp.
+
+1. `lsof -nP -iTCP:<port> -sTCP:LISTEN`, pentru fiecare dintre cele două porturi. Dacă procesul este un `python` din `backend/.venv` sau `simulator/.venv` al worktree-ului tău (`ps -o command= -p <pid>`), oprește-l: `kill <pid>`.
+2. `docker ps --all --filter name=festflow-smoke-` arată containerele probei. Înainte să ștergi unul, verifică cu `ps -p <pid>` că pid-ul din nume nu mai este un script care rulează. Apoi: `docker rm --force <id>`.

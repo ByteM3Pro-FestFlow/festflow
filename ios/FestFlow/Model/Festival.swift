@@ -111,6 +111,8 @@ struct VisitorStatistics: Hashable, Sendable {
     struct Stay: Hashable, Sendable {
         let arrival: Date
         let departure: Date
+        /// Adevărat cât vizitatorul este încă înăuntru: `departure` este atunci ora cifrelor, nu o plecare.
+        var isOngoing = false
 
         var duration: TimeInterval { departure.timeIntervalSince(arrival) }
     }
@@ -122,7 +124,7 @@ struct VisitorStatistics: Hashable, Sendable {
         /// Timpul în perimetru. Poate depăși suma zonelor: între ele rămân alei care nu sunt zone.
         let timeInVenue: TimeInterval
         let zones: [ZoneTime]
-        /// Nil când știm doar totalurile, ca în răspunsul serverului.
+        /// Nil când știm doar totalurile, ca în răspunsul unui server mai vechi.
         let stay: Stay?
         /// Vizitele una câte una; goală când știm doar totalurile.
         let visits: [Visit]
@@ -139,14 +141,18 @@ struct VisitorStatistics: Hashable, Sendable {
             }
         }
 
-        /// Din totalurile calculate de server.
-        init(id: FestivalNight.ID, date: Date, timeInVenue: TimeInterval, zones: [ZoneTime]) {
+        /// Din răspunsul serverului. Totalurile rămân ale lui: cine a ieșit și a revenit are o ședere
+        /// mai lungă decât timpul petrecut înăuntru. Un server mai vechi nu trimite șederea și vizitele.
+        init(
+            id: FestivalNight.ID, date: Date, timeInVenue: TimeInterval, zones: [ZoneTime],
+            stay: Stay? = nil, visits: [Visit] = []
+        ) {
             self.id = id
             self.date = date
             self.timeInVenue = timeInVenue
             self.zones = zones
-            stay = nil
-            visits = []
+            self.stay = stay
+            self.visits = visits
         }
     }
 

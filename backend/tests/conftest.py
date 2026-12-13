@@ -98,6 +98,8 @@ def database(postgres_dsn, seeded_database):
         connection.execute("UPDATE tickets SET device_id = NULL, status = 'issued', registered_at = NULL")
         for table in (
             "location_events", "sensor_readings", "queue_readings", "puppet_targets", "clock_anchors",
+            "operations_snapshots", "simulation_commands", "agent_decision_actions",
+            "agent_decisions", "agent_policies", "agent_state", "situation_problems",
         ):
             connection.execute(f"DELETE FROM {table}")
         connection.execute("DELETE FROM tickets WHERE code NOT LIKE 'FF-DEMO-%'")
@@ -113,5 +115,36 @@ def api(database, seeded_database, monkeypatch):
 
     monkeypatch.setattr(config, "DATABASE_URL", seeded_database)
     monkeypatch.setattr(config, "API_TOKEN", TOKEN)
+    # Sarcina de fundal a agentului nu pornește în aplicația aceasta, nici când un test pune
+    # `AGENT_ENABLED` înainte: testele buclei cheamă `agent.step` sau pornesc aplicația lor.
+    monkeypatch.setattr("festflow.services.agent.start", lambda app: None)
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
         yield client
+
+
+@pytest.fixture(autouse=True)
+def no_model_network(monkeypatch):
+    """Niciun test nu ajunge la API-ul modelului și niciunul nu are o cheie.
+
+    Paza înlocuiește constructorul (`__init__`) claselor de client ale SDK-ului, nu doar numele
+    din modulul `anthropic`: oricum ar fi scrisă clasa (`anthropic.AsyncAnthropic`,
+    `anthropic.AsyncClient`, `anthropic.Client`, `from anthropic import ...` sau prin
+    `anthropic._client`), construirea ei pică testul. Un test care vrea alt client îl dă
+    modelului (`AnthropicModel(client)`) sau înlocuiește el numele din modul. `anthropic` se
+    importă aici, în timpul testelor; că `festflow.main` nu îl importă se verifică într-un proces
+    separat.
+    """
+    import anthropic
+
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+
+    def forbidden(*arguments, **keywords):
+        pytest.fail("Un test a construit clientul adevărat al modelului", pytrace=False)
+
+    clients = {
+        getattr(anthropic, name)
+        for name in ("AsyncAnthropic", "Anthropic", "AsyncClient", "Client")
+    }
+    for client in clients:
+        monkeypatch.setattr(client, "__init__", forbidden)

@@ -1,13 +1,35 @@
 """Cifrele din vizite și de la senzori: ocupare, timp petrecut, bilet sau promenadă, contoarele
-porților, statisticile unui telefon."""
+porților, statisticile unui telefon.
+
+Seara implicită (contracts/README.md, „Seara implicită”) se alege în `_evening`, după „acum” de
+pe ceasul evenimentului și după ferestrele din `Event.evenings`:
+
+- seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+- între două seri, cea abia încheiată, până la 12:00 ora locală (`Event.timezone`, cu zoneinfo)
+  din ziua locală a lui `ends_at`; de la 12:00, următoarea. Dacă seara se încheie la 12:00 sau
+  mai târziu, următoarea se alege imediat;
+- înainte de prima seară, prima; după ultima, chiar și după 12:00, ultima.
+
+Fiecare seară are deci o fereastră `[opens_at, closes_at)`: de la momentul în care regula trece
+la ea până la cel în care trece la următoarea. Prima seară se deschide de la început, iar ultima
+nu se închide niciodată. O citire de la o poartă sau de la o coadă ține de seara a cărei
+fereastră îi cuprinde momentul, deci de cea pe care regula o alege atunci; o citire exact la
+trecere ține de seara nouă. Pe aceeași fereastră se numără și factorul de scalare. Curbele,
+seriile și vizitele din telefoane rămân tăiate între `starts_at` și `ends_at`.
+
+Contractul nu spune ce se întâmplă dacă seara următoare începe înainte de 12:00: atunci regula
+seriei în curs are întâietate, iar trecerea vine la `starts_at` al ei.
+"""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from itertools import pairwise
 from statistics import median
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import Row, func, select
+from sqlalchemy import Row, select
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from festflow import schemas
@@ -23,8 +45,12 @@ INTERVAL = timedelta(minutes=15)
 TREND_WINDOW = timedelta(minutes=15)
 TREND_FLAT = 0.05
 DEPARTED_WINDOW = timedelta(hours=1)
-# Prima seară nu are una înainte: porțile ei numără de la început.
+# Prima seară nu are una înainte: citirile ei se numără de la început.
 FIRST_OPENING = datetime(2000, 1, 1, tzinfo=UTC)
+# Ultima seară nu are una după: rămâne seara implicită și adună citirile oricât de târzii.
+LAST_CLOSING = datetime.max.replace(tzinfo=UTC)
+# Ora locală de la care seara abia încheiată lasă locul celei următoare.
+SWITCH_AT = time(12)
 
 
 async def require_event(connection: AsyncConnection, event_id: str) -> None:
@@ -32,30 +58,69 @@ async def require_event(connection: AsyncConnection, event_id: str) -> None:
         raise not_found("Evenimentul")
 
 
+@dataclass(frozen=True)
+class Night:
+    """O seară din `Event.evenings`, cu fereastra citirilor ei.
+
+    `starts_at` și `ends_at` taie curbele, seriile și vizitele. `opens_at` și `closes_at` sunt
+    momentele în care regula serii implicite trece la ea și de la ea: citirile de la porți și de la
+    cozi cu momentul în `[opens_at, closes_at)` sunt ale ei.
+    """
+
+    evening: date
+    starts_at: datetime
+    ends_at: datetime
+    opens_at: datetime
+    closes_at: datetime
+
+
+def _switch(ended: Row, following: Row, zone: ZoneInfo) -> datetime:
+    """Momentul în care seara implicită trece de la `ended` la `following`.
+
+    La 12:00 ora locală din ziua locală a lui `ends_at`, calculat cu fusul orar al locului, nu
+    cu un decalaj fix: în iulie, la București, este 09:00 UTC, iar iarna 10:00 UTC. O seară
+    încheiată la 12:00 sau mai târziu lasă locul imediat; o seară următoare care începe înainte
+    de 12:00 îl ia de la `starts_at`, fiindcă seara în curs are întâietate.
+    """
+    noon = datetime.combine(ended.ends_at.astimezone(zone).date(), SWITCH_AT, zone)
+    return min(max(noon, ended.ends_at), following.starts_at)
+
+
+def windows(rows: list[Row], timezone: str) -> list[Night]:
+    """Serile, în ordinea începutului, fiecare cu fereastra ei."""
+    zone = ZoneInfo(timezone)
+    switches = [_switch(ended, following, zone) for ended, following in pairwise(rows)]
+    opens = [FIRST_OPENING, *switches]
+    closes = [*switches, LAST_CLOSING]
+    return [
+        Night(row.evening, row.starts_at, row.ends_at, opens_at, closes_at)
+        for row, opens_at, closes_at in zip(rows, opens, closes, strict=True)
+    ]
+
+
+def choose(nights: list[Night], asked: date | None, now: datetime) -> Night | None:
+    """Seara cerută sau, fără ea, cea a cărei fereastră cuprinde `now`."""
+    if asked is not None:
+        return next((night for night in nights if night.evening == asked), None)
+    return next((night for night in nights if now < night.closes_at), None)
+
+
 async def _evening(
     connection: AsyncConnection, event_id: str, asked: date | None, now: datetime
-) -> Row:
-    """Seara cerută; implicit cea în curs, între seri următoarea, după ultima, ultima.
-
-    `opens_at` este sfârșitul serii dinainte: de atunci, trecerile de la porți sunt ale acestei
-    seri, fiindcă lumea intră înaintea primului concert.
-    """
-    previous = func.lag(Evening.ends_at).over(order_by=Evening.starts_at)
+) -> Night:
+    """Seara cerută; fără ea, seara implicită de la `now` (regula de la începutul fișierului)."""
+    timezone = await connection.scalar(select(Event.timezone).where(Event.id == event_id))
     rows = (
         await connection.execute(
-            select(
-                Evening.evening, Evening.starts_at, Evening.ends_at,
-                func.coalesce(previous, FIRST_OPENING).label("opens_at"),
-            )  # fmt: skip
+            select(Evening.evening, Evening.starts_at, Evening.ends_at)
             .where(Evening.event_id == event_id)
             .order_by(Evening.starts_at)
         )
     ).all()
-    if asked is not None:
-        rows = [row for row in rows if row.evening == asked]
-    if not rows:
+    night = choose(windows(rows, timezone), asked, now) if rows else None
+    if night is None:
         raise not_found("Seara")
-    return next((row for row in rows if now < row.ends_at), rows[-1])
+    return night
 
 
 async def _zones(
@@ -84,7 +149,7 @@ def _simulated(clock: Clock, phones: Iterable[Phone]) -> bool:
 
 
 def _durations(
-    visits: list[Visit], zone_id: str | None, night: Row, now: datetime
+    visits: list[Visit], zone_id: str | None, night: Night, now: datetime
 ) -> list[float]:
     """Cât a ținut, în seara dată, fiecare vizită într-o zonă."""
     return [
@@ -93,6 +158,32 @@ def _durations(
         if visit.zone_id == zone_id
         and (seconds := visit.seconds_within(night.starts_at, night.ends_at, now)) is not None
     ]
+
+
+def _one_by_one(
+    visits: list[Visit], perimeter_id: str | None, zone_ids: set[str], night: Night, now: datetime
+) -> tuple[list[schemas.VisitorVisit], schemas.VisitorStay | None]:
+    """Vizitele unui telefon din seara dată, una câte una, și intervalul lui din perimetru.
+
+    Sunt aceleași vizite ca în `_durations`, tăiate la fel: la marginile serii și la `now`.
+    """
+    parts = [
+        (visit.zone_id, part)
+        for visit in visits
+        if (part := visit.within(night.starts_at, night.ends_at, now)) is not None
+    ]
+    inside = [part for zone_id, part in parts if zone_id == perimeter_id]
+    in_zones = [
+        schemas.VisitorVisit(zone_id=zone_id, start=start, end=end)
+        for zone_id, (start, end) in sorted(parts, key=lambda visit: visit[1])
+        if zone_id in zone_ids
+    ]
+    if not inside:
+        return in_zones, None
+    # Cine a ieșit și a revenit are un singur interval; cât a stat înăuntru spune totalul.
+    arrival = min(start for start, _ in inside)
+    departure = max(end for _, end in inside)
+    return in_zones, schemas.VisitorStay(arrival=arrival, departure=departure)
 
 
 def _present(
@@ -123,16 +214,17 @@ class Snapshot:
     perimeter_id: str | None
     zones: list[Row]
     phones: list[Phone]
-    night: Row
-    """Seara în curs; pe ea se calculează factorii de scalare."""
+    night: Night
+    """Seara implicită; pe fereastra ei se calculează factorii de scalare."""
     gates: list[Gate]
     scaling: list[schemas.ScalingFactor]
 
 
 def _scaling(
-    gates: list[Gate], phones: list[Phone], perimeter_id: str | None, night: Row, now: datetime
+    gates: list[Gate], phones: list[Phone], perimeter_id: str | None, night: Night, now: datetime
 ) -> list[schemas.ScalingFactor]:
-    return sensors.scaling(gates, phones, perimeter_id, night.opens_at, night.ends_at, now)
+    """Factorii serii date, numărați pe fereastra citirilor ei."""
+    return sensors.scaling(gates, phones, perimeter_id, night.opens_at, night.closes_at, now)
 
 
 async def load_snapshot(
@@ -255,7 +347,7 @@ async def get_visitor_split(
         tonight = await _evening(connection, event_id, None, clock.now)
         phones = await load_phones(connection, event_id, clock)
         gates = await sensors.load_gates(connection, event_id, clock)
-    # Fiecare seară cu factorii ei; `now` este cifra din ocupare, deci cu ai serii în curs.
+    # Fiecare seară cu factorii ei; `now` este cifra din ocupare, deci cu ai serii implicite.
     asked, current = (
         sensors.factors(_scaling(gates, phones, perimeter_id, row, clock.now))
         for row in (night, tonight)
@@ -297,7 +389,7 @@ async def get_sensor_counts(
 
 
 async def get_queues(engine: AsyncEngine, event_id: str) -> schemas.Queues:
-    """Cozile de la standuri, din seara în curs."""
+    """Cozile de la standuri, din citirile serii implicite."""
     async with engine.connect() as connection:
         await require_event(connection, event_id)
         perimeter_id, zones = await _zones(connection, event_id)
@@ -332,6 +424,8 @@ async def get_visitor_stats(
     by_type: dict[str, int] = {}
     for zone, seconds in spent:
         by_type[zone.zone_type] = by_type.get(zone.zone_type, 0) + sum(seconds)
+    zone_ids = {zone.id for zone in zones}
+    in_zones, stay = _one_by_one(visits, perimeter_id, zone_ids, night, clock.now)
     return schemas.VisitorStats.of(
         device_id=device_id,
         event_id=event_id,
@@ -355,4 +449,6 @@ async def get_visitor_stats(
             schemas.VisitorTypeTime(zone_type=zone_type, seconds=seconds)
             for zone_type, seconds in by_type.items()
         ],
+        visits=in_zones,
+        stay=stay,
     )

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TABLOU_PROBA } from "./date-proba.ts";
+import { TABLOU_PROBA } from "./date-test.ts";
 import { COLOANE, ETICHETE, arataScor, celule, randuri, valoareSiUnitate } from "./scor.ts";
 import type { Scor, TreiScoruri } from "./tipuri.ts";
 
@@ -87,7 +87,7 @@ test("tabelul are cele unsprezece cifre, cu etichetele cerute și trei coloane",
     ],
   );
   assert.deepEqual(ETICHETE, r.map((x) => x.eticheta));
-  assert.deepEqual(COLOANE(trei()), ["Cu agent", "Doar dispecer", "Fără dispecer"]);
+  assert.deepEqual(COLOANE(trei()), ["Rularea de acum", "Doar dispecer", "Fără dispecer"]);
   assert.deepEqual(r[0].valori, ["94%", "86%", "70%"]);
   assert.deepEqual(r[1].valori, ["38 min-om", "96 min-om", "212 min-om"]);
   assert.deepEqual(r[2].valori, ["9 min", "11 min", "19 min"]);
@@ -99,7 +99,7 @@ test("tabelul are cele unsprezece cifre, cu etichetele cerute și trei coloane",
 
 test("fără referințe, tabelul are o singură coloană", () => {
   const t = trei({ referinte: null });
-  assert.deepEqual(COLOANE(t), ["Cu agent"]);
+  assert.deepEqual(COLOANE(t), ["Rularea de acum"]);
   assert.ok(randuri(t)!.every((x) => x.valori.length === 1));
 });
 
@@ -128,4 +128,10 @@ test("o cifră de scor care nu e număr sau e negativă se arată „–”", ()
   assert.deepEqual(r[2].valori, ["–"]);
   assert.deepEqual(r[10].valori, ["–"]);
   assert.ok(r.every((x) => x.valori.every((v) => !v.includes("NaN") && !v.includes("Infinity"))));
+});
+
+test("scorul fără date de la server spune de ce, în locul cifrelor", async () => {
+  const { arataScor: arata, FARA_SCOR: fara } = await import("./scor.ts");
+  assert.equal(arata(null, "serverul nu are încă aceste date"), "Scorul simulatorului: fără date, serverul nu are încă aceste date.");
+  assert.equal(arata(null), fara);
 });

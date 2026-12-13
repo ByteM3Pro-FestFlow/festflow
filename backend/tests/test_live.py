@@ -380,7 +380,7 @@ def test_stream_starts_with_the_full_state(night, monkeypatch):
     sensors, _ = stream.until("sensors")
     assert sensors == night.get(f"{PATH}/sensors")
     # Cât nu se schimbă nimic, vin doar pozițiile, după prima anunțare a agregatelor.
-    assert stream.names(4) == ["aggregates_updated", "positions", "positions", "positions"]
+    assert stream.names(4) == ["aggregates_updated", "agent", "positions", "positions"]
 
 
 def test_dots_have_no_identity_and_puppets_do(night, monkeypatch):
@@ -484,12 +484,12 @@ def test_aggregates_are_announced_while_the_clock_is_paused(night, monkeypatch):
     monkeypatch.setattr(live, "AGGREGATES_SECONDS", 0.0)
     night.phone(*inside("beraria"))
     stream = Stream(night.api, monkeypatch)
-    stream.until("aggregates_updated")
+    stream.until("agent")
     assert set(stream.names(4)) == {"positions"}
     # O vizită încheiată demult nu schimbă ocuparea, dar schimbă timpul petrecut.
     night.phone(enter(PERIMETER, "19:00"), enter("arena", "19:00"), leave("arena", "20:00"), leave(PERIMETER, "20:00"))
     updated, passed = stream.until("aggregates_updated")
-    assert updated["topics"] == ["dwell", "arrivals", "visitor_split", "forecast"]
+    assert updated["topics"] == ["dwell", "arrivals", "visitor_split", "forecast", "data_quality"]
     assert "occupancy" not in passed
 
 

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -9,8 +10,18 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from festflow import config, errors, mcp_server
-from festflow.api import aggregates, content, devices, ingestion, live, simulation
+from festflow.api import (
+    agent,
+    aggregates,
+    content,
+    devices,
+    ingestion,
+    live,
+    operations,
+    simulation,
+)
 from festflow.health import router as health_router
+from festflow.services import gate_staffing, guardrails
 from festflow.services.live import LiveHub
 
 log = logging.getLogger(__name__)
@@ -29,7 +40,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.live = LiveHub(app.state.engine)
     app.state.redis = Redis.from_url(config.REDIS_URL)
     async with mcp_server.running(app):
-        yield
+        # Bucla agentului pornește doar cu AGENT_ENABLED; altfel nimic din ea nu se importă.
+        app.state.agent_task = None
+        if config.AGENT_ENABLED:
+            from festflow.services import agent
+
+            app.state.agent_task = agent.start(app)
+        try:
+            yield
+        finally:
+            if app.state.agent_task is not None:
+                app.state.agent_task.cancel()
+                await asyncio.gather(app.state.agent_task, return_exceptions=True)
     await app.state.redis.aclose()
     await app.state.engine.dispose()
 
@@ -69,16 +91,21 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.WEB_ORIGINS,
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(health_router)
-    for module in (devices, content, ingestion, aggregates, live, simulation):
+    for module in (devices, content, ingestion, aggregates, operations, live, simulation, agent):
         app.include_router(module.router)
     app.add_api_route("/", root, include_in_schema=False)
     mcp_server.install(app)
     drop_default_validation_errors(app)
     return app
 
+
+# O setare greșită a porților oprește pornirea cu un mesaj clar, nu dă 500 la fiecare cerere.
+gate_staffing.server_settings()
+# Limitele agentului se verifică tot la pornire: o setare `AGENT_*` greșită oprește aplicația.
+guardrails.limits()
 
 app = create_app()

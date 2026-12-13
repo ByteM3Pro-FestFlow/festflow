@@ -1,4 +1,5 @@
-// Datele de probă ale secțiunii „Agent”: o seară simulată pe la 21:40, pe harta demo, cât backendul agentului nu există.
+// DATE DE TEST. Doar testele le importă; nimic care ajunge în browser nu le folosește (pagina citește serverul).
+// O seară simulată pe la 21:40, pe harta demo, scrisă direct în modelul de vedere.
 // Conțin fiecare caz pe care trebuie să-l arate pagina: fiecare stare a unei acțiuni, o cifră ascunsă sub 10 telefoane,
 // o poartă cu date învechite, o poartă din interior fără estimarea sosirilor și o poartă descoperită.
 import type { Loc, TablouAgent } from "./tipuri";
@@ -13,6 +14,13 @@ export const TABLOU_PROBA: TablouAgent = {
   mod: "autonom",
   stare: { fel: "activ" },
   oraSerii: "21:40",
+  ceas: { acumMs: Date.UTC(2025, 6, 12, 18, 40), viteza: 1, merge: true },
+  deciziiTaiate: false,
+  necitite: [],
+  modInZbor: null,
+  reguliInZbor: [],
+  cerePin: true,
+  faraDate: {},
   simulat: true,
   decizii: [
     {
@@ -36,7 +44,7 @@ export const TABLOU_PROBA: TablouAgent = {
           treapta: "cu_accept",
           stare: "propusa",
           loc: VEST,
-          expiraInMin: 6,
+          expiraLaMs: Date.UTC(2025, 6, 12, 18, 46),
           sePoateAnula: false,
         },
       ],
@@ -65,6 +73,7 @@ export const TABLOU_PROBA: TablouAgent = {
           stare: "in_executie",
           loc: ARENA,
           sePoateAnula: false,
+          mutare: { n: 3, deLa: null, la: ARENA },
         },
       ],
       rezultat: null,
@@ -108,6 +117,7 @@ export const TABLOU_PROBA: TablouAgent = {
           loc: VEST,
           aplicataLa: "21:36",
           sePoateAnula: true,
+          mutare: { n: 2, deLa: { fel: "poarta", id: "poarta-est", nume: "Acces rapid Est" }, la: VEST },
         },
         {
           id: "a-2136-linie",
@@ -161,6 +171,7 @@ export const TABLOU_PROBA: TablouAgent = {
           loc: zona("scena-centrala", "Scena centrală"),
           aplicataLa: "21:32",
           sePoateAnula: true,
+          mutare: { n: 2, deLa: null, la: zona("scena-centrala", "Scena centrală") },
         },
       ],
       rezultat: null,
@@ -187,6 +198,7 @@ export const TABLOU_PROBA: TablouAgent = {
           loc: ARENA,
           motivRefuz: "Regula: Berăria Nibiru rămâne cu cel puțin 3 angajați.",
           sePoateAnula: false,
+          mutare: { n: 4, deLa: zona("beraria", "Berăria Nibiru"), la: ARENA },
         },
       ],
       rezultat: null,
@@ -214,6 +226,7 @@ export const TABLOU_PROBA: TablouAgent = {
           aplicataLa: "21:22",
           anulareRefuzata: "angajații sunt deja la post la Poarta Arenei.",
           sePoateAnula: false,
+          mutare: { n: 4, deLa: VEST, la: ARENA },
         },
       ],
       rezultat: {
@@ -272,6 +285,7 @@ export const TABLOU_PROBA: TablouAgent = {
           loc: zona("scena-centrala", "Scena centrală"),
           aplicataLa: "21:12",
           sePoateAnula: false,
+          mutare: { n: 2, deLa: zona("loc-joaca", "Hype Play"), la: zona("scena-centrala", "Scena centrală") },
         },
       ],
       rezultat: null,

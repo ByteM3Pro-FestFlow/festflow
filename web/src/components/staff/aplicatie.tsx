@@ -1,12 +1,12 @@
 "use client";
 
 import "./hig.css";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { MotionConfig } from "motion/react";
 import { ArrowUpRight, Bot, ChartSpline, FlaskConical, Gauge, LayoutGrid, Map as HartaIcon, Pause, Play, RotateCcw, X } from "lucide-react";
-import { AsteaptaAccept } from "@/components/agent/numar";
-import { PaginaAgent } from "@/components/agent/pagina";
+import type { AgentiiPeHarta as Agentii } from "@/components/agent/harta-agent";
 import { Intrare } from "@/components/angajat/intrare";
 import { Misiune } from "@/components/angajat/misiune";
 import { DeUrmarit, Echipa, ZonaMea } from "@/components/angajat/zona-mea";
@@ -25,12 +25,14 @@ import { Senzori } from "@/components/panou/senzori";
 import { TabelZone } from "@/components/panou/tabel-zone";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import type { Decizie, Loc } from "@/lib/agent/tipuri";
 import { seteazaAngajat, useAngajat } from "@/lib/angajat";
 import { type Cerere, cerePromovare, confirma, creeazaCerere, mobiliLiberi, rezervati, termina } from "@/lib/cereri";
 import type { ZonaId } from "@/lib/harta";
 import { MOBILI, nevoi } from "@/lib/personal";
 import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
 import type { StareZona } from "@/lib/simulare";
+import type { Selectie } from "@/lib/simulator";
 import { reiaDemo, reiaEchipa, schimba, schimbaCeasul } from "@/lib/stare-demo";
 import { type Tura, tura as situatiaTurei } from "@/lib/tura";
 import { cn } from "@/lib/utils";
@@ -44,6 +46,18 @@ const SECTIUNI = [
   { id: "seara", nume: "Seara", Icon: ChartSpline },
   { id: "zone", nume: "Zone", Icon: LayoutGrid },
 ] as const;
+// Codul secțiunii „Agent” (componentele, magazinul, rețeaua lui) se încarcă doar când secțiunea e pornită și se
+// arată: cu AGENT_UI nesetat, nimic din el nu ajunge să ruleze în browser.
+const PaginaAgent = dynamic(() => import("@/components/agent/pagina").then((m) => m.PaginaAgent), { ssr: false });
+const AsteaptaAccept = dynamic(() => import("@/components/agent/numar").then((m) => m.AsteaptaAccept), { ssr: false });
+// Angajații trimiși de agent, pentru hartă: tot din magazinul secțiunii, deci tot doar cu ea pornită. Nu desenează
+// nimic; harta stă în aplicație, pe același loc, și primește insignele când sosesc.
+const AgentiiPeHarta = dynamic(() => import("@/components/agent/harta-agent").then((m) => m.AgentiiPeHarta), { ssr: false });
+// Id-ul cardului unei decizii, ca în `decizie-piese.tsx` (`idCard`); scris aici din același motiv.
+const idCard = (decizieId: string) => `flux-alege-${decizieId}`;
+// Numele accesibil al butonului „Agent” vine din `numar.tsx` (`NUME_AGENT`), prin aceste id-uri; scrise aici, nu
+// importate, ca modulul agentului să nu se încarce cu secțiunea oprită. Până se încarcă, numele este textul butonului.
+
 // Secțiunea din care adminul supraveghează agentul de operațiuni; există doar cu AGENT_UI=1 (web/src/lib/agent/flag.ts).
 const AGENT = { id: "agent", nume: "Agent", Icon: Bot } as const;
 type Sectiune = (typeof SECTIUNI)[number]["id"] | typeof AGENT.id;
@@ -193,7 +207,21 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
   const cont = useAngajat();
   const lat = useLat();
   const [sectiune, setSectiune] = useState<Sectiune>(cuAgent ? "agent" : "acum");
-  const [zonaAleasa, setZonaAleasa] = useState<ZonaId | null>(null);
+  // Ce e ales pe hartă. De mână se alege doar o zonă; o poartă sau o alee vin doar dintr-o decizie a agentului.
+  const [selectie, setSelectie] = useState<Selectie | null>(null);
+  const zonaAleasa = selectie?.fel === "zona" ? selectie.id : null;
+  // Locul de pe hartă venit dintr-o decizie: bara de deasupra hărții duce înapoi la ea. Orice altă alegere o închide.
+  const [dinDecizie, setDinDecizie] = useState<{ decizieId: string; laOra: string; nume: string } | null>(null);
+  const setZonaAleasa = (z: ZonaId | null) => {
+    setSelectie(z === null ? null : { fel: "zona", id: z });
+    setDinDecizie(null);
+  };
+  // Decizia aleasă în „Agent” rămâne aleasă cât omul se uită pe hartă.
+  const [decizieAleasa, setDecizieAleasa] = useState<string | null>(null);
+  const textBara = useRef<HTMLParagraphElement>(null);
+  const cuHartaEl = useRef<HTMLDivElement>(null);
+  const spreHarta = useRef(false);
+  const spreCard = useRef<string | null>(null);
   const tura = !admin && cont ? situatiaTurei(cont, seara.cereri) : null;
   // Pe server, seara o conduce simulatorul, deci aplicația nu are ce porni sau derula.
   const comenzi = admin && local;
@@ -220,6 +248,58 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
     setZonaAleasa(z);
     setSectiune(lat ? "acum" : "harta");
   };
+  // Locul vine deja potrivit pe hartă de la butonul „Arată pe hartă” (`decizie-piese.tsx`), care nu apare fără el.
+  const laLocDecizie = (d: Decizie, loc: Loc, pe: Selectie) => {
+    setSelectie(pe);
+    setDinDecizie({ decizieId: d.id, laOra: d.laOra, nume: loc.nume });
+    setDecizieAleasa(d.id);
+    setSectiune(lat ? "acum" : "harta");
+    spreHarta.current = true;
+  };
+  // Bara dispare: focusul rămâne pe hartă, nu cade pe <body>.
+  const inchideEvidentierea = () => {
+    cuHartaEl.current?.querySelector<HTMLElement>("[data-harta]")?.focus({ preventScroll: true });
+    setZonaAleasa(null);
+  };
+  const inapoiLaDecizie = () => {
+    if (!dinDecizie) return;
+    setDecizieAleasa(dinDecizie.decizieId);
+    spreCard.current = idCard(dinDecizie.decizieId);
+    setSectiune("agent");
+  };
+  // După un drum între secțiuni, focusul merge unde continuă omul: pe bara de deasupra hărții sau pe cardul deciziei.
+  useEffect(() => {
+    if (spreHarta.current && cuHarta && textBara.current) {
+      spreHarta.current = false;
+      textBara.current.focus({ preventScroll: true });
+      textBara.current.parentElement?.scrollIntoView({ block: "start" });
+    }
+    if (spreCard.current && peEcran === "agent") {
+      const id = spreCard.current;
+      spreCard.current = null;
+      document.getElementById(id)?.focus();
+    }
+  });
+
+  // Angajații trimiși de agent; rămân `undefined` cu secțiunea „Agent” oprită, deci harta nu arată nimic în plus.
+  const [agentii, setAgentii] = useState<Agentii | undefined>(undefined);
+  // Harta, aceeași cu secțiunea „Agent” pornită sau oprită; doar cu ea pornită primește angajații trimiși de agent.
+  const harta = (
+    <HartaLive
+      puncte={seara.puncte}
+      ocupare={seara.ocupare}
+      sosiri={seara.flux.sosiri}
+      plecari={seara.flux.plecari}
+      marionete={seara.marionete}
+      ales={zonaAleasa}
+      senzori={seara.senzori}
+      sim={null}
+      selectie={selectie}
+      onSelectie={(s) => setZonaAleasa(s?.fel === "zona" ? s.id : null)}
+      alegere={null}
+      agent={agentii}
+    />
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -256,6 +336,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                 key={id}
                 type="button"
                 aria-current={peEcran === id ? "page" : undefined}
+                aria-labelledby={id === "agent" ? "agent-nume-lista" : undefined}
                 onClick={() => setSectiune(id)}
                 className={cn(
                   "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-left text-base outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -270,7 +351,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                     <span className="sr-only">{admin ? " cereri deschise" : " cereri fără răspuns"}</span>
                   </span>
                 )}
-                {id === "agent" && <AsteaptaAccept fel="lista" />}
+                {id === "agent" && <AsteaptaAccept fel="lista" nume={nume} />}
               </button>
             ))}
           </nav>
@@ -353,7 +434,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
 
           <main className="flex flex-col gap-4 p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:p-5">
             {peEcran === "agent" ? (
-              <PaginaAgent />
+              <PaginaAgent decizieAleasa={decizieAleasa} onDecizieAleasa={setDecizieAleasa} onLoc={laLocDecizie} />
             ) : seara.sursa === "cauta" ? (
               <p role="status" className="py-16 text-center text-sm text-muted-foreground">Se caută serverul…</p>
             ) : (
@@ -374,20 +455,36 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                     <div className="flex min-w-0 flex-col gap-4">
                       {peEcran === "acum" && <Cifre {...seara.situatie} istoric={seara.istoric} zone={seara.zone} filtrat={artist !== null} />}
                       {cuHarta && (
-                        <div className="flex min-w-0 flex-col gap-2">
-                          <HartaLive
-                            puncte={seara.puncte}
-                            ocupare={seara.ocupare}
-                            sosiri={seara.flux.sosiri}
-                            plecari={seara.flux.plecari}
-                            marionete={seara.marionete}
-                            ales={zonaAleasa}
-                            senzori={seara.senzori}
-                            sim={null}
-                            selectie={zonaAleasa ? { fel: "zona", id: zonaAleasa } : null}
-                            onSelectie={(s) => setZonaAleasa(s?.fel === "zona" ? s.id : null)}
-                            alegere={null}
-                          />
+                        <div ref={cuHartaEl} className="flex min-w-0 flex-col gap-2">
+                          {dinDecizie && (
+                            <div
+                              // Escape oriunde în bară face ce face butonul de închidere, o singură dată.
+                              onKeyDown={(e) => {
+                                if (e.key !== "Escape" || e.defaultPrevented) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                inchideEvidentierea();
+                              }}
+                              className="flex scroll-mt-40 flex-wrap lg:scroll-mt-20 items-center gap-x-2 gap-y-1 rounded-lg bg-card py-1.5 pr-1.5 pl-3 text-sm ring-1 ring-foreground/8">
+                              <p ref={textBara} tabIndex={-1} className="min-w-0 flex-1 outline-none">
+                                Decizia de la <time className="font-mono">{dinDecizie.laOra}</time> · <span className="font-medium">{dinDecizie.nume}</span>
+                              </p>
+                              <Button variant="ghost" size="lg" className="h-11 lg:h-8" onClick={inapoiLaDecizie}>
+                                Înapoi la decizie
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-lg"
+                                className="size-11 lg:size-8"
+                                aria-label="Închide evidențierea"
+                                onClick={inchideEvidentierea}
+                              >
+                                <X />
+                              </Button>
+                            </div>
+                          )}
+                          {cuAgent && <AgentiiPeHarta onAgent={setAgentii} />}
+                          {harta}
                           <p className="text-xs text-muted-foreground">
                             {local
                               ? "Simulare locală, fără server: oamenii de pe hartă există doar în acest browser."
@@ -452,6 +549,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                 <button
                   type="button"
                   aria-current={sectiune === id ? "page" : undefined}
+                  aria-labelledby={id === "agent" ? "agent-nume-fila" : undefined}
                   onClick={() => {
                     setSectiune(id);
                     window.scrollTo({ top: 0 });
@@ -468,7 +566,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
                         {deFacut}
                       </span>
                     )}
-                    {id === "agent" && <AsteaptaAccept fel="fila" />}
+                    {id === "agent" && <AsteaptaAccept fel="fila" nume={nume} />}
                   </span>
                   {nume}
                 </button>

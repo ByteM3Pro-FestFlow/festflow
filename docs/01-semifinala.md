@@ -44,10 +44,14 @@ Pe lângă ele, firul Simulator definește harta cu zonele de apropiere (după C
 Starea în noaptea de 13 decembrie:
 
 - **C1 este în `main`** (PR #252); `docs/13-mcp.md` îi folosește numele. C2 nu este încă scris.
-- **Pagina de supraveghere este în `main`, pe date de probă**, în spatele flagului `AGENT_UI` (R1–R4, PR #296). Legarea la backend (R6) și legătura cu harta (R5) sunt în lucru.
+- **Pagina de supraveghere este în `main`**, în spatele flagului `AGENT_UI`: fluxul, modul, porțile și scorul (R1–R4, PR #296), legătura de la o decizie la hartă (R5, PR #342) și citirea datelor reale prin rutele serverului panoului, cu PIN-ul operatorului pe comenzi (R6, PR #356). Nu a rulat încă pe un backend cu agentul pornit. Chatul (R7) și personalul citit din tabloul operațional (R8) sunt în verificare.
 - **Retrimiterea după golirea serii** de pe telefon este în `main` (#76, PR #289); nu a fost încercată pe un telefon real.
 - **Rezerva locală** (`infra/local.sh`) este în `main` (PR #300); #96 rămâne deschis până la o pornire reală, cronometrată.
-- **Scorul unei seri din simulator** este în `main` (PR #290). Backendul agentului și trimiterea tabloului operațional din simulator nu sunt încă în `main`; taskurile A și S sunt în lucru pe ramurile lor.
+- **Scorul unei seri din simulator** este în `main` (PR #290). Comparația în trei (fără dispecer, cu dispecer, cu agent) nu este încă de încredere: cele trei rulări nu joacă aceeași seară (#309), deci diferențele dintre ele nu se arată ca rezultat până la reparație.
+- **Din backendul agentului** au ajuns în `main` tabelele lui, `/data-quality` și `/pois` (PR #308), apoi tabloul operațional (`PUT /v1/simulation/operations`, `GET …/operations`, mesajul live `operations_updated`), coada de comenzi pentru simulator și necesarul pe porți (`GET …/gate-staffing`) (PR #337). Nimic din acestea nu pornește agentul: situația, deciziile, modul, regulile și chatul nu sunt încă în `main`; taskurile A sunt în lucru pe ramurile lor.
+- **Din simulator** au ajuns în `main` trimiterea tabloului operațional, citirea și aplicarea comenzilor din coada backendului, fila „Agent” din camera de control și scenariul `seara-agent` (PR #354). Trimiterea și coada pornesc doar cu `FESTFLOW_OPERATIONS=1` în mediul simulatorului, pe care `infra/compose.yaml` nu îl dă încă.
+- **Povestea „Festivalul tău”** din aplicație se construiește din vizitele trimise de server și este în `main` (PR #318); nu a fost încercată pe un telefon real.
+- **Verificările automate (CI)** rulează pe `main` (PR #242), iar prima rulare complet verde este la `c45f469`. Nimic nu blochează butonul de integrare, deci verificările se citesc cu `gh pr checks` înainte de fiecare integrare.
 
 ## Valurile
 
@@ -179,7 +183,7 @@ Punctele nebifate blochează restul, deci se fac primele, în paralel. Contracte
 - [x] Proiectul web cu Tailwind, shadcn/ui, variabilele de temă și scheletul de dashboard
 - [ ] Proiectul Xcode gol, instalat pe ambele iPhone-uri, cu permisiunea de localizare „Întotdeauna” acordată
 - [ ] Un server MCP cu o singură unealtă, adăugat în Claude și apelat o dată
-- [ ] CI minim, verde
+- [x] CI minim, verde
 - [ ] Cele două adrese verificate de pe un telefon cu date mobile
 
 Cine termină un punct îl bifează aici, în același PR.

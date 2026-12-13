@@ -103,6 +103,9 @@ services:
       FESTFLOW_API_TOKEN: ${MCP_TOKEN}
       # Cu el, camera de control se deschide și din afară, la /simulare, prin panou.
       CONTROL_PIN: ${CONTROL_PIN:-}
+      # 1 trimite tabloul operațional la backend și aplică comenzile din coada lui (simulator/README.md);
+      # fără 1, simulatorul se poartă ca înainte.
+      FESTFLOW_OPERATIONS: ${FESTFLOW_OPERATIONS:-}
     ports:
       - "127.0.0.1:8765:8765"
     depends_on:
@@ -127,7 +130,7 @@ services:
       API_TOKEN: ${MCP_TOKEN}
       SIM_URL: ws://simulator:8765/ws
       CONTROL_PIN: ${CONTROL_PIN:-}
-      # Trecut de acum pentru secțiunea „Agent” din /admin, care este deocamdată doar pe feat/web.
+      # Pornește secțiunea „Agent” din /admin; fără valoarea 1, secțiunea rămâne ascunsă.
       AGENT_UI: ${AGENT_UI:-}
     ports:
       - "127.0.0.1:3000:3000"

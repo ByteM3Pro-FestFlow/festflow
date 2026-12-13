@@ -86,16 +86,30 @@ struct FestivalRecap: Identifiable, Hashable, Sendable {
         return favourites.filter { seen.contains($0.id) }
     }
 
-    /// Fals când serverul a dat doar totaluri: atunci nu știm ce artiști au fost prinși, deci nici care au fost ratați.
+    /// Fals când un server mai vechi a dat doar totaluri: atunci nu știm ce artiști au fost prinși, deci nici care au fost ratați.
     var knowsVisits: Bool { nights.contains { !$0.visits.isEmpty } }
 
     var longestNight: VisitorStatistics.Day? { nights.max { $0.timeInVenue < $1.timeInVenue } }
 
-    /// Seara cu plecarea cea mai târzie pe ceas, nu cea mai recentă.
+    /// Seara cu plecarea cea mai târzie pe ceas, nu cea mai recentă. Seara din care vizitatorul nu a
+    /// plecat încă nu are o plecare.
     var latestDeparture: (night: VisitorStatistics.Day, departure: Date)? {
         nights
-            .compactMap { night in night.stay.map { (night: night, departure: $0.departure) } }
+            .compactMap { night -> (night: VisitorStatistics.Day, departure: Date)? in
+                guard let stay = night.stay, !stay.isOngoing else { return nil }
+                return (night, stay.departure)
+            }
             .max { $0.departure.timeIntervalSince($0.night.date) < $1.departure.timeIntervalSince($1.night.date) }
+    }
+
+    /// Seara din care vizitatorul nu a plecat încă, cu ora la care a sosit.
+    var ongoingStay: (night: VisitorStatistics.Day, arrival: Date)? {
+        nights.lazy
+            .compactMap { night -> (night: VisitorStatistics.Day, arrival: Date)? in
+                guard let stay = night.stay, stay.isOngoing else { return nil }
+                return (night, stay.arrival)
+            }
+            .last
     }
 
     /// Cât din timpul petrecut în Nibiru a fost la o scenă, în procente întregi.

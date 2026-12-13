@@ -2,6 +2,141 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: seara agentului, scenariul `seara-agent` (parte din #134)
+
+**Stare:** gata, cu teste. Motorul, scorul, celelalte scenarii, seara de aur și reperele existente sunt neatinse. `seara-demo` a rămas cum era; momentul cerut de #134 stă acum în `seara-agent`, seara pe care rulează demo-ul.
+
+- **Seara:** 6.000 de oameni din program, dispecerul pornit și șase momente, cu orele în `[[moments]]` și în descriere: `tren` 18:40–19:25, `poarta` 19:45–20:20, `baruri` 20:40–21:15, `zona` 21:35–22:25, `medical` 22:45–23:20, `intarziere` 23:40–00:30. Tabelul, viteza și comparația sunt în `README.md`, „Seara agentului”.
+- **Momentele în date:** `Scenario.moments` (`id`, `title`, `text`, `start_t`, `end_t`), verificate la încărcare cu mesaje în română (chei necunoscute, id-uri repetate, ore în afara serii, sfârșit înainte de început, ordine, suprapuneri), și `hello.moments` (`PROTOCOL.md`). Pagina nu s-a schimbat.
+- **Ceasul:** 10 minute și 49 de secunde reale pentru toată seara (649 s); la momentele 1, 2, 3 și 5 agentul are 80, 67,5, 50 și 75 de secunde reale la 24× de la primul semn, apoi ceasul trece la 72×. Momentul 4 merge la 24× doar între 21:55 și 22:20, momentul 6 tot la 72×.
+- **Cifrele, fără dispecer / dispecerul singur / răspunsul scris de mână** (sămânța 12): Acces rapid Est la tren 1.098 / 177 / 22 s cea mai lungă așteptare și 11.653 / 2.278 / 261 de oameni × minute; la poarta blocată 1.150 / 500 / 27 s și 15.446 / 4.112 / 240; la barurile 10 și 12 din Arena, 362 / 389 / 11 renunțați între 20:40 și 21:15, iar în restul serii niciun bar din Arena nu trece de 62 s; Berăria sub un minut; Muzeul Planetelor „de promovat” de la 22:11 / 22:10 / 22:09; urgența medicală pierdută / primul medic după 155 s / 0 s. Toată seara: 4.174,5 / 367,5 / 289,0 minute în care a lipsit câte un om, 2 / 0 / 0 provocări pierdute, 45.377,6 / 21.390,1 / 14.687,0 oameni × minute la intrări, din care 29.405 / 7.860 / 1.851 la cozi și restul pe ocolul de la poarta blocată. Cifrele sunt remăsurate după regulile porții închise din #297; răspunsul scris de mână urmărește barurile până la 20:45, fiindcă pe sămânța 5 al doilea bar trece de 10 minute abia la 20:44. Pe semințele 5 și 31 diferențele rămân de același ordin; pragurile testelor vin din cea mai slabă dintre cele trei.
+- **Ce diferă de punctul de plecare al tichetului:**
+  - Culoarele trec 12 oameni pe minut, nu 25. La 25 pe minut, o poartă cu 4 culoare ține 100 de oameni pe minut, iar un tren de 900 de oameni în 7 minute nu face coadă; ar fi trebuit valuri de 2.000–2.500 de oameni, care umpleau Berăria.
+  - Trenul are 1.200 de oameni (nu 900); la 1.000 de oameni, așteptarea cu dispecerul era la limita țintei de 120 s.
+  - Momentul 2 are nevoie de oameni care sosesc: sosirile obișnuite la Vest sunt 10–15 pe minut. Scenariul adaugă un val de 1.500 de oameni pentru Oscar, la Vest, între 19:40 și 19:50 (o comandă `wave` programată, anunțată la 19:25).
+  - Barurile: o cauză scrisă în scenariu, nu aglomerația. Cu cele 3 puncte de servire implicite, barurile din Arena trec de 10 minute la fiecare concert mare, deci momentul nu s-ar fi deosebit de restul serii. Acum au 20, 8 și 20 de puncte de servire de la 17:00 (comenzi `stand`), iar în restul serii nu trec de un minut și jumătate. La 20:40, la schimbul de tură, barurile 10 și 12 rămân cu câte un barman, iar la 21:15 vine tura următoare. Barurile din Berărie au 5 puncte de servire, nu 3, ca să rămână libere și cu valurile. Motorul nu trimite pe nimeni la barul vecin (cine găsește coadă prea lungă renunță), deci singurul răspuns este la barul însuși.
+  - Muzeul Planetelor pierde atracția între 21:35 și 22:25, nu 21:30–22:30, ca între momente să rămână 20 de minute.
+  - Medicii: `staff_medical = 0` și doi medici adăugați la 17:00 la Food Corner și la Scena Centrală. Cu `staff_medical`, primul medic stă mereu în Arena și răspunde în 0 s, deci momentul 5 nu ar avea ce arăta.
+  - Fără „personal redus” la 22:45: măsurat cu dispecerul pe semințele 12, 5 și 31, plecarea nu schimbă în același sens răspunsul la urgență (primul medic după 162 / 256 / 213 s cu ea, 189 / 151 / 210 s fără ea, măsurat înainte de #297), deci era doar decor. Momentul 5 arată acum o Arena plină fără medic.
+  - Sămânța este cea implicită (12).
+- **Răspunsul scris de mână** (`tests/test_seara_agent.py`): la 18:41 și la 19:46, cei 8 oameni de poartă sau de securitate cei mai apropiați de Est, fără să lase o poartă deschisă sub minim, plus 4 culoare la Est; eliberați și culoarele înapoi la 2 la 19:25 și 20:20. La 20:41–20:45, 4 barmani la fiecare bar din Arena cu cel puțin 10 minute de așteptare și mai puțin de 4 barmani, retrași la 21:15 dacă tura următoare nu i-a înlocuit deja. La 22:46, medicul cel mai apropiat de Arena, trimis acolo și eliberat la 22:55, ca dispecerul să-l poată trimite; se mută doar medici. Nu este agentul, ci reperul a ce poate face o comandă la timp.
+- **Teste:** `tests/test_seara_agent.py` (structura, ceasul, încărcarea momentelor, fiecare moment în cele trei moduri, aceleași verificări pe sămânța 31, ordinea modurilor, consistența, eliberarea personalului, aceeași seară de două ori). La momentul 3: în afara lui niciun bar din Arena nu trece de 5 minute, primul semn vine după 20:40 și cât ceasul e lent, câștigul răspunsului bun se numără doar în moment, iar la 15 minute după 21:15 toate trei modurile sunt sub 5 minute. La momentul 5: citit chiar înainte și chiar după fiecare comandă, se mută doar medici și nicio poartă nu pierde pe nimeni. Fără cauza scrisă testul momentului 3 pică, la fel și fără răspunsul la baruri. Reperele `baselines/seara-agent.on.json` și `.off.json`.
+- **De știut:** culoarele deschise cu `gate lanes` nu cer personal în motor, deci la porți o parte din câștig vine din culoare. Doar culoarele, fără oameni, aproape nu schimbă nimic la tren (172 s în loc de 177 s), fiindcă dispecerul trimite atunci mai puțin personal; la poarta blocată duc Est de la 316 s la 120 s. Doar oamenii, fără culoare: 63 s la tren, 57 s la poarta blocată. În repere, `staff.total` spune 16, deși lucrează 18: medicii adăugați la 17:00 vin după ce scorul a numărat personalul; se repară odată cu scorul. Momentul 4 nu are încă un răspuns: trebuie comanda de notificare.
+
+## 13 decembrie 2026: fila „Agent” în camera de control (pasul S10)
+
+**Stare:** gata, cu teste. Doar de citit: nicio comandă nouă, nimic din motor atins; seara de aur și reperele sunt neatinse. Stă peste coada de comenzi (#329), care stă peste tabloul operațional (#305).
+
+- **Ce arată:** legătura cu backend-ul („conectat”, „fără răspuns de N s” sau problema care ține), modul și starea agentului de pe backend, scorul pe trei coloane („Fără dispecer”, „Doar dispecer”, „Acum”, cu ▲ ▼ = față de „Doar dispecer”), valorile clipei, comenzile din coadă aplicate sau refuzate în rulare (cine, ce, la ce oră, codul refuzului) și momentele scenariului, când există. Fără `--publish --operations`, o singură propoziție. Detaliile: `README.md`, „Fila Agent”.
+- **Protocol:** `status.agent`, mereu prezent (`{"enabled": false}` fără flux). Scorul este blocul celui mai nou tablou, nu un calcul nou; `stand_served`, `stand_abandoned` și `entered` între 1 și 9 devin `null` („sub 10”).
+- **Cod:** `server.py` (`agent_status`, lista comenzilor ținută lângă `pull_commands`), `publisher.py` (firul `agent-mode` pentru `GET /v1/events/{event_id}/agent/mode` la 3 secunde, 404 fără eroare și reîntrebat la 30 de secunde; `link()`), `ui/agent.js` (funcții pure, testate din Node).
+- **Teste:** `tests/test_agent_status.py` (fiecare stare a blocului, numărătorile legăturii, lista de 30 golită la repornire, scorul egal cu al tabloului, fără repere la o rulare necomparabilă, backend-ul cu agent, fără agent și căzut, un apel de mod care atârnă 6 secunde nu întârzie nici tabloul, nici rezultatul unei comenzi, nicio etichetă de angajat și niciun număr mic de vizitatori într-o seară cu 40 de comenzi), `tools/agent_tab_check.mjs` (comparațiile, formatele, momentul curent, tăierea la 30, ce se desenează în fiecare stare), `tools/ui_smoke.mjs` (fila, pe machetă cu `--agent=full` și `--agent=off`, și pe serverul adevărat).
+- **Față de backend-ul de probă** (local, pe 8030, „Seară cu provocări” la 72×, cam 30 de secunde reale): trei comenzi puse în coadă au apărut în filă, două aplicate (una de la agent, una de la om) și una refuzată cu `unknown_place`; legătura „conectat”; backend-ul nu are încă agentul (404), deci antetul spune „fără agent pe server”, fără nicio eroare. `ui_smoke` a trecut pe același server.
+- **Unde se abate de la planul taskului:** cele două culori noi stau în `style.css` ca nume pentru culori existente ale temei, nu în `tokens.css`, care trebuie să rămână copia exactă a `design/generated/tokens.css` (`tests/test_theme.py`); rândul „incidente rezolvate / pierdute” este împărțit în două rânduri, ca fiecare să aibă semnul lui.
+
+## 13 decembrie 2026: simulatorul citește coada de comenzi și răspunde la fiecare (pasul S2, jumătatea cozii)
+
+**Stare:** gata, cu teste, în spatele aceleiași opțiuni ca tabloul operațional (`--operations` sau `FESTFLOW_OPERATIONS=1`). Motorul, scenariile, seara de aur și reperele sunt neatinse; fără opțiune nu pleacă nicio cerere spre coadă. Stă peste tabloul operațional (#305).
+
+- **Ce face:** citește `GET /v1/simulation/commands` o dată pe secundă reală (și imediat după un rezultat primit), aplică fiecare comandă o singură dată, pe firul camerei de control, și trimite `applied` cu `previous_*` sau `refused` cu un cod stabil din contract la `POST /v1/simulation/commands/{id}/result`. Și în pauză, la ora simulată de atunci. Detaliile, tabelul felurilor și al refuzurilor: `README.md`, „Coada de comenzi”.
+- **Cod:** `src/festflow_sim/inbox.py` (singurul loc care știe ambele vocabulare), `publisher.py` (firul `commands`, cursorul, rezultatele care așteaptă), `server.py` (`pull_commands`).
+- **Ce lipsește din motor, deocamdată:** ordinele pentru personal, notificările și jurnalul cu `issuer` sunt în alte taskuri. `inbox.engine_supports` le caută; până atunci `move_staff`, `release_staff` și `notify_visitors` sunt refuzate cu `unsupported_action`. Maparea lor este testată acum pe un motor de probă care le are exact cum le descriu taskurile lor; testele pe motorul real sunt scrise și se omit până ajung piesele.
+- **Protocol:** `status.publisher.commands_applied`, `commands_refused`; în jurnal, `kind: "agent"` și `kind: "human"`.
+- **Teste:** `tests/test_inbox.py`: fiecare fel aplicat, cu rezultat valid după `CommandResult`; fiecare acțiune și inversa ei aduc lumea înapoi; fiecare cod de refuz al simulatorului din contract, fără nicio schimbare în motor; numerele 1–9 ascunse; nicio etichetă de angajat în 60 de comenzi amestecate; o singură aplicare față de un API fals (citiri repetate, POST-uri picate, 404, 409, 422, cursor nevalid); răspuns în două secunde cu ceasul oprit, prin bucla reală; ordinea `sequence`; o rulare nouă; fără opțiune, nicio cerere.
+- **Față de backend-ul adevărat** (local, pe 8030): cele șapte feluri care merg azi și inversele lor, toate `applied`, cu rezultatul la 0,55–1,05 secunde de la `created_at` și tabloul cu schimbarea la cel mult 0,49 secunde după; refuzurile `unknown_place`, `unsupported_place` și `unsupported_action` la 0,06–0,57 secunde; o comandă pusă în coadă cu ceasul oprit, aplicată la 14:00:00, ora simulată de atunci. `lanes: 41` nu ajunge în coadă (backend-ul o respinge la validare). O comandă a rulării vechi pusă chiar înainte de „Repornește” a ieșit `expired`: tabloul rulării noi a ajuns înaintea citirii, deci `stale_run` nu s-a putut produce cu backend-ul adevărat (este testat pe API-ul fals).
+
+## 13 decembrie 2026: tabloul operațional pleacă la backend (pasul S1)
+
+**Stare:** gata, cu teste, în spatele opțiunii `--operations` (sau `FESTFLOW_OPERATIONS=1`). Motorul, scenariile, seara de aur și reperele sunt neatinse; fără opțiune, simulatorul se poartă exact ca înainte.
+
+- **Ce pleacă:** `PUT /v1/simulation/operations`, tabloul întreg din contract (interfața „C1”): porțile, personalul pe locuri și pe roluri, incidentele, rezerva pe roluri (`total`, `free`, `pinned`), standurile, zonele și aleile închise, setările dispecerului și scorul simulatorului (`now`, `live`, `baselines`). Detaliile sunt în `README.md`, „Tabloul operațional”.
+- **Când:** la fiecare 30 de secunde simulate, după o rulare nouă, după o comandă din camera de control și cel puțin o dată la 20 de secunde reale, și cât ceasul stă. Cel mult două pe secundă reală; dacă așteaptă mai multe, pleacă doar cel mai nou.
+- **Răspunsuri:** 404 se spune o dată și se reîncearcă la 30 de secunde reale; 422 intră în jurnal cu mesajul serverului și nu se retrimite; orice altă eroare păstrează cel mai nou tablou.
+- **Protocol:** `hello.run_uid` (numele rulării, același cu `run_id` din tablou) și `status.publisher.operations_enabled`, `status.publisher.sent_operations`; în jurnal, `kind: "operations"`.
+- **Scor:** `score.totals_now(engine)` dă cifrele unui punct al liniei de timp pentru un motor viu, cu același cod ca linia de timp; un test arată că la fiecare 10 minute ale unei seri întregi sunt egale.
+- **Repere tăiate la orice oră:** `operations.cut_baseline` interpolează liniar între două puncte ale liniei de timp cifrele care cresc continuu și ia ultimul punct pentru cele care se schimbă la un eveniment, așa că `baselines` nu mai rămâne cu până la 10 minute în urma lui `live`. Măsurat pe „Seară cu provocări” cu dispecerul pornit, la fiecare 30 de secunde simulate, față de reperul `dispatcher_only` tăiat la aceeași oră, diferența cea mai mare este: acoperirea medie 0,009 (înainte 0,013), minute neacoperite 7,7 (17,5), minute-om la cozile porților 511,6 (1 279,0), serviți la standuri 40 (877), plecați de la standuri 32 (643), intrați 1 147 (1 067), mutări 5 (7). În medie, diferența este cel mult jumătate din cea de înainte (la acoperirea medie, 0,52 din ea). Cele două vârfuri rămase sunt salturi, nu curburi: valul de la poarta Vest (19:30) și mulțimea de la 21:40, ai cărei 1 200 de oameni intră toți deodată pe punctul de la 21:40, așa că linia de la 21:30 o ia înaintea lui `live` pe tot intervalul.
+- **Sub 10 vizitatori:** `stand_served`, `stand_abandoned` și `entered` lipsesc din `live` și din repere cât au o valoare între 1 și 9.
+- **Unde se abate de la planul taskului:** cine răspunde la un incident de lângă o poartă stă pe rândul incidentului, nu pe al porții, deci rândul porții are exact personalul ei; `score.now.needs_open` și `staff_shortfall` se numără din `shortfall`-ul rândurilor, ca în contract (cu cei aflați pe drum), nu din scorul motorului; la valuri și mulțimi, textul și progresul motorului spun câți dintre oameni au ajuns, deci în tablou sunt înlocuite cu ce măsoară centrul de operațiuni; textul unei porți se construiește din rândul ei, fără prognoza dispecerului („așteptate N/min”), iar etichetele valurilor și ale mulțimilor nu au mărimea lor.
+- **Teste:** `tests/test_operations.py` (o seară întreagă „Seară cu provocări” cu un tablou la 30 de secunde: valid după contract, fiecare câmp recalculat din starea motorului la 20 de momente, nimic din adevărul despre vizitatori, locuri cunoscute de backend, aceeași seară ca fără tablouri, reperele tăiate exact în punctele liniei de timp, la mijloc media lor, niciodată în scădere și aproape de `live`, nicio cifră între 1 și 9 vizitatori; trimiterea, pe un API fals) și `tests/test_score.py` (`totals_now`).
+- **Față de un backend adevărat** (ramura `backend/ci-proof`, local, pe 8030): o seară întreagă „Seară cu provocări”, 103 tablouri (la 10 minute și la fiecare schimbare a unei provocări), toate primite cu 204, fără niciun 422; `test_a_picture_reaches_a_real_backend` trece; simulatorul pornit cu `--publish --operations` la 720× a trimis 129 de tablouri, iar `GET /v1/events/beach-please-2025/operations` a dat ultimul, cu același `run_id` și `status: ok`. Fără `FESTFLOW_API_URL` și token, testul se omite.
+
+## 13 decembrie 2026: testul de determinism (#238, pasul S0a)
+
+**Stare:** gata. Motorul, scenariile, seara de aur și `PROTOCOL.md` sunt neatinse; s-a adăugat doar un modul care citește motorul.
+
+- **Amprenta stării:** `engine/digest.py`, `state_digest(engine)`: un sha256 a tot ce hotărăște cum continuă seara. Citește `vars(engine)` cu un canonicalizator, deci un câmp nou intră singur; ce rămâne pe dinafară stă în `EXCLUDED`, cu motivul (intrările statice, jurnalul, bufferele de ieșire și generatoarele de id-uri, cache-ul verificărilor). Un tip necunoscut ridică eroare. `state_summary` dă amprenta pe secțiuni (oameni, grupuri, porți, zone, personal, provocări, standuri, telefoane, evenimente programate, generatoare, setări, senzori, mers automat), ca un test să spună unde diferă două seri.
+- **Amprenta fluxului:** `StreamDigest`, un sha256 pentru fiecare flux trimis (dispozitive, evenimente, citiri de la porți, citiri de coadă), același la orice ritm de golire.
+- **Teste:** `tests/test_determinism.py`, pe „Seară cu provocări”, cu lista de comenzi din `tests/data/determinism-script.json` (fiecare comandă, acțiune, incident și provocare). Seara trebuie să fie aceeași în mai multe cazuri:
+  - rulată de două ori și tăiată în mii de bucăți;
+  - citită ca de server la fiecare minut și la pași de 47,3 s și 13,7 s, cu starea comparată la fiecare jumătate de oră;
+  - cu și fără evenimente, golită la 30 s și la 3.000 s;
+  - cu altă fereastră a senzorilor;
+  - în alte două procese, cu `PYTHONHASHSEED` diferit, până la 23:30.
+
+  Comenzile refuzate nu trebuie să lase urme, nici în generatoarele de id-uri și nici în ce urmează să plece. Comenzile programate dintr-un scenariu (`kind = "command"`) au testul lor. Serile întregi („Seară cu provocări”, „Seara demo”, „Seară mică”) dau aceeași amprentă de două ori, fără verificări de consistență picate.
+- **Câmpurile:** ce rămâne pe dinafară este fixat în test. Pe un motor mic, cu de toate, fiecare atribut și fiecare câmp al obiectelor motorului este schimbat pe rând, iar amprenta trebuie să se miște (`test_every_field_moves_the_digest`).
+- **Tablourile fiecărui om** se citesc doar până la ultimul id dat. Regula de care depinde asta (după ultimul id, rândurile păstrează valoarea de umplere) este scrisă în `digest.py` și verificată pe tot parcursul serilor întregi.
+- **`run_script`** nu aplică nicio comandă la altă oră decât a ei și nu completează un loc greșit: în aceste cazuri se oprește cu o eroare.
+- **Ce s-a găsit în motor:** două defecte, reparate în #297 (`simulator/score-integrity`):
+  - O citire schimbă seara: `challenges_status()` scrie munca făcută la o provocare (`_ch_sync`), iar `status()` îl apelează. O citire între ciclurile de 30 s ale dispecerului mută deci starea, iar rotunjirile pot duce la altă seară. O prind `test_reading_between_dispatcher_cycles_is_free` și cazul 3.
+  - `staff remove` cu același id de două ori se aplică pe jumătate și se oprește cu `ValueError`; `dispatch` și `release` cu id-uri repetate sunt primite. O prinde `test_refused_commands_change_nothing`.
+
+  Cu #297 intrat, toate testele trec. Tot #297 a reparat și abaterea găsită la prima rundă: după închiderea unei intrări, unele grupuri apăreau de două ori în lista sosirilor așteptate.
+
+## 13 decembrie 2026: scorul și prognoza dispecerului nu mai mint (#258, #260, #262, parte din #268)
+
+**Stare:** gata, cu câte un test de regresie pentru fiecare reparație, picat pe codul de dinainte și trecut după. Seara de aur (`seara-mica`) nu s-a schimbat; nicio tragere nouă din generatoarele comune.
+
+- **Închiderea porților nu mai crește scorul (#258).** O poartă închisă la care stau oameni la coadă intră în scor: așteptarea ei este cât stau deja la poarta închisă plus cât ar dura coada la redeschidere, și apare în `max_gate_wait_s` și în `gates[].wait_s`. Poarta păstrează nevoia pe care ar avea-o dacă s-ar redeschide acum, cel puțin `disp_gate_min` („Poartă închisă cu coadă la …”). Cei trimiși spre altă intrare (de la coada porții care se închide sau ajunși la ea cât e închisă) își adună minutele pierdute pe drum în cheia nouă `gate_diverted_person_minutes`, din `score` și din `series`. „Poartă blocată” se judecă tot după intrările rămase deschise.
+- **De ce nevoia porții închise nu este doar minimul.** Cu nevoia de `disp_gate_min`, în scenariul din #258 („Seară plină”, ambele intrări închise 19:00–20:00), închiderea tot ar fi îmbunătățit scorul: acoperirea medie pe oră 0,52 față de 0,43 cu porțile deschise, iar minutele-om lipsă 335 față de 437,5. Cu nevoia pe care ar avea-o poarta la redeschidere, cifrele de la 20:00 sunt:
+
+  | „Seară plină”, 19:00–20:00 | Porți deschise | O intrare închisă | Ambele închise |
+  | --- | ---: | ---: | ---: |
+  | Acoperire medie în ora închiderii | 0,428 | 0,310 | 0,197 |
+  | Minute-om lipsă | 437,5 | 501,0 | 1194,0 |
+  | Așteptarea maximă la o poartă (s) | 58 | 400 | 5794 |
+  | Minute-om pierdute pe drum spre altă intrare | 0,0 | 14573,6 | 0,0 |
+
+  Cele 5794 s, refăcute de mână: Acces rapid Vest s-a închis la 19:00, coada s-a format 15,5 s mai târziu, la 20:00 avea 1326 de oameni la 3 culoare × 12 oameni pe minut, deci 3584,5 s + 1326 ÷ 36 × 60 s = 5794,5 s.
+- **Omul de la poartă redevine culoar (#260)** după un incident la poarta lui de bază, rezolvat, pierdut sau închis de mână. Verificarea `staffing` rămâne verde.
+- **Personalul trimis de mână pe o alee aglomerată este steward (#262)** când ajunge, dacă aleea are atunci nevoie de stewarzi: e numărat la `present`, grăbește mersul, iar dispecerul nu mai trimite alții. Cine răspunde la un incident acolo nu este steward.
+- **Prognoza sosirilor:** un grup trimis spre altă intrare nu mai apare de două ori în lista celor pe drum (cu „Seară cu provocări” și Acces rapid Vest închisă la 19:31, prognoza pentru Est era cu până la 39 de oameni prea mare), iar grupurile care nu vin (cele care nu mai vin deloc și cele care ar ajunge după închidere) nu mai sunt numărate (#268).
+- **Virgulă zecimală** în textele dispecerului: jurnal, `needs[].detail`, `challenges[].text` („așteptare 1,3 min”) (#268).
+- **„Seară cu provocări”, scorul la sfârșitul serii**, înainte și după (aceeași seară, aceleași 92 de mutări, aceeași amprentă a serii):
+
+  | Cifră | Dispecer pornit, înainte | după | Dispecer oprit, înainte | după |
+  | --- | ---: | ---: | ---: | ---: |
+  | Provocări rezolvate / pierdute | 7 / 0 | 7 / 0 | 2 / 5 | 2 / 5 |
+  | Timp mediu de răspuns (s) | 145 | 145 | — | — |
+  | Așteptarea maximă la o poartă (s) | 115 | 115 | 285 | 285 |
+  | Minute-om lipsă | 126,0 | 126,0 | 2411,5 | 2411,5 |
+  | Mutări | 92 | 92 | 0 | 0 |
+  | Minute-om pierdute pe drum spre altă intrare | — | 54,9 | — | 52,2 |
+
+  Singura cifră nouă vine din „Poartă blocată” de la 00:20: cei care ajung la Acces rapid Est cât e blocată merg spre Vest. Coada de la Est era goală la 00:20, deci nimeni nu a așteptat la poarta închisă, iar provocarea se încheie ca înainte („rezolvată”, la 00:35, cu „așteptarea cea mai lungă: 0,0 min”). Prognoza fără grupurile care nu vin nu a schimbat nicio hotărâre a dispecerului în această seară.
+- **Oameni × minute la intrări** (`gates.queue_person_minutes` în `festflow-sim score`, `gate_queue_person_minutes` în linia de timp) cuprind acum și minutele pierdute pe drumul ocolit pe lângă o poartă închisă, adică `gate_diverted_person_minutes` din motor până în acel moment. Pentru vizitator, ocolul este timp pierdut la intrare, ca statul la coadă. Partea aceasta apare și separat, în `gates.diverted_person_minutes` și în cheia nouă din linia de timp `gate_diverted_person_minutes`.
+- **Reperele** `baselines/seara-provocari.on.json` și `.off.json` sunt regenerate cu `festflow-sim score --write-baseline`. Seara și hotărârile sunt aceleași; se mișcă doar oamenii × minute la intrări, cu minutele celor care au ocolit Estul blocat la 00:20:
+
+  | Cifră | Pornit, înainte | după | Oprit, înainte | după |
+  | --- | ---: | ---: | ---: | ---: |
+  | `gates.queue_person_minutes` | 1468,0 | 1522,9 | 2764,0 | 2816,2 |
+  | `gates.diverted_person_minutes` (nou) | — | 54,9 | — | 52,2 |
+  | `timeline.gate_queue_person_minutes` | | +54,9 din punctul de la 00:30 | | +52,2 din punctul de la 00:30 |
+  | `timeline.gate_diverted_person_minutes` (nou) | — | 0 până la 00:20, apoi 54,9 | — | 0 până la 00:20, apoi 52,2 |
+
+  Celelalte cifre nu s-au schimbat: acoperire medie 0,979 / 0,532, minute-om lipsă 126,0 / 2411,5, așteptarea maximă la porți 115 / 285 s, provocări rezolvate 7 / 2 și pierdute 0 / 5, mutări 92 / 0.
+- **Teste:** `tests/test_dispatch.py`, secțiunea „score integrity”, plus serile întregi „Seară cu provocări”, „Seara demo” și „Seară plină”, cu dispecerul pornit, cu și fără porți închise de mână, verificate la 30 de minute.
+- **După verificare, încă șase reparații:**
+  - **Valul la o poartă** nu mai poate fi câștigat închizându-i poarta. Pe terenul gol, un val de 2.500 de oameni la Vest se pierdea după 16 minute; cu poarta Vest închisă după o secundă, se încheia „rezolvată, 0,0 min”. Acum se pierde și cu poarta închisă („așteptarea a ajuns la 12 min”). Cât poarta valului e închisă, se judecă cea mai lungă așteptare la intrări.
+  - **Poarta blocată** se judecă după toate celelalte intrări, deschise sau închise de mână. Înainte, închiderea Estului în timpul unei blocări a Vestului dădea „rezolvată, 2,5 min” cu oameni blocați afară; acum provocarea este pierdută.
+  - **Stewarzii puși dinainte:** cine stă de mână pe o alee devine steward al ei la primul ciclu după ce aleea se aglomerează. Când aglomerația trece, nu mai este steward, dar rămâne pe loc.
+  - **Poarta închisă:** așteptarea și nevoia ei se socotesc cu debitul și culoarele din clipa închiderii. Șase oameni adăugați la o poartă închisă nu-i mai scad așteptarea (înainte 1538 s → 1335 s).
+  - **Dispecerul și porțile închise:** nu trimite și nu ține la o poartă închisă mai mult de `disp_gate_min` oameni (câmpul `aim` al nevoii). Scorul păstrează nevoia întreagă.
+  - **Teste noi** pentru trei mutații care supraviețuiau: filtrul porților la „Poartă blocată”, legarea ca steward la sosire și sosirile de după închidere în prognoză.
+- **Citirile nu mai schimbă seara.** `challenges_status()` (și deci `status()`) aducea la zi munca făcută la provocări în clipa citirii, iar suma împărțită altfel dădea altă seară: două rulări cu 600 de oameni, seed 4242 și cinci provocări, una citită la 0,773 s și una necitită, nu mai ajungeau la aceeași stare la 23:30. Acum citirea arată munca și cei prezenți de acum fără să le scrie. Fiecare citire (`status`, `staffing_status`, `challenges_status`, `queues_status`, `frame`, `series`, `inspect` pe om, angajat, grup, val, poartă, zonă, alee și regiune, `hello`) are un test cu amprenta stării înainte și după; `check_consistency` scrie doar în jurnal și în propria evidență. Seara de aur, reperele și amprentele de la sfârșitul serii pentru „Seară mică”, „Seară cu provocări” și „Seara demo” sunt aceleași.
+- **`staff` cu un id repetat** (`dispatch`, `release`, `remove`) este refuzat („id repetat”) și nu schimbă nimic. Înainte, `remove` scotea primul om și se oprea cu eroare internă la al doilea, iar `dispatch` și `release` treceau.
+- **Cea mai lungă așteptare poate ieși mai mică cu o poartă închisă:** cu poarta valului închisă, valul ocolește spre Est și sosește mai rar acolo. De aceea `max_gate_wait_s` iese 738 s, față de 953 s fără închidere, iar minutele-om lipsă 162,5 față de 163,0. Costul se vede în oameni × minute la intrări, care includ ocolul: 42.487 față de 20.967.
+
 ## 13 decembrie 2026: scorul unei seri, fără camera de control (#239, pasul S5a)
 
 **Stare:** gata, cu teste. Motorul, scenariile, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră a serii nu s-a schimbat.
