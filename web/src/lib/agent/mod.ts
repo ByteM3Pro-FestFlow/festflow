@@ -112,6 +112,13 @@ export const REGULI = {
   gol: "Nicio regulă permanentă.",
 };
 
+/**
+ * A doua linie a unei reguli: de unde vine, nu ora (ora adăugării e pe ceasul real și ar sta lângă orele serii).
+ * O sursă necunoscută nu are a doua linie.
+ */
+export const textSursaRegula = (sursa: "chat" | "panou" | null): string | null =>
+  sursa === "chat" ? "Adăugată din chat" : sursa === "panou" ? "Scrisă în panou" : null;
+
 // Ștergerea unei reguli, pe rândul ei.
 
 export type RandRegula = { faza: "linistit" | "intreaba" | "in_zbor"; eroare: string | null };

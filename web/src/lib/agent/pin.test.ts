@@ -386,3 +386,117 @@ testScurt("după ce coada s-a golit, o comandă refuzată mai târziu deschide d
   assert.equal((b.valoare as Response | undefined)?.status, 200);
   assert.equal(f.inchisa(), 2);
 });
+
+// --- Runda de reparații 3 (chat): un PIN dat între timp se încearcă o dată, fără fereastră ---
+
+testScurt("salvarea întârziată pleacă fără PIN, întrebarea deschide fereastra, PIN-ul bun o închide: refuzul salvării nu o mai deschide", async () => {
+  const s = serverComun();
+  const f = fereastraManuala();
+  const st = stocare();
+  let elibereaza!: () => void;
+  const poarta = new Promise<void>((r) => (elibereaza = r));
+  // Salvarea regulii: prima cerere (fără PIN) primește 401 abia după ce omul a dat PIN-ul pentru întrebare.
+  const regula = urmareste(cuPin(async (pin) => (pin === "" ? poarta.then(() => s.comanda("regula")(pin)) : s.comanda("regula")(pin)), { stocare: st, intrebare: f.i }));
+  const intrebare = urmareste(cuPin(s.comanda("intrebare"), { stocare: st, intrebare: f.i }));
+  await pasi();
+  assert.deepEqual(f.cerute, [false]);
+  f.raspunde(PIN);
+  await pasi();
+  assert.ok(intrebare.gata);
+  assert.equal(f.inchisa(), 1, "fereastra s-a închis după întrebare");
+  elibereaza();
+  await pasi();
+  await pasi();
+  assert.ok(regula.gata);
+  assert.equal((regula.valoare as Response | undefined)?.status, 200);
+  assert.deepEqual(f.cerute, [false], "fereastra nu se mai deschide");
+  assert.equal(f.inchisa(), 1);
+  assert.deepEqual(s.trimise, { intrebare: ["", PIN], regula: ["", PIN] }, "fiecare comandă pleacă o dată cu PIN-ul bun");
+});
+
+testScurt("PIN-ul ținut minte s-a schimbat între timp într-unul greșit: o repetare fără fereastră, apoi fereastra cu „PIN greșit”", async () => {
+  const s = serverComun();
+  const f = fereastraManuala();
+  const st = stocare();
+  const a = urmareste(
+    cuPin(
+      async (pin) => {
+        // Cât pleca prima cerere, alt loc a ținut minte un PIN greșit.
+        if (pin === "") st.m.set(CHEIE_PIN, "1111");
+        return s.comanda("mod")(pin);
+      },
+      { stocare: st, intrebare: f.i },
+    ),
+  );
+  await pasi();
+  assert.deepEqual(s.trimise.mod, ["", "1111"], "o singură repetare, cu PIN-ul ținut minte acum");
+  assert.deepEqual(f.cerute, [true], "fereastra spune de la început „PIN greșit”");
+  f.raspunde("1111");
+  await pasi();
+  assert.deepEqual(s.trimise.mod, ["", "1111"], "1111 nu mai pleacă a doua oară");
+  assert.deepEqual(f.cerute, [true, true]);
+  f.raspunde(PIN);
+  await pasi();
+  assert.ok(a.gata);
+  assert.deepEqual(s.trimise.mod, ["", "1111", PIN]);
+});
+
+testScurt("PIN-ul ținut minte nu s-a schimbat: nicio repetare fără fereastră", async () => {
+  const s = serverComun();
+  const f = fereastraManuala();
+  const st = stocare("0000");
+  const a = urmareste(cuPin(s.comanda("mod"), { stocare: st, intrebare: f.i }));
+  await pasi();
+  assert.deepEqual(s.trimise.mod, ["0000"]);
+  assert.deepEqual(f.cerute, [true]);
+  f.raspunde(PIN);
+  await pasi();
+  assert.ok(a.gata);
+  assert.deepEqual(s.trimise.mod, ["0000", PIN]);
+});
+
+testScurt("fără sessionStorage (citirea aruncă): nicio repetare fără fereastră; PIN-ul dat merge pentru comenzile care așteaptă", async () => {
+  const s = serverComun();
+  const f = fereastraManuala();
+  const blocata = {
+    getItem: () => {
+      throw new Error("blocat");
+    },
+    setItem: () => {
+      throw new Error("blocat");
+    },
+  };
+  const a = urmareste(cuPin(s.comanda("mod"), { stocare: blocata, intrebare: f.i }));
+  const b = urmareste(cuPin(s.comanda("accept"), { stocare: blocata, intrebare: f.i }));
+  await pasi();
+  assert.deepEqual(s.trimise, { mod: [""], accept: [""] });
+  assert.deepEqual(f.cerute, [false]);
+  f.raspunde(PIN);
+  await pasi();
+  await pasi();
+  assert.ok(a.gata && b.gata);
+  assert.deepEqual(s.trimise, { mod: ["", PIN], accept: ["", PIN] });
+  assert.equal(f.inchisa(), 1);
+});
+
+testScurt("un refuz care sosește cât fereastra e deschisă intră în așteptare, fără repetare separată", async () => {
+  const s = serverComun();
+  const f = fereastraManuala();
+  const st = stocare();
+  let elibereaza!: () => void;
+  const poarta = new Promise<void>((r) => (elibereaza = r));
+  const lent = urmareste(cuPin(async (pin) => (pin === "" ? poarta.then(() => s.comanda("regula")(pin)) : s.comanda("regula")(pin)), { stocare: st, intrebare: f.i }));
+  const repede = urmareste(cuPin(s.comanda("intrebare"), { stocare: st, intrebare: f.i }));
+  await pasi();
+  // Alt loc ține minte un PIN cât fereastra e deschisă; refuzul salvării sosește acum.
+  st.m.set(CHEIE_PIN, "1111");
+  elibereaza();
+  await pasi();
+  assert.deepEqual(s.trimise.regula, [""], "fereastra e deschisă: comanda așteaptă în ea");
+  f.raspunde(PIN);
+  await pasi();
+  await pasi();
+  assert.ok(lent.gata && repede.gata);
+  assert.deepEqual(s.trimise, { regula: ["", PIN], intrebare: ["", PIN] });
+  assert.deepEqual(f.cerute, [false]);
+});

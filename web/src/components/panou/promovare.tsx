@@ -12,7 +12,8 @@ const cuOameni = (n: number) =>
 
 const schimbare = (x: number) => `${x > 0 ? "+" : "−"}${Math.abs(Math.round(x * 100))}%`;
 
-function DePromovat({ p, liberi, onIntreaba }: { p: Promovare; liberi: number; onIntreaba: () => void }) {
+/** Cu personalul de pe server, `liberi` lipsește: zona și publicul ei rămân, angajații îi trimite agentul. */
+function DePromovat({ p, liberi, onIntreaba }: { p: Promovare; liberi?: number; onIntreaba: () => void }) {
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-foreground/8 bg-foreground/3 p-3.5 @md:col-span-full">
       <h3 className="flex items-center gap-2 font-heading text-base font-semibold">
@@ -23,15 +24,19 @@ function DePromovat({ p, liberi, onIntreaba }: { p: Promovare; liberi: number; o
         În ultimele 30 de minute, față de ora dinainte. Cam {cuOameni(p.pierduti)} mai puțin decât era de
         așteptat.
       </p>
-      <p className="text-sm">
-        {angajati(p.angajati)} la {p.numeLoc} pot invita oamenii aici.
-      </p>
-      {liberi > 0 ? (
-        <Button size="lg" className="mt-auto h-11 self-start px-4 lg:h-9" onClick={onIntreaba}>
-          Întreabă angajații
-        </Button>
-      ) : (
-        <p className="mt-auto text-sm text-muted-foreground">Toți angajații fără zonă fixă sunt ocupați.</p>
+      {liberi !== undefined && (
+        <>
+          <p className="text-sm">
+            {angajati(p.angajati)} la {p.numeLoc} pot invita oamenii aici.
+          </p>
+          {liberi > 0 ? (
+            <Button size="lg" className="mt-auto h-11 self-start px-4 lg:h-9" onClick={onIntreaba}>
+              Întreabă angajații
+            </Button>
+          ) : (
+            <p className="mt-auto text-sm text-muted-foreground">Toți angajații fără zonă fixă sunt ocupați.</p>
+          )}
+        </>
       )}
     </li>
   );
@@ -72,6 +77,7 @@ export function ZoneDePromovat({
   onConfirma,
   onAnuleaza,
   onTermina,
+  faraPersonal = false,
 }: {
   /** `null` cât timp panoul, legat la server, nu are destul istoric ca să măsoare. */
   lista: Promovare[] | null;
@@ -84,6 +90,11 @@ export function ZoneDePromovat({
   onConfirma: (c: Cerere) => void;
   onAnuleaza: (c: Cerere) => void;
   onTermina: (c: Cerere) => void;
+  /**
+   * Cu AGENT_UI=1, cât panoul nu știe sigur că e pe rezervă (personalul vine de pe server, se citește sau nu mai vine):
+   * nicio cifră de angajați numărată în browser și niciun buton care îi mută. Rămân zonele și publicul lor.
+   */
+  faraPersonal?: boolean;
 }) {
   const deschise = cereri.filter((c) => !c.inchisa);
   const misiuni = cereri.filter(inMisiune);
@@ -92,7 +103,11 @@ export function ZoneDePromovat({
     <Card>
       <CardHeader>
         <CardTitle>Zone de promovat</CardTitle>
-        <CardDescription>Unde a scăzut engagement-ul. Angajați fără zonă fixă, disponibili: {liberi}</CardDescription>
+        {faraPersonal ? (
+          <CardDescription>Unde a scăzut engagement-ul.</CardDescription>
+        ) : (
+          <CardDescription>Unde a scăzut engagement-ul. Angajați fără zonă fixă, disponibili: {liberi}</CardDescription>
+        )}
       </CardHeader>
       <CardContent className="@container flex flex-col gap-2.5">
         {lista === null && (
@@ -112,10 +127,11 @@ export function ZoneDePromovat({
               <Misiune key={c.id} cerere={c} acum={masoara(c)} onTermina={() => onTermina(c)} />
             ))}
             {noi.map((p) => (
-              <DePromovat key={p.zona} p={p} liberi={liberi} onIntreaba={() => onIntreaba(p)} />
+              <DePromovat key={p.zona} p={p} liberi={faraPersonal ? undefined : liberi} onIntreaba={() => onIntreaba(p)} />
             ))}
           </ul>
         )}
+        {faraPersonal && <p className="text-sm text-muted-foreground">Angajații îi trimite agentul.</p>}
       </CardContent>
     </Card>
   );
