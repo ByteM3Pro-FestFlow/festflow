@@ -6,16 +6,24 @@ fișierului `services/gate_staffing.py`. Restul trec prin API, peste baza demo.
 
 import dataclasses
 import json
+import math
+import os
 import random
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 
+import jsonschema
 import pytest
+import yaml
+from referencing import Registry
+from referencing.jsonschema import DRAFT202012
 
 from festflow import config, schemas
 from festflow.services import estimates, forecast, gate_staffing, operations
 from festflow.services.clock import Clock
 from festflow.services.gate_staffing import PublicGate, need, split
-from tests.conftest import REPO
+from tests.conftest import BACKEND, REPO
 from tests.test_figures import EVENT, PATH
 
 EXAMPLES = REPO / "contracts/examples/operations"
@@ -121,6 +129,9 @@ BOTH = {"poarta-vest": True, "poarta-est": True}
         ("S6", visible(0, 0), (310, 40), BOTH, (0.89, 0, 0), (0.11, 0, 0)),
         ("S7", visible(100, 20), (1, 1), BOTH, (0.5, 50, 10), (0.5, 50, 10)),
         ("S8", visible(90, 18), (1, 1), BOTH, None, None),
+        # Est ar avea 2 oameni pe 0 telefoane; fără telefoane, nici oameni (G2). Totalul iese
+        # 1818, cu cei 2 puși pe zero mai puțin.
+        ("S9", visible(1820, 364), (1000, 1), BOTH, (1.0, 1818, 364), (0.0, 0, 0)),
     ],
 )
 def test_split_table(number, total, weights, open_, vest, est):
@@ -285,6 +296,56 @@ def test_server_settings_have_the_agreed_defaults():
     ) == (120, 25, 1, 12)  # fmt: skip
 
 
+def test_the_default_server_settings_pass():
+    assert gate_staffing.server_settings() == gate_staffing.Settings(120, 25, 1, 12)
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [
+        ("GATE_TARGET_WAIT_SECONDS", 0),
+        ("GATE_TARGET_WAIT_SECONDS", -5),
+        ("GATE_LANE_RATE_PER_MINUTE", 0.0),
+        ("GATE_LANE_RATE_PER_MINUTE", -1.0),
+        ("GATE_LANE_RATE_PER_MINUTE", math.nan),
+        ("GATE_LANE_RATE_PER_MINUTE", math.inf),
+        ("GATE_MIN_STAFF", -1),
+        ("GATE_MAX_STAFF", -1),
+    ],
+)
+def test_a_bad_server_setting_is_a_value_error(name, value, monkeypatch):
+    monkeypatch.setattr(config, name, value)
+    with pytest.raises(ValueError, match=name):
+        gate_staffing.server_settings()
+    # Nu mai ajunge la o împărțire la zero în mijlocul unei cereri.
+    with pytest.raises(ValueError, match=name):
+        build()
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [
+        ("GATE_TARGET_WAIT_SECONDS", 1),
+        ("GATE_LANE_RATE_PER_MINUTE", 0.5),
+        ("GATE_MIN_STAFF", 0),
+        ("GATE_MAX_STAFF", 0),
+    ],
+)
+def test_the_smallest_good_server_settings_pass(name, value, monkeypatch):
+    monkeypatch.setattr(config, name, value)
+    assert getattr(gate_staffing.server_settings(), name.removeprefix("GATE_").lower()) == value
+
+
+def test_the_app_does_not_start_with_a_bad_server_setting():
+    environment = {**os.environ, "GATE_LANE_RATE_PER_MINUTE": "0"}
+    started = subprocess.run(
+        [sys.executable, "-c", "import festflow.main"],
+        cwd=BACKEND, env=environment, capture_output=True, text=True, timeout=60,
+    )  # fmt: skip
+    assert started.returncode != 0
+    assert "ValueError: GATE_LANE_RATE_PER_MINUTE trebuie să fie" in started.stderr
+
+
 # --- Fără un tablou la zi (R8) ---
 
 
@@ -331,20 +392,70 @@ def test_a_picture_exactly_60_seconds_old_still_counts():
     assert answer["gates"] == build(picture())["gates"]
 
 
-def test_a_gate_missing_from_a_fresh_picture_is_unknown_for_that_gate_only():
-    body = example()
-    body["gates"] = [gate for gate in body["gates"] if gate["gate_id"] != "poarta-est"]
-    body["posts"] = [post for post in body["posts"] if post["place"]["id"] != "poarta-est"]
-    answer = build(picture(body))
+def without(body, gate_id):
+    """Tabloul fără o poartă și fără postul ei."""
+    body["gates"] = [gate for gate in body["gates"] if gate["gate_id"] != gate_id]
+    body["posts"] = [post for post in body["posts"] if post["place"]["id"] != gate_id]
+    return body
+
+
+def build_on(gates, shown, total=None):
+    """Ca `build`, dar pe alte porți ale hărții."""
+    total = visible(1820, 364) if total is None else total
+    clock = Clock(now=NOON, wall_now=NOON)
+    return gate_staffing.staffing(
+        EVENT, clock, PERIMETER, gates, shown, total, False
+    ).model_dump(mode="json", exclude_none=True)
+
+
+@pytest.mark.parametrize("missing", ["poarta-est", "poarta-vest", "poarta-arena"])
+def test_a_gate_missing_from_a_fresh_picture_is_unknown_for_that_gate_only(missing):
+    answer = build(picture(without(example(), missing)))
     assert answer["operations_status"] == "ok"
-    arena, est, vest = answer["gates"]
-    assert arena["staff_needed"] == 1 and vest["entries_5m"] == 310
-    # Est nu are intrări cunoscute, deci partea ei este zero și nu are nimic din tablou.
-    assert not FROM_PICTURE & est.keys()
-    assert est["arriving_15m"] == {"hidden": False, "people": 0, "devices": 0}
-    assert (est["arrival_share"], est["lanes_needed"]) == (0, 0)
-    assert est["inputs"] == ["arrivals", "entry_share"]
-    assert vest["arriving_15m"] == {"hidden": False, "people": 1820, "devices": 364}
+    gone = rows(answer)[missing]
+    # Doar ce se știe fără tablou: nicio cifră, nicio parte, nimic care să se citească zero.
+    assert gone == {
+        "gate_id": missing, "name": gone["name"], "zone_id": gone["zone_id"], "inputs": [],
+    }  # fmt: skip
+    for gate_id, row in rows(answer).items():
+        if gate_id != missing:
+            assert FROM_PICTURE <= row.keys(), row
+    if missing == "poarta-est":
+        vest = rows(answer)["poarta-vest"]
+        assert (vest["arriving_15m"], vest["arrival_share"]) == (
+            {"hidden": False, "people": 1820, "devices": 364}, 1.0,
+        )  # fmt: skip
+
+
+@pytest.mark.parametrize("missing", ["poarta-est", "poarta-vest", "poarta-arena"])
+@pytest.mark.parametrize(
+    "total", [visible(1820, 364), visible(300, 60), visible(90, 18), visible(0, 0), HIDDEN]
+)
+def test_a_missing_gate_is_as_if_it_were_not_on_the_map(missing, total):
+    body = without(example(), missing)
+    answer = rows(build(picture(body), total))
+    on_the_map = [gate for gate in GATES if gate.gate_id != missing]
+    elsewhere = rows(build_on(on_the_map, picture(body), total))
+    assert {gate_id: row for gate_id, row in answer.items() if gate_id != missing} == elsewhere
+
+
+def test_small_groups_are_judged_only_among_the_gates_that_take_part():
+    # 90 de oameni pe 18 telefoane: împărțite 310 / 40 între Vest și Est, Est ar avea 2 telefoane
+    # și s-ar ascunde tot. Fără Est în tablou, Vest le primește pe toate 18, deci se văd.
+    assert rows(build(picture(), visible(90, 18)))["poarta-vest"]["arriving_15m"] == {
+        "hidden": True,
+    }  # fmt: skip
+    vest = rows(build(picture(without(example(), "poarta-est")), visible(90, 18)))["poarta-vest"]
+    assert (vest["arriving_15m"], vest["arrival_share"]) == (
+        {"hidden": False, "people": 90, "devices": 18}, 1.0,
+    )  # fmt: skip
+    # Cu Est în tablou, dar cu 1–9 telefoane la Vest, se ascund amândouă.
+    body = example()
+    body["gates"][1]["entries_5m"] = 1000  # poarta-est
+    hidden = rows(build(picture(body), visible(100, 20)))
+    assert hidden["poarta-vest"]["arriving_15m"] == hidden["poarta-est"]["arriving_15m"] == {
+        "hidden": True,
+    }  # fmt: skip
 
 
 # --- Cifre ascunse (R5) ---
@@ -388,6 +499,8 @@ def test_no_answer_ever_reveals_a_small_group():
             assert (share is None) == arriving.hidden
             if not arriving.hidden:
                 assert not estimates.is_hidden(arriving.devices)
+                # Fără telefoane, nici oameni.
+                assert arriving.devices or not arriving.people, (total, weights, open_)
 
 
 def test_no_row_ever_reveals_a_small_group():
@@ -550,6 +663,46 @@ def test_a_picture_exactly_60_seconds_old_through_the_api(api, database, arrival
     answer = get(api)
     assert answer["operations_status"] == "ok"
     assert answer["gates"] == build(picture())["gates"]
+
+
+def gate_staffing_schema():
+    """Validatorul schemei `GateStaffing` din contract, cu `$ref`-urile lui, Draft 2020-12."""
+    contract = yaml.safe_load((REPO / "contracts/openapi.yaml").read_text())
+    registry = Registry().with_resource("urn:contract", DRAFT202012.create_resource(contract))
+    schema = {"$ref": "urn:contract#/components/schemas/GateStaffing"}
+    return jsonschema.Draft202012Validator(schema, registry=registry)
+
+
+def no_null(value):
+    if isinstance(value, dict):
+        return all(no_null(item) for item in value.values())
+    if isinstance(value, list):
+        return all(no_null(item) for item in value)
+    return value is not None
+
+
+def test_real_answers_match_the_contract_schema(api, arrivals):
+    validator = gate_staffing_schema()
+    answers = {"no picture": get(api)}
+    put(api, example())
+    answers["fresh picture"] = get(api)
+    arrivals["next_15m"] = HIDDEN
+    answers["hidden arrivals"] = get(api)
+    arrivals["next_15m"] = visible(1820, 364)
+    put(api, without(example(), "poarta-est") | {"as_of": "2025-07-12T18:31:00Z"})
+    answers["fresh picture missing a gate"] = get(api)
+    for name, answer in answers.items():
+        assert not list(validator.iter_errors(answer)), name
+        assert no_null(answer), name
+    # Tabloul fără Est: rândul ei are doar ce se știe fără tablou, iar Vest ia toate sosirile.
+    missing = rows(answers["fresh picture missing a gate"])
+    assert missing["poarta-est"] == {
+        "gate_id": "poarta-est", "name": "Acces rapid Est", "zone_id": PERIMETER, "inputs": [],
+    }  # fmt: skip
+    assert missing["poarta-vest"]["arriving_15m"] == {
+        "hidden": False, "people": 1820, "devices": 364,
+    }  # fmt: skip
+    assert answers["fresh picture"]["gates"] == build(picture())["gates"]
 
 
 def test_simulated_arrivals_are_carried_through_the_api(api, arrivals):
