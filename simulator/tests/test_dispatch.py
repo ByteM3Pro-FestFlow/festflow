@@ -370,7 +370,9 @@ PROVOCARI_21H_EV_COUNTS = {
 
 
 def test_a_surge_without_lead_is_the_surge_of_before():
-    e = make("seara-provocari")
+    # Without the approach zones, which only add `approach` events (3,937 instead of 2,820
+    # by 21:00) and change nothing else: tests/test_approach_zones.py.
+    e = make("seara-provocari", approach_zones=False)
     e.run_until(at("21:00"))
     assert digest(e) == PROVOCARI_21H_DIGEST
     assert e.ev_counts == PROVOCARI_21H_EV_COUNTS

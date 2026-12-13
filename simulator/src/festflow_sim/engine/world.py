@@ -150,6 +150,17 @@ class World:
             self.gate_of_node[node] = info.index
             self.gates.append(info)
         self.site_gates = [g.index for g in self.gates if g.zone < 0]
+        # The approach zones of each site gate, farthest first, with the nearest and the
+        # farthest metre of each from the gate: people on the way have no position, only
+        # a distance to their gate, so a zone is the stretch of road between the two.
+        self.approach_bands: dict[int, list[tuple[str, float, float]]] = {}
+        for z in m.approach_zones:
+            gate = self.gates[self.gate_index[z.gate_id]]
+            near = Polygon(z.polygon).distance(ShPoint(gate.x, gate.y))
+            far = max(math.hypot(px - gate.x, py - gate.y) for px, py in z.polygon)
+            self.approach_bands.setdefault(gate.index, []).append((z.id, near, far))
+        for bands in self.approach_bands.values():
+            bands.sort(key=lambda band: -band[2])
 
         self.node_radius = self._offset_radii()
         self._build_spots()
