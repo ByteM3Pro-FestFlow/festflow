@@ -23,7 +23,9 @@ Regulile (contracts/openapi.yaml, `setSimulationOperations` și `getOperations`)
   în zonele evenimentului, ca la cozi; aleile (`closed_path_ids` și locurile `path`) sunt
   elementele `path` ale hărții. Un loc `incident` trebuie să fie printre `incidents` din același
   tablou. Mesajul numește doar primul loc necunoscut: unde stă în corp, felul și id-ul lui.
-  Intrarea personalului (`access: staff`, după hartă sau după senzor) nu are flux simulat, deci
+  Verificarea este `unknown_places` (funcție pură); lângă ea, `duplicate_places` respinge la fel
+  un tablou în care aceeași poartă, același post, stand, `id` de incident sau rol din `staff_pool`
+  apare de două ori în lista lui, numind a doua apariție. Intrarea personalului (`access: staff`, după hartă sau după senzor) nu are flux simulat, deci
   în `gates` este respinsă la fel; ca loc al unui post rămâne permisă.
 - Niciun întreg din tablou (cozi, intrări, angajați, secunde, culoare, scor) nu trece de
   `MAX_COUNT` (1.000.000), iar debitul unui culoar (`dispatcher.gate_lane_rate_per_minute`) stă
