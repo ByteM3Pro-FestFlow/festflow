@@ -117,3 +117,31 @@ def api(database, seeded_database, monkeypatch):
     monkeypatch.setattr(config, "API_TOKEN", TOKEN)
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
         yield client
+
+
+@pytest.fixture(autouse=True)
+def no_model_network(monkeypatch):
+    """Niciun test nu ajunge la API-ul modelului și niciunul nu are o cheie.
+
+    Paza înlocuiește constructorul (`__init__`) claselor de client ale SDK-ului, nu doar numele
+    din modulul `anthropic`: oricum ar fi scrisă clasa (`anthropic.AsyncAnthropic`,
+    `anthropic.AsyncClient`, `anthropic.Client`, `from anthropic import ...` sau prin
+    `anthropic._client`), construirea ei pică testul. Un test care vrea alt client îl dă
+    modelului (`AnthropicModel(client)`) sau înlocuiește el numele din modul. `anthropic` se
+    importă aici, în timpul testelor; că `festflow.main` nu îl importă se verifică într-un proces
+    separat.
+    """
+    import anthropic
+
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+
+    def forbidden(*arguments, **keywords):
+        pytest.fail("Un test a construit clientul adevărat al modelului", pytrace=False)
+
+    clients = {
+        getattr(anthropic, name)
+        for name in ("AsyncAnthropic", "Anthropic", "AsyncClient", "Client")
+    }
+    for client in clients:
+        monkeypatch.setattr(client, "__init__", forbidden)

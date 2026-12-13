@@ -79,3 +79,21 @@ AGENT_UNDO_HOLD_SECONDS = int(os.environ.get("AGENT_UNDO_HOLD_SECONDS", "1800"))
 # Secunde reale după care eliberarea automată a unei mutări se trimite din nou, dacă ultima
 # comandă inversă a expirat fără rezultat sau a fost refuzată (`services/decisions.py`, D8.4).
 AGENT_RELEASE_RETRY_SECONDS = int(os.environ.get("AGENT_RELEASE_RETRY_SECONDS", "60"))
+
+# Declanșatorii buclei agentului (`festflow/services/agent_triggers.py`). Secundele sunt pe ceasul
+# evenimentului.
+AGENT_TRIGGER_SEVERITY = float(os.environ.get("AGENT_TRIGGER_SEVERITY", "0.6"))
+AGENT_WORSENED_BY = float(os.environ.get("AGENT_WORSENED_BY", "0.15"))
+AGENT_HEARTBEAT_SECONDS = int(os.environ.get("AGENT_HEARTBEAT_SECONDS", "600"))
+AGENT_MIN_GAP_SECONDS = int(os.environ.get("AGENT_MIN_GAP_SECONDS", "60"))
+
+# Apelul la model (`festflow/services/agent_model.py`). Cheia API-ului o citește doar SDK-ul, din
+# `ANTHROPIC_API_KEY`; codul de aici nu o citește. AGENT_EFFORT este unul dintre `low`, `medium`,
+# `high`, `xhigh`, `max`. AGENT_FALLBACKS pornește reîncercarea pe modelul de rezervă al API-ului
+# când modelul refuză; se oprește cu `0`, `false`, `no` sau `off`. AGENT_TIMEOUT_SECONDS sunt
+# secunde reale, pentru o încercare.
+AGENT_EFFORT = os.environ.get("AGENT_EFFORT", "low").strip()
+AGENT_FALLBACKS = os.environ.get("AGENT_FALLBACKS", "1").strip().lower() not in {
+    "0", "false", "no", "off",
+}  # fmt: skip
+AGENT_TIMEOUT_SECONDS = float(os.environ.get("AGENT_TIMEOUT_SECONDS", "60"))
