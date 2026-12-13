@@ -95,7 +95,8 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
                          "served_30m": 1450, "abandoned": 1100, "wait_s": 1160, "max_wait_s": 1293}],
               "rows": [[12, 160, 840, 95, 30, 210, 3, 1]]},
   "consistency": {"ok": true, "checked_t": 13500.0, "checks": [{"id": "conservation", "label": "Oameni: toți sunt undeva", "ok": true, "severity": "error", "detail": "6000 = 2100 pe drum + 40 la coadă + 2900 înăuntru + 800 plecați + 160 nu au venit"}]},
-  "watch": null
+  "watch": null,
+  "agent": {"enabled": false}
 }
 ```
 
@@ -119,6 +120,7 @@ Little-endian. Conține doar oamenii aflați pe hartă: la coadă la o poartă s
 - `publisher.commands_applied` și `publisher.commands_refused` (adăugate) numără comenzile din coada backend-ului (`GET /v1/simulation/commands`, vezi „Coada de comenzi” în `README.md`) pe care simulatorul le-a aplicat, respectiv refuzat, de la pornirea procesului. Fiecare comandă se numără o singură dată, oricâte ori ar veni din coadă. Coada se citește doar cu `--operations`; fără opțiune, ambele rămân 0 și nu pleacă nicio cerere spre `/v1/simulation/commands`. Fiecare comandă aplicată sau refuzată este o intrare în `log`, `info` sau `warn`, cu `kind: "agent"` sau `kind: "human"`, după cine a emis-o; problemele de transport (un rezultat respins cu 409 sau 422, o seară golită pe backend) sunt intrări `error` sau `warn` cu `kind: "publisher"`. Niciuna nu numește un angajat. Pagina nu are nevoie de un mesaj nou: o comandă din coadă care schimbă dispecerul trimite și mesajul `settings`, ca un `set` din pagină.
 - Cu `--publish`, marionetele rulării curente se mută și din panoul FestFlow: simulatorul citește `GET /v1/simulation/puppets` de cinci ori pe secundă și, când `sequence` a unei marionete crește, o mută la țintă, ca un `puppet` `move`. Pagina vede mutarea în cadre și în `inspect`, fără un mesaj nou. `publisher.puppet_moves` numără mutările venite așa.
 - Tot cu `--publish`, telefoanele reale ale echipei, pe care puntea de pe Mac le înregistrează în API ca marionete cu eticheta „iPhone …”, apar aici ca marionete: aceleași cadre, același `inspect` (`role: "puppet"`, `device_id` al telefonului, `app: false`). Sunt doar un semn pe hartă: simulatorul nu le înregistrează, nu trimite evenimente pentru ele și nu le numără la oameni sau la telefoane; telefonul real raportează singur. Un `puppet` `move` pe una trimite ținta la `POST /v1/simulation/puppets/{device_id}/move`, iar o țintă schimbată în API o mută aici. Apar când API-ul le listează și dispar când nu le mai listează; `puppet` `remove` pe una este refuzat. Un `puppet` `notify` pe una cere telefonului o notificare de la activarea cea mai apropiată de locul în care se află: simulatorul trimite `POST /v1/simulation/puppets/{device_id}/notify`, fără corp și cu același token, pe firul marionetelor (bucla motorului nu așteaptă rețeaua); API-ul crește `notify_sequence`, iar puntea de pe Mac, care urmărește contorul, afișează notificarea pe telefon. Rezultatul vine ca intrare în `log` cu `kind: "notify"`: `info` „iPhone 1: am cerut o notificare de activare” sau `error` dacă API-ul răspunde 404 (backend neactualizat ori telefonul nu mai este marionetă) sau nu răspunde. Pagina o arată și ca mesaj scurt celui care a apăsat butonul.
+- `agent` (adăugat) este ce arată fila „Agent”: legătura cu backend-ul, starea agentului de pe backend, comenzile din coadă aplicate în rulare și scorul din tabloul operațional. Vezi „Agentul de operațiuni: `status.agent`”, mai jos.
 - Senzorul de la poarta Arenei numără și personalul care trece; cei de la intrările în complex numără doar vizitatori, pentru că personalul nu iese din incintă.
 
 ### `inspect` (răspuns la comanda `inspect`)
@@ -321,6 +323,33 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 ### `inspect` pentru personal
 
 Pe lângă câmpurile de mai sus, un om din personal are `pinned`, `need_id`, `challenge_id` (dacă răspunde la o provocare) și `shift` (`{"posts": [{"t": 0, "text": "…"}]}`, pe unde a fost mutat). Mai are `staff_state` (ca `staff[].state`), `home` (postul de bază, în forma lui `post` din `staffing`) și `eta_s`.
+
+## Agentul de operațiuni: `status.agent`
+
+Adăugat; o pagină veche îl ignoră, iar o pagină nouă tratează lipsa lui ca pe un flux oprit. Fila „Agent” din pagină îl arată (vezi `README.md`, „Fila Agent”). Este doar de citit: nu există nicio comandă nouă, iar o conexiune doar vizualizare primește exact același bloc.
+
+Este mereu prezent în `status`. Fără fluxul operațional (fără `--publish --operations`) este doar `{"enabled": false}`. Cu el:
+
+```json
+"agent": {
+  "enabled": true,
+  "run_uid": "9f1c0e…",
+  "link": {"pictures_sent": 412, "last_picture_age_s": 0.4, "commands_applied": 7, "commands_refused": 2,
+           "ok": true, "error": null},
+  "backend": {"mode": "autonomous", "status": "running", "available": true, "paused_reason": null},
+  "commands": [{"seq": 9, "t": 13530.0, "issuer": "agent", "kind": "set_gate_lanes",
+                "text": "Acces rapid Vest: 3 culoare de bază", "status": "applied", "code": null,
+                "decision": "5be1c0d2"}],
+  "score": {"now": {…}, "live": {…}, "baselines": {"no_dispatcher": {…}, "dispatcher_only": {…}}}
+}
+```
+
+- `run_uid` este cel din `hello`: numele rulării din tabloul operațional.
+- `link` este legătura cu backend-ul. `pictures_sent` și `commands_applied`, `commands_refused` sunt cifrele din `publisher` (`sent_operations`, `commands_applied`, `commands_refused`), numărate de la pornirea procesului. `last_picture_age_s` sunt secundele reale de când API-ul a primit ultimul tablou, `null` până la primul. `error` este ultima problemă care ține încă (un tablou refuzat, coada de comenzi care nu răspunde, livrarea căzută, întrebarea despre modul agentului cu alt răspuns decât 200 sau 404), `null` când nu este niciuna; o problemă dispare la primul apel reușit pe același drum. `ok` este adevărat când nu este nicio problemă și ultimul tablou a fost primit în ultimele 30 de secunde reale.
+- `backend` este starea agentului de pe backend (`GET /v1/events/{event_id}/agent/mode`, contractul `AgentState`), întrebată pe un fir propriu la 3 secunde reale, deci nu întârzie niciodată un tablou sau un rezultat. Valorile `mode`, `status` și `available` trec așa cum le trimite backend-ul; pagina arată ca text o valoare pe care nu o cunoaște. `paused_reason` este mesajul din `paused_reason` al backend-ului sau `null`. Lipsește cât backend-ul nu are agentul (404), fără nicio eroare; atunci se întreabă din nou la 30 de secunde reale. Orice alt răspuns păstrează ultima stare cunoscută și se vede în `link.error`.
+- `commands` sunt comenzile din coada backend-ului aplicate sau refuzate în această rulare, cea mai nouă prima, cel mult 30. `seq` le numără în rulare, de la 1; `t` este ora simulată la care s-au aplicat; `issuer` este `agent` sau `human`; `kind` este felul acțiunii din contract (`set_gate_lanes`, `move_staff`…; `null` dacă lipsește); `text` spune în română ce cere comanda, cu numele locurilor, iar la una refuzată și motivul; `status` este `applied` sau `refused`; `code` este codul refuzului (`unknown_place`…) sau `null`; `decision` sunt primele 8 caractere ale `decision_id`, sau `null`. O comandă citită din nou nu apare de două ori. Un `restart` golește lista.
+- `score` este blocul `score` al celui mai nou tablou construit (`README.md`, „Tabloul operațional”), nu un calcul nou: `now` (`coverage`, `needs_open`, `staff_shortfall`, `incidents_open`), `live` și, doar pentru o rulare comparabilă cu reperele, `baselines`, tăiate la aceeași oră. Lipsește cât nu există încă niciun tablou. Singura diferență față de tablou: `stand_served`, `stand_abandoned` și `entered` sunt numere de vizitatori, iar o valoare între 1 și 9 devine `null` (pagina scrie „sub 10”).
+- Niciun câmp nu numește un angajat și niciunul nu are un număr de vizitatori între 1 și 9.
 
 ## Doar vizualizare
 
