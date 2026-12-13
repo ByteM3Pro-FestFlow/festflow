@@ -418,8 +418,9 @@ def test_a_small_sample_gives_no_factor(night):
     night.phones(9, enter(PERIMETER, "22:00"), enter("arena", "22:10"), seen("22:55"), ticket=True)
     send(night.api, counted(ARENA, 300, "22:15"), counted(VEST, 300, "22:05"))
     # Nouă telefoane la 300 de treceri: nici factor, nici ceva din care să se afle eșantionul.
+    # Eșantionul promenadei se ascunde odată cu el (regula perechii), chiar dacă este zero.
     assert scaling(night) == {
-        "ticket": no_factor("ticket", HIDDEN), "promenade": no_factor("promenade", NOBODY)
+        "ticket": no_factor("ticket", HIDDEN), "promenade": no_factor("promenade", HIDDEN)
     }
     assert night.zone("occupancy", "arena")["people"]["total"] == HIDDEN
     night.phone(enter(PERIMETER, "22:00"), enter("arena", "22:10"), seen("22:55"), ticket=True)

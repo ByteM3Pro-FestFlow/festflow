@@ -214,6 +214,94 @@ def test_the_error_names_only_the_first_unknown_place():
     assert error.message == "posts[1].place: poarta poarta-nord nu există în harta evenimentului."
 
 
+# --- Numere care nu încap în calcul (`out_of_range`) și intrarea personalului ---
+
+MAX = operations.MAX_COUNT
+RATE = "dispatcher.gate_lane_rate_per_minute"
+# Câte un întreg din fiecare parte a tabloului: porți, posturi, incidente, angajați, setări, scor.
+COUNTS = [
+    "gates[0].queue", "gates[1].entries_5m", "gates[2].staff", "gates[0].wait_seconds",
+    "posts[0].required", "posts[0].staff[0].present", "incidents[0].responding",
+    "staff_pool[0].total", "dispatcher.gate_max_staff", "dispatcher.gate_target_wait_seconds",
+    "score.live.entered", "score.baselines.no_dispatcher.moves",
+]  # fmt: skip
+
+
+def with_value(where, value, body=None):
+    """O copie a corpului cu `value` la locul `where` (de exemplu `posts[0].staff[0].present`)."""
+    body = json.loads(json.dumps(body or peak()))
+    *path, last = where.replace("[", ".").replace("]", "").split(".")
+    place = body
+    for step in path:
+        place = place[int(step)] if step.isdigit() else place[step]
+    place[int(last) if last.isdigit() else last] = value
+    return body
+
+
+def out_of_range(body):
+    picture = schemas.OperationsUpdate.model_validate(body)
+    return [place.where for place in operations.out_of_range(picture)]
+
+
+def test_the_limit_is_one_million():
+    assert MAX == 1_000_000
+    assert out_of_range(peak()) == [] and out_of_range(empty()) == []
+
+
+@pytest.mark.parametrize("where", COUNTS)
+def test_a_count_above_the_limit_is_out_of_range(where):
+    assert out_of_range(with_value(where, MAX)) == []
+    assert out_of_range(with_value(where, MAX + 1)) == [where]
+    assert out_of_range(with_value(where, 10**400)) == [where]
+
+
+@pytest.mark.parametrize(
+    "rate, wrong",
+    [(1 / MAX, False), (0.99 / MAX, True), (5e-324, True), (MAX, False), (MAX + 0.5, True)],
+)
+def test_the_lane_rate_must_stay_between_one_millionth_and_one_million(rate, wrong):
+    assert out_of_range(with_value(RATE, rate)) == ([RATE] if wrong else [])
+
+
+def test_ratios_and_score_totals_are_not_counts():
+    body = with_value("score.live.gate_queue_person_minutes", 5_000_000.5)
+    assert out_of_range(with_value("score.live.uncovered_staff_minutes", 2e6, body)) == []
+
+
+def test_every_number_out_of_range_is_listed_in_the_order_of_the_body():
+    body = with_value("score.live.moves", MAX + 1, with_value("gates[2].queue", MAX + 1))
+    body = with_value(RATE, 0.0000001, body)
+    assert out_of_range(body) == [RATE, "gates[2].queue", "score.live.moves"]
+
+
+def test_the_out_of_range_error_names_only_the_place_and_the_limit():
+    error = operations.out_of_range_error(operations.OutOfRange("gates[0].queue"))
+    assert (error.status, error.code) == (422, "invalid")
+    assert error.message == "gates[0].queue: valoarea este peste 1.000.000."
+    error = operations.out_of_range_error(operations.OutOfRange(RATE))
+    assert error.message == f"{RATE}: valoarea trebuie să fie între 0,000001 și 1.000.000."
+
+
+def test_the_staff_gate_is_not_a_gate_of_the_picture():
+    body = peak()
+    body["gates"].append({**body["gates"][0], "gate_id": "poarta-personal"})
+    picture = schemas.OperationsUpdate.model_validate(body)
+    staff = {"poarta-personal"}
+    assert operations.unknown_places(picture, *map_places(), staff) == [
+        operations.UnknownPlace("gates[3].gate_id", "gate", "poarta-personal", staff=True)
+    ]
+    # Ca loc al unui post rămâne permisă: angajații pot sta la ea.
+    picture = schemas.OperationsUpdate.model_validate(with_post_at("gate", "poarta-personal"))
+    assert operations.unknown_places(picture, *map_places(), staff) == []
+    error = operations.unknown_place_error(
+        operations.UnknownPlace("gates[3].gate_id", "gate", "poarta-personal", staff=True)
+    )
+    assert (error.status, error.message) == (
+        422,
+        "gates[3].gate_id: poarta poarta-personal este intrarea personalului, fără flux simulat.",
+    )
+
+
 # --- Prin API ---
 
 
@@ -350,6 +438,29 @@ def test_a_picture_naming_an_unknown_place_is_rejected_whole(api, database):
     assert response.json()["message"] == (
         "posts[1].place: incidentul incident-8 nu există printre incidentele tabloului."
     )
+
+
+@pytest.mark.parametrize("where", ["gates[0].queue", "gates[1].entries_5m", "staff_pool[0].free"])
+def test_a_picture_with_a_number_out_of_range_is_rejected_whole(api, database, where):
+    response = put(api, with_value(where, 10**400), status=422)
+    assert response.json() == {"code": "invalid", "message": f"{where}: valoarea este peste 1.000.000."}
+    assert database.execute("SELECT count(*) FROM operations_snapshots").fetchone() == (0,)
+    # La limită, tabloul se păstrează.
+    put(api, with_value(where, MAX))
+    assert get(api)["status"] == "ok"
+
+
+def test_a_picture_with_the_staff_gate_among_its_gates_is_rejected_whole(api, database):
+    body = peak()
+    body["gates"].append({**body["gates"][0], "gate_id": "poarta-personal"})
+    response = put(api, body, status=422)
+    assert response.json() == {
+        "code": "invalid",
+        "message": "gates[3].gate_id: poarta poarta-personal este intrarea personalului, fără flux simulat.",
+    }
+    assert database.execute("SELECT count(*) FROM operations_snapshots").fetchone() == (0,)
+    # Un post la intrarea personalului este în regulă.
+    put(api, with_post_at("gate", "poarta-personal"))
 
 
 def test_a_body_that_is_not_json_is_422(api):
@@ -505,3 +616,31 @@ def test_existing_messages_do_not_change_with_a_picture(night, monkeypatch):
     _, passed = stream.until("operations_updated")
     assert passed == ["clock", "positions", "occupancy", "sensors", "aggregates_updated"]
     assert stream.names(4) == ["agent", "positions", "positions", "positions"]
+
+
+# --- Golirea serii pe fluxul live (#349) ---
+
+
+def test_reset_is_announced_once_to_every_open_connection(night, monkeypatch):
+    put(night.api, peak())
+    streams = [Stream(night.api, monkeypatch) for _ in range(2)]
+    for stream in streams:
+        stream.until("operations_updated")
+        stream.until("agent")
+    assert night.api.post("/v1/simulation/reset").status_code == 204
+    for stream in streams:
+        message, _ = stream.until("operations_updated", limit=3)
+        # Golirea golește și lista deciziilor: panoul o recitește (contractul).
+        assert message["topics"] == [*TOPICS, "decisions"]
+        assert message["as_of"].endswith("Z") and "." not in message["as_of"]
+        # Un singur mesaj: tura care vede apoi tabloul lipsă nu mai trimite altul.
+        assert "operations_updated" not in stream.names(8)
+    assert get(night.api) == NO_DATA
+
+
+def test_reset_is_announced_even_without_a_picture(night, monkeypatch):
+    stream = Stream(night.api, monkeypatch)
+    stream.until("agent")
+    assert night.api.post("/v1/simulation/reset").status_code == 204
+    names = stream.names(8)
+    assert names.count("operations_updated") == 1
