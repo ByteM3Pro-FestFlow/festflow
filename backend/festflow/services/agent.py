@@ -106,7 +106,9 @@ Fără nicio cifră, tot `skip_outcome`. Rulează o singură dată deodată pe e
 Un rezultat se păstrează doar dacă rularea contextului pe care s-a măsurat este rularea deciziei;
 altfel nu se păstrează nimic pentru ea, nici acum, nici mai târziu (`due_outcomes` dă doar
 deciziile rulării de acum). Scrierea (`decisions.set_outcome(..., run_id=...)`) mai verifică o
-dată, sub blocările ei, că decizia nu are încă un rezultat și că este a rulării date.
+dată, sub blocările ei, că tabloul păstrat acum este al rulării date (contextul citește tabloul
+de mai multe ori, deci o rulare nouă venită în timpul lui nu trece), că decizia nu are încă un
+rezultat și că este a aceleiași rulări.
 
 **Sarcina de fundal** (`start`, `run`): `main.py` cheamă `start` doar cu `AGENT_ENABLED`. Întâi
 `start` verifică setările buclei (`settings`): `AGENT_POLL_SECONDS` între 0,1 și 60,

@@ -35,6 +35,7 @@ from festflow.services import (
     decisions,
     figures,
     forecast,
+    gate_staffing,
     live,
     operations,
     simulation,
@@ -1767,6 +1768,59 @@ def test_an_outcome_is_never_measured_on_another_runs_figures(evening, database,
     [row] = stored(database)
     assert str(row["id"]) == str(decision.id) and row["run_id"] == "seara-agent-7f3a"
     assert row["outcome"] is None
+    measure(evening)
+    assert stored(database)[0]["outcome"] is None
+
+
+def test_a_run_changed_while_the_context_is_built_stores_no_outcome(
+    evening, database, monkeypatch
+):
+    """`build` citește tabloul de mai multe ori: un tablou al rulării B păstrat după prima citire
+    (aici chiar înainte de necesarul pe porți) dă un context cu `run_id` A și cifre din B.
+    Scrierea vede rularea B păstrată acum și nu păstrează nimic, nici la trecerea următoare."""
+    decision = applied_decision(evening, database)
+    later(evening, 600)
+    engine = engine_of(evening)
+    real = gate_staffing.get_gate_staffing
+    injected = []
+
+    async def get_gate_staffing(*arguments, **keywords):
+        if not injected:
+            injected.append(True)
+            await store(engine, picture(run_id="alta-rulare", vest_staff=3, as_of=after(600)))
+        return await real(*arguments, **keywords)
+
+    monkeypatch.setattr(gate_staffing, "get_gate_staffing", get_gate_staffing)
+    measure(evening)
+    assert injected == [True]
+    [row] = stored(database)
+    assert str(row["id"]) == str(decision.id) and row["outcome"] is None
+    measure(evening)
+    assert stored(database)[0]["outcome"] is None
+
+
+def test_a_run_change_between_the_build_and_the_write_is_now_refused_too(
+    evening, database, monkeypatch
+):
+    """Contextul a fost întreg al rulării A, dar până la scriere a sosit rularea B. Înainte se
+    păstrau cifrele lui A (corecte); acum rezultatul se refuză și el, de partea sigură."""
+    applied_decision(evening, database)
+    later(evening, 600, vest_staff=2)
+    engine = engine_of(evening)
+    real = agent_context.build
+    built = []
+
+    async def build(*arguments, **keywords):
+        context = await real(*arguments, **keywords)
+        if not built:
+            built.append(context.run_id)
+            await store(engine, picture(run_id="alta-rulare", vest_staff=3, as_of=after(600)))
+        return context
+
+    monkeypatch.setattr(agent_context, "build", build)
+    measure(evening)
+    assert built == ["seara-agent-7f3a"]
+    assert stored(database)[0]["outcome"] is None
     measure(evening)
     assert stored(database)[0]["outcome"] is None
 

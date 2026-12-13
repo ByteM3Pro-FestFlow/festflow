@@ -70,9 +70,10 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
 - D10 `list_`: fără `after_revision`, cele mai noi după `decided_at`; cu el, cele cu `revision` mai
   mare, crescător. `revision` din răspuns este ca în contract (`DecisionList`).
 - D11 golirea serii anunță `operations_updated` cu subiectul `decisions` (`announce_reset`).
-- D12 `set_outcome` păstrează rezultatul și anunță decizia, doar dacă decizia nu are încă unul și
-  este a rulării pe care s-a măsurat (`run_id`, dat de apelant); altfel întoarce `None` fără
-  nicio schimbare. `due_outcomes` dă doar deciziile rulării de acum.
+- D12 `set_outcome` păstrează rezultatul și anunță decizia, doar dacă tabloul păstrat acum (citit
+  sub blocări) este al rulării pe care s-a măsurat (`run_id`, dat de apelant), iar decizia nu are
+  încă un rezultat și este a aceleiași rulări; altfel întoarce `None` fără nicio schimbare. O
+  rulare schimbată oricând înainte de scriere refuză rezultatul, iar o rulare nu revine. `due_outcomes` dă doar deciziile rulării de acum.
 - D13 textele de aici sunt în română și spun „decizie”.
 
 Rezultatele comenzilor (`_result_step`, funcție pură): `result_*` și `no_result` doar pentru
@@ -1277,12 +1278,20 @@ async def set_outcome(
 ) -> schemas.Decision | None:
     """D12: păstrează rezultatul măsurat și anunță decizia.
 
-    `run_id` este rularea tabloului pe care s-a măsurat. Scrie doar dacă decizia nu are încă un
-    rezultat și este a acelei rulări; altfel nu schimbă nimic, nu anunță nimic și întoarce `None`.
+    `run_id` este rularea tabloului pe care s-a măsurat. Scrie doar dacă tabloul păstrat acum este
+    al acelei rulări, iar decizia nu are încă un rezultat și este a aceleiași rulări; altfel nu
+    schimbă nimic, nu anunță nimic și întoarce `None`.
     """
     async with engine.begin() as connection:
+        # `_writing` ține deja rândul tabloului `FOR SHARE`: rularea citită aici rămâne până la commit.
         await _writing(connection, event_id)
         await _lock(connection, event_id, decision_id)
+        stored_run = await connection.scalar(
+            select(OperationsSnapshot.run_id).where(OperationsSnapshot.event_id == event_id)
+        )
+        if stored_run is None or stored_run != run_id:
+            # Rularea s-a schimbat oricând înainte de scriere: cifrele pot fi ale altei rulări.
+            return None
         written = await connection.execute(
             update(AgentDecision)
             .where(

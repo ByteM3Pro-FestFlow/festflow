@@ -1075,6 +1075,26 @@ def test_d12_an_outcome_of_another_run_is_not_written(world, database, heard, ru
     assert [str(found) for found in _due(world, after(600))] == [decision["id"]]
 
 
+def test_d12_an_outcome_is_not_written_once_the_stored_picture_is_of_another_run(
+    world, database, heard
+):
+    """Decizia și `run_id` dat sunt ale rulării A, dar tabloul păstrat acum este al rulării B."""
+    decision = record(world, MOVE)
+    send_picture(world, run_id="alta-rulare")
+    # Tabloul noii rulări poate expira propunerea: starea de după el este reperul.
+    before = tuple(stored_outcome(database, decision["id"]))
+    assert before[0] is None
+    count = len(decision_messages(heard))
+    outcome = schemas.DecisionOutcome.model_validate(OUTCOME)
+    assert set_outcome(world, decision["id"], outcome, decision["run_id"]) is None
+    assert tuple(stored_outcome(database, decision["id"])) == before
+    assert len(decision_messages(heard)) == count
+    # Fără niciun tablou, la fel.
+    database.execute("DELETE FROM operations_snapshots")
+    assert set_outcome(world, decision["id"], outcome, decision["run_id"]) is None
+    assert tuple(stored_outcome(database, decision["id"])) == before
+
+
 def test_d12_skip_outcome_keeps_the_revision(world, heard):
     decision = record(world, MOVE)
     count = len(decision_messages(heard))
