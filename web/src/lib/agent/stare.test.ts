@@ -36,8 +36,8 @@ const tablou = (decizii: Decizie[], extra: Partial<TablouAgent> = {}): TablouAge
   porti: [],
   scor: null,
   reguli: [
-    { id: "r1", text: "Berăria Nibiru rămâne cu cel puțin 3 angajați.", adaugataLa: "19:15" },
-    { id: "r2", text: "Notificările pleacă doar după accept.", adaugataLa: "20:02" },
+    { id: "r1", text: "Berăria Nibiru rămâne cu cel puțin 3 angajați.", sursa: "panou" },
+    { id: "r2", text: "Notificările pleacă doar după accept.", sursa: "panou" },
   ],
   oraSerii: "21:40",
   ceas: null,
@@ -409,7 +409,7 @@ test("o decizie pe care serverul nu o mai are rămâne pe ecran, fără butoane,
 
 test("o regulă nouă se adaugă la capătul listei, o singură dată", () => {
   const t = tablou([]);
-  const r = { id: "r3", text: "Nu lăsa medicul singur.", adaugataLa: "21:40" };
+  const r = { id: "r3", text: "Nu lăsa medicul singur.", sursa: "panou" as const };
   const n = aplica(t, { fel: "regula_noua", regula: r });
   assert.deepEqual(n.reguli.map((x) => x.id), ["r1", "r2", "r3"]);
   assert.equal(aplica(n, { fel: "regula_noua", regula: r }), n);

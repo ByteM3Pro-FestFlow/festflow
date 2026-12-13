@@ -62,7 +62,8 @@ type RaspunsRuta = { ok: true; decizie?: Decizie; mod?: ModAgent; stare?: StareA
 const regulaDinRuta = (x: unknown): Regula | null => {
   if (typeof x !== "object" || x === null) return null;
   const r = x as Record<string, unknown>;
-  return typeof r.id === "string" && typeof r.text === "string" && typeof r.adaugataLa === "string" ? { id: r.id, text: r.text, adaugataLa: r.adaugataLa } : null;
+  const sursa = r.sursa === "chat" || r.sursa === "panou" ? r.sursa : null;
+  return typeof r.id === "string" && typeof r.text === "string" ? { id: r.id, text: r.text, sursa } : null;
 };
 
 /** Un răspuns de la rutele panoului: `{ ok }`, cu textul erorii la eșec. Altceva înseamnă că ruta nu a răspuns. */

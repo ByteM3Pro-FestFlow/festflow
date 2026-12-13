@@ -92,7 +92,7 @@ type STreiScoruri = {
   referinte: { faraDispecer: SScor; doarDispecer: SScor } | null;
   vechi?: boolean;
 };
-type SRegula = { id: string; text: string; adaugataLa: string };
+type SRegula = { id: string; text: string; sursa: "chat" | "panou" | null };
 type STablouAgent = {
   mod: SModAgent;
   stare: SStareAgent;

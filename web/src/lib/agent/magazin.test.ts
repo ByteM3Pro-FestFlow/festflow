@@ -74,7 +74,7 @@ const instantaneu = (decizii: Decizie[], revizie: number, extra: Partial<Instant
   decizii: { ok: true, date: { decizii, revizie, necitite: [] } },
   porti: { ok: true, date: [] },
   scor: { ok: true, date: null },
-  reguli: { ok: true, date: [{ id: "r1", text: "Nu lăsa punctul medical sub doi oameni.", adaugataLa: "11:02" }] },
+  reguli: { ok: true, date: [{ id: "r1", text: "Nu lăsa punctul medical sub doi oameni.", sursa: "panou" }] },
   ...extra,
 });
 
@@ -389,7 +389,7 @@ test("o regulă nouă: apare în listă din răspunsul rutei, fără o citire no
   const m = creeazaMagazin(r.transport, c);
   const opreste = m.abonare(() => {});
   await gol();
-  const regula = { id: "r9", text: "Nu lăsa medicul singur.", adaugataLa: "21:40" };
+  const regula = { id: "r9", text: "Nu lăsa medicul singur.", sursa: "panou" as const };
   let corp: unknown;
   r.comanda = (_cale, _metoda, x) => {
     corp = x;
@@ -402,7 +402,7 @@ test("o regulă nouă: apare în listă din răspunsul rutei, fără o citire no
   assert.deepEqual(m.stare().reguli.map((x) => x.id), ["r1", "r9"]);
   assert.equal(r.cereri.filter((x) => x.startsWith("tablou")).length, citiri);
   // Lista citită din nou, care o are și ea, nu o dublează.
-  r.tablou = () => instantaneu([decizie("d1", 10)], 10, { reguli: { ok: true, date: [{ id: "r1", text: "x", adaugataLa: "11:02" }, regula] } });
+  r.tablou = () => instantaneu([decizie("d1", 10)], 10, { reguli: { ok: true, date: [{ id: "r1", text: "x", sursa: "panou" as const }, regula] } });
   r.pe()!.inchis();
   await c.treci(BATAIE_MS);
   assert.deepEqual(m.stare().reguli.map((x) => x.id), ["r1", "r9"]);
@@ -421,7 +421,7 @@ test("o regulă nouă: apare în listă din răspunsul rutei, fără o citire no
 test("magazinul leneș trimite regula nouă tot prin magazinul creat la nevoie", async () => {
   let create = 0;
   const r = retea();
-  r.comanda = () => ({ ok: true, regula: { id: "r9", text: "x", adaugataLa: "21:40" } });
+  r.comanda = () => ({ ok: true, regula: { id: "r9", text: "x", sursa: "panou" } });
   const l = magazinLenes(() => {
     create++;
     return creeazaMagazin(r.transport, ceas());

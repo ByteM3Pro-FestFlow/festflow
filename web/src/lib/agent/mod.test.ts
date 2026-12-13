@@ -15,6 +15,7 @@ import {
   RAND_LINISTIT,
   REGULI,
   textStare,
+  textSursaRegula,
 } from "./mod.ts";
 
 // --- Textele: modul ales și starea agentului ---
@@ -219,10 +220,11 @@ test("evenimentele care nu se potrivesc fazei nu schimbă nimic", () => {
   assert.equal(pasRegula(i, { fel: "cere" }), i);
 });
 
-test("regulile de probă vin de la cea mai veche la cea mai nouă", () => {
-  const ore = TABLOU_PROBA.reguli.map((r) => r.adaugataLa);
-  assert.ok(ore.length >= 2);
-  assert.deepEqual(ore, [...ore].sort());
+test("a doua linie a unei reguli spune sursa, nu ora; o sursă necunoscută nu are a doua linie", () => {
+  assert.equal(textSursaRegula("chat"), "Adăugată din chat");
+  assert.equal(textSursaRegula("panou"), "Scrisă în panou");
+  assert.equal(textSursaRegula(null), null);
+  assert.deepEqual(TABLOU_PROBA.reguli.map((r) => textSursaRegula(r.sursa)), ["Scrisă în panou", "Adăugată din chat"]);
 });
 
 // --- Renunțarea la PIN: totul revine cum era, fără mesaj ---

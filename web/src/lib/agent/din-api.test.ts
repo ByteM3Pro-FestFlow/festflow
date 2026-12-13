@@ -540,7 +540,7 @@ test("scorul: câmpurile au minim 0 în contract, deci o valoare negativă este 
 test("regulile din exemplul contractului", () => {
   assert.deepEqual(reguliDinApi(REGULI), {
     ok: true,
-    valoare: [{ id: "91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f", text: "Nu lăsa punctul medical sub doi oameni.", adaugataLa: "11:02" }],
+    valoare: [{ id: "91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f", text: "Nu lăsa punctul medical sub doi oameni.", sursa: "panou" }],
   });
   assert.equal(reguliDinApi({ policies: [{ id: "x" }] }).ok, false);
 });
@@ -548,8 +548,10 @@ test("regulile din exemplul contractului", () => {
 test("o singură regulă (răspunsul lui addPolicy), cu aceeași formă ca în listă", () => {
   assert.deepEqual(regulaDinApi(REGULI.policies[0]), {
     ok: true,
-    valoare: { id: "91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f", text: "Nu lăsa punctul medical sub doi oameni.", adaugataLa: "11:02" },
+    valoare: { id: "91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f", text: "Nu lăsa punctul medical sub doi oameni.", sursa: "panou" },
   });
+  const cu = (source: unknown) => regulaDinApi({ ...REGULI.policies[0], source });
+  assert.deepEqual([cu("chat"), cu("human"), cu("robot"), cu(undefined), cu("toString")].map((r) => (r.ok ? r.valoare.sursa : "eroare")), ["chat", "panou", null, null, null]);
   for (const rau of [null, [], { id: "x" }, { ...REGULI.policies[0], created_at: "ieri" }, { ...REGULI.policies[0], text: 3 }])
     assert.equal(regulaDinApi(rau).ok, false, JSON.stringify(rau));
 });
