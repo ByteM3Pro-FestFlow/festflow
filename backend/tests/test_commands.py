@@ -6,9 +6,12 @@ controlează scriind `created_at` direct în bază sau dând `now` lui `expire_s
 
 import asyncio
 import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 from pydantic import TypeAdapter, ValidationError
@@ -469,23 +472,44 @@ def test_different_results_racing_keep_exactly_one(api, database):
     assert row["result"] == (APPLIED if kept[0].status == "applied" else REFUSED)
 
 
-def test_enqueue_from_two_transactions_never_shares_a_sequence(api):
-    engine = api.app.state.engine
+def test_a_poller_following_after_misses_no_command_while_many_are_enqueued(api):
+    """Zece tranzacții pun comenzi în coadă deodată și se încheie în altă ordine decât au început.
 
-    async def one():
+    Un cititor care cere mereu `after` = ultimul `sequence` văzut le primește pe toate: fără
+    `order_lock`, o tranzacție care a luat un număr mai mic și s-a încheiat mai târziu ar fi sărită.
+    """
+    engine = api.app.state.engine
+    action = ACTION.validate_python(LANES)
+    delays = [0.09, 0.0, 0.07, 0.01, 0.05, 0.03, 0.08, 0.02, 0.06, 0.04]
+
+    async def one(delay):
         async with engine.begin() as connection:
             command = await commands.enqueue(
-                connection, event_id=EVENT, issuer="agent", action=ACTION.validate_python(LANES)
+                connection, event_id=EVENT, issuer="agent", action=action
             )
-            # Ambele tranzacții sunt deschise în același timp.
-            await asyncio.sleep(0.05)
-            return command.sequence
+            # Tranzacția rămâne deschisă după ce a luat numărul.
+            await asyncio.sleep(delay)
+        return command.sequence
+
+    async def poller(done):
+        seen, cursor = [], 0
+        while not (done.is_set() and len(seen) == len(delays)):
+            page = await commands.pending(engine, cursor)
+            seen += [command.sequence for command in page.commands]
+            cursor = max([cursor, *seen])
+            await asyncio.sleep(0.005)
+        return seen
 
     async def together():
-        return await asyncio.gather(one(), one(), one())
+        done = asyncio.Event()
+        watching = asyncio.ensure_future(poller(done))
+        sequences = await asyncio.gather(*(one(delay) for delay in delays))
+        done.set()
+        return sequences, await asyncio.wait_for(watching, timeout=10)
 
-    sequences = api.portal.call(together)
-    assert len(set(sequences)) == 3
+    sequences, seen = api.portal.call(together)
+    assert len(set(sequences)) == len(delays)
+    assert sorted(seen) == sorted(sequences)
 
 
 def test_a_later_enqueue_waits_until_an_open_one_commits(api):
@@ -573,8 +597,9 @@ def test_the_verdict_follows_the_stored_status():
         ({"hidden": False, "value": 9}, {"hidden": True}),
         ({"hidden": False, "value": 10}, {"hidden": False, "value": 10}),
         ({"hidden": True, "value": 40}, {"hidden": True}),
+        ({"hidden": False}, {"hidden": True}),
     ],
-    ids=["zero", "three", "nine", "ten", "hidden-with-value"],
+    ids=["zero", "three", "nine", "ten", "hidden-with-value", "shown-without-value"],
 )
 def test_the_notified_count_follows_the_threshold(notified, kept):
     assert commands.normalise_notified(notified) == kept
@@ -669,3 +694,121 @@ def test_a_new_run_leaves_another_events_commands_alone(api, database, other_eve
     assert statuses(database, queued) == ["expired"]
     assert stored(database, elsewhere)["status"] == "pending"
     assert [command["id"] for command in polled(api)] == [str(elsewhere)]
+
+
+# --- Golirea serii și citirea cozii (blocarea serii înaintea oricărui rând) ---
+
+RESET = "/v1/simulation/reset"
+
+
+def fill_applied(database, count: int) -> None:
+    """Comenzi cu rezultat, ca planul citirii să folosească indexul `(status, sequence)`."""
+    database.execute(
+        "INSERT INTO simulation_commands (id, event_id, run_id, issuer, action, status, result) "
+        "SELECT gen_random_uuid(), %s, 'run-a', 'agent', %s, 'applied', %s "
+        "FROM generate_series(1, %s)",
+        [EVENT, Jsonb(LANES), Jsonb(APPLIED), count],
+    )
+
+
+def stale(database):
+    """O comandă `pending` care a trecut de termen."""
+    command_id = uuid4()
+    database.execute(
+        "INSERT INTO simulation_commands (id, event_id, run_id, issuer, action, created_at) "
+        "VALUES (%s, %s, 'run-a', 'agent', %s, now() - interval '5 minutes')",
+        [command_id, EVENT, Jsonb(LANES)],
+    )
+    return command_id
+
+
+def shuffled_stale(database, count: int) -> list:
+    """Comenzi expirate a căror ordine în tabel este inversa ordinii din index.
+
+    Fiecare UPDATE mută rândul la capătul tabelului, deci golirea (care șterge în ordinea din
+    tabel) și citirea cozii (care merge pe index, după `sequence`) le iau în ordini opuse.
+    """
+    created = [stale(database) for _ in range(count)]
+    for command_id in reversed(created):
+        database.execute(
+            "UPDATE simulation_commands SET created_at = created_at - interval '1 second' "
+            "WHERE id = %s",
+            [command_id],
+        )
+    database.execute("ANALYZE simulation_commands")
+    return created
+
+
+def answer(api, method: str, path: str):
+    """Codul răspunsului sau excepția ridicată de server, ca text."""
+    try:
+        return getattr(api, method)(path).status_code
+    except Exception as error:  # noqa: BLE001 — testul vrea să vadă orice eroare
+        return f"{type(error).__name__}: {str(error)[:200]}"
+
+
+def test_a_reset_racing_a_poll_never_deadlocks(api, database, postgres_dsn):
+    """Scenariul verificării: citirea ia rândurile pe index, golirea în ordinea din tabel.
+
+    A treia conexiune ține o comandă din mijloc, ca citirea să rămână la jumătatea rândurilor cât
+    pornește golirea. Fără blocarea serii la citire, cele două se blocau reciproc.
+    """
+    fill_applied(database, 10_000)
+    # Ordinea din tabel este C, B, A, iar cea din index A, B, C: rândul ținut este B.
+    middle = shuffled_stale(database, 3)[1]
+    holder = psycopg.connect(postgres_dsn)
+    try:
+        holder.execute("SELECT 1 FROM simulation_commands WHERE id = %s FOR UPDATE", [middle])
+        with ThreadPoolExecutor(2) as pool:
+            poll = pool.submit(answer, api, "get", POLL)
+            time.sleep(0.5)
+            reset = pool.submit(answer, api, "post", RESET)
+            time.sleep(1.0)
+            holder.commit()
+            results = (poll.result(timeout=30), reset.result(timeout=30))
+    finally:
+        holder.close()
+    assert results == (200, 204)
+    assert database.execute("SELECT count(*) FROM simulation_commands").fetchone() == (0,)
+
+
+def test_polls_and_resets_racing_never_raise(api, database):
+    fill_applied(database, 2_000)
+    shuffled_stale(database, 10)
+    calls = [("get", POLL)] * 20 + [("post", RESET)] * 5
+    # Golirile printre citiri, nu toate la sfârșit.
+    calls = [calls[index] for index in (0, 20, 1, 2, 3, 21, 4, 5, 6, 7, 22, 8, 9, 10, 11, 23,
+                                        12, 13, 14, 15, 24, 16, 17, 18, 19)]  # fmt: skip
+    with ThreadPoolExecutor(8) as pool:
+        futures = [pool.submit(answer, api, method, path) for method, path in calls]
+        results = [future.result(timeout=60) for future in futures]
+    assert results == [200 if method == "get" else 204 for method, _ in calls]
+
+
+def test_a_poll_with_nothing_to_expire_does_not_wait_for_writers(api):
+    """Blocarea serii este comună între cei care scriu: o citire nu așteaptă un `enqueue` deschis
+    și nici o altă citire deschisă."""
+    engine = api.app.state.engine
+    action = ACTION.validate_python(LANES)
+
+    async def scenario():
+        async with engine.connect() as writer, engine.connect() as other_poll:
+            writing = await writer.begin()
+            await commands.enqueue(writer, event_id=EVENT, issuer="agent", action=action)
+            polling = await other_poll.begin()
+            await commands.expire_stale(other_poll)
+            # Amândouă țin blocarea serii (și `enqueue` pe cea de ordine) până la commit.
+            page = await asyncio.wait_for(commands.pending(engine), timeout=2)
+            await polling.commit()
+            await writing.commit()
+        return page
+
+    assert api.portal.call(scenario).commands == []
+    assert len(polled(api)) == 1
+
+
+def test_expire_stale_can_be_called_alone(api, database):
+    command = enqueue(api)
+    age(database, command.id, 31)
+    assert call(api, commands.expire_stale) == [command.id]
+    assert stored(database, command.id)["status"] == "expired"
