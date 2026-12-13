@@ -87,6 +87,11 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
   /** Cresc la fiecare mesaj live `agent` (și la un mod schimbat de om) și `clock`: o citire pornită înainte e mai veche. */
   let versiuneAgent = 0;
   let versiuneCeas = 0;
+  /**
+   * Crește când se termină o adăugare sau o ștergere de regulă din pagină: o listă a regulilor citită de o cerere
+   * pornită înainte nu o știe, deci nu se folosește (altfel regula salvată ar dispărea până la citirea următoare).
+   */
+  let versiuneReguli = 0;
 
   let fluxDeschis = false;
   /** Fluxul a căzut de la ultima deschidere: la revenire se citește tot tabloul. */
@@ -135,6 +140,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
     const e = epoca;
     const va = versiuneAgent;
     const vc = versiuneCeas;
+    const vr = versiuneReguli;
     const revizieLaPornire = revizie;
     const pornita = timp.acum();
     for (const p of parti) citita.set(p, pornita);
@@ -152,6 +158,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
     // Un mesaj live venit cât citirea era pe drum e mai nou decât ea.
     if (vc !== versiuneCeas) inst.ceas = null;
     if (va !== versiuneAgent) delete inst.agent;
+    if (vr !== versiuneReguli) delete inst.reguli;
     // O golire a serii în timpul citirii: lista e dinainte, deci nu se folosește; urmează alta.
     if (e !== epoca) delete inst.decizii;
     for (const p of TOATE) {
@@ -361,6 +368,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
         }
         return { ok: false, mesaj: r.text };
       } finally {
+        versiuneReguli++;
         trimite({ fel: "zbor_regula", id, inZbor: false });
       }
     },
@@ -372,6 +380,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
    */
   async function adaugaRegula(text: string): Promise<Raspuns> {
     const r = await trimiteComanda("/api/server/agent/reguli", "POST", { text });
+    versiuneReguli++;
     if (!r) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
     if (!r.ok && r.cod === "anulat") return ANULAT;
     if (!r.ok) return { ok: false, mesaj: r.text };

@@ -418,6 +418,53 @@ test("o regulă nouă: apare în listă din răspunsul rutei, fără o citire no
   opreste();
 });
 
+test("o listă de reguli pornită înainte de o adăugare sau o ștergere din pagină nu o anulează", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  assert.deepEqual(m.stare().reguli.map((x) => x.id), ["r1"]);
+  // O citire a tabloului rămâne pe drum (fluxul a căzut, bătaia cere tot).
+  let raspunde: (i: InstantaneuAgent) => void = () => {};
+  r.tablou = () => new Promise((g) => (raspunde = g));
+  r.pe()!.inchis();
+  await c.treci(BATAIE_MS);
+  // Cât e pe drum, omul salvează o regulă.
+  const noua = { id: "r9", text: "Nu lăsa medicul singur.", sursa: "chat" as const };
+  r.comanda = () => ({ ok: true, regula: noua });
+  assert.deepEqual(await m.adaugaRegula(noua.text), { ok: true });
+  // Lista veche ajunge după: nu o știe pe r9, deci nu se folosește.
+  raspunde(instantaneu([decizie("d1", 10)], 10));
+  await gol();
+  assert.deepEqual(m.stare().reguli.map((x) => x.id), ["r1", "r9"]);
+  // O citire pornită după salvare se folosește, ca de obicei.
+  r.tablou = () => instantaneu([decizie("d1", 10)], 10, { reguli: { ok: true, date: [noua] } });
+  await c.treci(BATAIE_MS);
+  assert.deepEqual(m.stare().reguli.map((x) => x.id), ["r9"]);
+  // La fel pentru o ștergere: lista veche, cu regula ștearsă, nu o aduce înapoi.
+  r.tablou = () => new Promise((g) => (raspunde = g));
+  await c.treci(BATAIE_MS);
+  r.comanda = () => ({ ok: true });
+  assert.deepEqual(await m.comenzi.stergeRegula("r9"), { ok: true });
+  raspunde(instantaneu([decizie("d1", 10)], 10, { reguli: { ok: true, date: [noua] } }));
+  await gol();
+  assert.deepEqual(m.stare().reguli, []);
+  opreste();
+});
+
+test("o regulă nouă la care omul renunță în fereastra PIN-ului: nimic adăugat, fără mesaj", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.comanda = () => ({ ok: false, cod: "anulat", text: "Comanda nu a fost trimisă." });
+  assert.deepEqual(await m.adaugaRegula("x"), { ok: false, mesaj: "", anulat: true });
+  assert.deepEqual(m.stare().reguli.map((x) => x.id), ["r1"]);
+  opreste();
+});
+
 test("magazinul leneș trimite regula nouă tot prin magazinul creat la nevoie", async () => {
   let create = 0;
   const r = retea();
