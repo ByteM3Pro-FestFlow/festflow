@@ -81,7 +81,8 @@ def test_protocol_shapes():
     e.advance(60)
     status = e.status()
     staffing = status["staffing"]
-    assert set(staffing) == {"auto", "staff", "needs", "decisions", "score"}
+    assert set(staffing) == {"auto", "staff", "free", "orders", "needs", "decisions", "score"}
+    assert set(staffing["free"]) == {"poarta", "securitate", "medical"} and staffing["orders"] == []
     assert staffing["auto"] is True and len(staffing["staff"]) == 16
     for row in staffing["staff"]:
         assert set(row) == {
@@ -90,6 +91,7 @@ def test_protocol_shapes():
             "label",
             "state",
             "pinned",
+            "order",
             "post",
             "task",
             "need_id",

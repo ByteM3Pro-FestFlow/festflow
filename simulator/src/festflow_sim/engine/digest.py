@@ -158,13 +158,16 @@ for _section, _names in {
         "ticketless_entries arrivals AX AY BX BY T0 T1 NEXT_T STATE FLAGS ZONE DEST EDGE "
         "ONMAP KIND INS MAN"
     ),
-    "groups": "groups held waves _pending_groups",
+    "groups": "groups held waves _pending_groups notifications _notify_seq",
     "gates": "gates",
     "zones": (
         "zone_people zone_staff zone_closed zone_capacity zone_pull zone_in zone_out "
         "dwell_sum dwell_n zone_gate edge_n edge_closed _dist _next arena _zone_centroids"
     ),
-    "staff": ("staff_list edge_stewards needs _need_since decisions dispatch_score _gate_joined"),
+    "staff": (
+        "staff_list edge_stewards needs _need_since decisions dispatch_score _gate_joined "
+        "orders staff_order"
+    ),
     "challenges": "challenges _challenge_seq incidents _incident_seq network_down",
     "stands": (
         "q_len q_arrivals q_served q_abandoned q_nearby q_max_wait q_credit q_servers "
@@ -177,7 +180,7 @@ for _section, _names in {
         "ph_enter ph_exit per_enter per_exit fixes fixes_ignored ev_counts"
     ),
     "heap": "_heap",
-    "generators": "rng nprng queue_rng",
+    "generators": "rng nprng queue_rng notify_rng",
     "autowalk": "autowalks playback_speed",
     "sensors": "sensor_window_s _sensor_start _sensor_epoch sensor_sent",
     "programme": "perfs",

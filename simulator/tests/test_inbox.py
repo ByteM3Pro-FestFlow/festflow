@@ -37,7 +37,7 @@ import pytest
 
 from festflow_sim import inbox
 from festflow_sim import publisher as publisher_mod
-from festflow_sim.engine import CommandError
+from festflow_sim.engine import CommandError, notify
 from festflow_sim.engine.core import STAFF
 from festflow_sim.operations import build_picture
 from festflow_sim.publisher import COMMANDS_PATH, OPERATIONS_PATH, Publisher
@@ -466,10 +466,10 @@ def test_notify_audiences(target, audience):
 
 def test_notify_text_is_cut_to_what_the_engine_takes():
     e = stub()
-    text = "Ă" * 180  # the contract allows 180, the engine's `notify` keeps 140
+    text = "Ă" * 200  # the contract and the engine's `notify` both stop at 180
     action = {"kind": "notify_visitors", "target": {"kind": "zone", "id": "arena"}, "message": text}
     assert inbox.apply(e, command(action), RUN)["status"] == "applied"
-    assert len(e.calls[-1][0]["text"]) <= inbox.NOTIFY_TEXT_MAX
+    assert len(e.calls[-1][0]["text"]) == inbox.NOTIFY_TEXT_MAX == notify.TEXT_MAX == 180
 
 
 @pytest.mark.skipif(
@@ -523,6 +523,32 @@ def test_without_the_pieces_staff_and_notify_are_unsupported_for_now():
         assert state(e) == before
         if action["kind"] != "notify_visitors":
             assert "personal" in result["reason"]["message"]
+
+
+def test_describing_a_malformed_action_never_raises():
+    """The log line and the page describe whatever the queue holds: fields of a type the
+    contract does not allow get a neutral text, and the command itself is refused."""
+    e = make("teren-gol")
+    broken = [
+        {"kind": "move_staff", "role": ["gate"], "count": 1, "to": {"kind": "gate", "id": "x"}},
+        {"kind": "move_staff", "role": "gate", "count": 1, "to": {"kind": [], "id": {}}},
+        {"kind": "move_staff", "role": {"a": 1}, "count": [], "to": [], "from": {"kind": {}}},
+        {"kind": "set_gate_lanes", "gate_id": ["poarta-est"], "lanes": 3},
+        {"kind": "set_zone_closed", "zone_id": {"x": 1}, "closed": True},
+        {"kind": "notify_visitors", "target": {"kind": [1], "id": [2]}, "message": 5},
+        {"kind": ["x"]},
+        [],
+        None,
+    ]
+    for action in broken:
+        text = inbox.describe(e, action)
+        assert isinstance(text, str) and text
+        c = command(action) if isinstance(action, dict) else {"id": "x", "action": action}
+        before = state(e)
+        result = inbox.apply(e, c, RUN)
+        assert result["status"] == "refused" and state(e) == before
+        level, kind, line = inbox.log_entry(e, c, result)
+        assert level == "warn" and isinstance(line, str) and line
 
 
 # ---------------------------------------------------------------------- 2. undo round trip

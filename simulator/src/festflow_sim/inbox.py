@@ -43,7 +43,7 @@ KINDS = (
 ROLE = {"gate": "poarta", "security": "securitate", "medical": "medical"}
 ROLE_TEXT = {"gate": "de poartă", "security": "de securitate", "medical": "medical"}
 MESSAGE_MAX = 300  # the contract's `Refusal.message`
-NOTIFY_TEXT_MAX = 140  # what the engine's `notify` keeps; the contract allows 180
+NOTIFY_TEXT_MAX = 180  # the contract's limit, and the engine's (`notify.TEXT_MAX`)
 MAX_LANES = 40
 MAX_COUNT = 20
 CODE = re.compile(r"^[a-z0-9]+(_[a-z0-9]+)*$")
@@ -354,7 +354,7 @@ def _move_staff(engine, action: dict, command: dict) -> dict:
     if action.get("from") is not None:
         c["from"] = _place(action["from"], "from")
     result = _issue(engine, c, command)
-    return {"staff_moved": int(result.get("moved", count))}
+    return {"staff_moved": int(result["moved"])}
 
 
 def _release_staff(engine, action: dict, command: dict) -> dict:
@@ -455,7 +455,16 @@ def _name(engine, kind: str, pid) -> str:
 
 
 def describe(engine, action) -> str:
-    """What the action asks, in Romanian, with the places' names and no person."""
+    """What the action asks, in Romanian, with the places' names and no person. Never
+    raises: it is called for the log and for the page on whatever the queue holds, and a
+    field of the wrong type there must not stop the control room."""
+    try:
+        return _describe(engine, action)
+    except Exception:  # a field of a type the contract does not allow
+        return "o comandă cu câmpuri greșite"
+
+
+def _describe(engine, action) -> str:
     if not isinstance(action, dict):
         return "o comandă fără acțiune"
     kind = action.get("kind")

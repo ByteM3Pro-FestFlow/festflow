@@ -86,7 +86,7 @@ Setările: 6.000 de oameni din program, dispecerul pornit, 2 oameni de poartă l
 | 1 | `tren`: val de la tren la Acces rapid Est | 18:40–19:25 | 0:34 | 24× (18:38–19:12) | Un tren anunțat la 18:40 aduce 1.200 de oameni între 19:00 și 19:07. Dispecerul îi vede abia cu cinci minute înainte, iar personalul ajunge când coada s-a format | La anunț: 8 oameni de poartă și de securitate la Acces rapid Est și 4 culoare în loc de 2, eliberați la 19:25 |
 | 2 | `poarta`: Acces rapid Vest se blochează | 19:45–20:20 | 2:25 | 24× (19:43–20:12) | 1.500 de oameni pentru Oscar ajung la Vest între 19:40 și 19:50; la 19:45 poarta se blochează 12 minute. Coada ocolește și ajunge la Est după 8–14 minute, iar personalul vine după ea | La blocare: 8 oameni și 4 culoare la Acces rapid Est, înainte să ajungă coada |
 | 3 | `baruri`: două baruri din Arena, fără personal | 20:40–21:15 | 3:59 | 24× (20:38–21:00) | La schimbul de tură de la 20:40, barurile 10 și 12 din Arena rămân cu câte un singur barman în loc de 20. În 1–3 minute coada trece de 10 minute și oamenii renunță; barurile din Berărie sunt libere. La 21:15 vine tura următoare și cozile se golesc în câteva minute. Dispecerul nu se ocupă de standuri | La primul semn: patru barmani la fiecare dintre cele două baruri, până la 21:15 |
-| 4 | `zona`: Muzeul Planetelor pierde public | 21:35–22:25 | 5:18 | 72×, apoi 24× (21:55–22:20) | Muzeul atrage mult mai puțin; pe la 22:10 partea lui din public scade cu peste 35% și panoul îl trece la „Zone de promovat” | O notificare care promovează zona (comanda vine într-un task ulterior) |
+| 4 | `zona`: Muzeul Planetelor pierde public | 21:35–22:25 | 5:18 | 72×, apoi 24× (21:55–22:20) | Muzeul atrage mult mai puțin; pe la 22:10 partea lui din public scade cu peste 35% și panoul îl trece la „Zone de promovat” | La un minut după ce panoul o trece la „Zone de promovat”: o notificare către toată incinta, cu Muzeul Planetelor propus |
 | 5 | `medical`: urgență medicală în Arena, fără medic acolo | 22:45–23:20 | 7:02 | 24× (22:43–23:15) | Lil Tecca cântă în Arena (22:25–00:00): peste 1.600 de oameni la 22:45, tot mai mulți spre A$AP Rocky, dar niciun medic. La 23:00, o urgență în Arena cere doi medici. Dispecerul trimite primul medic abia atunci, de la punctul de prim ajutor | Medicul cel mai apropiat așteaptă în Arena; se mută doar medici, nimeni nu e luat de la o poartă |
 | 6 | `intarziere`: A$AP Rocky întârzie | 23:40–00:30 | 8:38 | 72× | A$AP Rocky începe la 00:15 în loc de 00:00, iar prognoza concertului se mută | Nimic de făcut în simulator |
 
@@ -104,17 +104,19 @@ Orele sunt și în scenariu, ca listă de citit de program (`[[moments]]`, cu `i
 | 2. Oameni × minute la coada de la Est, 19:45–20:20 | 15.446 | 4.112 | 240 |
 | 3. Minute cu peste 10 minute de așteptare la barurile 10 și 12, 20:40–21:15 | 34 și 34 | 33 și 34 | 1 și 6 |
 | 3. Renunțați la barurile 10 și 12, 20:40–21:15 | 362 | 389 | 11 |
-| 3. Cea mai lungă așteptare la un bar din Arena în restul serii (fără 20:40–21:30) | 62 s | 50 s | 50 s |
+| 3. Cea mai lungă așteptare la un bar din Arena în restul serii (fără 20:40–21:30) | 62 s | 50 s | 72 s |
 | 3. Cea mai lungă așteptare la barurile din Berărie, 20:40–21:15 | 56 s | 48 s | 32 s |
 | 4. „De promovat” după regula panoului, prima dată | 22:11 | 22:10 | 22:09 |
+| 4. „De promovat”, ultima dată până la 22:25 | 22:25 | 22:25 | 22:18 |
+| 4. Oameni în Muzeul Planetelor la 22:25 | 105 | 99 | 747 |
 | 5. Urgența medicală din Arena: primul medic ajunge după | pierdută | 155 s | 0 s |
-| Toată seara: minute în care a lipsit câte un om | 4.174,5 | 367,5 | 289,0 |
+| Toată seara: minute în care a lipsit câte un om | 4.174,5 | 367,5 | 307,5 |
 | Toată seara: provocări rezolvate / pierdute | 1 / 2 | 3 / 0 | 3 / 0 |
-| Toată seara: oameni × minute la intrări (cozi plus ocolul de la poarta blocată) | 45.377,6 | 21.390,1 | 14.687,0 |
-| din care la cozile porților | 29.405 | 7.860 | 1.851 |
+| Toată seara: oameni × minute la intrări (cozi plus ocolul de la poarta blocată) | 45.377,6 | 21.390,1 | 14.662,0 |
+| din care la cozile porților | 29.405 | 7.860 | 1.826 |
 | din care pe ocolul de la Acces rapid Vest, cât e blocată | 15.972,6 | 13.530,1 | 12.836,0 |
 
-Momentul 4 nu are încă un răspuns în simulator. Cifrele sunt pentru sămânța implicită (12); testele le verifică și pe sămânța 31, iar pragurile lor vin din cea mai slabă dintre semințele 12, 5 și 31 (cifrele tuturor sunt în comentariile din `tests/test_seara_agent.py`). Cifrele sunt măsurate cu regulile porții închise din #297: minutele pierdute pe ocol intră în totalul intrărilor și nu depind aproape deloc de răspuns, fiindcă drumul până la cealaltă poartă e același.
+La momentul 4, notificarea de la 22:11 ajunge la 1.838 de telefoane; 217 grupuri (654 de oameni) merg la muzeu, ca vizitatori liberi. Partea care reacționează (35%) este o presupunere a simulării. Cei 650 de oameni în plus din muzeu cer și pază acolo, de aceea minutele în care a lipsit câte un om cresc puțin față de varianta fără notificare. Cifrele sunt pentru sămânța implicită (12); testele le verifică și pe sămânța 31, iar pragurile lor vin din cea mai slabă dintre semințele 12, 5 și 31 (cifrele tuturor sunt în comentariile din `tests/test_seara_agent.py`). Cifrele sunt măsurate cu regulile porții închise din #297: minutele pierdute pe ocol intră în totalul intrărilor și nu depind aproape deloc de răspuns, fiindcă drumul până la cealaltă poartă e același.
 
 **Ce face fiecare parte a răspunsului bun la porți.** Doar culoarele în plus, fără oameni trimiși, aproape nu schimbă nimic la tren (172 s în loc de 177 s): cu mai multe culoare, dispecerul trimite mai puțin personal. La poarta blocată, tot doar culoarele duc așteptarea de la Est de la 500 s la 171 s. Oamenii și culoarele împreună dau 22 s și 27 s.
 
@@ -204,6 +206,30 @@ Fiecare mutare apare în jurnal cu motivul ei, de exemplu „Trimit Securitate 4
 - **Cea mai lungă așteptare poate ieși mai mică cu o poartă închisă.** Un val care face drumul ocolit sosește mai rar la cealaltă intrare, deci coada de acolo poate fi mai scurtă decât ar fi fost la poarta închisă. Pe terenul gol, un val de 2.500 de oameni a avut 953 s fără închidere și 738 s cu poarta lui închisă; minutele-om lipsă au fost 163,0, respectiv 162,5. În oameni × minute la intrări se vede însă costul: 20.967 față de 42.487.
 
 Numerele din textele dispecerului (jurnal, nevoi, provocări) au virgulă zecimală.
+
+### Ordine pentru personal
+
+Camera de control mută oamenii unul câte unul. Agentul de operațiuni nu vede oameni, ci roluri și numere: „doi oameni de poartă la Acces rapid Vest”. Pentru el sunt două comenzi ale motorului, în `engine/orders.py`: `staff_send` (rol, număr, destinație, opțional de unde) și `staff_free` (ordinul). Coada de comenzi le cheamă pentru `move_staff` și `release_staff`.
+
+- **Cine poate fi luat.** Fără plecare, doar oamenii liberi: nefixați, fără provocare, în patrulare sau ajunși la un post peste ce cere nevoia lui. Este aceeași regulă care dă `staff_pool.free` din tabloul operațional și `staffing.free` din camera de control; un test le compară pe toată seara. Cu plecare, doar cei cu postul acolo: întâi cei nefixați, apoi cei ținuți de un ordin mai vechi. Cei fixați de mână nu se iau, iar dintr-o poartă cu așteptarea peste țintă nu pleacă nimeni.
+- **Cine pleacă.** Cei care ajung cel mai repede, apoi id-ul cel mai mic. Niciun număr la întâmplare: o seară fără ordine este aceeași ca înainte, iar aceleași ordine la aceleași ore dau aceeași seară.
+- **Totul sau nimic.** Un ordin refuzat nu schimbă nimic; refuzul are un cod stabil și un text fără numele vreunui om.
+- **Unde.** O poartă, o zonă, o alee sau o provocare la care se răspunde cu oameni. Un medic poate fi trimis să aștepte într-o zonă: nu acoperă nicio nevoie acolo, dar este aproape când se întâmplă ceva (momentul `medical` din `seara-agent`).
+- **Când se termină.** La `staff_free`, la sfârșitul provocării la care i-a trimis ordinul, când omul iese din tură, când camera de control îl mută sau îl eliberează de mână și la sfârșitul serii.
+
+Câmpurile, răspunsurile și codurile de refuz sunt în `PROTOCOL.md`, „Ordine pentru personal”.
+
+### Notificări către vizitatori
+
+Agentul poate anunța vizitatorii: „Muzeul Planetelor este liber acum”, „barurile din Berărie sunt libere”. Comanda motorului este `notify` (`engine/notify.py`); coada de comenzi o cheamă pentru `notify_visitors`.
+
+- **Ajunge doar la telefoanele cu aplicația** din locul ales: o zonă, raza unui stand, o intrare, o regiune sau toată incinta.
+- **Cu o zonă propusă**, o parte dintre grupurile atinse merg acolo, ca oameni liberi. Partea implicită este 35%: o presupunere a simulării, nu o cifră măsurată.
+- **Nu pleacă** cei dirijați de mână, cei care pleacă acasă, cei pe care zona nu îi primește și fanii al căror concert cântă acum sau începe în cel mult 30 de minute.
+- **Alegerea** se trage dintr-un generator al notificărilor, separat de al serii: o seară fără notificări este aceeași ca înainte, iar aceeași notificare la aceeași oră dă aceeași seară.
+- **Ce lipsește:** propunerea unei alte intrări (mutarea oamenilor între porți) și scurtarea pe loc a cozilor de la standurile din locul părăsit. Acesta este răspunsul la momentul `zona` din `seara-agent`, verificat în `tests/test_seara_agent.py`.
+
+Câmpurile și refuzurile sunt în `PROTOCOL.md`, „Notificări către vizitatori”.
 
 ### Senzorii din incintă
 
@@ -458,12 +484,12 @@ Un `after` pe care backend-ul nu îl recunoaște (404 sau 422) face ca citirea s
 | `set_stand_open` | `stand` cu `open` | `previous_open` | `unknown_place` |
 | `set_zone_closed` | `zone` cu `closed` | `previous_closed` | zonă necunoscută: `unknown_place`; perimetrul, pe care backend-ul îl știe, dar motorul nu îl poate închide: `unsupported_place` |
 | `set_path_closed` | `path` cu `closed` | `previous_closed` | `unknown_place` |
-| `notify_visitors` | `notify`: ținta devine `audience` (zonă, poartă de intrare, stand prin senzorul lui; perimetrul înseamnă toată incinta), alternativa devine `suggest`, textul se taie la 140 de caractere | `notified`: `{hidden: false, value: n}` pentru 0 și de la 10 în sus, `{hidden: true}` între 1 și 9 | alee sau incident: `unsupported_place`; poartă propusă altora decât celor de la o poartă, sau invers: `unsupported_place`; zonă sau poartă propusă închisă: `conflict`; restul, codul motorului |
+| `notify_visitors` | `notify`: ținta devine `audience` (zonă, poartă de intrare, stand prin senzorul lui; perimetrul înseamnă toată incinta), alternativa devine `suggest`, textul se taie la 180 de caractere | `notified`: `{hidden: false, value: n}` pentru 0 și de la 10 în sus, `{hidden: true}` între 1 și 9 | alee sau incident: `unsupported_place`; poartă propusă altora decât celor de la o poartă, sau invers: `unsupported_place`; zonă sau poartă propusă închisă: `conflict`; restul, codul motorului |
 | `set_dispatcher` | `set` `dispatcher` | `previous_enabled` | — |
 
 Înaintea oricărei acțiuni: o comandă cu `run_id` al altei rulări este refuzată cu `stale_run` (fără `run_id` se aplică); după sfârșitul serii, `finished`; un `kind` necunoscut, `unsupported_action`. Orice alt refuz al motorului este `invalid_command`, cu mesajul lui. Un refuz nu schimbă nimic. Mesajele au cel mult 300 de caractere și nu numesc niciun angajat: un mesaj al motorului care ar numi unul este înlocuit cu un text neutru. O eroare a motorului care nu este un refuz se scrie în jurnal ca `error` și primește `invalid_command`, cu un mesaj neutru; camera de control merge mai departe.
 
-**Ce lipsește încă din motor.** Ordinele pentru personal (`staff_send`, `staff_free`, codurile de refuz ale motorului), notificările (`notify`) și jurnalul cu `issuer` sunt construite în alte taskuri. `inbox.engine_supports(engine)` le caută în motor și este singurul loc care întreabă. Până ajung, `move_staff`, `release_staff` și `notify_visitors` sunt refuzate cu `unsupported_action` și un mesaj în română, iar motorul primește comanda fără cine a cerut-o. Refuzurile celor șapte feluri care merg azi sunt verificate de simulator înainte de a chema motorul, nu deduse din textul lui.
+**Ce lipsește încă din motor.** Ordinele pentru personal (`staff_send`, `staff_free`) și notificările (`notify`) sunt în motor, deci `move_staff`, `release_staff` și `notify_visitors` se aplică. O notificare poate propune o zonă sau un stand dintr-o zonă; propunerea unei alte intrări este refuzată cu `unsupported_place`, fiindcă motorul nu mută încă oamenii între intrări. Jurnalul cu `issuer` este construit în alt task: `inbox.engine_supports(engine)` îl caută în motor și este singurul loc care întreabă; până ajunge, motorul primește comanda fără cine a cerut-o.
 
 **În pauză și după o repornire.** Cât ceasul stă, comenzile se aplică la ora simulată de atunci (`applied_at`), iar efectul se vede când ceasul pornește; tabloul nou pleacă imediat. „Repornește” (o rulare nouă, alt `run_id`) golește comenzile citite, rezultatele netrimise și rezultatele ținute minte; comenzile rulării vechi care mai apar în coadă sunt refuzate cu `stale_run`. În practică backend-ul le expiră deja când primește tabloul rulării noi, înainte ca simulatorul să le citească.
 
@@ -486,6 +512,7 @@ Cele două culori ale celor care emit comenzi sunt două nume noi în `style.css
 
 ```bash
 uv run pytest                           # testele, inclusiv seara de aur
+uv run pytest -n 0                      # aceleași teste, pe rând, într-un singur proces
 uv run ruff check . && uv run ruff format --check .
 node tools/ui_smoke.mjs                 # verifică protocolul pe un server pornit
 node tools/ui_smoke.mjs ws://127.0.0.1:8765/ws --agent=full   # cere fila Agent completă (machetă: tools/mock_server.py)

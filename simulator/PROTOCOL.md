@@ -238,6 +238,49 @@ Simulatorul poate muta singur personalul acolo unde este nevoie. Operatorul îi 
 | `challenge` | `kind` și câmpurile din `hello.challenges[]` pentru acel fel | Pornește o provocare. `result: {"challenge_id": 3}` |
 | `challenge_clear` | `id` | Închide de mână o provocare deschisă: starea devine `resolved`, cu `text: "închisă de operator"`, iar cei care răspundeau se întorc la posturile lor. Nu intră în `score.challenges_resolved` și nici în `avg_response_s`, ci în `score.challenges_cleared`. O poartă blocată se redeschide. O provocare deja încheiată primește `error` |
 | `staff` | `action: "release"`, `ids: [id]` | Scoate fixarea: dispecerul poate muta din nou acei oameni |
+| `staff_send` | `role` (`poarta`, `securitate`, `medical`), `count` (1–20), `to: {kind, id}`, opțional `from: {kind, id}`, `order` (un id nou, orice text) | Ordin pentru personal: trimite `count` oameni din acel rol la un loc și îi fixează acolo până la `staff_free`. Totul sau nimic: un ordin refuzat nu schimbă nimic. `result: {"moved": 2, "order": "…"}`. Vezi „Ordine pentru personal”, mai jos |
+| `staff_free` | `order` | Eliberează oamenii pe care ordinul îi mai ține. `result: {"released": 2}` |
+| `notify` | `audience` (exact una dintre `{"zone": id}`, `{"stand": "senzor-…"}`, `{"gate": id}`, `{"region": {x, y, r}}`, `{"all": true}`), opțional `suggest` (`{"zone": id}` sau `{"stand": "senzor-…"}`), `share` (0–1), `text` (cel mult 180 de caractere) | Notificare către vizitatorii cu aplicația din acel loc. Cu `suggest`, o parte dintre grupurile atinse își schimbă planul și merg în zona propusă. `result: {"notification_id": 3, "notified": 240, "groups": 31, "reacted": 84}`. Vezi „Notificări către vizitatori”, mai jos |
+
+### Ordine pentru personal
+
+`staff dispatch` mută oameni aleși unul câte unul. `staff_send` spune doar rolul și numărul, pentru cine nu vede oamenii (agentul de operațiuni, prin coada de comenzi a API-ului); motorul îi alege.
+
+- **Locuri.** `to` și `from` sunt `{"kind": "gate" | "zone" | "path" | "incident", "id": …}`: o poartă, o zonă, o alee (postul este mijlocul ei) sau o provocare activă la care se răspunde cu oameni (`incident-<id>`, doar ca destinație; oamenii devin cei care răspund la ea). La porți și pe alei merg `poarta` și `securitate`; într-o zonă poate aștepta și un medic.
+- **Fără `from`** se iau doar oamenii liberi din acel rol: nefixați, fără provocare, aflați în patrulare sau ajunși la un post peste ce cere nevoia lui (cei fixați și rolurile preferate de nevoie o acoperă primii; cine e pe drum nu e liber). Aceeași regulă dă `staffing.free`.
+- **Cu `from`** se iau doar oamenii din acel rol care au postul acolo: întâi cei nefixați, apoi cei ținuți acolo de un ordin mai vechi (trec la ordinul nou). Cei fixați de mână din camera de control nu se iau niciodată. Dintr-o poartă deschisă cu așteptarea peste țintă nu pleacă nimeni.
+- **Cine pleacă.** Dintre cei care pot fi luați, cei care ajung cel mai repede, apoi id-ul cel mai mic. Nu se trage niciun număr la întâmplare.
+- **Când se termină fixarea.** La `staff_free`; când se încheie provocarea la care i-a trimis ordinul (pleacă spre postul lor); când omul iese din tură; când camera de control îl trimite sau îl eliberează de mână; la sfârșitul serii. După `staff_free`, cu dispecerul pornit oamenii rămân pe loc și îi mută el la următorul ciclu, dacă e cazul; cu dispecerul oprit pleacă imediat spre postul lor de bază.
+- **Scor.** Fiecare om trimis numără o mutare în `score.moves`.
+
+### Notificări către vizitatori
+
+`notify` este notificarea trimisă vizitatorilor simulați; `puppet` `notify` rămâne notificarea de activare cerută pe un telefon real.
+
+- **Cine este atins.** Vizitatorii cu aplicația (nu personalul, nu marionetele) aflați în `audience`: într-o zonă; în raza unui stand (raza felului lui de stand); la o intrare în complex (la coadă sau pe drum, cu sosirea în cel mult 30 de minute); într-o regiune; oriunde în incintă. `notified` numără telefoanele.
+- **Fără `suggest`** notificarea este doar o informare: telefoanele se numără, nimeni nu își schimbă planul și nu se trage niciun număr la întâmplare.
+- **Cu `suggest`**, pentru fiecare grup atins (în ordinea id-urilor) se trage un număr din generatorul notificărilor, separat de al serii; sub `share` (implicit 0,35), grupul vrea să meargă. Merge doar dacă poate: nimeni din el nu este dirijat de mână, nu pleacă acasă, zona îl primește (deschisă, cu loc, cu bilet unde se cere), nu este deja acolo și nu ține de un concert (un grup cu bilet al cărui favorit cântă acum sau începe în cel mult 30 de minute). Un stand propus înseamnă zona lui; un stand de pe promenadă nu se poate propune.
+- **Reacția.** Grupul pleacă tot spre zona propusă, ca oameni liberi: nu sunt marcați ca dirijați, iar după vizită hotărăsc din nou singuri. Fiecare primește în istoric „Notificare: merge la …”.
+- **Jurnal.** O intrare `kind: "notify"`: „Notificare către 240 telefoane (Berăria Nibiru): 31 grupuri (84 oameni) pleacă spre Food Corner — „…””.
+- **Refuzuri**, fără nicio schimbare: `unknown_place` (zonă, stand sau poartă care nu există), `unsupported_place` (Poarta Arenei; propunerea egală cu locul celor anunțați; un stand de pe promenadă propus; o intrare propusă, sau orice propunere pentru cei de la o intrare: mutarea între intrări nu este construită), `conflict` (zona propusă este închisă sau plină), `out_of_range` (`share`), `finished`, altfel `invalid_command`.
+- **Ce nu face încă.** Nu mută oamenii de la o intrare la alta și nu scurtează pe loc cozile standurilor din locul de unde pleacă oamenii; coada unui stand urmează singură mulțimea din jurul lui, în minutele următoare.
+
+Partea de grupuri care reacționează este o presupunere a simulării, nu o cifră măsurată.
+
+Un refuz vine ca `error`, cu un text care spune locul, rolul și numerele, niciodată un om. În motor, eroarea are și un cod stabil (`CommandError.code`), pe care îl citește coada de comenzi:
+
+| Cod | Când |
+| --- | --- |
+| `invalid_command` | Câmp lipsă sau greșit, `order` deja folosit, plecarea egală cu destinația; și orice refuz al celorlalte comenzi |
+| `out_of_range` | `count` în afara 1–20 |
+| `unknown_place` | Loc care nu există sau provocare încheiată |
+| `unsupported_place` | Un stand; o provocare ca plecare; o provocare la care nu se răspunde cu oameni (de exemplu un val la poartă: personalul merge la poartă); un rol pe care locul nu îl primește |
+| `no_staff_available` | Mai puțini oameni care pot fi luați decât `count` |
+| `unreachable` | Oameni sunt, dar drumul până acolo este închis |
+| `post_locked` | Plecare dintr-o poartă cu așteptarea peste țintă |
+| `conflict` | Provocarea are deja destui oameni |
+| `nothing_to_release` | `staff_free` pe un ordin care nu mai ține pe nimeni sau nu a existat |
+| `finished` | După sfârșitul serii |
 
 ### `hello.challenges`
 
@@ -260,7 +303,9 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 ```json
 "staffing": {
   "auto": true,
-  "staff": [{"id": 812, "role": "poarta", "label": "Poartă 3", "state": "post", "pinned": false,
+  "free": {"poarta": 3, "securitate": 5, "medical": 2},
+  "orders": [{"order": "4f0c…", "t": 12000, "to": {"kind": "gate", "id": "poarta-vest"}, "role": "securitate", "pinned": 2}],
+  "staff": [{"id": 812, "role": "poarta", "label": "Poartă 3", "state": "post", "pinned": false, "order": null,
              "post": {"kind": "gate", "id": "poarta-vest", "at": [0, 432]}, "task": "La post: Acces rapid Vest",
              "need_id": "gate:poarta-vest", "challenge_id": null, "eta_s": null}],
   "needs": [{"id": "gate:poarta-vest", "kind": "gate", "ref": "poarta-vest", "label": "Coadă la Acces rapid Vest",
@@ -277,6 +322,7 @@ Felurile de provocări și câmpurile fiecăruia, ca pagina să poată construi 
 
 - `staff[].state` este `post` (la post), `moving` (în drum spre post), `patrol` (patrulează), `responding` (în drum spre o provocare) sau `working` (lucrează la o provocare). `post.kind` este `gate`, `zone`, `point` sau `patrol`; `post.id` lipsește la `point` și `patrol`. `post.at` este locul postului pe hartă (poarta, centrul zonei sau punctul de pe alee) și lipsește doar la `patrol`. `challenge_id` este provocarea la care răspunde omul, altfel `null`. `need_id` este nevoia pe care o acoperă, dacă există. Pozițiile vin din cadrul binar, după `id`.
 - `needs[]` sunt locurile unde este nevoie de personal acum, ordonate după `severity` (0–1). Câți oameni cere fiecare (`required`) se recalculează la 30 de secunde simulate; câți sunt acolo și câți sunt pe drum (`present`, `en_route`, `shortfall`) se numără în clipa mesajului, deci se potrivesc mereu cu `gates[].staff` și cu `staff[]`. La fel `score.coverage`, `needs_open` și `staff_shortfall`. `kind` este `gate`, `zone`, `path`, `medical` sau `security`; `ref` este id-ul porții, al zonei sau al aleii, ori `challenge:<id>`. `shortfall` este `required − present − en_route`, niciodată sub zero. `x`, `y` dau locul nevoii pe hartă: poarta, centrul zonei, mijlocul aleii sau locul provocării.
+- `free` (adăugat) spune câți oameni din fiecare rol sunt liberi acum, după regula de la „Ordine pentru personal”. `orders[]` (adăugat) sunt ordinele care mai țin pe cineva, cele mai vechi întâi, doar cu numere: `pinned` este câți oameni mai ține. `staff[].order` (adăugat) este ordinul care îl ține pe om, altfel `null`. O pagină veche le ignoră.
 - `decisions[]` sunt ultimele hotărâri ale dispecerului, cele mai noi la sfârșit; apar și în jurnal, cu `kind: "dispatcher"`.
 - `score.coverage` este partea de nevoi acoperite (1 când nu lipsește nimeni). `uncovered_staff_minutes` adună, de la începutul rulării, minutele simulate în care a lipsit câte un om. `max_gate_wait_s` este cea mai lungă `gates[].wait_s` văzută la ciclurile de 30 de secunde, deci numără și așteptarea la o poartă închisă cu coadă. `gate_diverted_person_minutes` (adăugat, cumulat) adună, pentru fiecare om trimis spre altă intrare pentru că a lui s-a închis (cei de la coada ei în clipa închiderii și cei care ajung la ea cât e închisă), minutele dintre clipa trimiterii și noua lui oră de sosire; o pagină veche îl ignoră.
 

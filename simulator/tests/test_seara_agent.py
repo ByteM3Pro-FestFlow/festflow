@@ -413,6 +413,16 @@ def oracle_script() -> list:
         pinned["medic"] = [min(medics, key=lambda s: (distance(s), s["id"]))["id"]]
         return {"cmd": "staff", "action": "dispatch", "ids": pinned["medic"], "zone": "arena"}
 
+    def promote_the_museum(engine):
+        """The panel lists the museum under „Zone de promovat”: a notification to everyone
+        on the site proposes it. Whoever follows it goes as a free visitor."""
+        return {
+            "cmd": "notify",
+            "audience": {"all": True},
+            "suggest": {"zone": "muzeul-planetelor"},
+            "text": "Muzeul Planetelor este liber acum",
+        }
+
     # One minute after the first sign: the time to read it and decide.
     return [
         # 1. The train is announced: 1,200 people in seven minutes need about 16 lanes.
@@ -429,6 +439,8 @@ def oracle_script() -> list:
         (T("20:44"), staff_the_bars),
         (T("20:45"), staff_the_bars),
         (T("21:15"), release_the_bars),
+        # 4. The panel flags the museum at 22:09–22:10 on seeds 12, 5 and 31.
+        (T("22:11"), promote_the_museum),
         # 5. Over 1,600 people in the Arena and no medic there.
         (T("22:46"), medic_to_arena),
         # Released once there, so the dispatcher can send them when something happens.
@@ -570,7 +582,7 @@ def test_moments_are_read_with_hours_after_midnight_and_default_to_none(tmp_path
 def test_the_oracle_acts_only_inside_its_moments():
     """Never before the first sign: the oracle does not know the future beyond the
     scenario's own announcements."""
-    windows = [moment(mid) for mid in AGENT_MOMENTS]
+    windows = [moment(mid) for mid in (*AGENT_MOMENTS, "zona")]
     for t, command in oracle_script():
         assert any(m["start_t"] < t <= m["end_t"] for m in windows), (t, command.__name__)
 
@@ -645,7 +657,7 @@ def check_baruri(on: Run, oracle: Run) -> None:
     # The oracle's gain, counted inside the moment only: people who gave up at the two
     # bars. Measured: 11 / 3 / 21 against 389 / 310 / 415.
     assert gave_up_at_faulty_bars(oracle) <= gave_up_at_faulty_bars(on) / 3
-    # Outside the moment the oracle changes nothing at the bars. Measured: 50 / 66 / 38 s.
+    # Outside the moment the Arena bars stay fine with the oracle too. Measured: 72 / 50 / 45 s.
     assert wait_outside(oracle, "baruri") < SHORT_WAIT_S
     # It gives back what it changed: after the moment every stand has the same servers as
     # without it.
@@ -693,12 +705,31 @@ def test_zona_the_museum_becomes_a_zone_to_promote_by_the_panels_rule(on):
     check_zona(on)
 
 
-@pytest.mark.skip(
-    reason="răspunsul este o notificare către vizitatori: comanda vine într-un task ulterior"
-)
-def test_zona_the_oracle_brings_the_public_back():
-    """Placeholder: the good answer to moment 4 is a notification promoting the zone,
-    which the simulator cannot send yet."""
+def museum_people(run: Run, t: float) -> int:
+    return run.series["zone:muzeul-planetelor"][int(t // GRID_S) - 1]
+
+
+def check_zona_answer(on: Run, oracle: Run) -> None:
+    m = moment("zona")
+    zone = "muzeul-planetelor"
+    sent = [n for n in oracle.engine.notifications if n["suggest"] == {"zone": zone}]
+    assert len(sent) == 1 and sent[0]["t"] == T("22:11")
+    # It reaches phones with the app only, well over the groups of under 10 that are hidden,
+    # and a part of the groups follow it. Measured: 1,838 / 1,821 / 1,850 phones, 217 / 215 /
+    # 185 groups, 654 / 677 / 560 people.
+    assert sent[0]["notified"] >= 1000 and sent[0]["groups"] >= 100
+    # The public comes back: at the end of the moment the museum holds several times what
+    # it holds with the dispatcher alone. Measured: 747 / 752 / 647 against 99 / 106 / 83.
+    assert museum_people(oracle, m["end_t"]) >= 3 * museum_people(on, m["end_t"])
+    # And the panel stops listing it, while with the dispatcher alone it is still listed.
+    assert to_promote(on, zone, m["end_t"])
+    assert not to_promote(oracle, zone, m["end_t"])
+    # Nobody was forced: no visitor of the oracle's evening is directed by hand.
+    assert not any(a.manual is not None for a in oracle.engine.agents)
+
+
+def test_zona_the_oracle_brings_the_public_back(on, oracle):
+    check_zona_answer(on, oracle)
 
 
 # ---------------------------------------------------------------------- 6. the emergency
@@ -760,6 +791,7 @@ def test_every_moment_holds_on_another_seed(on_other_seed, oracle_other_seed):
     check_poarta(on, oracle)
     check_baruri(on, oracle)
     check_zona(on)
+    check_zona_answer(on, oracle)
     check_medical(on, oracle)
     check_intarziere(on)
     for run in (on, oracle):
@@ -774,9 +806,9 @@ def test_the_three_modes_are_ordered(off, on, oracle):
     staff_minutes = [s["staff"]["uncovered_staff_minutes"] for s in (a, b, c)]
     lost = [s["incidents"]["failed"] for s in (a, b, c)]
     queues = [s["gates"]["queue_person_minutes"] for s in (a, b, c)]
-    # Measured: off 4,174.5 / on 367.5 / oracle 289.0 uncovered staff-minutes; lost 2 / 0 / 0;
-    # entrances (queues plus the walk round the closed gate) 45,377.6 / 21,390.1 / 14,687.0
-    # person-minutes, of which queues 29,405 / 7,860 / 1,851.
+    # Measured: off 4,174.5 / on 367.5 / oracle 307.5 uncovered staff-minutes; lost 2 / 0 / 0;
+    # entrances (queues plus the walk round the closed gate) 45,377.6 / 21,390.1 / 14,662.0
+    # person-minutes, of which queues 29,405 / 7,860 / 1,826.
     assert staff_minutes[0] > staff_minutes[1] >= staff_minutes[2]
     assert lost[0] >= lost[1] >= lost[2]
     assert queues[1] >= queues[2]

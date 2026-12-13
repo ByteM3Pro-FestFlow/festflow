@@ -2,6 +2,35 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: vizitatorii reacționează la o notificare (`notify`, prima parte din #240)
+
+**Stare:** gata pentru zone, cu teste. `notify_visitors` din coada de comenzi se aplică acum în motor.
+
+- **Comanda:** `notify` cu `audience` (zonă, stand, intrare, regiune sau toată incinta), opțional `suggest` (o zonă sau un stand dintr-o zonă), `share`, `text`. Este în `engine/notify.py` (`NotifyMixin`).
+- **Cine este atins:** doar vizitatorii cu aplicația din locul ales. Fără propunere este doar o informare: nu se trage niciun număr și nu se mișcă nimeni.
+- **Cine reacționează:** o tragere pe grup atins, din `notify_rng` (generator separat); sub 35% implicit, grupul merge în zona propusă dacă poate. Nu pleacă cei dirijați de mână, cei care pleacă acasă, cei pe care zona nu îi primește și fanii cu concertul în curs sau în următoarele 30 de minute. Cei care merg rămân oameni liberi.
+- **Măsurat** pe `seara-provocari` la 20:30, notificare către toată incinta cu Muzeul Planetelor propus: 1.038 de telefoane atinse, 159 de grupuri (454 de oameni) pleacă; în muzeu sunt 306 oameni înainte și în jur de 790 după 8 minute.
+- **Refuzuri cu cod:** `unknown_place`, `unsupported_place`, `conflict`, `out_of_range`, `finished`, altfel `invalid_command`; un refuz nu schimbă nimic și nu trage niciun număr.
+- **Amprenta:** `notify_rng`, `notifications` și `_notify_seq` au secțiunea lor în `engine/digest.py`; scriptul de determinism are două notificări.
+- **Cititorul de comenzi:** limita textului este 180, ca în contract.
+- **Teste:** `tests/test_notify.py` (37): cine este atins pentru fiecare fel de audiență, doar aplicația (seara fără telefoane este aceeași cu și fără notificare), partea 0, 1 și cea implicită, o tragere pe grup atins, cei dirijați și cei care pleacă, fanii, zona fără bilet, fiecare refuz cu starea neschimbată, aceeași notificare de două ori dă aceeași seară.
+- **Ce lipsește din #240:** propunerea unei alte intrări (mutarea grupurilor între porți), scurtarea pe loc a cozilor de la standuri (`redirected`), setările pentru partea care reacționează și `status.notifications`. Momentul `zona` din `seara-agent` are acum răspuns: răspunsul scris de mână trimite la 22:11 o notificare către toată incinta cu Muzeul Planetelor propus (1.838 de telefoane, 217 grupuri, 654 de oameni pe sămânța 12); la 22:25 în muzeu sunt 747 de oameni față de 99 cu dispecerul singur, iar panoul nu îl mai listează din 22:18. Cifrele răspunsului scris de mână din `README.md` sunt remăsurate.
+
+## 13 decembrie 2026: ordine pentru personal în motor (`staff_send`, `staff_free`)
+
+**Stare:** gata, cu teste. `move_staff` și `release_staff` din coada de comenzi se aplică acum în motor; înainte erau refuzate cu `unsupported_action`.
+
+- **Comenzile:** `staff_send` (rol, număr 1–20, destinație, opțional plecare, id-ul ordinului) alege oamenii, îi fixează și îi trimite; `staff_free` îi eliberează pe cei pe care ordinul îi mai ține. Sunt în `engine/orders.py` (`OrdersMixin`). Totul sau nimic: un ordin refuzat lasă amprenta stării neschimbată.
+- **Cine e liber:** o singură regulă în motor (`free_staff`), aceeași cu a tabloului operațional; `tests/test_orders.py` le compară pe toată `seara-provocari`, cu dispecerul pornit și oprit.
+- **Locuri:** poartă, zonă, alee, provocare cu oameni (`incident-<id>`). Un medic poate aștepta într-o zonă. Abatere de la planul inițial: tabelul rolurilor pe fel de loc este scris în `orders.py`, iar un test îl ține egal cu rolurile pe care le trimite dispecerul, plus medicul în zonă.
+- **Refuzuri:** `CommandError` are acum `code` (implicit `invalid_command`); codurile ordinelor sunt `out_of_range`, `unknown_place`, `unsupported_place`, `no_staff_available`, `unreachable`, `post_locked`, `conflict`, `nothing_to_release`, `finished`. Mesajele spun locul, rolul și numerele, niciodată un om.
+- **Fixarea se termină singură:** la sfârșitul provocării la care a trimis ordinul, la ieșirea din tură, la o mutare sau eliberare de mână, la sfârșitul serii.
+- **Citiri noi:** `staffing.free`, `staffing.orders`, `staff[].order` (`PROTOCOL.md`). Verificarea `staffing` numără și oamenii ținuți de ordine.
+- **Ce nu s-a schimbat:** o seară fără ordine. Seara de aur și reperele trec neatinse.
+- **Teste:** `tests/test_orders.py` (46): regula celor liberi, alegerea după drum, fiecare cod de refuz cu starea neschimbată, plecarea dintr-un post, provocarea rezolvată de oamenii trimiși prin ordin cu dispecerul oprit, medicul care așteaptă în zonă și răspunde în 0 s, eliberarea cu dispecerul pornit și oprit, o seară întreagă cu 30 de ordine, repetată cu aceeași amprentă.
+- **Testele rulează în paralel:** `pytest-xdist`, un proces pe nucleu și un fișier de teste pe proces (`addopts` din `pyproject.toml`). Suita ajunsese la 18–19 minute în CI, la limita de 20 a jobului, iar prima rulare a acestui PR a fost oprită la limită. Pe laptop: 649 s pe rând, 357 s pe două procese, 222 s pe toate nucleele, cu aceleași rezultate.
+- **Ce lipsește:** pagina nu arată încă ordinele; jurnalul cu cine a dat comanda și notificările către vizitatori sunt taskuri separate.
+
 ## 13 decembrie 2026: seara agentului, scenariul `seara-agent` (parte din #134)
 
 **Stare:** gata, cu teste. Motorul, scorul, celelalte scenarii, seara de aur și reperele existente sunt neatinse. `seara-demo` a rămas cum era; momentul cerut de #134 stă acum în `seara-agent`, seara pe care rulează demo-ul.
