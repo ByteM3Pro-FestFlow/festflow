@@ -29,13 +29,13 @@ STALE = "Tabloul operațional lipsește sau este vechi."
 @pytest.fixture
 def unavailable(monkeypatch):
     monkeypatch.setattr(config, "AGENT_ENABLED", False)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", False)
 
 
 @pytest.fixture
 def available(monkeypatch):
     monkeypatch.setattr(config, "AGENT_ENABLED", True)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "cheie-de-test")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
 
 
 @pytest.fixture
@@ -106,14 +106,23 @@ def test_agent_enabled_and_the_key_come_from_the_environment(monkeypatch, value,
         monkeypatch.delenv("AGENT_ENABLED", raising=False)
     else:
         monkeypatch.setenv("AGENT_ENABLED", value)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "  valoare  ")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "  valoare-falsa-de-test  ")
     try:
         importlib.reload(config)
         assert config.AGENT_ENABLED is enabled
-        assert config.ANTHROPIC_API_KEY == "valoare"
+        # Doar dacă există cheia: valoarea ei nu stă în nicio setare.
+        assert config.ANTHROPIC_API_KEY_SET is True
+        assert not hasattr(config, "ANTHROPIC_API_KEY")
+        assert not [
+            name for name, setting in vars(config).items()
+            if isinstance(setting, str) and "valoare-falsa-de-test" in setting
+        ]  # fmt: skip
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "   ")
+        importlib.reload(config)
+        assert config.ANTHROPIC_API_KEY_SET is False
         monkeypatch.delenv("ANTHROPIC_API_KEY")
         importlib.reload(config)
-        assert config.ANTHROPIC_API_KEY == ""
+        assert config.ANTHROPIC_API_KEY_SET is False
     finally:
         monkeypatch.undo()
         importlib.reload(config)
@@ -125,7 +134,7 @@ def test_agent_enabled_and_the_key_come_from_the_environment(monkeypatch, value,
 )
 def test_available_needs_both_settings(monkeypatch, enabled, key, expected):
     monkeypatch.setattr(config, "AGENT_ENABLED", enabled)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", key)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", bool(key))
     assert agent_state.available() is expected
 
 
@@ -150,11 +159,56 @@ def test_a_fresh_event_with_the_agent_configured(available, api):
 @pytest.mark.parametrize("enabled, key", [(False, ""), (False, "cheie"), (True, "")])
 def test_without_configuration_every_mode_is_off(api, monkeypatch, enabled, key):
     monkeypatch.setattr(config, "AGENT_ENABLED", enabled)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", key)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", bool(key))
     for mode in ("supervised", "autonomous", "off"):
         for state in (put_mode(api, mode), api.get(MODE).json()):
             assert (state["mode"], state["status"], state["available"]) == (mode, "off", False)
             assert "model" not in state and "paused_reason" not in state
+
+
+# --- Modelul numit în stare ---
+
+
+def test_the_scripted_model_is_named_in_the_state_and_in_the_live_message(api, monkeypatch):
+    from festflow.services import agent_scripted
+
+    assert agent_state.SCRIPTED_MODEL == agent_scripted.MODEL == "scripted"
+    monkeypatch.setattr(config, "AGENT_ENABLED", True)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", False)
+    monkeypatch.setattr(config, "AGENT_SCRIPTED", True)
+    heard = Heard(api)
+    state = put_mode(api, "supervised")
+    assert (state["status"], state["model"]) == ("running", "scripted")
+    assert api.get(MODE).json()["model"] == "scripted"
+    [message] = heard.agent()
+    assert message["model"] == "scripted" and message == state
+
+
+def test_the_scripted_model_wins_over_a_key(api, monkeypatch):
+    """`agent.build_model` alege modelul cu reguli fixe și când există cheia."""
+    monkeypatch.setattr(config, "AGENT_ENABLED", True)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
+    monkeypatch.setattr(config, "AGENT_SCRIPTED", True)
+    assert api.get(MODE).json()["model"] == "scripted"
+
+
+def test_the_real_model_is_named_without_the_scripted_setting(api, monkeypatch):
+    monkeypatch.setattr(config, "AGENT_ENABLED", True)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
+    monkeypatch.setattr(config, "AGENT_SCRIPTED", False)
+    heard = Heard(api)
+    state = put_mode(api, "autonomous")
+    assert state["model"] == "claude-opus-5-5" == api.get(MODE).json()["model"]
+    assert [message["model"] for message in heard.agent()] == ["claude-opus-5-5"]
+
+
+@pytest.mark.parametrize("scripted", [True, False])
+def test_an_unavailable_agent_names_no_model(api, monkeypatch, scripted):
+    monkeypatch.setattr(config, "AGENT_ENABLED", False)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
+    monkeypatch.setattr(config, "AGENT_SCRIPTED", scripted)
+    assert "model" not in put_mode(api, "supervised")
+    assert "model" not in api.get(MODE).json()
 
 
 @pytest.mark.parametrize("mode", ["supervised", "autonomous"])
@@ -250,7 +304,7 @@ def test_pause_in_mode_off_changes_nothing(available, api, database):
 
 def test_a_pause_while_unavailable_is_not_announced(api, monkeypatch):
     monkeypatch.setattr(config, "AGENT_ENABLED", True)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "cheie")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
     put_mode(api, "supervised")
     monkeypatch.setattr(config, "AGENT_ENABLED", False)
     heard = Heard(api)
@@ -327,7 +381,7 @@ OPENING = ["clock", "positions", "occupancy", "sensors", "aggregates_updated"]
 @pytest.mark.parametrize("configured", [False, True])
 def test_a_fresh_event_opens_the_stream_with_the_default_agent_state(api, monkeypatch, configured):
     monkeypatch.setattr(config, "AGENT_ENABLED", configured)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "cheie-de-test" if configured else "")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", configured)
     Night(api, monkeypatch).now("23:00")
     stream = Stream(api, monkeypatch)
     state, before = stream.until("agent")
@@ -533,7 +587,9 @@ def test_the_panel_may_delete_from_a_browser(api):
 def test_the_key_never_leaves_the_server(api, monkeypatch, caplog, database):
     caplog.set_level(logging.DEBUG)
     monkeypatch.setattr(config, "AGENT_ENABLED", True)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", MARKER)
+    # Cheia stă doar în mediu, de unde o citește SDK-ul; codul știe doar că există.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", MARKER)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
     heard = Heard(api)
     bodies = []
 

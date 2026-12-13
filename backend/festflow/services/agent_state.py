@@ -5,6 +5,9 @@ Regulile:
 - Agentul este disponibil (`available`) doar cu `AGENT_ENABLED` pornit și cu cheia modelului
   sau cu modelul cu reguli fixe (`AGENT_SCRIPTED`). Fără ele, `status` este `off` în orice mod,
   iar `model` lipsește.
+- `model` numește modelul care decide: `SCRIPTED_MODEL` („scripted”, aceeași valoare pe care o
+  poartă deciziile lui) cu `AGENT_SCRIPTED`, altfel `MODEL`. Constanta stă aici, nu se importă
+  din bucla agentului, ca starea să nu încarce bucla când agentul este oprit.
 - Fără rând pentru eveniment, modul este `off`, iar `updated_at` este momentul cererii.
 - `set_mode` este o singură instrucțiune (`INSERT ... ON CONFLICT`), deci două cereri deodată nu
   fac două rânduri. Un mod nou golește pauza: omul care schimbă modul îi dă agentului un început
@@ -37,6 +40,8 @@ from festflow.services import live
 from festflow.services.figures import require_event
 
 MODEL = "claude-opus-5-5"
+# Valoarea `agent_scripted.MODEL`; un test verifică că sunt la fel.
+SCRIPTED_MODEL = "scripted"
 MAX_POLICIES = 20
 MAX_POLICY_LENGTH = 280
 
@@ -51,7 +56,12 @@ _POLICY = (AgentPolicy.id, AgentPolicy.text, AgentPolicy.source, AgentPolicy.cre
 
 
 def available() -> bool:
-    return config.AGENT_ENABLED and (bool(config.ANTHROPIC_API_KEY) or config.AGENT_SCRIPTED)
+    return config.AGENT_ENABLED and (config.ANTHROPIC_API_KEY_SET or config.AGENT_SCRIPTED)
+
+
+def deciding_model() -> str:
+    """Modelul care decide acum: cel cu reguli fixe cu `AGENT_SCRIPTED`, altfel cel adevărat."""
+    return SCRIPTED_MODEL if config.AGENT_SCRIPTED else MODEL
 
 
 def describe(
@@ -78,7 +88,7 @@ def describe(
         status=status,
         available=ready,
         paused_reason=reason,
-        model=MODEL if ready else None,
+        model=deciding_model() if ready else None,
         last_decision_at=last_decision_at,
         updated_at=updated_at,
     )

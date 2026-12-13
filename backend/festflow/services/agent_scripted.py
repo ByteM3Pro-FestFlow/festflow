@@ -21,9 +21,14 @@ la regula 2:
    liberi ai rolului (`medical`, respectiv `security`), spre incident (dovezi:
    `incident.required@incident:I`, `incident.responding@incident:I`, `staff.<rol>.free`). Nu
    lipsește nimeni: `no_action`. Lipsesc, dar nu este nimeni liber: `ask_human`.
-3. `stand_queue` la standul S: `notify_visitors` pentru zona standului, cu un mesaj fix care
-   numește zona (dovezi: `stand.wait_seconds@poi:S`, `stand.waiting@poi:S`). Notificarea așteaptă
-   mereu acceptul omului. Un stand care nu este în lista `stands` nu are zonă: `no_action`.
+3. `stand_queue` la standul S: dacă documentul arată standul deschis (`open`) și cu `servers`
+   sub `MAX_SERVERS` (40, maximul din contract), `set_stand_servers` pentru S cu `servers` de
+   acum + 1 (dovezi: `stand.wait_seconds@poi:S`, `stand.servers@poi:S`). Altfel (standul închis,
+   ajuns la 40 sau fără cifra `servers`), regula de dinainte: `notify_visitors` pentru zona
+   standului, cu un mesaj fix care numește zona (dovezi: `stand.wait_seconds@poi:S`,
+   `stand.waiting@poi:S`). Un stand care nu este în lista `stands` nu are nici zonă: `no_action`.
+   Dacă acțiunea pleacă singură sau devine o propunere decid limitele (`guardrails.autonomy` și
+   modul agentului), nu acest model.
 4. `zone_near_capacity` sau `zone_over_capacity`: `no_action`, cu o propoziție; acest model nu
    închide zone.
 5. Verificarea periodică și orice alt declanșator: `no_action`.
@@ -49,12 +54,14 @@ ZONE_PROBLEMS = frozenset({"zone_near_capacity", "zone_over_capacity"})
 # Textul cu care limitele spun că un om a anulat de curând aceeași schimbare (`guardrails`).
 UNDONE_BY_A_PERSON = "Un om a anulat"
 MESSAGE_LENGTH = 180
+# Cele mai multe locuri de servire pe care le acceptă contractul (`SetStandServersAction`).
+MAX_SERVERS = 40
 
 NOTHING_TO_DO = "Verificarea periodică nu a găsit nimic care să ceară o acțiune acum."
 NOT_HANDLED = "Modelul cu reguli fixe nu are o regulă pentru această situație; rămâne la om."
 REFUSED = "Acțiunea aleasă a fost refuzată de limite, deci nu o repet și nu fac nimic acum."
 UNDONE = (
-    "Un om a anulat de curând aceeași schimbare, deci nu o repet. Aștept ca omul să hotărască."
+    "Un om a anulat de curând aceeași schimbare, deci nu o repet. Aștept decizia omului."
 )
 CLOSED_WITHOUT_EVIDENCE = "Închei decizia cu acțiunea deja acceptată."
 
@@ -200,8 +207,35 @@ def _incident(plan: _Plan, incident_id: str) -> None:
     )
 
 
+def _places(number: int) -> str:
+    """„1 loc”, „3 locuri”, „20 de locuri”: de la 20 în sus româna cere „de”."""
+    if number == 1:
+        return "1 loc"
+    rest = number % 100
+    return f"{number} de locuri" if rest == 0 or rest >= 20 else f"{number} locuri"
+
+
 def _stand(plan: _Plan, poi_id: str) -> None:
     stand = _row(plan.document.get("stands"), poi_id)
+    servers = None if stand is None else _figure(stand.get("servers"))
+    if (
+        stand is not None
+        and stand.get("open") is True
+        and isinstance(servers, int)
+        and not isinstance(servers, bool)
+        and 1 <= servers < MAX_SERVERS
+    ):
+        name = stand.get("name") or poi_id
+        plan.act(
+            "set_stand_servers",
+            {"poi_id": poi_id, "servers": servers + 1},
+            f"Deschid încă un loc de servire la {name}: {_places(servers + 1)}."[:200],
+            f"La {name} coada a trecut de pragul de așteptare, iar standul are "
+            f"{_places(servers)} de servire {'deschis' if servers == 1 else 'deschise'}; încă "
+            "unul scurtează așteptarea.",
+            plan.cite(f"stand.wait_seconds@poi:{poi_id}", f"stand.servers@poi:{poi_id}"),
+        )
+        return
     zone_id = None if stand is None else stand.get("zone")
     if zone_id is None:
         plan.nothing("Standul cu coadă nu este în lista de standuri, deci nu îi știu zona.")
@@ -233,7 +267,7 @@ def _zone(plan: _Plan, zone_id: str) -> None:
     name = zone.get("name") or zone_id
     plan.nothing(
         f"Zona {name} se apropie de capacitate sau a depășit-o. Modelul cu reguli fixe nu "
-        "închide zone: hotărârea rămâne la om.",
+        "închide zone: decizia rămâne la om.",
         plan.cite(f"zone.occupancy_ratio@zone:{zone_id}", f"zone.occupancy@zone:{zone_id}"),
     )
 

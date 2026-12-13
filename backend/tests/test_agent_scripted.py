@@ -232,31 +232,88 @@ def test_an_incident_that_is_neither_medical_nor_security_is_left_to_the_human()
 # --- Regula 3: coadă la un stand ---
 
 
-def test_rule_3_on_the_example_evening_notifies_the_stands_zone():
+TANZ_NOTICE = (
+    "notify_visitors",
+    {
+        "target_kind": "zone", "target_id": "food-corner", "suggest_kind": None,
+        "suggest_id": None,
+        "message": (
+            "Este coadă la standurile din Food Corner. Încercați, vă rugăm, un stand din altă "
+            "zonă sau reveniți puțin mai târziu."
+        ),
+    },
+)  # fmt: skip
+TANZ_NOTICE_CLOSING = (
+    "finish_decision",
+    {
+        "summary": "Anunț vizitatorii din Food Corner despre coada de la Tanz.",
+        "reasoning": (
+            "La Tanz coada a trecut de pragul de așteptare, deci cei din Food Corner sunt "
+            "îndrumați spre alte standuri."
+        ),
+        "evidence": ["stand.wait_seconds@poi:cafenea-tanz", "stand.waiting@poi:cafenea-tanz"],
+    },
+)
+
+
+def with_tanz(context, **changes) -> dict:
+    """Documentul serii, cu rândul standului Tanz schimbat (sau scos, cu `None`)."""
+    document = copy.deepcopy(context.document)
+    if changes.get("missing"):
+        document["stands"] = [row for row in document["stands"] if row["id"] != "cafenea-tanz"]
+        return document
+    row = next(row for row in document["stands"] if row["id"] == "cafenea-tanz")
+    if "servers" in changes:
+        row["servers"]["v"] = changes["servers"]
+    if "open" in changes:
+        row["open"] = changes["open"]
+    return document
+
+
+def answer_to(context, document) -> list[tuple[str, dict]]:
+    text = agent_tools.user_message(sentences(context, STAND)[0], json.dumps(document))
+    reply = respond([{"role": "user", "content": text}])
+    return [(call.name, call.input) for call in reply.tool_calls]
+
+
+def test_rule_3_on_the_example_evening_adds_a_server_at_the_stand():
+    """Tanz este deschis, cu 2 locuri de servire: încă unul, 3."""
     action, closing = for_problem(evening_with(), STAND)
-    assert action == (
-        "notify_visitors",
-        {
-            "target_kind": "zone", "target_id": "food-corner", "suggest_kind": None,
-            "suggest_id": None,
-            "message": (
-                "Este coadă la standurile din Food Corner. Încercați, vă rugăm, un stand din altă "
-                "zonă sau reveniți puțin mai târziu."
-            ),
-        },
-    )  # fmt: skip
-    assert len(action[1]["message"]) <= 180
+    assert action == ("set_stand_servers", {"poi_id": "cafenea-tanz", "servers": 3})
     assert closing == (
         "finish_decision",
         {
-            "summary": "Anunț vizitatorii din Food Corner despre coada de la Tanz.",
+            "summary": "Deschid încă un loc de servire la Tanz: 3 locuri.",
             "reasoning": (
-                "La Tanz coada a trecut de pragul de așteptare, deci cei din Food Corner sunt "
-                "îndrumați spre alte standuri."
+                "La Tanz coada a trecut de pragul de așteptare, iar standul are 2 locuri de "
+                "servire deschise; încă unul scurtează așteptarea."
             ),
-            "evidence": ["stand.wait_seconds@poi:cafenea-tanz", "stand.waiting@poi:cafenea-tanz"],
+            "evidence": ["stand.wait_seconds@poi:cafenea-tanz", "stand.servers@poi:cafenea-tanz"],
         },
     )
+
+
+@pytest.mark.parametrize(("servers", "then"), [(1, 2), (19, 20), (39, 40)])
+def test_rule_3_adds_one_server_up_to_the_contracts_maximum(servers, then):
+    context = evening_with()
+    action, closing = answer_to(context, with_tanz(context, servers=servers))
+    assert action == ("set_stand_servers", {"poi_id": "cafenea-tanz", "servers": then})
+    agent_tools.to_action(*action)
+    assert closing[0] == "finish_decision"
+
+
+@pytest.mark.parametrize("change", [{"servers": 40}, {"open": False}])
+def test_rule_3_at_forty_servers_or_closed_notifies_the_stands_zone(change):
+    context = evening_with()
+    assert answer_to(context, with_tanz(context, **change)) == [TANZ_NOTICE, TANZ_NOTICE_CLOSING]
+    assert len(TANZ_NOTICE[1]["message"]) <= 180
+
+
+def test_rule_3_for_a_stand_missing_from_the_document_keeps_the_old_rule():
+    """Fără rândul standului nu se știe nici zona lui: regula de dinainte dă `no_action`."""
+    context = evening_with()
+    [(name, arguments)] = answer_to(context, with_tanz(context, missing=True))
+    assert name == "no_action" and arguments["evidence"] == []
 
 
 def test_rule_3_for_a_stand_outside_the_list_does_nothing():
@@ -278,7 +335,7 @@ def test_rule_4_on_the_example_evening_leaves_a_full_zone_to_the_human():
     assert arguments == {
         "reasoning": (
             "Zona Food Corner se apropie de capacitate sau a depășit-o. Modelul cu reguli fixe "
-            "nu închide zone: hotărârea rămâne la om."
+            "nu închide zone: decizia rămâne la om."
         ),
         "evidence": ["zone.occupancy_ratio@zone:food-corner", "zone.occupancy@zone:food-corner"],
     }
@@ -417,6 +474,12 @@ def test_the_rules_are_at_the_top_of_the_module_in_romanian():
         assert phrase in rules, phrase
 
 
+def test_no_text_of_the_loop_says_hotarare():
+    """Textele păstrate sau trimise spun „decizie”, niciodată „hotărâre”."""
+    for module in (agent_scripted, agent):
+        assert "hotărâr" not in inspect.getsource(module).lower(), module.__name__
+
+
 def test_the_module_uses_no_network_no_randomness_and_no_clock():
     source = inspect.getsource(agent_scripted)
     for forbidden in ("import random", "import time", "datetime", "anthropic", "httpx", "socket",
@@ -442,7 +505,7 @@ def test_the_agent_is_available_with_the_key_or_the_scripted_model(
     monkeypatch, enabled, key, scripted, expected
 ):
     monkeypatch.setattr(config, "AGENT_ENABLED", enabled)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", key)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", bool(key))
     monkeypatch.setattr(config, "AGENT_SCRIPTED", scripted)
     assert agent_state.available() is expected
 
@@ -454,7 +517,7 @@ def test_with_the_scripted_model_anthropic_is_never_imported(value):
     script = (
         "import sys, asyncio, festflow.main as main\n"
         "from festflow import config\n"
-        "assert config.AGENT_SCRIPTED and not config.ANTHROPIC_API_KEY\n"
+        "assert config.AGENT_SCRIPTED and not config.ANTHROPIC_API_KEY_SET\n"
         "async def go():\n"
         "    async with main.lifespan(main.app):\n"
         "        task = main.app.state.agent_task\n"
@@ -487,7 +550,7 @@ def test_the_scripted_setting_is_off_for_anything_else(value):
 @pytest.fixture
 def scripted(evening, monkeypatch):
     """Seara testelor buclei (Acces rapid Vest fără angajați: lipsesc 2), fără cheie."""
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", False)
     monkeypatch.setattr(config, "AGENT_SCRIPTED", True)
     return evening
 
@@ -523,9 +586,12 @@ def test_a_whole_pass_of_rule_1_is_only_proposed_in_supervised_mode(scripted, da
     assert queued(database) == []
 
 
-def long_queue(api) -> None:
+def long_queue(api, servers=None) -> None:
     """La Tanz se așteaptă 21 de minute: gravitate 0,7. Poarta are un om: lipsește unul (0,55)."""
-    send_picture(api, picture(vest_staff=1))
+    body = picture(vest_staff=1)
+    if servers is not None:
+        next(row for row in body["stands"] if row["poi_id"] == "cafenea-tanz")["servers"] = servers
+    send_picture(api, body)
     reading = {
         "reading_id": "5a1d7c0e-3b2f-4c6a-9e8d-1f0a2b3c4d5e", "poi_id": "cafenea-tanz",
         "measured_at": START, "time_basis": "event", "waiting": 42, "wait_seconds": 1260,
@@ -535,15 +601,48 @@ def long_queue(api) -> None:
     assert response.status_code == 200 and response.json()["accepted"] == 1, response.text
 
 
-@pytest.mark.parametrize("mode", ["autonomous", "supervised"])
-def test_a_whole_pass_of_rule_3_is_proposed_in_both_modes(scripted, database, mode):
+@pytest.mark.parametrize(("mode", "status"), [("autonomous", "executing"), ("supervised", "proposed")])
+def test_a_whole_pass_of_rule_3_adds_a_server_as_the_guardrails_route_it(
+    scripted, database, mode, status
+):
+    """`set_stand_servers` este `automatic`: pleacă singur în `autonomous`, se propune în
+    `supervised`. Decid limitele, nu modelul."""
     set_mode(scripted, mode)
     long_queue(scripted)
     decision = step(scripted, ScriptedModel())
     assert decision.trigger.problem_id == STAND and decision.trigger.problem_kind == "stand_queue"
+    assert (decision.kind, decision.status, decision.mode) == ("action", status, mode)
+    assert decision.model == "scripted"
+    [action] = decision.actions
+    assert (action.status, action.autonomy) == (status, "automatic")
+    assert action.action.model_dump(exclude_none=True) == {
+        "kind": "set_stand_servers", "poi_id": "cafenea-tanz", "servers": 3,
+    }  # fmt: skip
+    assert [(item.metric, item.value) for item in decision.evidence] == [
+        ("stand.wait_seconds", 1260), ("stand.servers", 2),
+    ]  # fmt: skip
+    commands = queued(database)
+    if mode == "autonomous":
+        [command] = commands
+        assert (command["purpose"], command["issuer"], command["status"]) == (
+            "apply", "agent", "pending",
+        )  # fmt: skip
+        assert command["action"] == {
+            "kind": "set_stand_servers", "poi_id": "cafenea-tanz", "servers": 3,
+        }  # fmt: skip
+    else:
+        assert commands == []
+        assert actions_of(database, decision.id)[0]["command_id"] is None
+
+
+@pytest.mark.parametrize("mode", ["autonomous", "supervised"])
+def test_a_whole_pass_of_rule_3_at_forty_servers_notifies_and_is_proposed(scripted, database, mode):
+    set_mode(scripted, mode)
+    long_queue(scripted, servers=40)
+    decision = step(scripted, ScriptedModel())
+    assert decision.trigger.problem_id == STAND
     # O notificare așteaptă mereu acceptul omului.
     assert (decision.kind, decision.status, decision.mode) == ("action", "proposed", mode)
-    assert decision.model == "scripted"
     [action] = decision.actions
     assert (action.status, action.autonomy) == ("proposed", "needs_acceptance")
     sent = action.action.model_dump(exclude_none=True)
@@ -554,7 +653,6 @@ def test_a_whole_pass_of_rule_3_is_proposed_in_both_modes(scripted, database, mo
         ("stand.wait_seconds", 1260), ("stand.waiting", 42),
     ]  # fmt: skip
     assert queued(database) == []
-    assert actions_of(database, decision.id)[0]["command_id"] is None
 
 
 def test_after_a_persons_undo_the_scripted_model_ends_with_no_action(scripted, database):
