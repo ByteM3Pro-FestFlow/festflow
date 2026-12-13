@@ -7,13 +7,15 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import FastAPI
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.utilities.func_metadata import func_metadata
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
+from pydantic import Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
@@ -23,7 +25,17 @@ from starlette.types import Receive, Scope, Send
 from festflow import config, schemas
 from festflow.auth import token_matches
 from festflow.errors import ApiError, not_found
-from festflow.services import content, data_quality, figures, forecast
+from festflow.services import (
+    agent_state,
+    content,
+    data_quality,
+    decisions,
+    figures,
+    forecast,
+    gate_staffing,
+    operations,
+    situation,
+)
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +53,9 @@ INSTRUCTIONS = (
     "organizatori. Folosește doar cifrele întoarse de unelte. Dacă o unealtă spune că nu "
     "există date, spune asta și nu estima."
 )
+
+# Ca la REST (`errors._invalid_request`): la citiri, un argument greșit nu poate numi ceva ce există.
+INVALID_ARGUMENT = not_found("Resursa").message
 
 
 def build_server(engine: AsyncEngine) -> MCPServer:
@@ -72,16 +87,28 @@ def build_server(engine: AsyncEngine) -> MCPServer:
         spec = CONTRACT[name]
 
         def register(fn: Callable[..., Awaitable[Any]]) -> None:
+            # Tipurile adevărate ale argumentelor, aceleași ca la REST, se verifică aici, ca un
+            # argument greșit să dea mesajul REST, nu textul de validare al SDK-ului.
+            arguments_model = func_metadata(fn, structured_output=False)
+
             async def call(**arguments: Any) -> dict[str, Any]:
                 try:
-                    result = await fn(**arguments)
+                    valid = arguments_model.validate_arguments(arguments)
+                except ValidationError as error:
+                    raise ToolError(INVALID_ARGUMENT) from error
+                try:
+                    result = await fn(**valid)
                 except ApiError as error:
                     raise ToolError(error.message) from error
                 return result.model_dump(mode="json", exclude_none=True)
 
+            # SDK-ul vede doar numele și valorile implicite; tipurile le verifică `call`.
             signature = inspect.signature(fn)
+            loose = [
+                parameter.replace(annotation=Any) for parameter in signature.parameters.values()
+            ]
             call.__signature__ = signature.replace(  # ty: ignore[unresolved-attribute]
-                return_annotation=dict[str, Any]
+                parameters=loose, return_annotation=dict[str, Any]
             )
             hints = spec["annotations"]
             # MCPServer.add_tool nu întoarce unealta, iar schemele trebuie puse după înregistrare.
@@ -98,7 +125,6 @@ def build_server(engine: AsyncEngine) -> MCPServer:
                 meta=spec["_meta"],
             )
             # Schemele din contract, nu cele deduse din Python: clientul vede exact contractul.
-            # Argumentele trec și prin validarea Pydantic a semnăturii, cu aceleași tipuri ca REST.
             tool.parameters = spec["inputSchema"]
             tool.output_schema = spec["outputSchema"]
 
@@ -152,6 +178,50 @@ def build_server(engine: AsyncEngine) -> MCPServer:
         zone_id: schemas.Slug | None = None,
     ) -> schemas.PoiCollection:
         return await content.get_pois(engine, await event_or_demo(event_id), category, zone_id)
+
+    # --- Agentul de operațiuni: doar citiri, ca pagina de supraveghere ---
+
+    @read_tool("get_operations")
+    async def get_operations(event_id: schemas.Slug | None = None) -> schemas.Operations:
+        return await operations.get_operations(engine, await event_or_demo(event_id))
+
+    @read_tool("get_gate_staffing")
+    async def get_gate_staffing(event_id: schemas.Slug | None = None) -> schemas.GateStaffing:
+        return await gate_staffing.get_gate_staffing(engine, await event_or_demo(event_id))
+
+    @read_tool("get_situation")
+    async def get_situation(event_id: schemas.Slug | None = None) -> schemas.Situation:
+        return await situation.evaluate(engine, await event_or_demo(event_id))
+
+    # Spre deosebire de rută, uneltele deciziilor nu cheamă `decisions.tick`: trecerea scrie
+    # (expiră propuneri, eliberează angajați), iar MCP doar citește. Trecerea rulează oricum la
+    # fiecare tablou primit, la fiecare rezultat de comandă și în bucla agentului.
+    @read_tool("list_decisions")
+    async def list_decisions(
+        event_id: schemas.Slug | None = None,
+        status: schemas.DecisionStatus | None = None,
+        limit: Annotated[int, Field(ge=1, le=200)] | None = None,
+    ) -> schemas.DecisionList:
+        event = await event_or_demo(event_id)
+        return await decisions.list_decisions(engine, event, None, status, limit)
+
+    @read_tool("get_decision")
+    async def get_decision(
+        decision_id: schemas.Uuid, event_id: schemas.Slug | None = None
+    ) -> schemas.Decision:
+        return await decisions.get_decision(engine, await event_or_demo(event_id), decision_id)
+
+    @read_tool("get_agent_state")
+    async def get_agent_state(event_id: schemas.Slug | None = None) -> schemas.AgentState:
+        event = await event_or_demo(event_id)
+        async with engine.connect() as connection:
+            return await agent_state.get(connection, event)
+
+    @read_tool("list_policies")
+    async def list_policies(event_id: schemas.Slug | None = None) -> schemas.PolicyList:
+        event = await event_or_demo(event_id)
+        async with engine.connect() as connection:
+            return await agent_state.list_policies(connection, event)
 
     return server
 
