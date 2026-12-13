@@ -5,7 +5,10 @@ import type { Selectie } from "../simulator";
 import { textAngajati } from "./flux.ts";
 import type { Decizie, Loc, StareActiune } from "./tipuri";
 
-/** Ce știe harta panoului: porțile, zonele (cu promenada), punctele de interes cu zona lor și aleile. */
+/**
+ * Ce poate evidenția harta panoului: porțile, zonele desenate (cu capacitate; promenada nu are contur, etichetă sau
+ * evidențiere), punctele de interes cu zona lor și aleile.
+ */
 export type CatalogHarta = {
   porti: { id: string }[];
   zone: { id: string }[];
@@ -40,14 +43,13 @@ export function selectiePentru(loc: Loc | null, h: CatalogHarta): LocPeHarta | n
   }
 }
 
-/**
- * Locul unei decizii, cum îl arată deja cardul: al primei acțiuni care are un loc. Dacă harta nu-l poate arăta, `null`
- * (nu se caută alt loc mai jos în listă, ca butonul să ducă mereu la locul scris pe card).
- */
+/** Locul de arătat al unei decizii: primul loc al acțiunilor ei, în ordine, pe care harta îl poate arăta; altfel `null`. */
 export function locDeAratat(d: Decizie, h: CatalogHarta): ({ loc: Loc } & LocPeHarta) | null {
-  const loc = d.actiuni.find((a) => a.loc)?.loc ?? null;
-  const pe = selectiePentru(loc, h);
-  return loc && pe ? { loc, ...pe } : null;
+  for (const { loc } of d.actiuni) {
+    const pe = selectiePentru(loc, h);
+    if (loc && pe) return { loc, ...pe };
+  }
+  return null;
 }
 
 /** Angajații sunt la locul nou cât mutarea e aplicată, inclusiv cât se anulează; altfel nu au plecat sau s-au întors. */
@@ -62,7 +64,8 @@ export function angajatiDeLaAgent(decizii: Decizie[]): { loc: Loc; n: number }[]
   for (const d of decizii)
     for (const a of d.actiuni) {
       const m = a.mutare;
-      if (!m || !LA_LOC.has(a.stare) || !Number.isFinite(m.n) || m.n <= 0) continue;
+      // Doar un număr întreg pozitiv de oameni; o fracție, zero, un număr negativ sau unul care nu e finit se ignoră.
+      if (!m || !LA_LOC.has(a.stare) || !Number.isInteger(m.n) || m.n <= 0) continue;
       const cheie = `${m.la.fel}:${m.la.id}`;
       const fost = pe.get(cheie);
       pe.set(cheie, { loc: fost?.loc ?? m.la, n: (fost?.n ?? 0) + m.n });

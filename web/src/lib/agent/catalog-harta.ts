@@ -4,7 +4,8 @@ import type { CatalogHarta } from "./harta.ts";
 
 export const CATALOG_HARTA: CatalogHarta = {
   porti: PORTI,
-  zone: ZONE,
+  // Promenada nu are contur, etichetă sau evidențiere pe hartă, deci nu se poate arăta.
+  zone: ZONE.filter((z) => z.capacitate !== null),
   puncte: PUNCTE_INTERES,
   alei: elemente("path").map((a) => ({ id: a.properties.id })),
 };

@@ -8,12 +8,14 @@ import { aplica } from "./stare.ts";
 import type { Actiune, Decizie, Loc, StareActiune } from "./tipuri.ts";
 
 // Harta reală, citită ca în `lib/harta.ts` (care importă `.geojson`, deci nu se poate încărca aici).
-type Element = { properties: { kind: string; id: string; zone_id?: string } };
+type Element = { properties: { kind: string; id: string; zone_id?: string; capacity?: number } };
 const geojson = JSON.parse(readFileSync(join(import.meta.dirname, "../../../../map/demo-map.geojson"), "utf8")) as { features: Element[] };
 const fel = (k: string) => geojson.features.filter((e) => e.properties.kind === k).map((e) => e.properties);
+// Ca `catalog-harta.ts`: doar zonele pe care harta le desenează și le poate evidenția (cu capacitate); promenada nu.
+const PROMENADA = fel("perimeter")[0].id;
 const HARTA: CatalogHarta = {
   porti: fel("gate").map((p) => ({ id: p.id })),
-  zone: [...fel("zone"), ...fel("perimeter")].map((p) => ({ id: p.id })),
+  zone: fel("zone").filter((p) => p.capacity !== undefined).map((p) => ({ id: p.id })),
   puncte: fel("poi").map((p) => ({ id: p.id, zona: p.zone_id! })),
   alei: fel("path").map((p) => ({ id: p.id })),
 };
@@ -27,8 +29,10 @@ test("fiecare poartă, zonă și alee din hartă se arată direct", () => {
   for (const { id } of HARTA.alei) assert.deepEqual(selectiePentru(loc("alee", id), HARTA), { selectie: { fel: "alee", id } });
 });
 
-test("un stand se arată prin zona lui, cu punctul de interes alături", () => {
-  for (const p of HARTA.puncte) {
+test("un stand dintr-o zonă se arată prin zona lui, cu punctul de interes alături", () => {
+  const inZone = HARTA.puncte.filter((p) => p.zona !== PROMENADA);
+  assert.ok(inZone.length > 0);
+  for (const p of inZone) {
     assert.deepEqual(selectiePentru(loc("stand", p.id), HARTA), { selectie: { fel: "zona", id: p.zona }, punct: p.id });
   }
   assert.deepEqual(selectiePentru(loc("stand", "mancare-american-ice-cream-2"), HARTA), {
@@ -45,6 +49,17 @@ test("un incident, un loc lipsă sau un id necunoscut nu au loc pe hartă", () =
   assert.equal(selectiePentru(loc("zona", "poarta-vest"), HARTA), null, "felul trebuie să se potrivească");
   assert.equal(selectiePentru(loc("stand", "bar-inexistent"), HARTA), null);
   assert.equal(selectiePentru(loc("alee", "alee-inexistenta"), HARTA), null);
+});
+
+test("promenada nu se poate evidenția: nici ca zonă, nici ca zonă a unui stand", () => {
+  assert.equal(PROMENADA, "perimetru");
+  assert.equal(selectiePentru(loc("zona", PROMENADA, "Promenada Nibiru"), HARTA), null);
+  const pePromenada = HARTA.puncte.filter((p) => p.zona === PROMENADA);
+  assert.equal(pePromenada.length, 96);
+  for (const p of pePromenada) assert.equal(selectiePentru(loc("stand", p.id), HARTA), null, p.id);
+  const d = decizie(muta("aplicata", 2, loc("stand", pePromenada[0].id, "Stand")), muta("aplicata", 3, loc("zona", PROMENADA, "Promenada")));
+  assert.equal(locDeAratat(d, HARTA), null);
+  assert.deepEqual(chipuriHarta([d], HARTA), []);
 });
 
 test("un stand a cărui zonă nu e pe hartă nu are loc", () => {
@@ -71,6 +86,17 @@ test("locul unei decizii este primul loc din acțiunile ei; fără loc arătabil
   assert.equal(locDeAratat(cuIncident, HARTA), null);
   const faraLoc: Decizie = { ...d, actiuni: [{ ...d.actiuni[0], loc: null }, { ...d.actiuni[0], id: "a2", loc: loc("zona", "arena") }] };
   assert.deepEqual(locDeAratat(faraLoc, HARTA)?.selectie, { fel: "zona", id: "arena" }, "prima acțiune care are un loc");
+});
+
+test("locul arătat este primul loc al deciziei, în ordine, pe care harta îl poate arăta", () => {
+  const d = TABLOU_PROBA.decizii.find((x) => x.id === "d-2140-notificare-vest")!;
+  const cu = (...locuri: Loc[]): Decizie => ({ ...d, actiuni: locuri.map((l, i) => ({ ...d.actiuni[0], id: `a${i}`, loc: l })) });
+  const arena = loc("zona", "arena", "Nibiru Arena");
+  const vest = loc("poarta", "poarta-vest", "Acces rapid Vest");
+  assert.deepEqual(locDeAratat(cu(loc("incident", "inc-1", "Incident"), arena), HARTA), { loc: arena, selectie: { fel: "zona", id: "arena" } });
+  assert.deepEqual(locDeAratat(cu(loc("poarta", "poarta-nord"), loc("zona", PROMENADA, "Promenada"), vest), HARTA)?.loc, vest);
+  assert.deepEqual(locDeAratat(cu(vest, arena), HARTA)?.loc, vest, "primul, nu ultimul");
+  assert.equal(locDeAratat(cu(loc("incident", "inc-1"), loc("zona", PROMENADA)), HARTA), null);
 });
 
 // --- Angajații trimiși de agent ---
@@ -107,10 +133,17 @@ test("o mutare anulată iese din sumă; o acțiune fără `mutare` nu se număr�
   assert.deepEqual(angajatiDeLaAgent([]), []);
 });
 
-test("se numără destinația mutării, nu locul acțiunii; zero sau un număr greșit nu se numără", () => {
+test("se numără destinația mutării, nu locul acțiunii", () => {
   const a = { ...muta("aplicata", 2, SCENA), loc: ARENA };
   assert.deepEqual(angajatiDeLaAgent([decizie(a)]), [{ loc: SCENA, n: 2 }]);
-  assert.deepEqual(angajatiDeLaAgent([decizie(muta("aplicata", 0, SCENA), muta("aplicata", Number.NaN, SCENA))]), []);
+});
+
+test("se numără doar un număr întreg pozitiv de angajați", () => {
+  for (const n of [2.5, -3, 0, Number.NaN, Number.POSITIVE_INFINITY, -0.5]) {
+    assert.deepEqual(angajatiDeLaAgent([decizie(muta("aplicata", n, SCENA))]), [], String(n));
+    assert.deepEqual(angajatiDeLaAgent([decizie(muta("aplicata", n, SCENA), muta("aplicata", 2, SCENA))]), [{ loc: SCENA, n: 2 }], `${n} nu se adună`);
+  }
+  assert.deepEqual(chipuriHarta([decizie(muta("aplicata", 2.5, SCENA))], HARTA), []);
 });
 
 test("datele de probă: Poarta Arenei +4, Acces rapid Vest +2, Scena centrală +2", () => {
