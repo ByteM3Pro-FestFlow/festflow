@@ -9,7 +9,7 @@ import { tintaFocus } from "@/lib/agent/flux";
 import { useAgent } from "@/lib/agent/use-agent";
 import { chat } from "@/lib/agent/use-chat";
 import { ChatAgent, ID_CHAT } from "./chat";
-import { ID_FILTRU, idCard } from "./decizie-piese";
+import { ID_FILTRU, type LaLoc, idCard } from "./decizie-piese";
 import { FluxDecizii } from "./flux";
 import { Inspector } from "./inspector";
 import { ModAgent } from "./mod";
@@ -29,9 +29,21 @@ import { BandaScor } from "./scor";
  * Pe un ecran îngust, o coloană: modul, porțile, fluxul, coloana din dreapta, scorul. Ordinea din pagină este cea
  * îngustă, ca tastatura să treacă prin carduri în ordinea în care se citesc.
  */
-export function PaginaAgent() {
+export function PaginaAgent({
+  decizieAleasa: aleasaDinAfara,
+  onDecizieAleasa,
+  onLoc,
+}: {
+  /** Decizia aleasă, ținută de aplicație ca să rămână aleasă după un drum pe hartă; fără `onDecizieAleasa`, pagina o ține singură. */
+  decizieAleasa?: string | null;
+  onDecizieAleasa?: (id: string | null) => void;
+  /** Arată locul unei decizii pe harta panoului; fără el, nu se oferă „Arată pe hartă”. */
+  onLoc?: LaLoc;
+} = {}) {
   const { tablou, comenzi } = useAgent();
-  const [decizieAleasa, setDecizieAleasa] = useState<string | null>(null);
+  const [aleasaAici, setAleasaAici] = useState<string | null>(null);
+  const decizieAleasa = onDecizieAleasa ? (aleasaDinAfara ?? null) : aleasaAici;
+  const setDecizieAleasa = onDecizieAleasa ?? setAleasaAici;
   const decizie = tablou.decizii.find((d) => d.id === decizieAleasa) ?? null;
 
   // Chatul și inspectorul nu se văd deodată: o decizie aleasă închide chatul, chatul deschis închide inspectorul.
@@ -143,12 +155,13 @@ export function PaginaAgent() {
               faraDate={tablou.faraDate.decizii}
               taiate={tablou.deciziiTaiate}
               necitite={tablou.necitite.length}
+              onLoc={onLoc}
             />
           </div>
           {/* Lipită sub bara modului; mai lungă decât ecranul, se derulează în interior. */}
           <div className="min-w-0 lg:sticky lg:top-[calc(var(--bara-sus)+var(--bara-mod,5rem))] lg:col-start-2 lg:row-start-5 lg:-m-px lg:max-h-[calc(100svh-var(--bara-sus)-var(--bara-mod,5rem)-1rem)] lg:overflow-y-auto lg:p-px">
             {decizie ? (
-              <Inspector decizie={decizie} comenzi={comenzi} ceas={tablou.ceas} onInchide={() => setDecizieAleasa(null)} />
+              <Inspector decizie={decizie} comenzi={comenzi} ceas={tablou.ceas} onInchide={() => setDecizieAleasa(null)} onLoc={onLoc} />
             ) : (
               <ReguliPermanente reguli={tablou.reguli} onSterge={comenzi.stergeRegula} faraDate={tablou.faraDate.reguli} inZbor={tablou.reguliInZbor} />
             )}

@@ -270,7 +270,8 @@ function actiune(a: J, nume: Map<string, string>, ctx: Context): Actiune {
   if ((stare === "aplicata" || stare === "in_anulare" || stare === "anulata") && moment(a.applied_at)) rezultat.aplicataLa = ora(a.applied_at);
   if (stare === "aplicata" && obiect(a.undo_refusal) && text(a.undo_refusal.message) && a.undo_refusal.message.trim())
     rezultat.anulareRefuzata = a.undo_refusal.message.trim();
-  if (comanda.kind === "move_staff" && numar(comanda.count) && locul) {
+  // `n` este un număr întreg pozitiv de angajați (ca în `lib/agent/harta.ts`); altfel mutarea rămâne fără `mutare`.
+  if (comanda.kind === "move_staff" && numar(comanda.count) && Number.isInteger(comanda.count) && comanda.count > 0 && locul) {
     const deLa = obiect(comanda.from) ? loc(comanda.from.kind, comanda.from.id, nume, ctx.numeLoc) : null;
     rezultat.mutare = { n: comanda.count, deLa, la: locul };
   }
