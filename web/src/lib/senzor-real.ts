@@ -16,7 +16,7 @@ export type PrecizieSenzor = {
   minim: boolean;
 };
 
-export const EXPLICATIE_DEDUSE = "O trecere dedusă a fost văzută de un singur senzor, nu confirmată de amândoi.";
+export const EXPLICATIE_DEDUSE = "O trecere dedusă nu a fost urmărită de senzor de la un capăt la altul.";
 export const EXPLICATIE_MINIM =
   "În ultimele 5 minute senzorul a fost la limita oamenilor pe care îi poate urmări deodată: cifra este un minim.";
 

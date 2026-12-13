@@ -1597,9 +1597,12 @@ export interface components {
              */
             people_now?: number;
             /**
-             * @description Câte dintre trecerile din `count` au fost văzute de un singur senzor sau
-             *     deduse, nu confirmate de amândoi. Cel mult `count`. Lipsește la senzorii care
-             *     nu fac deosebirea.
+             * @description Câte dintre trecerile din `count` sunt deduse, nu urmărite cap-coadă. La o
+             *     unitate cu radar și laser: trecerile văzute doar de unul dintre cele două. La
+             *     o unitate doar cu radar: trecerile la care urma omului s-a întrerupt cât a
+             *     traversat sau a dispărut imediat după linie; o trecere urmărită fără
+             *     întrerupere nu este dedusă. Cel mult `count`. Lipsește la senzorii care nu
+             *     fac deosebirea.
              */
             inferred_count?: number;
             /**
@@ -2009,14 +2012,17 @@ export interface components {
              */
             people_now?: number;
             /**
-             * @description Câte dintre trecerile din `total` au fost văzute de un singur senzor sau
-             *     deduse. Lipsește la senzorii care nu trimit `inferred_count`.
+             * @description Câte dintre trecerile din `total` sunt deduse, nu urmărite cap-coadă: suma
+             *     valorilor `inferred_count` din aceleași citiri ca `total`. Cel mult `total`.
+             *     Lipsește la senzorii care nu trimit `inferred_count`.
              */
             inferred_total?: number;
             /**
-             * @description Adevărat dacă vreo citire din ultimele 5 minute a fost `saturated`: cifra
-             *     este atunci un minim, iar panoul scrie „numărătoare minimă”. Lipsește la
-             *     senzorii care nu trimit câmpul.
+             * @description Adevărat dacă vreo citire din ultimele 5 minute, aceeași fereastră ca la
+             *     `last_5m`, a fost `saturated`: `last_5m` este atunci un minim, iar panoul
+             *     scrie „numărătoare minimă”. Despre `total` nu spune nimic: după o saturare
+             *     mai veche din seară, `total` rămâne un minim și cu `saturated` fals. Lipsește
+             *     la senzorii care nu trimit câmpul.
              */
             saturated?: boolean;
             /** @description Lipsește la un senzor necalibrat; panoul scrie atunci „Necalibrat”. */
