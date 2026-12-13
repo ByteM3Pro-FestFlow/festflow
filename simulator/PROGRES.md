@@ -2,6 +2,29 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: testul de determinism (#238, pasul S0a)
+
+**Stare:** gata. Motorul, scenariile, seara de aur și `PROTOCOL.md` sunt neatinse; s-a adăugat doar un modul care citește motorul.
+
+- **Amprenta stării:** `engine/digest.py`, `state_digest(engine)`: un sha256 a tot ce hotărăște cum continuă seara. Citește `vars(engine)` cu un canonicalizator, deci un câmp nou intră singur; ce rămâne pe dinafară stă în `EXCLUDED`, cu motivul (intrările statice, jurnalul, bufferele de ieșire și generatoarele de id-uri, cache-ul verificărilor). Un tip necunoscut ridică eroare. `state_summary` dă amprenta pe secțiuni (oameni, grupuri, porți, zone, personal, provocări, standuri, telefoane, evenimente programate, generatoare, setări, senzori, mers automat), ca un test să spună unde diferă două seri.
+- **Amprenta fluxului:** `StreamDigest`, un sha256 pentru fiecare flux trimis (dispozitive, evenimente, citiri de la porți, citiri de coadă), același la orice ritm de golire.
+- **Teste:** `tests/test_determinism.py`, pe „Seară cu provocări”, cu lista de comenzi din `tests/data/determinism-script.json` (fiecare comandă, acțiune, incident și provocare). Seara trebuie să fie aceeași în mai multe cazuri:
+  - rulată de două ori și tăiată în mii de bucăți;
+  - citită ca de server la fiecare minut și la pași de 47,3 s și 13,7 s, cu starea comparată la fiecare jumătate de oră;
+  - cu și fără evenimente, golită la 30 s și la 3.000 s;
+  - cu altă fereastră a senzorilor;
+  - în alte două procese, cu `PYTHONHASHSEED` diferit, până la 23:30.
+
+  Comenzile refuzate nu trebuie să lase urme, nici în generatoarele de id-uri și nici în ce urmează să plece. Comenzile programate dintr-un scenariu (`kind = "command"`) au testul lor. Serile întregi („Seară cu provocări”, „Seara demo”, „Seară mică”) dau aceeași amprentă de două ori, fără verificări de consistență picate.
+- **Câmpurile:** ce rămâne pe dinafară este fixat în test. Pe un motor mic, cu de toate, fiecare atribut și fiecare câmp al obiectelor motorului este schimbat pe rând, iar amprenta trebuie să se miște (`test_every_field_moves_the_digest`).
+- **Tablourile fiecărui om** se citesc doar până la ultimul id dat. Regula de care depinde asta (după ultimul id, rândurile păstrează valoarea de umplere) este scrisă în `digest.py` și verificată pe tot parcursul serilor întregi.
+- **`run_script`** nu aplică nicio comandă la altă oră decât a ei și nu completează un loc greșit: în aceste cazuri se oprește cu o eroare.
+- **Ce s-a găsit în motor:** două defecte, reparate în #297 (`simulator/score-integrity`):
+  - O citire schimbă seara: `challenges_status()` scrie munca făcută la o provocare (`_ch_sync`), iar `status()` îl apelează. O citire între ciclurile de 30 s ale dispecerului mută deci starea, iar rotunjirile pot duce la altă seară. O prind `test_reading_between_dispatcher_cycles_is_free` și cazul 3.
+  - `staff remove` cu același id de două ori se aplică pe jumătate și se oprește cu `ValueError`; `dispatch` și `release` cu id-uri repetate sunt primite. O prinde `test_refused_commands_change_nothing`.
+
+  Până intră #297, aceste teste pică pe ramura aceasta. Mai e o abatere mică, care nu ține de determinism: după închiderea unei intrări, unele grupuri apar de două ori în lista sosirilor așteptate, iar dispecerul numără cu până la 5 % prea mulți oameni pe drum spre cealaltă intrare (descrisă în PR, nereparată aici).
+
 ## 13 decembrie 2026: scorul și prognoza dispecerului nu mai mint (#258, #260, #262, parte din #268)
 
 **Stare:** gata, cu câte un test de regresie pentru fiecare reparație, picat pe codul de dinainte și trecut după. Seara de aur (`seara-mica`) nu s-a schimbat; nicio tragere nouă din generatoarele comune.

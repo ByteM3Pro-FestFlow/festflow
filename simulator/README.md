@@ -341,6 +341,48 @@ uv run festflow-sim map check
 uv run festflow-sim score --check-baselines   # rejoacă serile de reper din baselines/
 ```
 
+**Testele de determinism** (`tests/test_determinism.py`) dovedesc promisiunea motorului: aceeași sămânță și aceleași comenzi la aceleași ore simulate dau aceeași seară. Se sprijină pe două amprente din `engine/digest.py`:
+
+- `state_digest`: tot ce hotărăște cum continuă seara (oamenii, grupurile, porțile, zonele, personalul și dispecerul, provocările, standurile, telefoanele, evenimentele programate, generatoarele, setările);
+- `StreamDigest`: tot ce pleacă din motor (evenimentele telefoanelor, citirile senzorilor, dispozitivele noi).
+
+Ce rămâne pe dinafară este scris în `EXCLUDED`, cu motivul.
+
+Testele rulează pe „Seară cu provocări”, cu dispecerul pornit și cu lista de comenzi din `tests/data/determinism-script.json`, în care apar fiecare comandă, fiecare acțiune, fiecare fel de incident și de provocare. Seara trebuie să iasă aceeași în toate aceste cazuri:
+
+- rulată de două ori;
+- tăiată în mii de bucăți;
+- citită ca de server (`hello`, `status`, cadrul, verificările, personalul, provocările, seriile, `inspect`) la fiecare minut simulat și la pași care cad între ciclurile de 30 s ale dispecerului (47,3 s și 13,7 s), cu starea comparată la fiecare jumătate de oră; separat, pe 600 de oameni cu cinci provocări deschise, fiecare citire în parte nu are voie să schimbe amprenta, iar o seară citită la fiecare 0,773 s este aceeași cu una necitită;
+- cu sau fără evenimente trimise, golite la orice ritm;
+- la orice fereastră a senzorilor;
+- în alt proces, cu alt `PYTHONHASHSEED`, până la 23:30.
+
+O comandă refuzată nu trebuie să lase nicio urmă: nici în stare, nici în generatoarele de id-uri, nici în ce urmează să plece. Comenzile pe care doar un scenariu le poate da (`kind = "command"`) au testul lor.
+
+**Ce au găsit testele în motor** (repararea este în PR-ul #297, `simulator/score-integrity`):
+
+- `challenges_status()` aduce la zi munca făcută la o provocare (`_ch_sync`), iar `status()` îl apelează. O citire între două cicluri ale dispecerului schimbă deci starea, iar rotunjirile o pot duce la altă seară. O prind `test_reading_between_dispatcher_cycles_is_free` și cazul 3.
+- `staff remove` cu același id de două ori se aplică pe jumătate și apoi se oprește cu o eroare; `dispatch` și `release` cu id-uri repetate sunt primite. O prinde `test_refused_commands_change_nothing`.
+
+Până intră reparația, aceste teste pică. Restul trec.
+
+O comandă nouă (`_cmd_*`), o acțiune, un incident sau o provocare nouă trebuie adăugate în listă sau într-o excepție cu motivul ei, altfel un test pică. Ce rămâne pe dinafară din stare este fixat în test (`test_what_is_left_out_is_pinned`), iar `test_every_field_moves_the_digest` schimbă pe rând fiecare atribut și fiecare câmp al obiectelor motorului și cere ca amprenta să se miște.
+
+Amprenta citește tablourile fiecărui om doar până la ultimul id dat. Asta e corect doar cât timp, după acel id, fiecare rând păstrează valoarea de umplere, pentru că următorul om creat ia rândul așa cum este. Testele verifică această regulă pe tot parcursul serilor întregi (`beyond_live`).
+
+**O limită știută:** în timpul unei căderi de rețea, evenimentele reținute în coada offline sunt ieșire, nu stare. Două rulări pot avea aceeași amprentă a stării și a fluxului în mijlocul căderii, chiar dacă evenimentele pe care le țin diferă. Diferența apare în flux imediat ce rețeaua revine.
+
+Aceeași amprentă se poate cere din linia de comandă:
+
+```bash
+uv run python -m festflow_sim.engine.digest --scenario seara-provocari \
+  --script tests/data/determinism-script.json --until 23:30
+```
+
+`run_script` nu aplică niciodată o comandă la altă oră decât a ei. Se oprește cu o eroare (`ScriptError`) dacă o comandă are ora înaintea motorului, dacă una cade după `--until` sau dacă un pas al ceasului nu ajunge exact la ora cerută. Lista dată trebuie deci să se oprească la `--until`.
+
+În listă, o comandă cu `"as": "nume"` își păstrează rezultatul, iar `"$nume.cheie"` dintr-o comandă de mai târziu este înlocuit cu el (`"$nume.cheie.0"`: primul element), ca să poată fi atinși oamenii, marionetele sau provocările create înainte. Orice alt text care începe cu `$`, un nume pe care nicio comandă de mai devreme nu l-a dat cu `"as"` sau o cheie care lipsește din rezultat oprește lista cu o eroare. Cu `--incidents <fișier JSON>`, la scenariu se adaugă rânduri de scenariu (`[{"t": secunde, "kind": "command", "cmd": "zone", …}]`), fără un fișier de scenariu nou.
+
 Seara de aur (`tests/golden/seara-mica.json`) ține cifrele scenariului „Seară mică”. Dacă schimbi cu intenție comportamentul motorului sau orele din `data/lineup.toml`, regenerează-le cu `FESTFLOW_UPDATE_GOLDEN=1 uv run pytest tests/test_server.py` și verifică diferența înainte de commit.
 
 ### Seara de aur ca flux, cu cifrele așteptate
