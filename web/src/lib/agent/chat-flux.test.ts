@@ -70,8 +70,8 @@ test("un mesaj fără date nu se trimite; fără nume se numește „message”;
   assert.deepEqual(citesteTaiat("id: 3\nretry: 10\nevent: x\nciudat\ndata: 1\n\n", []), [{ fel: "mesaj", nume: "x", date: "1" }]);
 });
 
-test("liniile care încep cu `:` sunt semne de viață", () => {
-  assert.deepEqual(citesteTaiat(": ping\n\n:\n\nevent: x\ndata: 1\n\n", []), [{ fel: "viata" }, { fel: "viata" }, { fel: "mesaj", nume: "x", date: "1" }]);
+test("liniile care încep cu `:` sunt semne de viață; mai multe la rând dintr-o bucată fac unul", () => {
+  assert.deepEqual(citesteTaiat(": ping\n\n:\n\nevent: x\ndata: 1\n\n:\n", []), [{ fel: "viata" }, { fel: "mesaj", nume: "x", date: "1" }, { fel: "viata" }]);
 });
 
 test("un mesaj neterminat la sfârșitul fluxului se aruncă", () => {
@@ -141,10 +141,10 @@ test("traducătorul trimite doar ce înțelege panoul, cu câmpurile lui, și se
     'event: delta\ndata: {"text":"după"}\n\n',
   ]);
   assert.equal(gata, true);
+  // Semnele de viață ale API-ului nu trec mai departe: ruta trimite ale ei.
   assert.equal(
     iesire,
-    VIATA +
-      'event: delta\ndata: {"text":"Am mutat "}\n\n' +
+    'event: delta\ndata: {"text":"Am mutat "}\n\n' +
       'event: policy_proposal\ndata: {"text":"Regula"}\n\n' +
       `event: done\ndata: {"decizii":["${ID1}"]}\n\n`,
   );
@@ -268,4 +268,56 @@ test("cititorul: căutarea sfârșitului de linie privește doar bucata nouă (C
   const c = cititorSse();
   const r = [...c.citeste(octeti("event: delta\r")), ...c.citeste(octeti("\ndata: {\"text\":\"a\"}\r")), ...c.citeste(octeti("\n\r\n"))];
   assert.deepEqual(r, [{ fel: "mesaj", nume: "delta", date: '{"text":"a"}' }]);
+});
+
+test("traducătorul: cel mult o propunere de regulă pe răspuns, prima; celelalte nu ies", () => {
+  const p = (t: string) => `event: policy_proposal\ndata: ${JSON.stringify({ text: t })}\n\n`;
+  const { iesire } = traduce([p("Prima") + p("A doua"), p("A treia"), 'event: done\ndata: {"decision_ids":[]}\n\n']);
+  assert.equal(iesire, 'event: policy_proposal\ndata: {"text":"Prima"}\n\nevent: done\ndata: {"decizii":[]}\n\n');
+  // O propunere stricată nu ocupă locul primei bune.
+  const { iesire: doi } = traduce([p("x".repeat(281)) + p("Bună") + p("Încă una")]);
+  assert.equal(doi, 'event: policy_proposal\ndata: {"text":"Bună"}\n\n');
+});
+
+test("cititorul: liniile `data:` goale numără și ele (octeții + 1 fiecare); 60 000 de linii goale se opresc o dată", () => {
+  const c = cititorSse();
+  const iesire = [];
+  const bucata = octeti("data:\n".repeat(10_000));
+  for (let i = 0; i < 6; i++) iesire.push(...c.citeste(bucata));
+  assert.deepEqual(iesire, [{ fel: "prea_lung" }]);
+});
+
+test("cititorul: un mesaj are cel mult 1 024 de linii `data:`; 1 024 trec, 1 025 nu", () => {
+  const mesaj = (n: number) => octeti(`event: delta\n${"data: a\n".repeat(n)}\n`);
+  const bun = cititorSse().citeste(mesaj(1024));
+  assert.equal(bun.length, 1);
+  assert.equal(bun[0].fel, "mesaj");
+  assert.deepEqual(cititorSse().citeste(mesaj(1025)), [{ fel: "prea_lung" }]);
+});
+
+test("cititorul: un flux lung și sănătos (multe linii, tăiate între bucăți) nu atinge niciodată limita", () => {
+  const c = cititorSse();
+  const un = `event: delta\ndata: ${JSON.stringify({ text: "y".repeat(180) })}\n\n: ping\n\n`;
+  const tot = octeti(un.repeat(5000)); // ~1 MB, peste orice limită dacă s-ar aduna
+  let mesaje = 0;
+  for (let de = 0; de < tot.length; de += 777)
+    for (const m of c.citeste(tot.slice(de, de + 777))) {
+      assert.notEqual(m.fel, "prea_lung");
+      if (m.fel === "mesaj") mesaje++;
+    }
+  assert.equal(mesaje, 5000);
+});
+
+test("traducătorul: un milion de linii de comentariu nu ies spre browser una câte una", () => {
+  const t = traducator();
+  const bucata = octeti(":\n".repeat(50_000));
+  let iesire = "";
+  for (let i = 0; i < 20; i++) iesire += t.bucata(bucata).text;
+  assert.equal(iesire, "");
+});
+
+test("traducătorul: un mesaj din 1 025 de linii `data:` închide fluxul cu o singură eroare", () => {
+  const t = traducator();
+  const r = t.bucata(octeti(`event: delta\n${"data: a\n".repeat(1025)}\n`));
+  assert.deepEqual(r, { text: 'event: error\ndata: {"cod":"eroare"}\n\n', gata: true });
 });

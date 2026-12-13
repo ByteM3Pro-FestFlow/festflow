@@ -13,8 +13,13 @@ import { idValid } from "./rute.ts";
  */
 export type MesajSse = { fel: "viata" } | { fel: "mesaj"; nume: string; date: string } | { fel: "prea_lung" };
 
-/** Cât poate avea o linie neterminată sau un mesaj nesfârșit (fără rândul gol), în octeți UTF-8. */
+/**
+ * Cât poate avea o linie neterminată sau un mesaj nesfârșit (fără rândul gol), în octeți UTF-8. Fiecare linie `data:`
+ * a mesajului numără octeții ei plus 1 (`\n`-ul care le unește), deci și liniile goale se numără.
+ */
 export const LIMITA_LINIE_OCTETI = 128 * 1024;
+/** Câte linii `data:` poate avea un mesaj. */
+export const LIMITA_LINII_DATA = 1024;
 
 /** Octeții UTF-8 ai unui text, fără să-l codeze. */
 function octetiUtf8(t: string): number {
@@ -63,7 +68,8 @@ export function cititorSse() {
       return;
     }
     if (l.startsWith(":")) {
-      iesire.push({ fel: "viata" });
+      // Mai multe semne de viață la rând fac unul: un flux de comentarii nu umple nimic.
+      if (iesire.at(-1)?.fel !== "viata") iesire.push({ fel: "viata" });
       return;
     }
     const i = l.indexOf(":");
@@ -73,8 +79,8 @@ export function cititorSse() {
     if (camp === "event") nume = valoare;
     else if (camp === "data") {
       date.push(valoare);
-      octetiMesaj += octetiUtf8(valoare);
-      if (octetiMesaj > LIMITA_LINIE_OCTETI) opreste(iesire);
+      octetiMesaj += octetiUtf8(valoare) + 1;
+      if (octetiMesaj > LIMITA_LINIE_OCTETI || date.length > LIMITA_LINII_DATA) opreste(iesire);
     }
   }
 
@@ -199,6 +205,8 @@ export function traducator() {
   const codor = new TextEncoder();
   let octetiDelta = 0;
   let inchis = false;
+  /** Cel mult o propunere de regulă pe răspuns: prima; celelalte nu ies (nici nu înlocuiesc una salvată). */
+  let propus = false;
 
   const inchide = (m: MesajPanou) => {
     inchis = true;
@@ -209,16 +217,18 @@ export function traducator() {
     let iesire = "";
     for (const x of mesaje) {
       if (inchis) break;
-      if (x.fel === "viata") {
-        iesire += VIATA;
-        continue;
-      }
+      // Semnele de viață ale API-ului nu trec mai departe (unul câte unul ar umple browserul): ruta trimite ale ei.
+      if (x.fel === "viata") continue;
       if (x.fel === "prea_lung") {
         iesire += inchide(EROARE);
         break;
       }
       const m = dinApi(x);
       if (!m) continue;
+      if (m.fel === "propunere") {
+        if (propus) continue;
+        propus = true;
+      }
       if (m.fel === "delta") {
         octetiDelta += codor.encode(m.text).length;
         if (octetiDelta > LIMITA_DELTA_OCTETI) {
