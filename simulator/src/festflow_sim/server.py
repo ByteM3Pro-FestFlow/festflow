@@ -17,6 +17,7 @@ import sys
 import time
 import traceback
 import uuid
+from collections import deque
 from pathlib import Path
 
 from websockets.asyncio.server import ServerConnection, serve
@@ -31,7 +32,7 @@ from .engine import CommandError, Engine, World, list_scenarios, load_lineup, lo
 from .engine.autowalk import STOPPED_BY_DRAG
 from .engine.core import GONE, PUPPET
 from .inbox import apply as apply_command
-from .inbox import log_entry
+from .inbox import clip, describe, log_entry
 from .operations import build_picture, load_baselines
 from .publisher import Publisher
 
@@ -51,6 +52,10 @@ READ_ONLY_COMMANDS = frozenset({"inspect", "watch", "series", "subscribe"})
 OPERATIONS_GRID_S = 30.0
 OPERATIONS_EVERY_WALL_S = 20.0
 VIEW_ONLY_MESSAGE = "Doar vizualizare. Introdu PIN-ul operatorului pentru control."
+# The Agent tab (`status.agent`): the newest commands from the backend's queue it lists,
+# and the score's figures that count visitors, hidden from 1 to 9 like everywhere else.
+AGENT_COMMANDS_MAX = 30
+VISITOR_COUNTS = ("stand_served", "stand_abandoned", "entered")
 
 
 class Client:
@@ -109,6 +114,10 @@ class ControlRoom:
         # The backend's commands answered in this run: id -> result. One read again is
         # answered with its result, never applied twice.
         self._command_results: dict[str, dict] = {}
+        # What the Agent tab lists of them, newest last, and the newest picture's score.
+        self._agent_commands: deque[dict] = deque(maxlen=AGENT_COMMANDS_MAX)
+        self._agent_seq = 0
+        self._agent_score: dict | None = None
         self.publisher.reset()
         self._speed_plan = list(scenario.speeds)
         self._follow_speed_plan()
@@ -128,6 +137,7 @@ class ControlRoom:
             e, event_id=self.publisher.event_id, run_id=self.run_uid, baselines=self._baselines
         )
         self.publisher.offer_operations(picture)
+        self._agent_score = picture.get("score")
         self._operations_wall = time.monotonic() if now is None else now
         self._operations_next_t = (e.t // OPERATIONS_GRID_S + 1) * OPERATIONS_GRID_S
         return True
@@ -175,6 +185,7 @@ class ControlRoom:
             result = apply_command(e, command, self.run_uid)
             self._command_results[command_id] = result
             e.log(*log_entry(e, command, result))
+            self._note_command(command, result)
             self.publisher.offer_command_result(command_id, result)
             if result["status"] == "applied":
                 changed = True
@@ -183,6 +194,53 @@ class ControlRoom:
         if changed:
             self.offer_operations()
         return len(commands)
+
+    def _note_command(self, command: dict, result: dict) -> None:
+        """One answered command, as the Agent tab lists it: who, what, when, how it went.
+        The line names places only, never a staff member (`inbox.describe`, and refusal
+        messages that `inbox` already cleaned)."""
+        e = self.engine
+        action = command.get("action") if isinstance(command, dict) else None
+        kind = action.get("kind") if isinstance(action, dict) else None
+        text = describe(e, action)
+        code = None
+        if result["status"] != "applied":
+            reason = result.get("reason") or {}
+            code = reason.get("code")
+            if reason.get("message"):
+                text = f"{text}: {reason['message']}"
+        decision = command.get("decision_id") if isinstance(command, dict) else None
+        self._agent_seq += 1
+        self._agent_commands.append(
+            {
+                "seq": self._agent_seq,
+                "t": round(float(e.t), 1),
+                "issuer": "human" if command.get("issuer") == "human" else "agent",
+                "kind": clip(kind, 40) if isinstance(kind, str) else None,
+                "text": clip(text[:1].upper() + text[1:]),
+                "status": "applied" if result["status"] == "applied" else "refused",
+                "code": code,
+                "decision": decision[:8] if isinstance(decision, str) and decision else None,
+            }
+        )
+
+    def agent_status(self) -> dict:
+        """`status.agent` (PROTOCOL.md, „Agentul de operațiuni”): only read, never built
+        anew; the score is the newest picture's."""
+        if not self.publisher.operations_enabled:
+            return {"enabled": False}
+        out: dict = {
+            "enabled": True,
+            "run_uid": self.run_uid,
+            "link": self.publisher.link(),
+        }
+        backend = self.publisher.agent_mode()
+        if backend is not None:
+            out["backend"] = backend
+        out["commands"] = [dict(c) for c in reversed(self._agent_commands)]
+        if self._agent_score is not None:
+            out["score"] = _hide_small_counts(self._agent_score)
+        return out
 
     def autostart(self, speed: float | None = None, start: bool = False) -> None:
         """`festflow-sim run --speed N --start`: what the operator would otherwise do in
@@ -249,6 +307,7 @@ class ControlRoom:
         publisher["phones_offline"] = e.network_down
         publisher["queued_events"] += len(e.offline_queue)
         message["publisher"] = publisher
+        message["agent"] = self.agent_status()
         message["watch"] = None
         if client is not None and client.watch is not None:
             try:
@@ -644,6 +703,22 @@ class ControlRoom:
             pass
         finally:
             self.clients.discard(client)
+
+
+def _small(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 9
+
+
+def _hide_small_counts(value):
+    """A copy of the score in which a count of visitors from 1 to 9 is None."""
+    if isinstance(value, dict):
+        return {
+            k: None if k in VISITOR_COUNTS and _small(v) else _hide_small_counts(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_hide_small_counts(v) for v in value]
+    return value
 
 
 PUBLIC_PREFIX = "/public/"
