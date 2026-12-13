@@ -127,14 +127,21 @@ export function chatLenes(fabrica: () => Chat): Chat {
   };
 }
 
-/** Textul unei erori a rutei panoului (`{ ok: false, text }`); altceva (o pagină a tunelului) înseamnă că serverul nu răspunde. */
-async function textRuta(r: Response): Promise<string> {
+/**
+ * Codul și textul unei erori a rutei panoului (`{ ok: false, cod, text }`, textul de 1..300 de caractere); altceva (o
+ * pagină a tunelului) înseamnă că serverul nu răspunde.
+ */
+async function eroareRuta(r: Response): Promise<{ cod: string | null; text: string }> {
+  const generic = { cod: null, text: TEXTE_CHAT.nu_raspunde };
   try {
     const x: unknown = await r.json();
-    const text = typeof x === "object" && x !== null && (x as { ok?: unknown }).ok === false ? (x as { text?: unknown }).text : null;
-    return typeof text === "string" && text !== "" && text.length <= 300 ? text : TEXTE_CHAT.nu_raspunde;
+    if (typeof x !== "object" || x === null || (x as { ok?: unknown }).ok !== false) return generic;
+    const { cod, text } = x as { cod?: unknown; text?: unknown };
+    if (typeof text !== "string" || text === "" || text.length > 300) return generic;
+    return { cod: typeof cod === "string" ? cod : null, text };
   } catch {
-    return TEXTE_CHAT.nu_raspunde;
+    await r.body?.cancel().catch(() => {});
+    return generic;
   }
 }
 
@@ -166,11 +173,16 @@ export const transportChatBrowser: TransportChat = {
       return { neajuns: TEXTE_CHAT.nu_raspunde };
     }
     if (r === null) return "anulat";
-    if (r.status === 503) {
-      await r.body?.cancel().catch(() => {});
-      return "indisponibil";
+    if (!r.ok || !r.body) {
+      // „Agentul nu este disponibil” doar când chiar ruta panoului spune asta (JSON cu `indisponibil`), nu o pagină a tunelului.
+      const e = await eroareRuta(r);
+      return e.cod === "indisponibil" ? "indisponibil" : { neajuns: e.text };
     }
-    if (!r.ok || !r.body) return { neajuns: await textRuta(r) };
+    // Un 200 care nu e fluxul panoului (o pagină HTML a tunelului) nu e un răspuns al agentului.
+    if (!(r.headers.get("content-type") ?? "").startsWith("text/event-stream")) {
+      await r.body.cancel().catch(() => {});
+      return { neajuns: TEXTE_CHAT.nu_raspunde };
+    }
     const cititor = cititorSse();
     const sursa = r.body.getReader();
     let incheiat = false;
