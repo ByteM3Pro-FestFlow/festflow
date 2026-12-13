@@ -9,7 +9,16 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from festflow import config, errors, mcp_server
-from festflow.api import aggregates, content, devices, ingestion, live, operations, simulation
+from festflow.api import (
+    agent,
+    aggregates,
+    content,
+    devices,
+    ingestion,
+    live,
+    operations,
+    simulation,
+)
 from festflow.health import router as health_router
 from festflow.services import gate_staffing, guardrails
 from festflow.services.live import LiveHub
@@ -70,11 +79,11 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.WEB_ORIGINS,
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
     app.include_router(health_router)
-    for module in (devices, content, ingestion, aggregates, operations, live, simulation):
+    for module in (devices, content, ingestion, aggregates, operations, live, simulation, agent):
         app.include_router(module.router)
     app.add_api_route("/", root, include_in_schema=False)
     mcp_server.install(app)

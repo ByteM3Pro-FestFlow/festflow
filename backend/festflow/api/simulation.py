@@ -1,7 +1,10 @@
+from typing import Annotated
+
+from fastapi import Body, Query
+
 from festflow import schemas
 from festflow.api import Engine, errors, v1_router
-from festflow.services import clock, simulation
-from festflow.services import operations
+from festflow.services import clock, commands, operations, simulation
 
 router = v1_router("simulare")
 
@@ -69,6 +72,30 @@ async def notify_puppet(device_id: schemas.Uuid, engine: Engine) -> schemas.Pupp
 async def set_simulation_operations(body: schemas.OperationsUpdate, engine: Engine) -> None:
     # Un tablou mai vechi din aceeași rulare se ignoră și primește tot 204.
     await operations.store(engine, body)
+
+
+@router.get(
+    "/simulation/commands",
+    operation_id="listSimulationCommands",
+    responses=errors(),
+    response_model_exclude_none=True,
+)
+async def list_simulation_commands(
+    engine: Engine, after: Annotated[int, Query(ge=0)] = None
+) -> schemas.SimulationCommandList:
+    return await commands.pending(engine, after or 0)
+
+
+@router.post(
+    "/simulation/commands/{command_id}/result",
+    operation_id="reportCommandResult",
+    responses=errors(404, 409, 422),
+    response_model_exclude_none=True,
+)
+async def report_command_result(
+    command_id: schemas.Uuid, result: Annotated[schemas.CommandResult, Body()], engine: Engine
+) -> schemas.SimulationCommand:
+    return await commands.report(engine, command_id, result)
 
 
 @router.post(

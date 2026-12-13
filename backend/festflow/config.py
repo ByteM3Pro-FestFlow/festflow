@@ -23,6 +23,10 @@ API_TOKEN = MCP_TOKEN
 # este la zi (`status: no_data`).
 OPERATIONS_STALE_SECONDS = int(os.environ.get("OPERATIONS_STALE_SECONDS", "60"))
 
+# După câte secunde reale fără rezultat expiră o comandă din coada simulatorului. Pauza
+# simulării nu oprește acest termen.
+COMMAND_EXPIRY_SECONDS = int(os.environ.get("COMMAND_EXPIRY_SECONDS", "30"))
+
 # Setările porților pentru `/gate-staffing` (`festflow/services/gate_staffing.py`), folosite cât
 # nu există un tablou operațional la zi; altfel vin din blocul lui `dispatcher`.
 GATE_TARGET_WAIT_SECONDS = int(os.environ.get("GATE_TARGET_WAIT_SECONDS", "120"))
@@ -33,6 +37,11 @@ GATE_MAX_STAFF = int(os.environ.get("GATE_MAX_STAFF", "12"))
 # După câte minute de tăcere a telefonului, pe ceasul evenimentului, se încheie o vizită fără
 # ieșire. Căderea de rețea din demo ține 15 minute și nu trebuie să golească panoul.
 VISIT_SILENCE_MINUTES = int(os.environ.get("VISIT_SILENCE_MINUTES", "30"))
+
+# Agentul de operațiuni pornește doar cu AGENT_ENABLED (1, true sau yes) și cu cheia modelului.
+# Cheia vine numai din mediu: nu se scrie în repo, în bază, în loguri sau într-un răspuns.
+AGENT_ENABLED = os.environ.get("AGENT_ENABLED", "").strip().lower() in {"1", "true", "yes"}
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
 
 # Limitele agentului de operațiuni (`festflow/services/guardrails.py`). Secundele sunt pe ceasul
 # evenimentului, în afară de AGENT_PROPOSAL_REAL_SECONDS și AGENT_UNDO_REAL_SECONDS, care sunt
