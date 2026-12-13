@@ -1707,8 +1707,9 @@ extension Components {
         ///
         /// Un telefon aflat într-o zonă de apropiere poate trimite un `approach` și fără să
         /// fi trecut un prag nou, cel mult o dată pe seară pentru fiecare zonă. Pentru
-        /// server contează ultimul `approach` al telefonului: unul fără `approach_zone_id`
-        /// îl scoate din cifrele porții spre care ducea zona.
+        /// intrarea spre care vine telefonul contează ultimul lui `approach` care numește o
+        /// zonă, trimis în seara aceea, după ultima ieșire: un `approach` de după, fără
+        /// `approach_zone_id`, îi schimbă inelul, nu și intrarea.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/ApproachEvent`.
