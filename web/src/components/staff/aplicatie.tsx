@@ -9,7 +9,7 @@ import { ArrowUpRight, Bot, ChartSpline, FlaskConical, Gauge, LayoutGrid, Map as
 import type { AgentiiPeHarta as Agentii } from "@/components/agent/harta-agent";
 import { Intrare } from "@/components/angajat/intrare";
 import { Misiune } from "@/components/angajat/misiune";
-import { DeUrmarit, Echipa, EchipaDinServer, ZonaMea } from "@/components/angajat/zona-mea";
+import { DeUrmarit, Echipa, EchipaDinServer, MobilDinServer, ZonaMea } from "@/components/angajat/zona-mea";
 import { Zone } from "@/components/angajat/zone";
 import { ContinuousTabs } from "@/components/continuous-tabs";
 import { ButonDemo } from "@/components/demo";
@@ -35,6 +35,7 @@ import { ARTISTI, SEARA_MIN, ora } from "@/lib/program";
 import type { StareZona } from "@/lib/simulare";
 import type { Selectie } from "@/lib/simulator";
 import { reiaDemo, reiaEchipa, schimba, schimbaCeasul } from "@/lib/stare-demo";
+import { cereriAcum, deschiseAdmin } from "@/lib/cereri-acum";
 import { type Tura, tura as situatiaTurei } from "@/lib/tura";
 import { cn } from "@/lib/utils";
 import { type Seara, useSeara } from "./use-seara";
@@ -200,7 +201,9 @@ function Tura({ seara, tura, onZona, server }: { seara: Seara; tura: Tura | null
       <Misiune tura={tura} zone={zone} personal={personal} />
       {zona && (
         <ZonaMea zona={zona} eticheta={tura.mobil ? "Cea mai plină zonă" : "Zona ta"} minute={seara.legat ? 15 : 30}>
-          {tura.mobil ? (
+          {tura.mobil && server ? (
+            <MobilDinServer vedere={server} />
+          ) : tura.mobil ? (
             <p className="border-t border-foreground/8 pt-3 text-sm">
               Echipa fără zonă fixă: <span className="font-medium">{personal[MOBILI]}</span> colegi
             </p>
@@ -242,10 +245,13 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
   const cuHartaEl = useRef<HTMLDivElement>(null);
   const spreHarta = useRef(false);
   const spreCard = useRef<string | null>(null);
-  const tura = !admin && cont ? situatiaTurei(cont, seara.cereri) : null;
   // Personalul de pe server (AGENT_UI=1): ce a dat `SursaPersonal`; fără server, calculul local; fără flag, `null`.
   const [vedereServer, setVedereServer] = useState<VederePersonal | null>(null);
   const personalServer: VederePersonal | null = !agent || seara.sursa === "cauta" ? null : local ? LOCAL : (vedereServer ?? SE_CITESTE);
+  // Cererile care contează acum: cu personalul de pe server, nu și cele de redistribuire deschise (`lib/cereri-acum.ts`).
+  // Tura angajatului, întrebările noi, cele fără răspuns și numărul de lângă „Acum” citesc toate această listă.
+  const cereri = cereriAcum(seara.cereri, dinServer(personalServer) !== undefined);
+  const tura = !admin && cont ? situatiaTurei(cont, cereri) : null;
   const titlu = useRef<HTMLHeadingElement>(null);
   const spreAgent = useRef(false);
   // Pe server, seara o conduce simulatorul, deci aplicația nu are ce porni sau derula.
@@ -264,7 +270,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
     if (faraRaspuns > 0) navigator.vibrate?.([140, 70, 140]);
   }, [faraRaspuns]);
   // Ce așteaptă o hotărâre: la admin, cererile deschise; la angajat, cele fără răspuns.
-  const deFacut = admin ? seara.cereri.filter((c) => !c.inchisa).length : faraRaspuns;
+  const deFacut = admin ? deschiseAdmin(cereri) : faraRaspuns;
 
   // Pe un ecran lat harta nu are secțiunea ei: stă pe „Acum”.
   const peEcran = lat && sectiune === "harta" ? "acum" : sectiune;
