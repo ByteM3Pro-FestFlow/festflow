@@ -110,7 +110,7 @@ test("decizia din exemplul contractului, întreagă", () => {
     motiv: DECIZIE.reasoning,
     dovezi: [
       { eticheta: "Sosiri în 15 minute", cifra: { fel: "valoare", n: 1612 }, unitate: "oameni", laOra: "21:30", sursa: "Necesarul pe porți", vizitatori: true },
-      { eticheta: "Angajați lipsă", cifra: { fel: "valoare", n: 2 }, unitate: "angajați", laOra: "21:30", sursa: "Necesarul pe porți", vizitatori: false },
+      { eticheta: "Angajați lipsă", cifra: { fel: "valoare", n: 2 }, unitate: "angajați lipsă", laOra: "21:30", sursa: "Necesarul pe porți", vizitatori: false },
     ],
     actiuni: [
       {
@@ -271,7 +271,7 @@ test("rezultatul: estimările sunt despre vizitatori și pot fi ascunse; `better
   assert.equal(culoare.maiBine, undefined);
 });
 
-test("cifrele cu semn rămân cifre: `gate.gap` cu angajați în plus și o ocupare care scade", () => {
+test("cifrele cu semn rămân cifre: `gate.gap` negativ se scrie „în plus”, o ocupare care scade păstrează minusul", () => {
   const x = copie(DECIZIE);
   x.evidence = [{ metric: "gate.gap", label: "Angajați lipsă", unit: "staff", value: -2, source: "gate_staffing", as_of: "2025-07-12T18:30:00Z" }];
   x.outcome = {
@@ -283,10 +283,12 @@ test("cifrele cu semn rămân cifre: `gate.gap` cu angajați în plus și o ocup
   };
   const d = decizie(x);
   assert.deepEqual(d.dovezi[0].cifra, { fel: "valoare", n: -2 });
-  assert.equal(chipuri(d)[0].valoare, "−2 angajați");
+  assert.equal(d.dovezi[0].unitate, "angajați lipsă");
+  assert.equal(chipuri(d)[0].valoare, "2 angajați în plus");
+  assert.equal(chipuri(d)[0].angajati, true);
   assert.deepEqual(
     randuriRezultat(d.rezultat!).map((r) => r.text),
-    ["Angajați lipsă 2 angajați → −1 angajat, mai bine", "Schimbarea ocupării 10% → −5%, mai bine"],
+    ["Angajați lipsă 2 angajați → 1 angajat în plus, mai bine", "Schimbarea ocupării 10% → −5%, mai bine"],
   );
 });
 

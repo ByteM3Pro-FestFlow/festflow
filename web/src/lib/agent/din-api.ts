@@ -9,6 +9,7 @@
 // - Un obiect care nu are forma contractului întoarce `{ ok: false }`, nu un obiect pe jumătate umplut.
 import type { components } from "../api/schema";
 import { oraLocala } from "../ora.ts";
+import { UNITATE_LIPSA } from "./cuvinte.ts";
 import { idValid, textRegulaCurat } from "./rute.ts";
 import type {
   Actiune,
@@ -215,11 +216,15 @@ const esteActiune = (a: unknown): a is J =>
   obiect(a) && text(a.id) && obiect(a.action) && text(a.action.kind) && text(a.summary) && text(a.autonomy) && text(a.status) && typeof a.undoable === "boolean";
 const esteCifraRezultat = (f: unknown): f is J => obiect(f) && text(f.metric) && text(f.label) && text(f.source);
 
+/** Unitatea arătată omului: lipsa de angajați (`gate.gap`) are unitatea ei, ca un număr negativ să se scrie „în plus”. */
+const unitateCifra = (x: J): string | undefined =>
+  x.metric === "gate.gap" && x.unit === "staff" ? UNITATE_LIPSA : din(UNITATI, x.unit);
+
 function dovada(e: J): Dovada {
   // O cifră despre vizitatori vine ca `estimate`; una operațională, ca `value`. Dacă ar veni amândouă, câștigă estimarea:
   // e mai prudent să ascunzi o cifră operațională decât să arăți un grup mic de oameni.
   const vizitatori = e.estimate !== undefined && e.estimate !== null;
-  const unitate = din(UNITATI, e.unit);
+  const unitate = unitateCifra(e);
   return {
     eticheta: e.label as string,
     cifra: vizitatori ? cifraEstimare(e.estimate) : cifraValoare(e.value),
@@ -233,7 +238,7 @@ function dovada(e: J): Dovada {
 function randRezultat(f: J): RandRezultat {
   const are = (x: unknown) => x !== undefined && x !== null;
   const vizitatori = are(f.before_estimate) || are(f.after_estimate);
-  const unitate = din(UNITATI, f.unit);
+  const unitate = unitateCifra(f);
   const maiBine = f.better === "lower" ? "scade" : f.better === "higher" ? "creste" : undefined;
   return {
     eticheta: f.label as string,
