@@ -122,10 +122,22 @@ if [ -n "$mode" ]; then
     range)
       # Un PR spre o ramură de domeniu aduce des și commit-uri din main. Ele au fost judecate la
       # intrarea în main și autorul PR-ului nu le poate schimba: cu ATTRIBUTION_ALREADY_ON=<ref>
-      # se sar commit-urile la care se ajunge din acel ref (dacă ref-ul există).
+      # se sar commit-urile la care se ajunge din acel ref (dacă ref-ul există). Un nume scurt
+      # (`origin/main`) se caută întâi ca refs/remotes/<nume>, ca o etichetă sau o ramură cu
+      # același nume să nu-l poată umbri; ref-ul se folosește apoi prin commit-ul lui.
       skip=""
-      if [ -n "${ATTRIBUTION_ALREADY_ON:-}" ] && git rev-parse -q --verify "$ATTRIBUTION_ALREADY_ON^{commit}" >/dev/null; then
-        skip="^$ATTRIBUTION_ALREADY_ON"
+      if [ -n "${ATTRIBUTION_ALREADY_ON:-}" ]; then
+        already=""
+        case "$ATTRIBUTION_ALREADY_ON" in
+          refs/*) ;;
+          *) already="$(git rev-parse -q --verify "refs/remotes/$ATTRIBUTION_ALREADY_ON^{commit}")" ;;
+        esac
+        if [ -z "$already" ]; then
+          already="$(git rev-parse -q --verify "$ATTRIBUTION_ALREADY_ON^{commit}")"
+        fi
+        if [ -n "$already" ]; then
+          skip="^$already"
+        fi
       fi
       # shellcheck disable=SC2086  # $skip este gol sau un singur argument
       commits="$(git rev-list "$target" $skip --)" || { echo "interval invalid: $target" >&2; exit 2; } ;;

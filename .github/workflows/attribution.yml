@@ -1,13 +1,30 @@
 # Regula „Agenții AI nu apar ca contribuitori” din CLAUDE.md: pică dacă un commit, titlul
 # sau descrierea PR-ului atribuie munca unui agent AI. Regulile: .github/scripts/check-attribution.sh.
 #
-# Rulează pe `pull_request`, deci cu fluxul și scriptul din PR: un PR care schimbă .github/
-# poate schimba și verificarea care îl judecă. `pull_request_target` ar folosi copia din
-# ramura implicită (main), dar acolo fluxul nu există încă (vezi .github/README.md).
+# Rulează pe `pull_request_target`: GitHub ia fluxul și commit-ul scos din ramura implicită
+# (main), oricare ar fi baza PR-ului. Fiecare PR, spre orice ramură, este judecat de copia din
+# main a acestui flux și a scriptului; un PR nu poate slăbi verificarea care îl judecă.
+#
+# De ce este sigur aici:
+#   - rulează doar cod de încredere: arborele scos este cel din main, nu cel din PR;
+#   - jetonul jobului are doar drept de citire (`contents: read`), nu se păstrează în
+#     .git/config (`persist-credentials: false`) și servește doar la `git fetch`;
+#   - commit-urile PR-ului se aduc doar ca obiecte git și se citesc doar cu `git rev-list` și
+#     `git log`: nimic din PR nu se scoate în arbore, nu se construiește și nu se execută;
+#   - titlul și descrierea ajung la script doar prin variabile de mediu, ca text.
+#
+# Ce nu se adaugă niciodată în acest flux:
+#   - un checkout al vârfului PR-ului (`ref:` spre head, merge sau `refs/pull/...`) sau orice
+#     pas care rulează, construiește ori citește ca script un fișier venit din PR;
+#   - un secret (`secrets.*`) sau alt jeton decât cel al jobului;
+#   - o permisiune de scriere (`write`, `permissions: write-all`);
+#   - un `run:` care scrie direct `${{ github.event.* }}` sau alt text din eveniment: textul
+#     intră doar prin `env:`.
+# Orice schimbare a acestui fișier se citește de un om sau de orchestrator înainte de integrare.
 name: Atribuire
 
 on:
-  pull_request:
+  pull_request_target:
     # `edited`: o descriere schimbată se verifică din nou.
     types: [opened, synchronize, reopened, edited]
   push:
@@ -18,10 +35,12 @@ permissions:
 
 # Un PR nou împins oprește rularea veche a aceluiași PR. Pe main fiecare rulare are grupul ei
 # (după numărul rulării) și se verifică până la capăt: într-un grup comun, o rulare în așteptare ar fi
-# scoasă de una mai nouă, iar intervalul ei nu s-ar mai verifica niciodată.
+# scoasă de una mai nouă, iar intervalul ei nu s-ar mai verifica niciodată. Sub
+# `pull_request_target`, github.ref este ramura de bază, deci grupul nu se leagă de el. Numele
+# evenimentului ține separat fluxul vechi, pe `pull_request`, rămas pe ramurile neaduse la zi.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
 
 defaults:
   run:
@@ -33,22 +52,59 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # Checkout-ul implicit: la `pull_request_target` este ultimul commit din main, la `push`
+      # commit-ul împins pe main. Fără `ref:`, intenționat.
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - name: Autotestul verificării
+      - name: Autotestul verificării (copia din main)
         run: bash .github/scripts/test-check-attribution.sh
       # Textele vin din eveniment doar prin env, ca să nu fie niciodată executate ca shell.
       - name: Commit-urile, titlul și descrierea PR-ului
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request_target'
         env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FETCH_TOKEN: ${{ github.token }}
           # Commit-urile aduse din main într-o ramură de domeniu au fost deja judecate acolo.
-          ATTRIBUTION_ALREADY_ON: origin/main
-        run: bash .github/scripts/check-attribution.sh "$BASE_SHA..$HEAD_SHA"
+          # Ref-ul complet: o etichetă numită `origin/main` nu îl poate umbri.
+          ATTRIBUTION_ALREADY_ON: refs/remotes/origin/main
+        run: |
+          if ! [[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]]; then
+            echo "::error::numărul PR-ului nu este un număr: $PR_NUMBER"
+            exit 2
+          fi
+          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+            if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::nu este un SHA de 40 de caractere hexazecimale: $sha"
+              exit 2
+            fi
+          done
+          # Jetonul jobului (doar citire) ajunge la git doar pentru aceste comenzi, prin mediu,
+          # nu în .git/config și nu în linia de comandă.
+          fetch() {
+            local auth
+            auth="$(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 | tr -d '\n')"
+            echo "::add-mask::$auth"
+            GIT_CONFIG_COUNT=1 \
+              GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+              git fetch --no-tags --no-recurse-submodules origin "$@"
+          }
+          # Commit-urile PR-ului, doar ca obiecte: nimic nu se scoate în arbore și nu se execută.
+          fetch "+refs/pull/${PR_NUMBER}/head:refs/remotes/pull/head"
+          # Baza este de obicei vârful unei ramuri, deja adus de checkout, iar vârful evenimentului
+          # este în refs/pull/<n>/head. Dacă ramura s-a mutat între timp, se aduc după SHA.
+          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+            if ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
+              fetch "$sha"
+            fi
+          done
+          bash .github/scripts/check-attribution.sh "$BASE_SHA..$HEAD_SHA"
       - name: Commit-urile împinse pe main
         if: github.event_name == 'push'
         env:

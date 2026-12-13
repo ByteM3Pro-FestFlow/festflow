@@ -248,6 +248,18 @@ expect "commit rău venit din main, sărit" 0 env ATTRIBUTION_ALREADY_ON=already
 expect "ref necunoscut: se verifică tot intervalul" 1 env ATTRIBUTION_ALREADY_ON=nu-exista bash "$script" base..HEAD
 make_commit $'More\n\nSigned-off-by: Copilot'
 expect "commit rău propriu, cu ATTRIBUTION_ALREADY_ON" 1 env ATTRIBUTION_ALREADY_ON=already-on-main bash "$script" base..HEAD
+# O etichetă `origin/main` pusă pe vârful PR-ului nu are voie să umbrească ramura din origin:
+# altfel tot intervalul ar părea „deja pe main” și commit-ul rău ar trece.
+git update-ref refs/remotes/origin/main already-on-main
+git tag origin/main HEAD
+expect "eticheta origin/main nu umbrește refs/remotes/origin/main" 1 env ATTRIBUTION_ALREADY_ON=origin/main bash "$script" base..HEAD
+expect "ref complet refs/remotes/origin/main" 1 env ATTRIBUTION_ALREADY_ON=refs/remotes/origin/main bash "$script" base..HEAD
+git checkout -q --detach already-on-main
+make_commit "Clean work"
+expect "ref complet: commit-ul rău din main se sare" 0 env ATTRIBUTION_ALREADY_ON=refs/remotes/origin/main bash "$script" base..HEAD
+expect "nume scurt: commit-ul rău din main se sare" 0 env ATTRIBUTION_ALREADY_ON=origin/main bash "$script" base..HEAD
+git tag -d origin/main >/dev/null
+git update-ref -d refs/remotes/origin/main
 
 echo "== Titlul și descrierea PR-ului"
 git checkout -q --detach base
