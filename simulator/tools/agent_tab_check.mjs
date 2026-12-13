@@ -79,6 +79,12 @@ eq(fmtCell(row("gate_queue_person_minutes"), 12345.4), "12.345", "gate person-mi
 eq(fmtCell(row("mean_response_seconds"), 95), "95 s", "response time in seconds");
 eq(fmtCell(row("mean_response_seconds"), null), "—", "no response yet");
 eq(fmtCell(row("stand_served"), null), "sub 10", "a hidden visitor count");
+for (const key of ["stand_served", "stand_abandoned"]) {
+  eq(fmtCell(row(key), undefined), "sub 10", `${key} left out of the picture (1 to 9): under 10`);
+  eq(compare(row(key), undefined, 120), null, `${key} left out: no mark`);
+  eq(compare(row(key), 120, undefined), null, `${key} left out of the baseline: no mark`);
+}
+eq(fmtCell(row("mean_response_seconds"), undefined), "—", "a missing response time is a dash, not „sub 10”");
 eq(fmtCell(row("stand_served"), 0), "0", "zero visitors is shown");
 eq(fmtCell(row("moves"), 1500), "1.500", "moves");
 
@@ -108,6 +114,9 @@ eq(linkState({ ok: true, error: null, last_picture_age_s: 0.4 }), { text: "conec
 eq(linkState({ ok: false, error: null, last_picture_age_s: 42.3 }), { text: "fără răspuns de 42 s", cls: "bad" }, "no picture for a while");
 eq(linkState({ ok: false, error: "Livrarea spre API: refuzat", last_picture_age_s: 2 }), { text: "Livrarea spre API: refuzat", cls: "bad" }, "the error itself");
 eq(linkState({ ok: false, error: null, last_picture_age_s: null }), { text: "niciun tablou trimis încă", cls: "warn" }, "before the first picture");
+
+// ---------------------------------------------------------------- units, once
+eq(ROWS.filter((r) => r.unit).map((r) => `${r.key}:${r.unit}`), ["max_gate_wait_seconds:min:s"], "only the wait row has its unit in the label; the others carry it in the cells");
 
 // ---------------------------------------------------------------- rendering
 const ctx = { localTime: (t) => `T${t}`, moments, t: 3700 };
@@ -153,6 +162,16 @@ const odd = renderAgent({ ...full, backend: { mode: "experimental", status: "thi
 check(odd.includes("experimental") && odd.includes("thinking"), "unknown values are shown as text");
 const evil = renderAgent({ ...full, commands: [{ ...full.commands[0], text: "<img src=x onerror=1>" }] }, ctx);
 check(!evil.includes("<img"), "command text is escaped");
+const { stand_served: _s, stand_abandoned: _a, ...withoutSmall } = totals(0);
+const absent = renderAgent({ ...full, score: { ...full.score, live: { ...full.score.live, stand_served: undefined }, baselines: { no_dispatcher: withoutSmall, dispatcher_only: { ...withoutSmall, stand_served: null } } } }, ctx);
+const servedRow = absent.split("<tr>").find((r) => r.includes("Serviți la standuri")) ?? "";
+check((servedRow.match(/sub 10/g) ?? []).length === 3 && !servedRow.includes("mark"), "visitor counts left out or null: „sub 10” in all three columns, no mark");
+const abandonedRow = absent.split("<tr>").find((r) => r.includes("Au renunțat la standuri")) ?? "";
+check((abandonedRow.match(/sub 10/g) ?? []).length === 2 && !abandonedRow.includes("mark"), "left out of both baselines: „sub 10” there, no mark");
+const tiles = renderAgent({ ...full, score: { ...full.score, now: { ...full.score.now, coverage: 1 } } }, ctx);
+check(tiles.includes(">100 %<") && !tiles.includes(">100,0 %<"), "the instant coverage tile in whole percent: „100 %”");
+check(!/\(%\)|\(s\)/.test(html), "no „(%)” or „(s)” in the labels: the cells carry the unit");
+check(html.includes("(min:s)"), "the wait row keeps „(min:s)”");
 const noScore = renderAgent({ ...full, score: undefined }, ctx);
 check(noScore.includes("Niciun tablou construit încă"), "no picture yet: said so");
 

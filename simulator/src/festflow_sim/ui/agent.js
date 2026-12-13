@@ -15,15 +15,17 @@ export const COMMANDS_MAX = 30;
 export const MARK = { better: "▲", worse: "▼", equal: "=" };
 const LINK_STALE_S = 30; // as the server's `link.ok`
 
-/** The score's rows: `ScoreTotals` keys, Romanian labels, which way is better. */
+/** The score's rows: `ScoreTotals` keys, Romanian labels, which way is better. A unit is
+ *  said once: in the cells ("92,5 %", "70 s"), or in the label when the cells have none
+ *  (the wait, in min:s). `visitors`: a count the picture leaves out between 1 and 9. */
 export const ROWS = [
-  { key: "coverage_mean", label: "Acoperire medie", unit: "%", better: "higher", kind: "pct" },
+  { key: "coverage_mean", label: "Acoperire medie", better: "higher", kind: "pct" },
   { key: "uncovered_staff_minutes", label: "Minute-om neacoperite", better: "lower", digits: 1 },
   { key: "max_gate_wait_seconds", label: "Cea mai lungă așteptare la porți", unit: "min:s", better: "lower", kind: "minsec" },
   { key: "gate_queue_person_minutes", label: "Minute-om pierdute la intrări", better: "lower", digits: 0 },
   { key: "incidents_resolved", label: "Incidente rezolvate", better: "higher" },
   { key: "incidents_failed", label: "Incidente pierdute", better: "lower" },
-  { key: "mean_response_seconds", label: "Timp mediu de răspuns", unit: "s", better: "lower", kind: "seconds" },
+  { key: "mean_response_seconds", label: "Timp mediu de răspuns", better: "lower", kind: "seconds" },
   { key: "stand_served", label: "Serviți la standuri", better: "higher", visitors: true },
   { key: "stand_abandoned", label: "Au renunțat la standuri", better: "lower", visitors: true },
   { key: "moves", label: "Mutări de personal", better: null },
@@ -57,7 +59,8 @@ function shown(row, v) {
 }
 
 export function fmtCell(row, v) {
-  if (!isNum(v)) return row.visitors && v === null ? "sub 10" : "—";
+  // A visitor count between 1 and 9 is left out of the picture, or null here.
+  if (!isNum(v)) return row.visitors && v == null ? "sub 10" : "—";
   if (row.kind === "pct") return `${fmtNumber(v * 100, 1)} %`;
   if (row.kind === "minsec") return fmtMinSec(v);
   if (row.kind === "seconds") return `${fmtNumber(Math.round(v))} s`;
@@ -163,7 +166,7 @@ function scoreTable(score) {
   if (now) {
     const tile = (k, v) => `<div class="stile"><div class="k">${k}</div><div class="v">${v}</div></div>`;
     html += `<div class="agent-now">
-      ${tile("Acoperire acum", isNum(now.coverage) ? `${fmtNumber(now.coverage * 100, 1)} %` : "—")}
+      ${tile("Acoperire acum", isNum(now.coverage) ? `${fmtNumber(now.coverage * 100, 0)} %` : "—")}
       ${tile("Posturi descoperite", fmtNumber(now.needs_open))}
       ${tile("Oameni lipsă", fmtNumber(now.staff_shortfall))}
       ${tile("Incidente deschise", fmtNumber(now.incidents_open))}
