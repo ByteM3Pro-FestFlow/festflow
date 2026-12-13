@@ -400,7 +400,20 @@ Un `after` pe care backend-ul nu îl recunoaște (404 sau 422) face ca citirea s
 
 **În pauză și după o repornire.** Cât ceasul stă, comenzile se aplică la ora simulată de atunci (`applied_at`), iar efectul se vede când ceasul pornește; tabloul nou pleacă imediat. „Repornește” (o rulare nouă, alt `run_id`) golește comenzile citite, rezultatele netrimise și rezultatele ținute minte; comenzile rulării vechi care mai apar în coadă sunt refuzate cu `stale_run`. În practică backend-ul le expiră deja când primește tabloul rulării noi, înainte ca simulatorul să le citească.
 
-**În camera de control.** Fiecare comandă aplicată sau refuzată este o intrare în jurnal, `info` sau `warn`, cu `kind: "agent"` sau `kind: "human"`, de exemplu „Agentul: Acces rapid Est: 4 culoare de bază (aplicată)”. `status.publisher.commands_applied` și `commands_refused` le numără. O comandă care schimbă dispecerul trimite paginii și mesajul `settings`, ca un `set` din pagină.
+**În camera de control.** Fiecare comandă aplicată sau refuzată este o intrare în jurnal, `info` sau `warn`, cu `kind: "agent"` sau `kind: "human"`, de exemplu „Agentul: Acces rapid Est: 4 culoare de bază (aplicată)”. `status.publisher.commands_applied` și `commands_refused` le numără. O comandă care schimbă dispecerul trimite paginii și mesajul `settings`, ca un `set` din pagină. Fila „Agent” le arată pe toate la un loc (mai jos).
+
+## Fila Agent
+
+În demo, camera de control de pe laptopul prezentatorului arată dintr-o privire, fără panoul backend-ului: dacă agentul este conectat, ce a ordonat el sau omul, dacă lumea a primit ordinul și dacă seara merge mai bine decât doar cu dispecerul automat sau fără nimeni. Fila doar arată: nu are niciun buton și nu trimite nicio comandă, deci o conexiune doar vizualizare o vede la fel. Datele vin din `status.agent` (`PROTOCOL.md`, „Agentul de operațiuni”), o dată pe secundă reală; codul paginii este `src/festflow_sim/ui/agent.js`.
+
+Fără `--publish --operations` fila are o singură propoziție: „Fluxul operațional este oprit. Pornește simulatorul cu --publish --operations.”
+
+1. **Antetul.** Modul și starea agentului de pe backend (`GET /v1/events/{event_id}/agent/mode`, întrebat la 3 secunde reale, pe un fir propriu): „autonom”, „supervizat”, „oprit” și „rulează”, „în pauză” (cu motivul), „oprit”; o valoare necunoscută apare așa cum vine. Un backend fără agent (404) apare ca „fără agent pe server”, fără nicio eroare, și este întrebat din nou la 30 de secunde. În dreapta, legătura: „conectat”, „fără răspuns de N s” (niciun tablou primit de API în ultimele 30 de secunde reale) sau ultima problemă care ține: un tablou refuzat, coada de comenzi care nu răspunde, livrarea căzută, un alt răspuns decât 200 sau 404 despre modul agentului.
+2. **Scorul, pe trei coloane:** „Fără dispecer” și „Doar dispecer” sunt reperele aceleiași seri (`baselines/`, „Scorul unei seri, fără camera de control”), tăiate la ora de acum; „Acum” este `live` din cel mai nou tablou operațional, nu un calcul nou. Rândurile: acoperirea medie, minutele-om neacoperite, cea mai lungă așteptare la porți, minutele-om pierdute la intrări, incidentele rezolvate și cele pierdute, timpul mediu de răspuns, serviții și cei care au renunțat la standuri, mutările de personal. Lângă fiecare cifră din „Acum” stă ▲ (mai bine), ▼ (mai rău) sau = față de „Doar dispecer”, comparate așa cum sunt afișate. Mai bine înseamnă mai mult la acoperire, incidente rezolvate și serviți, mai puțin la rest; mutările nu se marchează. O rulare care nu este scenariul așa cum este scris (altă sămânță, altă populație…) are doar coloana „Acum” și o propoziție care spune de ce. Dedesubt, valorile clipei (`now`): acoperirea, posturile descoperite, oamenii lipsă și incidentele deschise. Un număr de vizitatori între 1 și 9 se scrie „sub 10”.
+3. **Decizii aplicate lumii.** Comenzile din coada backend-ului aplicate sau refuzate în rularea de acum, cea mai nouă sus, cel mult 30: ora simulată, cine a emis-o („agent” sau „om”, fiecare în culoarea lui), ce cere, cu numele locurilor, și, la una refuzată, codul refuzului în roșu. Un „Repornește” golește lista.
+4. **Momente.** Momentele scenariului (`hello.moments`), când scenariul le are: cel în desfășurare este evidențiat, cele trecute sunt estompate.
+
+Cele două culori ale celor care emit comenzi sunt două nume noi în `style.css` (`--issuer-agent`, `--issuer-human`) pentru culori pe care tema le are deja (`--ff-position`, `--ff-brand`); `tokens.css` rămâne copia temei comune. Logica filei se verifică fără browser cu `node tools/agent_tab_check.mjs`.
 
 ## Comenzi de dezvoltare
 
@@ -408,7 +421,9 @@ Un `after` pe care backend-ul nu îl recunoaște (404 sau 422) face ca citirea s
 uv run pytest                           # testele, inclusiv seara de aur
 uv run ruff check . && uv run ruff format --check .
 node tools/ui_smoke.mjs                 # verifică protocolul pe un server pornit
+node tools/ui_smoke.mjs ws://127.0.0.1:8765/ws --agent=full   # cere fila Agent completă (machetă: tools/mock_server.py)
 node tools/unit_scene_check.mjs         # verifică ce vede unitatea de la un stand; nu cere server
+node tools/agent_tab_check.mjs          # verifică logica filei Agent; nu cere server
 uv run festflow-sim map build           # regenerează GeoJSON-ul, desenul și listele de puncte de interes
 uv run festflow-sim map check
 uv run festflow-sim score --check-baselines   # rejoacă serile de reper din baselines/
