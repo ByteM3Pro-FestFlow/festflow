@@ -458,6 +458,21 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/VisitorStats/by_type`.
             public var byType: [Components.Schemas.VisitorTypeTime]
+            /// Vizitele din zone din seara cerută, una câte una, în ordinea în care au început.
+            /// Perimetrul nu apare aici, ci în `stay`. Sunt aceleași vizite din care ies
+            /// `zones`: câte una pentru fiecare vizită numărată în `zones[].visits`, iar
+            /// duratele lor adunate pe zonă dau `zones[].seconds`, la secundă.
+            /// Serverul o trimite mereu, goală dacă telefonul nu a fost în nicio zonă. Este
+            /// opțională doar ca un client nou să poată citi răspunsul unui server mai vechi;
+            /// lipsa ei înseamnă „doar totaluri”.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/VisitorStats/visits`.
+            public var visits: [Components.Schemas.VisitorVisit]?
+            /// Lipsește dacă telefonul nu a fost în perimetru în seara cerută.
+            ///
+            /// - Remark: Generated from `#/components/schemas/VisitorStats/stay`.
+            public var stay: Components.Schemas.VisitorStay?
             /// Creates a new `VisitorStats`.
             ///
             /// - Parameters:
@@ -471,6 +486,8 @@ extension Components {
             ///   - totalSeconds: Timpul petrecut în perimetru, în secunde.
             ///   - zones:
             ///   - byType: Același timp, adunat pe tip de zonă.
+            ///   - visits: Vizitele din zone din seara cerută, una câte una, în ordinea în care au început.
+            ///   - stay: Lipsește dacă telefonul nu a fost în perimetru în seara cerută.
             public init(
                 deviceId: Components.Schemas.Uuid,
                 eventId: Components.Schemas.Slug,
@@ -481,7 +498,9 @@ extension Components {
                 currentZoneId: Components.Schemas.Slug? = nil,
                 totalSeconds: Swift.Int,
                 zones: [Components.Schemas.VisitorZoneTime],
-                byType: [Components.Schemas.VisitorTypeTime]
+                byType: [Components.Schemas.VisitorTypeTime],
+                visits: [Components.Schemas.VisitorVisit]? = nil,
+                stay: Components.Schemas.VisitorStay? = nil
             ) {
                 self.deviceId = deviceId
                 self.eventId = eventId
@@ -493,6 +512,8 @@ extension Components {
                 self.totalSeconds = totalSeconds
                 self.zones = zones
                 self.byType = byType
+                self.visits = visits
+                self.stay = stay
             }
             public enum CodingKeys: String, CodingKey {
                 case deviceId = "device_id"
@@ -505,6 +526,83 @@ extension Components {
                 case totalSeconds = "total_seconds"
                 case zones
                 case byType = "by_type"
+                case visits
+                case stay
+            }
+        }
+        /// O vizită într-o zonă, pe ceasul evenimentului: partea ei din seara cerută, de până
+        /// la `as_of`. O vizită care trece de miezul nopții rămâne întreagă, fiindcă seara
+        /// ține până dimineața; una care trece de începutul sau de sfârșitul serii este
+        /// tăiată acolo.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/VisitorVisit`.
+        public struct VisitorVisit: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/VisitorVisit/zone_id`.
+            public var zoneId: Components.Schemas.Slug
+            /// Intrarea în zonă; cel mai devreme, începutul serii.
+            ///
+            /// - Remark: Generated from `#/components/schemas/VisitorVisit/start`.
+            public var start: Components.Schemas.Timestamp
+            /// Ieșirea din zonă; cel mai târziu, sfârșitul serii. Pentru o vizită încă
+            /// deschisă este `as_of`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/VisitorVisit/end`.
+            public var end: Components.Schemas.Timestamp
+            /// Creates a new `VisitorVisit`.
+            ///
+            /// - Parameters:
+            ///   - zoneId:
+            ///   - start: Intrarea în zonă; cel mai devreme, începutul serii.
+            ///   - end: Ieșirea din zonă; cel mai târziu, sfârșitul serii. Pentru o vizită încă
+            public init(
+                zoneId: Components.Schemas.Slug,
+                start: Components.Schemas.Timestamp,
+                end: Components.Schemas.Timestamp
+            ) {
+                self.zoneId = zoneId
+                self.start = start
+                self.end = end
+            }
+            public enum CodingKeys: String, CodingKey {
+                case zoneId = "zone_id"
+                case start
+                case end
+            }
+        }
+        /// Intervalul petrecut în perimetru în seara cerută, pe ceasul evenimentului. Cine a
+        /// ieșit și a revenit are un singur interval, de la prima sosire la ultima plecare;
+        /// timpul petrecut efectiv înăuntru rămâne `total_seconds`.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/VisitorStay`.
+        public struct VisitorStay: Codable, Hashable, Sendable {
+            /// Prima intrare în perimetru; cel mai devreme, începutul serii.
+            ///
+            /// - Remark: Generated from `#/components/schemas/VisitorStay/arrival`.
+            public var arrival: Components.Schemas.Timestamp
+            /// Ultima ieșire din perimetru; cel mai târziu, sfârșitul serii. Cât telefonul
+            /// este încă înăuntru, este `as_of`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/VisitorStay/departure`.
+            public var departure: Components.Schemas.Timestamp
+            /// Creates a new `VisitorStay`.
+            ///
+            /// - Parameters:
+            ///   - arrival: Prima intrare în perimetru; cel mai devreme, începutul serii.
+            ///   - departure: Ultima ieșire din perimetru; cel mai târziu, sfârșitul serii. Cât telefonul
+            public init(
+                arrival: Components.Schemas.Timestamp,
+                departure: Components.Schemas.Timestamp
+            ) {
+                self.arrival = arrival
+                self.departure = departure
+            }
+            public enum CodingKeys: String, CodingKey {
+                case arrival
+                case departure
             }
         }
         /// - Remark: Generated from `#/components/schemas/VisitorZoneTime`.

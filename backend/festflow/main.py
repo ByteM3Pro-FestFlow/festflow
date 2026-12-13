@@ -20,6 +20,7 @@ from festflow.api import (
     simulation,
 )
 from festflow.health import router as health_router
+from festflow.services import gate_staffing
 from festflow.services.live import LiveHub
 
 log = logging.getLogger(__name__)
@@ -89,5 +90,8 @@ def create_app() -> FastAPI:
     drop_default_validation_errors(app)
     return app
 
+
+# O setare greșită a porților oprește pornirea cu un mesaj clar, nu dă 500 la fiecare cerere.
+gate_staffing.server_settings()
 
 app = create_app()

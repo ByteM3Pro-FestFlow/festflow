@@ -6,7 +6,9 @@ dar privește 15 minute înainte. Toate regulile sunt aici; nimic altceva nu sch
 
 Setările, în ordinea preferinței: blocul `dispatcher` al unui tablou operațional LA ZI; altfel
 cele ale serverului din `config.py` (`GATE_TARGET_WAIT_SECONDS`=120, `GATE_LANE_RATE_PER_MINUTE`=25,
-`GATE_MIN_STAFF`=1, `GATE_MAX_STAFF`=12). Valorile folosite apar în răspuns.
+`GATE_MIN_STAFF`=1, `GATE_MAX_STAFF`=12). Valorile folosite apar în răspuns. Setările serverului
+se verifică la pornirea aplicației (`server_settings`): așteptarea-țintă cel puțin 1, debitul unui
+culoar mai mare decât 0, minimul și maximul de angajați cel puțin 0; altfel `ValueError`.
 
 R1. **Porțile.** Fiecare poartă a evenimentului care nu este intrarea personalului (același test
     ca în `sensors.py`, `Gate.access`), în ordinea `gate_id`. `zone_id` este zona porții, ca în
@@ -18,7 +20,7 @@ R2. **Tabloul operațional.** `operations_status` este `ok` când `operations.la
     `open`, `lanes`, `base_lanes`, `queue`, `wait_seconds`, `entries_5m`, `staff_present` =
     `gates[].staff`; `staff_en_route` = `en_route` al rândului din `posts[]` cu
     `place.kind == "gate"` și `place.id == gate_id`, sau 0 fără un asemenea rând (dacă ar fi mai
-    multe, se adună). O poartă care lipsește dintr-un tablou la zi se tratează ca la R8, doar ea.
+    multe, se adună). O poartă care lipsește dintr-un tablou la zi este necunoscută (R8).
 R3. **Sosirile incintei.** `A` = `next_15m` din sosirile serii în curs (`forecast.get_arrivals`):
     cei cu bilet așteptați să intre în perimetru în următoarele 15 minute, ca `Estimate`.
 R4. **Împărțirea între intrările în complex (`arrivals_source: entry_share`).** Ponderea fiecărei
@@ -27,8 +29,10 @@ R4. **Împărțirea între intrările în complex (`arrivals_source: entry_share
     dacă nicio intrare nu e deschisă, nimeni nu primește sosiri. `arrival_share` = pondere ÷ suma
     ponderilor, arătată rotunjită la două zecimale (în calcul intră cea nerotunjită); lipsește
     oricând `arriving_15m` este ascuns (R5). Pentru intrarea g: `devices_g = rounded(A.devices ×
-    share_g)`, `people_g = rounded(A.people × share_g)`, cu `estimates.rounded`. O intrare care
-    lipsește dintr-un tablou la zi se socotește deschisă, cu ponderea 0: intrările ei nu se știu.
+    share_g)`, `people_g = rounded(A.people × share_g)`, cu `estimates.rounded`. Oameni fără
+    telefoane nu există: unde `devices_g` iese 0, `people_g` este și el 0. Suma pe intrări poate
+    ieși atunci mai mică decât `A.people`, cu cel mult oamenii puși pe zero. Cu un tablou la zi,
+    se împart doar intrările pe care le numește (R8).
 R5. **Cifre ascunse.** Dacă `A` este ascuns, `arriving_15m` este `{"hidden": true}` la toate
     intrările în complex. Dacă, după împărțire, ORICARE intrare cu parte nenulă are `devices_g`
     între 1 și 9, `arriving_15m` se ascunde la TOATE (altfel cea ascunsă s-ar afla prin scădere
@@ -58,6 +62,10 @@ R8. **Fără un tablou la zi** (niciunul, unul vechi sau poarta lipsește dintr-
     împărțire (R4), fără tablou la zi, toate intrările în complex se socotesc deschise, cu părți
     egale. `inputs` este atunci `[arrivals, entry_share]` la o intrare cu `arriving_15m` vizibil
     și `[]` în rest.
+    O poartă a hărții pe care un tablou la zi nu o numește nu intră în împărțire: sosirile se
+    împart între intrările numite de tablou (R4), iar R5 se aplică doar acestora. Rândul ei are
+    numai ce se știe fără tablou, ca rândul unei porți din interior fără tablou: `gate_id`,
+    `name`, `zone_id` și `inputs: []`, fără `arriving_15m`, `arrival_share` sau `lanes_needed`.
 R9. **`inputs`**, în această ordine, fiecare doar dacă a intrat în rând: `arrivals` (R6 a folosit
     un `arriving_15m` vizibil, chiar dacă a câștigat măsurătoarea), `entry_share` (poarta este
     intrare în complex și `arriving_15m` se vede), `entries` (un tablou la zi a dat `entries_5m`),
@@ -109,6 +117,27 @@ class PublicGate:
     name: str | None
 
 
+def server_settings() -> Settings:
+    """Setările serverului din `config.py`; o valoare greșită dă `ValueError`.
+
+    Se cheamă o dată la pornirea aplicației (`main.py`), ca o setare greșită să oprească serverul
+    cu un mesaj clar, nu să dea 500 la fiecare cerere. Limitele sunt ale lui `DispatcherSettings`.
+    """
+    chosen = Settings(
+        config.GATE_TARGET_WAIT_SECONDS, config.GATE_LANE_RATE_PER_MINUTE,
+        config.GATE_MIN_STAFF, config.GATE_MAX_STAFF,
+    )  # fmt: skip
+    if chosen.target_wait_seconds < 1:
+        raise ValueError("GATE_TARGET_WAIT_SECONDS trebuie să fie cel puțin 1.")
+    if not (math.isfinite(chosen.lane_rate_per_minute) and chosen.lane_rate_per_minute > 0):
+        raise ValueError("GATE_LANE_RATE_PER_MINUTE trebuie să fie un număr mai mare decât 0.")
+    if chosen.min_staff < 0:
+        raise ValueError("GATE_MIN_STAFF trebuie să fie cel puțin 0.")
+    if chosen.max_staff < 0:
+        raise ValueError("GATE_MAX_STAFF trebuie să fie cel puțin 0.")
+    return chosen
+
+
 def settings(fresh: Picture | None) -> Settings:
     """Setările dispecerului din tabloul la zi; altfel cele ale serverului."""
     if fresh is not None:
@@ -117,10 +146,7 @@ def settings(fresh: Picture | None) -> Settings:
             dispatcher.gate_target_wait_seconds, dispatcher.gate_lane_rate_per_minute,
             dispatcher.gate_min_staff, dispatcher.gate_max_staff,
         )  # fmt: skip
-    return Settings(
-        config.GATE_TARGET_WAIT_SECONDS, config.GATE_LANE_RATE_PER_MINUTE,
-        config.GATE_MIN_STAFF, config.GATE_MAX_STAFF,
-    )  # fmt: skip
+    return server_settings()
 
 
 def need(
@@ -157,14 +183,12 @@ def split(
         live = {gate_id: 1 if open[gate_id] else 0 for gate_id in weights}
     whole = sum(live.values())
     shares = {gate_id: weight / whole if whole else 0.0 for gate_id, weight in live.items()}
-    parts = {
-        gate_id: (
-            share,
-            estimates.rounded(total.people * share),
-            estimates.rounded(total.devices * share),
-        )
-        for gate_id, share in shares.items()
-    }
+    parts = {}
+    for gate_id, share in shares.items():
+        devices = estimates.rounded(total.devices * share)
+        # Oameni fără telefoane nu există: fără telefoane, nici oameni.
+        people = estimates.rounded(total.people * share) if devices else 0
+        parts[gate_id] = (share, people, devices)
     if any(estimates.is_hidden(devices) for share, _, devices in parts.values() if share):
         return {gate_id: (None, schemas.Estimate(hidden=True)) for gate_id in weights}
     return {
@@ -255,8 +279,13 @@ def staffing(
         if post.place.kind == "gate":
             en_route[post.place.id] = en_route.get(post.place.id, 0) + post.en_route
     gates = sorted(gates, key=lambda gate: gate.gate_id)
-    entrances = [gate.gate_id for gate in gates if gate.zone_id == perimeter_id]
-    # Fără tablou la zi, toate intrările sunt deschise și cu ponderea 0, deci părți egale.
+    # Cu un tablou la zi, doar intrările pe care le numește iau parte la împărțire (R8); fără
+    # tablou la zi, toate sunt deschise și cu ponderea 0, deci părți egale.
+    entrances = [
+        gate.gate_id
+        for gate in gates
+        if gate.zone_id == perimeter_id and (fresh is None or gate.gate_id in known)
+    ]
     arrivals = split(
         total,
         {gate_id: known[gate_id].entries_5m if gate_id in known else 0 for gate_id in entrances},

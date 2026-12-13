@@ -117,16 +117,18 @@ def test_sensor_counts(night):
 def test_the_time_before_the_first_concert_belongs_to_the_evening(night):
     send(
         night.api,
-        # Porțile se deschid înainte de 18:00; seara dinainte s-a încheiat la 06:00.
+        # Porțile se deschid înainte de 18:00. Seara dinainte s-a încheiat la 06:00, dar
+        # citirile ei se adună până la 12:00 ora locală (09:00 UTC), ca seara implicită.
         counted(VEST, 9, "17:30"),
         counted(VEST, 4, "17:30", measured_at="2025-07-12T02:00:00Z"),
         counted(VEST, 2, "17:30", measured_at="2025-07-12T03:00:00Z"),
         counted(VEST, 1, "17:30", measured_at="2025-07-12T03:00:01Z"),
     )
     assert figures_of(sensors(night.api)[VEST]) == {
-        "status": "ok", "total": 10, "total_in": 10, "total_out": 0, "last_5m": 0,
+        "status": "ok", "total": 9, "total_in": 9, "total_out": 0, "last_5m": 0,
     }  # fmt: skip
-    assert sensors(night.api, evening="2025-07-11")[VEST]["total"] == 6
+    # 05:00, 06:00 și 06:00:01 ora locală: 4 + 2 + 1.
+    assert sensors(night.api, evening="2025-07-11")[VEST]["total"] == 7
     assert figures_of(sensors(night.api, evening="2025-07-13")[VEST]) == {"status": "ok"}
     assert night.api.get(f"{PATH}/sensors", params={"evening": "2025-07-20"}).status_code == 404
     assert night.api.get("/v1/events/alt/sensors").status_code == 404
