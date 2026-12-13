@@ -43,6 +43,8 @@ export type Actiune = {
   anulareRefuzata?: string;
   /** Vine de la server: anularea mai este posibilă. */
   sePoateAnula: boolean;
+  /** Câți angajați, de unde și unde; doar la mutările de angajați. */
+  mutare?: { n: number; deLa: Loc | null; la: Loc };
 };
 /** Un rând din rezultatul măsurat după o decizie: `maiBine` spune în ce sens e o îmbunătățire, dacă serverul o știe. */
 export type RandRezultat = {
