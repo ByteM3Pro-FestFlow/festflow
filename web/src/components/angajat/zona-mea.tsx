@@ -1,6 +1,7 @@
 import NumberFlow from "@number-flow/react";
 import { ChevronRight, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { DinServer } from "@/lib/agent/posturi";
 import type { ZonaId } from "@/lib/harta";
 import { nivel } from "@/lib/incarcare";
 import type { StareZona } from "@/lib/simulare";
@@ -46,6 +47,52 @@ export function Echipa({ prezenti, necesar }: { prezenti: number; necesar: numbe
           : lipsa > 0
             ? `${lipsa === 1 ? "Lipsește un coleg" : `Lipsesc ${lipsa} colegi`}. Adminul poate chema oameni din alte zone.`
             : `Echipa e completă${lipsa < 0 ? `, cu ${-lipsa} în plus` : ""}.`}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Echipa zonei din tabloul operațional al serverului (AGENT_UI=1): prezenți din necesari, cum îi numără serverul.
+ * „fără date” când tabloul nu mai vine, „–” cât se citește sau când serverul nu are un post în zonă.
+ */
+export function EchipaDinServer({ vedere, zona }: { vedere: DinServer; zona: ZonaId }) {
+  const p = vedere.fel === "server" ? (vedere.peZona[zona] ?? null) : null;
+  return (
+    <div className="flex flex-col gap-2 border-t border-foreground/8 pt-3">
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className="flex items-center gap-2">
+          <Users aria-hidden className="size-4 text-angajat" /> Angajați în zonă
+        </span>
+        {vedere.fel === "fara_date" ? (
+          <span className="text-muted-foreground">fără date</span>
+        ) : p ? (
+          <span>
+            <span className="font-medium text-angajat">{p.prezenti}</span>
+            <span className="text-muted-foreground"> din {p.necesar} necesari</span>
+          </span>
+        ) : (
+          <span className="text-muted-foreground">–</span>
+        )}
+      </div>
+      {p && (
+        <span className="h-1 overflow-hidden rounded-full bg-foreground/8" aria-hidden>
+          <span
+            className="block h-full rounded-full bg-angajat transition-[width] duration-300"
+            style={{ width: `${p.necesar === 0 ? 100 : Math.min(100, (p.prezenti / p.necesar) * 100)}%` }}
+          />
+        </span>
+      )}
+      <p className="text-xs text-muted-foreground">
+        {vedere.fel === "fara_date"
+          ? vedere.text
+          : vedere.fel === "se_citeste"
+            ? "Se citește tabloul operațional…"
+            : !p
+              ? "Tabloul operațional nu are un post în această zonă."
+              : p.lipsa > 0
+                ? `${p.lipsa === 1 ? "Lipsește un coleg" : `Lipsesc ${p.lipsa} colegi`}${p.peDrum > 0 ? `, iar ${p.peDrum === 1 ? "unul este" : `${p.peDrum} sunt`} pe drum` : ""}. Mutările le propune agentul.`
+                : `Echipa e completă${p.peDrum > 0 ? `; ${p.peDrum === 1 ? "unul este" : `${p.peDrum} sunt`} pe drum` : ""}.`}
       </p>
     </div>
   );
