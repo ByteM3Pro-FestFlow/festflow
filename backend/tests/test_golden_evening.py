@@ -29,6 +29,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from itertools import groupby
 from pathlib import Path
+from typing import NoReturn
 
 import psycopg
 import pytest
@@ -76,10 +77,6 @@ class Known:
 # `xfail(strict=True)`, care cere cifra așteptată de simulator. Când una dintre părți se
 # schimbă și cifrele ajung să se potrivească, primul pică și al doilea trece (XPASS, deci tot
 # roșu): atunci se șterge intrarea de aici, cu ambele teste ei.
-SENSOR_EVENING = (
-    "dezacord #293: backend-ul taie seara senzorilor la 06:00, cum spune contractul, iar "
-    "referința simulatorului adună tot fluxul; nu s-a hotărât care parte se schimbă"
-)
 KNOWN = {
     ("exact", "arrivals 2025-07-12T15:00:00Z ticket"): Known(
         {"hidden": False, "people": 25, "devices": 9},
@@ -88,7 +85,11 @@ KNOWN = {
         "din contract („starts_at este inclus, ends_at nu”) este de partea simulatorului",
     ),
     **{
-        (threshold, f"sensors senzor-poarta-{gate} out"): Known(answered, SENSOR_EVENING)
+        (threshold, f"sensors senzor-poarta-{gate} out"): Known(
+            answered,
+            "dezacord #293: backend-ul taie seara senzorilor la 06:00, cum spune contractul, iar "
+            "referința simulatorului adună tot fluxul; nu s-a hotărât care parte se schimbă",
+        )
         for threshold in PASSES
         for gate, answered in (("arena", 1027), ("est", 298), ("vest", 399))
     },
@@ -98,6 +99,12 @@ KNOWN = {
 class Unreachable(Exception):
     """Un răspuns care nu este 200. Nu este `AssertionError`, ca un `xfail` care așteaptă o
     cifră greșită să nu înghită o eroare a serverului."""
+
+
+def broken(text: str) -> NoReturn:
+    """O greșeală a rejucării, nu o cifră: `pytest.fail` nu este `AssertionError`, deci niciun
+    `xfail(raises=AssertionError)` nu o poate înghiți, nici la pregătire, nici la închidere."""
+    pytest.fail(text, pytrace=False)
 
 
 # --- Fluxul de aur ---
@@ -123,7 +130,8 @@ class Golden:
 def check_stream(golden: Golden) -> None:
     """Sumele de control, calculate ca în `expected.py`: din textul decomprimat."""
     digest = hashlib.sha256(golden.text.encode("utf-8")).hexdigest()
-    assert digest == golden.expected["stream"]["sha256"], REGENERATE
+    if digest != golden.expected["stream"]["sha256"]:
+        broken(REGENERATE)
 
 
 @pytest.fixture(scope="module")
@@ -246,7 +254,8 @@ class Api:
         )
         if response.status_code != 200:
             raise Unreachable(f"PUT /v1/simulation/clock: {response.status_code} {response.text}")
-        assert (response.json()["now"], response.json()["running"]) == (moment, False)
+        if (response.json()["now"], response.json()["running"]) != (moment, False):
+            broken(f"ceasul nu s-a oprit la {moment}: {response.json()}")
         self.clock = moment
 
     def read(
@@ -274,6 +283,8 @@ class Replay:
     deliveries: list[Delivery] = field(default_factory=list)
     live: dict[tuple[str, str], dict] = field(default_factory=dict)
     """Ocuparea citită în timpul rejucării, pe (moment, trecere)."""
+    live_sensors: dict[tuple[str, str], dict] = field(default_factory=dict)
+    """Contoarele porților citite în timpul rejucării, pe (moment, trecere)."""
     seconds: float = 0.0
     """Cât au durat ingestia și citirile din timpul ei."""
 
@@ -299,13 +310,14 @@ def _empty(dsn: str) -> None:
 
 @pytest.fixture(scope="module", autouse=True)
 def stopwatch(request) -> Iterator[None]:
-    """R10 pentru tot modulul: se măsoară de la primul test până după ultimul, oricare ar fi
-    ordinea lor, iar depășirea pică la închiderea modulului."""
+    """R10 pentru tot modulul: de la pregătirea primului test al modulului până la închiderea
+    lui, deci cu toate testele care au rulat, în orice ordine. Depășirea pică la închidere."""
     started = time.monotonic()
     yield
     elapsed = time.monotonic() - started
     note(request, f"R10: modulul seratei de aur a durat {elapsed:.1f} s")
-    assert elapsed < BUDGET_SECONDS, f"R10: {elapsed:.1f} s, peste {BUDGET_SECONDS} s"
+    if elapsed >= BUDGET_SECONDS:
+        broken(f"R10: modulul a durat {elapsed:.1f} s, peste {BUDGET_SECONDS} s")
 
 
 @pytest.fixture(scope="module")
@@ -333,7 +345,11 @@ def replay(golden, postgres_dsn, seeded_database) -> Iterator[Replay]:
                     replay.live[label, threshold] = replay.api.read(
                         "occupancy", moment["at"], threshold, fresh=True
                     )
-            assert sent == len(golden.lines), "ultimul moment trebuie să fie sfârșitul fluxului"
+                    replay.live_sensors[label, threshold] = replay.api.read(
+                        "sensors", moment["at"], threshold, (("evening", EVENING),), fresh=True
+                    )
+            if sent != len(golden.lines):
+                broken("ultimul moment trebuie să fie sfârșitul fluxului")
             replay.seconds = time.monotonic() - started
             yield replay
     _empty(postgres_dsn)
@@ -404,8 +420,10 @@ def occupancy_cells(replay: Replay, golden: Golden, threshold: str, past: bool) 
 
 
 def live_cells(replay: Replay, golden: Golden, threshold: str) -> dict:
-    """Doar zonele: `seara-mica.json` are telefoanele confirmate pe zonă (`phone_devices`), dar
-    pentru perimetru are doar oamenii (`inside`, cu cei fără aplicație), nu telefoanele."""
+    """Zonele și porțile, din `seara-mica.json`. Pe zone, telefoanele confirmate
+    (`phone_devices`); la porți, intrările numărate (`gates_in`), egale cu suma citirilor `in`
+    trimise până la moment. Perimetrul nu: fișierul are pentru el doar oamenii (`inside`, cu cei
+    fără aplicație), nu telefoanele."""
     cells = {}
     for label, moment in golden.moments.items():
         response = replay.live[label, threshold]
@@ -415,6 +433,14 @@ def live_cells(replay: Replay, golden: Golden, threshold: str) -> dict:
         cells[f"live {label} as_of"] = _same(response["as_of"], moment["at"])
         for zone, phones in want.items():
             cells[f"live {label} {zone}"] = _estimate(shown.get(zone), phones, threshold)
+        # Intrările numărate la fiecare poartă până la moment, din citirile trimise până atunci.
+        gates = {
+            sensor["gate_id"]: sensor.get("total_in")
+            for sensor in replay.live_sensors[label, threshold]["sensors"]
+        }
+        entered = golden.engine["moments"][label]["gates_in"]
+        for gate, number in entered.items():
+            cells[f"live {label} {gate} in"] = _same(gates.get(gate), number)
     return cells
 
 
@@ -511,6 +537,12 @@ def sensor_cells(replay: Replay, golden: Golden, threshold: str) -> dict:
             cells[f"sensors {sensor_id} {direction}"] = _same(
                 shown.get(sensor_id, {}).get(f"total_{direction}"), want[direction]
             )
+    # Fluxul nu are citiri `unknown`, deci totalul unui senzor este suma celor două sensuri.
+    for sensor_id in counted:
+        sensor = shown[sensor_id]
+        cells[f"sensors {sensor_id} total"] = _same(
+            sensor.get("total"), sensor.get("total_in", 0) + sensor.get("total_out", 0)
+        )
     return cells
 
 
@@ -766,27 +798,39 @@ def test_r8_sensor_totals_per_gate_and_direction(replay, golden, threshold):
     agree(sensor_cells(replay, golden, threshold), threshold)
 
 
-@pytest.mark.parametrize(
-    "threshold, name", list(KNOWN), ids=[f"{pass_}-{name}" for pass_, name in KNOWN]
-)
-def test_r8_known_disagreement_keeps_the_backend_answer(replay, golden, threshold, name):
-    """Cât diferența este deschisă, backend-ul dă exact cifra observată, nu alta."""
-    assert known_cell(replay, golden, threshold, name).shown == KNOWN[threshold, name].answered
-
-
-@pytest.mark.parametrize(
-    "threshold, name",
-    [
+def known_params(expected: bool) -> list:
+    """Câte un caz pe diferență deschisă; cel `expected` așteaptă cifra simulatorului, deci
+    pică până se rezolvă diferența. Fără nicio diferență rămâne un singur caz, `niciuna`, fără
+    marcaj, care trece: o listă goală ar face din test un „skipped” care nu verifică nimic."""
+    if not KNOWN:
+        return [pytest.param(None, None, id="niciuna")]
+    return [
         pytest.param(
             pass_,
             name,
             id=f"{pass_}-{name}",
-            marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=known.reason),
+            marks=(
+                [pytest.mark.xfail(strict=True, raises=AssertionError, reason=known.reason)]
+                if expected
+                else []
+            ),
         )
         for (pass_, name), known in KNOWN.items()
-    ],
-)
+    ]
+
+
+@pytest.mark.parametrize("threshold, name", known_params(expected=False))
+def test_r8_known_disagreement_keeps_the_backend_answer(replay, golden, threshold, name):
+    """Cât diferența este deschisă, backend-ul dă exact cifra observată, nu alta."""
+    if name is None:
+        return
+    assert known_cell(replay, golden, threshold, name).shown == KNOWN[threshold, name].answered
+
+
+@pytest.mark.parametrize("threshold, name", known_params(expected=True))
 def test_r8_known_disagreement_against_the_expected_figure(replay, golden, threshold, name):
+    if name is None:
+        return
     assert known_cell(replay, golden, threshold, name).problems == []
 
 
@@ -796,11 +840,11 @@ def test_r9_every_compared_figure_is_marked_simulated(replay, golden):
         for figure, at, params in compared(golden)
         for threshold in PASSES
     ]
-    responses += replay.live.values()
+    responses += [*replay.live.values(), *replay.live_sensors.values()]
     assert [response["simulated"] for response in responses] == [True] * len(responses)
 
 
 def test_r10_the_replay_fits_in_the_budget(replay):
-    """Ingestia și citirile din timpul ei; modulul întreg se verifică la sfârșit, în
-    `stopwatch`, oricare ar fi ordinea testelor."""
+    """Ingestia și citirile din timpul ei; modulul întreg se verifică la închiderea lui, în
+    `stopwatch`."""
     assert replay.seconds < BUDGET_SECONDS
