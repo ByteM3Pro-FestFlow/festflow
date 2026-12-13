@@ -85,3 +85,36 @@ export async function comandaDecizie(cerere: Request, params: Promise<{ id: stri
   const { iesire, date } = await cere(`${CALE}/agent/decisions/${id}/${COMENZI[comanda]}`, undefined, "POST");
   return raspunsDecizie(comanda, id, iesire, date);
 }
+
+/**
+ * Corpul cererii ca text, citit cel mult până la `limita` octeți: unul mai mare (după `Content-Length` sau după ce a
+ * venit deja) nu se mai citește. `null` și pentru un corp care nu e UTF-8.
+ */
+export async function corpLimitat(cerere: Request, limita: number): Promise<string | null> {
+  if (Number(cerere.headers.get("content-length") ?? 0) > limita) return null;
+  if (!cerere.body) return "";
+  const cititor = cerere.body.getReader();
+  const bucati: Uint8Array[] = [];
+  let n = 0;
+  try {
+    for (;;) {
+      const { done, value } = await cititor.read();
+      if (done) break;
+      n += value.length;
+      if (n > limita) {
+        await cititor.cancel().catch(() => {});
+        return null;
+      }
+      bucati.push(value);
+    }
+    const tot = new Uint8Array(n);
+    let i = 0;
+    for (const b of bucati) {
+      tot.set(b, i);
+      i += b.length;
+    }
+    return new TextDecoder("utf-8", { fatal: true }).decode(tot);
+  } catch {
+    return null;
+  }
+}
