@@ -105,6 +105,9 @@ export type VederePersonal =
   | { fel: "panou" }
   | { fel: "local" };
 
+/** Personalul care vine de pe server, încă se citește sau nu mai vine: ce arată tabelul zonelor și echipa angajatului. */
+export type DinServer = Extract<VederePersonal, { fel: "server" | "fara_date" | "se_citeste" }>;
+
 export function vederePersonal(parte: Parte<PosturiServer> | null): VederePersonal {
   if (parte === null) return { fel: "se_citeste" };
   if (!parte.ok) return parte.neimplementat ? { fel: "panou" } : { fel: "fara_date", text: TEXT_SERVER_TACE };
