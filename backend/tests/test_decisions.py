@@ -9,6 +9,7 @@ Deciziile intră prin `decisions.record`, ca din bucla agentului de mai târziu.
 import ast
 import asyncio
 import copy
+import json
 import os
 import random
 import threading
@@ -904,11 +905,9 @@ def test_d11_reset_empties_the_list_and_revision_keeps_growing(world, heard):
     assert world.post("/v1/simulation/reset").status_code == 204
     body = world.get(DECISIONS).json()
     assert body["decisions"] == [] and body["revision"] == 0
-    updated = [
-        data for event_id, name, data in heard if name == "operations_updated" and event_id == EVENT
-    ]
-    assert updated and updated[-1].topics == decisions.ALL_TOPICS
-    assert decisions.ALL_TOPICS == ["operations", "gate_staffing", "situation", "decisions"]
+    # Fără nicio conexiune deschisă, golirea nu are cui să se anunțe (Z11, mai jos, cu una).
+    assert [name for _, name, _ in heard if name == "operations_updated"] == []
+    assert operations.RESET_TOPICS == ("operations", "gate_staffing", "situation", "decisions")
     set_clock(world)
     send_picture(world)
     assert record(world, MOVE)["revision"] > before["revision"]
@@ -1990,3 +1989,32 @@ def test_z10_an_automatic_release_refused_with_another_code_does_not_count(world
     send_picture(world, arena(4, "2025-07-12T19:00:42Z"))
     assert released_of(world, action_id) is False
     assert refusal_of(world) == "min_staff_at_post"
+
+
+# --- Z11: golirea serii se anunță o singură dată, cu `decisions` ---
+
+
+def test_z11_a_reset_is_one_operations_updated_with_decisions_and_no_decision(api, monkeypatch):
+    from tests.test_live import Stream
+
+    set_clock(api)
+    stream = Stream(api, monkeypatch)
+    stream.until("agent")
+    send_picture(api)
+    stream.until("operations_updated")
+    record(api, MOVE)
+    stream.until("decision")
+    assert api.post("/v1/simulation/reset").status_code == 204
+    after_reset = []
+    for _ in range(10):
+        event, data, *_ = api.portal.call(stream.messages.__anext__).split("\n")
+        after_reset.append((event.removeprefix("event: "), data.removeprefix("data: ")))
+    names = [name for name, _ in after_reset]
+    assert names.count("operations_updated") == 1
+    assert "decision" not in names
+    (body,) = [data for name, data in after_reset if name == "operations_updated"]
+    topics = json.loads(body)["topics"]
+    assert "decisions" in topics
+    assert topics == ["operations", "gate_staffing", "situation", "decisions"]
+    assert api.get(DECISIONS).json()["decisions"] == []
+

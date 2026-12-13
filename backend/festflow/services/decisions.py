@@ -74,7 +74,8 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
   celor cinci rute ale deciziilor; o eroare a lui se scrie în jurnal și nu schimbă răspunsul.
 - D10 `list_`: fără `after_revision`, cele mai noi după `decided_at`; cu el, cele cu `revision` mai
   mare, crescător. `revision` din răspuns este ca în contract (`DecisionList`).
-- D11 golirea serii anunță `operations_updated` cu subiectul `decisions` (`announce_reset`).
+- D11 golirea serii o anunță o singură dată `live.announce_reset` (din `simulation.reset`), cu
+  subiectele din `operations.RESET_TOPICS`, printre care `decisions`; de aici nu se anunță nimic.
 - D12 `set_outcome` păstrează rezultatul și anunță decizia; `due_outcomes` dă doar deciziile
   rulării de acum.
 - D13 textele de aici sunt în română și spun „decizie”.
@@ -124,7 +125,6 @@ from festflow.models import (
     DECISION_REVISION,
     AgentDecision,
     AgentDecisionAction,
-    Event,
     OperationsSnapshot,
     SimulationCommand,
     Zone,
@@ -145,7 +145,6 @@ DEFAULT_LIMIT = 50
 COMMAND_STATUS_OF_PAST = {
     "pending": "executing", "applied": "applied", "refused": "refused", "expired": "failed",
 }  # fmt: skip
-ALL_TOPICS = ["operations", "gate_staffing", "situation", "decisions"]
 
 
 class NotFound(ApiError):
@@ -1316,13 +1315,3 @@ async def skip_outcome(engine: AsyncEngine, event_id: str, decision_id: UUID) ->
             .where(AgentDecision.id == decision_id)
             .values(outcome_due_at=None)
         )
-
-
-async def announce_reset(engine: AsyncEngine) -> None:
-    """D11: după golirea serii, fiecare eveniment află că lista deciziilor trebuie recitită."""
-    async with engine.connect() as connection:
-        clock = await event_clock.current(connection)
-        event_ids = list(await connection.scalars(select(Event.id).order_by(Event.id)))
-    message = schemas.OperationsUpdated(as_of=clock.now, topics=list(ALL_TOPICS))
-    for event_id in event_ids:
-        live.publish(event_id, "operations_updated", message)
