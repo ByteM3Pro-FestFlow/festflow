@@ -32,6 +32,7 @@ from . import settings as settings_mod
 from .autowalk import AutoWalkMixin
 from .dispatch import DispatchMixin
 from .observe import ObserveMixin
+from .orders import OrdersMixin
 from .phones import PhoneMixin
 from .queues import QueueMixin
 from .scenario import (
@@ -85,7 +86,13 @@ HURRY = 1.8  # how much faster than their walk staff move towards an incident
 
 
 class CommandError(ValueError):
-    """A command that cannot be applied; the message is shown to the operator."""
+    """A command that cannot be applied; the message is shown to the operator. `code` is
+    a stable name of the reason, for whoever reads the refusal by program (the command
+    queue of the API): `invalid_command` unless the command says something more exact."""
+
+    def __init__(self, message: str = "", *, code: str = "invalid_command"):
+        super().__init__(message)
+        self.code = code
 
 
 class Goal:
@@ -280,7 +287,7 @@ def travel_seconds(distance_m: float) -> float:
     return 300.0 + near / 5.5 + mid / 12.5 + far / 19.5
 
 
-class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin):
+class Engine(PhoneMixin, ObserveMixin, DispatchMixin, OrdersMixin, QueueMixin, AutoWalkMixin):
     _ev_autowalk = EV_AUTOWALK
 
     # The last five kilometres, one ring per kilometre (docs/05-localizare-geofencing.md).
@@ -375,6 +382,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         self._init_phones()
         self._init_observe()
         self._init_dispatch()
+        self._init_orders()
         self._init_queues()
         self._init_autowalk()
 
@@ -1608,6 +1616,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         for incident_id in [i for i, x in self.incidents.items() if x["kind"] == "network_outage"]:
             self._clear_incident(incident_id)
         self._challenges_end()
+        self._orders_end()
 
     def _on_minute(self, _obj, _arg) -> None:
         self._record_minute()
@@ -2385,12 +2394,15 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         if action == "dispatch":
             post = self._place(c)
             for a in staff:
-                # Sent by hand: the dispatcher leaves them alone until released.
+                # Sent by hand: the dispatcher leaves them alone until released, and an
+                # order that held them no longer does.
+                self._order_drop(a)
                 self._staff_assign(a, post, self._post_need(a, post), pinned=True)
             self.log("info", "staff", f"{len(staff)} oameni din personal trimiși la post nou")
             return {"affected": len(staff)}
         if action == "release":
             for a in staff:
+                self._order_drop(a)
                 a.pinned = False
             self.log("info", "staff", f"{len(staff)} oameni din personal pot fi mutați de dispecer")
             return {"affected": len(staff)}

@@ -21,6 +21,8 @@
   {"t": 8123.4567, "command": {"cmd": "stand", "id": "senzor-toaleta-vest", "open": false}},
   {"t": 8400, "command": {"cmd": "direct", "action": "release", "target": {"region": {"x": 482, "y": 126, "r": 60}}}},
   {"t": 8700, "command": {"cmd": "path", "id": "j-rond-vest--j-food-corner", "closed": false}},
+  {"t": 9000, "command": {"cmd": "staff_send", "role": "securitate", "count": 2, "to": {"kind": "zone", "id": "food-corner"}, "order": "ordin-de-proba"}},
+  {"t": 9700.5, "command": {"cmd": "staff_free", "order": "ordin-de-proba"}},
   {"t": 10000, "command": {"cmd": "gate", "id": "poarta-est", "open": false}},
   {"t": 10900.5, "command": {"cmd": "gate", "id": "poarta-est", "open": true}},
   {"t": 11000, "command": {"cmd": "zone", "id": "beraria", "closed": true}},

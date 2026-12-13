@@ -413,6 +413,7 @@ class DispatchMixin:
 
     def _staff_off(self, a) -> None:
         """Off shift: the person leaves the map for good."""
+        self._order_drop(a)
         self._leave_post(a)
         self._staff_unlink(a)
         if a.zone >= 0:
@@ -1100,6 +1101,7 @@ class DispatchMixin:
         for sid in sorted(ch.responders):
             a = self.agents[sid]
             a.challenge = None
+            self._order_incident_over(a, ch)  # an order that sent them here ends with it
             if a.pinned:
                 self._back_to_post(a)
             else:
@@ -1473,6 +1475,7 @@ class DispatchMixin:
                     "label": a.label,
                     "state": self._staff_state(a),
                     "pinned": a.pinned,
+                    "order": self.staff_order.get(a.id),
                     "post": self._post_view(a.post),
                     "task": goal.text
                     if goal is not None and goal.text
@@ -1528,6 +1531,8 @@ class DispatchMixin:
         return {
             "auto": bool(self.s["dispatcher"]),
             "staff": staff,
+            "free": {role: len(people) for role, people in self._free_staff().items()},
+            "orders": self.orders_status(),
             "needs": needs,
             "decisions": self.decisions[-20:],
             "score": {
@@ -1632,6 +1637,14 @@ class DispatchMixin:
             for sid in ch.responders:
                 if sid not in on_map or self.agents[sid].challenge != ch.id:
                     problems.append(f"provocarea {ch.id}: #{sid} nu mai răspunde")
+        for sid, order in self.staff_order.items():
+            if sid not in on_map or not self.agents[sid].pinned:
+                problems.append(f"ordinul {order}: #{sid} nu mai este fixat pe hartă")
+            elif sid not in self.orders[order]["ids"]:
+                problems.append(f"ordinul {order}: #{sid} lipsește din evidența lui")
+        held = sum(len(record["ids"]) for record in self.orders.values())
+        if held != len(self.staff_order):
+            problems.append(f"ordine: {held} oameni ținuți, {len(self.staff_order)} în evidență")
         listed = sum(1 for a in self.agents if a.kind == STAFF and a.state != GONE)
         if listed != len(self.staff_list):
             problems.append(f"{listed} pe hartă, {len(self.staff_list)} în evidență")
