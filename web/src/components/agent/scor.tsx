@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { COLOANE, arataScor, celule, randuri, valoareSiUnitate } from "@/lib/agent/scor";
+import { COLOANE, SCOR_VECHI, arataScor, celule, randuri, valoareSiUnitate } from "@/lib/agent/scor";
 import type { TreiScoruri } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 
@@ -34,16 +34,18 @@ function Valoare({ text, numar }: { text: string; numar: string }) {
 export type PropsScor = {
   /** `null` cât simulatorul nu a dat încă un scor. */
   scor: TreiScoruri | null;
+  /** De ce serverul nu a dat scorul; atunci banda spune „fără date”. */
+  faraDate?: string;
 };
 
 /**
- * Scorul simulatorului: rularea de acum, cu agentul, lângă cele două rulări de referință ale aceleiași seri, luate la
+ * Scorul simulatorului: rularea de acum (cu agentul pornit sau oprit, cum e acum) lângă cele două rulări de referință ale aceleiași seri, luate la
  * aceeași oră. Cifrele se arată cum sunt: fără culori de câștigător, fără săgeți.
  */
-export function BandaScor({ scor }: PropsScor) {
+export function BandaScor({ scor, faraDate }: PropsScor) {
   const [deschis, setDeschis] = useState(false);
   const idTabel = useId();
-  const mesaj = arataScor(scor);
+  const mesaj = arataScor(scor, faraDate);
 
   if (mesaj !== null || scor === null) {
     return (
@@ -72,8 +74,15 @@ export function BandaScor({ scor }: PropsScor) {
         </span>
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           la {scor.laOra}
-          {!scor.referinte && <span aria-hidden> ·</span>}
+          {(scor.vechi || !scor.referinte) && <span aria-hidden> ·</span>}
         </span>
+        {/* Tabloul nu mai vine: cifrele sunt ultimele primite și o spun. */}
+        {scor.vechi && (
+          <span className="text-xs font-medium text-aproape-plin">
+            {SCOR_VECHI}
+            {!scor.referinte && <span aria-hidden> ·</span>}
+          </span>
+        )}
         {!scor.referinte && <span className="text-xs text-muted-foreground">fără rulări de referință pentru seara aceasta</span>}
         <Button
           variant="ghost"
@@ -153,6 +162,7 @@ export function BandaScor({ scor }: PropsScor) {
               <div key={c.eticheta} className="flex min-w-0 flex-col">
                 <dt className="text-xs text-muted-foreground">{c.eticheta}</dt>
                 <dd>
+                  <span className="sr-only">{coloane[0]}: </span>
                   <Valoare text={c.acum} numar="font-heading text-2xl tabular-nums" />
                 </dd>
                 {c.referinte && (

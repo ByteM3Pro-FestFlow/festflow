@@ -189,6 +189,12 @@ CHALLENGE_SPECS = [
 ]
 
 
+def _num(value: float, digits: int = 1) -> str:
+    """A number written into a Romanian text (a log line, a need's detail, a challenge's
+    text): decimal comma, as in „1,3 min”. Numbers in JSON fields stay numbers."""
+    return f"{value:.{digits}f}".replace(".", ",")
+
+
 class Need:
     __slots__ = (
         "id",
@@ -206,6 +212,7 @@ class Need:
         "en_route",
         "challenge",
         "locked",
+        "aim",
     )
 
     def __init__(
@@ -237,6 +244,10 @@ class Need:
         self.present = 0
         self.en_route = 0
         self.locked = False  # a gate over its target wait: nobody may be taken from it
+        # How many the dispatcher works towards. The same as `required` everywhere but at a
+        # closed gate, where the score keeps the full need and the dispatcher sends or
+        # keeps only the minimum: nobody is served there until it reopens.
+        self.aim = required
 
 
 class Challenge:
@@ -326,6 +337,7 @@ class DispatchMixin:
             "response_n": 0,
             "max_gate_wait_s": 0.0,
             "uncovered_staff_minutes": 0.0,
+            "gate_diverted_person_minutes": 0.0,  # lost walking round a closed gate
             "moves": 0,
         }
         self._push(DISPATCH_INTERVAL_S, _events()[0], None, 0)
@@ -340,6 +352,12 @@ class DispatchMixin:
             return f"gate:{self.gates[post[1]].info.id}"
         if post[0] == "zone" and a.role != "medical":
             return f"zone:{self.world.zones[post[1]].id}"
+        if post[0] == "point":
+            # A point on an alley that needs stewards: whoever stands there is one.
+            need_id = f"path:{self.world.edges[post[1]].id}"
+            need = self.needs.get(need_id)
+            if need is not None and a.role in need.roles:
+                return need_id
         return None
 
     def _post_name(self, post) -> str:
@@ -415,6 +433,9 @@ class DispatchMixin:
                 a.challenge = ch.id
                 a.need = f"challenge:{ch.id}"
                 ch.responders.add(a.id)
+            elif a.need is None:
+                # Sent by hand to an alley that has come to need stewards on the way.
+                a.need = self._post_need(a, a.post)
         ch = self.challenges.get(a.challenge) if a.challenge is not None else None
         if ch is not None:
             self._ch_sync(ch)
@@ -439,6 +460,16 @@ class DispatchMixin:
                 ch.dl_epoch += 1  # someone is back: the abandonment clock stops
                 ch.deadline_t = ch.extra["first_deadline_t"]
             self._ch_reschedule(ch)
+
+    def _back_to_post(self, a) -> None:
+        """Someone who stays where they are after an incident there covers what the post
+        itself needs again: a lane at a gate, a steward on an alley that needs one."""
+        was = bool(a.at_post and a.need and a.need.startswith("path:"))
+        a.need = self._post_need(a, a.post)
+        now = bool(a.at_post and a.need and a.need.startswith("path:"))
+        if was != now and a.post is not None and a.post[0] == "point":
+            self.edge_stewards[a.post[1]] += 1 if now else -1
+        self._lane_on(a)
 
     def _staff_leaving(self, a) -> None:
         """Just before `at_post` turns false."""
@@ -502,7 +533,8 @@ class DispatchMixin:
 
     def _arrival_forecast(self) -> list[float]:
         """People per minute expected at each site gate over the next five minutes. In the
-        real system this is the ETA forecast; here the engine knows who is on the way."""
+        real system this is the ETA forecast; here the engine knows who is on the way, and
+        leaves out whoever will not come: a no-show, or someone arriving after closing."""
         until = self.t + FORECAST_S
         manual = self.mode == "manual"
         counts = [0] * len(self.gates)
@@ -511,8 +543,13 @@ class DispatchMixin:
             if g.arrived:
                 continue
             pending.append(g)
-            if g.arrive_t <= until and not (manual and g.scripted):
-                counts[g.gate] += len(g.members)
+            if (
+                g.arrive_t > until
+                or g.profile == "no_show"
+                or (g.scripted and (manual or g.arrive_t >= self.closing_t))
+            ):
+                continue
+            counts[g.gate] += len(g.members)
         self._pending_groups = pending
         return [count / (FORECAST_S / 60.0) for count in counts]
 
@@ -531,36 +568,49 @@ class DispatchMixin:
             rate = self._rate_per_min(gate)
             queue = len(gate.queue)
             wait = queue / rate * 60.0
-            if not gate.open:
-                continue
+            if not gate.open and not queue:
+                continue  # closed, and nobody waits at it: nothing to cover
 
-            def staff_for(limit: float, expected: float, queue=queue, gate=gate) -> int:
+            # A closed gate is judged with the lanes it had when it closed: lanes added
+            # while it is closed serve nobody.
+            base = gate.lanes if gate.open else gate.closed_lanes
+
+            def staff_for(limit: float, expected: float, queue=queue, base=base) -> int:
                 # Enough lanes to keep up with the arrivals and to serve whoever is
                 # queuing now within the target wait: queue / rate <= limit.
                 needed = max(expected * 1.1, queue * 60.0 / limit)
                 lanes = math.ceil(needed / s["gate_rate"] - 1e-9)
-                return min(MAX_GATE_STAFF, max(floor, lanes - gate.lanes))
+                return min(MAX_GATE_STAFF, max(floor, lanes - base))
 
             required = staff_for(target, arrivals)
             # Keep people a little longer than strictly needed, so a dip does not send
             # them away just before the next group arrives.
             hold = max(required, staff_for(target / 2.0, arrivals * 1.25))
-            # How bad it is, or is about to be: the wait now, or the wait in five minutes
-            # if the people expected keep coming and nobody is added.
-            coming = max(0.0, queue + (arrivals - rate) * FORECAST_S / 60.0) / rate * 60.0
-            severity = 0.2 + 0.7 * min(1.0, max(wait, coming) / (3.0 * target))
-            label = (
-                f"Coadă la {gate.info.name}"
-                if wait > target / 2
-                else f"Val așteptat la {gate.info.name}"
-                if required > floor
-                else f"Prezență la {gate.info.name}"
-            )
-            detail = (
-                f"coadă {queue}, așteptare {wait / 60:.1f} min, sosiri {seen:.0f}/min, "
-                f"așteptate {forecast[gi]:.0f}/min"
-            )
-            needs[f"gate:{gate.info.id}"] = Need(
+            if gate.open:
+                # How bad it is, or is about to be: the wait now, or the wait in five
+                # minutes if the people expected keep coming and nobody is added.
+                coming = max(0.0, queue + (arrivals - rate) * FORECAST_S / 60.0) / rate * 60.0
+                severity = 0.2 + 0.7 * min(1.0, max(wait, coming) / (3.0 * target))
+                label = (
+                    f"Coadă la {gate.info.name}"
+                    if wait > target / 2
+                    else f"Val așteptat la {gate.info.name}"
+                    if required > floor
+                    else f"Prezență la {gate.info.name}"
+                )
+                detail = (
+                    f"coadă {queue}, așteptare {_num(wait / 60)} min, "
+                    f"sosiri {_num(seen, 0)}/min, așteptate {_num(forecast[gi], 0)}/min"
+                )
+            else:
+                # Closed with people queuing: closing it does not make them, or the staff
+                # they need, disappear. It keeps the need it would have if it reopened now
+                # (at least `disp_gate_min`), as urgent as a queue over the target at least.
+                held = self._gate_wait_s(gate)
+                severity = 0.2 + 0.7 * min(1.0, max(held, target) / (3.0 * target))
+                label = f"Poartă închisă cu coadă la {gate.info.name}"
+                detail = f"coadă {queue}, poarta închisă, așteptare {_num(held / 60)} min"
+            need = Need(
                 f"gate:{gate.info.id}",
                 "gate",
                 gate.info.id,
@@ -568,11 +618,16 @@ class DispatchMixin:
                 ("gate", gi),
                 ("poarta", "securitate"),
                 required,
-                hold,
+                hold if gate.open else floor,
                 severity,
                 detail,
             )
-            needs[f"gate:{gate.info.id}"].locked = wait > target
+            # Over its target wait nobody may be taken from an open gate. A closed one serves
+            # nobody: the dispatcher keeps the minimum there and whoever is beyond it is spare.
+            need.locked = gate.open and wait > target
+            if not gate.open:
+                need.aim = floor
+            needs[need.id] = need
 
         per_guard = float(s["disp_people_per_guard"])
         evacuating = {i["zone"] for i in self.incidents.values() if i["kind"] == "evacuate"}
@@ -582,7 +637,7 @@ class DispatchMixin:
             kept = people * 1.25
             hold = math.ceil(kept / per_guard) if kept >= per_guard / 2 else 0
             severity = 0.3 + 0.2 * min(1.0, people / max(1, self.zone_capacity[zi]))
-            detail = f"{people} oameni, un om la {per_guard:.0f}"
+            detail = f"{people} oameni, un om la {_num(per_guard, 0)}"
             label = f"Acoperire în {zone.name}"
             if zi in evacuating and people > 0:
                 required += 2
@@ -623,7 +678,7 @@ class DispatchMixin:
                     required,
                     hold,
                     0.5 + 0.2 * min(1.0, density / (2 * threshold)),
-                    f"{density:.1f} oameni pe metru pătrat",
+                    f"{_num(density)} oameni pe metru pătrat",
                 )
 
         for cid in sorted(self.challenges):
@@ -643,6 +698,7 @@ class DispatchMixin:
                     challenge=ch,
                 )
 
+        self._link_hand_stewards(needs)
         for a in self.staff_list:
             need = needs.get(a.need) if a.need else None
             if need is not None:
@@ -667,6 +723,25 @@ class DispatchMixin:
         self.needs = needs
         return needs
 
+    def _link_hand_stewards(self, needs: dict[str, Need]) -> None:
+        """Staff placed by hand at a point of an alley (no need of their own, no incident)
+        are its stewards while the alley needs them, and stop being so when it no longer
+        does. They stay where they were put: the dispatcher did not send them."""
+        w = self.world
+        for a in self.staff_list:
+            post = a.post
+            if post is None or post[0] != "point" or a.challenge is not None or not a.at_post:
+                continue
+            need_id = f"path:{w.edges[post[1]].id}"
+            if a.need is None:
+                need = needs.get(need_id)
+                if need is not None and a.role in need.roles:
+                    a.need = need_id
+                    self.edge_stewards[post[1]] += 1
+            elif a.need == need_id and need_id not in needs and (a.pinned or post == a.home):
+                a.need = None
+                self.edge_stewards[post[1]] -= 1
+
     def _update_score(self, needs: dict[str, Need]) -> None:
         score = self.dispatch_score
         required = sum(n.required for n in needs.values())
@@ -677,9 +752,22 @@ class DispatchMixin:
         score["shortfall"] = shortfall
         score["uncovered_staff_minutes"] += shortfall * DISPATCH_INTERVAL_S / 60.0
         for gate in self.gates:
-            if gate.open and gate.queue:
-                wait = len(gate.queue) / self._rate_per_min(gate) * 60.0
-                score["max_gate_wait_s"] = max(score["max_gate_wait_s"], wait)
+            if gate.queue:
+                score["max_gate_wait_s"] = max(score["max_gate_wait_s"], self._gate_wait_s(gate))
+
+    def _gate_wait_s(self, gate) -> float:
+        """The wait of whoever queues at a gate. Open: what the queue takes at the gate's
+        lanes. Closed: how long people have stood at the closed gate (since the later of
+        its closing and its queue forming) plus what the queue would take at the rate the
+        gate had when it closed: lanes or staff added while it is closed serve nobody, so
+        they change nothing until it reopens. Nobody queuing: nothing."""
+        if not gate.queue:
+            return 0.0
+        rate = self._rate_per_min(gate) if gate.open else gate.closed_rate
+        serve = len(gate.queue) / rate * 60.0 if rate > 0 else 0.0
+        if gate.open:
+            return serve
+        return self.t - max(gate.closed_t, gate.queued_t) + serve
 
     # ================================================================== the dispatcher
 
@@ -800,7 +888,7 @@ class DispatchMixin:
             return True
 
         def short(need: Need) -> int:
-            return need.required - need.present - need.en_route
+            return need.aim - need.present - need.en_route
 
         def share_one(need: Need) -> bool:
             """An incident with nobody at all takes one person from an incident that has
@@ -849,7 +937,7 @@ class DispatchMixin:
                 if short(need) > 0 and send_one(need):
                     progress = True
         for need in incidents:
-            if need.present + need.en_route == 0 and need.required > 0:
+            if need.present + need.en_route == 0 and need.aim > 0:
                 share_one(need)
         for need in ordered:
             if need.challenge is None:
@@ -879,7 +967,7 @@ class DispatchMixin:
     def _send_home(self, a, why: str) -> None:
         home = a.home
         if home == a.post:
-            a.need = self._post_need(a, home)
+            self._back_to_post(a)
             return
         text = (
             f"{a.label} se întoarce la {self._post_name(home)}: {why}"
@@ -930,11 +1018,17 @@ class DispatchMixin:
             ch.deadline_t = self.t + ch.extra["deadline_s"]
             self._push(ch.deadline_t, _events()[1], ch.id, ("deadline", ch.dl_epoch))
 
+    def _ch_work_now(self, ch: Challenge) -> float:
+        """The work done up to now, at the rate of whoever was on the spot since the last
+        sync. Reads only: a read-out may call it at any instant."""
+        rate = min(1.0, self._ch_present(ch) / ch.required) if ch.required else 0.0
+        return min(ch.work_s, ch.work_done + (self.t - ch.sync_t) * rate)
+
     def _ch_sync(self, ch: Challenge) -> None:
-        """Bring the work done up to now, at the rate of whoever was on the spot."""
+        """Bring the work done up to now. Only the engine's own events and the dispatch
+        cycle call it: splitting the sum at a read's instant would change the evening."""
         if ch.kind in STAFFED and ch.state in ACTIVE:
-            rate = min(1.0, self._ch_present(ch) / ch.required) if ch.required else 0.0
-            ch.work_done = min(ch.work_s, ch.work_done + (self.t - ch.sync_t) * rate)
+            ch.work_done = self._ch_work_now(ch)
             ch.progress = ch.work_done / ch.work_s if ch.work_s else 1.0
         ch.sync_t = self.t
 
@@ -1007,8 +1101,7 @@ class DispatchMixin:
             a = self.agents[sid]
             a.challenge = None
             if a.pinned:
-                a.need = self._post_need(a, a.post)
-                self._lane_on(a)  # at a gate post they count as a lane again
+                self._back_to_post(a)
             else:
                 self._send_home(a, f"s-a încheiat „{ch.label}”")
         ch.responders = set()
@@ -1030,9 +1123,9 @@ class DispatchMixin:
         limit = float(self.s["disp_fail_wait_s"])
         worst = ch.extra.get("max_wait", 0.0)
         if worst > limit:
-            self._ch_close(ch, "failed", f"așteptarea a ajuns la {worst / 60:.0f} min")
+            self._ch_close(ch, "failed", f"așteptarea a ajuns la {_num(worst / 60, 0)} min")
         else:
-            self._ch_close(ch, "resolved", f"așteptarea cea mai lungă: {worst / 60:.1f} min")
+            self._ch_close(ch, "resolved", f"așteptarea cea mai lungă: {_num(worst / 60)} min")
 
     def _evaluate_challenges(self, needs: dict[str, Need]) -> None:
         """Advance the challenges that are judged by what happens, not by work on site."""
@@ -1064,7 +1157,14 @@ class DispatchMixin:
             elif ch.kind == "gate_surge":
                 gate = self.gates[ch.gate]
                 need = needs.get(f"gate:{gate.info.id}")
-                wait = len(gate.queue) / self._rate_per_min(gate) * 60.0 if gate.open else 0.0
+                # The surge is about its people, not about one gate: while its gate is
+                # closed they queue elsewhere (or stand at it), so the longest wait at any
+                # entrance is theirs.
+                wait = (
+                    self._gate_wait_s(gate)
+                    if gate.open
+                    else max(self._gate_wait_s(self.gates[i]) for i in self.world.site_gates)
+                )
                 coming = t < extra["arrive_t"]  # announced ahead: the wave is still on the way
                 if not coming:  # a queue before the wave is not the wave's
                     extra["max_wait"] = max(extra.get("max_wait", 0.0), wait)
@@ -1075,7 +1175,7 @@ class DispatchMixin:
                 self._ch_follow(ch, gate.staff > extra["base"], bool(need and need.en_route))
                 ch.text = (
                     f"au intrat {entered} din {len(extra['members'])}, "
-                    f"așteptare {wait / 60:.1f} min"
+                    f"așteptare {_num(wait / 60)} min"
                 )
                 if coming:
                     ch.text = f"sosesc de la {self.local(extra['arrive_t'])}; {ch.text}"
@@ -1089,14 +1189,15 @@ class DispatchMixin:
                     )
             elif ch.kind == "gate_failure":
                 gate = self.gates[ch.gate]
+                # Judged by every other entrance, open or closed (closing the remaining one
+                # by hand does not hide its queue); only the failed gate's own closure and
+                # queue are left out: they are the challenge, not the dispatcher's fault.
                 waits = [
-                    len(g.queue) / self._rate_per_min(g) * 60.0
-                    for g in self.gates
-                    if g.open and g.info.zone < 0
+                    self._gate_wait_s(self.gates[i]) for i in self.world.site_gates if i != ch.gate
                 ]
                 extra["max_wait"] = max([extra.get("max_wait", 0.0)] + waits)
                 ch.progress = min(1.0, (t - ch.started_t) / extra["duration"])
-                others = [n for n in needs.values() if n.kind == "gate"]
+                others = [n for n in needs.values() if n.kind == "gate" and n.post[1] != ch.gate]
                 ch.required = sum(n.required for n in others)
                 ch.present = sum(n.present for n in others)
                 moved = sum(g.staff for g in self.gates if g is not gate) > extra["base"]
@@ -1104,7 +1205,7 @@ class DispatchMixin:
                 ch.state = "working"
                 ch.text = (
                     f"închisă încă {max(0, int(ch.deadline_t - t)) // 60} min; "
-                    f"așteptarea cea mai lungă {extra['max_wait'] / 60:.1f} min"
+                    f"așteptarea cea mai lungă {_num(extra['max_wait'] / 60)} min"
                 )
                 if gate.open:  # reopened by hand before the end
                     self._ch_finish_gate(ch)
@@ -1444,6 +1545,7 @@ class DispatchMixin:
                 ),
                 "max_gate_wait_s": round(score["max_gate_wait_s"]),
                 "uncovered_staff_minutes": round(score["uncovered_staff_minutes"], 1),
+                "gate_diverted_person_minutes": round(score["gate_diverted_person_minutes"], 1),
                 "moves": score["moves"],
             },
         }
@@ -1465,9 +1567,11 @@ class DispatchMixin:
         out = []
         for cid in sorted(self.challenges):
             ch = self.challenges[cid]
-            if ch.kind in STAFFED and ch.state in ACTIVE:
-                self._ch_sync(ch)
-                ch.present = self._ch_present(ch)
+            present, progress = ch.present, ch.progress
+            if ch.kind in STAFFED and ch.state in ACTIVE:  # as of now, without storing it
+                present = self._ch_present(ch)
+                work = self._ch_work_now(ch)
+                progress = work / ch.work_s if ch.work_s else 1.0
             item = {
                 "id": ch.id,
                 "kind": ch.kind,
@@ -1478,11 +1582,11 @@ class DispatchMixin:
                 "started_t": round(ch.started_t, 1),
                 "deadline_t": round(ch.deadline_t, 1),
                 "required": ch.required,
-                "present": ch.present,
+                "present": present,
                 "responders": self._ch_responders(ch),
                 "response_s": None if ch.response_s is None else round(ch.response_s),
                 "resolved_t": None if ch.resolved_t is None else round(ch.resolved_t, 1),
-                "progress": round(ch.progress, 3),
+                "progress": round(progress, 3),
                 "text": ch.text,
             }
             if ch.zone >= 0:

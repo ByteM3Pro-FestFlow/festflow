@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TABLOU_PROBA } from "./date-proba.ts";
+import { TABLOU_PROBA } from "./date-test.ts";
 import { aspectPoarta, esteCuvant, faraTablou, linieCoada, textAngajati, textLipsa, textSosiri, textSursa } from "./porti.ts";
 import type { PoartaPersonal } from "./tipuri.ts";
 
@@ -209,4 +209,8 @@ test("„prea puțini” și „fără date” sunt cuvinte, nu cifre; liniuța 
   assert.equal(esteCuvant("10.234 / 12.345"), false);
   assert.equal(esteCuvant("–"), false);
   assert.equal(esteCuvant("– / –"), false);
+});
+
+test("o lipsă de −0,4 se rotunjește la 0: „Acoperit”, nu „0 în plus”", () => {
+  assert.equal(textLipsa(poarta({ lipsa: -0.4, prezenti: 3, necesari: 3, peDrum: 0 }))?.text, "Acoperit");
 });

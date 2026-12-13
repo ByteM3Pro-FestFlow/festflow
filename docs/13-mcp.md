@@ -106,12 +106,14 @@ Backendul ține el însuși bucla, peste API-ul Claude, pentru că acțiunile tr
 | `ANTHROPIC_API_KEY` | Backend | Cheia API-ului Claude, citită din mediu. Nu se scrie nicăieri în repo |
 | `AGENT_EFFORT`, `AGENT_FALLBACKS`, `AGENT_TIMEOUT_SECONDS` | Backend | Opționale, cu valori implicite: `low`, pornit și 60 de secunde |
 | `AGENT_UI` | Serverul panoului web | `1` arată secțiunea „Agent” din `/admin`; altfel panoul arată ca înainte |
+| `CONTROL_PIN` | Serverul panoului web | PIN-ul operatorului. Panoul îl cere la fiecare comandă către agent (acceptă, respinge, anulează, modul, ștergerea unei reguli); citirea nu îl cere. Fără el, comenzile trec. 8 caractere hexazecimale sau mai multe |
+| `FESTFLOW_OPERATIONS` | Simulator | `1` trimite tabloul operațional la backend și aplică comenzile din coada lui. Fără el, agentul nu are ce citi și comenzile lui nu ajung în seară |
 
 Agentul are nevoie și de `AGENT_ENABLED=1`, și de cheie. Codul agentului, cu modelul fixat și cu citirea acestor variabile, este pe ramurile backendului și nu este încă în `main`; `AGENT_UI` este citit deja de panoul din `main`.
 
 ### Endpoint-urile din contractul C1
 
-Contractul C1 este în `main`; sursa rămâne `contracts/openapi.yaml`, iar regulile lui sunt în `contracts/README.md`, „Operațiuni și agent”. Backendul le implementează pe rând (taskurile A din `docs/01-semifinala.md`); în `main` nu răspunde încă niciunul dintre cele de mai jos.
+Contractul C1 este în `main`; sursa rămâne `contracts/openapi.yaml`, iar regulile lui sunt în `contracts/README.md`, „Operațiuni și agent”. Backendul le implementează pe rând (taskurile A din `docs/01-semifinala.md`); în `main` răspund deocamdată primele patru rânduri de mai jos (tabloul operațional, coada de comenzi a simulatorului și necesarul pe porți), împreună cu mesajul live `operations_updated`; situația, deciziile, modul, regulile și chatul încă nu.
 
 | Endpoint | La ce folosește |
 | --- | --- |
@@ -175,7 +177,7 @@ Din lista produsului complet, `get_staffing_recommendation` și `list_alerts` su
 
 ### Unelte de acțiune
 
-Toate cer confirmarea unui om înainte de execuție. Niciuna nu este implementată. Acțiunile agentului de operațiuni nu trec prin MCP: le execută backendul, după treptele și limitele de mai sus. Acceptarea, respingerea și anularea unei decizii se fac deocamdată doar din pagina de supraveghere, nu din Claude.
+Toate cer confirmarea unui om înainte de execuție. Niciuna nu este implementată. Acțiunile agentului de operațiuni nu trec prin MCP: le execută backendul, după treptele și limitele de mai sus. Acceptarea, respingerea și anularea unei decizii se fac deocamdată doar din pagina de supraveghere, cu PIN-ul operatorului, nu din Claude.
 
 | Unealtă | Ce face |
 | --- | --- |
