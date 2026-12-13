@@ -57,5 +57,60 @@ export function zoneApropiere(features: readonly unknown[]): ZonaApropiere[] {
   });
 }
 
+/** Zonele aceleiași intrări, la un loc: pe hartă, o singură etichetă pentru fiecare intrare. */
+export type GrupApropiere = { poarta: string; colturi: Punct[] };
+
+/** Zonele grupate după `gate_id`, în ordinea în care apare prima zonă a fiecărei intrări. */
+export function grupeApropiere(zone: readonly ZonaApropiere[]): GrupApropiere[] {
+  const grupe = new Map<string, Punct[]>();
+  for (const z of zone) grupe.set(z.poarta, [...(grupe.get(z.poarta) ?? []), ...z.contur]);
+  return [...grupe].map(([poarta, colturi]) => ({ poarta, colturi }));
+}
+
+type Px = { x: number; y: number };
+/** Încotro crește textul față de punctul lui: spre stânga se termină la zonă, spre dreapta începe de la ea. */
+export type Aliniere = "stanga" | "dreapta" | "sus" | "jos";
+export const MUTARE_ETICHETA: Record<Aliniere, string> = {
+  stanga: "translate(-100%, -50%)",
+  dreapta: "translate(0, -50%)",
+  sus: "translate(-50%, -100%)",
+  jos: "translate(-50%, 0)",
+};
+
+/**
+ * Unde stă eticheta unei intrări, în pixeli pe ecran: pe direcția de la centrul incintei spre mijlocul grupului, puțin
+ * dincolo de colțul cel mai depărtat al grupului pe acea direcție, cu textul crescând în afară. Cifrele inelelor stau
+ * deasupra centrului, deci o etichetă așezată așa le ocolește.
+ */
+export function locEticheta(centru: Px, colturi: readonly Px[], departe = 6): Px & { aliniere: Aliniere } {
+  const mx = colturi.reduce((s, p) => s + p.x, 0) / colturi.length - centru.x;
+  const my = colturi.reduce((s, p) => s + p.y, 0) / colturi.length - centru.y;
+  const lung = Math.hypot(mx, my);
+  // Un grup chiar peste centru nu are direcție: eticheta merge sub el.
+  const [dx, dy] = lung > 0 ? [mx / lung, my / lung] : [0, 1];
+  const t = Math.max(...colturi.map((p) => (p.x - centru.x) * dx + (p.y - centru.y) * dy)) + departe;
+  const aliniere: Aliniere = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "stanga" : "dreapta") : dy < 0 ? "sus" : "jos";
+  return { x: centru.x + dx * t, y: centru.y + dy * t, aliniere };
+}
+
+/**
+ * Alinierile încercate, în ordine, când cea aleasă ar acoperi cifrele inelelor: întâi cea aleasă, apoi sub punct, apoi
+ * în lateral, iar deasupra la urmă, pentru că acolo stau cifrele.
+ */
+export const alinieriDeIncercat = (aleasa: Aliniere): Aliniere[] => [
+  aleasa,
+  ...(["jos", "stanga", "dreapta", "sus"] as const).filter((a) => a !== aleasa),
+];
+
+/** Cutia etichetei de `lat` × `inalt` pixeli, așezată la punctul ei cu alinierea dată. */
+export function cutieEticheta({ x, y }: Px, aliniere: Aliniere, lat: number, inalt: number) {
+  return {
+    x: aliniere === "stanga" ? x - lat : aliniere === "dreapta" ? x : x - lat / 2,
+    y: aliniere === "sus" ? y - inalt : aliniere === "jos" ? y : y - inalt / 2,
+    w: lat,
+    h: inalt,
+  };
+}
+
 /** Id-ul cardului de personal al unei porți din secțiunea „Agent”; aici, ca aplicația să nu încarce modulul agentului. */
 export const idCardPoarta = (poarta: string) => `poarta-card-${poarta}`;

@@ -17,7 +17,7 @@ import { pozitieInsigna, scurtAgent, textAgent, textAgentLa } from "@/lib/agent/
 import { ANUNT_MS, type Marioneta, type Ocupare, type PunctLive, type Senzor, type Sosire } from "@/lib/live";
 import { oameniAcum, useOameni } from "@/lib/oameni";
 import type { Alegere, Selectie, StareSim, Transformare } from "@/lib/simulator";
-import { NOTA_ASCUNSE, spreIntrari } from "@/lib/spre-intrari";
+import { MUTARE_ETICHETA, NOTA_ASCUNSE, alinieriDeIncercat, cutieEticheta, grupeApropiere, locEticheta, spreIntrari } from "@/lib/spre-intrari";
 import { cn } from "@/lib/utils";
 
 const ALUNECARE_MS = 900;
@@ -39,13 +39,8 @@ const RAZA_INCINTA = 400;
 const EVANTAI = [0, 40, -40, 80, -80];
 /** Numele intrărilor din hartă, pentru rândurile „Spre intrări” și etichetele zonelor de apropiere. */
 const NUME_PORTI = new Map(PORTI.map((g) => [g.id, g.nume]));
-/** Unde se scrie numele intrării pe o zonă de apropiere: mijlocul conturului. */
-const MIJLOC_APROPIERE = new Map(
-  ZONE_APROPIERE.map((z) => {
-    const [xs, ys] = [z.contur.map((p) => p[0]), z.contur.map((p) => p[1])];
-    return [z.id, [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] as Punct];
-  }),
-);
+/** Zonele de apropiere ale fiecărei intrări: o singură etichetă pe intrare, oricâte zone ar avea. */
+const GRUPE_APROPIERE = new Map(grupeApropiere(ZONE_APROPIERE).map((g) => [g.poarta, g.colturi]));
 const VEDERI = [
   { id: "incinta", nume: "Incintă" },
   { id: "drum", nume: "Drum" },
@@ -373,14 +368,27 @@ export const HartaLive = memo(function HartaLive({
           cutiiInele.push({ x: x - lat / 2, y: y - inalt / 2, w: lat, h: inalt });
           el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
         }
-        // Numele intrării pe zona ei de apropiere; peste cifrele inelelor nu se scrie: rămâne în „Spre intrări”.
-        for (const [id, el] of eticheteApropiere.current) {
-          const { x, y } = harta.project(MIJLOC_APROPIERE.get(id)!);
+        // Numele intrării lângă zonele ei, în afara lor, departe de incintă; peste cifrele inelelor nu se scrie: rămâne
+        // în „Spre intrări”.
+        const centru = harta.project(INTRARE);
+        for (const [poarta, el] of eticheteApropiere.current) {
+          const colturi = GRUPE_APROPIERE.get(poarta)!.map((p) => harta.project(p));
           const { w: lat, h: inalt } = marimi.get(el)!;
-          const [x0, y0] = [x - lat / 2, y - inalt / 2];
-          const peste = cutiiInele.some((c) => x0 < c.x + c.w && c.x < x0 + lat && y0 < c.y + c.h && c.y < y0 + inalt);
-          el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
-          el.style.visibility = peste ? "hidden" : "";
+          const libera = (loc: { x: number; y: number }, a: keyof typeof MUTARE_ETICHETA) => {
+            const b = cutieEticheta(loc, a, lat, inalt);
+            return !cutiiInele.some((c) => b.x < c.x + c.w && c.x < b.x + b.w && b.y < c.y + c.h && c.y < b.y + b.h);
+          };
+          // Pe un ecran îngust, zonele stau sub cifre: se încearcă celelalte laturi ale punctului, apoi un punct mai
+          // depărtat pe aceeași direcție.
+          let ales: { x: number; y: number; aliniere: keyof typeof MUTARE_ETICHETA } | null = null;
+          for (let mai = 0; mai <= 96 && !ales; mai += 12) {
+            const loc = locEticheta(centru, colturi, 6 + mai);
+            const a = alinieriDeIncercat(loc.aliniere).find((x) => libera(loc, x));
+            if (a) ales = { ...loc, aliniere: a };
+          }
+          const pus = ales ?? locEticheta(centru, colturi);
+          el.style.transform = `translate(${pus.x}px, ${pus.y}px) ${MUTARE_ETICHETA[pus.aliniere]}`;
+          el.style.visibility = ales ? "" : "hidden";
         }
         cutii = [];
         for (const [id, el] of etichete.current) {
@@ -798,19 +806,19 @@ export const HartaLive = memo(function HartaLive({
         </ul>
       )}
 
-      {drum && harta && ZONE_APROPIERE.length > 0 && (
+      {drum && harta && GRUPE_APROPIERE.size > 0 && (
         <ul aria-label="Zone de apropiere" className="pointer-events-none absolute inset-0">
-          {ZONE_APROPIERE.map((z) => (
+          {[...GRUPE_APROPIERE.keys()].map((poarta) => (
             <li
-              key={z.id}
+              key={poarta}
               ref={(el) => {
-                if (el) eticheteApropiere.current.set(z.id, el);
-                else eticheteApropiere.current.delete(z.id);
+                if (el) eticheteApropiere.current.set(poarta, el);
+                else eticheteApropiere.current.delete(poarta);
               }}
               className="absolute top-0 left-0 rounded-md bg-background/80 px-1.5 py-0.5 text-[11px] leading-[1.2] font-medium whitespace-nowrap text-bilet"
             >
               <span className="sr-only">Spre </span>
-              {numeIntrare(z.poarta)}
+              {numeIntrare(poarta)}
             </li>
           ))}
         </ul>

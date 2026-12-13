@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SUB_10, idCardPoarta, spreIntrari, textPeDrum, zoneApropiere } from "./spre-intrari.ts";
+import { SUB_10, alinieriDeIncercat, cutieEticheta, grupeApropiere, idCardPoarta, locEticheta, spreIntrari, textPeDrum, zoneApropiere } from "./spre-intrari.ts";
 
 const HARTA = new Map([
   ["poarta-vest", "Acces rapid Vest"],
@@ -127,4 +127,49 @@ test("o hartă fără zone de apropiere nu dă nimic", () => {
 
 test("id-ul cardului porții din „Agent”", () => {
   assert.equal(idCardPoarta("poarta-vest"), "poarta-card-poarta-vest");
+});
+
+test("două zone ale aceleiași intrări dau o singură etichetă", () => {
+  const a: [number, number][] = [[1, 1], [2, 1], [2, 2], [1, 1]];
+  const b: [number, number][] = [[5, 5], [6, 5], [6, 6], [5, 5]];
+  const c: [number, number][] = [[9, 9], [9, 8], [8, 8], [9, 9]];
+  const grupe = grupeApropiere([
+    { id: "vest-alee", poarta: "poarta-vest", contur: a },
+    { id: "est-faleza", poarta: "poarta-est", contur: c },
+    { id: "vest-gara", poarta: "poarta-vest", contur: b },
+  ]);
+  assert.deepEqual(grupe, [
+    { poarta: "poarta-vest", colturi: [...a, ...b] },
+    { poarta: "poarta-est", colturi: c },
+  ]);
+  assert.deepEqual(grupeApropiere([]), []);
+});
+
+test("eticheta stă dincolo de grup, cu textul crescând în afara incintei", () => {
+  const centru = { x: 100, y: 100 };
+  const patratLa = (x: number, y: number) => [{ x, y }, { x: x + 10, y }, { x: x + 10, y: y + 10 }, { x, y: y + 10 }];
+  // La vest: textul se termină la zonă, la stânga colțului celui mai depărtat.
+  const vest = locEticheta(centru, patratLa(40, 95));
+  assert.equal(vest.aliniere, "stanga");
+  assert.ok(vest.x < 40 && Math.abs(vest.y - 100) < 1e-9);
+  // La est: textul începe de la zonă.
+  const est = locEticheta(centru, patratLa(150, 95));
+  assert.equal(est.aliniere, "dreapta");
+  assert.ok(est.x > 160);
+  // Mai mult la nord sau la sud decât în lateral: centrată, deasupra sau dedesubt.
+  assert.equal(locEticheta(centru, patratLa(110, 20)).aliniere, "sus");
+  assert.ok(locEticheta(centru, patratLa(110, 20)).y < 20);
+  assert.equal(locEticheta(centru, patratLa(80, 170)).aliniere, "jos");
+  assert.ok(locEticheta(centru, patratLa(80, 170)).y > 180);
+  // Peste centru: sub grup.
+  assert.equal(locEticheta(centru, patratLa(95, 95)).aliniere, "jos");
+});
+
+test("când alinierea aleasă e ocupată, se încearcă sub punct, în lateral și deasupra la urmă", () => {
+  assert.deepEqual(alinieriDeIncercat("stanga"), ["stanga", "jos", "dreapta", "sus"]);
+  assert.deepEqual(alinieriDeIncercat("sus"), ["sus", "jos", "stanga", "dreapta"]);
+  assert.deepEqual(cutieEticheta({ x: 100, y: 50 }, "stanga", 80, 20), { x: 20, y: 40, w: 80, h: 20 });
+  assert.deepEqual(cutieEticheta({ x: 100, y: 50 }, "dreapta", 80, 20), { x: 100, y: 40, w: 80, h: 20 });
+  assert.deepEqual(cutieEticheta({ x: 100, y: 50 }, "sus", 80, 20), { x: 60, y: 30, w: 80, h: 20 });
+  assert.deepEqual(cutieEticheta({ x: 100, y: 50 }, "jos", 80, 20), { x: 60, y: 50, w: 80, h: 20 });
 });
