@@ -121,3 +121,13 @@ test("deciziile care nu au putut fi citite și lista tăiată, în cuvinte", asy
   assert.equal(textNecitite(21), "21 de decizii nu au putut fi citite.");
   assert.equal(textTaiate(200), "Se arată cele mai noi 200 de decizii.");
 });
+
+test("−0 se arată ca 0, nu „-0”, pe fiecare drum al unei cifre", async () => {
+  const { procentIntreg, textDurata, textNumar } = await import("./text.ts");
+  assert.ok(Object.is(procentIntreg(-0.004), 0));
+  assert.ok(Object.is(procentIntreg(-0), 0));
+  assert.equal(textNumar(-0), "0");
+  assert.equal(textDurata(-0), "0 s");
+  assert.equal(textProcent(-0), "0%");
+  assert.equal(textCifra({ fel: "valoare", n: -0 }, "oameni"), "0 oameni");
+});

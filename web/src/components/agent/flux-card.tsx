@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { chipuri, eticheta, etichetaActiune, locDecizie, randuriRezultat, titluRezultat } from "@/lib/agent/flux";
 import type { CeasSerii, ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
-import { ButoaneDecizie, ButonHarta, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, type LaLoc, idCard } from "./decizie-piese";
+import { ButoaneDecizie, ButonHarta, EtichetaStare, type LaLoc, idCard } from "./decizie-piese";
 
 type PropsCard = {
   decizie: Decizie;
@@ -117,7 +117,7 @@ function CardActiune({ decizie: d, ales, onAlege, comenzi, ceas, onLoc }: PropsC
       <ButoaneDecizie
         decizie={d}
         comenzi={comenzi}
-        revino={[idCard(d.id), ID_TITLU_INSPECTOR, ID_FILTRU]}
+        tinta={idCard(d.id)}
         alerta={!ales}
         className="relative z-10 self-start"
       />

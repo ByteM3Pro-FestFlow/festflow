@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { agentPornit } from "@/lib/agent/flag";
+import { arePin } from "@/lib/api/simulator";
 import { type Mapat, ceasDinApi, deciziiDinApi, portiDinApi, posturiDinApi, reguliDinApi, scorDinApi, stareAgentDinApi } from "@/lib/agent/din-api";
 import { numeLoc } from "@/lib/agent/nume-loc";
 import { type Iesire, textAgentLipsa, textParte } from "@/lib/agent/rute";
@@ -44,7 +45,7 @@ export async function GET(cerere: Request) {
   const c = reusit(ceas.iesire) ? ceasDinApi(ceas.date) : null;
   const ctx = { numeLoc };
   const opDate = operatiuni && reusit(operatiuni.iesire) ? operatiuni.date : null;
-  const tot: InstantaneuAgent = { ceas: c?.ok ? c.valoare : null, simulat: null };
+  const tot: InstantaneuAgent = { ceas: c?.ok ? c.valoare : null, simulat: null, cerePin: arePin };
   const simulate: boolean[] = [];
 
   if (agent) tot.agent = parte(agent, stareAgentDinApi, textAgentLipsa);

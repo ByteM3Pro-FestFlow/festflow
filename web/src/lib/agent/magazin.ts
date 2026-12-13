@@ -326,7 +326,9 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
       if (e !== epoca) return { ok: true };
       if (schimbata(inainte, gaseste(decizieId))) return { ok: true };
     }
-    return { ok: false, mesaj: r ? r.text : MESAJ_FARA_RASPUNS };
+    // Revizia de acum a deciziei: când vine una mai nouă, mesajul nu mai stă lângă ea.
+    const revizieAcum = gaseste(decizieId)?.revizie;
+    return { ok: false, mesaj: r ? r.text : MESAJ_FARA_RASPUNS, ...(revizieAcum !== undefined && { revizie: revizieAcum }) };
   };
 
   const comenzi: ComenziAgent = {

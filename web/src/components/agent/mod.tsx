@@ -58,7 +58,7 @@ export function ModAgent({ mod, stare, onMod, inZbor: inZborMagazin }: PropsMod)
         zbor.current = false;
         setS((x) => pas(x, raspuns));
         // Omul a renunțat la PIN: focusul revine pe modul cerut, de unde a pornit comanda.
-        if (raspuns.fel === "anulat") requestAnimationFrame(() => butoane.current[tinta]?.focus());
+        if (raspuns.fel === "anulat") butoane.current[tinta]?.focus();
       });
   }
 

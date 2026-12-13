@@ -6,6 +6,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { inregistreazaIntrebarea } from "@/lib/agent/pin";
+import { cn } from "@/lib/utils";
 
 const BUTON = "min-h-11 gap-2 px-4 lg:min-h-9";
 const CAMP =
@@ -47,10 +48,9 @@ export function DialogPin() {
               setPin("");
               d.showModal();
             }
-            requestAnimationFrame(() => {
-              camp.current?.focus();
-              camp.current?.select();
-            });
+            // Sincron: fereastra ia focusul de la cine îl avea, fără un cadru în care să stea pe <body>.
+            camp.current?.focus();
+            camp.current?.select();
           });
         },
         gata() {
@@ -61,7 +61,8 @@ export function DialogPin() {
           if (fereastra.current?.open) fereastra.current.close();
           const tinta = inapoi.current;
           inapoi.current = null;
-          // După „Continuă”, componenta comenzii mută focusul unde trebuie; după „Renunță”, pe controlul de la care a pornit.
+          // Focusul revine unde era la deschidere: pe ținta cardului la o decizie, pe control la mod și la reguli; după
+          // „Renunță”, butonul unei decizii îl ia înapoi, dacă mai există.
           if (tinta?.isConnected) tinta.focus();
         },
       }),
@@ -72,7 +73,12 @@ export function DialogPin() {
     const f = raspunde.current;
     if (!f) return;
     raspunde.current = null;
-    if (valoare !== null) setAsteapta(true);
+    if (valoare !== null) {
+      // „Continuă” rămâne în pagină și focalizabil (doar `aria-disabled`); focusul trece totuși pe câmp, unde îl vrea
+      // următorul PIN, dacă acesta e greșit.
+      camp.current?.focus();
+      setAsteapta(true);
+    }
     f(valoare);
   };
 
@@ -107,8 +113,9 @@ export function DialogPin() {
         <input
           ref={camp}
           type="password"
-          inputMode="numeric"
           autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
           aria-label="PIN"
           aria-invalid={gresit}
           required
@@ -125,7 +132,7 @@ export function DialogPin() {
           <Button type="button" variant="ghost" size="lg" className={BUTON} onClick={() => trimite(null)}>
             {PIN_TEXTE.renunta}
           </Button>
-          <Button type="submit" size="lg" className={BUTON} disabled={asteapta}>
+          <Button type="submit" size="lg" className={cn(BUTON, "aria-disabled:opacity-50")} aria-disabled={asteapta || undefined}>
             {PIN_TEXTE.continua}
           </Button>
         </div>

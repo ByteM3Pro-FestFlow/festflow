@@ -190,6 +190,8 @@ export type TablouAgent = {
   modInZbor: ModAgent | null;
   /** Regulile a căror ștergere așteaptă răspunsul serverului. */
   reguliInZbor: string[];
+  /** Dacă scrierile cer PIN; `null` până la prima citire. */
+  cerePin: boolean | null;
 };
 /** O citire a ceasului serii: ora de acum și cât de repede merge, ca pagina să știe ora și între două citiri. */
 export type CeasSerii = { acumMs: number; viteza: number; merge: boolean };
@@ -211,9 +213,12 @@ export type InstantaneuAgent = {
   scor?: Parte<TreiScoruri | null>;
   reguli?: Parte<Regula[]>;
   posturi?: Parte<PosturiServer>;
+  /** Dacă scrierile spre agent cer PIN-ul operatorului (`CONTROL_PIN` configurat pe serverul panoului). */
+  cerePin?: boolean;
 };
 /** `anulat`: omul a renunțat la comandă (în fereastra PIN-ului); nimic nu a plecat și nu e nimic de spus. */
-export type Raspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true };
+/** `revizie`: la o comandă eșuată pe o decizie, revizia deciziei de atunci (mesajul nu mai ține după una mai nouă). */
+export type Raspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true; revizie?: number };
 export type ComenziAgent = {
   accepta(decizieId: string): Promise<Raspuns>;
   respinge(decizieId: string): Promise<Raspuns>;

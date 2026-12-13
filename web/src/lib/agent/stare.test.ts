@@ -48,6 +48,7 @@ const tablou = (decizii: Decizie[], extra: Partial<TablouAgent> = {}): TablouAge
   modInZbor: null,
   reguliInZbor: [],
   posturi: null,
+  cerePin: true,
   ...extra,
 });
 
@@ -406,4 +407,34 @@ test("o decizie pe care serverul nu o mai are rămâne pe ecran, fără butoane,
   assert.equal(asteaptaAccept(u), 0, "nu mai așteaptă nimic de la om");
   assert.equal(aplica(u, { fel: "decizie_negasita", decizieId: "d1" }), u);
   assert.equal(aplica(u, { fel: "decizie_negasita", decizieId: "nu-exista" }), u);
+});
+
+test("citirea spune dacă scrierile cer PIN; fără câmp, rămâne ce se știa", () => {
+  assert.equal(TABLOU_GOL.cerePin, null, "până la prima citire nu se știe");
+  const fara = aplica(TABLOU_GOL, { fel: "instantaneu", inst: { ceas: null, simulat: null, cerePin: false } });
+  assert.equal(fara.cerePin, false);
+  const cu = aplica(fara, { fel: "instantaneu", inst: { ceas: null, simulat: null, cerePin: true } });
+  assert.equal(cu.cerePin, true);
+  assert.equal(aplica(cu, { fel: "instantaneu", inst: { ceas: null, simulat: null } }).cerePin, true);
+});
+
+test("„cele mai noi 200”: o citire completă mai lungă taie lista și o spune; o decizie mai veche decât toate, la fel", () => {
+  const multe = Array.from({ length: 205 }, (_, i) => dinServer(`d${i}`, i + 1, i));
+  const t = aplica(TABLOU_GOL, { fel: "instantaneu", inst: { ceas: null, simulat: null, decizii: { ok: true, date: { decizii: multe, revizie: 205, necitite: [] } } } });
+  assert.equal(t.decizii.length, 200);
+  assert.equal(t.deciziiTaiate, true);
+  assert.equal(t.decizii[0].id, "d204");
+  // Exact 200: nu s-a tăiat nimic; una mai veche decât toate nu intră, dar lista spune că s-a tăiat.
+  let u = TABLOU_GOL;
+  for (const d of multe.slice(5, 205)) u = aplica(u, { fel: "decizie_noua", decizie: d });
+  assert.equal(u.deciziiTaiate, false);
+  const v = aplica(u, { fel: "decizie_noua", decizie: dinServer("foarte-veche", 999, -10) });
+  assert.equal(v.decizii.length, 200);
+  assert.ok(!v.decizii.some((d) => d.id === "foarte-veche"));
+  assert.equal(v.deciziiTaiate, true);
+  // Punerea la zi peste 200 taie și ea.
+  const w = aplica(u, { fel: "decizii_dupa", decizii: [dinServer("noua", 300, 400)] });
+  assert.equal(w.decizii.length, 200);
+  assert.equal(w.deciziiTaiate, true);
+  assert.equal(w.decizii[0].id, "noua");
 });
