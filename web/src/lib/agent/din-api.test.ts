@@ -355,6 +355,13 @@ test("o mutare fără loc de plecare are `deLa: null`", () => {
   assert.deepEqual(a.mutare, { n: 2, deLa: null, la: { fel: "incident", id: "incident-3", nume: "incident-3" } });
 });
 
+test("`mutare.n` este mereu un număr întreg pozitiv de angajați; altfel mutarea nu are `mutare`", () => {
+  const n = (count: number) =>
+    decizie(cuActiune({ action: { kind: "move_staff", role: "gate", count, to: { kind: "gate", id: "poarta-vest" } } })).actiuni[0].mutare?.n;
+  assert.equal(n(3), 3);
+  for (const rau of [0, -2, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(n(rau), undefined, String(rau));
+});
+
 test("o decizie fără forma contractului este o eroare; în listă se lasă deoparte și se numără", () => {
   const stricate: unknown[] = [
     null,
