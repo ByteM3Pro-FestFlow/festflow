@@ -600,6 +600,33 @@ def test_a_client_that_leaves_closes_the_model_stream():
     assert task.cancelled() and model.closed == 1 and model.calls == 1
 
 
+def test_a_client_gone_before_the_stream_starts_cancels_the_answer():
+    async def scenario():
+        model = FakeChat([Text("Încep"), 3600.0, *say("niciodată")])
+        message = [schemas.ChatMessage(role="user", text="Salut")]
+        queue: asyncio.Queue = asyncio.Queue()
+        task = asyncio.create_task(
+            agent_chat._produce(agent_chat.answer(None, EVENT, message, model), queue)
+        )
+        await asyncio.sleep(0.05)
+        response = agent_chat.ChatResponse(task, queue)
+
+        async def receive():
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            raise OSError("clientul a plecat")
+
+        scope = {"type": "http", "asgi": {"spec_version": "2.4"}}
+        with pytest.raises(Exception):
+            await response(scope, receive, send)
+        await asyncio.gather(task, return_exceptions=True)
+        return model, task
+
+    model, task = asyncio.run(scenario())
+    assert task.cancelled() and model.closed == 1 and model.calls == 1
+
+
 # --- 10. Cheia ---
 
 
