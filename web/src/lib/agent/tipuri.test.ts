@@ -108,6 +108,7 @@ type STablouAgent = {
   necitite: string[];
   modInZbor: SModAgent | null;
   reguliInZbor: string[];
+  cerePin: boolean | null;
 };
 type SParteTablou = "decizii" | "porti" | "scor" | "reguli";
 type SCeasSerii = { acumMs: number; viteza: number; merge: boolean };
@@ -120,6 +121,7 @@ type SInstantaneuAgent = {
   porti?: SParte<SPoartaPersonal[]>;
   scor?: SParte<STreiScoruri | null>;
   reguli?: SParte<SRegula[]>;
+  cerePin?: boolean;
 };
 type SRaspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true };
 type SComenziAgent = {

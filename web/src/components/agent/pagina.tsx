@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FlaskConical } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { TEXT_FARA_PIN } from "@/lib/agent/mod";
 import { useAgent } from "@/lib/agent/use-agent";
 import type { LaLoc } from "./decizie-piese";
 import { FluxDecizii } from "./flux";
@@ -76,6 +77,8 @@ export function PaginaAgent({
         className="min-w-0 lg:sticky lg:top-(--bara-sus) lg:z-20 lg:col-span-2 lg:row-start-2 lg:-my-3 lg:bg-background lg:py-3"
       >
         <ModAgent mod={tablou.mod} stare={tablou.stare} onMod={comenzi.schimbaModul} inZbor={tablou.modInZbor} />
+        {/* Doar când serverul panoului spune că nu are PIN; până la prima citire nu se știe și nu apare. */}
+        {tablou.cerePin === false && <p className="mt-1.5 px-1 text-xs text-muted-foreground">{TEXT_FARA_PIN}</p>}
       </div>
       {tablou.stare.fel === "necitit" ? (
         // Până la prima citire nu se arată nimic ca zero sau ca „nicio poartă”.

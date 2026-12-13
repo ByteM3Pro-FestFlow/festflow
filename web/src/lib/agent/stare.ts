@@ -49,6 +49,7 @@ export const TABLOU_GOL: TablouAgent = {
   necitite: [],
   modInZbor: null,
   reguliInZbor: [],
+  cerePin: null,
 };
 
 /** Câte decizii ține pagina: cele mai noi. Lista de pe server poate fi mult mai lungă într-o seară lungă. */
@@ -123,6 +124,7 @@ function dinInstantaneu(t: TablouAgent, inst: InstantaneuAgent): TablouAgent {
   let n: TablouAgent = { ...t };
   if (inst.ceas) n = cuCeas(n, inst.ceas);
   if (inst.simulat !== null) n.simulat = inst.simulat;
+  if (inst.cerePin !== undefined) n.cerePin = inst.cerePin;
   if (inst.agent) {
     if (inst.agent.ok) n = { ...n, mod: inst.agent.date.mod, stare: inst.agent.date.stare };
     else n.stare = { fel: "indisponibil", text: inst.agent.text };

@@ -47,6 +47,7 @@ const tablou = (decizii: Decizie[], extra: Partial<TablouAgent> = {}): TablouAge
   necitite: [],
   modInZbor: null,
   reguliInZbor: [],
+  cerePin: true,
   ...extra,
 });
 
@@ -405,4 +406,13 @@ test("o decizie pe care serverul nu o mai are rămâne pe ecran, fără butoane,
   assert.equal(asteaptaAccept(u), 0, "nu mai așteaptă nimic de la om");
   assert.equal(aplica(u, { fel: "decizie_negasita", decizieId: "d1" }), u);
   assert.equal(aplica(u, { fel: "decizie_negasita", decizieId: "nu-exista" }), u);
+});
+
+test("citirea spune dacă scrierile cer PIN; fără câmp, rămâne ce se știa", () => {
+  assert.equal(TABLOU_GOL.cerePin, null, "până la prima citire nu se știe");
+  const fara = aplica(TABLOU_GOL, { fel: "instantaneu", inst: { ceas: null, simulat: null, cerePin: false } });
+  assert.equal(fara.cerePin, false);
+  const cu = aplica(fara, { fel: "instantaneu", inst: { ceas: null, simulat: null, cerePin: true } });
+  assert.equal(cu.cerePin, true);
+  assert.equal(aplica(cu, { fel: "instantaneu", inst: { ceas: null, simulat: null } }).cerePin, true);
 });

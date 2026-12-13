@@ -33,6 +33,9 @@ const EXPLICATII: Record<ModAgent, string> = {
 /** Ce înseamnă modul, într-o propoziție pentru omul care îl alege. */
 export const explicatie = (mod: ModAgent) => EXPLICATII[mod];
 
+/** Sub comutatorul modului, când serverul panoului nu are `CONTROL_PIN`. */
+export const TEXT_FARA_PIN = "Fără PIN: oricine are adresa panoului poate da comenzi agentului.";
+
 export const CONFIRMARE_AUTONOM = "Agentul va aplica singur mutările interne. Treci pe Autonom?";
 
 /** Doar mai multă autonomie cere confirmare; oprirea sau supravegherea merg dintr-un clic. */

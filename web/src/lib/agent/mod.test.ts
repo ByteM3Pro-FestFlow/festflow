@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TABLOU_PROBA } from "./date-test.ts";
 import {
+  TEXT_FARA_PIN,
   CONFIRMARE_AUTONOM,
   type Comutator,
   type RandRegula,
@@ -237,4 +238,8 @@ test("renunțarea la PIN în timpul unei schimbări de mod: comutatorul revine l
 test("renunțarea la PIN în timpul ștergerii unei reguli: regula rămâne, fără mesaj", () => {
   assert.deepEqual(pasRegula(rand({ faza: "in_zbor" }), { fel: "anulat" }), RAND_LINISTIT);
   assert.equal(pasRegula(RAND_LINISTIT, { fel: "anulat" }), RAND_LINISTIT);
+});
+
+test("nota pentru un panou fără PIN, exact", () => {
+  assert.equal(TEXT_FARA_PIN, "Fără PIN: oricine are adresa panoului poate da comenzi agentului.");
 });
