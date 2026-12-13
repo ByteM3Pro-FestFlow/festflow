@@ -63,8 +63,14 @@ phone (`external`) comes from the API and seeds its autowalk, so it is kept.
 
 Per-agent arrays (`AX`, `STATE`, `CONF`, … : the 1-D arrays as long as the allocation,
 the ones `_grow` doubles) are hashed only over the ids handed out so far,
-`[:len(engine.agents)]`. What lies beyond is unused allocation: a write there, or a
-different growth history, is not a different evening.
+`[:len(engine.agents)]`. That is sound only because of an invariant of the engine, which
+the digest relies on and does not check itself: **beyond the live range, every row of
+every per-agent array holds its fill value** (`Engine._fill_value`: what `_alloc` and
+`_grow` write there). The next agent created takes the next row as it is, so a row
+written beyond the live range would change a later evening while the digest stayed the
+same. `beyond_live(engine)` lists the arrays that break the invariant; the whole-evening
+tests check it at every sampled instant. With the invariant, a different growth history
+is the same state.
 
 Not hashed: object identity, that is, which agents share one goal object. The engine
 never changes a goal after it gives it to someone.
@@ -87,6 +93,7 @@ import dataclasses
 import hashlib
 import json
 import random
+import re
 import sys
 from collections import deque
 from datetime import datetime
@@ -459,6 +466,19 @@ def diff_sections(a: dict[str, str], b: dict[str, str]) -> list[str]:
     return [name for name in SECTION_NAMES if a.get(name) != b.get(name)]
 
 
+def beyond_live(engine: Engine) -> list[str]:
+    """The per-agent arrays with a row beyond the live range that does not hold its fill
+    value: the invariant `state_digest` relies on (module docstring) is broken for each
+    one listed. An empty list is the healthy answer."""
+    live = len(engine.agents)
+    bad = []
+    for name, v in sorted(vars(engine).items()):
+        per_agent = type(v) is np.ndarray and v.ndim == 1 and len(v) == engine.cap
+        if per_agent and not np.all(v[live:] == engine._fill_value(name)):
+            bad.append(name)
+    return bad
+
+
 # ---------------------------------------------------------------------- the stream
 
 STREAMS = ("devices", "events", "readings", "queue_readings")
@@ -506,17 +526,40 @@ class StreamDigest:
 DRAIN_EVERY_S = 600.0
 
 
+class ScriptError(ValueError):
+    """A command script that cannot be applied as written. `run_script` never applies a
+    command at another time than its own, nor with a placeholder it cannot fill."""
+
+
+_PLACEHOLDER = re.compile(r"\$([A-Za-z_][A-Za-z0-9_-]*)((?:\.[A-Za-z0-9_-]+)+)")
+
+
 def resolve(value, results: dict):
     """Replace the placeholders of a command script with what earlier commands returned.
 
-    A command with `"as": "name"` keeps its result under that name. A string
-    `"$name.key"` in a later command is replaced by that result's `key`, and
-    `"$name.key.0"` by its first element (for a list such as `ids`)."""
+    A command with `"as": "name"` keeps its result under that name. A string of the exact
+    form `"$name.key"` in a later command is replaced by that result's `key`, and
+    `"$name.key.0"` by its first element (for a list such as `ids`). Any other string that
+    starts with `$`, a `name` no earlier command declared, or a key the result does not
+    have raises `ScriptError`."""
     if isinstance(value, str) and value.startswith("$"):
-        name, *path = value[1:].split(".")
+        m = _PLACEHOLDER.fullmatch(value)
+        if m is None:
+            raise ScriptError(f"nu este un loc de completat de forma $nume.cheie: {value!r}")
+        name = m.group(1)
+        if name not in results:
+            raise ScriptError(f'{value!r}: nicio comandă de mai devreme nu are "as": {name!r}')
         out = results[name]
-        for part in path:
-            out = out[int(part)] if isinstance(out, list) else out[part]
+        for part in m.group(2)[1:].split("."):
+            try:
+                if isinstance(out, list):
+                    out = out[int(part)]
+                elif isinstance(out, dict):
+                    out = out[part]
+                else:
+                    raise TypeError(type(out).__name__)
+            except (KeyError, IndexError, ValueError, TypeError) as err:
+                raise ScriptError(f"{value!r}: rezultatul nu are {part!r}") from err
         return out
     if isinstance(value, list):
         return [resolve(x, results) for x in value]
@@ -532,18 +575,33 @@ def run_script(
     its `t`: `run_until(t)`, then `engine.command(...)`; commands with the same `t` keep
     their order in the script. `advance(engine, t)` moves the clock (default: one
     `run_until`); `stops` are extra times to stop at; `on_stop(engine)` is called at every
-    stop, before the commands due then. Returns the results kept with `"as"`."""
+    stop, before the commands due then. Returns the results kept with `"as"`.
+
+    A command is never applied at another time than its own; each of these raises
+    `ScriptError` instead:
+
+    - a command or a stop before the engine's time when the script starts;
+    - a command after `until` (the script would end with it unapplied: pass only the
+      commands up to `until`);
+    - an `advance` that does not land exactly on the time it was asked for."""
     due: dict[float, list[dict]] = {}
     for entry in script:
         due.setdefault(float(entry["t"]), []).append(entry)
-    times = sorted({*due, *(float(t) for t in stops), float(until)})
+    late = sorted(t for t in due if t > until)
+    if late:
+        raise ScriptError(
+            f"{sum(len(due[t]) for t in late)} comenzi după sfârșit ({until}): prima la {late[0]}"
+        )
+    times = sorted({*due, *(float(t) for t in stops if t <= until), float(until)})
+    if times[0] < engine.t:
+        raise ScriptError(f"o comandă sau o oprire la {times[0]}, înainte de ora motorului")
     move = advance or (lambda e, t: e.run_until(t))
     results: dict = {}
     for t in times:
-        if t > until:
-            break
         if t > engine.t:
             move(engine, t)
+        if engine.t != t:
+            raise ScriptError(f"motorul a ajuns la {engine.t} în loc de {t}")
         if on_stop is not None:
             on_stop(engine)
         for entry in due.get(t, ()):
