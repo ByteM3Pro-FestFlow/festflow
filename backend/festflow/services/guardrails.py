@@ -10,7 +10,8 @@ starea `executing`. `past` înseamnă TOATE acțiunile agentului din rularea cur
 la începutul ei, cu `effect` pentru cele aplicate, niciodată o fereastră de timp sau doar
 acțiunile unei decizii, și niciodată acțiunea verificată. Tabloul și `fresh` vin din același
 `operations.Picture`, citit în aceeași tranzacție cu `past`. `shown` și `undone_at` le
-calculează apelantul.
+calculează apelantul: regula lui `shown` este la `Past`, iar `undone_at` este `issued_at` al
+comenzii inverse. `past` poate fi orice iterabil; `check` îl citește o singură dată.
 
 Toate funcțiile sunt pure: nu citesc ceasul, mediul sau baza și nu trimit nimic. „Acum” și
 limitele vin ca argumente; doar `limits()` citește setările din `config`. Momentele trebuie să
@@ -35,12 +36,16 @@ Limitele și setările lor (secundele sunt pe ceasul evenimentului, în afară d
 | `undo_real_seconds` (secunde reale) | `AGENT_UNDO_REAL_SECONDS` | 120 |
 | `undo_hold_seconds` | `AGENT_UNDO_HOLD_SECONDS` | 1800 |
 
-`Limits` se verifică singură și ridică `ValueError` pentru: un număr care nu este întreg sau este
-negativ; `max_staff_per_move` sub 1; `post_cooldown_seconds`, `notification_target_seconds` sau
-`notification_window_seconds` zero; `notifications_per_window` sub 1; orice durată peste 7 zile;
-`max_gate_lanes_increase` peste 40. Un rol care lipsește din `min_staff_at_post` are minimul 1.
-`config` construiește limitele la import, deci o setare greșită oprește pornirea, nu prima
-decizie. `Limits` este imuabilă și se poate folosi drept cheie (are `hash`).
+`Limits` se verifică singură și ridică `ValueError` (niciodată `TypeError`) pentru: o valoare
+care nu este un număr întreg (nici `None`, nici `True`) sau este negativă; `max_staff_per_move`
+sub 1 sau peste 20, maximul din contract; `post_cooldown_seconds`, `notification_target_seconds`
+sau `notification_window_seconds` zero; `notifications_per_window` sub 1 sau peste 1000;
+`undo_hold_seconds` sub 1; orice durată peste 7 zile; `max_gate_lanes_increase` peste 40;
+`min_staff_at_post` care nu este o mapare sau are altă cheie decât rolurile cunoscute (`gate`,
+`security`, `medical`). Un rol care lipsește din `min_staff_at_post` are minimul 1. `config` doar
+citește setările; `festflow/main.py` cheamă `limits()` la import, deci o setare `AGENT_*` greșită
+oprește pornirea aplicației, nu prima decizie. `Limits` este imuabilă și se poate folosi drept
+cheie (are `hash`).
 
 Autonomia (`autonomy`) o hotărăște codul, după felul acțiunii:
 
@@ -56,8 +61,9 @@ Autonomia (`autonomy`) o hotărăște codul, după felul acțiunii:
 inclusiv în modul `off`.
 
 O mutare „a plecat” (G4, G5) când este `executing` sau când este `applied`, `undoing` ori
-`undone` și tabloul nu o arată încă (`shown` fals). `shown` înseamnă că tabloul dat lui `check`
-arată deja rezultatul comenzii; îl hotărăște apelantul, iar modulul nu compară `at` cu `as_of`.
+`undone` și tabloul nu o arată încă: `shown` nu este exact `True`. `shown` înseamnă că tabloul
+dat lui `check` arată deja rezultatul comenzii; îl hotărăște apelantul, după regula scrisă la
+`Past`, iar modulul nu compară `at` cu `as_of`.
 Oamenii eliberați de o anulare nu se întorc neapărat la postul lor, deci o mutare anulată și
 nearătată contează la fel ca una aplicată. Acțiunile respinse, expirate, refuzate sau eșuate nu
 contează niciodată în G4–G8. `release_staff` nu este refuzat niciodată: doar eliberează oameni.
@@ -66,11 +72,13 @@ contează niciodată în G4–G8. `release_staff` nu este refuzat niciodată: do
 
 - G1 `stale_picture`: tabloul lipsește sau `fresh` nu este exact `True`. La a doua verificare
   înseamnă că lumea s-a mișcat cât omul s-a gândit; codul rămâne același.
-- G2 `unknown_place`: `from` al unei mutări nu este o poartă, o zonă sau o alee (acolo stau
-  angajații); sau un loc numit nu este în tablou: o poartă care nu este în `gates` (nu ajunge să
-  fie în `posts`), un `poi` care nu este în `stands`, un incident care nu este în `incidents` sau
-  este `resolved` ori `failed`. Zonele și aleile nu se verifică. Se verifică `to` și `from` la
-  `move_staff`, `gate_id`, `poi_id`, `target` și `suggest` la `notify_visitors`.
+- G2 `unsupported_place`: `from` al unei mutări nu este o poartă, o zonă sau o alee (acolo stau
+  angajații); un incident sau un `poi` ca plecare primește codul din contract, înainte să se
+  caute locul în tablou. `unknown_place`: un loc numit nu este în tablou: o poartă care nu este
+  în `gates` (nu ajunge să fie în `posts`), un `poi` care nu este în `stands`, un incident care
+  nu este în `incidents` sau este `resolved` ori `failed`. Zonele și aleile nu se verifică. Se
+  verifică `to` și `from` la `move_staff`, `gate_id`, `poi_id`, `target` și `suggest` la
+  `notify_visitors`.
 - G3 `max_staff_per_move`: `move_staff` cu `count` peste limită.
 - G4 `min_staff_at_post`: `move_staff` cu `from` care ar lăsa postul sub minim. Câți sunt:
   `present` (nu și `en_route`) pentru rol pe rândul din `posts` cu același `place` (fel și id; 0
@@ -81,13 +89,19 @@ contează niciodată în G4–G8. `release_staff` nu este refuzat niciodată: do
   `gate_min_staff` al dispecerului. Trece cât rămân cel puțin minimul.
 - G5 `no_staff_available`: `move_staff` fără `from` cu `count` peste `free` din rezervă (0 fără
   rol; `pinned` nu se mai scade) minus mutările plecate fără `from` cu același rol.
-- G6 `post_cooldown`: (a) o acțiune de dinainte, care nu este o inversă, `executing` sau
-  `applied`, cu mai puțin de `post_cooldown_seconds` în urmă, a atins același lucru; sau (b) un
-  om a anulat o acțiune care a atins același lucru (stare `undoing` sau `undone`) cu mai puțin
-  de `undo_hold_seconds` în urmă, numărate de la `undone_at`, iar fără el de la `at`. „Același
+- G6 `post_cooldown`: (a) pauza obișnuită: o acțiune de dinainte, care nu este o inversă,
+  `executing` sau `applied`, cu mai puțin de `post_cooldown_seconds` în urmă, a atins același
+  lucru; sau (b) pauza de după anularea unui om: o acțiune care a atins același lucru este
+  `undoing` (ține mereu, cât inversa nu are rezultat) sau `undone` (ține până la `undone_at` plus
+  `undo_hold_seconds`; fără `undone_at` ține mereu, fiindcă nu se știe când se termină).
+  `undone_at` este `issued_at` al comenzii inverse. Pauza (b) refuză, la a doua verificare, și o
+  propunere pe care o acceptă un om; apelantul arată acel refuz, nu sare peste pauză. „Același
   lucru”: pentru `move_staff`, o mutare al cărei `to` sau `from` este `to` sau `from` al
-  acesteia (fel și id; un `from` lipsă nu se potrivește cu nimic); pentru celelalte, același
-  `target_key`. La exact limita trece.
+  acesteia (fel și id; un `from` lipsă nu se potrivește cu nimic), iar o mutare spre un incident
+  contează și ca mutare spre locul (`place`) incidentului din tablou; un incident care nu este
+  în tablou sau nu are loc se potrivește doar prin id-ul lui. Pentru celelalte, același
+  `target_key`: culoarele anulate ale unei porți nu opresc o mutare spre ea, iar deschiderea
+  anulată a porții nu oprește schimbarea culoarelor. La exact limita trece.
 - G7 `notification_rate_limit`: `notify_visitors` când o notificare `proposed`, `executing` sau
   `applied` pentru același `target` are mai puțin de `notification_target_seconds`, sau când
   sunt deja cel puțin `notifications_per_window` asemenea notificări cu mai puțin de
@@ -101,6 +115,16 @@ contează niciodată în G4–G8. `release_staff` nu este refuzat niciodată: do
   nu se știe și orice creștere peste `base_lanes` de acum se refuză. Scăderea sub `base_lanes`
   de acum nu se refuză niciodată aici. Simulatorul primește până la 40 de culoare, deci limita
   stă în backend.
+  Schimbări în așteptare: o schimbare `set_gate_lanes` a porții, care nu este o inversă, cu
+  starea `executing` sau `failed` și cu `at` cel târziu la momentul celei mai vechi schimbări
+  aplicate vreodată a porții (sau fără niciuna), poate să fi fost aplicată fără ca backendul să
+  o știe, iar tabloul sau `previous_lanes` al acelei schimbări poate arăta deja valoarea ei. La
+  același `at` nu se știe care a ajuns prima la simulator, deci contează tot ca în așteptare.
+  Cât există una, o creștere peste `base_lanes` de acum trece doar
+  până la cel mai mare `lanes` dintre ele (și niciodată peste plafonul de mai sus); scăderea și
+  aceeași valoare rămân permise, deci cererea se poate repeta. Când rezultatul ei sosește târziu,
+  devine cea mai veche schimbare aplicată și se aplică regula reperului. O schimbare `failed` nu
+  se socotește aplicată cu valoare necunoscută: ar opri și repetarea ei.
 
 Anularea:
 
@@ -123,7 +147,9 @@ Anularea:
 
 Stările unei acțiuni (`next_status`). Evenimentele `result_*` și `no_result` sunt ale comenzii
 acțiunii; `undo_*` sunt ale comenzii ei inverse. Orice altă pereche ridică `ValueError`, deci un
-rezultat repetat nu schimbă niciodată nimic.
+rezultat repetat nu schimbă niciodată nimic. Cât acțiunea este `undoing`, apelantul trimite
+`undo_refused` și `undo_no_result` doar pentru ultima inversă trimisă (`undo_command_id`);
+`undo_applied` pentru oricare inversă.
 
 | Stare | Eveniment | Starea nouă |
 | --- | --- | --- |
@@ -142,6 +168,7 @@ rezultat repetat nu schimbă niciodată nimic.
 | `undoing` | `undo_no_result` | `applied` (`undo_refusal` cu codul `no_result`) |
 | `applied` | `undo_applied` (târziu) | `undone` |
 | `applied` | `undo_refused` (târziu) | `applied` |
+| `applied` | `undo_no_result` (repetat sau târziu) | `applied` |
 | `undone` | `undo_applied`, `undo_refused`, `undo_no_result` (târziu) | `undone` |
 
 Starea unei decizii este prima din `DECISION_ORDER` pe care o are o acțiune; fără acțiuni,
@@ -153,7 +180,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID
 
 from festflow import schemas
@@ -179,6 +206,8 @@ LEFT_UNLESS_SHOWN = frozenset({"applied", "undoing", "undone"})
 UNDONE = frozenset({"undoing", "undone"})
 # O schimbare cu aceste stări a fost aplicată vreodată (G8).
 EVER_APPLIED = frozenset({"applied", "undoing", "undone"})
+# O schimbare trimisă al cărei rezultat nu se știe: poate să fi fost aplicată (G8).
+UNSETTLED = frozenset({"executing", "failed"})
 # Ce contează în limita de notificări (G7): și propunerile care așteaptă.
 NOTIFIED = frozenset({"proposed", "executing", "applied"})
 # Ce schimbă un loc după o acțiune deja aplicată și o face imposibil de anulat.
@@ -204,6 +233,8 @@ TRANSITIONS: Mapping[tuple[str, str], str] = MappingProxyType(
         # Rezultatul târziu al unei comenzi inverse la care se renunțase.
         ("applied", "undo_applied"): "undone",
         ("applied", "undo_refused"): "applied",
+        # Aceeași inversă dată drept pierdută a doua oară nu schimbă nimic.
+        ("applied", "undo_no_result"): "applied",
         # Rezultatul târziu al unei prime inverse, după ce a doua a reușit.
         ("undone", "undo_applied"): "undone",
         ("undone", "undo_refused"): "undone",
@@ -236,6 +267,12 @@ MESSAGE_LENGTH = 300
 LONGEST_SECONDS = 7 * 86400
 # Cel mult atâtea culoare de bază primește simulatorul; o creștere mai mare nu are sens.
 MOST_LANES = 40
+# Rolurile din contract (`StaffRole`): singurele chei ale lui `min_staff_at_post`.
+ROLES = get_args(schemas.StaffRole)
+# Cel mult atâția angajați primește o comandă `move_staff` în contract.
+MOST_STAFF = 20
+# Peste atâtea notificări într-o fereastră, limita nu mai limitează nimic.
+MOST_NOTIFICATIONS = 1000
 # Peste această viteză a ceasului, pragul în timp real nu mai crește.
 FASTEST = 10000
 
@@ -278,14 +315,24 @@ class Limits:
     undo_hold_seconds: int = 1800
 
     def __post_init__(self) -> None:
+        if not isinstance(self.min_staff_at_post, Mapping):
+            raise ValueError(
+                "min_staff_at_post trebuie să fie o mapare de la rol la număr, nu "
+                f"{self.min_staff_at_post!r}"
+            )
         minimums = dict(self.min_staff_at_post)
         for role, value in minimums.items():
+            # O cheie scrisă greșit ar lăsa rolul adevărat, pe tăcute, cu minimul implicit.
+            if not isinstance(role, str) or role not in ROLES:
+                raise ValueError(f"min_staff_at_post are un rol necunoscut: {role!r}")
             _whole(f"min_staff_at_post[{role!r}]", value)
         for item in fields(self):
             if item.name != "min_staff_at_post":
                 _whole(item.name, getattr(self, item.name))
         if self.max_staff_per_move < 1:
             raise ValueError("max_staff_per_move trebuie să fie cel puțin 1")
+        if self.max_staff_per_move > MOST_STAFF:
+            raise ValueError(f"max_staff_per_move trece de {MOST_STAFF}, maximul din contract")
         for name in (
             "post_cooldown_seconds",
             "notification_target_seconds",
@@ -295,6 +342,10 @@ class Limits:
                 raise ValueError(f"{name} nu poate fi zero")
         if self.notifications_per_window < 1:
             raise ValueError("notifications_per_window trebuie să fie cel puțin 1")
+        if self.notifications_per_window > MOST_NOTIFICATIONS:
+            raise ValueError(f"notifications_per_window trece de {MOST_NOTIFICATIONS}")
+        if self.undo_hold_seconds < 1:
+            raise ValueError("undo_hold_seconds trebuie să fie cel puțin 1")
         for item in fields(self):
             if item.name.endswith("_seconds") and getattr(self, item.name) > LONGEST_SECONDS:
                 raise ValueError(f"{item.name} trece de 7 zile")
@@ -316,7 +367,15 @@ class Limits:
 
 @dataclass(frozen=True)
 class Past:
-    """O acțiune de dinainte a agentului în aceeași rulare, așa cum a citit-o apelantul."""
+    """O acțiune de dinainte a agentului în aceeași rulare, așa cum a citit-o apelantul.
+
+    `shown` este `True` numai dacă tabloul a fost primit după ce s-a înregistrat rezultatul
+    comenzii acestei acțiuni și `as_of` al lui nu este înaintea lui `applied_at`; pentru o mutare
+    anulată se referă la comanda mutării, nu la inversă. La îndoială, `False`.
+
+    `undone_at` este momentul la care omul a cerut anularea: apelantul îl ia din `issued_at` al
+    comenzii inverse. O acțiune `undone` fără el ține pauza de după anulare pentru totdeauna.
+    """
 
     action: schemas.Action
     # `ActionStatus`.
@@ -328,15 +387,15 @@ class Past:
     undo: bool = False
     # Ce a raportat simulatorul la aplicare (G8 citește `previous_lanes`).
     effect: schemas.CommandEffect | None = None
-    # Tabloul dat lui `check` arată deja rezultatul comenzii (îl hotărăște apelantul).
+    # Tabloul dat lui `check` arată deja rezultatul comenzii; contează doar dacă este exact `True`.
     shown: bool = False
-    # Pe ceasul evenimentului: când a cerut omul anularea.
+    # Pe ceasul evenimentului: când a cerut omul anularea (`issued_at` al comenzii inverse).
     undone_at: datetime | None = None
 
 
 def limits() -> Limits:
     """Limitele din setări (`config`); o setare greșită ridică `ValueError`."""
-    # Importul stă aici fiindcă `config` construiește limitele la pornire, din acest modul.
+    # Importul stă aici ca modulul să se poată încărca fără setări; doar `limits()` le citește.
     from festflow import config
 
     return Limits(
@@ -490,8 +549,9 @@ def _check_places(action: Any, picture: schemas.OperationsUpdate) -> schemas.Ref
     """G2: locurile numite există, iar o mutare pleacă de la un post."""
     source = _key(getattr(action, "from_", None))
     if _kind(action) == "move_staff" and source is not None and source[0] not in POST_KINDS:
+        # Codul din contract pentru un fel de loc care nu se potrivește comenzii.
         return _refusal(
-            "unknown_place",
+            "unsupported_place",
             "Angajații pot pleca doar de la o poartă, o zonă sau o alee, nu de la "
             f"{_place(*source, {})}.",
         )
@@ -509,7 +569,8 @@ def _left(earlier: Past) -> bool:
     """Oamenii unei mutări de dinainte au plecat, iar tabloul nu o arată încă."""
     if earlier.status == "executing":
         return True
-    return earlier.status in LEFT_UNLESS_SHOWN and not earlier.shown
+    # Doar `True` înseamnă „se vede”; orice altă valoare rămâne pe partea sigură.
+    return earlier.status in LEFT_UNLESS_SHOWN and earlier.shown is not True
 
 
 def _moves(past: Iterable[Past]) -> Iterable[tuple[Past, Any]]:
@@ -580,28 +641,44 @@ def _check_pool(
     )
 
 
-def _ends(action: Any) -> set[Key]:
-    return {key for key in (_key(action.to), _key(action.from_)) if key is not None}
+def _ends(action: Any, picture: schemas.OperationsUpdate) -> set[Key]:
+    """Locurile pe care le atinge o mutare; un incident contează și ca locul lui din tablou."""
+    target = _key(action.to)
+    ends = {target}
+    if target[0] == "incident":
+        incident = _incident(picture, target[1])
+        if incident is not None and incident.place is not None:
+            ends.add((incident.place.kind, incident.place.id))
+    if (source := _key(action.from_)) is not None:
+        ends.add(source)
+    return ends
 
 
-def _touches(earlier: Any, action: Any) -> bool:
+def _touches(earlier: Any, action: Any, picture: schemas.OperationsUpdate) -> bool:
     """G6: cele două acțiuni ating același lucru."""
     if _kind(action) == "move_staff":
-        return _kind(earlier) == "move_staff" and bool(_ends(earlier) & _ends(action))
+        return _kind(earlier) == "move_staff" and bool(
+            _ends(earlier, picture) & _ends(action, picture)
+        )
     key = target_key(action)
     return key is not None and target_key(earlier) == key
 
 
 def _check_cooldown(
-    action: Any, past: Sequence[Past], now: datetime, limits: Limits
+    action: Any,
+    picture: schemas.OperationsUpdate,
+    past: Sequence[Past],
+    now: datetime,
+    limits: Limits,
 ) -> schemas.Refusal | None:
+    """G6: pauza obișnuită și pauza de după anularea unui om."""
     cooldown = timedelta(seconds=limits.post_cooldown_seconds)
     for earlier in past:
         if (
             not earlier.undo
             and earlier.status in MOVED
             and now - earlier.at < cooldown
-            and _touches(earlier.action, action)
+            and _touches(earlier.action, action, picture)
         ):
             return _refusal(
                 "post_cooldown",
@@ -610,11 +687,25 @@ def _check_cooldown(
             )
     hold = timedelta(seconds=limits.undo_hold_seconds)
     for earlier in past:
-        if earlier.status not in UNDONE or not _touches(earlier.action, action):
+        if earlier.status not in UNDONE or not _touches(earlier.action, action, picture):
             continue
-        since = earlier.undone_at or earlier.at
-        if now - since < hold:
-            minutes = max(0, int((now - since).total_seconds()) // 60)
+        if earlier.status == "undoing":
+            # Cât inversa nu are rezultat, nu se știe ce valoare are lucrul anulat.
+            return _refusal(
+                "post_cooldown",
+                "Un om a cerut anularea unei schimbări a aceluiași loc și anularea este încă în "
+                "curs, deci agentul nu îl atinge.",
+            )
+        if earlier.undone_at is None:
+            # Fără momentul anulării nu se știe când se termină pauza.
+            return _refusal(
+                "post_cooldown",
+                "Un om a anulat o schimbare a aceluiași loc și nu se știe când, deci agentul nu "
+                "îl mai atinge.",
+            )
+        since = now - earlier.undone_at
+        if since < hold:
+            minutes = max(0, int(since.total_seconds()) // 60)
             ago = (
                 f"acum {_count(minutes, 'minut', 'minute')}"
                 if minutes
@@ -675,15 +766,16 @@ def _check_lanes(
         if _kind(earlier.action) == "set_gate_lanes"
         and earlier.action.gate_id == action.gate_id
         and not earlier.undo
-        and earlier.status in EVER_APPLIED
     ]
-    if not changes:
+    applied = [earlier for earlier in changes if earlier.status in EVER_APPLIED]
+    if not applied:
+        first = None
         baseline = gate.base_lanes
     else:
-        first = min(earlier.at for earlier in changes)
+        first = min(earlier.at for earlier in applied)
         previous = [
             _previous(earlier.effect, "previous_lanes")
-            for earlier in changes
+            for earlier in applied
             if earlier.at == first
         ]
         if any(value is None for value in previous):
@@ -693,17 +785,38 @@ def _check_lanes(
             return _refusal(
                 "max_gate_lanes",
                 f"La {name} nu se știe câte culoare de bază erau înainte de prima schimbare a "
-                f"agentului, deci nu pot crește peste cele {gate.base_lanes} de acum.",
+                f"agentului, deci numărul lor nu poate crește peste cel de acum "
+                f"({gate.base_lanes}).",
             )
         baseline = min(previous)
     ceiling = baseline + limits.max_gate_lanes_increase
+    # Schimbările trimise cel târziu la momentul primei aplicate și rămase fără rezultat: pot să
+    # fi fost aplicate, iar tabloul (sau `previous_lanes` al primei aplicate) poate arăta deja
+    # valoarea lor. La același moment nu se știe care a fost prima, deci tot în așteptare este.
+    pending = [
+        earlier.action.lanes
+        for earlier in changes
+        if earlier.status in UNSETTLED and (first is None or earlier.at <= first)
+    ]
+    if pending:
+        # Peste baza de acum se trece doar până la cea mai mare valoare deja cerută.
+        cap = max(max(pending), gate.base_lanes)
+        if cap < ceiling:
+            if action.lanes <= cap:
+                return None
+            return _refusal(
+                "max_gate_lanes",
+                f"La {name} agentul a trimis o schimbare a culoarelor de bază care nu are încă un "
+                f"rezultat cunoscut, deci până atunci pot fi cel mult "
+                f"{_count(cap, 'culoar', 'culoare')} de bază, iar acțiunea cere {action.lanes}.",
+            )
     if action.lanes <= ceiling:
         return None
     return _refusal(
         "max_gate_lanes",
-        f"La {name} pot fi cel mult {_count(ceiling, 'culoar', 'culoare')} de bază, "
-        f"cu {limits.max_gate_lanes_increase} peste cele {baseline} de dinainte, "
-        f"iar acțiunea cere {action.lanes}.",
+        f"La {name} pot fi cel mult {_count(ceiling, 'culoar', 'culoare')} de bază, adică cu "
+        f"cel mult {limits.max_gate_lanes_increase} peste numărul de dinaintea agentului "
+        f"({baseline}), iar acțiunea cere {action.lanes}.",
     )
 
 
@@ -711,11 +824,13 @@ def check(
     action: schemas.Action,
     picture: schemas.OperationsUpdate | None,
     fresh: bool,
-    past: Sequence[Past],
+    past: Iterable[Past],
     now: datetime,
     limits: Limits,
 ) -> schemas.Refusal | None:
     """Primul refuz din G1–G8 sau `None` dacă acțiunea poate pleca. Vezi regulile de sus."""
+    # `past` se citește de mai multe ori; un generator s-ar goli după prima regulă.
+    past = tuple(past)
     _aware(now, "now")
     for earlier in past:
         _aware(earlier.at, "Past.at")
@@ -752,7 +867,7 @@ def check(
             return refusal
     # G6
     if kind in COOLDOWN_KINDS:
-        refusal = _check_cooldown(action, past, now, limits)
+        refusal = _check_cooldown(action, picture, past, now, limits)
         if refusal is not None:
             return refusal
     # G7
@@ -957,7 +1072,8 @@ def _summary(action: Any, names: Mapping[tuple[str, str], str]) -> str:
             return f"Eliberează angajații fixați de mutarea {str(action.command_id)[:8]}"
         case "set_gate_lanes":
             gate = _place("gate", action.gate_id, names)
-            return f"Deschide {_count(action.lanes, 'culoar', 'culoare')} de bază la {gate}"
+            # Același verb și la creștere, și la scădere.
+            return f"Setează {_count(action.lanes, 'culoar', 'culoare')} de bază la {gate}"
         case "set_stand_servers":
             stand = _place("poi", action.poi_id, names)
             if action.servers == 1:
