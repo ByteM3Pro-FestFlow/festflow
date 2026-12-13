@@ -46,7 +46,7 @@ KNOWN = {
 }
 
 GROUPS = {
-    "occupancy": "ocupare la 06:30",
+    "occupancy": "ocupare la 19:00 … 06:30",
     "dwell": "timp petrecut pe zonă",
     "arrivals": "sosiri pe 15 minute",
     "split": "bilet / promenadă",
@@ -101,18 +101,20 @@ def breakdown(name: str, shown, want: dict, threshold: str) -> dict:
     return cells
 
 
-def occupancy_cells(response: dict, expected: dict, threshold: str) -> dict:
-    """R5: ocuparea la sfârșitul fluxului (06:30), cu perimetrul din `inside`."""
-    label, moment = next(
-        (label, moment) for label, moment in expected["phones"].items()
-        if moment["at"] == expected["as_of"]
-    )
-    zones = moment["zones"]
-    shown = {zone["zone_id"]: zone["people"] for zone in response["zones"]}
-    cells = {f"occupancy {label} zones": (sorted(shown), same(sorted(shown), sorted(set(zones) - {PERIMETER})))}
-    for zone, want in zones.items():
-        people = response["inside"] if zone == PERIMETER else shown.get(zone)
-        cells.update(breakdown(f"occupancy {label} {zone}", people, want, threshold))
+def occupancy_cells(responses: dict, expected: dict, threshold: str) -> dict:
+    """R5 și R6 „după seară”: la fiecare moment din `phones`, cu toată seara în bază și ceasul
+    mutat la moment, perimetrul din `inside`. Ca în test, se compară cu `phones` (cifrele de
+    după toată seara), nu cu `phone_devices` ale motorului, care sunt pentru rejucarea live."""
+    cells = {}
+    for label, moment in expected["phones"].items():
+        response = responses[label]
+        zones = moment["zones"]
+        shown = {zone["zone_id"]: zone["people"] for zone in response["zones"]}
+        listed = sorted(shown)
+        cells[f"occupancy {label} zones"] = (listed, same(listed, sorted(set(zones) - {PERIMETER})))
+        for zone, want in zones.items():
+            people = response["inside"] if zone == PERIMETER else shown.get(zone)
+            cells.update(breakdown(f"occupancy {label} {zone}", people, want, threshold))
     return cells
 
 
@@ -194,12 +196,14 @@ def sensor_cells(response: dict, expected: dict, threshold: str) -> dict:
 
 
 def delivery_cells(delivered: dict, expected: dict) -> dict:
-    """Ce a trimis simulatorul și API-ul a confirmat, față de fluxul de aur. Citirile senzorilor
-    nu se compară ca număr: fereastra lor depinde de viteză; totalurile se compară la `sensors`."""
+    """Ce a trimis simulatorul și API-ul a confirmat, față de fluxul de aur. Fereastra citirilor
+    de senzori depinde de viteză; la 3600× este de 300 s, ca în fluxul de aur, deci și numărul
+    citirilor este fix."""
     stream = expected["stream"]
     pairs = {
         "delivery devices": (delivered.get("sent_devices"), stream["devices"]),
         "delivery events": (delivered.get("sent_events"), sum(stream["events"].values())),
+        "delivery readings": (delivered.get("sent_readings"), stream["readings"]),
         "delivery rejected": (delivered.get("rejected"), 0),
         "delivery queued": (delivered.get("queued"), 0),
     }
@@ -231,11 +235,11 @@ class Api:
         return self.call("GET", f"{PATH}/{figure}" + (f"?{query}" if query else ""))
 
 
-def read_cells(responses: list[tuple[str, dict, bool]], as_of: str) -> dict:
-    """R3 și R9: fiecare citire este la sfârșitul fluxului, pentru seara cerută, marcată simulată."""
+def read_cells(responses: list[tuple[str, dict, bool, str]]) -> dict:
+    """R3 și R9: fiecare citire este la ora ceasului, pentru seara cerută, marcată simulată."""
     cells = {}
-    for name, response, with_evening in responses:
-        cells[f"read {name} as_of"] = (response.get("as_of"), same(response.get("as_of"), as_of))
+    for name, response, with_evening, at in responses:
+        cells[f"read {name} as_of"] = (response.get("as_of"), same(response.get("as_of"), at))
         if with_evening:
             got = response.get("evening")
             cells[f"read {name} evening"] = (got, same(got, EVENING))
@@ -262,9 +266,13 @@ def check(args) -> int:
     try:
         clock = api.call("GET", "/v1/clock")
         print(f"  ceasul API-ului înainte de citiri: now={clock.get('now')} running={clock.get('running')}")
-        # Ca `Api.stop_clock` din test: ceasul oprit exact la sfârșitul fluxului.
-        clock = api.call("PUT", "/v1/simulation/clock", {"now": as_of, "speed": 1, "running": False})
-        occupancy = api.get("occupancy")
+        # Ca `Api.stop_clock` din test: ceasul oprit la fiecare moment, cu toată seara în bază;
+        # ultimul moment este sfârșitul fluxului (06:30), unde ceasul rămâne.
+        occupancy = {}
+        for label, moment in sorted(expected["phones"].items(), key=lambda item: item[1]["at"]):
+            api.call("PUT", "/v1/simulation/clock", {"now": moment["at"], "speed": 1, "running": False})
+            occupancy[label] = api.get("occupancy")
+        api.call("PUT", "/v1/simulation/clock", {"now": as_of, "speed": 1, "running": False})
         dwell = {scope: api.get("dwell", audience=scope, evening=EVENING) for scope in SCOPES}
         split = api.get("visitor-split", evening=EVENING)
         arrivals = api.get("arrivals", evening=EVENING)
@@ -279,10 +287,16 @@ def check(args) -> int:
         "split": split_cells(split, expected, threshold),
         "sensors": sensor_cells(sensors, expected, threshold),
         "read": read_cells(
-            [("occupancy", occupancy, False), ("visitor-split", split, True),
-             ("arrivals", arrivals, True), ("sensors", sensors, True)]
-            + [(f"dwell {scope}", dwell[scope], True) for scope in SCOPES],
-            as_of,
+            [
+                (f"occupancy {label}", occupancy[label], False, moment["at"])
+                for label, moment in expected["phones"].items()
+            ]
+            + [
+                ("visitor-split", split, True, as_of),
+                ("arrivals", arrivals, True, as_of),
+                ("sensors", sensors, True, as_of),
+            ]
+            + [(f"dwell {scope}", dwell[scope], True, as_of) for scope in SCOPES],
         ),
     }
     if delivered is not None:

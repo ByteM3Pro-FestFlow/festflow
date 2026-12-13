@@ -29,7 +29,7 @@ fi
 BACKEND_PORT=$1
 SIM_PORT=$2
 for port in "$BACKEND_PORT" "$SIM_PORT"; do
-  case "$port" in '' | *[!0-9]*) fail "portul „$port” nu este un număr" ;; esac
+  case "$port" in '' | *[!0-9]*) fail "portul $port nu este un număr" ;; esac
   if [ "$port" -lt 1024 ] || [ "$port" -gt 65535 ]; then
     fail "portul $port nu este între 1024 și 65535"
   fi
@@ -42,13 +42,75 @@ done
 [ "$BACKEND_PORT" -ne "$SIM_PORT" ] || fail "backend-ul și simulatorul nu pot avea același port"
 [ -f "$EXPECTED" ] || fail "nu găsesc cifrele așteptate: $EXPECTED"
 
+# Rulează o comandă cel mult $1 secunde; 124 dacă nu a terminat (macOS nu are `timeout`).
+with_timeout() {
+  local seconds=$1 pid ticks=0
+  shift
+  "$@" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$ticks" -ge $((seconds * 5)) ]; then
+      kill -KILL "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      return 124
+    fi
+    sleep 0.2
+    ticks=$((ticks + 1))
+  done
+  wait "$pid"
+}
+
+DOCKER_OK=0
+if command -v docker >/dev/null && with_timeout 5 docker info >/dev/null 2>&1; then
+  DOCKER_OK=1
+fi
+
+# Rămășițe ale unei rulări oprite forțat (SIGKILL, timeout): containere festflow-smoke-<pid> al
+# căror script nu mai rulează. Doar se arată: altă echipă poate rula proba chiar acum.
+if [ "$DOCKER_OK" -eq 1 ]; then
+  leftovers=$(with_timeout 5 docker ps --all --filter name=festflow-smoke- \
+    --format '{{.ID}} {{.Names}}' 2>/dev/null || true)
+  printf '%s\n' "$leftovers" | while read -r id name; do
+    owner=${name#festflow-smoke-}
+    case "$owner" in '' | *[!0-9]*) continue ;; esac
+    if ! ps -p "$owner" -o command= 2>/dev/null | grep -q e2e-smoke; then
+      say "ATENȚIE: containerul $name ($id) a rămas de la o rulare oprită forțat; nu îl ating."
+      say "         Dacă știi că nu mai rulează nicio probă cu pid-ul $owner: docker rm --force $id"
+    fi
+  done
+fi
+
 # Răspunde ceva pe port? Și un serviciu legat pe 0.0.0.0 răspunde pe 127.0.0.1.
 listening() { (: <"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 for port in "$BACKEND_PORT" "$SIM_PORT"; do
   if listening "$port"; then
-    fail "portul $port este deja folosit pe 127.0.0.1; oprește ce ascultă acolo sau alege alt port"
+    say "Portul $port poate fi ținut de o rulare anterioară oprită forțat. Vezi cine ascultă:"
+    say "    lsof -nP -iTCP:$port -sTCP:LISTEN"
+    fail "portul $port este deja folosit pe 127.0.0.1; oprește ce ascultă acolo (doar dacă este al tău) sau alege alt port"
   fi
 done
+
+# Pid-urile care ascultă pe un port local, cu lsof sau, pe Linux fără lsof, cu ss.
+listeners() {
+  if command -v lsof >/dev/null; then
+    lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null || true
+  elif command -v ss >/dev/null; then
+    ss -Hltnp "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 || true
+  else
+    return 1
+  fi
+}
+
+# Pe port ascultă procesul pornit aici ($2) sau un copil al lui, și nimeni altcineva?
+owns_port() {
+  local port=$1 expected=$2 found pid parent
+  found=$(listeners "$port") || fail "lipsesc și lsof, și ss: nu pot verifica cine ascultă pe portul $port"
+  [ -n "$found" ] || return 1
+  for pid in $found; do
+    parent=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+    [ "$pid" = "$expected" ] || [ "$parent" = "$expected" ] || return 1
+  done
+}
 
 UV="${UV:-$(command -v uv || true)}"
 [ -n "$UV" ] || UV="$HOME/.local/bin/uv"
@@ -96,7 +158,11 @@ cleanup() {
     docker rm --force "$id" >/dev/null 2>&1 || true
   done
   rm -rf "$WORK"
-  say "curățat: procesele și containerele pornite de probă sunt oprite ($SECONDS s în total)"
+  if [ -n "$CONTAINERS" ]; then
+    say "curățat: procesele și containerul pornite de probă sunt oprite ($SECONDS s în total)"
+  else
+    say "curățat: procesele pornite de probă sunt oprite; niciun container pornit ($SECONDS s în total)"
+  fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -123,7 +189,7 @@ if [ -n "${SMOKE_POSTGRES_DSN:-}" ]; then
   say "PostgreSQL: baza din SMOKE_POSTGRES_DSN, fără container"
 else
   command -v docker >/dev/null || fail "lipsește docker; pornește Docker sau dă SMOKE_POSTGRES_DSN"
-  docker info >/dev/null 2>&1 || fail "Docker nu răspunde; pornește Docker sau dă SMOKE_POSTGRES_DSN"
+  [ "$DOCKER_OK" -eq 1 ] || fail "Docker nu răspunde în 5 s; pornește Docker sau dă SMOKE_POSTGRES_DSN"
   PG_PASSWORD=$(random_hex 16)
   say "PostgreSQL: container festflow-smoke-$$ din $POSTGRES_IMAGE"
   PG_ID=$(docker run --detach --rm --name "festflow-smoke-$$" --publish 127.0.0.1::5432 \
@@ -197,7 +263,9 @@ uvicorn.run("festflow.main:app", host="127.0.0.1", port=int(sys.argv[1]))
     sleep 0.2
     waited=$((waited + 1))
   done
-  kill -0 "$BACKEND_PID" 2>/dev/null || fail "pe portul $BACKEND_PORT răspunde altcineva"
+  # Înainte ca simulatorul să trimită `--reset-api`: pe port ascultă chiar uvicorn-ul pornit aici.
+  owns_port "$BACKEND_PORT" "$BACKEND_PID" ||
+    fail "pe portul $BACKEND_PORT ascultă alt proces decât backend-ul pornit de probă (pid $BACKEND_PID): $(listeners "$BACKEND_PORT" | tr '\n' ' ')"
 }
 
 stop_backend() {
@@ -222,7 +290,8 @@ until listening "$SIM_PORT"; do
   sleep 0.2
   waited=$((waited + 1))
 done
-kill -0 "$SIM_PID" 2>/dev/null || fail "pe portul $SIM_PORT răspunde altcineva"
+owns_port "$SIM_PORT" "$SIM_PID" ||
+  fail "pe portul $SIM_PORT ascultă alt proces decât simulatorul pornit de probă (pid $SIM_PID): $(listeners "$SIM_PORT" | tr '\n' ' ')"
 # În fundal, cu `wait`: un Ctrl-C ajunge imediat la curățare, iar între timp se vede dacă
 # backend-ul sau simulatorul au căzut.
 "$SIM_PY" "$SCRIPTS/e2e_wait.py" "$SIM_PORT" "$WORK/delivered.json" "$SIM_TIMEOUT" &
