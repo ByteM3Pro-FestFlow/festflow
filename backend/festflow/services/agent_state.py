@@ -2,8 +2,9 @@
 
 Regulile:
 
-- Agentul este disponibil (`available`) doar cu `AGENT_ENABLED` pornit și cu cheia modelului.
-  Fără ele, `status` este `off` în orice mod, iar `model` lipsește.
+- Agentul este disponibil (`available`) doar cu `AGENT_ENABLED` pornit și cu cheia modelului
+  sau cu modelul cu reguli fixe (`AGENT_SCRIPTED`). Fără ele, `status` este `off` în orice mod,
+  iar `model` lipsește.
 - Fără rând pentru eveniment, modul este `off`, iar `updated_at` este momentul cererii.
 - `set_mode` este o singură instrucțiune (`INSERT ... ON CONFLICT`), deci două cereri deodată nu
   fac două rânduri. Un mod nou golește pauza: omul care schimbă modul îi dă agentului un început
@@ -50,7 +51,7 @@ _POLICY = (AgentPolicy.id, AgentPolicy.text, AgentPolicy.source, AgentPolicy.cre
 
 
 def available() -> bool:
-    return config.AGENT_ENABLED and bool(config.ANTHROPIC_API_KEY)
+    return config.AGENT_ENABLED and (bool(config.ANTHROPIC_API_KEY) or config.AGENT_SCRIPTED)
 
 
 def describe(

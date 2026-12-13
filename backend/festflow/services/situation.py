@@ -76,8 +76,9 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
-from sqlalchemy import Integer, cast, delete, func, select
+from sqlalchemy import Integer, cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -602,6 +603,42 @@ async def remember(
         },
     ).returning(SituationProblem.problem_id, SituationProblem.first_seen_at)
     return {row.problem_id: row.first_seen_at for row in await connection.execute(statement)}
+
+
+async def handled(connection: AsyncConnection, event_id: str) -> dict[str, float]:
+    """Gravitatea la care agentul s-a ocupat ultima oară de fiecare problemă de acum.
+
+    Doar problemele de care s-a ocupat (`agent_severity`); o problemă care a dispărut și a
+    reapărut are un rând nou, deci lipsește de aici.
+    """
+    rows = await connection.execute(
+        select(SituationProblem.problem_id, SituationProblem.agent_severity).where(
+            SituationProblem.event_id == event_id, SituationProblem.agent_severity.is_not(None)
+        )
+    )
+    return {row.problem_id: row.agent_severity for row in rows}
+
+
+async def mark_handled(
+    connection: AsyncConnection, event_id: str, severities: dict[str, float], decision_id: UUID
+) -> None:
+    """Agentul s-a ocupat de aceste probleme, la aceste gravități, prin decizia dată.
+
+    În tranzacția apelantului. Ia aceleași blocaje ca scrierea unei evaluări, în aceeași ordine
+    (`evening_lock.writing`, apoi blocajul evenimentului), deci cele două nu se pot bloca
+    reciproc pe rânduri. O problemă care nu mai are rând (a dispărut între timp) nu primește
+    unul: dacă reapare, este nouă și pentru agent.
+    """
+    await evening_lock.writing(connection)
+    await connection.execute(
+        select(func.pg_advisory_xact_lock(cast(SITUATION_KEY, Integer), func.hashtext(event_id)))
+    )
+    for problem_id, grade in sorted(severities.items()):
+        await connection.execute(
+            update(SituationProblem)
+            .where(SituationProblem.event_id == event_id, SituationProblem.problem_id == problem_id)
+            .values(agent_severity=grade, agent_decision_id=decision_id)
+        )
 
 
 class _Gate:

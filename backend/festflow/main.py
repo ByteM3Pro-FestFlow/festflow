@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -39,7 +40,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.live = LiveHub(app.state.engine)
     app.state.redis = Redis.from_url(config.REDIS_URL)
     async with mcp_server.running(app):
-        yield
+        # Bucla agentului pornește doar cu AGENT_ENABLED; altfel nimic din ea nu se importă.
+        app.state.agent_task = None
+        if config.AGENT_ENABLED:
+            from festflow.services import agent
+
+            app.state.agent_task = agent.start(app)
+        try:
+            yield
+        finally:
+            if app.state.agent_task is not None:
+                app.state.agent_task.cancel()
+                await asyncio.gather(app.state.agent_task, return_exceptions=True)
     await app.state.redis.aclose()
     await app.state.engine.dispose()
 

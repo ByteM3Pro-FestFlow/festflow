@@ -115,6 +115,9 @@ def api(database, seeded_database, monkeypatch):
 
     monkeypatch.setattr(config, "DATABASE_URL", seeded_database)
     monkeypatch.setattr(config, "API_TOKEN", TOKEN)
+    # Sarcina de fundal a agentului nu pornește în aplicația aceasta, nici când un test pune
+    # `AGENT_ENABLED` înainte: testele buclei cheamă `agent.step` sau pornesc aplicația lor.
+    monkeypatch.setattr("festflow.services.agent.start", lambda app: None)
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as client:
         yield client
 

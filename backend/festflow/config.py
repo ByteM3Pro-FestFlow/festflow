@@ -95,6 +95,18 @@ AGENT_FALLBACKS = os.environ.get("AGENT_FALLBACKS", "1").strip().lower() not in 
 }  # fmt: skip
 AGENT_TIMEOUT_SECONDS = float(os.environ.get("AGENT_TIMEOUT_SECONDS", "60"))
 
+# Bucla agentului (`festflow/services/agent.py`). AGENT_POLL_SECONDS: secunde reale între două
+# treceri. AGENT_STALE_EVENT_SECONDS: cu cât se poate mișca ceasul evenimentului cât se gândește
+# modelul fără ca situația să fie verificată din nou. AGENT_SCRIPTED (1, true sau yes) pune în
+# locul modelului unul cu reguli fixe, fără rețea și fără cheie (`agent_scripted.py`), pentru
+# verificări.
+AGENT_POLL_SECONDS = float(os.environ.get("AGENT_POLL_SECONDS", "2"))
+# După un apel eșuat la model, câte secunde reale nu mai pleacă niciun apel pentru acel eveniment,
+# orice l-ar declanșa.
+AGENT_RETRY_SECONDS = float(os.environ.get("AGENT_RETRY_SECONDS", "15"))
+AGENT_STALE_EVENT_SECONDS = int(os.environ.get("AGENT_STALE_EVENT_SECONDS", "180"))
+AGENT_SCRIPTED = os.environ.get("AGENT_SCRIPTED", "").strip().lower() in {"1", "true", "yes"}
+
 # Limitele de mai sus se verifică acum: o valoare greșită oprește pornirea, nu prima decizie.
 from festflow.services import guardrails  # noqa: E402
 
