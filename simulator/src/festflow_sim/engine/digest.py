@@ -667,7 +667,10 @@ def main(argv: list[str] | None = None) -> int:
             e.run_until(min(target, (e.t // DRAIN_EVERY_S + 1) * DRAIN_EVERY_S))
             stream.drain(e)
 
-    run_script(engine, script, until, advance=step)
+    try:
+        run_script(engine, script, until, advance=step)
+    except ScriptError as err:
+        parser.error(str(err))
     stream.drain(engine)
     out = {
         "t": engine.t,
