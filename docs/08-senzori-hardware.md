@@ -29,7 +29,7 @@ Pi-ul dă datele și primește reglajele pe portul 8080, doar în rețeaua local
 ## Limite de știut
 
 - **Direcția.** Un senzor de prezență simplu numără treceri, nu spune dacă omul intră sau iese. Pentru ocupare e nevoie fie de culoare separate de intrare și ieșire, fie de doi senzori în serie, la care ordinea declanșării dă direcția.
-- **Grupurile.** Doi oameni lipiți pot fi numărați ca unul. Eroarea se măsoară numărând manual câteva minute și se corectează cu un coeficient per senzor.
+- **Grupurile.** Laserul vede o singură întrerupere când trec doi oameni alăturați; radarul îi desparte dacă îi vede ca ținte diferite, și atunci sunt două treceri, fiecare cu sensul ei. Doi oameni lipiți, văzuți ca o singură țintă, rămân o trecere, iar cu trei ținte în trecere cifra este un minim. Eroarea se măsoară numărând manual câteva minute, pe treceri singure și câte doi, și se corectează cu un coeficient per senzor.
 - **Căderile.** Un senzor care tace apare în panou ca „fără date”, nu ca zero treceri.
 
 ## La demo
