@@ -616,3 +616,30 @@ def test_existing_messages_do_not_change_with_a_picture(night, monkeypatch):
     _, passed = stream.until("operations_updated")
     assert passed == ["clock", "positions", "occupancy", "sensors", "aggregates_updated"]
     assert stream.names(4) == ["agent", "positions", "positions", "positions"]
+
+
+# --- Golirea serii pe fluxul live (#349) ---
+
+
+def test_reset_is_announced_once_to_every_open_connection(night, monkeypatch):
+    put(night.api, peak())
+    streams = [Stream(night.api, monkeypatch) for _ in range(2)]
+    for stream in streams:
+        stream.until("operations_updated")
+        stream.until("agent")
+    assert night.api.post("/v1/simulation/reset").status_code == 204
+    for stream in streams:
+        message, _ = stream.until("operations_updated", limit=3)
+        assert message["topics"] == TOPICS
+        assert message["as_of"].endswith("Z") and "." not in message["as_of"]
+        # Un singur mesaj: tura care vede apoi tabloul lipsă nu mai trimite altul.
+        assert "operations_updated" not in stream.names(8)
+    assert get(night.api) == NO_DATA
+
+
+def test_reset_is_announced_even_without_a_picture(night, monkeypatch):
+    stream = Stream(night.api, monkeypatch)
+    stream.until("agent")
+    assert night.api.post("/v1/simulation/reset").status_code == 204
+    names = stream.names(8)
+    assert names.count("operations_updated") == 1
