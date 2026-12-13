@@ -4,7 +4,7 @@ Acest fișier descrie două lucruri legate: agentul de operațiuni, care ruleaz�
 
 ## Agentul de operațiuni
 
-Agentul se construiește acum, după pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`). Contractul C1 este în `main`; codul agentului din backend nu este încă. Până când taskurile A din `docs/01-semifinala.md` intră în `main`, tot ce urmează este proiectul hotărât și contractul lui, nu cod care rulează.
+Agentul a apărut după pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`). Contractul C1 și codul agentului din backend sunt în `main` (starea pe PR-uri este în `docs/01-semifinala.md`); sursa rămâne codul, iar acest fișier explică regulile lui.
 
 ### Ce face și ce nu face
 
@@ -132,96 +132,114 @@ Fluxul live existent (`/v1/events/{event_id}/live`) primește trei mesaje noi: `
 
 ## Serverul MCP
 
-Serverul MCP este pentru client: echipa Nibiru își conectează propriul Claude și întreabă în limbaj natural tot ce se vede în panouri, inclusiv ce a hotărât agentul și de ce. Regula de proiectare este paritatea: orice cifră din interfață are o unealtă MCP care o returnează.
+Serverul MCP este pentru client: echipa Nibiru își conectează propriul Claude și întreabă în limbaj natural ce se vede în panou, inclusiv ce a hotărât agentul și de ce. Fiecare unealtă întoarce exact JSON-ul rutei REST pe care o citește panoul, deci cifra din Claude este cifra din panou. Uneltele sunt definite în contract: `contracts/mcp/tools.src.yaml` este sursa, `contracts/mcp/tools.json` este generat din ea, iar tabelul unealtă, rută și schemă este în `contracts/README.md`, „Unelte MCP”. Dacă acest fișier și contractul nu se potrivesc, contractul are dreptate.
 
-| Unde | Ce înseamnă | Prioritate |
+### Adresa și tokenul
+
+- **Adresa publică:** `https://api.andreinita.com/mcp`, exact așa, fără `/` la final; trece prin același tunel ca restul API-ului. Local: `http://127.0.0.1:8000/mcp`.
+- **Tokenul:** unul singur și fix, `MCP_TOKEN`, trimis de Claude în antetul `Authorization: Bearer <token>`. Pe server stă în `~/festflow/infra/.env`, de unde îl ia `infra/compose.yaml`; același token apără și tot `/v1` (`contracts/README.md`, „Acces”). Valoarea nu se scrie în repo și nu se pune niciodată în adresă, fiindcă adresele ajung în loguri.
+- **Fără token:** fără `MCP_TOKEN`, `/mcp` nu există, iar restul API-ului pornește normal. Doar local, cu `FESTFLOW_ENV=local`, MCP merge și fără token, și atunci răspunde doar la adresele locale. Nu există OAuth.
+- **Transportul:** Streamable HTTP, fără stare, cu răspunsuri JSON; abonările la schimbări sunt oprite.
+
+### Uneltele
+
+Paisprezece unelte, toate de citire, scrise în `backend/festflow/mcp_server.py` peste aceleași servicii ca rutele REST. `event_id` este opțional la toate: fără el, unealta folosește evenimentul demo, primul din `GET /v1/events`. Răspunsul vine ca `structuredContent`. Uneltele care primesc `evening` aleg seara la fel ca panoul („Seara implicită” în `contracts/README.md`); fără `evening`, seara este cea de pe ceasul evenimentului.
+
+**Vizitatori și prognoză**
+
+| Unealtă | La ce răspunde | Același JSON ca |
 | --- | --- | --- |
-| Serverul MCP al platformei | Cineva din echipa Nibiru întreabă din Claude: „câți oameni mai sunt la Scena centrală și câți pleacă de obicei după artistul ăsta?” sau „ce a hotărât agentul la poarta Vest și ce a ieșit?” | Mare: e funcția care se vede în demo |
-| MCP pentru agenții de dezvoltare | Agenții din bucla de implementare pornesc simulatorul și citesc agregatele prin aceleași unelte MCP | Mare: face verificarea automată mai solidă |
-| Surse externe (vreme, trafic, vânzări) | Nu avem acces la datele lor, deci rămân în afara demo-ului | Fără |
+| `get_live_occupancy` | Câți oameni sunt acum în incintă și în fiecare zonă, cu bilet și pe promenadă, și câți au plecat în ultima oră; `zone_id` restrânge la o zonă | `GET /v1/events/{event_id}/occupancy` |
+| `get_dwell_stats` | Cât se stă în fiecare zonă într-o seară: durata medie și mediană a vizitelor și numărul lor; argumente `evening`, `zone_id`, `audience` | `GET /v1/events/{event_id}/dwell` |
+| `get_visitor_split` | Câți dintre cei din incintă au bilet și câți sunt doar pe promenadă, acum și pe intervale de 15 minute; argument `evening` | `GET /v1/events/{event_id}/visitor-split` |
+| `get_arrival_forecast` | Câți oameni cu bilet ajung la porți în următoarele 15, 30 și 60 de minute și curba sosirilor pe seară: prezisă din preferințe, corectată cu ETA, măsurată; argument `evening` | `GET /v1/events/{event_id}/arrivals` |
+| `get_artist_forecast` | Orele de vârf ale serii și câte un card pe artist: câți l-au ales, câți sunt înăuntru, câți ajung la timp, câți întârzie, câți nu au plecat, audiența estimată la start; argumente `evening`, `artist_id` | `GET /v1/events/{event_id}/forecast` |
 
-### Unelte de citire
+**Calitatea datelor și punctele de interes**
 
-| Unealtă | La ce răspunde |
+| Unealtă | La ce răspunde | Același JSON ca |
+| --- | --- | --- |
+| `get_data_quality` | Cât de proaspete sunt datele, cât de mare este eșantionul de telefoane, factorul de scalare pe tip de public, pragul de ascundere, starea fiecărui senzor (`ok` sau `no_data`) și dacă datele sunt simulate | `GET /v1/events/{event_id}/data-quality` |
+| `get_pois` | Unde sunt standurile, toaletele, barurile, activările partenerilor și serviciile: nume, categorie, poziție și zona fiecăruia; fără cifre; argumente `category`, `zone_id` | `GET /v1/events/{event_id}/pois` |
+
+**Operațiuni și agent**
+
+| Unealtă | La ce răspunde | Același JSON ca |
+| --- | --- | --- |
+| `get_operations` | Tabloul operațional: angajații pe posturi și pe roluri, doar ca numere, cât lipsește fiecărui loc, porțile cu culoarele, coada și așteptarea lor, incidentele deschise, standurile, rezerva de personal și scorul simulatorului; cu `status: no_data`, cifrele sunt ultimele cunoscute, nu cele de acum | `GET /v1/events/{event_id}/operations` |
+| `get_gate_staffing` | Pe fiecare intrare în complex pentru public: câți oameni ajung în următoarele 15 minute, câte culoare și câți angajați trebuie, câți sunt și diferența (`gap`); `arrivals_source` spune dacă sosirile vin din zonele de apropiere | `GET /v1/events/{event_id}/gate-staffing` |
+| `get_situation` | Problemele văzute acum de detector, cele mai grave primele: felul, locul, gravitatea între 0 și 1 și cifrele din spatele fiecăreia | `GET /v1/events/{event_id}/situation` |
+| `list_decisions` | Deciziile agentului, cele mai noi primele, cu acțiunile, starea lor și rezultatul; argumente `status` și `limit` (între 1 și 200, implicit 50) | `GET /v1/events/{event_id}/agent/decisions` |
+| `get_decision` | O decizie întreagă: declanșatorul, explicația, dovezile cu sursa și momentul fiecărei cifre, acțiunile și rezultatul măsurat; argumentul obligatoriu `decision_id`, din `list_decisions` | `GET /v1/events/{event_id}/agent/decisions/{decision_id}` |
+| `get_agent_state` | Modul agentului (`off`, `supervised`, `autonomous`), dacă lucrează, este oprit sau în pauză și de ce, și modelul folosit | `GET /v1/events/{event_id}/agent/mode` |
+| `list_policies` | Regulile permanente date agentului de organizator | `GET /v1/events/{event_id}/agent/policies` |
+
+`list_decisions` nu are `after_revision`: aduce lista, nu doar ce s-a schimbat.
+
+### Doar citire
+
+Toate cele paisprezece unelte sunt marcate `readOnlyHint` și doar citesc. Prin MCP nu se acceptă, nu se respinge și nu se anulează nicio decizie, nu se schimbă modul agentului, nu se adaugă și nu se șterge nicio regulă permanentă și nu ajunge nicio comandă în coada de comenzi. Toate acestea le face doar omul, din pagina de supraveghere a panoului (`docs/07-panouri-web-design.md`), cu PIN-ul operatorului. Acțiunile agentului nu trec nici ele prin MCP: le execută backendul, după treptele și limitele de mai sus.
+
+Cele șapte unelte de operațiuni cheamă exact funcțiile pe care le cheamă rutele: `operations.get_operations`, `gate_staffing.get_gate_staffing`, `situation.evaluate`, `decisions.list_decisions`, `decisions.get_decision`, `agent_state.get`, `agent_state.list_policies`. O singură diferență: rutele deciziilor rulează întâi trecerea `decisions.tick`, care expiră propunerile și eliberează angajații, deci scrie; uneltele nu o rulează. Trecerea rulează oricum la fiecare tablou operațional primit, la fiecare rezultat de comandă și în bucla agentului.
+
+Un argument greșit (un `status` necunoscut, un `limit` în afara intervalului, un `decision_id` care nu este UUID, un `event_id` care nu are forma unui id) dă o eroare de unealtă cu mesajul citirilor REST, „Resursa nu există.”. O decizie necunoscută dă „Decizia nu există.”, iar un eveniment necunoscut, „Evenimentul nu există.”.
+
+### Ce vede MCP
+
+MCP vede ce vede rolul admin din panou, nimic în plus. Angajații nu au acces la MCP.
+
+- **Doar agregate.** Nicio unealtă nu întoarce ceva despre o persoană, vizitator sau angajat. O cifră despre vizitatori care se sprijină pe 1–9 telefoane are `hidden: true` și nicio valoare; ascuns nu înseamnă zero. Ascunderea ține și la scădere: dacă una dintre părțile `ticket` și `promenade` este ascunsă, se ascunde și cealaltă, ca să nu se poată afla din total. Aceeași regulă ține pentru cifrele despre vizitatori din tabloul operațional și din dovezile deciziilor.
+- **Date operaționale.** Angajații pe posturi, porțile, incidentele și standurile nu se ascund sub 10, dar apar doar ca numere pe post și pe rol, fără nume și fără id de om.
+- **Date simulate.** Fiecare răspuns cu cifre are câmpul `simulated`; în demo, cifrele vin din simulator. Răspunsurile fără cifre (`get_pois`, `get_agent_state`, `list_policies`) nu îl au.
+
+### Ce nu este în MCP
+
+- Trecerile numărate de fiecare senzor (`GET /v1/events/{event_id}/sensors`): nu au unealtă în v1. Din MCP se vede doar starea senzorilor, în `get_data_quality`, și factorul de scalare calculat din ei.
+- Cozile citite la standuri (`GET /v1/events/{event_id}/queues`); o coadă lungă apare doar ca problemă în `get_situation`.
+- Publicul pe drum din zonele de apropiere (`GET /v1/events/{event_id}/approach-rings`), programul (`GET /v1/events/{event_id}/lineup`) și zonele (`GET /v1/events/{event_id}/zones`) nu au unelte; sosirile pe intrare din zonele de apropiere ajung în `get_gate_staffing`.
+- Chatul cu agentul (`POST /v1/events/{event_id}/agent/chat`): din Claude nu se vorbește cu agentul; motivele lui se citesc din decizii.
+- Statisticile unui telefon și punctele de pe harta live (`GET /v1/events/{event_id}/live`): nu ajung niciodată în MCP.
+- Orice scriere: nu există unelte de acțiune, nici resurse sau prompturi predefinite. Apelurile nu se trec într-un jurnal de audit.
+
+### Ce poate întreba echipa Nibiru
+
+Fiecare întrebare are răspuns în uneltele de acum:
+
+| Întrebare | Uneltele |
 | --- | --- |
-| `get_live_occupancy` | Câți oameni sunt acum în incintă sau într-o zonă, pe tip de public |
-| `get_visitor_split` | Câți sunt cu bilet și câți doar pe promenadă, acum sau pe un interval |
-| `get_arrival_forecast` | Câți ajung în următoarele 15, 30, 60 de minute |
-| `get_departure_curve` | Cum s-a golit incinta într-o noapte și câți au rămas după fiecare artist |
-| `get_dwell_stats` | Cât se stă într-o zonă sau la o atracție, pe interval |
-| `get_zone_engagement` | Cât de căutată e o zonă: vizite, timp mediu, câți trec pe lângă și câți se opresc; cât a scăzut față de ora dinainte și dacă merită promovată |
-| `get_zone_flows` | De unde vin oamenii într-o zonă și unde merg după |
-| `get_gate_counts` | Trecerile numărate de senzori la fiecare intrare, lângă estimarea din aplicație |
-| `get_artist_forecast` | Audiența estimată la un concert și orele de vârf ale serii, din preferințe și ETA |
-| `get_staffing_recommendation` | Câți oameni de personal sunt necesari pe zonă și oră |
-| `get_staffing_requests` | Ce cereri de redistribuire și de promovare sunt deschise și câți au răspuns că pot, că nu pot sau nu au răspuns; doar totaluri, fără nume |
-| `compare_events` | Două evenimente sau două seri, pe același indicator |
-| `get_data_quality` | Cât de proaspete sunt datele, mărimea eșantionului, factorul de scalare, dacă datele sunt simulate |
-| `list_alerts` | Alertele active și istoricul lor |
-| `list_attractions`, `get_schedule` | Conținutul din admin: atracții, program, zone |
-| `query_metrics` | Interogare liberă, dar restrânsă la indicatori și dimensiuni predefinite, fără SQL brut |
+| „Câți oameni sunt acum în Nibiru Arena și câți dintre ei au bilet?” | `get_live_occupancy` |
+| „Câți oameni cu bilet ajung la porți în următoarea jumătate de oră?” | `get_arrival_forecast` |
+| „Câți dintre cei care l-au ales pe artistul care urmează pe scenă sunt deja înăuntru și câți întârzie?” | `get_artist_forecast` |
+| „Cât stă lumea în medie la Berăria Nibiru în seara asta?” | `get_dwell_stats` |
+| „Cât de mare este eșantionul acum, ce factor de scalare folosiți și merg toți senzorii?” | `get_data_quality` |
+| „Unde sunt toaletele și în ce zonă este fiecare?” | `get_pois` |
+| „Ce probleme vede acum sistemul, de la cea mai gravă?” | `get_situation` |
+| „La care intrare în complex lipsesc angajați pentru următoarele 15 minute?” | `get_gate_staffing` |
+| „Ce decizii ale agentului așteaptă acum acceptul omului?” | `list_decisions` |
+| „De ce a mutat agentul oameni la Accesul rapid Vest și ce a ieșit după 10 minute?” | `list_decisions`, `get_decision` |
+| „În ce mod este agentul și ce reguli i-ați dat?” | `get_agent_state`, `list_policies` |
 
-Lista de mai sus este cea a produsului complet. În `main` răspund șase: `get_live_occupancy`, `get_dwell_stats`, `get_arrival_forecast`, `get_artist_forecast`, `get_visitor_split` și `get_data_quality`; ultima răspunde încă în afara contractului (#62), iar `get_pois` este în contract, dar neînregistrată (#65). Pivotul adaugă, prin contractul C1, șapte unelte de citire; cu ele, contractul are paisprezece:
+### Cum se verifică
 
-| Unealtă | La ce răspunde |
-| --- | --- |
-| `get_situation` | Ce probleme vede acum detectorul: fel, loc, gravitate, cifrele din spate, de când |
-| `get_gate_staffing` | Pe fiecare poartă publică: câți sosesc în următoarele 15 minute, câți angajați trebuie, câți sunt, diferența și din ce date s-a calculat |
-| `get_operations` | Tabloul operațional: angajați pe posturi, porți, incidente, rezerva de personal, scorul simulatorului, cu vechimea datelor |
-| `list_decisions` | Deciziile agentului, cele mai noi întâi |
-| `get_decision` | O decizie întreagă: dovezi, acțiuni, stare, rezultat |
-| `get_agent_state` | Modul agentului și starea lui: activ, oprit sau în pauză, cu motivul |
-| `list_policies` | Regulile permanente date de organizator |
+Testele din `backend/` rulează în CI, cu PostgreSQL:
 
-Din lista produsului complet, `get_staffing_recommendation` și `list_alerts` sunt acoperite după pivot, pentru porți și pentru probleme, de `get_gate_staffing` și `get_situation`.
+- `tests/test_mcp_tools.py`: fiecare unealtă întoarce exact JSON-ul rutei ei; uneltele înregistrate sunt exact cele paisprezece din contract, toate de citire; copia `backend/festflow/mcp_tools.json` este identică cu `contracts/mcp/tools.json`; nicio funcție care scrie nu este numită în `mcp_server.py`; un argument greșit dă mesajul REST.
+- `tests/test_mcp.py`: tokenul, adresele și originile acceptate, MCP oprit fără token.
+- `contracts/scripts/build.py` verifică, la generare, că schema fiecărei unelte este schema rutei ei.
 
-### Unelte de acțiune
+Nu există un test care să parcurgă cardurile din panou și să ceară o unealtă pentru fiecare: unele cifre din panou (senzorii, cozile, inelele de apropiere) nu au unealtă, ca mai sus.
 
-Toate cer confirmarea unui om înainte de execuție. Niciuna nu este implementată. Acțiunile agentului de operațiuni nu trec prin MCP: le execută backendul, după treptele și limitele de mai sus. Acceptarea, respingerea și anularea unei decizii se fac deocamdată doar din pagina de supraveghere, cu PIN-ul operatorului, nu din Claude.
-
-| Unealtă | Ce face |
-| --- | --- |
-| `send_staff_alert` | Trimite un mesaj echipei unei zone |
-| `update_threshold` | Schimbă un prag de alertă sau raportul vizitatori per angajat |
-| `run_simulation` | Pornește un scenariu în simulator, de exemplu „ce se întâmplă dacă mutăm artistul la 23:00”; legat de „ce-ar fi dacă” (S7 din `docs/01-semifinala.md`) |
-| `export_report` | Generează raportul unui eveniment |
-| `draft_content` | Pregătește o atracție sau o modificare de program ca ciornă, publicată doar de admin |
-| `notify_visitors` | Notificare către vizitatorii dintr-o zonă, de exemplu „barul de lângă scenă e liber”; respectă acordul și limitele din `docs/07-panouri-web-design.md`; cea mai sensibilă, deci ultima implementată |
-
-Notificările pentru activările cărora le scade engagement-ul nu trec prin MCP: le trimite automat serverul, după regulile din `docs/07-panouri-web-design.md`, cu textul aprobat dinainte de admin. Confirmarea se cere când notificarea pornește dintr-o conversație cu Claude sau când o hotărăște agentul de operațiuni.
-
-### Resurse și prompturi
-
-- **Resurse:** programul evenimentului, harta zonelor, glosarul indicatorilor. Glosarul contează: fără el, un model poate confunda „utilizatori văzuți” cu „oameni estimați”.
-- **Prompturi predefinite:** briefing de început de tură, rezumatul nopții, raport post-eveniment, analiza unui interval orar.
-
-### Reguli de siguranță
-
-- Serverul MCP nu are nicio unealtă care să returneze date despre o persoană. Expune doar agregate, cu același prag minim de 10 persoane ca panourile. Aceeași regulă ține pentru tot ce citește și spune agentul despre vizitatori; angajații pe posturi și incidentele sunt date operaționale și nu se ascund.
-- Autentificare: la semifinală, un token fix, trimis de Claude în antetul `Authorization: Bearer`; pentru produs, OAuth. Cine folosește MCP vede ce vede rolul `admin` din panou; angajații nu au acces la MCP.
-- După semifinală, fiecare apel de unealtă intră într-un jurnal de audit, cu utilizatorul și parametrii. Încă nu este construit.
-- Textele introduse de oameni (descrieri, mesaje) ajung la model marcate ca date, ca să nu poată fi folosite pentru injecție de instrucțiuni.
-- Paritatea se verifică automat: un test din CI parcurge cardurile și graficele din panouri și pică dacă vreunul nu are o unealtă MCP corespondentă.
-
-### Implementare
-
-Serverul MCP stă în același backend FastAPI, la `/mcp`, scris cu SDK-ul oficial Python, peste transportul Streamable HTTP. Uneltele sunt învelișuri subțiri peste același strat de servicii ca endpoint-urile REST, deci nu există logică dublată.
-
-Revizia curentă a specificației, 2026-07-28, are un nucleu fără stare ([anunțul oficial](https://blog.modelcontextprotocol.io/posts/2026-07-28/)). Asta se potrivește cu arhitectura noastră: orice instanță de backend poate răspunde oricărui apel. Vechiul transport HTTP+SSE este marcat ca depreciat ([changelog](https://modelcontextprotocol.io/specification/latest/changelog)), deci nu îl implementăm.
-
-În CI apare un pipeline nou: schemele uneltelor se compară cu un instantaneu salvat, iar fiecare unealtă este apelată pe evenimentul simulat de aur și răspunsul se verifică față de valorile cunoscute. Uneltele de citire vin odată cu faza 4, cele de acțiune în faza 6.
-
-Ca echipa Nibiru să-l poată adăuga în Claude, serverul trebuie să fie public pe HTTPS. În demo trece prin același tunel ca restul API-ului, la `https://api.andreinita.com/mcp`.
+Revizia curentă a specificației MCP, 2026-07-28, are un nucleu fără stare ([anunțul oficial](https://blog.modelcontextprotocol.io/posts/2026-07-28/)). Asta se potrivește cu arhitectura noastră: orice instanță de backend poate răspunde oricărui apel. Vechiul transport HTTP+SSE este marcat ca depreciat ([changelog](https://modelcontextprotocol.io/specification/latest/changelog)), deci nu îl implementăm.
 
 ### Cum adaugi serverul în Claude
 
-Dialogul de conectori din Claude acceptă un token fix, pe orice plan ([documentația](https://claude.com/docs/connectors/custom/add-unlisted)).
+Pașii urmează documentația dialogului de conectori, care acceptă un token fix pe orice plan ([documentația](https://claude.com/docs/connectors/custom/add-unlisted)). Adăugarea din Claude la adresa publică nu a fost încă făcută și verificată de un om (#97).
 
 1. În Claude, deschide **Customize → Connectors**, apoi **+ Add → Add custom connector**.
 2. Pune adresa exactă `https://api.andreinita.com/mcp`, fără `/` la final, și apasă **Continue**.
-3. La metoda de conectare alege **API key**, lipește valoarea `MCP_TOKEN` de pe server și, la **Send as**, alege **Authorization: Bearer**. Dacă dialogul arată în schimb **Request headers**, alege antetul `authorization` și scrie valoarea ca `Bearer <token>`.
-4. Salvează și întreabă: „Ce date are FestFlow acum?”. Claude trebuie să apeleze `get_data_quality`.
+3. La metoda de conectare alege **API key**, lipește valoarea `MCP_TOKEN` din `~/festflow/infra/.env` de pe server și, la **Send as**, alege **Authorization: Bearer**. Dacă dialogul arată în schimb **Request headers**, alege antetul `authorization` și scrie valoarea ca `Bearer <token>`.
+4. Salvează și întreabă: „Ce date are FestFlow acum?”. Claude ar trebui să apeleze `get_data_quality`.
 
-Setările de conectare nu se pot modifica după salvare: la un token nou, șterge conectorul și adaugă-l din nou. Tokenul nu se pune niciodată în adresă, fiindcă adresele ajung în loguri.
+Setările de conectare nu se pot modifica după salvare: la un token nou, șterge conectorul și adaugă-l din nou.
 
-Dacă adăugarea eșuează: 401 înseamnă token greșit, 404 că serverul rulează fără `MCP_TOKEN`, iar 421 sau 403 că adresa sau originea nu este în lista din `backend/festflow/mcp_server.py`.
+Dacă adăugarea eșuează: 401 înseamnă token greșit sau lipsă; 404, că serverul rulează fără `MCP_TOKEN` sau că adresa are `/` la final; 421, că adresa nu este în lista de adrese acceptate, iar 403, că originea nu este în lista de origini; amândouă listele sunt în `transport_security` din `backend/festflow/mcp_server.py`.
