@@ -82,7 +82,7 @@ Aplicația ia datele de la API doar dacă are un token. Fără el merge cu datel
 
 Tokenul este `MCP_TOKEN` din `infra/.env` de pe server, același pentru tot demo-ul. Pune-l în `Config/Local.xcconfig`, pe linia `API_TOKEN = `, și construiește din nou. Ajunge în aplicația instalată, deci nu o dați altcuiva.
 
-Cu server, la fiecare pornire aplicația confirmă telefonul și biletul și trimite favoriții. Așa ajung acolo și cele alese înainte, și cele pierdute dacă baza de date a fost refăcută. „Festivalul tău” rămâne gol până când serverul calculează statisticile vizitatorului (`getVisitorStats` din contract).
+Cu server, la fiecare pornire aplicația confirmă telefonul și biletul și trimite favoriții. Așa ajung acolo și cele alese înainte, și cele pierdute dacă baza de date a fost refăcută. Golirea serii (`POST /v1/simulation/reset`) șterge telefoanele virtuale, deci și iPhone-ul mutat pe hartă, cu biletul și favoriții lui. Telefonul află asta din răspunsul `unknown_device` la un eveniment de localizare, trimis din incintă sau de pe drum spre ea, și trimite singur din nou telefonul, biletul și favoriții, o dată pentru fiecare golire. Cât nu pleacă niciun eveniment de localizare, prima salvare a favoriților de după golire nu reușește, iar în Program apare „Ordinea e salvată doar pe telefon”. Biletul și favoriții revin apoi la „Trimite din nou”, la deschiderea filelor Bilet, Program sau „Al tău” ori la următoarea pornire. „Festivalul tău” rămâne gol până când serverul calculează statisticile vizitatorului (`getVisitorStats` din contract).
 
 ## Aplicația demo, de arătat oamenilor
 
@@ -241,11 +241,10 @@ Lângă o activare a unui partener, telefonul arată o notificare locală: „Re
 
 - **Programul** (`Resources/beach-please-2025.json`) este cel anunțat pentru Main Stage la Beach, Please! 2025, cu sursa în fișier. Sunt publice doar orele de început, deci un concert ține până la următorul moment din program. Id-urile sunt cele din contract (`asap-rocky`).
 - **Harta** este fișierul comun `map/demo-map.geojson`, pus în aplicație la build. Din el se folosesc perimetrul și zonele; cu serviciul real vin de la `GET /v1/events/{event_id}/zones`.
-- **Vizitele** din `SampleFestivalService.statistics()` sunt inventate. Tot restul se calculează din ele și din program, în `FestivalRecap`: timpul pe zone, artiștii prinși (cel puțin 10 minute la scenă în timpul concertului), favoriții bifați, profilul. Ce rămâne din timpul în perimetru în afara zonelor apare ca „Promenadă și alei”, deci totalurile se adună. Cifrele nu se scriu de mână în ecrane.
+- **Vizitele** din `SampleFestivalService.statistics()` sunt inventate. Cu serviciul real vin de la `GET /v1/devices/{device_id}/events/{event_id}/stats` (`getVisitorStats`), câte o seară: vizitele din zone una câte una (`visits`) și intervalul din perimetru (`stay`), calculate de server din evenimentele trimise de acest telefon. `APIFestivalService.statistics()` le pune în `VisitorStatistics`, cu totalurile serverului. Cât vizitatorul este încă înăuntru, șederea este deschisă (`Stay.isOngoing`) și povestea nu spune o oră de plecare. Un server mai vechi trimite doar totaluri: povestea rămâne atunci fără artiști, favoriți și noapte. Tot restul se calculează din ele și din program, în `FestivalRecap`: timpul pe zone, artiștii prinși (cel puțin 10 minute la scenă în timpul concertului), favoriții bifați, profilul. Ce rămâne din timpul în perimetru în afara zonelor apare ca „Promenadă și alei”, deci totalurile se adună. Cifrele nu se scriu de mână în ecrane.
 
 ### Ce urmează
 
-- **Artiștii prinși, cu date reale:** contractul dă timpul pe zone, nu și vizitele una câte una. Se pot calcula din vizitele văzute de `VisitTracker` pe telefon, dacă se păstrează și după trimitere.
 - **Trimiterea printr-un `URLSession` de fundal**, pentru ce rămâne în coadă după ce aplicația e suspendată. Acum pleacă la următoarea deschidere sau trezire.
 
 Proiectul folosește izolarea implicită pe `MainActor`. Închiderile chemate de sistem de pe alte fire, cum sunt culorile dinamice, trebuie scrise `nonisolated` sau `@Sendable`, altfel aplicația se oprește la rulare.

@@ -72,6 +72,14 @@ final class AppModel {
     /// Fals până când serverul răspunde despre biletul salvat. Telefonul îl poate avea dinainte de a fi legat
     /// la server, sau serverul îl poate pierde când baza de date e refăcută.
     @ObservationIgnored private var isTicketConfirmed: Bool
+    /// Adevărat de la primul `unknown_device` până se încheie trimiterea de după el. Încă un `unknown_device` în
+    /// acest timp ține de aceeași golire a serii și nu mai pornește nimic.
+    @ObservationIgnored private var isResending = false
+    /// Înregistrarea telefonului după o golire, când nu există bilet de trimis.
+    @ObservationIgnored private var deviceTask: Task<Void, Never>?
+    /// Confirmarea biletului aflată pe drum. O salvare care o înlocuiește pe alta o așteaptă pe aceasta, nu
+    /// trimite biletul a doua oară.
+    @ObservationIgnored private var confirmation: Task<Void, any Error>?
 
     private enum Key {
         static let ticket = "ticket"
@@ -161,6 +169,8 @@ final class AppModel {
         select(newTicket.eventID)
         if event.value?.id != newTicket.eventID { event = .loading }
         defaults.set(try? JSONEncoder().encode(newTicket), forKey: Key.ticket)
+        // Răspunsul pentru biletul de dinainte nu mai spune nimic despre acesta.
+        cancelConfirmation()
         ticketProblem = nil
         isTicketConfirmed = true
         // Pleacă favoriții aleși înainte de bilet. Și o listă goală se trimite: serverul poate avea încă
@@ -171,6 +181,8 @@ final class AppModel {
     /// Festivalul rămâne ales, deci programul se vede în continuare; favoriții lui se șterg odată cu biletul.
     func removeTicket() {
         saveTask?.cancel()
+        cancelConfirmation()
+        isResending = false
         if let eventID = ticket?.eventID { storeFavourites([], for: eventID) }
         ticket = nil
         favouritesSaveFailed = false
@@ -325,7 +337,11 @@ final class AppModel {
         saveTask = Task { [service] in
             do {
                 try await Task.sleep(for: .milliseconds(400))
-                if !isTicketConfirmed { try await confirm(ticket) }
+                if !isTicketConfirmed {
+                    try await confirmOnce(ticket)
+                    // Înlocuită cât aștepta biletul: favoriții pleacă din salvarea nouă, cu lista de acum.
+                    try Task.checkCancellation()
+                }
                 try await service.saveFavourites(ids, eventID: ticket.eventID)
                 if !Task.isCancelled { favouritesSaveFailed = false }
             } catch {
@@ -334,7 +350,23 @@ final class AppModel {
                 // Poate serverul nu mai știe telefonul: următoarea încercare ia totul de la capăt.
                 isTicketConfirmed = service.isSampleData
             }
+            // O salvare anulată lasă încheierea celei care a înlocuit-o.
+            if !Task.isCancelled { isResending = false }
         }
+    }
+
+    /// Biletul pleacă o singură dată, chiar dacă salvarea care l-a trimis e înlocuită de alta (un ecran deschis,
+    /// un favorit schimbat): confirmarea nu ține de salvare, iar salvarea nouă o așteaptă pe cea aflată pe drum.
+    private func confirmOnce(_ ticket: Ticket) async throws {
+        let task = confirmation ?? Task { try await confirm(ticket) }
+        confirmation = task
+        defer { if confirmation == task { confirmation = nil } }
+        try await task.value
+    }
+
+    private func cancelConfirmation() {
+        confirmation?.cancel()
+        confirmation = nil
     }
 
     /// Un refuz e un răspuns: se arată, iar favoriții pleacă oricum. Doar lipsa răspunsului se reîncearcă.
@@ -350,6 +382,36 @@ final class AppModel {
         isTicketConfirmed = true
     }
 
-    /// Pentru teste: așteaptă salvarea pornită de ultima modificare.
-    func waitForPendingSave() async { await saveTask?.value }
+    // MARK: Când serverul uită telefonul
+
+    /// Serverul a refuzat un eveniment cu `unknown_device`: seara a fost golită (`POST /v1/simulation/reset`) sau baza
+    /// de date a fost refăcută, deci serverul a uitat și biletul, și favoriții. Pleacă din nou, fără repornire,
+    /// o singură dată pentru fiecare golire: telefonul, biletul salvat și favoriții lui, în această ordine
+    /// (`registerTicket` înregistrează întâi telefonul). Fără bilet pleacă doar telefonul.
+    ///
+    /// Un bilet refuzat (pe alt telefon) se arată în `ticketProblem` și nu se mai cere. O eroare de rețea se reîncearcă
+    /// la următorul `unknown_device` sau la următoarea salvare. Pe telefon nu se șterge nimic.
+    func serverForgotDevice() {
+        guard !service.isSampleData, !isResending else { return }
+        isResending = true
+        guard ticket != nil else {
+            deviceTask = Task { [service] in
+                try? await service.registerDevice()
+                isResending = false
+            }
+            return
+        }
+        isTicketConfirmed = false
+        // O confirmare aflată pe drum a pornit înainte de golire (garda de mai sus oprește semnalele din timpul
+        // retrimiterii), deci poate să fi ajuns la server înaintea ei: se anulează, nu se așteaptă. Anulată, nu mai
+        // scrie nimic în model, iar salvarea care o aștepta e înlocuită chiar acum.
+        cancelConfirmation()
+        scheduleSave()
+    }
+
+    /// Pentru teste: așteaptă salvarea pornită de ultima modificare și înregistrarea de după o golire.
+    func waitForPendingSave() async {
+        await deviceTask?.value
+        await saveTask?.value
+    }
 }
