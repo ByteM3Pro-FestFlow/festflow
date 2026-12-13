@@ -631,17 +631,36 @@ Un singur `FeatureCollection`, cu coordonate `[lon, lat]`, descris complet de `d
 | `sensor` | Point | `name`, `gate_id`, `virtual` |
 | `path_node` | Point | `node_kind` (`gate`, `junction`, `entry`), opțional `zone_id` |
 | `path` | LineString | `from`, `to` (id-uri de noduri), `path_type` (`promenade` = alee principală, `alley` = alee scurtă spre o zonă), `width_m`, `length_m` |
+| `approach_zone` | Polygon | `name`, `gate_id`: intrarea publică în complex spre care duce zona |
 | `poi` | Point | `name`, `category` (`toilet`, `food`, `drink`, `shop`, `activation`, `attraction`, `service`, `medical`), `zone_id`: zona care îl conține sau perimetrul (`perimetru`); opțional `brand`, `legend`, `legend_section`, `footprint_m` (`[lățime, adâncime]`) |
 
 Membrul `festflow` de la rădăcină ține `map_id`, `map_name`, `version`, `simulated: true`, `size_m` și ancora. Cu ancora, orice client poate trece înapoi în metri; în Python: `festflow_sim.demo_map.from_geojson`, din `simulator/`.
 
-Zonele nu se suprapun: un punct cade în cel mult o zonă. Aleile trec printre zone și ating doar marginea zonei în care duc. Elementele `poi` sunt ultimele din fișier; un client care citește doar `perimeter` și `zone` nu este afectat de ele.
+Zonele nu se suprapun: un punct cade în cel mult o zonă. Aleile trec printre zone și ating doar marginea zonei în care duc. Elementele `poi` și, după ele, `approach_zone` sunt ultimele din fișier; un client care citește doar `perimeter` și `zone` nu este afectat de ele.
+
+### Zonele de apropiere
+
+O zonă de apropiere (`approach_zone`) este un poligon din afara incintei, pe un drum pe care se vine la o intrare publică. Telefonul unui vizitator cu bilet potrivește poziția cu aceste poligoane pe ultima parte a drumului și trimite doar id-ul zonei, în `approach_zone_id` de pe evenimentul `approach`, niciodată coordonate (`docs/05-localizare-geofencing.md`). Din ele backendul află spre ce poartă vine fiecare telefon.
+
+| Zonă | `gate_id` | Unde | Distanța de la poartă |
+| --- | --- | --- | --- |
+| `apropiere-vest-alee` (Aleea spre Accesul Vest) | `poarta-vest` | spre vest-nord-vest, dinspre gară | 30–335 m |
+| `apropiere-vest-gara` (Gara și parcarea Vest) | `poarta-vest` | în continuarea ei | 360–904 m |
+| `apropiere-est-faleza` (Faleza spre Accesul Est) | `poarta-est` | spre sud-sud-vest, pe faleză | 70–353 m |
+| `apropiere-est-statiune` (Drumul dinspre stațiune) | `poarta-est` | în continuarea ei | 378–941 m |
+
+- Fiecare zonă este lată de cel puțin 100 m, stă la cel puțin 10 m în afara perimetrului și la cel mult 1.000 m de poarta ei, adică în ultimul inel de distanță.
+- Zonele nu se suprapun: un telefon este în cel mult una. Între zona apropiată și cea depărtată a aceleiași intrări rămân 30 m.
+- Fiecare intrare publică în complex are cel puțin o zonă. Poarta Arenei este în interior, iar intrarea personalului nu este publică, deci nu au zone.
+- `bbox` rămâne cutia perimetrului; zonele de apropiere stau în afara ei. Un client care încadrează harta după `bbox` vede incinta ca până acum.
+- Drumurile sunt o reconstituire pentru demo, ca restul hărții: direcțiile urmează așezarea reală (gara la vest, stațiunea la sud), nu străzile.
 
 ## Mutarea hărții
 
 Ancora din `[anchor]` leagă un punct al hărții (accesul Vest) de locul lui real de pe glob, iar `bearing_deg = 20` rotește harta ca pe teren. Pentru un loc deschis de lângă hackathon se schimbă `lat`, `lon` și `bearing_deg`, apoi se regenerează harta (vezi mai jos). Testul din `simulator/` care verifică așezarea peste Nibiru trebuie actualizat odată cu ancora.
 
 ## Reguli verificate
+
 
 `map build` refuză să scrie o hartă care încalcă o regulă, iar testele din `simulator/` verifică același lucru:
 
@@ -652,7 +671,8 @@ Ancora din `[anchor]` leagă un punct al hărții (accesul Vest) de locul lui re
 - aleile nu trec prin alte zone; porțile stau pe marginea zonei lor; fiecare senzor stă în raza porții lui;
 - fiecare punct de interes are un id unic în toată harta și o categorie cunoscută, stă în perimetru și la cel puțin 1 m de marginea oricărei zone, iar `zone_id` corespunde poziției lui;
 - două puncte de interes stau la cel puțin 2 m unul de altul;
-- toaletele și standurile (`toilet`, `food`, `drink`, `shop`, `activation`) stau la cel mult 40 m de o alee sau de o zonă.
+- toaletele și standurile (`toilet`, `food`, `drink`, `shop`, `activation`) stau la cel mult 40 m de o alee sau de o zonă;
+- fiecare zonă de apropiere are cel puțin 100 m lățime, stă în afara perimetrului la cel puțin 10 m, duce la o intrare publică în complex și nu trece de 1.000 m de ea; zonele de apropiere nu se suprapun, iar fiecare intrare publică are cel puțin una.
 
 ## Cum se schimbă harta
 

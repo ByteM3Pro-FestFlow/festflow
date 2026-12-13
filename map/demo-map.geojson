@@ -1,7 +1,7 @@
 {
   "type": "FeatureCollection",
   "name": "harta-demo",
-  "festflow": {"map_id": "harta-demo", "map_name": "Harta demo FestFlow", "version": 3, "simulated": true, "size_m": [574.0, 462.0], "anchor": {"lat": 43.96691, "lon": 28.641131, "bearing_deg": 20.0, "local_m": [0.0, 432.0]}},
+  "festflow": {"map_id": "harta-demo", "map_name": "Harta demo FestFlow", "version": 4, "simulated": true, "size_m": [574.0, 462.0], "anchor": {"lat": 43.96691, "lon": 28.641131, "bearing_deg": 20.0, "local_m": [0.0, 432.0]}},
   "bbox": [28.6393921, 43.9617681, 28.6477755, 43.9671637],
   "features": [
     {"type": "Feature", "properties": {"kind": "perimeter", "id": "perimetru", "name": "Promenada Nibiru", "area_m2": 232670, "monitor_circle": {"center": [28.643635, 43.9643267], "radius_m": 369}}, "geometry": {"type": "Polygon", "coordinates": [[[28.6393921, 43.9634595], [28.6395709, 43.9631826], [28.6423334, 43.9627437], [28.6440152, 43.9621867], [28.6456077, 43.9617681], [28.6467414, 43.9640177], [28.6473493, 43.9641452], [28.6477755, 43.9649909], [28.6476564, 43.9652808], [28.6463684, 43.9656194], [28.6460234, 43.9655664], [28.6439157, 43.9661205], [28.6437881, 43.9664988], [28.6412589, 43.9671637], [28.6393921, 43.9634595]]]}},
@@ -263,6 +263,10 @@
     {"type": "Feature", "properties": {"kind": "poi", "id": "spital-scena-centrala", "name": "Spital", "category": "medical", "zone_id": "scena-centrala", "legend_section": "Facilități"}, "geometry": {"type": "Point", "coordinates": [28.6463028, 43.9652631]}},
     {"type": "Feature", "properties": {"kind": "poi", "id": "spital-gradini", "name": "Spital", "category": "medical", "zone_id": "perimetru", "legend_section": "Facilități"}, "geometry": {"type": "Point", "coordinates": [28.6430439, 43.96403]}},
     {"type": "Feature", "properties": {"kind": "poi", "id": "spital-est", "name": "Spital", "category": "medical", "zone_id": "perimetru", "legend_section": "Facilități"}, "geometry": {"type": "Point", "coordinates": [28.645593, 43.9627019]}},
-    {"type": "Feature", "properties": {"kind": "poi", "id": "caravana-medici", "name": "Caravana cu medici", "category": "medical", "zone_id": "perimetru", "legend_section": "Facilități"}, "geometry": {"type": "Point", "coordinates": [28.6458158, 43.9631203]}}
+    {"type": "Feature", "properties": {"kind": "poi", "id": "caravana-medici", "name": "Caravana cu medici", "category": "medical", "zone_id": "perimetru", "legend_section": "Facilități"}, "geometry": {"type": "Point", "coordinates": [28.6458158, 43.9631203]}},
+    {"type": "Feature", "properties": {"kind": "approach_zone", "id": "apropiere-vest-alee", "name": "Aleea spre Accesul Vest", "gate_id": "poarta-vest"}, "geometry": {"type": "Polygon", "coordinates": [[[28.6370112, 43.9674184], [28.640524, 43.9664949], [28.6410354, 43.9675098], [28.6375226, 43.9684332], [28.6370112, 43.9674184]]]}},
+    {"type": "Feature", "properties": {"kind": "approach_zone", "id": "apropiere-vest-gara", "name": "Gara și parcarea Vest", "gate_id": "poarta-vest"}, "geometry": {"type": "Polygon", "coordinates": [[[28.6302515, 43.9690038], [28.6365746, 43.9673416], [28.6372565, 43.9686947], [28.6309334, 43.9703569], [28.6302515, 43.9690038]]]}},
+    {"type": "Feature", "properties": {"kind": "approach_zone", "id": "apropiere-est-faleza", "name": "Faleza spre Accesul Est", "gate_id": "poarta-est"}, "geometry": {"type": "Polygon", "coordinates": [[[28.6435925, 43.9593479], [28.6449976, 43.9589786], [28.6461824, 43.9613297], [28.6447773, 43.961699], [28.6435925, 43.9593479]]]}},
+    {"type": "Feature", "properties": {"kind": "approach_zone", "id": "apropiere-est-statiune", "name": "Drumul dinspre stațiune", "gate_id": "poarta-est"}, "geometry": {"type": "Polygon", "coordinates": [[[28.6408438, 43.9544197], [28.6427173, 43.9539272], [28.645104, 43.9586633], [28.6432304, 43.9591558], [28.6408438, 43.9544197]]]}}
   ]
 }

@@ -140,17 +140,10 @@ final class ActivationNotifier: NSObject {
     }
 
     private static func bundledActivations() -> [ActivationPlace] {
-        guard let url = Bundle.main.url(forResource: "demo-map", withExtension: "geojson"),
-            let file = try? JSONDecoder().decode(MapFile.self, from: Data(contentsOf: url))
-        else { return [] }
-        return file.features.compactMap { feature in
-            let properties = feature.properties
-            guard properties.kind == "poi", properties.category == "activation", let id = properties.id,
-                let name = properties.name, let coordinates = feature.geometry.point
-            else { return nil }
-            return ActivationPlace(
-                activation: Activation(id: id, name: name, location: coordinates), brand: properties.brand,
-                zoneID: properties.zoneId)
+        MapPlace.bundled.filter { $0.category == .activation }.map { place in
+            ActivationPlace(
+                activation: Activation(id: place.id, name: place.name, location: place.location), brand: place.brand,
+                zoneID: place.zoneID)
         }
     }
 }
@@ -172,46 +165,4 @@ extension ActivationNotifier: UNUserNotificationCenterDelegate {
         let walk = userInfo[Self.walkKey] as? Double
         await MainActor.run { opened(id, distance: distance, walk: walk) }
     }
-}
-
-/// Din harta comună, doar ce trebuie pentru punctele de interes.
-private struct MapFile: Decodable {
-    struct Feature: Decodable {
-        struct Properties: Decodable {
-            let kind: String?
-            let id: String?
-            let name: String?
-            let category: String?
-            let brand: String?
-            let zoneId: String?
-
-            private enum CodingKeys: String, CodingKey {
-                case kind, id, name, category, brand
-                case zoneId = "zone_id"
-            }
-        }
-
-        struct Geometry: Decodable {
-            /// Nil pentru poligoane și linii.
-            let point: GeoPoint?
-
-            private enum CodingKeys: CodingKey { case type, coordinates }
-
-            init(from decoder: any Decoder) throws {
-                let container = try decoder.container(keyedBy: CodingKeys.self)
-                guard try container.decode(String.self, forKey: .type) == "Point",
-                    let pair = try? container.decode([Double].self, forKey: .coordinates), pair.count >= 2
-                else {
-                    point = nil
-                    return
-                }
-                point = GeoPoint(latitude: pair[1], longitude: pair[0])
-            }
-        }
-
-        let properties: Properties
-        let geometry: Geometry
-    }
-
-    let features: [Feature]
 }

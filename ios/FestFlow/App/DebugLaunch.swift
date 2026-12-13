@@ -18,6 +18,8 @@ import Foundation
 /// - `-FFZone <id zonă>`: împreună cu `-FFTab map`, harta pornește cu zona aleasă (citit în `VenueMapScreen.swift`).
 /// - `-FFInterests <id activare>`: împreună cu `-FFTab map`, deschide lista de activări, cu aceasta marcată
 ///   „Mă interesează” și cu un interval de o oră, de la a doua oră a serii (citit în `ActivationInterestsView.swift`).
+/// - `-FFPlaces <categorie>`, `-FFPlace <id loc>`, `-FFPlaceList YES`: împreună cu `-FFTab map`, harta pornește cu
+///   filtrul de locuri, cu un loc ales sau cu lista de locuri deschisă (citit în `VenueMapScreen.swift`).
 /// - `-FFColoring crowding`: împreună cu `-FFTab map`, harta pornește colorată după aglomerație (tot acolo).
 enum DebugLaunch {
     private static var arguments: UserDefaults { .standard }
