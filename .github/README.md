@@ -115,7 +115,6 @@ Ca `KNOWN` din `test_golden_evening.py`. Pentru aceste celule, proba scrie un r�
 | Issue | Celula | Backend | Așteptat |
 | --- | --- | --- | --- |
 | #292 | `arrivals 2025-07-12T15:00:00Z ticket`, doar în trecerea `exact` (în `contract` ambele sunt ascunse) | 9 telefoane | 1 |
-| #293 | `sensors senzor-poarta-{arena,est,vest} out` | 1027 / 298 / 399 | 1055 / 323 / 454 |
 
 Când una dintre părți se repară, intrarea se scoate din `KNOWN` în `e2e_compare.py`, împreună cu cazul ei din autotest (`python3 .github/scripts/e2e_compare.py selftest --verbose`).
 
