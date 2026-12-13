@@ -20,7 +20,7 @@
   "$defs": {
     "ApproachEvent": {
       "type": "object",
-      "description": "Telefonul unui vizitator cu bilet a trecut un prag de distanță pe drumul spre\nlocație sau a intrat într-o zonă de apropiere. Nu conține coordonate, doar\ndistanța, ETA și, dacă este cazul, id-ul zonei de apropiere.\n\nUn telefon aflat într-o zonă de apropiere poate trimite un `approach` și fără să\nfi trecut un prag nou, cel mult o dată pe seară pentru fiecare zonă. Pentru\nserver contează ultimul `approach` al telefonului: unul fără `approach_zone_id`\nîl scoate din cifrele porții spre care ducea zona.\n",
+      "description": "Telefonul unui vizitator cu bilet a trecut un prag de distanță pe drumul spre\nlocație sau a intrat într-o zonă de apropiere. Nu conține coordonate, doar\ndistanța, ETA și, dacă este cazul, id-ul zonei de apropiere.\n\nUn telefon aflat într-o zonă de apropiere poate trimite un `approach` și fără să\nfi trecut un prag nou, cel mult o dată pe seară pentru fiecare zonă. Pentru\nintrarea spre care vine telefonul contează ultimul lui `approach` care numește o\nzonă, trimis în seara aceea, după ultima ieșire: un `approach` de după, fără\n`approach_zone_id`, îi schimbă inelul, nu și intrarea.\n",
       "required": [
         "id",
         "device_id",
