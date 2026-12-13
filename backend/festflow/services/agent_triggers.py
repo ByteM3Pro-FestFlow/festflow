@@ -21,6 +21,10 @@ Regulile, în ordine; prima care se potrivește câștigă:
    verifică apelantul înainte de `pick` (pasul 2 al buclei); fără tablou la zi, `pick` nu se
    cheamă.
 
+Propoziția declanșatorului (`Trigger.sentence`) numește o problemă doar prin id, cu „nouă” sau
+„agravată”, și un incident doar prin fel și id: descrierea problemei, eticheta incidentului și
+orice cifră despre vizitatori stau în document, sub același id, nu în propoziție.
+
 Ce nu spune proiectul și s-a hotărât aici:
 
 - Pragurile se compară cu o toleranță de 1e-9, ca `0.67 + 0.15` (în virgulă mobilă `0.8200000000000001`) să ajungă la `0.82`: o problemă
@@ -40,6 +44,8 @@ from festflow import config, schemas
 # Incidentele care pornesc singure un apel (regula 1) și stările în care încă se lucrează la ele.
 URGENT_INCIDENTS = frozenset({"medical", "security"})
 ACTIVE_STATES = frozenset({"open", "responding", "working"})
+# Felul unui incident, în propoziția declanșatorului.
+INCIDENT_WORDS = {"medical": "medical", "security": "de securitate"}
 # Toleranța la compararea gravităților, care sunt numere cu virgulă.
 EPSILON = 1e-9
 
@@ -89,12 +95,17 @@ class Trigger:
         return schemas.DecisionTrigger(kind="heartbeat")
 
     def sentence(self) -> str:
-        """Propoziția, scrisă de cod, care spune modelului de ce este chemat."""
+        """Propoziția, scrisă de cod, care spune modelului de ce este chemat.
+
+        Numește problema sau incidentul doar prin id (și felul incidentului), fără descriere,
+        etichetă sau cifre: modelul le citește în document, sub același id.
+        """
         if self.problem is not None:
             state = "agravată" if self.worsened else "nouă"
-            return f"problemă {state} „{self.problem.summary}”."
+            return f"problemă {state}, cu id-ul „{self.problem.id}” din `problems`."
         if self.incident is not None:
-            return f"incident nou „{self.incident.label}”."
+            kind = INCIDENT_WORDS.get(self.incident.kind, self.incident.kind)
+            return f"incident {kind} nou, cu id-ul „{self.incident.id}” din `incidents`."
         return "verificarea periodică."
 
 

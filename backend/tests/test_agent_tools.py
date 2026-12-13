@@ -212,6 +212,9 @@ def test_to_action_rejects_with_a_tool_error(name, arguments, fragment):
         to_action(name, arguments)
     assert fragment in caught.value.message
     assert str(caught.value) == caught.value.message
+    # Orice refuz începe la fel, o singură dată.
+    assert caught.value.message.startswith("Unealta a fost refuzată: ")
+    assert caught.value.message.count("refuzată") == 1
 
 
 @pytest.mark.parametrize(
@@ -232,6 +235,24 @@ def test_an_integer_valued_float_is_the_integer(name, arguments, field, value):
 
 def test_a_message_at_the_limit_passes():
     assert to_action("notify_visitors", {**NOTIFY, "message": "ă" * 180}).message == "ă" * 180
+
+
+@pytest.mark.parametrize(
+    ("number", "text"),
+    [(0, "0 chei"), (1, "1 cheie"), (2, "2 chei"), (7, "7 chei"), (19, "19 chei"),
+     (20, "20 de chei"), (50, "50 de chei"), (100, "100 de chei"), (101, "101 chei"),
+     (119, "119 chei"), (120, "120 de chei"), (200, "200 de chei"), (1001, "1001 chei"),
+     (1020, "1020 de chei")],
+)
+def test_numbers_take_de_where_romanian_needs_it(number, text):
+    assert agent_tools.count(number, "cheie", "chei") == text
+
+
+def test_tool_descriptions_say_decision():
+    descriptions = " ".join(tool["description"] for tool in TOOLS)
+    assert "hotărâr" not in descriptions
+    [ask] = [tool for tool in TOOLS if tool["name"] == "ask_human"]
+    assert "doar când decizia depinde" in ask["description"]
 
 
 def test_tool_errors_are_romanian_and_carry_no_validation_dump():
@@ -279,15 +300,19 @@ def test_no_action_with_empty_evidence_and_ask_human():
     ("name", "arguments", "fragment"),
     [
         ("finish_decision", {"summary": "a" * 201, "reasoning": "x", "evidence": []},
-         "`summary` are 201 de caractere, iar limita este 200"),
+         "`summary` are 201 caractere, iar limita este 200"),
         ("finish_decision", {"summary": "x", "reasoning": "a" * 1001, "evidence": []},
-         "`reasoning` are 1001 de caractere, iar limita este 1000"),
+         "`reasoning` are 1001 caractere, iar limita este 1000"),
         ("ask_human", {"question": "a" * 301, "reasoning": "x", "evidence": []},
-         "`question` are 301 de caractere, iar limita este 300"),
+         "`question` are 301 caractere, iar limita este 300"),
         ("no_action", {"reasoning": "", "evidence": []}, "`reasoning` nu poate fi gol"),
         ("finish_decision", {"summary": " ", "reasoning": "x", "evidence": []}, "`summary` nu poate"),
         ("no_action", {"reasoning": "x", "evidence": [f"k{i}" for i in range(7)]},
-         "limita este 6"),
+         "`evidence` are 7 chei, iar limita este 6"),
+        ("no_action", {"reasoning": "x", "evidence": [f"k{i}" for i in range(50)]},
+         "`evidence` are 50 de chei, iar limita este 6"),
+        ("finish_decision", {"summary": "a" * 220, "reasoning": "x", "evidence": []},
+         "`summary` are 220 de caractere, iar limita este 200"),
         ("no_action", {"reasoning": "x", "evidence": "gate.queue@gate:poarta-vest"}, "listă"),
         ("no_action", {"reasoning": "x", "evidence": [3]}, "listă"),
         ("no_action", {"reasoning": 3, "evidence": []}, "trebuie să fie un text"),
@@ -300,6 +325,8 @@ def test_to_terminal_rejects(name, arguments, fragment):
     with pytest.raises(ToolError) as caught:
         to_terminal(name, arguments, FACTS)
     assert fragment in caught.value.message
+    assert caught.value.message.startswith("Unealta a fost refuzată: ")
+    assert caught.value.message == agent_tools.REFUSED + caught.value.detail
 
 
 def test_unknown_evidence_keys_are_listed_alone():

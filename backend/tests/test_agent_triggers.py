@@ -6,6 +6,7 @@ verificare la 600 de secunde, pauză minimă 60 de secunde).
 
 import ast
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -185,9 +186,11 @@ def test_decision_trigger_and_sentence():
         "problem_kind": "gate_understaffed",
         "place": {"kind": "gate", "id": "poarta-vest"},
     }
-    assert found.sentence() == "problemă nouă „Poarta Vest are nevoie de 2 angajați”."
+    assert found.sentence() == (
+        "problemă nouă, cu id-ul „gate-understaffed:poarta-vest” din `problems`.")
     worse = run([problem(severity=0.9, summary="Lipsă")], {VEST: 0.7}, last=ago(1000))
-    assert worse.sentence() == "problemă agravată „Lipsă”."
+    assert worse.sentence() == (
+        "problemă agravată, cu id-ul „gate-understaffed:poarta-vest” din `problems`.")
 
     urgent = run(incidents=[incident(label="Leșin la Arena")], last=ago(1))
     assert urgent.decision_trigger().model_dump(exclude_none=True) == {
@@ -195,11 +198,31 @@ def test_decision_trigger_and_sentence():
         "incident_id": "incident-1",
         "place": {"kind": "zone", "id": "arena"},
     }
-    assert urgent.sentence() == "incident nou „Leșin la Arena”."
+    assert urgent.sentence() == "incident medical nou, cu id-ul „incident-1” din `incidents`."
+    security = run(incidents=[incident(id="incident-12", kind="security", label="Ceartă")],
+                   last=ago(1))
+    assert security.sentence() == (
+        "incident de securitate nou, cu id-ul „incident-12” din `incidents`.")
 
     heartbeat = Trigger(kind="heartbeat")
     assert heartbeat.decision_trigger().model_dump(exclude_none=True) == {"kind": "heartbeat"}
     assert heartbeat.sentence() == "verificarea periodică."
+
+
+def test_the_sentence_carries_no_summary_label_or_figure():
+    # Descrierea și eticheta pot purta cifre despre vizitatori; propoziția nu le citează.
+    summary = "Zona Arena are 4.812 oameni, 97% din capacitate"
+    found = run([problem(summary=summary, severity=0.8)], last=ago(1000))
+    worse = run([problem(summary=summary, severity=0.9)], {VEST: 0.7}, last=ago(1000))
+    urgent = run(incidents=[incident(label="Leșin la Arena, 312 oameni în jur")], last=ago(1))
+    for trigger, text in ((found, summary), (worse, summary),
+                          (urgent, "Leșin la Arena, 312 oameni în jur")):
+        sentence = trigger.sentence()
+        assert text not in sentence
+        for figure in ("4.812", "4812", "97", "312", "0.8", "0.9"):
+            assert figure not in sentence
+        # Singurele cifre sunt cele din id.
+        assert not re.search(r"\d", re.sub(r"„[^”]*”", "", sentence))
 
 
 def test_settings_come_from_the_environment():
