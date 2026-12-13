@@ -2,6 +2,60 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: scorul și prognoza dispecerului nu mai mint (#258, #260, #262, parte din #268)
+
+**Stare:** gata, cu câte un test de regresie pentru fiecare reparație, picat pe codul de dinainte și trecut după. Seara de aur (`seara-mica`) nu s-a schimbat; nicio tragere nouă din generatoarele comune.
+
+- **Închiderea porților nu mai crește scorul (#258).** O poartă închisă la care stau oameni la coadă intră în scor: așteptarea ei este cât stau deja la poarta închisă plus cât ar dura coada la redeschidere, și apare în `max_gate_wait_s` și în `gates[].wait_s`. Poarta păstrează nevoia pe care ar avea-o dacă s-ar redeschide acum, cel puțin `disp_gate_min` („Poartă închisă cu coadă la …”). Cei trimiși spre altă intrare (de la coada porții care se închide sau ajunși la ea cât e închisă) își adună minutele pierdute pe drum în cheia nouă `gate_diverted_person_minutes`, din `score` și din `series`. „Poartă blocată” se judecă tot după intrările rămase deschise.
+- **De ce nevoia porții închise nu este doar minimul.** Cu nevoia de `disp_gate_min`, în scenariul din #258 („Seară plină”, ambele intrări închise 19:00–20:00), închiderea tot ar fi îmbunătățit scorul: acoperirea medie pe oră 0,52 față de 0,43 cu porțile deschise, iar minutele-om lipsă 335 față de 437,5. Cu nevoia pe care ar avea-o poarta la redeschidere, cifrele de la 20:00 sunt:
+
+  | „Seară plină”, 19:00–20:00 | Porți deschise | O intrare închisă | Ambele închise |
+  | --- | ---: | ---: | ---: |
+  | Acoperire medie în ora închiderii | 0,428 | 0,310 | 0,197 |
+  | Minute-om lipsă | 437,5 | 501,0 | 1194,0 |
+  | Așteptarea maximă la o poartă (s) | 58 | 400 | 5794 |
+  | Minute-om pierdute pe drum spre altă intrare | 0,0 | 14573,6 | 0,0 |
+
+  Cele 5794 s, refăcute de mână: Acces rapid Vest s-a închis la 19:00, coada s-a format 15,5 s mai târziu, la 20:00 avea 1326 de oameni la 3 culoare × 12 oameni pe minut, deci 3584,5 s + 1326 ÷ 36 × 60 s = 5794,5 s.
+- **Omul de la poartă redevine culoar (#260)** după un incident la poarta lui de bază, rezolvat, pierdut sau închis de mână. Verificarea `staffing` rămâne verde.
+- **Personalul trimis de mână pe o alee aglomerată este steward (#262)** când ajunge, dacă aleea are atunci nevoie de stewarzi: e numărat la `present`, grăbește mersul, iar dispecerul nu mai trimite alții. Cine răspunde la un incident acolo nu este steward.
+- **Prognoza sosirilor:** un grup trimis spre altă intrare nu mai apare de două ori în lista celor pe drum (cu „Seară cu provocări” și Acces rapid Vest închisă la 19:31, prognoza pentru Est era cu până la 39 de oameni prea mare), iar grupurile care nu vin (cele care nu mai vin deloc și cele care ar ajunge după închidere) nu mai sunt numărate (#268).
+- **Virgulă zecimală** în textele dispecerului: jurnal, `needs[].detail`, `challenges[].text` („așteptare 1,3 min”) (#268).
+- **„Seară cu provocări”, scorul la sfârșitul serii**, înainte și după (aceeași seară, aceleași 92 de mutări, aceeași amprentă a serii):
+
+  | Cifră | Dispecer pornit, înainte | după | Dispecer oprit, înainte | după |
+  | --- | ---: | ---: | ---: | ---: |
+  | Provocări rezolvate / pierdute | 7 / 0 | 7 / 0 | 2 / 5 | 2 / 5 |
+  | Timp mediu de răspuns (s) | 145 | 145 | — | — |
+  | Așteptarea maximă la o poartă (s) | 115 | 115 | 285 | 285 |
+  | Minute-om lipsă | 126,0 | 126,0 | 2411,5 | 2411,5 |
+  | Mutări | 92 | 92 | 0 | 0 |
+  | Minute-om pierdute pe drum spre altă intrare | — | 54,9 | — | 52,2 |
+
+  Singura cifră nouă vine din „Poartă blocată” de la 00:20: cei care ajung la Acces rapid Est cât e blocată merg spre Vest. Coada de la Est era goală la 00:20, deci nimeni nu a așteptat la poarta închisă, iar provocarea se încheie ca înainte („rezolvată”, la 00:35, cu „așteptarea cea mai lungă: 0,0 min”). Prognoza fără grupurile care nu vin nu a schimbat nicio hotărâre a dispecerului în această seară.
+- **Oameni × minute la intrări** (`gates.queue_person_minutes` în `festflow-sim score`, `gate_queue_person_minutes` în linia de timp) cuprind acum și minutele pierdute pe drumul ocolit pe lângă o poartă închisă, adică `gate_diverted_person_minutes` din motor până în acel moment. Pentru vizitator, ocolul este timp pierdut la intrare, ca statul la coadă. Partea aceasta apare și separat, în `gates.diverted_person_minutes` și în cheia nouă din linia de timp `gate_diverted_person_minutes`.
+- **Reperele** `baselines/seara-provocari.on.json` și `.off.json` sunt regenerate cu `festflow-sim score --write-baseline`. Seara și hotărârile sunt aceleași; se mișcă doar oamenii × minute la intrări, cu minutele celor care au ocolit Estul blocat la 00:20:
+
+  | Cifră | Pornit, înainte | după | Oprit, înainte | după |
+  | --- | ---: | ---: | ---: | ---: |
+  | `gates.queue_person_minutes` | 1468,0 | 1522,9 | 2764,0 | 2816,2 |
+  | `gates.diverted_person_minutes` (nou) | — | 54,9 | — | 52,2 |
+  | `timeline.gate_queue_person_minutes` | | +54,9 din punctul de la 00:30 | | +52,2 din punctul de la 00:30 |
+  | `timeline.gate_diverted_person_minutes` (nou) | — | 0 până la 00:20, apoi 54,9 | — | 0 până la 00:20, apoi 52,2 |
+
+  Celelalte cifre nu s-au schimbat: acoperire medie 0,979 / 0,532, minute-om lipsă 126,0 / 2411,5, așteptarea maximă la porți 115 / 285 s, provocări rezolvate 7 / 2 și pierdute 0 / 5, mutări 92 / 0.
+- **Teste:** `tests/test_dispatch.py`, secțiunea „score integrity”, plus serile întregi „Seară cu provocări”, „Seara demo” și „Seară plină”, cu dispecerul pornit, cu și fără porți închise de mână, verificate la 30 de minute.
+- **După verificare, încă șase reparații:**
+  - **Valul la o poartă** nu mai poate fi câștigat închizându-i poarta. Pe terenul gol, un val de 2.500 de oameni la Vest se pierdea după 16 minute; cu poarta Vest închisă după o secundă, se încheia „rezolvată, 0,0 min”. Acum se pierde și cu poarta închisă („așteptarea a ajuns la 12 min”). Cât poarta valului e închisă, se judecă cea mai lungă așteptare la intrări.
+  - **Poarta blocată** se judecă după toate celelalte intrări, deschise sau închise de mână. Înainte, închiderea Estului în timpul unei blocări a Vestului dădea „rezolvată, 2,5 min” cu oameni blocați afară; acum provocarea este pierdută.
+  - **Stewarzii puși dinainte:** cine stă de mână pe o alee devine steward al ei la primul ciclu după ce aleea se aglomerează. Când aglomerația trece, nu mai este steward, dar rămâne pe loc.
+  - **Poarta închisă:** așteptarea și nevoia ei se socotesc cu debitul și culoarele din clipa închiderii. Șase oameni adăugați la o poartă închisă nu-i mai scad așteptarea (înainte 1538 s → 1335 s).
+  - **Dispecerul și porțile închise:** nu trimite și nu ține la o poartă închisă mai mult de `disp_gate_min` oameni (câmpul `aim` al nevoii). Scorul păstrează nevoia întreagă.
+  - **Teste noi** pentru trei mutații care supraviețuiau: filtrul porților la „Poartă blocată”, legarea ca steward la sosire și sosirile de după închidere în prognoză.
+- **Citirile nu mai schimbă seara.** `challenges_status()` (și deci `status()`) aducea la zi munca făcută la provocări în clipa citirii, iar suma împărțită altfel dădea altă seară: două rulări cu 600 de oameni, seed 4242 și cinci provocări, una citită la 0,773 s și una necitită, nu mai ajungeau la aceeași stare la 23:30. Acum citirea arată munca și cei prezenți de acum fără să le scrie. Fiecare citire (`status`, `staffing_status`, `challenges_status`, `queues_status`, `frame`, `series`, `inspect` pe om, angajat, grup, val, poartă, zonă, alee și regiune, `hello`) are un test cu amprenta stării înainte și după; `check_consistency` scrie doar în jurnal și în propria evidență. Seara de aur, reperele și amprentele de la sfârșitul serii pentru „Seară mică”, „Seară cu provocări” și „Seara demo” sunt aceleași.
+- **`staff` cu un id repetat** (`dispatch`, `release`, `remove`) este refuzat („id repetat”) și nu schimbă nimic. Înainte, `remove` scotea primul om și se oprea cu eroare internă la al doilea, iar `dispatch` și `release` treceau.
+- **Cea mai lungă așteptare poate ieși mai mică cu o poartă închisă:** cu poarta valului închisă, valul ocolește spre Est și sosește mai rar acolo. De aceea `max_gate_wait_s` iese 738 s, față de 953 s fără închidere, iar minutele-om lipsă 162,5 față de 163,0. Costul se vede în oameni × minute la intrări, care includ ocolul: 42.487 față de 20.967.
+
 ## 13 decembrie 2026: scorul unei seri, fără camera de control (#239, pasul S5a)
 
 **Stare:** gata, cu teste. Motorul, scenariile, seara de aur și `PROTOCOL.md` sunt neatinse; nicio cifră a serii nu s-a schimbat.

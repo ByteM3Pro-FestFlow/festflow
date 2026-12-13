@@ -118,9 +118,10 @@ Codul este în `engine/dispatch.py`. Totul se întâmplă pe o grilă de 30 de s
 
 | Unde | De câți oameni e nevoie |
 | --- | --- |
-| Poartă deschisă | Câte culoare trebuie ca așteptarea celor de la coadă să nu treacă de țintă și ca poarta să țină pasul cu sosirile, cele din ultimele cinci minute și cele așteptate în următoarele cinci; cel puțin minimul din setări |
+| Poartă deschisă | Câte culoare trebuie ca așteptarea celor de la coadă să nu treacă de țintă și ca poarta să țină pasul cu sosirile, cele din ultimele cinci minute și cele așteptate în următoarele cinci (fără grupurile care nu vor veni); cel puțin minimul din setări |
+| Poartă închisă cu coadă | În scor: cât ar cere dacă s-ar redeschide acum, cu culoarele din clipa închiderii, cel puțin minimul din setări („Poartă închisă cu coadă la …”). Închiderea unei porți nu face să dispară nici oamenii de la coada ei, nici personalul de care au nevoie. Dispecerul ține totuși acolo doar minimul: o poartă închisă nu servește pe nimeni. Închisă și fără coadă: nimic |
 | Zonă | Un om de securitate la un număr de vizitatori (implicit 600), de la jumătatea acestui număr în sus; încă doi la o evacuare |
-| Alee | Un steward de la 1,2 oameni pe metru pătrat, doi de la dublu. Un steward ajuns pe alee mărește viteza de mers cu un sfert, doi cu jumătate |
+| Alee | Un steward de la 1,2 oameni pe metru pătrat, doi de la dublu. Un steward ajuns pe alee mărește viteza de mers cu un sfert, doi cu jumătate. Contează și cine stă de mână într-un punct al aleii, cât timp aleea are nevoie de stewarzi; după aceea rămâne unde a fost pus |
 | Incident | Câți medici sau oameni de securitate cere provocarea |
 
 **Dispecerul**, când este pornit (`dispatcher` din setări), acoperă nevoile în ordinea gravității:
@@ -131,13 +132,22 @@ Codul este în `engine/dispatch.py`. Totul se întâmplă pe o grilă de 30 de s
 4. Când nevoia dispare, omul se întoarce la postul lui de bază sau la patrulare.
 5. Pe cei trimiși de mână nu îi mută până nu sunt eliberați.
 6. Când sunt mai multe incidente deodată, fiecare primește primul om înainte ca vreunul să îl primească pe al doilea; un incident fără nimeni poate lua un om de la unul care are cel puțin doi.
-7. Un om acoperă un singur lucru: cine răspunde la un incident de lângă o poartă nu este numărat și ca un culoar al ei.
+7. Un om acoperă un singur lucru: cine răspunde la un incident de lângă o poartă nu este numărat și ca un culoar al ei; după incident redevine culoar, chiar dacă poarta este postul lui de bază.
 
 Fiecare mutare apare în jurnal cu motivul ei, de exemplu „Trimit Securitate 4 (patrulare) la Val așteptat la Acces rapid Vest: coadă 96, așteptare 1,3 min, sosiri 27/min, așteptate 273/min”.
 
 **Provocările** se pornesc din pagină sau dintr-un scenariu și se încheie cu „rezolvată” sau „pierdută”: urgență medicală, incident de securitate, val la o poartă, mulțime spre o zonă, personal redus, poartă blocată. Regulile fiecăreia sunt în `PROTOCOL.md`. Un incident nu rămâne deschis la nesfârșit: dacă nu ajunge nimeni până la termen, sau dacă cei care lucrau la el pleacă și nu mai vine nimeni în același termen, este pierdut; la sfârșitul serii, tot ce a rămas deschis este pierdut. Scenariul „Seară cu provocări” pornește dispecerul și îi dă șapte la ore fixe.
 
-**Scorul** arată cât de bine merge: partea de nevoi acoperite, minutele în care a lipsit câte un om, cea mai lungă așteptare la o poartă, provocările rezolvate și pierdute, timpul mediu de răspuns.
+**Scorul** arată cât de bine merge: partea de nevoi acoperite, minutele în care a lipsit câte un om, cea mai lungă așteptare la o poartă, minutele pierdute de cei trimiși spre altă intrare, provocările rezolvate și pierdute, timpul mediu de răspuns. Închiderea unei porți nu mai ascunde oamenii afectați:
+
+- **Așteptarea la o poartă** este coada împărțită la debit. La o poartă închisă cu coadă este cât stau oamenii deja la poarta închisă (de când s-a închis sau, dacă coada s-a format mai târziu, de atunci) plus cât ar dura coada dacă poarta s-ar redeschide acum, la debitul din clipa închiderii (culoarele sau oamenii adăugați la o poartă închisă nu o scurtează). Asta intră în „cea mai lungă așteptare la o poartă” și în `wait_s` din tabelul porților.
+- **Minutele celor trimiși spre altă intrare** (`gate_diverted_person_minutes`): cine stă la coada unei intrări care se închide, sau ajunge la ea cât e închisă, merge 8–14 minute până la cealaltă. Minutele acestea, înmulțite cu numărul de oameni, se adună în scor; până acum nu apăreau nicăieri, pentru că oamenii erau din nou „pe drum”.
+- **Poarta blocată** (provocarea) se judecă după toate celelalte intrări, deschise sau închise de mână: închiderea porții blocate este provocarea însăși, dar a celeilalte nu ascunde pe nimeni.
+- **Valul la o poartă** (provocarea) este despre oamenii lui: cât poarta lui e închisă, se judecă cea mai lungă așteptare la intrări, iar valul nu este „rezolvat” cât timp cineva din el e încă afară.
+- **Oameni × minute la intrări** (`gates.queue_person_minutes` din `festflow-sim score`) cuprind și minutele pierdute pe drumul ocolit: pentru vizitator, ocolul unei porți închise este timp pierdut la intrare, ca statul la coadă. Partea aceasta apare și separat, ca `gates.diverted_person_minutes`.
+- **Cea mai lungă așteptare poate ieși mai mică cu o poartă închisă.** Un val care face drumul ocolit sosește mai rar la cealaltă intrare, deci coada de acolo poate fi mai scurtă decât ar fi fost la poarta închisă. Pe terenul gol, un val de 2.500 de oameni a avut 953 s fără închidere și 738 s cu poarta lui închisă; minutele-om lipsă au fost 163,0, respectiv 162,5. În oameni × minute la intrări se vede însă costul: 20.967 față de 42.487.
+
+Numerele din textele dispecerului (jurnal, nevoi, provocări) au virgulă zecimală.
 
 ### Senzorii din incintă
 
@@ -289,7 +299,7 @@ Ce înseamnă fiecare cifră (timpii sunt în secunde; părțile din întreg au 
 | `staff.coverage_mean` | Media seriei pe minut `coverage`, de la 18:00 inclusiv până la 06:00 exclusiv (720 de puncte într-o seară întreagă), nu valoarea de la sfârșit; 1,0 înainte de 18:00 |
 | `staff.uncovered_staff_minutes`, `moves` | Valorile cumulate ale motorului: minutele în care a lipsit câte un om, câte mutări a hotărât dispecerul |
 | `gates.by_gate.<poartă>` | `entered`: trecerile spre interior ale porții; `queue_person_minutes`: suma, pe minutele simulate, a oamenilor de la coadă (seria `queue:<poartă>`), adică oameni × minute de așteptare; `peak_queue`: maximul aceleiași serii. Porțile complexului și poarta Arenei la fel |
-| `gates.queue_person_minutes`, `max_wait_s` | Suma pe porți; cea mai lungă așteptare la o poartă, valoarea cumulată a motorului |
+| `gates.queue_person_minutes`, `diverted_person_minutes`, `max_wait_s` | Suma pe porți plus minutele pierdute de cei trimiși spre altă intrare de o poartă închisă (pentru vizitator, ocolul este timp pierdut la intrare, ca statul la coadă); acele minute, separat (`gate_diverted_person_minutes` din motor); cea mai lungă așteptare la o poartă, valoarea cumulată a motorului |
 | `incidents.resolved`, `failed`, `cleared`, `avg_response_s` | Contoarele motorului; `avg_response_s` este `null` până răspunde cineva la o provocare |
 | `incidents.list` | Fiecare provocare, cu starea ei finală, ordonate după `started_t` și `id`. Motorul uită o provocare la zece minute după ce s-a încheiat, deci rularea le citește la fiecare minut. Una închisă de mână apare ca `cleared`. Numărul celor din listă pe fiecare stare trebuie să fie egal cu contorul motorului; altfel diferența apare în `consistency.failed`, cu id-ul `incidents` |
 | `stands` | Doar standurile la care se servește un rând (băuturi, mâncare, toalete, magazine; nu activările și atracțiile). `served`, `abandoned`, cumulate; `abandoned_share` = renunțați ÷ (serviți + renunțați); `by_kind` pe categorie, cu cea mai lungă așteptare; `by_zone` adună rândurile standurilor după zona lor (`perimetru` pe promenadă) și categorie |
@@ -300,7 +310,7 @@ Ce înseamnă fiecare cifră (timpii sunt în secunde; părțile din întreg au 
 
 Nu există o cifră unică, combinată: orice pondere ar fi arbitrară. Comparația este tabelul.
 
-**Linia de timp.** `timeline` are un punct la fiecare 600 de secunde simulate, de la t = 600 până la ultimul multiplu de 600 de dinaintea lui `until_t`, plus un punct la `until_t` când acesta nu este multiplu; `last_t` este ora ultimului punct. Cheile: `uncovered_staff_minutes`, `max_gate_wait_s`, `moves`, `gate_queue_person_minutes`, `incidents_resolved`, `incidents_failed`, `avg_response_s`, `stand_served`, `stand_abandoned`, `entered`, `coverage_mean`. Fiecare se calculează exact ca cifra de la sfârșit cu același nume, dar până în acel moment, deci ultimul punct este chiar scorul final. Toate sunt cumulate de la începutul rulării, în afară de `coverage_mean` (media de la 18:00 până atunci, cel mult până la închidere; 1,0 înainte de 18:00) și `avg_response_s` (media motorului în acel moment). Un punct depinde doar de seara de până la el: o rulare cu `--until` are aceleași puncte ca seara întreagă. `score_at(scor, t)` întoarce punctul de la `t` sau de dinainte, cu ora lui în `t`, ori `None` înainte de primul punct.
+**Linia de timp.** `timeline` are un punct la fiecare 600 de secunde simulate, de la t = 600 până la ultimul multiplu de 600 de dinaintea lui `until_t`, plus un punct la `until_t` când acesta nu este multiplu; `last_t` este ora ultimului punct. Cheile: `uncovered_staff_minutes`, `max_gate_wait_s`, `moves`, `gate_queue_person_minutes` (cu minutele ocolului incluse), `gate_diverted_person_minutes`, `incidents_resolved`, `incidents_failed`, `avg_response_s`, `stand_served`, `stand_abandoned`, `entered`, `coverage_mean`. Fiecare se calculează exact ca cifra de la sfârșit cu același nume, dar până în acel moment, deci ultimul punct este chiar scorul final. Toate sunt cumulate de la începutul rulării, în afară de `coverage_mean` (media de la 18:00 până atunci, cel mult până la închidere; 1,0 înainte de 18:00) și `avg_response_s` (media motorului în acel moment). Un punct depinde doar de seara de până la el: o rulare cu `--until` are aceleași puncte ca seara întreagă. `score_at(scor, t)` întoarce punctul de la `t` sau de dinainte, cu ora lui în `t`, ori `None` înainte de primul punct.
 
 **Repere.** Un reper este scorul unui scenariu așa cum e scris, toată seara, păstrat în `baselines/<scenariu>.<on|off>.json`: `--write-baseline` îl scrie (nu se combină cu `--set` și nici cu `--until`; o rulare cu o verificare picată sau cu o comandă refuzată nu devine reper: nu se scrie nimic, iar comanda iese cu codul 1), iar `--check-baselines` rejoacă fiecare fișier din `baselines/` și iese cu codul 1, numind fișierele și cheile care diferă. Un director `baselines/` gol sau lipsă dă tot codul 1: nimic de verificat nu înseamnă „în regulă”. `tests/test_score.py` face același lucru pentru orice fișier din director, deci un reper nou este acoperit fără alt test. Directorul se găsește ca `scenarios/`, după `FESTFLOW_SIM_DIR`; imaginea Docker îl copiază odată cu restul simulatorului.
 
