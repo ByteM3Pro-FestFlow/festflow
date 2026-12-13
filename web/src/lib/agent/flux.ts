@@ -1,7 +1,8 @@
 // Ce arată fluxul deciziilor și inspectorul: eticheta stării, butoanele, dovezile de pe card, rezultatul după 10 minute
 // și comenzile aflate în zbor. Totul e pur, ca să se poată testa fără browser; componentele doar îl afișează.
-import { plural, stareaDeciziei, textCifra, textSecunde } from "./text.ts";
-import type { Actiune, Cifra, Decizie, Raspuns, Rezultat, StareActiune } from "./tipuri";
+import { oraLocala } from "../ora.ts";
+import { numarCuSemn, plural, procentIntreg, stareaDeciziei, textCifra, textSecunde } from "./text.ts";
+import type { Actiune, CeasSerii, Cifra, Decizie, Raspuns, Rezultat, StareActiune } from "./tipuri";
 
 /**
  * Starea unei decizii este a acțiunii ei care vine întâi în ordinea: propusa, in_executie, in_anulare, aplicata,
@@ -12,22 +13,37 @@ export const stareDecizie = (d: Decizie): StareActiune | null => stareaDeciziei(
 /** `accent`: doar „Așteaptă acceptul”. `eroare`: refuzată sau eșuată. Restul, `discret`. */
 export type Ton = "accent" | "eroare" | "discret";
 /**
- * `text` este eticheta; `detaliu`, când există, se adaugă după un punct median, mai discret: „expiră în 4 min”.
+ * `text` este eticheta; `detaliu`, când există, se adaugă după un punct median, mai discret: „expiră la 21:40 · în circa 40 s”.
  * `nota` este un rând discret sub etichetă: „Anularea a fost refuzată: …”.
  */
 export type Eticheta = { text: string; ton: Ton; detaliu?: string; nota?: string };
 
 export const textEticheta = (e: Eticheta) => (e.detaliu ? `${e.text} · ${e.detaliu}` : e.text);
 
-/** Eticheta unei stări, din acțiunile aflate în ea (cel puțin una). */
-function etichetaStare(stare: StareActiune, actiuni: Actiune[]): Eticheta {
+/**
+ * Când expiră o propunere: mereu ora serii („expiră la 21:40”), iar când ceasul serii se știe, merge și are viteză,
+ * și timpul real rămas omului: minutele serii împărțite la viteză, ca la 72× să nu scrie 72 de minute când omul are
+ * un minut. Sub 90 de secunde reale în secunde, altfel în minute întregi, rotunjite în jos. Ceasul oprit: „ceasul
+ * serii stă”. Termenul trecut, cât serverul nu a spus altceva: „acum”.
+ */
+export function textExpira(laMs: number, ceas: CeasSerii | null): string {
+  const la = `expiră la ${oraLocala(laMs)}`;
+  if (!ceas || !Number.isFinite(ceas.acumMs)) return la;
+  if (!ceas.merge) return `${la} · ceasul serii stă`;
+  if (!Number.isFinite(ceas.viteza) || ceas.viteza <= 0) return la;
+  const sec = (laMs - ceas.acumMs) / ceas.viteza / 1000;
+  if (sec <= 0) return `${la} · acum`;
+  return sec < 90 ? `${la} · în circa ${Math.ceil(sec)} s` : `${la} · în circa ${Math.floor(sec / 60)} min`;
+}
+
+/** Eticheta unei stări, din acțiunile aflate în ea (cel puțin una). `ceas` este ceasul serii, pus la zi în pagină. */
+function etichetaStare(stare: StareActiune, actiuni: Actiune[], ceas: CeasSerii | null): Eticheta {
   switch (stare) {
     case "propusa": {
-      // Un termen care nu e un număr finit se tratează ca lipsă.
-      const termene = actiuni.flatMap((a) => (a.expiraInMin !== undefined && Number.isFinite(a.expiraInMin) ? [a.expiraInMin] : []));
+      // Un termen care nu e un număr finit se tratează ca lipsă; cu mai multe, cel mai apropiat.
+      const termene = actiuni.flatMap((a) => (a.expiraLaMs !== undefined && Number.isFinite(a.expiraLaMs) ? [a.expiraLaMs] : []));
       if (termene.length === 0) return { text: "Așteaptă acceptul", ton: "accent" };
-      const n = Math.max(0, Math.ceil(Math.min(...termene))) || 0;
-      return { text: "Așteaptă acceptul", ton: "accent", detaliu: n === 0 ? "expiră acum" : `expiră în ${n} min` };
+      return { text: "Așteaptă acceptul", ton: "accent", detaliu: textExpira(Math.min(...termene), ceas) };
     }
     case "in_executie":
       return { text: "Se aplică", ton: "discret" };
@@ -59,10 +75,11 @@ function etichetaStare(stare: StareActiune, actiuni: Actiune[]): Eticheta {
   }
 }
 
-export const etichetaActiune = (a: Actiune): Eticheta => etichetaStare(a.stare, [a]);
+export const etichetaActiune = (a: Actiune, ceas: CeasSerii | null = null): Eticheta => etichetaStare(a.stare, [a], ceas);
 
 /** Eticheta de pe cardul unei decizii: starea care are întâietate sau felul deciziei, când nu are acțiuni. */
-export function eticheta(d: Decizie): Eticheta {
+export function eticheta(d: Decizie, ceas: CeasSerii | null = null): Eticheta {
+  if (d.negasita) return { text: TEXT_NEGASITA, ton: "eroare" };
   if (d.fel === "fara_actiune") return { text: "Nicio acțiune", ton: "discret" };
   if (d.fel === "intrebare") return { text: "Agentul întreabă", ton: "discret" };
   const stare = stareDecizie(d);
@@ -70,14 +87,18 @@ export function eticheta(d: Decizie): Eticheta {
   return etichetaStare(
     stare,
     d.actiuni.filter((a) => a.stare === stare),
+    ceas,
   );
 }
+
+/** O comandă a primit 404: serverul nu mai are decizia. */
+export const TEXT_NEGASITA = "Decizia nu mai există pe server.";
 
 export type Butoane = { accepta: boolean; respinge: boolean; anuleaza: boolean };
 
 /** Ce poate face omul cu o decizie: acceptă sau respinge o propunere, anulează ce s-a aplicat, dacă serverul mai permite. */
 export function butoane(d: Decizie): Butoane {
-  const stare = d.fel === "actiune" ? stareDecizie(d) : null;
+  const stare = d.fel === "actiune" && !d.negasita ? stareDecizie(d) : null;
   return {
     accepta: stare === "propusa",
     respinge: stare === "propusa",
@@ -85,12 +106,15 @@ export function butoane(d: Decizie): Butoane {
   };
 }
 
+/** Eticheta datelor simulate din inspector: vine din `Decision.simulated` al fiecărei decizii. */
+export const etichetaSimulat = (d: Decizie): string | null => (d.simulat ? "Date simulate" : null);
+
 /** Numele locului din prima acțiune care are unul. */
 export const locDecizie = (d: Decizie): string | null => d.actiuni.find((a) => a.loc)?.loc?.nume ?? null;
 
 export type Filtru = "toate" | "asteapta";
 
-const asteapta = (d: Decizie) => d.fel === "actiune" && stareDecizie(d) === "propusa";
+const asteapta = (d: Decizie) => d.fel === "actiune" && !d.negasita && stareDecizie(d) === "propusa";
 
 export const filtreaza = (decizii: Decizie[], filtru: Filtru): Decizie[] => (filtru === "toate" ? decizii : decizii.filter(asteapta));
 
@@ -103,21 +127,25 @@ export const textOameni = (n: number) => plural(n, "om", "oameni");
 export const esteAngajati = (unitate?: string) => unitate === "angajați";
 
 /**
- * Cifra pe care o vede omul: o cifră despre vizitatori sub 10 devine ascunsă (chiar dacă serverul o trimite, ca să nu
- * apară niciodată un grup mai mic de 10 persoane), un număr care nu e finit sau e negativ devine lipsă, iar −0 devine 0.
- * Cifrele dovezilor și ale rezultatului sunt numărători, durate sau oameni: una negativă e o eroare a datelor, deci
- * se arată ca liniuță și nu intră în niciun verdict.
+ * Cifra pe care o vede omul: o cifră despre vizitatori sub 10 (în valoare absolută) devine ascunsă, chiar dacă serverul
+ * o trimite, ca să nu apară niciodată un grup mai mic de 10 persoane; un număr care nu e finit devine lipsă, iar −0
+ * devine 0. Un număr negativ finit rămâne cifră: contractul are cifre cu semn (o lipsă de angajați negativă înseamnă
+ * angajați în plus, o schimbare a ocupării poate scădea), deci se arată cu minus și intră în verdict.
  * Regula celor 10 ține de `vizitatori`, nu de unitate: „5 persoane” e la fel de ascuns ca „5”.
  */
 export function vizibila(c: Cifra, vizitatori: boolean): Cifra {
   if (c.fel !== "valoare") return c;
-  if (!Number.isFinite(c.n) || c.n < 0) return { fel: "lipsa" };
-  if (vizitatori && c.n > 0 && c.n < 10) return { fel: "ascuns" };
+  if (!Number.isFinite(c.n)) return { fel: "lipsa" };
+  const marime = Math.abs(c.n);
+  if (vizitatori && marime > 0 && marime < 10) return { fel: "ascuns" };
   return c.n === 0 ? { fel: "valoare", n: 0 } : c;
 }
 
+/** Culoarele de la porți: „1 culoar”, „2 culoare”, „20 de culoare”. */
+export const textCuloare = (n: number) => plural(n, "culoar", "culoare");
+
 /**
- * O cifră cu unitatea ei, cum se arată omului, după `vizibila`. Unitățile: „angajați” și „oameni” cu plural, „s” ca
+ * O cifră cu unitatea ei, cum se arată omului, după `vizibila`. Unitățile: „angajați”, „oameni” și „culoare” cu plural, „s” ca
  * durată, „%” lipit de număr, „raport” (o parte din 1) ca procent; orice altă unitate se scrie după număr.
  */
 export function textValoare(c: Cifra, unitate: string | undefined, vizitatori: boolean): string {
@@ -131,10 +159,12 @@ export function textValoare(c: Cifra, unitate: string | undefined, vizitatori: b
       return textOameni(n);
     case "s":
       return textSecunde(n);
+    case "culoare":
+      return textCuloare(n);
     case "%":
-      return `${n.toLocaleString("ro-RO")}%`;
+      return `${numarCuSemn(n)}%`;
     case "raport":
-      return `${Math.round(n * 100) || 0}%`;
+      return `${numarCuSemn(procentIntreg(n))}%`;
     default:
       return textCifra(v, unitate);
   }
@@ -155,8 +185,11 @@ export type RandText = {
   eticheta: string;
   inainte: string;
   dupa: string;
-  /** Doar când serverul spune ce sens e mai bun și ambele cifre văzute de om sunt numere, diferite. */
-  sens: "mai bine" | "mai rău" | null;
+  /**
+   * Doar când serverul spune ce sens e mai bun și ambele cifre văzute de om sunt numere. Se judecă pe cifrele afișate:
+   * două texte la fel („94% → 94%”) dau „la fel”, oricât ar diferi cifrele brute.
+   */
+  sens: "mai bine" | "mai rău" | "la fel" | null;
   angajati: boolean;
   text: string;
 };
@@ -171,13 +204,14 @@ export function randuriRezultat(r: Rezultat): RandText[] {
   return r.randuri.map((x) => {
     const inainteV = vizibila(x.inainte, x.vizitatori);
     const dupaV = vizibila(x.dupa, x.vizitatori);
-    let sens: RandText["sens"] = null;
-    if (x.maiBine && inainteV.fel === "valoare" && dupaV.fel === "valoare" && inainteV.n !== dupaV.n) {
-      const scade = dupaV.n < inainteV.n;
-      sens = scade === (x.maiBine === "scade") ? "mai bine" : "mai rău";
-    }
     const inainte = textValoare(x.inainte, x.unitate, x.vizitatori);
     const dupa = textValoare(x.dupa, x.unitate, x.vizitatori);
+    let sens: RandText["sens"] = null;
+    if (x.maiBine && inainteV.fel === "valoare" && dupaV.fel === "valoare") {
+      // Formatarea e monotonă (rotunjiri, tăieri), deci două texte diferite au aceeași ordine ca cifrele brute.
+      if (inainte === dupa) sens = "la fel";
+      else sens = dupaV.n < inainteV.n === (x.maiBine === "scade") ? "mai bine" : "mai rău";
+    }
     return {
       eticheta: x.eticheta,
       inainte,
@@ -224,7 +258,7 @@ export function termina(r: RegistruZbor, decizieId: string, raspuns: Raspuns): R
   if (!(decizieId in r.inZbor)) return r;
   return {
     inZbor: fara(r.inZbor, decizieId),
-    erori: raspuns.ok ? fara(r.erori, decizieId) : { ...r.erori, [decizieId]: raspuns.mesaj },
+    erori: raspuns.ok || raspuns.anulat ? fara(r.erori, decizieId) : { ...r.erori, [decizieId]: raspuns.mesaj },
   };
 }
 

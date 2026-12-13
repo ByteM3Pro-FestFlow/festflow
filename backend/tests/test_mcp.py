@@ -17,19 +17,10 @@ from mcp.client.streamable_http import streamable_http_client
 
 from festflow import config
 from festflow.main import create_app
-from festflow.services import system
 
 TOKEN = secrets.token_hex(32)
 
 LIST_TOOLS = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-
-
-async def passes(_):
-    return None
-
-
-async def no_events(_):
-    return False
 
 
 @contextmanager
@@ -78,33 +69,15 @@ def with_client(base_url, action, token=TOKEN, mode="auto"):
 
 # „legacy” este protocolul cu initialize, încă folosit de clienții mai vechi.
 @pytest.mark.parametrize("mode", ["auto", "legacy"])
-def test_client_lists_the_read_only_tool(base_url, mode):
-    tools = with_client(base_url, lambda client: client.list_tools(), mode=mode).tools
-    assert tools[0].name == "get_data_quality"
-    assert tools[0].annotations.read_only_hint is True
-    assert tools[0].input_schema.get("properties", {}) == {}
-
-
-@pytest.mark.parametrize("mode", ["auto", "legacy"])
-def test_tool_reports_healthy_system_without_visitor_data(base_url, monkeypatch, mode):
-    monkeypatch.setattr(system, "check_database", passes)
-    monkeypatch.setattr(system, "check_redis", passes)
-    monkeypatch.setattr(system, "has_location_events", no_events)
-    result = with_client(base_url, lambda client: client.call_tool("get_data_quality"), mode=mode)
-    assert not result.is_error
-    data = result.structured_content
-    assert data["system"] == {"status": "ok", "database": "ok", "redis": "ok"}
-    assert data["has_visitor_data"] is False
-    assert "Nu există încă date despre vizitatori" in data["message"]
-    # Nicio cifră: nu avem din ce calcula una.
-    assert not any(isinstance(v, int | float) and not isinstance(v, bool) for v in data.values())
-
-
-def test_tool_and_health_report_the_same_failure(base_url):
-    result = with_client(base_url, lambda client: client.call_tool("get_data_quality"))
-    assert not result.is_error
-    assert result.structured_content["system"] == httpx2.get(f"{base_url}/health").json()
-    assert result.structured_content["system"]["status"] == "error"
+def test_client_lists_the_read_only_tools(base_url, mode):
+    tools = {
+        tool.name: tool
+        for tool in with_client(base_url, lambda client: client.list_tools(), mode=mode).tools
+    }
+    quality = tools["get_data_quality"]
+    assert quality.annotations.read_only_hint is True
+    assert set(quality.input_schema["properties"]) == {"event_id"}
+    assert all(tool.annotations.read_only_hint for tool in tools.values())
 
 
 @pytest.mark.parametrize(

@@ -12,6 +12,7 @@ import { ID_FILTRU, idCard } from "./decizie-piese";
 import { FluxDecizii } from "./flux";
 import { Inspector } from "./inspector";
 import { ModAgent } from "./mod";
+import { DialogPin } from "./dialog-pin";
 import { CarduriPorti } from "./porti";
 import { ReguliPermanente } from "./reguli";
 import { BandaScor } from "./scor";
@@ -78,7 +79,9 @@ export function PaginaAgent() {
     // `--bara-sus` urmează înălțimea barei de instrumente din `staff/aplicatie.tsx` (min-h-13 și linia de jos).
     <div
       ref={pagina}
-      className="flex flex-col gap-4 [--bara-sus:calc(3.25rem+1px)] lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-3"
+      // `wrap-anywhere`: textele serverului (motive, titluri, reguli, refuzuri) se rup oriunde, ca un cuvânt lung să nu
+      // lărgească pagina; se moștenește în toată secțiunea.
+      className="flex flex-col gap-4 wrap-anywhere [--bara-sus:calc(3.25rem+1px)] lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-3"
     >
       {tablou.simulat && (
         <p className="flex items-center gap-1.5 text-xs font-medium lg:col-span-2 lg:row-start-1">
@@ -96,6 +99,7 @@ export function PaginaAgent() {
           mod={tablou.mod}
           stare={tablou.stare}
           onMod={comenzi.schimbaModul}
+          inZbor={tablou.modInZbor}
           langaComutator={
             <Button
               ref={butonChat}
@@ -134,16 +138,18 @@ export function PaginaAgent() {
               aleasa={decizieAleasa}
               onAlege={alege}
               comenzi={comenzi}
-              oraSerii={tablou.oraSerii}
+              ceas={tablou.ceas}
               faraDate={tablou.faraDate.decizii}
+              taiate={tablou.deciziiTaiate}
+              necitite={tablou.necitite.length}
             />
           </div>
           {/* Lipită sub bara modului; mai lungă decât ecranul, se derulează în interior. */}
           <div className="min-w-0 lg:sticky lg:top-[calc(var(--bara-sus)+var(--bara-mod,5rem))] lg:col-start-2 lg:row-start-5 lg:-m-px lg:max-h-[calc(100svh-var(--bara-sus)-var(--bara-mod,5rem)-1rem)] lg:overflow-y-auto lg:p-px">
             {decizie ? (
-              <Inspector decizie={decizie} comenzi={comenzi} oraSerii={tablou.oraSerii} onInchide={() => setDecizieAleasa(null)} />
+              <Inspector decizie={decizie} comenzi={comenzi} ceas={tablou.ceas} onInchide={() => setDecizieAleasa(null)} />
             ) : (
-              <ReguliPermanente reguli={tablou.reguli} onSterge={comenzi.stergeRegula} faraDate={tablou.faraDate.reguli} />
+              <ReguliPermanente reguli={tablou.reguli} onSterge={comenzi.stergeRegula} faraDate={tablou.faraDate.reguli} inZbor={tablou.reguliInZbor} />
             )}
           </div>
           <div className="min-w-0 lg:col-span-2 lg:row-start-3">
@@ -159,6 +165,8 @@ export function PaginaAgent() {
         agentIndisponibil={tablou.stare.fel === "indisponibil" || tablou.stare.fel === "oprit" || tablou.mod === "oprit"}
         onDecizie={laDecizieCitata}
       />
+      {/* Fereastra PIN-ului operatorului, pentru scrierile spre agent; se deschide doar când serverul cere PIN. */}
+      <DialogPin />
     </div>
   );
 }

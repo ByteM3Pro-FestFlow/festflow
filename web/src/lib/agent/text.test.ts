@@ -112,3 +112,12 @@ test("câte decizii așteaptă acceptul, cu pluralul românesc", async () => {
   for (const [n, text] of asteptat) assert.equal(textDeciziiAsteapta(n), text, String(n));
   assert.equal(textDeciziiAsteapta(0), "");
 });
+
+test("deciziile care nu au putut fi citite și lista tăiată, în cuvinte", async () => {
+  const { textNecitite, textTaiate } = await import("./text.ts");
+  assert.equal(textNecitite(0), "");
+  assert.equal(textNecitite(1), "O decizie nu a putut fi citită.");
+  assert.equal(textNecitite(2), "2 decizii nu au putut fi citite.");
+  assert.equal(textNecitite(21), "21 de decizii nu au putut fi citite.");
+  assert.equal(textTaiate(200), "Se arată cele mai noi 200 de decizii.");
+});

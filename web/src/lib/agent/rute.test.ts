@@ -88,3 +88,24 @@ test("chatul și regula nouă au textele lor pentru 404 și 409", () => {
   assert.equal(eroare("chat", { fel: "raspuns", status: 404 }).corp.cod, "negasit");
   assert.equal(TEXTE.indisponibil, "Agentul nu este disponibil acum, deci nu poate răspunde.");
 });
+
+// Paza scrierilor: originea și secțiunea întâi, apoi PIN-ul operatorului, apoi mărimea corpului, abia apoi citirea.
+test("paza unei scrieri: originea, secțiunea pornită, PIN-ul, apoi mărimea corpului", async () => {
+  const { verificaScriere } = await import("./rute.ts");
+  const bun = { altaParte: false, cuJson: true, contentType: "application/json", pornit: true, pinBun: true };
+  assert.equal(verificaScriere(bun), null);
+  assert.deepEqual(verificaScriere({ ...bun, altaParte: true, pinBun: false }), { status: 403, cod: "origine" });
+  assert.deepEqual(verificaScriere({ ...bun, contentType: "text/plain" }), { status: 403, cod: "origine" });
+  assert.equal(verificaScriere({ ...bun, cuJson: false, contentType: null }), null, "ștergerea unei reguli nu are corp");
+  assert.deepEqual(verificaScriere({ ...bun, pornit: false, pinBun: false }), { status: 404, cod: "oprit" });
+  assert.deepEqual(verificaScriere({ ...bun, pinBun: false }), { status: 401, cod: "pin" });
+  assert.equal(TEXTE.pin, "PIN greșit.");
+  // Mărimea: `Content-Length` lipsă, care nu e număr sau peste limită → 413, înainte de citire.
+  const cu = (lungime: string | null) => verificaScriere({ ...bun, lungime: { valoare: lungime, max: 200 } });
+  assert.equal(cu("17"), null);
+  assert.equal(cu("200"), null);
+  for (const l of [null, "", "abc", "201", "10485760", "-1", "1e3", "17, 17"]) assert.deepEqual(cu(l), { status: 413, cod: "prea_mare" }, String(l));
+  // PIN-ul vine înaintea mărimii: fără PIN, nici nu se spune cât de mare poate fi corpul.
+  assert.deepEqual(verificaScriere({ ...bun, pinBun: false, lungime: { valoare: "10485760", max: 200 } }), { status: 401, cod: "pin" });
+});
+

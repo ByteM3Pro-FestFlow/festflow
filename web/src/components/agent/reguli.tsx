@@ -14,12 +14,14 @@ export type PropsReguli = {
   onSterge: (id: string) => Promise<Raspuns>;
   /** De ce serverul nu a dat regulile. */
   faraDate?: string;
+  /** Regulile a căror ștergere e pe drum, din magazin: rândul arată „Se șterge…” și după ce omul revine în secțiune. */
+  inZbor: string[];
 };
 
 const FARA_RASPUNS = "Regula nu s-a șters: serverul nu a răspuns.";
 
 /** Regulile permanente date agentului din chat; fiecare se poate șterge, după o întrebare pe rândul ei. */
-export function ReguliPermanente({ reguli, onSterge, faraDate }: PropsReguli) {
+export function ReguliPermanente({ reguli, onSterge, faraDate, inZbor: inZborMagazin }: PropsReguli) {
   const [randuri, setRanduri] = useState<Record<string, RandRegula>>({});
   const butoane = useRef<Record<string, HTMLButtonElement | null>>({});
   const titlu = useRef<HTMLDivElement>(null);
@@ -46,7 +48,7 @@ export function ReguliPermanente({ reguli, onSterge, faraDate }: PropsReguli) {
           });
           (urmatoarea ? butoane.current[urmatoarea] : titlu.current)?.focus();
         } else {
-          schimba(id, { fel: "esuat", mesaj: r.mesaj });
+          schimba(id, r.anulat ? { fel: "anulat" } : { fel: "esuat", mesaj: r.mesaj });
           requestAnimationFrame(() => butoane.current[id]?.focus());
         }
       });
@@ -68,7 +70,8 @@ export function ReguliPermanente({ reguli, onSterge, faraDate }: PropsReguli) {
         ) : (
           <ul className="flex flex-col">
             {reguli.map((r) => {
-              const { faza, eroare } = rand(r.id);
+              const { faza: fazaLocala, eroare } = rand(r.id);
+              const faza = inZborMagazin.includes(r.id) ? "in_zbor" : fazaLocala;
               const inZbor = faza === "in_zbor";
               return (
                 <li

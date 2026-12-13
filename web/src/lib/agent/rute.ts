@@ -6,7 +6,9 @@ import type { Decizie, ModAgent, Regula, StareAgent } from "./tipuri";
 export type Iesire = { fel: "raspuns"; status: number } | { fel: "timp" } | { fel: "retea" } | { fel: "forma" };
 
 export type CodEroare =
-  | "origine" | "oprit" | "id" | "corp" | "nu_mai_merge" | "negasit" | "invalid" | "acces" | "timp" | "retea" | "server" | "forma"
+  | "origine" | "oprit" | "pin" | "prea_mare" | "id" | "corp" | "nu_mai_merge" | "negasit" | "invalid" | "acces" | "timp" | "retea" | "server" | "forma"
+  /** Nu vine de la o rută: omul a renunțat la comandă în fereastra PIN-ului. */
+  | "anulat"
   /** Chatul: agentul nu este disponibil (503 de la server). */
   | "indisponibil"
   /** O regulă nouă: sunt deja 20 (409 de la server). */
@@ -15,7 +17,7 @@ export type Eroare = { ok: false; cod: CodEroare; text: string; decizie?: Decizi
 export type RaspunsDecizie = { ok: true; decizie: Decizie } | Eroare;
 export type RaspunsMod = { ok: true; mod: ModAgent; stare: StareAgent } | Eroare;
 export type RaspunsRegula = { ok: true } | Eroare;
-export type RaspunsDecizii = { ok: true; decizii: Decizie[]; revizie: number } | Eroare;
+export type RaspunsDecizii = { ok: true; decizii: Decizie[]; revizie: number; necitite: string[] } | Eroare;
 export type RaspunsRegulaNoua = { ok: true; regula: Regula } | Eroare;
 
 /** Comenzile pe o decizie: calea din panou și calea din contract. */
@@ -31,9 +33,12 @@ export const idValid = (id: unknown): id is string => typeof id === "string" && 
 
 const MODURI: readonly ModAgent[] = ["oprit", "supravegheat", "autonom"];
 
+/** Cât poate avea corpul cererii de schimbare a modului; `{"mod":"supravegheat"}` are 21 de caractere. */
+export const MAX_CORP_MOD = 200;
+
 /** Corpul cererii de schimbare a modului: `{ "mod": "oprit" | "supravegheat" | "autonom" }`, nimic altceva. */
 export function modDinCorp(corp: string): ModAgent | null {
-  if (corp.length > 200) return null;
+  if (corp.length > MAX_CORP_MOD) return null;
   try {
     const x: unknown = JSON.parse(corp);
     if (typeof x !== "object" || x === null || Array.isArray(x) || Object.keys(x).length !== 1) return null;
@@ -105,6 +110,9 @@ export function regulaDinCorp(corp: string): string | null {
 export const TEXTE: Record<Exclude<CodEroare, "nu_mai_merge" | "negasit">, string> = {
   origine: "Cererea nu vine din panou.",
   oprit: "Secțiunea Agent este oprită pe acest server.",
+  pin: "PIN greșit.",
+  prea_mare: "Cererea este prea mare.",
+  anulat: "Comanda nu a fost trimisă.",
   id: "Id-ul nu este valid.",
   corp: "Cererea nu are forma așteptată.",
   invalid: "Serverul a refuzat cererea: nu are forma așteptată.",
@@ -116,6 +124,30 @@ export const TEXTE: Record<Exclude<CodEroare, "nu_mai_merge" | "negasit">, strin
   indisponibil: "Agentul nu este disponibil acum, deci nu poate răspunde.",
   limita_reguli: "Sunt deja 20 de reguli. Șterge una ca să o poți salva pe aceasta.",
 };
+
+/**
+ * Paza unei scrieri, în ordine: cererea vine din paginile panoului (403; un POST cu corp trebuie să fie
+ * `application/json`, ca un formular din altă pagină să nu poată trimite fără întrebarea CORS a browserului), secțiunea
+ * e pornită (404), PIN-ul operatorului e bun (401), iar corpul, când ruta îl citește, are `Content-Length` și nu trece
+ * de limită (413). Toate înainte de a citi corpul și de orice apel spre server.
+ */
+export function verificaScriere(p: {
+  altaParte: boolean;
+  cuJson: boolean;
+  contentType: string | null;
+  pornit: boolean;
+  pinBun: boolean;
+  lungime?: { valoare: string | null; max: number };
+}): { status: number; cod: CodEroare } | null {
+  if (p.altaParte || (p.cuJson && !p.contentType?.startsWith("application/json"))) return { status: 403, cod: "origine" };
+  if (!p.pornit) return { status: 404, cod: "oprit" };
+  if (!p.pinBun) return { status: 401, cod: "pin" };
+  if (p.lungime) {
+    const v = p.lungime.valoare;
+    if (v === null || !/^\d{1,9}$/.test(v) || Number(v) > p.lungime.max) return { status: 413, cod: "prea_mare" };
+  }
+  return null;
+}
 
 /** Ce înseamnă 409 („nu se mai poate”) și 404 pentru fiecare comandă, după contract. */
 const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula" | "regula_noua" | "chat", { nu_mai_merge: string; negasit: string }> = {

@@ -32,7 +32,6 @@ type SActiune = {
   treapta: STreapta;
   stare: SStareActiune;
   loc: SLoc | null;
-  expiraInMin?: number;
   expiraLaMs?: number;
   motivRefuz?: string;
   aplicataLa?: string;
@@ -56,6 +55,7 @@ type SDecizie = {
   intrebare?: string;
   revizie?: number;
   moment?: number;
+  negasita?: true;
 };
 type SPoartaPersonal = {
   id: string;
@@ -74,17 +74,17 @@ type SPoartaPersonal = {
   invechit: boolean;
 };
 type SScor = {
-  acoperireMedie: number;
-  minuteNeacoperite: number;
-  asteptareMaxSec: number;
+  acoperireMedie: number | null;
+  minuteNeacoperite: number | null;
+  asteptareMaxSec: number | null;
   minuteCoadaPorti: number | null;
-  incidenteRezolvate: number;
-  incidentePierdute: number;
+  incidenteRezolvate: number | null;
+  incidentePierdute: number | null;
   raspunsMediuSec: number | null;
   serviti: number | null;
   renuntari: number | null;
   intrati: number | null;
-  mutari: number;
+  mutari: number | null;
 };
 type STreiScoruri = {
   laOra: string;
@@ -101,22 +101,27 @@ type STablouAgent = {
   scor: STreiScoruri | null;
   reguli: SRegula[];
   oraSerii: string;
+  ceas: SCeasSerii | null;
   simulat: boolean;
   faraDate: Partial<Record<SParteTablou, string>>;
+  deciziiTaiate: boolean;
+  necitite: string[];
+  modInZbor: SModAgent | null;
+  reguliInZbor: string[];
 };
 type SParteTablou = "decizii" | "porti" | "scor" | "reguli";
 type SCeasSerii = { acumMs: number; viteza: number; merge: boolean };
-type SParte<D> = { ok: true; date: D } | { ok: false; text: string };
+type SParte<D> = { ok: true; date: D } | { ok: false; text: string; neimplementat?: true };
 type SInstantaneuAgent = {
   ceas: SCeasSerii | null;
   simulat: boolean | null;
   agent?: SParte<{ mod: SModAgent; stare: SStareAgent }>;
-  decizii?: SParte<{ decizii: SDecizie[]; revizie: number }>;
+  decizii?: SParte<{ decizii: SDecizie[]; revizie: number; necitite: string[] }>;
   porti?: SParte<SPoartaPersonal[]>;
   scor?: SParte<STreiScoruri | null>;
   reguli?: SParte<SRegula[]>;
 };
-type SRaspuns = { ok: true } | { ok: false; mesaj: string };
+type SRaspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true };
 type SComenziAgent = {
   accepta(decizieId: string): Promise<SRaspuns>;
   respinge(decizieId: string): Promise<SRaspuns>;

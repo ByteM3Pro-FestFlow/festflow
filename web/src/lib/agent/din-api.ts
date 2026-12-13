@@ -4,7 +4,7 @@
 //
 // Reguli:
 // - Nicio cifră nu se calculează aici: lipsa de angajați, necesarul, așteptarea și scorul vin cum le trimite serverul.
-//   Singurul calcul este timpul până la expirarea unei propuneri, din două momente ale ceasului serii.
+//   Timpul rămas până expiră o propunere îl socotește pagina, din momentul expirării și ceasul serii (`flux.ts`).
 // - O valoare nouă într-o listă închisă (o stare, o unitate, un fel de declanșator) nu aruncă: devine un text neutru.
 // - Un obiect care nu are forma contractului întoarce `{ ok: false }`, nu un obiect pe jumătate umplut.
 import type { components } from "../api/schema";
@@ -34,11 +34,7 @@ type S = components["schemas"];
 export type Mapat<T> = { ok: true; valoare: T } | { ok: false; eroare: string };
 /** Numele unui loc din harta comună, când serverul nu îl trimite. */
 export type NumeLoc = (fel: Loc["fel"], id: string) => string | undefined;
-export type Context = {
-  /** Ora de acum pe ceasul serii, în ms; `null` când nu se știe, și atunci propunerile nu spun când expiră. */
-  acumMs: number | null;
-  numeLoc?: NumeLoc;
-};
+export type Context = { numeLoc?: NumeLoc };
 
 const bun = <T>(valoare: T): Mapat<T> => ({ ok: true, valoare });
 const gresit = <T>(eroare: string): Mapat<T> => ({ ok: false, eroare });
@@ -152,10 +148,13 @@ export function stareAgentDinApi(x: unknown): Mapat<{ mod: ModAgent; stare: Star
 
 // --- Cifre ---------------------------------------------------------------------------------------------------------
 
-/** O estimare despre oameni: ascunsă sub 10 telefoane, lipsă fără `people`. */
+/**
+ * O estimare despre oameni: ascunsă sub 10 telefoane, lipsă fără `people`. Regula datelor se aplică închis la eroare:
+ * doar `hidden: false` lasă cifra să treacă; `hidden` lipsă sau de alt tip (de exemplu textul "true") o ascunde.
+ */
 function cifraEstimare(e: unknown): Cifra {
   if (!obiect(e)) return { fel: "lipsa" };
-  if (e.hidden === true) return { fel: "ascuns" };
+  if (e.hidden !== false) return { fel: "ascuns" };
   return numar(e.people) ? { fel: "valoare", n: e.people } : { fel: "lipsa" };
 }
 
@@ -241,9 +240,6 @@ function randRezultat(f: J): RandRezultat {
   };
 }
 
-/** Minute ale serii până la un moment; fracțiile rămân, `flux.ts` le rotunjește în sus. */
-export const minutePana = (laMs: number, acumMs: number) => (laMs - acumMs) / 60_000;
-
 /** Motivul unui refuz, cu cine l-a dat. Respingerea omului și expirarea nu au motiv: le spune starea. */
 function motivRefuz(r: unknown): string | undefined {
   if (!obiect(r) || !text(r.message) || !r.message.trim()) return undefined;
@@ -266,10 +262,7 @@ function actiune(a: J, nume: Map<string, string>, ctx: Context): Actiune {
     loc: locul,
     sePoateAnula: a.undoable === true,
   };
-  if (stare === "propusa" && moment(a.expires_at)) {
-    rezultat.expiraLaMs = Date.parse(a.expires_at);
-    if (ctx.acumMs !== null) rezultat.expiraInMin = minutePana(rezultat.expiraLaMs, ctx.acumMs);
-  }
+  if (stare === "propusa" && moment(a.expires_at)) rezultat.expiraLaMs = Date.parse(a.expires_at);
   if (stare === "refuzata") {
     const motiv = motivRefuz(a.refusal);
     if (motiv) rezultat.motivRefuz = motiv;
@@ -346,17 +339,20 @@ export function decizieDinApi(x: unknown, ctx: Context): Mapat<Decizie> {
  * `DecisionList`. O decizie care nu are forma contractului se lasă deoparte și se numără, ca una stricată să nu ascundă
  * restul fluxului; o listă care nu are forma contractului este o eroare.
  */
-export function deciziiDinApi(x: unknown, ctx: Context): Mapat<{ decizii: Decizie[]; revizie: number; simulat: boolean; ignorate: number }> {
+export function deciziiDinApi(x: unknown, ctx: Context): Mapat<{ decizii: Decizie[]; revizie: number; simulat: boolean; necitite: string[] }> {
   if (!obiect(x) || !numar(x.revision) || !lista(x.decisions) || typeof x.simulated !== "boolean") return gresit("lista deciziilor nu are forma contractului");
   const decizii: Decizie[] = [];
-  let ignorate = 0;
-  for (const d of x.decisions) {
+  const necitite: string[] = [];
+  x.decisions.forEach((d, i) => {
     const m = decizieDinApi(d, ctx);
     if (m.ok) decizii.push(m.valoare);
-    else ignorate++;
-  }
-  return bun({ decizii, revizie: x.revision, simulat: x.simulated, ignorate });
+    else necitite.push(idNecitit(d, `?${i}`));
+  });
+  return bun({ decizii, revizie: x.revision, simulat: x.simulated, necitite });
 }
+
+/** Id-ul unei decizii care nu are forma contractului, când îl are; altfel `rezerva`. */
+const idNecitit = (d: unknown, rezerva: string) => (obiect(d) && text(d.id) && d.id ? d.id : rezerva);
 
 // --- Porți ---------------------------------------------------------------------------------------------------------
 
@@ -412,20 +408,24 @@ const esteTotal = (t: unknown): t is J =>
   numar(t.incidents_failed) &&
   numar(t.moves);
 
+/**
+ * Totalurile unei rulări. Toate câmpurile au `minimum: 0` în contract: o valoare negativă este o eroare a datelor și
+ * devine `null` („–”) aici, nu în textele comune, care arată cifrele cu semn ca atare.
+ */
 function scor(t: J): Scor {
-  const nr = (v: unknown) => (numar(v) ? v : null);
+  const nr = (v: unknown) => (numar(v) && v >= 0 ? v + 0 : null);
   return {
-    acoperireMedie: t.coverage_mean as number,
-    minuteNeacoperite: t.uncovered_staff_minutes as number,
-    asteptareMaxSec: t.max_gate_wait_seconds as number,
+    acoperireMedie: nr(t.coverage_mean),
+    minuteNeacoperite: nr(t.uncovered_staff_minutes),
+    asteptareMaxSec: nr(t.max_gate_wait_seconds),
     minuteCoadaPorti: nr(t.gate_queue_person_minutes),
-    incidenteRezolvate: t.incidents_resolved as number,
-    incidentePierdute: t.incidents_failed as number,
+    incidenteRezolvate: nr(t.incidents_resolved),
+    incidentePierdute: nr(t.incidents_failed),
     raspunsMediuSec: nr(t.mean_response_seconds),
     serviti: nr(t.stand_served),
     renuntari: nr(t.stand_abandoned),
     intrati: nr(t.entered),
-    mutari: t.moves as number,
+    mutari: nr(t.moves),
   };
 }
 
@@ -471,6 +471,8 @@ export function regulaDinApi(x: unknown): Mapat<Regula> {
 
 export type MesajAgent =
   | { fel: "decizie"; decizie: Decizie }
+  /** O decizie care nu are forma contractului: pagina o numără, nu o arată. */
+  | { fel: "decizie_necitita"; id: string | null }
   | { fel: "agent"; mod: ModAgent; stare: StareAgent }
   /** `golite`: seara a fost luată de la capăt, deciziile s-au șters. `porti`, `scor`: de recitit. */
   | { fel: "operatiuni"; golite: boolean; porti: boolean; scor: boolean }
@@ -481,13 +483,15 @@ export const MESAJE_AGENT = ["decision", "agent", "operations_updated", "clock"]
 
 /**
  * Un mesaj din fluxul live. `null` pentru un mesaj care nu privește agentul sau nu are forma contractului: fluxul
- * merge mai departe, iar următoarea citire completă pune pagina la zi.
+ * merge mai departe, iar următoarea citire completă pune pagina la zi. O decizie stricată se numără (`decizie_necitita`).
  */
 export function mesajDinApi(nume: string, date: unknown, ctx: Context): MesajAgent | null {
   switch (nume) {
     case "decision": {
       const m = decizieDinApi(date, ctx);
-      return m.ok ? { fel: "decizie", decizie: m.valoare } : null;
+      if (m.ok) return { fel: "decizie", decizie: m.valoare };
+      const id = idNecitit(date, "");
+      return { fel: "decizie_necitita", id: id || null };
     }
     case "agent": {
       const m = stareAgentDinApi(date);

@@ -7,7 +7,9 @@
  * vede propria adresă ca `http://0.0.0.0:3000`, nu ca adresa publică pe care o trimite browserul în `Origin`. Gazda
  * la care s-a adresat browserul vine din `X-Forwarded-Host` (prima valoare) sau, în lipsa lui, din `Host`.
  *
- * O cerere fără `Origin` trece: așa arată clienții care nu sunt browsere, iar comenzile rămân apărate de PIN.
+ * O cerere fără `Origin` trece: așa arată clienții care nu sunt browsere. Comenzile simulatorului și scrierile
+ * agentului (acceptă, respinge, anulează, modul, ștergerea unei reguli) cer în plus PIN-ul operatorului (`pinBun`,
+ * `CONTROL_PIN`); fără PIN configurat, ca la dezvoltarea locală, trec.
  */
 export function dinAltaParte(cerere: Request): boolean {
   const loc = cerere.headers.get("sec-fetch-site");

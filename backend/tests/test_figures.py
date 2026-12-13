@@ -108,6 +108,14 @@ def times(stats):
     return {zone["zone_id"]: (zone["seconds"], zone["visits"]) for zone in stats["zones"]}
 
 
+def in_zone(zone, start, end):
+    return {"zone_id": zone, "start": stamp(start), "end": stamp(end)}
+
+
+def in_venue(arrival, departure):
+    return {"arrival": stamp(arrival), "departure": stamp(departure)}
+
+
 # --- Statisticile unui telefon ---
 
 EVENING_OUT = [
@@ -141,6 +149,13 @@ def test_stats_of_a_complete_evening(night):
             {"zone_type": "stage", "seconds": 5400},
             {"zone_type": "bar", "seconds": 2730},
         ],
+        # Una câte una, în ordinea în care au început; perimetrul este doar în `stay`.
+        "visits": [
+            in_zone("beraria", "19:10", "19:40"),
+            in_zone("arena", "19:50", "21:20"),
+            in_zone("beraria", "21:30", "21:45:30"),
+        ],
+        "stay": in_venue("19:00", "22:00"),
     }
 
 
@@ -176,11 +191,81 @@ def test_open_visits_run_until_now_and_a_late_exit_corrects_them(night):
     assert times(stats) == {"arena": (1800, 1)}
 
 
+def test_visits_of_an_evening_in_progress_end_now(night):
+    device = night.phone(
+        enter(PERIMETER, "22:00"), enter("beraria", "22:05"), leave("beraria", "22:25"),
+        enter("arena", "22:30"), seen("22:58"),
+    )  # fmt: skip
+    # Berăria s-a încheiat; arena și șederea sunt deschise, deci țin până la `as_of`.
+    stats = night.stats(device)
+    assert stats["as_of"] == stamp("23:00")
+    assert stats["visits"] == [in_zone("beraria", "22:05", "22:25"), in_zone("arena", "22:30", "23:00")]
+    assert stats["stay"] == in_venue("22:00", "23:00")
+    assert (stats["total_seconds"], times(stats)) == (3600, {"arena": (1800, 1), "beraria": (1200, 1)})
+    # Un sfert de oră mai târziu, aceeași vizită a crescut; cea încheiată nu s-a mișcat.
+    night.send(device, seen("23:14"))
+    night.now("23:15")
+    stats = night.stats(device)
+    assert stats["visits"] == [in_zone("beraria", "22:05", "22:25"), in_zone("arena", "22:30", "23:15")]
+    assert stats["stay"] == in_venue("22:00", "23:15")
+    # După plecare, sfârșitul este ora ieșirii, nu `as_of`.
+    night.send(device, leave("arena", "23:20"), leave(PERIMETER, "23:30"))
+    night.now("23:45")
+    stats = night.stats(device)
+    assert stats["in_venue"] is False
+    assert stats["visits"] == [in_zone("beraria", "22:05", "22:25"), in_zone("arena", "22:30", "23:20")]
+    assert stats["stay"] == in_venue("22:00", "23:30")
+
+
+def test_a_phone_that_has_just_entered_has_a_visit_of_zero_seconds(night):
+    device = night.phone(enter(PERIMETER, "23:00"), enter("arena", "23:00"))
+    stats = night.stats(device)
+    assert times(stats) == {"arena": (0, 1)}
+    assert stats["visits"] == [in_zone("arena", "23:00", "23:00")]
+    assert stats["stay"] == in_venue("23:00", "23:00")
+
+
+def test_a_visit_across_midnight_stays_whole_in_its_evening(night):
+    # 23:30–00:30 trece de miezul nopții local, 02:45–03:15 de cel UTC (00:00Z este 03:00 local).
+    device = night.phone(
+        enter(PERIMETER, "23:00"), enter("arena", "23:30"), leave("arena", "00:30"),
+        enter("beraria", "02:45"), leave("beraria", "03:15"), leave(PERIMETER, "03:30"),
+    )  # fmt: skip
+    night.now("04:00")
+    stats = night.stats(device)
+    assert stats["evening"] == "2025-07-12"
+    assert stats["visits"] == [
+        {"zone_id": "arena", "start": "2025-07-12T20:30:00Z", "end": "2025-07-12T21:30:00Z"},
+        {"zone_id": "beraria", "start": "2025-07-12T23:45:00Z", "end": "2025-07-13T00:15:00Z"},
+    ]
+    assert stats["stay"] == {"arrival": "2025-07-12T20:00:00Z", "departure": "2025-07-13T00:30:00Z"}
+    assert (stats["total_seconds"], times(stats)) == (16200, {"arena": (3600, 1), "beraria": (1800, 1)})
+    # Nimic din ele nu ajunge în seara de 13 iulie.
+    following = night.stats(device, evening="2025-07-13")
+    assert (following["total_seconds"], following["visits"]) == (0, [])
+    assert "stay" not in following
+
+
+def test_the_stay_spans_from_the_first_arrival_to_the_last_departure(night):
+    device = night.phone(
+        enter(PERIMETER, "19:00"), enter("arena", "19:10"), leave("arena", "19:50"),
+        leave(PERIMETER, "20:00"),
+        enter(PERIMETER, "21:00"), enter("arena", "21:30"), leave("arena", "21:50"),
+        leave(PERIMETER, "22:00"),
+    )  # fmt: skip
+    stats = night.stats(device)
+    assert stats["visits"] == [in_zone("arena", "19:10", "19:50"), in_zone("arena", "21:30", "21:50")]
+    # Un singur interval; ora petrecută afară nu intră în total.
+    assert stats["stay"] == in_venue("19:00", "22:00")
+    assert (stats["total_seconds"], times(stats)) == (7200, {"arena": (3600, 2)})
+
+
 def test_phone_without_events_and_unknown_resources(night):
     device = night.phone(virtual=False)
     assert night.stats(device) == {
         "device_id": device, "event_id": EVENT, "evening": "2025-07-12", "as_of": stamp("23:00"),
         "simulated": False, "in_venue": False, "total_seconds": 0, "zones": [], "by_type": [],
+        "visits": [],
     }  # fmt: skip
     for path in (
         f"/v1/devices/{uuid4()}/events/{EVENT}/stats",
@@ -368,14 +453,20 @@ def test_a_visit_is_split_between_evenings(night):
     night.now("06:30")
     stats = night.stats(device, evening="2025-07-12")
     assert (stats["total_seconds"], times(stats)) == (12 * 3600, {"arena": (600, 1)})
-    assert night.stats(device, evening="2025-07-13")["total_seconds"] == 0
+    # Vizitele și șederea sunt tăiate la fel, la marginile serii.
+    assert stats["visits"] == [in_zone("arena", "05:50", "06:00")]
+    assert stats["stay"] == in_venue("18:00", "06:00")
+    following = night.stats(device, evening="2025-07-13")
+    assert (following["total_seconds"], following["visits"]) == (0, [])
+    assert "stay" not in following
 
 
 def test_a_visit_starting_when_the_evening_ends_is_not_part_of_it(night):
     device = night.phone(enter(PERIMETER, "06:00"), enter("arena", "06:00"))
     night.now("06:00")
     stats = night.stats(device, evening="2025-07-12")
-    assert (stats["in_venue"], stats["zones"]) == (True, [])
+    assert (stats["in_venue"], stats["zones"], stats["visits"]) == (True, [], [])
+    assert "stay" not in stats
 
 
 def test_real_phones_stay_on_their_own_clock(night):

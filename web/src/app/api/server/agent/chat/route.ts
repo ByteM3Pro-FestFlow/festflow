@@ -1,7 +1,7 @@
 import { VIATA, traducator } from "@/lib/agent/chat-flux";
 import { LIMITA_CORP_CHAT, TEXTE, chatDinCorp, eroare } from "@/lib/agent/rute";
 import { cereApi } from "@/lib/api/server";
-import { CALE, corpLimitat, gresit, json, marimeBuna, pazaScriere, preaMare } from "../comun";
+import { CALE, gresit, json, pazaScriere } from "../comun";
 
 // Fără `export const dynamic = "force-dynamic"`: cu `cacheComponents` pornit, Next.js îl refuză la build, iar un
 // handler POST rulează oricum la fiecare cerere, fără cache.
@@ -26,12 +26,11 @@ const ANTETE_FLUX = {
  * din chat nu pleacă nicio comandă.
  */
 export async function POST(cerere: Request) {
-  const paza = pazaScriere(cerere, { json: true });
+  // Originea (403), secțiunea (404), PIN-ul (401; fiecare întrebare costă apeluri la model), apoi `Content-Length` cel
+  // mult 256 KiB (413), toate înainte de a citi corpul.
+  const paza = pazaScriere(cerere, { json: true, maxCorp: LIMITA_CORP_CHAT });
   if (paza) return paza;
-  // Nimic din corp nu se citește înainte de mărime: fără `Content-Length` sau peste 256 KiB, 413.
-  if (!marimeBuna(cerere, LIMITA_CORP_CHAT)) return preaMare();
-  const corp = await corpLimitat(cerere, LIMITA_CORP_CHAT);
-  const mesaje = corp === null ? null : chatDinCorp(corp);
+  const mesaje = chatDinCorp(await cerere.text());
   if (mesaje === null) return gresit(400, "corp");
 
   // Apelul se oprește când browserul pleacă, când antetele nu vin în 15 s sau când fluxul tace 75 s.

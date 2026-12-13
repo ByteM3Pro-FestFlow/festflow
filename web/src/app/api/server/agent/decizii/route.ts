@@ -4,7 +4,7 @@ import { deciziiDinApi } from "@/lib/agent/din-api";
 import { numeLoc } from "@/lib/agent/nume-loc";
 import { type RaspunsDecizii, eroare, revizieDinCerere } from "@/lib/agent/rute";
 import type { Decizie } from "@/lib/agent/tipuri";
-import { CALE, acumPeCeas, cere, gresit, json, reusit } from "../comun";
+import { CALE, cere, gresit, json, reusit } from "../comun";
 
 /** Cel mult atâtea pagini de câte 200 de decizii la o punere la zi; restul vine la următoarea. */
 const PAGINI = 10;
@@ -18,8 +18,8 @@ export async function GET(cerere: Request) {
   if (!agentPornit()) return gresit(404, "oprit");
   let revizie = revizieDinCerere(new URL(cerere.url).searchParams.get("dupa"));
   if (revizie === null) return gresit(400, "corp");
-  const acumMs = await acumPeCeas();
   const decizii: Decizie[] = [];
+  const necitite: string[] = [];
   for (let i = 0; i < PAGINI; i++) {
     const { iesire, date } = await cere(`${CALE}/agent/decisions?after_revision=${revizie}&limit=200`);
     if (!reusit(iesire)) {
@@ -28,12 +28,14 @@ export async function GET(cerere: Request) {
       const { status, corp } = eroare("accepta", iesire);
       return json({ ...corp, text: corp.cod === "negasit" ? "Serverul nu are încă deciziile agentului." : corp.text }, status);
     }
-    const m = deciziiDinApi(date, { acumMs, numeLoc });
+    const m = deciziiDinApi(date, { numeLoc });
     if (!m.ok) return json(eroare("accepta", { fel: "forma" }).corp, 502);
     decizii.push(...m.valoare.decizii);
-    if (m.valoare.decizii.length === 0 && m.valoare.ignorate === 0) break;
+    // Fără id, locul din pagină nu ajunge: pagina și numărul ei.
+    necitite.push(...m.valoare.necitite.map((id) => (id.startsWith("?") ? `?${i}${id}` : id)));
+    if (m.valoare.decizii.length === 0 && m.valoare.necitite.length === 0) break;
     // Revizia nu scade niciodată, chiar dacă serverul ar trimite una mai mică.
     revizie = Math.max(revizie, m.valoare.revizie);
   }
-  return json({ ok: true, decizii, revizie } satisfies RaspunsDecizii);
+  return json({ ok: true, decizii, revizie, necitite } satisfies RaspunsDecizii);
 }

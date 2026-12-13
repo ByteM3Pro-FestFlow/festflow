@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TABLOU_PROBA } from "./date-test.ts";
-import { TABLOU_GOL, aplica, asteaptaAccept } from "./stare.ts";
+import { MAX_DECIZII, TABLOU_GOL, aplica, asteaptaAccept } from "./stare.ts";
+import { butoane, eticheta } from "./flux.ts";
 import type { Actiune, Decizie, TablouAgent } from "./tipuri.ts";
 
 const actiune = (id: string, stare: Actiune["stare"], extra: Partial<Actiune> = {}): Actiune => ({
@@ -39,14 +40,19 @@ const tablou = (decizii: Decizie[], extra: Partial<TablouAgent> = {}): TablouAge
     { id: "r2", text: "Notificările pleacă doar după accept.", adaugataLa: "20:02" },
   ],
   oraSerii: "21:40",
+  ceas: null,
   simulat: true,
   faraDate: {},
+  deciziiTaiate: false,
+  necitite: [],
+  modInZbor: null,
+  reguliInZbor: [],
   ...extra,
 });
 
 const baza = () =>
   tablou([
-    decizie("d1", [actiune("a1", "propusa", { expiraInMin: 6 }), actiune("a2", "aplicata", { aplicataLa: "21:20", sePoateAnula: true })]),
+    decizie("d1", [actiune("a1", "propusa", { expiraLaMs: Date.UTC(2025, 6, 12, 18, 46) }), actiune("a2", "aplicata", { aplicataLa: "21:20", sePoateAnula: true })]),
     decizie("d2", [actiune("a3", "in_executie")]),
     decizie("d3", [actiune("a4", "aplicata", { aplicataLa: "21:10", sePoateAnula: true }), actiune("a5", "aplicata", { aplicataLa: "21:10" })]),
     decizie("d4", [actiune("a6", "refuzata", { motivRefuz: "Limita de 4 angajați." })]),
@@ -58,7 +64,7 @@ test("acceptul trece fiecare acțiune propusă a deciziei în execuție, iar res
   const t = aplica(baza(), { fel: "accepta", decizieId: "d1" });
   assert.deepEqual(stari(t, "d1"), ["in_executie", "aplicata"]);
   const a1 = t.decizii[0].actiuni[0];
-  assert.equal(a1.expiraInMin, undefined, "termenul de expirare ține doar de propunere");
+  assert.equal(a1.expiraLaMs, undefined, "termenul de expirare ține doar de propunere");
 });
 
 test("acceptul nu atinge celelalte decizii", () => {
@@ -68,15 +74,26 @@ test("acceptul nu atinge celelalte decizii", () => {
   assert.equal(t.decizii[2], inainte.decizii[2]);
 });
 
-test("executarea trece acțiunile în execuție în aplicate, la ora serii, și le face anulabile", () => {
+test("executarea trece acțiunile în execuție în aplicate, la ora serii; dacă se pot anula spune doar serverul", () => {
   const t = aplica(baza(), { fel: "executata", decizieId: "d2" });
-  assert.deepEqual(t.decizii[1].actiuni[0], actiune("a3", "aplicata", { aplicataLa: "21:40", sePoateAnula: true }));
+  assert.deepEqual(t.decizii[1].actiuni[0], actiune("a3", "aplicata", { aplicataLa: "21:40", sePoateAnula: false }));
+  const anulabila = tablou([decizie("m", [actiune("m-a", "in_executie", { sePoateAnula: true })])]);
+  assert.equal(aplica(anulabila, { fel: "executata", decizieId: "m" }).decizii[0].actiuni[0].sePoateAnula, true);
+});
+
+test("problema 330: notificarea acceptată din datele de test nu primește „Anulează”", () => {
+  const id = "d-2140-notificare-vest";
+  const acceptat = aplica(aplica(TABLOU_PROBA, { fel: "accepta", decizieId: id }), { fel: "executata", decizieId: id });
+  const d = acceptat.decizii.find((x) => x.id === id)!;
+  assert.equal(d.actiuni[0].stare, "aplicata");
+  assert.equal(d.actiuni[0].sePoateAnula, false);
+  assert.equal(butoane(d).anuleaza, false);
 });
 
 test("respingerea trece acțiunile propuse în respinse", () => {
   const t = aplica(baza(), { fel: "respinge", decizieId: "d1" });
   assert.deepEqual(stari(t, "d1"), ["respinsa", "aplicata"]);
-  assert.equal(t.decizii[0].actiuni[0].expiraInMin, undefined);
+  assert.equal(t.decizii[0].actiuni[0].expiraLaMs, undefined);
 });
 
 test("anularea trece în anulare doar acțiunile aplicate care se pot anula", () => {
@@ -275,11 +292,11 @@ test("lista citită și fluxul live se suprapun: nimic pierdut, nimic dublat, ve
   t = aplica(t, { fel: "decizie_noua", decizie: dinServer("vechi", 3, 10) });
   // Lista a fost citită la revizia 10: „a” e acolo la 9, „b” la 10.
   const lista = [dinServer("b", 10, 40), dinServer("a", 9, 30)];
-  const n = aplica(t, { fel: "instantaneu", inst: { ceas: null, simulat: true, decizii: { ok: true, date: { decizii: lista, revizie: 10 } } } });
+  const n = aplica(t, { fel: "instantaneu", inst: { ceas: null, simulat: true, decizii: { ok: true, date: { decizii: lista, revizie: 10, necitite: [] } } } });
   assert.deepEqual(ids(n), ["x@11", "b@10", "a@12"]);
   assert.equal(n.decizii.find((d) => d.id === "a")?.actiuni[0].stare, "anulata");
   // Aceeași listă, din nou: același rezultat.
-  assert.deepEqual(ids(aplica(n, { fel: "instantaneu", inst: { ceas: null, simulat: true, decizii: { ok: true, date: { decizii: lista, revizie: 10 } } } })), ids(n));
+  assert.deepEqual(ids(aplica(n, { fel: "instantaneu", inst: { ceas: null, simulat: true, decizii: { ok: true, date: { decizii: lista, revizie: 10, necitite: [] } } } })), ids(n));
 });
 
 test("golirea serii șterge deciziile; o golire repetată nu schimbă nimic", () => {
@@ -326,15 +343,68 @@ test("o citire completă: fiecare parte pe cont propriu, cu „fără date” pe
   assert.equal(u.stare, t.stare, "partea agentului nu a fost cerută");
 });
 
-test("termenele propunerilor se pun la zi cu ora serii; restul rămâne neatins", () => {
-  const expira = Date.UTC(2025, 6, 12, 18, 47);
-  const d = { ...dinServer("p", 1, 40, "propusa"), actiuni: [actiune("p-a", "propusa", { expiraLaMs: expira, expiraInMin: 6 })] };
+test("ceasul serii pus la zi: ora din „seara la …” și ceasul termenelor; propunerile nu se schimbă", () => {
+  const d = { ...dinServer("p", 1, 40, "propusa"), actiuni: [actiune("p-a", "propusa", { expiraLaMs: Date.UTC(2025, 6, 12, 18, 47) })] };
   const t = aplica(TABLOU_GOL, { fel: "decizie_noua", decizie: d });
-  const u = aplica(t, { fel: "termene", acumMs: Date.UTC(2025, 6, 12, 18, 44) });
-  assert.equal(u.decizii[0].actiuni[0].expiraInMin, 3);
-  assert.equal(aplica(u, { fel: "termene", acumMs: Date.UTC(2025, 6, 12, 18, 44) }), u, "aceeași oră: nimic nou");
-  const fara = aplica(TABLOU_GOL, { fel: "decizie_noua", decizie: dinServer("q", 1, 40) });
-  assert.equal(aplica(fara, { fel: "termene", acumMs: 0 }), fara);
+  const ceas = { acumMs: Date.UTC(2025, 6, 12, 18, 44), viteza: 24, merge: true };
+  const u = aplica(t, { fel: "ceas", ceas });
+  assert.equal(u.oraSerii, "21:44");
+  assert.deepEqual(u.ceas, ceas);
+  assert.equal(u.decizii, t.decizii);
+  assert.equal(aplica(u, { fel: "ceas", ceas: { ...ceas } }), u, "același ceas: nimic nou");
+  // O citire completă aduce și ea ceasul.
+  const v = aplica(u, { fel: "instantaneu", inst: { ceas: { acumMs: Date.UTC(2025, 6, 12, 18, 50), viteza: 1, merge: false }, simulat: null } });
+  assert.equal(v.oraSerii, "21:50");
+  assert.deepEqual(v.ceas, { acumMs: Date.UTC(2025, 6, 12, 18, 50), viteza: 1, merge: false });
+});
+
+test("se păstrează cel mult cele mai noi 200 de decizii, și se știe când s-a tăiat", () => {
+  assert.equal(MAX_DECIZII, 200);
+  const multe = Array.from({ length: 205 }, (_, i) => dinServer(`d${i}`, i + 1, i));
+  let t = TABLOU_GOL;
+  for (const d of multe.slice(0, 200)) t = aplica(t, { fel: "decizie_noua", decizie: d });
+  assert.equal(t.decizii.length, 200);
+  assert.equal(t.deciziiTaiate, false);
+  t = aplica(t, { fel: "decizie_noua", decizie: multe[200] });
+  assert.equal(t.decizii.length, 200);
+  assert.equal(t.deciziiTaiate, true);
+  assert.equal(t.decizii[0].id, "d200", "cea mai nouă rămâne");
+  assert.ok(!t.decizii.some((d) => d.id === "d0"), "cea mai veche pleacă");
+  // O decizie mai veche decât toate cele păstrate nu mai intră.
+  const u = aplica(t, { fel: "decizii_dupa", decizii: [dinServer("vechi", 300, -5)] });
+  assert.equal(u.decizii.length, 200);
+  assert.ok(!u.decizii.some((d) => d.id === "vechi"));
+  // O citire completă mai scurtă și golirea serii șterg semnul.
+  const lista = aplica(t, { fel: "instantaneu", inst: { ceas: null, simulat: null, decizii: { ok: true, date: { decizii: multe.slice(150, 205), revizie: 205, necitite: [] } } } });
+  assert.equal(lista.deciziiTaiate, false);
+  assert.equal(aplica(t, { fel: "decizii_golite" }).deciziiTaiate, false);
+});
+
+test("deciziile pe care panoul nu le-a putut citi se numără, fără dubluri, și ies când vine o versiune bună", () => {
+  const t = aplica(TABLOU_GOL, {
+    fel: "instantaneu",
+    inst: { ceas: null, simulat: null, decizii: { ok: true, date: { decizii: [dinServer("a", 3, 30)], revizie: 5, necitite: ["x", "y"] } } },
+  });
+  assert.deepEqual(t.necitite, ["x", "y"]);
+  const u = aplica(t, { fel: "decizie_necitita", id: "x" });
+  assert.equal(u, t, "aceeași decizie stricată, a doua oară");
+  const v = aplica(u, { fel: "decizii_dupa", decizii: [], necitite: ["z"] });
+  assert.deepEqual(v.necitite, ["x", "y", "z"]);
+  const w = aplica(v, { fel: "decizie_noua", decizie: dinServer("y", 9, 31) });
+  assert.deepEqual(w.necitite, ["x", "z"]);
+  assert.deepEqual(aplica(w, { fel: "decizii_golite" }).necitite, []);
+});
+
+test("o decizie pe care serverul nu o mai are rămâne pe ecran, fără butoane, cu textul ei", () => {
+  const t = tablou([decizie("d1", [actiune("a1", "propusa")])]);
+  const u = aplica(t, { fel: "decizie_negasita", decizieId: "d1" });
+  assert.equal(u.decizii.length, 1);
+  assert.equal(u.decizii[0].negasita, true);
+  assert.deepEqual(butoane(u.decizii[0]), { accepta: false, respinge: false, anuleaza: false });
+  assert.deepEqual(eticheta(u.decizii[0]), { text: "Decizia nu mai există pe server.", ton: "eroare" });
+  assert.equal(asteaptaAccept(u), 0, "nu mai așteaptă nimic de la om");
+  assert.equal(aplica(u, { fel: "decizie_negasita", decizieId: "d1" }), u);
+  assert.equal(aplica(u, { fel: "decizie_negasita", decizieId: "nu-exista" }), u);
 });
 
 test("o regulă nouă se adaugă la capătul listei, o singură dată", () => {
