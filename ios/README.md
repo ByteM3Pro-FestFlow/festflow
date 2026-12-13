@@ -67,6 +67,7 @@ Un desen se înlocuiește punând alt SVG cu același nume. Numele desenelor de 
 | `-FFPurchase YES`, `-FFPurchaseState done\|failed\|buying` | Deschide cumpărarea, într-o stare anume |
 | `-FFLocation YES` | Deschide explicația localizării |
 | `-FFZone <zonă>` | Alege o zonă pe hartă |
+| `-FFPlaces <categorie>`, `-FFPlace <loc>`, `-FFPlaceList YES` | Harta cu filtrul de locuri, cu un loc ales sau cu lista de locuri deschisă |
 | `-FFColoring crowding`, `-FFInterests <activare>` | Harta după aglomerație și activările, doar cu server |
 | `-FFStory opening\|time\|topArtist\|ranking\|favourites\|zones\|night\|profile\|summary` | Deschide povestea la un cadru; `favourites` cere și `-FFFavourites` |
 
@@ -195,6 +196,18 @@ Telefonul devine marionetă, deci apare în date ca simulat. Verificată cap-coa
 - Sub o locație simulată (Simulator, iPhone-ul mutat pe hartă) un telefon care stă pe loc poate primi poziția o singură dată. După 20 de secunde de liniște motorul o cere din nou, iar cât o ieșire își așteaptă a doua poziție, după 2,5 secunde.
 - La prima pornire a fiecărui proces, în afara serilor de eveniment, se opresc și supravegherile rămase de la o pornire anterioară.
 - Din Simulator: `xcrun simctl location <udid> set 43.966086,28.641551` pune telefonul în Berărie.
+
+### Locurile de pe hartă
+
+Harta arată toate cele 177 de puncte de interes din harta comună (`map/demo-map.geojson`), aceleași ca pe harta simulatorului, plus cele patru porți și aleile: mâncare, băuturi, activări, experiențe, magazine, servicii, toalete, medical și intrări.
+
+- **De unde vin:** din fișierul pus în aplicație (`MapPlace.bundled`, `MapPath.bundled`), până când serverul servește `GET /v1/events/{event_id}/pois`. Lista „Mă interesează” ia activările din aceleași locuri. Un festival din alt loc nu primește locurile de la Nibiru.
+- **Pe harta întreagă** locurile sunt puncte. De aproape (sub 220 m lățime de hartă) devin marcaje cu pictograma categoriei, care se apasă. Marcajele au o singură culoare, ca să nu se confunde cu zonele; categoria se citește din pictogramă.
+- **Filtrul** de deasupra hărții arată o singură categorie și potrivește harta pe locurile ei; atunci locurile sunt marcaje și de departe, mai mici.
+- **Locul ales** își arată numele pe hartă, iar sub hartă categoria și unde e: numele zonei sau, pe promenadă, zona cea mai apropiată („Promenadă, lângă Berăria Nibiru”). La o activare apare și coada de acum, când serverul o dă.
+- **„Caută”** deschide lista tuturor locurilor, pe categorii, cu căutare după nume, brand sau categorie, fără diacritice. Un loc apăsat se alege pe hartă.
+- Locurile nu sunt geofence-uri și nu produc evenimente: nimic din ce apasă omul aici nu pleacă de pe telefon.
+- Pentru capturi în Simulator: `-FFTab map -FFPlaces food`, `-FFTab map -FFPlace partener-essence`, `-FFTab map -FFPlaceList YES`.
 
 ### Aglomerația pe hartă
 
