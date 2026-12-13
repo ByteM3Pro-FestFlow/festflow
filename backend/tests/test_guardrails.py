@@ -77,6 +77,7 @@ def past(
     effect=None,
     shown=False,
     undone_at=None,
+    released=False,
 ):
     return Past(
         action=action,
@@ -86,6 +87,7 @@ def past(
         effect=effect,
         shown=shown,
         undone_at=undone_at,
+        released=released,
     )
 
 
@@ -510,9 +512,13 @@ def test_g4_an_undone_move_the_picture_shows_is_not_subtracted():
     assert refused(FROM_BAR, [arrived("undone", True)]) is None
 
 
+@pytest.mark.parametrize("shown", [False, True])
 @pytest.mark.parametrize("status", ["applied", "executing", "failed"])
-def test_g4_a_move_that_was_not_undone_takes_nobody_from_its_destination(status):
-    assert refused(FROM_BAR, [arrived(status, False, source=("gate", "poarta-vest"))]) is None
+def test_g4_a_move_that_was_not_undone_still_counts_at_its_destination(status, shown):
+    # D1: berăria are 2 de pază, minimum 1; unul a fost adus de agent și pleacă la eliberare
+    # (anularea unui om sau cea automată de la `undo_until`), deci nu ține minimul.
+    earlier = arrived(status, shown, source=("gate", "poarta-vest"))
+    assert refused(FROM_BAR, [earlier]) == "min_staff_at_post"
 
 
 def test_g4_an_undone_move_counts_only_at_its_own_destination_and_role():
@@ -529,6 +535,160 @@ def test_g4_an_undone_move_is_subtracted_once():
     assert refused(FROM_BAR, lost, pic=picture(posts=posts)) is None
     two = move(count=2, role="security", source=("zone", "beraria"), to=("gate", "poarta-vest"))
     assert refused(two, lost, pic=picture(posts=posts)) == "min_staff_at_post"
+
+
+# --- D1: oamenii aduși de agent nu țin minimul postului ---
+
+VEST = ("gate", "poarta-vest")
+EST = ("gate", "poarta-est")
+D1_NOW = NOW + timedelta(minutes=1)
+# Agentul a adus la 21:01 doi angajați de poartă din rezervă la Poarta Vest.
+BROUGHT_AT = AS_OF + timedelta(minutes=1)
+BROUGHT_IN = move(count=2, to=VEST)
+# Aceeași mutare, de la alt post: nu poate fi luată din Poarta Vest, deci se scade doar ca adusă.
+ARRIVING = move(count=2, source=EST, to=VEST)
+TAKE_ONE = move(source=VEST, to=EST)
+TAKE_TWO = move(count=2, source=VEST, to=EST)
+# Anularea unui om, mult în afara pauzei de după anulare (G6).
+UNDONE_LONG_AGO = NOW - timedelta(hours=3)
+
+
+def at_vest(gate_staff):
+    """Tabloul de la 21:10: Poarta Vest deschisă (minimum 2 de la dispecer) cu atâția de poartă."""
+    posts = [
+        staffing("gate", "poarta-vest", "Acces rapid Vest", gate=gate_staff, security=2),
+        staffing("gate", "poarta-est", "Acces rapid Est", gate=2),
+    ]
+    return picture(as_of=stamp(AS_OF + timedelta(minutes=10)), posts=posts)
+
+
+def brought(status="applied", shown=True, released=False, action=BROUGHT_IN):
+    return past(
+        action,
+        status,
+        at=BROUGHT_AT,
+        shown=shown,
+        released=released,
+        undone_at=UNDONE_LONG_AGO,
+    )
+
+
+def d1(action, earlier, pic=None):
+    return refused(action, earlier, pic=pic or at_vest(4), now=D1_NOW)
+
+
+def test_d1_the_release_first_path_is_refused():
+    # Tabloul arată 4 la Poarta Vest: 2 ai ei și 2 aduși de agent. Eliberarea lor (aici
+    # automată, de la `undo_until`) este pe drum; dacă agentul ar lua 2, ar rămâne 0 < 2.
+    release = act("release_staff", command_id=str(COMMAND))
+    assert d1(release, [brought()]) is None
+    earlier = [brought(), past(release, "executing", at=D1_NOW)]
+    assert d1(TAKE_TWO, earlier) == "min_staff_at_post"
+    assert d1(TAKE_ONE, earlier) == "min_staff_at_post"
+
+
+def test_d1_the_move_first_path_is_refused():
+    # Aceeași mutare înainte de eliberare: simulatorul ia întâi oamenii nefixați, iar eliberarea
+    # de după lasă poarta goală.
+    assert d1(TAKE_TWO, [brought()]) == "min_staff_at_post"
+    assert d1(TAKE_ONE, [brought()]) == "min_staff_at_post"
+
+
+def test_d1_once_the_picture_shows_the_release_the_picture_tells_the_truth():
+    # 4 − 0 = 4: pleacă 2, rămân 2.
+    assert d1(TAKE_TWO, [brought(released=True)]) is None
+    assert d1(move(count=3, source=VEST, to=EST), [brought(released=True)]) == "min_staff_at_post"
+
+
+def test_d1_leaves_exactly_the_minimum():
+    # 5 − 2 aduși = 3: pleacă 1, rămân 2; 2 ar lăsa 1.
+    assert d1(TAKE_ONE, [brought()], pic=at_vest(5)) is None
+    assert d1(TAKE_TWO, [brought()], pic=at_vest(5)) == "min_staff_at_post"
+
+
+@pytest.mark.parametrize("released", [1, "da", None, [True], object()])
+def test_d1_released_counts_only_when_it_is_exactly_true(released):
+    assert d1(TAKE_TWO, [brought(released=released)]) == "min_staff_at_post"
+
+
+@pytest.mark.parametrize(
+    ("status", "shown", "released"),
+    [
+        ("executing", False, False),
+        ("executing", True, True),
+        ("failed", False, False),
+        ("failed", True, True),
+        # `shown` nu contează: tabloul arată oamenii aduși, nu eliberarea lor.
+        ("applied", False, False),
+        ("applied", True, False),
+        # C3: inversa poate să fi fost aplicată deja; `released` nu schimbă nimic.
+        ("undoing", True, True),
+        ("undoing", False, False),
+        # C3: la o mutare anulată, `shown` spune dacă tabloul arată eliberarea.
+        ("undone", False, True),
+        ("undone", None, True),
+    ],
+)
+def test_d1_a_move_to_the_post_is_subtracted_until_the_picture_shows_it_released(
+    status, shown, released
+):
+    # Mutarea vine de la Poarta Est, deci nu poate fi plecată din Poarta Vest: se scade doar
+    # ca adusă. 4 − 2 = 2: nu mai pleacă niciunul.
+    earlier = [brought(status, shown, released, ARRIVING)]
+    assert d1(TAKE_ONE, earlier) == "min_staff_at_post"
+
+
+@pytest.mark.parametrize(
+    ("status", "shown", "released"),
+    [
+        ("applied", True, True),
+        ("applied", False, True),
+        ("undone", True, False),
+        ("undone", True, True),
+        ("proposed", False, False),
+        ("refused", False, False),
+        ("rejected", False, False),
+        ("expired", False, False),
+    ],
+)
+def test_d1_a_move_the_picture_shows_released_or_that_never_went_is_not_subtracted(
+    status, shown, released
+):
+    earlier = [brought(status, shown, released, ARRIVING)]
+    assert d1(TAKE_TWO, earlier) is None
+
+
+@pytest.mark.parametrize("status", ["applied", "executing", "failed"])
+def test_d1_a_move_to_an_incident_is_not_subtracted(status):
+    # Incidentul este chiar la Poarta Vest, dar cei trimiși acolo nu sunt la post și nu primesc
+    # eliberarea automată; mutarea nu se scade.
+    located = incident("incident-3", "gate_surge")
+    located["place"] = {"kind": "gate", "id": "poarta-vest"}
+    pic = at_vest(4).model_copy(
+        update={"incidents": [schemas.Incident.model_validate(located)]}
+    )
+    to_incident = move(count=2, source=EST, to=("incident", "incident-3"))
+    earlier = [brought(status, True, False, to_incident)]
+    assert d1(TAKE_TWO, earlier, pic=pic) is None
+
+
+def test_d1_a_move_of_another_role_or_to_another_place_is_not_subtracted():
+    others = [
+        brought(action=move(count=2, role="security", source=EST, to=VEST)),
+        brought(action=move(count=2, source=VEST, to=("zone", "beraria"))),
+        brought(action=move(count=2, to=("zone", "poarta-vest"))),
+        brought(action=move(count=2, to=EST)),
+    ]
+    # Mutarea de la Poarta Vest se vede deja în tablou, iar cea din rezervă la fel (`shown`).
+    assert d1(TAKE_TWO, others) is None
+
+
+def test_d1_a_pool_move_to_the_post_is_subtracted_once():
+    # Din rezervă spre Poarta Vest, nearătată de tablou: poate să fi plecat chiar de aici (F4) și
+    # este și adusă aici (D1), dar oamenii ei se scad o singură dată. 4 − 1 = 3: pleacă 1.
+    once = [brought(shown=False, action=move(count=1, to=VEST))]
+    assert d1(TAKE_ONE, once) is None
+    assert d1(TAKE_TWO, once) == "min_staff_at_post"
 
 
 def test_g4_ignores_the_dispatcher_for_other_roles_at_an_open_gate():
@@ -659,12 +819,14 @@ def test_g4_a_failed_move_counts_as_gone(shown):
 
 
 def test_g4_a_failed_move_adds_nobody_at_its_destination():
-    # B1: doi angajați trimiși spre Poarta Vest printr-o comandă `failed` nu se adaugă celor 3
-    # din tablou: de acolo tot un singur om poate pleca.
+    # B1 și D1: doi angajați trimiși spre Poarta Vest printr-o comandă `failed` nu se adaugă
+    # celor 5 din tablou; poate au ajuns și tabloul îi arată deja, iar atunci pleacă la
+    # eliberare, deci se scad: 5 − 2 = 3, minimum 2, pleacă unul singur.
+    pic = picture(posts=[staffing("gate", "poarta-vest", "Acces rapid Vest", gate=5)])
     arriving = past(move(count=2, source=("gate", "poarta-est"), to=SOURCE), "failed")
-    assert refused(OUT, [arriving]) is None
+    assert refused(OUT, [arriving], pic=pic) is None
     assert (
-        refused(move(count=2, source=SOURCE, to=("zone", "beraria")), [arriving])
+        refused(move(count=2, source=SOURCE, to=("zone", "beraria")), [arriving], pic=pic)
         == "min_staff_at_post"
     )
 
@@ -810,8 +972,10 @@ def test_g6_passes_at_exactly_the_cooldown():
     ],
 )
 def test_g6_compares_both_ends_of_a_move(earlier, action):
-    # `shown`: tabloul arată deja mutarea, ca G4 să nu o mai scadă și să rămână doar G6.
-    assert refused(action, [past(earlier, "applied", at=RECENT, shown=True)]) == "post_cooldown"
+    # `shown` și `released`: tabloul arată deja mutarea și eliberarea ei, ca G4 să nu o mai
+    # scadă (nici ca plecată, nici ca adusă la post) și să rămână doar G6.
+    earlier = past(earlier, "applied", at=RECENT, shown=True, released=True)
+    assert refused(action, [earlier]) == "post_cooldown"
 
 
 def test_g6_compares_kind_and_id():
@@ -1064,8 +1228,11 @@ def test_g6_an_undo_holds_the_places_of_a_move(status, undone_at, expected):
 def test_g6_the_hold_follows_the_limit_given():
     action = act("set_gate_open", gate_id="poarta-vest", open=False)
     earlier = [past(action, "undone", at=LONG_AGO, undone_at=NOW - timedelta(seconds=60))]
-    assert refused(action, earlier, limits=Limits(undo_hold_seconds=60)) is None
-    assert refused(action, earlier, limits=Limits(undo_hold_seconds=61)) == "post_cooldown"
+    # D2: pauza de după anulare nu poate fi mai scurtă decât cea obișnuită.
+    short = Limits(post_cooldown_seconds=60, undo_hold_seconds=60)
+    assert refused(action, earlier, limits=short) is None
+    longer = Limits(post_cooldown_seconds=60, undo_hold_seconds=61)
+    assert refused(action, earlier, limits=longer) == "post_cooldown"
 
 
 def test_g6_the_hold_message_says_how_long_ago():
@@ -2344,6 +2511,12 @@ WEEK = 7 * 86400
         {"max_staff_per_move": 21},
         {"notifications_per_window": 1001},
         {"undo_hold_seconds": 0},
+        # D2: o schimbare anulată nu se poate repeta mai repede decât pauza obișnuită.
+        {"undo_hold_seconds": 299},
+        {"undo_hold_seconds": 1},
+        {"post_cooldown_seconds": 1801},
+        {"post_cooldown_seconds": 61, "undo_hold_seconds": 60},
+        {"post_cooldown_seconds": WEEK},
         # A7: rolurile sunt exact cele cunoscute.
         {"min_staff_at_post": {"gates": 3}},
         {"min_staff_at_post": {"gate": 1, "security": 1, "medical": 1, "barman": 1}},
@@ -2403,8 +2576,13 @@ def test_limits_accept_their_edges():
         proposal_real_seconds=0,
         undo_event_seconds=WEEK,
         undo_real_seconds=0,
-        undo_hold_seconds=1,
+        # D2: cel puțin cât pauza obișnuită.
+        undo_hold_seconds=WEEK,
     )
+    # Cele mai scurte pauze: 1 secundă amândouă; la fel de lungi trec.
+    Limits(post_cooldown_seconds=1, undo_hold_seconds=1)
+    Limits(post_cooldown_seconds=1800, undo_hold_seconds=1800)
+    Limits(undo_hold_seconds=300)
     Limits(max_gate_lanes_increase=0)
     Limits(max_staff_per_move=20, notifications_per_window=1000, undo_hold_seconds=WEEK)
     Limits(min_staff_at_post={})
@@ -2451,6 +2629,8 @@ def python(script, **settings):
         ("AGENT_MIN_STAFF_MEDICAL", "-1"),
         ("AGENT_POST_COOLDOWN_SECONDS", "0"),
         ("AGENT_UNDO_HOLD_SECONDS", "0"),
+        # D2: sub pauza obișnuită implicită (300).
+        ("AGENT_UNDO_HOLD_SECONDS", "299"),
         ("AGENT_NOTIFICATIONS_PER_WINDOW", "1001"),
         ("AGENT_MAX_GATE_LANES_INCREASE", "41"),
     ],
@@ -2531,6 +2711,14 @@ def test_the_module_tells_the_callers_what_they_must_keep():
     # A4 și A6
     assert "`issued_at`" in plain(Past.__doc__)
     assert "nu sare peste pauză" in rules
+    # D1: regula lui `released`, scrisă lângă celelalte reguli ale apelantului.
+    for text in (rules, plain(Past.__doc__)):
+        assert "`released`" in text and "`nothing_to_release`" in text
+        assert "eliberarea automată" in text
+    assert "Se citește doar ca `is True`." in plain(Past.__doc__)
+    # D3
+    assert "G5 nu scade o mutare nesosită care pleacă de la un post" in rules
+    assert "G6 și G7 măsoară o comandă fără rezultat de la ora emiterii ei" in rules
 
 
 # --- fără I/O, fără ceas, fără mediu ---
@@ -2695,22 +2883,32 @@ def test_property_moves_never_break_the_limits():
 def moves_model(seed, sequences, strict_shown=True):
     """Un simulator care spune adevărul despre oameni, cu rezultate pierdute sau târzii.
 
-    Oamenii stau la posturi sau în rezervă (`free` înseamnă aici doar rezerva). Comenzile se
-    aplică în ordinea trimiterii, dar mai târziu; rezultatul vine târziu, după ce comanda a fost
-    dată drept pierdută, sau deloc; tabloul este o fotografie mai veche. Agentul mută oameni și
-    deschide sau închide porți; oamenii anulează mutări aplicate, iar eliberarea scoate oamenii
-    de la destinație și îi pune în rezervă, tot cu întârziere. Apelantul din model pune `shown`
-    după regula de la `Past`; la același moment nu se știe ce a prins fotografia, deci rămâne
+    Oamenii stau la posturi sau în rezervă (`free` înseamnă aici doar rezerva). Cei aduși de o
+    mutare a agentului sunt fixați la destinație de comanda ei; o mutare cu `from` ia întâi
+    oamenii nefixați ai postului, apoi pe cei fixați de comenzile mai vechi (care trec la comanda
+    nouă). Comenzile se aplică în ordinea trimiterii, dar mai târziu; rezultatul vine târziu,
+    după ce comanda a fost dată drept pierdută, sau deloc; tabloul este o fotografie mai veche.
+    Agentul mută oameni și deschide sau închide porți; oamenii anulează mutări aplicate (și
+    inversa lor se poate pierde), iar backendul trimite singur eliberarea fiecărei mutări încă
+    `applied` la `undo_until` (D1), fără `check`. O eliberare scoate oamenii fixați de acea
+    comandă și îi pune în rezervă; dacă nu mai e niciunul, este refuzată cu
+    `nothing_to_release`. Apelantul din model pune `shown` după regula de la `Past` și
+    `released` după regula lui; la același moment nu se știe ce a prins fotografia, deci rămân
     `False`. Întoarce ce s-a întâmplat și de câte ori simulatorul a aplicat o mutare a agentului
-    care lasă postul sub minim (`below_minimum`) sau a trebuit să refuze una din rezervă fiindcă
-    nu mai erau oameni liberi (`pool_short`).
+    care lasă postul sub minim (`below_minimum`), una după care oamenii nefixați ai postului,
+    singurii care rămân după toate eliberările, sunt sub minim (`stays_short`), sau a trebuit
+    să refuze una din rezervă fiindcă nu mai erau oameni liberi (`pool_short`).
+    `release_breaks` numără, doar ca informație, eliberările automate care au coborât un post
+    sub minim.
     """
     rng = random.Random(seed)
     places = [("gate", id) for id in GATES] + [("zone", id) for id in ZONES]
     counts = dict.fromkeys(
         [
             "approved", "moved", "lost", "late", "unsettled", "released", "switched",
-            "below_minimum", "pool_short",
+            "below_minimum", "stays_short", "pool_short", "automatic", "automatic_lost",
+            "automatic_late", "nothing_to_release", "seen_released", "inverse_lost",
+            "release_breaks",
         ],
         0,
     )  # fmt: skip
@@ -2720,11 +2918,15 @@ def moves_model(seed, sequences, strict_shown=True):
         + ["deliver"] * 3 + ["expire"] + ["undo"] * 3
     )  # fmt: skip
     for _ in range(sequences):
+        cooldown = rng.choice([1, 300])
         limits = Limits(
             max_staff_per_move=rng.randint(1, 5),
             min_staff_at_post={role: rng.randint(0, 3) for role in ROLES},
-            post_cooldown_seconds=rng.choice([1, 300]),
-            undo_hold_seconds=rng.choice([1, 1800]),
+            post_cooldown_seconds=cooldown,
+            # D2: pauza de după anulare este cel puțin cea obișnuită.
+            undo_hold_seconds=max(cooldown, rng.choice([1, 1800])),
+            undo_event_seconds=rng.choice([60, 400, 1800]),
+            undo_real_seconds=0,
         )
         open_gates = {id: rng.random() < 0.7 for id in GATES}
         dispatcher = {
@@ -2738,15 +2940,20 @@ def moves_model(seed, sequences, strict_shown=True):
                 minimum = max(minimum, dispatcher["gate_min_staff"])
             return minimum
 
-        # Ce are simulatorul.
+        # Ce are simulatorul: oamenii nefixați ai fiecărui post și, separat, cei fixați de
+        # fiecare comandă a agentului (după numărul ei).
         present = {(place, role): rng.randint(0, 8) for place in places for role in ROLES}
+        pins = {(place, role): {} for place in places for role in ROLES}
         reserve = {role: rng.randint(0, 8) for role in ROLES}
         now = AS_OF
 
+        def total(key):
+            return present[key] + sum(pins[key].values())
+
         def photo():
             return {
-                "present": dict(present), "reserve": dict(reserve), "open": dict(open_gates),
-                "as_of": now,
+                "present": {key: total(key) for key in present}, "reserve": dict(reserve),
+                "open": dict(open_gates), "as_of": now,
             }  # fmt: skip
 
         # `order` numără ce află backendul, în ordine: rezultate înregistrate și tablouri primite.
@@ -2755,30 +2962,70 @@ def moves_model(seed, sequences, strict_shown=True):
         board = {**taken, "received": 0}
         actions, queue = [], []
 
-        def seen(item):
-            # Comanda care trebuie să se vadă: inversa pentru o acțiune anulată, altfel a ei.
-            if item["status"] == "undone":
-                command = item["release"]
-            elif item["status"] in ("applied", "undoing"):
-                command = item
-            else:
-                return False
+        def after(command):
+            # Tabloul a fost primit după ce s-a înregistrat rezultatul și este de după el.
             if command["recorded"] is None or command["recorded"] >= board["received"]:
                 return False
             if strict_shown:
                 return board["as_of"] > command["applied_at"]
             return board["as_of"] >= command["applied_at"]
 
+        def seen(item):
+            # Comanda care trebuie să se vadă: inversa aplicată pentru o acțiune anulată, altfel
+            # a ei.
+            if item["status"] == "undone":
+                done = [
+                    command
+                    for command in item["releases"]
+                    if not command["automatic"] and command["outcome"] == "applied"
+                ]
+                return bool(done) and after(done[0]) and board["as_of"] > item["undone_at"]
+            if item["status"] in ("applied", "undoing"):
+                return after(item)
+            return False
+
+        def released(item):
+            # D1: o inversă aplicată, sau eliberarea automată refuzată fiindcă nu mai era nimeni,
+            # pe care tabloul o arată deja.
+            return any(
+                (
+                    command["outcome"] == "applied"
+                    or (command["automatic"] and command["outcome"] == "nothing")
+                )
+                and after(command)
+                for command in item["releases"]
+            )
+
         def history():
             return [
                 Past(
                     action=item["action"], status=item["status"], at=item["at"],
-                    shown=seen(item), undone_at=item["undone_at"],
+                    shown=seen(item), undone_at=item["undone_at"], released=released(item),
                 )  # fmt: skip
                 for item in actions
             ]
 
+        def release(item, automatic):
+            command = {
+                "of": item, "automatic": automatic, "where": "queued", "recorded": None,
+                "applied_at": None, "outcome": None, "given_up": False,
+            }  # fmt: skip
+            item["releases"].append(command)
+            queue.append(command)
+            return command
+
         for _ in range(rng.randint(5, 60)):
+            # Backendul trimite singur eliberarea la `undo_until`, în orice mod, fără `check`.
+            for item in actions:
+                if (
+                    item["status"] == "applied"
+                    and item["action"].kind == "move_staff"
+                    and item["undo_until"] is not None
+                    and now >= item["undo_until"]
+                    and item["automatic"] is None
+                ):
+                    item["automatic"] = release(item, True)
+                    counts["automatic"] += 1
             event = rng.choice(events)
             if event == "tick":
                 now += timedelta(seconds=rng.choice([1, 30, 120, 301, 400]))
@@ -2794,8 +3041,18 @@ def moves_model(seed, sequences, strict_shown=True):
                     )
                 else:
                     source = rng.choice(places + [None, None])
+                    brought = [
+                        item["action"]
+                        for item in actions
+                        if item["action"].kind == "move_staff" and item["status"] != "refused"
+                    ]
+                    role = rng.choice(ROLES)
+                    if brought and rng.random() < 0.4:
+                        # Un agent ostil ia oameni chiar de unde i-a adus (D1).
+                        earlier = rng.choice(brought)
+                        source, role = (earlier.to.kind, earlier.to.id), earlier.role
                     to = rng.choice([place for place in places if place != source])
-                    action = move(rng.choice([1, 1, 2, 2, 3, 6]), rng.choice(ROLES), to, source)
+                    action = move(rng.choice([1, 1, 2, 2, 3, 6]), role, to, source)
                 pic = picture(
                     as_of=stamp(board["as_of"]),
                     gates=[gate(id, id, board["open"][id]) for id in GATES],
@@ -2813,6 +3070,7 @@ def moves_model(seed, sequences, strict_shown=True):
                     incidents=[],
                 )
                 earlier = history()
+                counts["seen_released"] += any(entry.released is True for entry in earlier)
                 if guardrails.check(action, pic, True, earlier, now, limits) is None:
                     counts["approved"] += 1
                     counts["unsettled"] += any(
@@ -2820,7 +3078,8 @@ def moves_model(seed, sequences, strict_shown=True):
                     )
                     item = {
                         "action": action, "status": "executing", "at": now, "where": "queued",
-                        "recorded": None, "applied_at": None, "undone_at": None, "release": None,
+                        "recorded": None, "applied_at": None, "undone_at": None,
+                        "releases": [], "automatic": None, "undo_until": None,
                     }  # fmt: skip
                     actions.append(item)
                     queue.append(item)
@@ -2828,20 +3087,26 @@ def moves_model(seed, sequences, strict_shown=True):
                 item = queue.pop(0)
                 if item["where"] != "queued":
                     continue
+                item["where"], item["applied_at"] = "applied", now
                 if "of" in item:
-                    # Eliberarea: cei care mai sunt la destinație trec în rezervă.
+                    # Eliberarea: cei încă fixați de acea comandă trec în rezervă.
                     action = item["of"]["action"]
                     target = ((action.to.kind, action.to.id), action.role)
-                    back = min(action.count, present[target])
-                    present[target] -= back
+                    back = pins[target].pop(id(item["of"]), 0)
+                    if back == 0:
+                        item["outcome"] = "nothing"
+                        continue
+                    item["outcome"] = "applied"
+                    if item["automatic"] and total(target) + back >= floor(*target) > total(
+                        target
+                    ):
+                        counts["release_breaks"] += 1
                     reserve[action.role] += back
-                    item["where"], item["applied_at"] = "applied", now
                     continue
                 action = item["action"]
                 if action.kind == "set_gate_open":
                     open_gates[action.gate_id] = action.open
                     counts["switched"] += 1
-                    item["where"], item["applied_at"] = "applied", now
                     continue
                 target = ((action.to.kind, action.to.id), action.role)
                 if action.from_ is None:
@@ -2853,36 +3118,65 @@ def moves_model(seed, sequences, strict_shown=True):
                     reserve[action.role] -= action.count
                 else:
                     origin = ((action.from_.kind, action.from_.id), action.role)
-                    if present[origin] < action.count:
+                    if total(origin) < action.count:
                         item["where"] = "refused"
                         continue
-                    if present[origin] - action.count < floor(*origin):
+                    if total(origin) - action.count < floor(*origin):
                         counts["below_minimum"] += 1
                         example = example or (
-                            "below_minimum", present[origin], action.count, floor(*origin),
+                            "below_minimum", total(origin), action.count, floor(*origin),
                             [(e.action.kind, e.status, e.shown) for e in history()],
                         )  # fmt: skip
-                    present[origin] -= action.count
+                    # Întâi cei nefixați, apoi cei fixați de comenzile cele mai vechi.
+                    rest = action.count - min(action.count, present[origin])
+                    present[origin] -= action.count - rest
+                    for command in list(pins[origin]):
+                        moved = min(rest, pins[origin][command])
+                        pins[origin][command] -= moved
+                        rest -= moved
+                    if present[origin] < floor(*origin):
+                        # După toate eliberările rămân doar cei nefixați: postul ar fi sub minim.
+                        counts["stays_short"] += 1
+                        example = example or (
+                            "stays_short", present[origin], action.count, floor(*origin),
+                            [(e.action.kind, e.status, e.shown, e.released) for e in history()],
+                        )  # fmt: skip
                     counts["moved"] += 1
-                present[target] += action.count
-                item["where"], item["applied_at"] = "applied", now
+                pins[target][id(item)] = pins[target].get(id(item), 0) + action.count
             elif event == "deliver":
                 waiting = [item for item in actions if item["where"] in ("applied", "refused")]
                 waiting += [
-                    item["release"]
+                    command
                     for item in actions
-                    if item["release"] is not None and item["release"]["where"] == "applied"
+                    for command in item["releases"]
+                    if command["where"] == "applied"
                 ]
                 if waiting:
                     item = rng.choice(waiting)
                     if "of" in item:
                         moved = item["of"]
-                        moved["status"] = guardrails.next_status(moved["status"], "undo_applied")
-                        counts["released"] += 1
+                        if item["automatic"]:
+                            # Acțiunea rămâne `applied`; se schimbă doar `released`.
+                            counts["automatic_late"] += item["given_up"]
+                            counts["nothing_to_release"] += item["outcome"] == "nothing"
+                        elif item["outcome"] == "applied":
+                            moved["status"] = guardrails.next_status(
+                                moved["status"], "undo_applied"
+                            )
+                            counts["released"] += 1
+                        elif moved["status"] != "undoing" or item is moved["releases"][-1]:
+                            # A5: cât este `undoing`, doar refuzul ultimei inverse contează.
+                            moved["status"] = guardrails.next_status(
+                                moved["status"], "undo_refused"
+                            )
                     elif item["where"] == "applied":
                         counts["late"] += item["status"] == "failed"
                         item["status"] = guardrails.next_status(item["status"], "result_applied")
                         item["at"] = item["applied_at"]
+                        if item["action"].kind == "move_staff":
+                            item["undo_until"] = guardrails.undo_until(
+                                item["applied_at"], 1, True, limits
+                            )
                     else:
                         counts["late"] += item["status"] == "failed"
                         item["status"] = guardrails.next_status(item["status"], "result_refused")
@@ -2890,35 +3184,65 @@ def moves_model(seed, sequences, strict_shown=True):
                     order += 1
             elif event == "expire":
                 executing = [item for item in actions if item["status"] == "executing"]
-                if executing:
+                undoing = [
+                    item
+                    for item in actions
+                    if item["status"] == "undoing" and item["releases"][-1]["recorded"] is None
+                ]
+                automatic = [
+                    item["automatic"]
+                    for item in actions
+                    if item["automatic"] is not None
+                    and item["automatic"]["recorded"] is None
+                    and not item["automatic"]["given_up"]
+                ]
+                pick = rng.random()
+                if executing and (pick < 0.6 or not (undoing or automatic)):
                     # Dată drept pierdută: simulatorul poate să o fi aplicat sau să o aplice încă.
                     item = rng.choice(executing)
                     item["status"] = guardrails.next_status(item["status"], "no_result")
                     counts["lost"] += 1
                     if item["where"] == "queued" and rng.random() < 0.5:
                         item["where"] = "dropped"
+                elif undoing and (pick < 0.8 or not automatic):
+                    # Inversa unui om dată drept pierdută; poate fi aplicată totuși mai târziu.
+                    item = rng.choice(undoing)
+                    item["status"] = guardrails.next_status(item["status"], "undo_no_result")
+                    command = item["releases"][-1]
+                    command["given_up"] = True
+                    counts["inverse_lost"] += 1
+                    if command["where"] == "queued" and rng.random() < 0.5:
+                        command["where"] = "dropped"
+                elif automatic:
+                    # Eliberarea automată fără rezultat: nu se trimite din nou.
+                    command = rng.choice(automatic)
+                    command["given_up"] = True
+                    counts["automatic_lost"] += 1
+                    if command["where"] == "queued" and rng.random() < 0.5:
+                        command["where"] = "dropped"
             elif event == "undo":
                 applied = [
                     item
                     for item in actions
-                    if item["status"] == "applied" and item["action"].kind == "move_staff"
+                    if item["status"] == "applied"
+                    and item["action"].kind == "move_staff"
+                    and now < item["undo_until"]
                 ]
                 if applied:
                     # Un om anulează o mutare: inversa pleacă la coadă, ca orice comandă.
                     item = rng.choice(applied)
                     item["status"] = guardrails.next_status(item["status"], "undo_sent")
                     item["undone_at"] = now
-                    item["release"] = {
-                        "of": item, "where": "queued", "recorded": None, "applied_at": None,
-                    }  # fmt: skip
-                    queue.append(item["release"])
+                    release(item, False)
     return counts, example
 
 
 def test_property_posts_keep_their_minimum_when_results_are_lost_or_late():
     # B1: o mutare rămasă fără rezultat poate să fi fost aplicată, deci oamenii ei sunt plecați.
+    # D1: oamenii aduși de agent pleacă la eliberare, deci nu țin minimul postului.
     counts, example = moves_model(20261213, SEQUENCES)
     assert counts["below_minimum"] == 0, example
+    assert counts["stays_short"] == 0, example
     assert counts["pool_short"] == 0, example
     # Proprietatea spune ceva doar dacă s-au întâmplat destule din fiecare.
     assert counts["approved"] > 2 * SEQUENCES
@@ -2929,6 +3253,14 @@ def test_property_posts_keep_their_minimum_when_results_are_lost_or_late():
     # C2 și C3: porți deschise sau închise de agent și mutări anulate de oameni.
     assert counts["switched"] > SEQUENCES // 4
     assert counts["released"] > SEQUENCES // 8
+    # D1: eliberări automate aplicate, pierdute, târzii sau refuzate și tablouri care le arată;
+    # inverse ale oamenilor date drept pierdute.
+    assert counts["automatic"] > SEQUENCES // 8
+    assert counts["automatic_lost"] > SEQUENCES // 40
+    assert counts["automatic_late"] > 10
+    assert counts["nothing_to_release"] > 0
+    assert counts["seen_released"] > SEQUENCES // 16
+    assert counts["inverse_lost"] > SEQUENCES // 16
 
 
 def test_property_nothing_changes_twice_within_the_cooldown_whatever_the_result():
@@ -3036,10 +3368,14 @@ def test_property_lanes_never_rise_more_than_the_limit_over_the_first_baseline()
         + ["expire", "undo", "undo"]
     )  # fmt: skip
     for _ in range(SEQUENCES):
+        # Aceeași ordine a numerelor la întâmplare ca înainte.
+        increase = rng.randint(0, 3)
+        cooldown = rng.choice([1, 300])
         limits = Limits(
-            max_gate_lanes_increase=rng.randint(0, 3),
-            post_cooldown_seconds=rng.choice([1, 300]),
-            undo_hold_seconds=rng.choice([1, 1800]),
+            max_gate_lanes_increase=increase,
+            post_cooldown_seconds=cooldown,
+            # D2: pauza de după anulare este cel puțin cea obișnuită.
+            undo_hold_seconds=max(cooldown, rng.choice([1, 1800])),
         )
         gates = GATES[: rng.randint(1, 3)]
         first = {id: rng.randint(1, 6) for id in gates}
