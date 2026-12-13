@@ -63,7 +63,7 @@
     "inferred_count": {
       "type": "integer",
       "minimum": 0,
-      "description": "Câte dintre trecerile din `count` au fost văzute de un singur senzor sau\ndeduse, nu confirmate de amândoi. Cel mult `count`. Lipsește la senzorii care\nnu fac deosebirea.\n"
+      "description": "Câte dintre trecerile din `count` sunt deduse, nu urmărite cap-coadă. La o\nunitate cu radar și laser: trecerile văzute doar de unul dintre cele două. La\no unitate doar cu radar: trecerile la care urma omului s-a întrerupt cât a\ntraversat sau a dispărut imediat după linie; o trecere urmărită fără\nîntrerupere nu este dedusă. Cel mult `count`. Lipsește la senzorii care nu\nfac deosebirea.\n"
     },
     "saturated": {
       "type": "boolean",

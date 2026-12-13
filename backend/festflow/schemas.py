@@ -14,6 +14,7 @@ from pydantic import (
     PlainSerializer,
     SkipValidation,
     WithJsonSchema,
+    model_validator,
 )
 
 MAX_BATCH = 1000
@@ -398,6 +399,20 @@ class SensorReading(Input):
     count: Natural
     direction: Literal["in", "out", "unknown"]
     virtual: Annotated[bool, Field(strict=True)]
+    # Primite și nepăstrate: tabelul nu are încă coloane pentru ele (#390).
+    people_now: Annotated[int, Field(ge=0, le=3), BeforeValidator(_number)] = None
+    inferred_count: Natural = None
+    saturated: Annotated[bool, Field(strict=True)] = None
+
+    @model_validator(mode="after")
+    def _inferred_within_count(self) -> Self:
+        if self.inferred_count is not None and self.inferred_count > self.count:
+            raise ValueError("`inferred_count` este cel mult `count`")
+        return self
+
+
+# Câmpurile din contract pe care `sensor_readings` nu le păstrează încă.
+UNSTORED_READING_FIELDS = frozenset({"people_now", "inferred_count", "saturated"})
 
 
 class SensorReadingBatch(Input):
@@ -570,6 +585,12 @@ class Queues(Output):
     queues: list[PoiQueue]
 
 
+class SensorCalibration(Output):
+    measured_on: date
+    sample_passes: Annotated[int, Field(ge=1)]
+    error_percent: Annotated[float, Field(ge=0)]
+
+
 class SensorCount(Output):
     sensor_id: Slug
     name: str
@@ -584,6 +605,11 @@ class SensorCount(Output):
     total_in: Counted = None
     total_out: Counted = None
     last_5m: Counted = None
+    # Declarate, dar neîntoarse până nu se păstrează citirile care le dau (#390).
+    people_now: Annotated[int, Field(ge=0, le=3)] = None
+    inferred_total: Counted = None
+    saturated: bool = None
+    calibration: SensorCalibration = None
 
 
 class SensorCounts(Output):
