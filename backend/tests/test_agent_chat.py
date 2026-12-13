@@ -217,6 +217,7 @@ def test_the_system_prompt_and_tools_are_byte_stable():
     assert "prea puțini pentru a fi arătați" in prompt and "propose_policy" in prompt
     assert "simulate" in prompt and "get_decision" in prompt and "hotărâre" not in prompt
     assert not any(character.isdigit() for character in prompt)
+    assert "expires_at" in prompt and "undo_until" in prompt
 
 
 # --- 3. „De ce ai…” ---
