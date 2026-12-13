@@ -60,6 +60,17 @@ jobs:
             spec="$BEFORE..$AFTER"
           fi
           bash .github/scripts/changed-areas.sh "$spec" >> "$GITHUB_OUTPUT"
+      # Autotestele scripturilor, cu copia din PR, doar când s-a schimbat .github/. Fluxul de
+      # atribuire rulează copia din main, deci aici se dovedește că un PR care schimbă verificarea
+      # are autotestul verde. Stau în `changes`, nu într-un job separat: un job nou ar costa încă
+      # un minut facturat, iar aici încap în minutul pe care `changes` îl plătește oricum. Dacă
+      # pică, `changes` e roșu și joburile domeniilor se sar: PR-ul trebuie reparat oricum.
+      - name: Autotestul verificării de atribuire (copia din PR)
+        if: steps.areas.outputs.scripts == 'true'
+        run: bash .github/scripts/test-check-attribution.sh
+      - name: Autotestul alegerii joburilor (changed-areas.sh)
+        if: steps.areas.outputs.scripts == 'true'
+        run: bash .github/scripts/test-changed-areas.sh
 
   contracts-map:
     name: contracts-map

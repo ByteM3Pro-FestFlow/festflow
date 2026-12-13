@@ -24,7 +24,8 @@
 #   - o identitate cu adresă Anthropic (`Nume <…@anthropic.com>`) oriunde, un link spre o sesiune
 #     de agent (claude.ai/code/session_, chatgpt.com/codex/tasks/, app.devin.ai/sessions/), un
 #     subiect de commit care începe cu `aider:`;
-#   - autorul sau committer-ul unui commit cu un nume sau o adresă ca mai sus.
+#   - autorul sau committer-ul unui commit cu un nume sau o adresă ca mai sus;
+#   - un commit cu o codificare declarată (antetul `encoding`) alta decât UTF-8.
 # Un nume pomenit ca subiect („Route complex tasks to Fable”, „Mesajul este generat cu Claude
 # prin API”) nu pică.
 set -uo pipefail
@@ -51,6 +52,7 @@ ANTHROPIC_IDENTITY_RE='<[^<>[:space:]]*@anthropic\.com>'
 
 found=0
 text_found=0
+encoding_found=0
 
 # Fiecare linie, cu CR tratat ca sfârșit de linie (Windows și Mac vechi).
 lines_of() { printf '%s\n' "$1" | tr '\r' '\n'; }
@@ -88,13 +90,50 @@ check_identity() { # unde rol nume email
   fi
 }
 
+# Desparte `Nume <email> marcaj-de-timp fus` ca git: numele până la primul `<`, fără spațiile
+# de la sfârșit, adresa până la primul `>`. Scrie în variabilele id_name și id_email.
+split_ident() { # valoare
+  if [[ $1 =~ ^([^\<]*)\<([^\>]*)\> ]]; then
+    id_name="${BASH_REMATCH[1]}"
+    id_email="${BASH_REMATCH[2]}"
+    while [[ $id_name == *" " ]]; do id_name="${id_name% }"; done
+  else
+    id_name="$1"
+    id_email=""
+  fi
+}
+
 check_commit() { # sha
-  local sha="$1" where an ae cn ce message subject
+  local sha="$1" where raw headers line message subject an="" ae="" cn="" ce="" id_name id_email
   where="commit $(git rev-parse --short "$sha")"
-  IFS=$'\x1f' read -r an ae cn ce < <(git log -1 --format='%an%x1f%ae%x1f%cn%x1f%ce' "$sha")
+  # Obiectul commit-ului, citit așa cum e scris: `git log --format` ar converti autorul și
+  # mesajul din codificarea declarată (`encoding`), iar una ca IBM037 le-ar face goale.
+  raw="$(git cat-file commit "$sha")"
+  headers="${raw%%$'\n\n'*}"
+  case "$raw" in
+    *$'\n\n'*) message="${raw#*$'\n\n'}" ;;
+    *) message="" ;;
+  esac
+  while IFS= read -r line; do
+    case "$line" in
+      "author "*) split_ident "${line#author }"; an="$id_name"; ae="$id_email" ;;
+      "committer "*) split_ident "${line#committer }"; cn="$id_name"; ce="$id_email" ;;
+      # Doar UTF-8: altă codificare declarată poate ascunde textul de unelte care o respectă.
+      "encoding "*)
+        case "$(printf '%s' "${line#encoding }" | tr '[:upper:]' '[:lower:]')" in
+          utf-8 | utf8) ;;
+          *)
+            found=1
+            encoding_found=1
+            printf '%s: codificare declarată „%s”, nu UTF-8: commit-ul nu se poate verifica\n' \
+              "$where" "${line#encoding }"
+            ;;
+        esac
+        ;;
+    esac
+  done <<< "$headers"
   check_identity "$where" "autorul" "$an" "$ae"
   check_identity "$where" "committer-ul" "$cn" "$ce"
-  message="$(git log -1 --format=%B "$sha")"
   check_text "$where" "$message"
   subject="$(lines_of "$message" | head -n 1)"
   report "$where" "subiect scris de aider" "$subject" -iE '^[[:space:]]*aider:'
@@ -122,10 +161,22 @@ if [ -n "$mode" ]; then
     range)
       # Un PR spre o ramură de domeniu aduce des și commit-uri din main. Ele au fost judecate la
       # intrarea în main și autorul PR-ului nu le poate schimba: cu ATTRIBUTION_ALREADY_ON=<ref>
-      # se sar commit-urile la care se ajunge din acel ref (dacă ref-ul există).
+      # se sar commit-urile la care se ajunge din acel ref (dacă ref-ul există). Un nume scurt
+      # (`origin/main`) se caută întâi ca refs/remotes/<nume>, ca o etichetă sau o ramură cu
+      # același nume să nu-l poată umbri; ref-ul se folosește apoi prin commit-ul lui.
       skip=""
-      if [ -n "${ATTRIBUTION_ALREADY_ON:-}" ] && git rev-parse -q --verify "$ATTRIBUTION_ALREADY_ON^{commit}" >/dev/null; then
-        skip="^$ATTRIBUTION_ALREADY_ON"
+      if [ -n "${ATTRIBUTION_ALREADY_ON:-}" ]; then
+        already=""
+        case "$ATTRIBUTION_ALREADY_ON" in
+          refs/*) ;;
+          *) already="$(git rev-parse -q --verify "refs/remotes/$ATTRIBUTION_ALREADY_ON^{commit}")" ;;
+        esac
+        if [ -z "$already" ]; then
+          already="$(git rev-parse -q --verify "$ATTRIBUTION_ALREADY_ON^{commit}")"
+        fi
+        if [ -n "$already" ]; then
+          skip="^$already"
+        fi
       fi
       # shellcheck disable=SC2086  # $skip este gol sau un singur argument
       commits="$(git rev-list "$target" $skip --)" || { echo "interval invalid: $target" >&2; exit 2; } ;;
@@ -150,6 +201,10 @@ fi
 if [ "$found" -ne 0 ]; then
   echo 'Atribuire către un agent AI găsită (regula din CLAUDE.md, „Agenții AI nu apar ca contribuitori”).' >&2
   echo 'Într-un commit: scoate linia (git commit --amend sau rebase pe ramura ta, înainte de integrare).' >&2
+  if [ "$encoding_found" -ne 0 ]; then
+    echo 'O codificare declarată alta decât UTF-8 pică mereu, oricare ar fi textul: refă commit-ul' >&2
+    echo 'fără i18n.commitEncoding (git commit --amend sau rebase).' >&2
+  fi
   if [ "$text_found" -ne 0 ]; then
     echo 'Reformulează linia arătată din titlul sau descrierea PR-ului: scoate numele uneltei din' >&2
     echo 'formula de atribuire („generated with”, „generat cu”, „scris de” și celelalte, la început' >&2

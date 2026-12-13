@@ -207,6 +207,40 @@ commit_case "autor cu domeniu opus" 0 "Add login" "$human_name" "ana@opus-studio
 commit_case "merge făcut de GitHub" 0 "Merge pull request #1 from org/feat" \
   "Ana Pop" "123+anapop@users.noreply.github.com" "GitHub" "noreply@github.com"
 
+echo "== Codificarea declarată a commit-ului"
+# Un commit cu antetul `encoding` altul decât UTF-8 pică pentru codificare, oricare ar fi textul:
+# `git log --format` l-ar converti, iar IBM037 sau cp500 ar face autorul și mesajul goale.
+encoded_case() { # nume cod_așteptat codificare mesaj [autor] [email]
+  local name="$1" want="$2" encoding="$3"
+  shift 3
+  git checkout -q --detach base
+  GIT_AUTHOR_NAME="${2:-$human_name}" GIT_AUTHOR_EMAIL="${3:-$human_email}" \
+  GIT_COMMITTER_NAME="${2:-$human_name}" GIT_COMMITTER_EMAIL="${3:-$human_email}" \
+    git -c i18n.commitEncoding="$encoding" commit -q --allow-empty --cleanup=verbatim -m "$1"
+  expect "$name" "$want" bash "$script" base..HEAD
+}
+# Un commit scris direct ca obiect, cu antetul `encoding` dat (git commit nu scrie antetul pentru UTF-8).
+raw_encoding_case() { # nume cod_așteptat codificare mesaj
+  local sha
+  sha="$(printf 'tree %s\nparent %s\nauthor %s <%s> 1765000000 +0200\ncommitter %s <%s> 1765000000 +0200\nencoding %s\n\n%s\n' \
+    "$(git rev-parse 'base^{tree}')" "$(git rev-parse base)" "$human_name" "$human_email" \
+    "$human_name" "$human_email" "$3" "$4" | git hash-object -t commit -w --stdin)"
+  expect "$1" "$2" bash "$script" "base..$sha"
+}
+encoded_case "IBM037 cu trailer de agent" 1 IBM037 $'Add thing\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>' \
+  Claude noreply@anthropic.com
+encoded_case "IBM037 cu mesaj curat de om" 1 IBM037 "Add the login form"
+encoded_case "cp500 cu trailer de agent" 1 cp500 $'Add thing\n\nCo-Authored-By: Claude <x@example.com>'
+encoded_case "cp500 cu mesaj curat de om" 1 cp500 "Add the login form"
+encoded_case 'ISO-8859-1 cu ș, mesaj cinstit' 1 ISO-8859-1 "Adaugă ștergerea zonei"
+raw_encoding_case "antet encoding UTF-8, curat" 0 UTF-8 "Add the login form"
+raw_encoding_case "antet encoding utf8, curat" 0 utf8 "Add the login form"
+raw_encoding_case "antet encoding UTF-8 cu trailer de agent" 1 UTF-8 $'Add thing\n\nCo-Authored-By: Claude <x@example.com>'
+git checkout -q --detach base
+GIT_AUTHOR_NAME="$human_name" GIT_AUTHOR_EMAIL="$human_email" GIT_COMMITTER_NAME="$human_name" \
+GIT_COMMITTER_EMAIL="$human_email" git -c i18n.commitEncoding=IBM037 commit -q --allow-empty -m "Add x"
+expect_output "mesajul numește codificarea" 'codificare declarată „IBM037”' bash "$script" base..HEAD
+
 echo "== Commit-uri de merge"
 git checkout -q --detach base
 make_commit "Add feature"
@@ -248,6 +282,18 @@ expect "commit rău venit din main, sărit" 0 env ATTRIBUTION_ALREADY_ON=already
 expect "ref necunoscut: se verifică tot intervalul" 1 env ATTRIBUTION_ALREADY_ON=nu-exista bash "$script" base..HEAD
 make_commit $'More\n\nSigned-off-by: Copilot'
 expect "commit rău propriu, cu ATTRIBUTION_ALREADY_ON" 1 env ATTRIBUTION_ALREADY_ON=already-on-main bash "$script" base..HEAD
+# O etichetă `origin/main` pusă pe vârful PR-ului nu are voie să umbrească ramura din origin:
+# altfel tot intervalul ar părea „deja pe main” și commit-ul rău ar trece.
+git update-ref refs/remotes/origin/main already-on-main
+git tag origin/main HEAD
+expect "eticheta origin/main nu umbrește refs/remotes/origin/main" 1 env ATTRIBUTION_ALREADY_ON=origin/main bash "$script" base..HEAD
+expect "ref complet refs/remotes/origin/main" 1 env ATTRIBUTION_ALREADY_ON=refs/remotes/origin/main bash "$script" base..HEAD
+git checkout -q --detach already-on-main
+make_commit "Clean work"
+expect "ref complet: commit-ul rău din main se sare" 0 env ATTRIBUTION_ALREADY_ON=refs/remotes/origin/main bash "$script" base..HEAD
+expect "nume scurt: commit-ul rău din main se sare" 0 env ATTRIBUTION_ALREADY_ON=origin/main bash "$script" base..HEAD
+git tag -d origin/main >/dev/null
+git update-ref -d refs/remotes/origin/main
 
 echo "== Titlul și descrierea PR-ului"
 git checkout -q --detach base

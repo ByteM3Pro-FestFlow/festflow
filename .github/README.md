@@ -2,7 +2,13 @@
 
 GitHub Actions rulează verificările fiecărui domeniu la orice PR (în orice ramură) și la orice push pe `main`, dar doar pe cele pe care schimbarea le poate strica. Un job roșu înseamnă că domeniul lui este stricat.
 
-**Nimic nu blochează tehnic un merge cu CI roșu.** Pe planul gratuit, într-un depozit privat, GitHub nu oferă protecția ramurilor. Orchestratorii verifică singuri, cu `gh pr checks <număr>`, că toate joburile sunt verzi sau sărite înainte de integrare. Un job sărit (`skipped`) înseamnă că schimbarea nu atinge fișierele lui. Niciun job afișat nu înseamnă verde: un PR cu conflicte nu primește nicio rulare, iar un job `changes` roșu lasă restul sărite.
+**Nimic nu blochează tehnic un merge cu CI roșu.** Pe planul gratuit, într-un depozit privat, GitHub nu oferă protecția ramurilor. Orchestratorii verifică singuri, cu `gh pr checks <număr>`, înainte de integrare. Un job sărit (`skipped`) înseamnă că schimbarea nu atinge fișierele lui.
+
+Un PR este verde doar când **`changes` apare și este verde**, iar fiecare alt job este verde sau sărit. `attribution` singur nu înseamnă verde, chiar dacă `gh pr checks` iese cu 0: el rulează pe `pull_request_target`, deci și acolo unde `ci.yml` nu rulează deloc. Un job `changes` roșu lasă restul sărite. `attribution` apare singur în trei situații:
+
+- **PR-ul are conflicte.** GitHub nu poate construi rezultatul integrării, deci `ci.yml` nu pornește. Rezolvă conflictul (adu ramura la zi din bază) și împinge din nou.
+- **Nici baza, nici ramura PR-ului nu au `ci.yml`.** La 13 decembrie 2026, `feat/simulator` și `feat/sensors` nu îl au. Adu ramura de bază (și pe a ta) la zi din `main`.
+- **Commit-ul din vârf cere sărirea CI** (`[skip ci]`, `[ci skip]`, `skip-checks: true` și celelalte). Nu folosi asemenea instrucțiuni; scoate-le din mesaj și împinge din nou.
 
 ## Ce rulează
 
@@ -41,19 +47,34 @@ Regulile stau în `scripts/changed-areas.sh`, care se poate rula și local: `bas
 
 Pentru un PR, diferența este între baza lui și vârf (`bază...vârf`, adică doar ce s-a schimbat pe ramură). Pentru un push pe `main`, este între vechiul și noul vârf. Dacă vechiul vârf nu se cunoaște (ramură nouă, istorie rescrisă) sau diferența nu se poate calcula, rulează tot. Un PR doar cu documentație costă doar `changes` și `attribution`.
 
-Cine adaugă o dependență nouă între domenii (un test care citește un fișier din alt director) o trece și în `changed-areas.sh`, altfel jobul nu rulează când acel fișier se schimbă.
+Cine adaugă o dependență nouă între domenii (un test care citește un fișier din alt director) o trece și în `changed-areas.sh` și în tabelul de mai sus, altfel jobul nu rulează când acel fișier se schimbă. Autotestul citește tabelul și pică dacă scriptul și tabelul nu spun același lucru.
+
+Scriptul citește lista fișierelor cu `git diff --no-renames --name-only -z`: numele vin separate prin NUL, fără ghilimele, deci un nume cu diacritice, spații, `"` sau un rând nou se potrivește ca oricare altul. Numele se compară ca octeți (`LC_ALL=C`), deci și unul care nu e UTF-8 valid. O mutare contează pentru ambele directoare, o intrare cu exact numele unui director din tabel (legătură simbolică, submodul, fișier în locul directorului) contează ca un fișier din el, iar un tipar care nu se poate aplica pornește jobul lui. O diferență care începe cu `-` nu ajunge la `git diff` (ar fi o opțiune): rulează tot, cu un avertisment.
+
+### Autotestele scripturilor
+
+Când se schimbă `.github/`, jobul `changes` rulează la sfârșit, cu copia din PR, cele două autoteste. Ele stau în `changes`, nu într-un job separat: un job nou ar costa încă un minut facturat, iar aici încap în minutul pe care `changes` îl plătește oricum. Dacă un autotest pică, `changes` e roșu și joburile domeniilor se sar; PR-ul trebuie reparat oricum.
+
+```bash
+bash .github/scripts/test-check-attribution.sh  # verificarea de atribuire
+bash .github/scripts/test-changed-areas.sh      # alegerea joburilor, plus tabelul de mai sus
+```
+
+Fiecare construiește un depozit git de unică folosință într-un director temporar, afișează câte o linie pe caz și se termină cu `N trecute, M greșite`; iese cu 1 dacă un caz e greșit. Rulează și pe macOS (bash 3.2), și pe Linux.
 
 `workflows/attribution.yml` are un singur job, `attribution`, descris mai jos.
 
-Ambele fluxuri au doar drept de citire (`contents: read`), nu folosesc secrete și nu fac deploy. Un push nou într-un PR oprește rularea veche a aceluiași PR; pe `main` fiecare push are grupul lui de rulare (după commit), deci nu este oprit și nici scos din așteptare de unul mai nou.
+Ambele fluxuri au doar drept de citire (`contents: read`), nu folosesc secrete și nu fac deploy. Un push nou într-un PR oprește rularea veche a aceluiași PR; pe `main` fiecare rulare are grupul ei, după numărul rulării, deci nu este oprită și nici scoasă din așteptare de una mai nouă.
 
 ## Regula de atribuire
 
-`CLAUDE.md` cere ca agenții AI să nu apară niciodată drept contribuitori. Jobul `attribution` rulează întâi autotestul, apoi verificarea:
+`CLAUDE.md` cere ca agenții AI să nu apară niciodată drept contribuitori. Jobul `attribution` rulează întâi autotestul, apoi verificarea, ambele cu copia din `main`:
 
 ```bash
 bash .github/scripts/test-check-attribution.sh              # autotestul, într-un depozit temporar
 bash .github/scripts/check-attribution.sh origin/main..HEAD  # commit-urile ramurii tale
+ATTRIBUTION_ALREADY_ON=refs/remotes/origin/main \
+  bash .github/scripts/check-attribution.sh origin/feat/web..HEAD  # ca în CI, spre o ramură de domeniu
 bash .github/scripts/check-attribution.sh --history HEAD     # toată istoria
 PR_TITLE="…" PR_BODY="…" bash .github/scripts/check-attribution.sh
 ```
@@ -69,6 +90,7 @@ Jobul pică și arată commit-ul și linia când:
 - **Identitate și linkuri.** Apare o identitate cu adresă Anthropic, în forma `Nume <…@anthropic.com>` (adresa pomenită în proză, ca în `CLAUDE.md`, nu pică), sau un link spre o sesiune de agent (`claude.ai/code/session_`, `chatgpt.com/codex/tasks/`, `app.devin.ai/sessions/`).
 - **Subiect `aider:`.** Subiectul unui commit începe cu `aider:`.
 - **Autor sau committer.** Autorul sau committer-ul unui commit are un nume sau o adresă ca mai sus.
+- **Codificare.** Un commit care declară o codificare alta decât UTF-8 (antetul `encoding`, pus de `i18n.commitEncoding`) pică oricare i-ar fi textul, pentru că uneltele care o respectă îi pot ascunde autorul și mesajul; scriptul citește oricum obiectul commit-ului așa cum e scris, cu `git cat-file`.
 
 Nu pică un nume pomenit ca subiect: „Route complex tasks to Fable”, „Mesajul către staff este generat cu Claude prin API” (formula nu este la începutul liniei) sau „Generated with `npm run api`; the agent uses Claude Opus” (după formulă nu urmează un nume). Commit-urile de merge se verifică la fel ca celelalte, inclusiv cele aduse pe a doua ramură a merge-ului.
 
@@ -80,10 +102,12 @@ Dacă pică un commit, scoate linia: `git commit --amend` pentru ultimul commit,
 
 ### Ce se verifică și cu ce
 
-- **La un PR.** Jobul rulează pe `pull_request`, cu fluxul și scriptul din PR. Se verifică commit-urile dintre baza și vârful PR-ului, fără cele care sunt deja pe `main` (un PR spre o ramură de domeniu le aduce des, iar ele au fost judecate la intrarea în `main`), plus titlul și descrierea.
-- **Limita: un PR își poate slăbi singur verificarea.** Un PR care schimbă `.github/` poate schimba și verificarea care îl judecă. Orice PR care atinge `.github/` se citește deci de un om sau de orchestrator înainte de integrare.
-- **De ce nu `pull_request_target`.** Din 8 decembrie 2025, GitHub ia fluxul `pull_request_target` și commit-ul scos mereu din ramura implicită (`main`), oricare ar fi baza PR-ului. Cât `attribution.yml` nu este pe `main`, un astfel de flux nu pornește deloc. După integrare, un PR separat îl poate muta pe `pull_request_target`: atunci fiecare PR, spre orice ramură, ar fi judecat de scriptul din `main`.
-- **Ramuri fără fluxul de atribuire.** Un PR primește verificarea doar dacă rezultatul integrării lui conține `attribution.yml`: fie ramura țintă, fie ramura PR-ului îl are. De aceea ramurile de domeniu se aduc la zi din `main`.
+- **Cine judecă un PR.** Jobul rulează pe `pull_request_target`. GitHub ia atunci fluxul și commit-ul scos din ramura implicită (`main`), oricare ar fi baza PR-ului, deci fiecare PR, spre orice ramură, este judecat de `attribution.yml`, `check-attribution.sh` și autotestul din `main`. Un PR care schimbă sau șterge scriptul nu schimbă verificarea care îl judecă: schimbarea lui contează abia după integrare.
+- **Ce nu se rulează niciodată.** Nimic din PR. Arborele scos este cel din `main`; commit-urile PR-ului se aduc doar ca obiecte git (`refs/pull/<n>/head`) și sunt doar citite de git (`git cat-file`, `git rev-list`, `git rev-parse`). Jetonul jobului are doar drept de citire, nu rămâne în `.git/config`, servește doar la `git fetch` și se scoate din mediu înainte de verificare. Numărul PR-ului și cele două SHA-uri se verifică înainte de folosire (cifre, respectiv 40 de caractere hexazecimale). În acest flux nu se adaugă niciodată un checkout al vârfului PR-ului, un secret, o permisiune de scriere sau un `run:` care scrie direct text din eveniment; antetul din `attribution.yml` spune de ce.
+- **Ce se verifică.** Commit-urile dintre baza și vârful PR-ului, fără cele la care se ajunge din `refs/remotes/origin/main` (un PR spre o ramură de domeniu rămasă în urmă aduce des commit-uri din `main`, iar ele au fost judecate la intrarea acolo), plus titlul și descrierea. Ref-ul este dat complet, ca o etichetă numită `origin/main` să nu-l poată umbri; dat scurt, scriptul îl caută întâi în `refs/remotes/`.
+- **Limita rămasă: `ci.yml` rulează copia din PR.** Autotestele din jobul `changes` și alegerea joburilor folosesc scripturile din PR; ele nu judecă atribuirea, dar un PR care atinge `.github/` își poate slăbi propriul CI. Orice PR care atinge `.github/` se citește deci de un om sau de orchestrator înainte de integrare. Tot așa, o schimbare a lui `attribution.yml` nu se poate dovedi pe propriul PR: rulează abia după integrare.
+- **Ramuri rămase în urmă.** O ramură de domeniu neadusă la zi din `main` are încă fluxul vechi, pe `pull_request`. Cât rezultatul integrării unui PR spre ea conține fluxul vechi, rulează două joburi `attribution`, unul cu copia din `main`, celălalt cu copia din PR; amândouă trebuie să fie verzi. După ce ramura se aduce la zi din `main`, rămâne doar primul. Grupurile de rulare țin cont de eveniment, deci nu se opresc unul pe altul.
+- **PR-uri deschise înainte de trecerea pe `pull_request_target`.** Ele nu primesc jobul nou până la următorul push, următoarea editare a descrierii sau redeschidere. Ca să-l pornești fără un commit nou, editează descrierea (o schimbare oricât de mică): evenimentul `edited` rulează verificarea.
 - **Ce nu se citește.** Verificarea citește doar commit-urile (autor, committer, mesaj), titlul și descrierea PR-ului. Conținutul fișierelor (cod, documentație, `AUTHORS`, `CONTRIBUTORS`, `package.json`) nu este citit: partea aceea a regulii din `CLAUDE.md` rămâne în grija celui care verifică PR-ul.
 - **La un push pe `main`.** Se verifică commit-urile dintre vechiul și noul vârf. Dacă vechiul vârf este zero sau nu se cunoaște, se verifică toată istoria până la noul vârf (`--history`, câteva zeci de secunde).
 - **Textele PR-ului.** Titlul și descrierea ajung la script doar prin variabilele de mediu `PR_TITLE` și `PR_BODY`, niciodată scrise direct într-o comandă. Un text cu `` ` ``, `$(…)` sau ghilimele nu se execută.
