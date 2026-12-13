@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type Filtru, filtreaza, numarAsteapta } from "@/lib/agent/flux";
 import { MAX_DECIZII } from "@/lib/agent/stare";
 import { textFaraDate, textNecitite, textTaiate } from "@/lib/agent/text";
@@ -76,9 +76,9 @@ export function FluxDecizii({ decizii, aleasa, onAlege, comenzi, ceas, faraDate,
       ) : (
         <ul className="flex flex-col gap-2">
           {vizibile.map((d) => (
-            <li key={d.id}>
+            <RandFlux key={d.id}>
               <CardDecizie decizie={d} ales={d.id === aleasa} onAlege={onAlege} comenzi={comenzi} ceas={ceas} onLoc={onLoc} />
-            </li>
+            </RandFlux>
           ))}
         </ul>
       )}
@@ -86,4 +86,21 @@ export function FluxDecizii({ decizii, aleasa, onAlege, comenzi, ceas, faraDate,
       {taiate && <p className="text-sm text-muted-foreground">{textTaiate(MAX_DECIZII)}</p>}
     </section>
   );
+}
+
+/**
+ * Un rând al fluxului. Cardul poate pleca din listă oricând: filtrul „Așteaptă acceptul” după un accept, limita de 200,
+ * golirea serii, un mesaj live. Dacă focusul e în el, trece pe filtrul ales chiar înainte ca rândul să fie scos din
+ * pagină (curățarea efectului de layout rulează cât rândul mai e acolo), deci nu ajunge niciodată pe <body>.
+ */
+function RandFlux({ children }: { children: ReactNode }) {
+  const rand = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const el = rand.current;
+    return () => {
+      const activ = document.activeElement;
+      if (el && activ && el.contains(activ)) document.getElementById(ID_FILTRU)?.focus();
+    };
+  }, []);
+  return <li ref={rand}>{children}</li>;
 }
