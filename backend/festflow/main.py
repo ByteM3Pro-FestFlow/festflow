@@ -21,7 +21,7 @@ from festflow.api import (
     simulation,
 )
 from festflow.health import router as health_router
-from festflow.services import gate_staffing
+from festflow.services import gate_staffing, guardrails
 from festflow.services.live import LiveHub
 
 log = logging.getLogger(__name__)
@@ -105,5 +105,7 @@ def create_app() -> FastAPI:
 
 # O setare greșită a porților oprește pornirea cu un mesaj clar, nu dă 500 la fiecare cerere.
 gate_staffing.server_settings()
+# Limitele agentului se verifică tot la pornire: o setare `AGENT_*` greșită oprește aplicația.
+guardrails.limits()
 
 app = create_app()

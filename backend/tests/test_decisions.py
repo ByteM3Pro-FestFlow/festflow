@@ -9,16 +9,19 @@ Deciziile intră prin `decisions.record`, ca din bucla agentului de mai târziu.
 import ast
 import asyncio
 import copy
+import os
+import random
+import threading
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
 from pydantic import TypeAdapter
 
-from festflow import schemas
+from festflow import config, schemas
 from festflow.services import clock as event_clock
-from festflow.services import commands, decisions, evening_lock, guardrails, live
-from tests.conftest import BACKEND
+from festflow.services import commands, decisions, evening_lock, guardrails, live, operations
+from tests.conftest import BACKEND, TOKEN
 from tests.test_contract import CONTRACT
 from tests.test_operations import peak
 
@@ -251,11 +254,27 @@ def test_1_unknown_event_or_decision_is_404(world, database, other_event):
 
 def test_1_without_a_token_every_route_is_401(world):
     decision = record(world, MOVE)
-    bad = {"Authorization": "Bearer gresit"}
-    assert world.get(DECISIONS, headers=bad).status_code == 401
-    assert world.get(f"{DECISIONS}/{decision['id']}", headers=bad).status_code == 401
-    for verb in ("accept", "reject", "undo"):
-        assert world.post(f"{DECISIONS}/{decision['id']}/{verb}", headers=bad).status_code == 401
+
+    def every_route() -> list[int]:
+        codes = [
+            world.get(DECISIONS).status_code,
+            world.get(f"{DECISIONS}/{decision['id']}").status_code,
+        ]
+        verbs = ("accept", "reject", "undo")
+        codes += [post(world, decision["id"], verb).status_code for verb in verbs]
+        return codes
+
+    token = world.headers["Authorization"]
+    try:
+        # Z7: fără niciun antet `Authorization`, apoi cu un token greșit.
+        del world.headers["Authorization"]
+        assert "Authorization" not in world.headers
+        assert every_route() == [401] * 5
+        world.headers["Authorization"] = "Bearer gresit"
+        assert every_route() == [401] * 5
+    finally:
+        world.headers["Authorization"] = token
+    assert fetch(world, decision["id"])["actions"][0]["status"] == "proposed"
 
 
 @pytest.fixture
@@ -1234,3 +1253,525 @@ def test_order_lock_a_later_writer_waits_and_a_reader_misses_nothing(world, data
     assert [str(item.id) for item in afterwards.decisions] == [first["id"], second["id"]]
     assert afterwards.decisions[1].revision == rejected.revision
     assert afterwards.decisions[0].revision < rejected.revision
+
+
+# --- FIX ROUND 1 ---
+
+
+def inverses_of(database, decision_id) -> list[dict]:
+    return [row for row in queued(database, decision_id) if row["purpose"] == "undo"]
+
+
+def age_all_inverses(database, decision_id, seconds: float) -> None:
+    for row in inverses_of(database, decision_id):
+        expire(database, row["id"], seconds)
+
+
+def _past_of(api) -> list:
+    async def run():
+        async with api.app.state.engine.connect() as connection:
+            world = await decisions._world(connection, EVENT)
+            return await decisions._past(connection, EVENT, world)
+
+    return api.portal.call(run)
+
+
+def shown_of(api, action_id) -> bool:
+    (earlier,) = [past for owner, past in _past_of(api) if str(owner) == str(action_id)]
+    return earlier.shown
+
+
+# Z1: eliberarea automată nu lasă nicio fixare fără capăt.
+
+
+def test_z1_a_refused_person_undo_is_released_at_undo_until(world, database):
+    decision, command = applied_move(world, database)
+    post(world, decision["id"], "undo")
+    (person,) = inverses_of(database, decision["id"])
+    report(world, person["id"], refused("simulator_busy"))
+    assert fetch(world, decision["id"])["actions"][0]["status"] == "applied"
+    # Anularea omului a fost cerută cu mult înainte de `undo_until`.
+    expire(database, person["id"], 61)
+    set_clock(world, "2025-07-12T19:00:39Z")
+    tick(world)
+    assert len(inverses_of(database, decision["id"])) == 1
+    set_clock(world, "2025-07-12T19:00:40Z")
+    tick(world)
+    person, release = inverses_of(database, decision["id"])
+    assert (release["issuer"], release["status"]) == ("agent", "pending")
+    assert release["action"] == {"kind": "release_staff", "command_id": str(command["id"])}
+
+
+def test_z1_an_expired_person_undo_is_released_at_undo_until(world, database):
+    decision, _ = applied_move(world, database)
+    post(world, decision["id"], "undo")
+    (person,) = inverses_of(database, decision["id"])
+    expire(database, person["id"], 61)
+    tick(world)
+    assert fetch(world, decision["id"])["actions"][0]["undo_refusal"]["code"] == "no_result"
+    set_clock(world, "2025-07-12T19:00:40Z")
+    tick(world)
+    issuers = [(row["issuer"], row["status"]) for row in inverses_of(database, decision["id"])]
+    assert issuers == [("human", "expired"), ("agent", "pending")]
+
+
+def test_z1_an_expired_release_is_sent_again_after_60_real_seconds_never_two_pending(
+    world, database
+):
+    decision, _ = applied_move(world, database)
+    set_clock(world, "2025-07-12T19:00:40Z")
+    tick(world)
+    (first,) = inverses_of(database, decision["id"])
+    expire(database, first["id"], 59)
+    tick(world)
+    assert [row["status"] for row in inverses_of(database, decision["id"])] == ["expired"]
+    expire(database, first["id"], 60)
+    engine = world.app.state.engine
+
+    async def twenty():
+        await asyncio.gather(*(decisions.tick(engine, EVENT) for _ in range(20)))
+
+    world.portal.call(twenty)
+    statuses = [row["status"] for row in inverses_of(database, decision["id"])]
+    assert statuses == ["expired", "pending"]
+    age_all_inverses(database, decision["id"], 60)
+    world.portal.call(twenty)
+    statuses = [row["status"] for row in inverses_of(database, decision["id"])]
+    assert statuses == ["expired", "expired", "pending"]
+    assert all(row["issuer"] == "agent" for row in inverses_of(database, decision["id"]))
+    assert fetch(world, decision["id"])["actions"][0]["status"] == "applied"
+
+
+def test_z1_a_refused_release_other_than_nothing_to_release_is_retried(world, database):
+    decision, _ = applied_move(world, database)
+    set_clock(world, "2025-07-12T19:00:40Z")
+    tick(world)
+    (first,) = inverses_of(database, decision["id"])
+    report(world, first["id"], refused("simulator_busy"))
+    tick(world)
+    assert len(inverses_of(database, decision["id"])) == 1
+    expire(database, first["id"], 60)
+    tick(world)
+    statuses = [row["status"] for row in inverses_of(database, decision["id"])]
+    assert statuses == ["refused", "pending"]
+
+
+@pytest.mark.parametrize("who", ["agent", "human"])
+def test_z1_nothing_to_release_ends_it(world, database, who):
+    decision, _ = applied_move(world, database)
+    if who == "human":
+        post(world, decision["id"], "undo")
+    else:
+        set_clock(world, "2025-07-12T19:00:40Z")
+        tick(world)
+    (last,) = inverses_of(database, decision["id"])
+    report(world, last["id"], refused("nothing_to_release"))
+    set_clock(world, "2025-07-12T19:30:00Z")
+    age_all_inverses(database, decision["id"], 600)
+    for _ in range(3):
+        tick(world)
+    assert len(inverses_of(database, decision["id"])) == 1
+
+
+def test_z1_an_applied_release_ends_it(world, database):
+    decision, _ = applied_move(world, database)
+    set_clock(world, "2025-07-12T19:00:40Z")
+    tick(world)
+    (release,) = inverses_of(database, decision["id"])
+    report(world, release["id"], applied("2025-07-12T19:00:41Z", staff_moved=2))
+    age_all_inverses(database, decision["id"], 600)
+    tick(world)
+    assert len(inverses_of(database, decision["id"])) == 1
+    assert fetch(world, decision["id"])["actions"][0]["status"] == "applied"
+
+
+def test_z1_the_retry_setting_is_read_when_used(world, database, monkeypatch):
+    assert config.AGENT_RELEASE_RETRY_SECONDS == 60
+    monkeypatch.setattr(config, "AGENT_RELEASE_RETRY_SECONDS", 10)
+    decision, _ = applied_move(world, database)
+    set_clock(world, "2025-07-12T19:00:40Z")
+    tick(world)
+    (first,) = inverses_of(database, decision["id"])
+    expire(database, first["id"], 31)
+    tick(world)
+    assert len(inverses_of(database, decision["id"])) == 2
+
+
+# Z2: un tablou nu se poate păstra între `check` și trimitere.
+
+
+def test_z2_a_picture_waits_while_accept_is_inside_check(world, database, monkeypatch):
+    decision = record(world, MOVE)
+    real_check = guardrails.check
+    seen = {}
+
+    def store_new_run():
+        async def run():
+            from sqlalchemy.ext.asyncio import create_async_engine
+
+            own = create_async_engine(config.DATABASE_URL)
+            try:
+                update = schemas.OperationsUpdate.model_validate(peak(run_id="seara-noua"))
+                await operations.store(own, update)
+            finally:
+                await own.dispose()
+
+        asyncio.run(run())
+        seen["stored"] = True
+
+    def check(*arguments, **values):
+        if "thread" not in seen:
+            seen["thread"] = threading.Thread(target=store_new_run)
+            seen["thread"].start()
+            # Cât `accept` este în `check`, tabloul nou nu se poate păstra.
+            seen["thread"].join(timeout=1.0)
+            seen["blocked"] = seen["thread"].is_alive()
+        return real_check(*arguments, **values)
+
+    monkeypatch.setattr(guardrails, "check", check)
+    response = post(world, decision["id"], "accept")
+    monkeypatch.setattr(guardrails, "check", real_check)
+    seen["thread"].join(timeout=30)
+    assert response.status_code == 200
+    assert seen["blocked"] is True and seen.get("stored") is True
+    (row,) = database.execute(
+        "SELECT c.run_id, d.run_id, c.status FROM simulation_commands c"
+        " JOIN agent_decisions d ON d.id = c.decision_id"
+    ).fetchall()
+    # Comanda poartă rularea pe care a văzut-o `check`, iar tabloul nou a expirat-o.
+    assert row == ("seara-agent-7f3a", "seara-agent-7f3a", "expired")
+
+
+def test_z2_every_writer_locks_the_picture_row_after_the_order_lock():
+    source = (BACKEND / "festflow/services/decisions.py").read_text()
+    tree = ast.parse(source)
+    (writing,) = [function for function in _functions(tree) if function.name == "_writing"]
+    calls = [ast.unparse(call.func) for call in ast.walk(writing) if isinstance(call, ast.Call)]
+    order = [name for name in calls if name in {
+        "evening_lock.writing", "commands.order_lock", "_lock_picture"}]  # fmt: skip
+    assert order == ["evening_lock.writing", "commands.order_lock", "_lock_picture"]
+    writers = {"record", "accept", "reject", "undo", "tick", "set_outcome", "skip_outcome"}
+    for function in _functions(tree):
+        if function.name in writers:
+            first = next(
+                call for call in ast.walk(function)
+                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                and call.func.id == "_writing"
+            )  # fmt: skip
+            others = [
+                call.lineno for call in ast.walk(function)
+                if isinstance(call, ast.Call) and ast.unparse(call.func).startswith(
+                    ("connection.execute", "commands.", "_world", "_past", "_lock(")
+                )
+            ]  # fmt: skip
+            assert all(first.lineno < line for line in others), function.name
+
+
+SEARCH_OPERATIONS = int(os.environ.get("DECISIONS_SEARCH_OPERATIONS", "1000"))
+
+
+def test_z2_deadlock_search_with_concurrent_pictures(world, database):
+    """Tablouri păstrate deodată cu record, accept, undo, tick, rezultate și goliri: niciun impas,
+    niciun 500. Numărul de operații: `DECISIONS_SEARCH_OPERATIONS` (implicit 1000)."""
+    import httpx
+
+    set_mode(world, "autonomous")
+    engine = world.app.state.engine
+    rng = random.Random(11)
+    counts: dict = {}
+    problems: list = []
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=world.app), base_url="http://t",
+            headers={"Authorization": f"Bearer {TOKEN}"}, timeout=120,
+        ) as client:  # fmt: skip
+
+            async def one(index):
+                kind = rng.choice(
+                    ["record", "record", "accept", "reject", "undo", "tick", "result",
+                     "picture", "picture", "list"]
+                )  # fmt: skip
+                response = None
+                try:
+                    if index % 97 == 96:
+                        kind = "reset"
+                        response = await client.post("/v1/simulation/reset")
+                        await client.put(
+                            "/v1/simulation/clock",
+                            json={"now": START, "speed": 1, "running": False},
+                        )
+                        await client.put("/v1/simulation/operations", json=peak())
+                    elif kind == "record":
+                        actions = rng.choice(
+                            [[MOVE], [NOTIFY], [LANES], [{**MOVE, "count": 1}, LANES],
+                             [pool_move(1, {"kind": "gate", "id": "poarta-vest"})]]
+                        )  # fmt: skip
+                        await decisions.record(engine, EVENT, draft(*actions))
+                    elif kind in ("accept", "reject", "undo"):
+                        listing = (await client.get(DECISIONS)).json().get("decisions", [])
+                        if listing:
+                            chosen = rng.choice(listing)["id"]
+                            response = await client.post(f"{DECISIONS}/{chosen}/{kind}")
+                    elif kind == "tick":
+                        await decisions.tick(engine, EVENT)
+                    elif kind == "result":
+                        pending = (await client.get("/v1/simulation/commands")).json()["commands"]
+                        if pending:
+                            command = rng.choice(pending)
+                            body = rng.choice(
+                                [applied(staff_moved=1, previous_lanes=2), refused()]
+                                if command["action"]["kind"] == "set_gate_lanes"
+                                else [applied(staff_moved=1), refused()]
+                            )
+                            response = await client.post(
+                                f"/v1/simulation/commands/{command['id']}/result", json=body
+                            )
+                    elif kind == "picture":
+                        run_id = rng.choice(["seara-agent-7f3a"] * 3 + ["rulare-b"])
+                        response = await client.put(
+                            "/v1/simulation/operations", json=peak(run_id=run_id)
+                        )
+                    else:
+                        response = await client.get(
+                            DECISIONS, params={"after_revision": rng.randint(0, 50)}
+                        )
+                    code = None if response is None else response.status_code
+                    counts[(kind, code)] = counts.get((kind, code), 0) + 1
+                    if code is not None and code >= 500:
+                        problems.append((kind, code, response.text[:200]))
+                except Exception as error:  # noqa: BLE001 — orice eroare este o problemă
+                    problems.append((kind, type(error).__name__, str(error)[:300]))
+
+            gate = asyncio.Semaphore(8)
+
+            async def guarded(index):
+                async with gate:
+                    await one(index)
+
+            await asyncio.gather(*(guarded(index) for index in range(SEARCH_OPERATIONS)))
+
+    world.portal.call(scenario)
+    deadlocks = [problem for problem in problems if "deadlock" in str(problem).lower()]
+    pictures = sum(value for (kind, _), value in counts.items() if kind == "picture")
+    print(
+        "Z2 search: operations", SEARCH_OPERATIONS, "deadlocks", len(deadlocks),
+        "problems", len(problems), "pictures", pictures, "counts", sorted(counts.items(), key=str),
+    )  # fmt: skip
+    assert deadlocks == [] and problems == []
+    mismatched = 0
+    for decision_id, status in database.execute("SELECT id, status FROM agent_decisions"):
+        statuses = [
+            row[0]
+            for row in database.execute(
+                "SELECT status FROM agent_decision_actions WHERE decision_id = %s", [decision_id]
+            )
+        ]
+        mismatched += status != guardrails.decision_status(statuses)
+    assert mismatched == 0
+
+
+# Z3: regula unică nu se poate ocoli.
+
+
+def bypasses(source: str) -> list[str]:
+    """Căile prin care un fișier din afara `services/commands.py` ar ajunge la coadă."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and any(
+            alias.name == "enqueue" for alias in node.names
+        ):
+            found.append("import enqueue")
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "getattr"
+            and node.args
+            and ast.unparse(node.args[0]).split(".")[-1] == "commands"
+        ):
+            found.append("getattr(commands)")
+        if (
+            isinstance(node, ast.Call)
+            and ast.unparse(node.func).split(".")[-1] == "text"
+            and "simulation_commands" in ast.unparse(node)
+        ):
+            found.append("text(simulation_commands)")
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr == "__table__"
+            and ast.unparse(node.value).split(".")[-1] == "SimulationCommand"
+        ):
+            found.append("SimulationCommand.__table__")
+    return found
+
+
+RAW = "text(simulation_commands)"
+
+
+@pytest.mark.parametrize(
+    "source, found",
+    [
+        ("from festflow.services.commands import enqueue as put", ["import enqueue"]),
+        ("from festflow.services.commands import enqueue", ["import enqueue"]),
+        ("send = getattr(commands, 'enq' + 'ueue')", ["getattr(commands)"]),
+        ("send = getattr(festflow.services.commands, name)", ["getattr(commands)"]),
+        ("c.execute(text('INSERT INTO simulation_commands VALUES (1)'))", [RAW]),
+        ("c.execute(sa.text(f'INSERT INTO {x} simulation_commands'))", [RAW]),
+        ("insert(SimulationCommand.__table__)", ["SimulationCommand.__table__"]),
+        ("insert(models.SimulationCommand.__table__)", ["SimulationCommand.__table__"]),
+        ("commands.pending(engine)", []),
+    ],
+)
+def test_z3_the_scan_catches_every_bypass(source, found):
+    assert bypasses(source) == found
+
+
+def test_z3_no_file_outside_commands_bypasses_the_queue():
+    package = BACKEND / "festflow"
+    for path in package.rglob("*.py"):
+        relative = path.relative_to(package).as_posix()
+        if relative != "services/commands.py":
+            assert bypasses(path.read_text()) == [], relative
+
+
+def _applying(database) -> int:
+    return database.execute(
+        "SELECT count(*) FROM simulation_commands WHERE purpose = 'apply'"
+    ).fetchone()[0]
+
+
+def test_z3_with_check_refusing_everything_nothing_is_applied(world, database, monkeypatch):
+    refusal = schemas.Refusal(code="stale_picture", message="Refuzat în test.")
+    monkeypatch.setattr(guardrails, "check", lambda *arguments, **values: refusal)
+    proposals = []
+    for mode in ("off", "supervised", "autonomous"):
+        set_mode(world, mode)
+        for actions in ([MOVE], [LANES], [NOTIFY], [{**MOVE, "count": 1}, LANES]):
+            decision = record(world, *actions)
+            assert all(action["status"] == "refused" for action in decision["actions"])
+            proposals.append(decision["id"])
+    for decision_id in proposals:
+        post(world, decision_id, "accept")
+    tick(world)
+    assert _applying(database) == 0
+
+
+def test_z3_with_check_raising_nothing_is_applied_and_it_rolls_back(world, database, monkeypatch):
+    set_mode(world, "supervised")
+    proposal = record(world, MOVE, LANES)
+    revisions = database.execute("SELECT count(*), max(revision) FROM agent_decisions").fetchone()
+
+    def broken(*arguments, **values):
+        raise RuntimeError("limitele nu răspund")
+
+    monkeypatch.setattr(guardrails, "check", broken)
+    for mode in ("off", "supervised", "autonomous"):
+        set_mode(world, mode)
+        with pytest.raises(RuntimeError):
+            world.portal.call(decisions.record, world.app.state.engine, EVENT, draft(MOVE, LANES))
+    with pytest.raises(RuntimeError):
+        world.portal.call(decisions.accept, world.app.state.engine, EVENT, UUID(proposal["id"]))
+    tick(world)
+    assert _applying(database) == 0
+    assert database.execute(
+        "SELECT count(*), max(revision) FROM agent_decisions"
+    ).fetchone() == revisions
+    monkeypatch.undo()
+    action_rows = database.execute(
+        "SELECT status, accepted_at FROM agent_decision_actions WHERE decision_id = %s",
+        [proposal["id"]],
+    ).fetchall()
+    assert action_rows == [("proposed", None), ("proposed", None)]
+
+
+# Z4: o inversă mai veche aplicată târziu.
+
+
+def test_z4_an_older_inverse_applied_late_undoes_after_a_newer_was_refused(world, database):
+    decision, _ = applied_move(world, database)
+    post(world, decision["id"], "undo")
+    (first,) = inverses_of(database, decision["id"])
+    expire(database, first["id"])
+    tick(world)
+    assert fetch(world, decision["id"])["actions"][0]["undo_refusal"]["code"] == "no_result"
+    post(world, decision["id"], "undo")
+    second = inverses_of(database, decision["id"])[-1]
+    report(world, second["id"], refused("simulator_busy"))
+    action = fetch(world, decision["id"])["actions"][0]
+    assert action["status"] == "applied" and action["undo_refusal"]["code"] == "simulator_busy"
+    report(world, first["id"], applied("2025-07-12T18:31:30Z", staff_moved=2))
+    action = fetch(world, decision["id"])["actions"][0]
+    assert action["status"] == "undone" and action["undone_at"] == "2025-07-12T18:31:30Z"
+    assert "undo_refusal" not in action
+
+
+# Z5: prima eliberare automată se anunță.
+
+
+def test_z5_the_first_auto_release_is_one_decision_message(world, database, heard):
+    decision, _ = applied_move(world, database)
+    set_clock(world, "2025-07-12T19:00:40Z")
+    count = len(decision_messages(heard))
+    tick(world)
+    messages = decision_messages(heard)[count:]
+    assert len(messages) == 1
+    assert messages[0].revision > decision["revision"]
+    assert messages[0].actions[0].status == "applied" and messages[0].actions[0].undoable is False
+    tick(world)
+    (release,) = inverses_of(database, decision["id"])
+    expire(database, release["id"], 60)
+    tick(world)
+    assert len(inverses_of(database, decision["id"])) == 2
+    # Reîncercarea nu schimbă nimic din ce vede panoul.
+    assert len(decision_messages(heard)[count:]) == 1
+
+
+# Z6: o eliberare nu este o acțiune a agentului.
+
+
+def test_z6_a_release_in_a_draft_is_a_programming_error(world, database):
+    release = {"kind": "release_staff", "command_id": str(uuid4())}
+    with pytest.raises(ValueError):
+        decisions.validate_draft(draft(release))
+    with pytest.raises(ValueError):
+        world.portal.call(decisions.record, world.app.state.engine, EVENT, draft(MOVE, release))
+    assert database.execute("SELECT count(*) FROM agent_decisions").fetchone()[0] == 0
+
+
+# Z8: `shown` este strict la egalitate.
+
+
+def test_z8_shown_is_strict_at_the_tie(world, database):
+    decision, _ = applied_move(world, database, at="2025-07-12T18:31:00Z")
+    action_id = decision["actions"][0]["id"]
+    send_picture(world, as_of="2025-07-12T18:31:00Z")
+    assert shown_of(world, action_id) is False
+    one_more = {**MOVE, "count": 1, "to": {"kind": "gate", "id": "poarta-est"}}
+    assert _precheck(world, one_more).code == "min_staff_at_post"
+    send_picture(world, as_of="2025-07-12T18:31:01Z")
+    assert shown_of(world, action_id) is True
+
+
+# Z9: o mutare anulată se arată doar după ce eliberarea se vede în tablou.
+
+
+def test_z9_an_undone_move_is_shown_only_after_the_release_is_visible(world, database):
+    decision, _ = applied_move(world, database, at="2025-07-12T18:30:40Z")
+    action_id = decision["actions"][0]["id"]
+    send_picture(world, as_of="2025-07-12T18:31:00Z")
+    assert shown_of(world, action_id) is True
+    post(world, decision["id"], "undo")
+    (inverse,) = inverses_of(database, decision["id"])
+    # Un tablou primit înainte de rezultatul inversei nu o arată, oricare ar fi `as_of`.
+    send_picture(world, as_of="2025-07-12T18:33:00Z")
+    report(world, inverse["id"], applied("2025-07-12T18:32:00Z", staff_moved=2))
+    assert fetch(world, decision["id"])["actions"][0]["undone_at"] == "2025-07-12T18:32:00Z"
+    assert shown_of(world, action_id) is False
+    # Primit după rezultat: la egalitate cu `undone_at` nu, strict după da.
+    send_picture(world, run_id="seara-agent-7f3a", as_of="2025-07-12T18:33:00Z")
+    assert shown_of(world, action_id) is True
+    database.execute(
+        "UPDATE operations_snapshots SET picture = jsonb_set(picture, '{as_of}',"
+        " '\"2025-07-12T18:32:00Z\"'), as_of = '2025-07-12T18:32:00Z'"
+    )
+    assert shown_of(world, action_id) is False
