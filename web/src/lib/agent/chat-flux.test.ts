@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   LIMITA_DELTA_OCTETI,
+  LIMITA_LINIE_OCTETI,
   type MesajPanou,
   VIATA,
   cititorSse,
@@ -204,4 +205,67 @@ test("textSse și dinPanou fac drumul întreg; în browser, doar câmpurile pano
   assert.equal(dinPanou(m("error", { cod: "altceva" })), null);
   assert.equal(dinPanou(m("policy_proposal", { text: "x".repeat(281) })), null);
   assert.equal(dinPanou(m("ciudat", { text: "x" })), null);
+});
+
+test("traducătorul: exact 64 KiB de text în delta trec, un octet în plus nu", () => {
+  const mesaj = (text: string) => `event: delta\ndata: ${JSON.stringify({ text })}\n\n`;
+  const plin = Array.from({ length: 64 }, () => mesaj("a".repeat(1024)));
+  assert.equal(LIMITA_DELTA_OCTETI, 65_536);
+  const exact = traduce(plin);
+  assert.equal(exact.gata, false);
+  assert.equal(exact.t.sfarsit(), 'event: error\ndata: {"cod":"eroare"}\n\n', "fără done, doar sfârșitul e eroare");
+  const unulPeste = traduce([...plin, mesaj("b")]);
+  assert.equal(unulPeste.gata, true);
+  assert.ok(unulPeste.iesire.endsWith('event: error\ndata: {"cod":"eroare"}\n\n'));
+  assert.doesNotMatch(unulPeste.iesire, /"b"/);
+});
+
+test("traducătorul: după done nu mai iese nimic, nici din aceeași bucată, nici din una următoare", () => {
+  const done = `event: done\ndata: {"decision_ids":[]}\n\n`;
+  const dupa = 'event: delta\ndata: {"text":"după"}\n\n: ping\n\nevent: error\ndata: {"code":"x"}\n\n';
+  const aceeasi = traduce([`event: delta\ndata: {"text":"a"}\n\n${done}${dupa}`]);
+  assert.equal(aceeasi.gata, true);
+  assert.equal(aceeasi.iesire, 'event: delta\ndata: {"text":"a"}\n\nevent: done\ndata: {"decizii":[]}\n\n');
+  const urmatoare = traduce([done, dupa]);
+  assert.equal(urmatoare.iesire, 'event: done\ndata: {"decizii":[]}\n\n');
+  assert.deepEqual(urmatoare.t.bucata(octeti(dupa)), { text: "", gata: true });
+  assert.equal(urmatoare.t.sfarsit(), "");
+});
+
+test("cititorul: o linie fără sfârșit peste 128 KiB se oprește o singură dată, cu memoria și timpul mărginite", () => {
+  assert.equal(LIMITA_LINIE_OCTETI, 128 * 1024);
+  const t = traducator();
+  const bucata = octeti("data: ".padEnd(16 * 1024, "x"));
+  let iesire = "";
+  let gataLa = -1;
+  const inceput = performance.now();
+  for (let i = 0; i < 64; i++) {
+    const r = t.bucata(bucata);
+    iesire += r.text;
+    if (r.gata && gataLa < 0) gataLa = i;
+  }
+  iesire += t.sfarsit();
+  const ms = performance.now() - inceput;
+  assert.equal(gataLa, 8, "128 KiB = 8 bucăți de 16 KiB; a noua trece de limită");
+  assert.equal(iesire, 'event: error\ndata: {"cod":"eroare"}\n\n', "o singură eroare");
+  assert.ok(ms < 500, `${ms} ms`);
+});
+
+test("cititorul: liniile scurte în bucăți multe nu ating limita; un mesaj din multe linii `data:` peste 128 KiB se oprește", () => {
+  const c = cititorSse();
+  const mesaje = [];
+  for (let i = 0; i < 300; i++) mesaje.push(...c.citeste(octeti(`event: delta\ndata: {"text":"${"y".repeat(1000)}"}\n\n`)));
+  assert.equal(mesaje.length, 300);
+  assert.ok(mesaje.every((m) => m.fel === "mesaj"));
+  const d = cititorSse();
+  const multe = [];
+  for (let i = 0; i < 200; i++) multe.push(...d.citeste(octeti(`data: ${"z".repeat(1000)}\n`)));
+  assert.deepEqual(multe, [{ fel: "prea_lung" }]);
+  assert.deepEqual(d.citeste(octeti("\n")), []);
+});
+
+test("cititorul: căutarea sfârșitului de linie privește doar bucata nouă (CR la capăt, LF în bucata următoare)", () => {
+  const c = cititorSse();
+  const r = [...c.citeste(octeti("event: delta\r")), ...c.citeste(octeti("\ndata: {\"text\":\"a\"}\r")), ...c.citeste(octeti("\n\r\n"))];
+  assert.deepEqual(r, [{ fel: "mesaj", nume: "delta", date: '{"text":"a"}' }]);
 });

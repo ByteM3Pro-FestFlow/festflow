@@ -7,27 +7,59 @@
 // - În browser, același cititor citește fluxul panoului, iar `dinPanou` îl înțelege.
 import { idValid } from "./rute.ts";
 
-/** Un mesaj SSE citit: un semn de viață (o linie care începe cu `:`) sau un mesaj cu nume și date. */
-export type MesajSse = { fel: "viata" } | { fel: "mesaj"; nume: string; date: string };
+/**
+ * Un mesaj SSE citit: un semn de viață (o linie care începe cu `:`), un mesaj cu nume și date, sau `prea_lung`: o linie
+ * sau un mesaj a trecut de `LIMITA_LINIE_OCTETI`; după el cititorul nu mai întoarce nimic.
+ */
+export type MesajSse = { fel: "viata" } | { fel: "mesaj"; nume: string; date: string } | { fel: "prea_lung" };
+
+/** Cât poate avea o linie neterminată sau un mesaj nesfârșit (fără rândul gol), în octeți UTF-8. */
+export const LIMITA_LINIE_OCTETI = 128 * 1024;
+
+/** Octeții UTF-8 ai unui text, fără să-l codeze. */
+function octetiUtf8(t: string): number {
+  let n = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    // Un surogat numără 2: perechea (o literă de 4 octeți) face 4.
+    n += c < 0x80 ? 1 : c < 0x800 || (c >= 0xd800 && c <= 0xdfff) ? 2 : 3;
+  }
+  return n;
+}
+
+const SFARSIT_LINIE = /\r\n|\r|\n/g;
 
 /**
  * Cititorul SSE, după regulile formatului: liniile se termină cu LF, CRLF sau CR; un rând gol trimite mesajul; mai
  * multe linii `data:` se unesc cu `\n`; un singur spațiu după `:` se scoate. Octeții vin în bucăți oarecare, deci
- * literele din mai mulți octeți (ă, ț, „”) și liniile tăiate între bucăți se recompun.
+ * literele din mai mulți octeți (ă, ț, „”) și liniile tăiate între bucăți se recompun. Sfârșitul de linie se caută doar
+ * în bucata nouă, iar o linie sau un mesaj peste `LIMITA_LINIE_OCTETI` oprește cititorul (memorie și timp mărginite).
  */
 export function cititorSse() {
   const decodor = new TextDecoder("utf-8");
-  let rest = "";
+  /** Bucățile liniei neterminate și octeții lor. */
+  let rest: string[] = [];
+  let octetiRest = 0;
   /** Bucata de dinainte s-a terminat cu `\r`: un `\n` la începutul următoarei ține de același sfârșit de linie. */
   let dupaCr = false;
   let nume = "";
   let date: string[] = [];
+  let octetiMesaj = 0;
+  let oprit = false;
+
+  function opreste(iesire: MesajSse[]) {
+    oprit = true;
+    rest = [];
+    date = [];
+    iesire.push({ fel: "prea_lung" });
+  }
 
   function linie(l: string, iesire: MesajSse[]) {
     if (l === "") {
       if (date.length > 0) iesire.push({ fel: "mesaj", nume: nume || "message", date: date.join("\n") });
       nume = "";
       date = [];
+      octetiMesaj = 0;
       return;
     }
     if (l.startsWith(":")) {
@@ -39,26 +71,36 @@ export function cititorSse() {
     let valoare = i < 0 ? "" : l.slice(i + 1);
     if (valoare.startsWith(" ")) valoare = valoare.slice(1);
     if (camp === "event") nume = valoare;
-    else if (camp === "data") date.push(valoare);
+    else if (camp === "data") {
+      date.push(valoare);
+      octetiMesaj += octetiUtf8(valoare);
+      if (octetiMesaj > LIMITA_LINIE_OCTETI) opreste(iesire);
+    }
   }
 
   function text(t: string): MesajSse[] {
     const iesire: MesajSse[] = [];
+    if (oprit) return iesire;
     if (dupaCr && t.startsWith("\n")) t = t.slice(1);
     dupaCr = false;
-    rest += t;
-    for (;;) {
-      const m = /\r\n|\r|\n/.exec(rest);
-      if (!m) break;
-      // Un `\r` la capătul textului poate fi urmat de `\n` în bucata următoare.
-      if (m[0] === "\r" && m.index === rest.length - 1) {
-        dupaCr = true;
-        linie(rest.slice(0, m.index), iesire);
-        rest = "";
-        break;
-      }
-      linie(rest.slice(0, m.index), iesire);
-      rest = rest.slice(m.index + m[0].length);
+    let de = 0;
+    SFARSIT_LINIE.lastIndex = 0;
+    for (let m = SFARSIT_LINIE.exec(t); m; m = SFARSIT_LINIE.exec(t)) {
+      // Un `\r` la capătul bucății poate fi urmat de `\n` în bucata următoare.
+      if (m[0] === "\r" && m.index === t.length - 1) dupaCr = true;
+      const bucata = t.slice(de, m.index);
+      const l = rest.length > 0 ? rest.join("") + bucata : bucata;
+      rest = [];
+      octetiRest = 0;
+      linie(l, iesire);
+      if (oprit) return iesire;
+      de = SFARSIT_LINIE.lastIndex;
+    }
+    if (de < t.length) {
+      const r = t.slice(de);
+      rest.push(r);
+      octetiRest += octetiUtf8(r);
+      if (octetiRest > LIMITA_LINIE_OCTETI) opreste(iesire);
     }
     return iesire;
   }
@@ -170,6 +212,10 @@ export function traducator() {
       if (x.fel === "viata") {
         iesire += VIATA;
         continue;
+      }
+      if (x.fel === "prea_lung") {
+        iesire += inchide(EROARE);
+        break;
       }
       const m = dinApi(x);
       if (!m) continue;
