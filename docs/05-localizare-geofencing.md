@@ -58,7 +58,7 @@ Cu inele atât de apropiate, timpul de drum sosește cu doar câteva minute îna
 
 Cine nu are bilet nu apare pe inele: în afara perimetrului nu este urmărit deloc.
 
-După pivot, panoul arată pe drum și zonele de apropiere, fiecare cu numărul de telefoane din ea și cu poarta spre care duce (vederea „Pe drum”, #106), tot fără puncte individuale în afara incintei și cu „prea puțini” sub 10 telefoane.
+După pivot, vederea „Drum” din panou arată și zonele de apropiere din hartă, desenate cu numele intrării spre care duc, iar sub hartă blocul „Spre intrări”: publicul cu bilet pe drum spre fiecare intrare în complex (#106). Cifra este pe intrare, nu pe zonă, tot fără puncte individuale în afara incintei și cu „sub 10” când este ascunsă. Blocul apare doar când serverul trimite lista pe intrări (`gates` din `GET /approach-rings`); până atunci vederea arată ca înainte.
 
 ## Zonele de apropiere
 
@@ -66,15 +66,16 @@ După pivot, panoul arată pe drum și zonele de apropiere, fiecare cu numărul 
 
 O zonă de apropiere este un poligon din afara incintei, pe un drum pe care se vine la Nibiru: o gară, o parcare, o stație de navetă, un drum de mers pe jos. Fiecare zonă stă la cel mult 2 km de incintă, cu aproximație, este lată de cel puțin 100 m și duce la exact o poartă publică. Zonele vin din harta demo, odată cu celelalte poligoane.
 
-Ce se construiește (taskul R11 din `docs/01-semifinala.md`, #104), după ce intră contractul C2 și zonele pe hartă. Până atunci, secțiunea aceasta este proiectul hotărât, nu cod existent:
+Ce face telefonul (taskul R11 din `docs/01-semifinala.md`, #104), după contractul C2. Trimiterea zonei stă în spatele setării `APPROACH_ZONES_ENABLED` din configurarea aplicației, oprită implicit; se pornește când backendul numără sosirile pe poartă din zone (#103). Cu setarea oprită sau cu o hartă fără zone, aplicația se poartă exact ca înainte:
 
 | Întrebare | Răspuns |
 | --- | --- |
 | Ce se potrivește | Poziția telefonului cu poligoanele zonelor de apropiere, **pe telefon**, cu aceeași verificare de poligon ca în incintă |
-| Când | Doar pe ultima parte a drumului, de la inelul în care încep zonele de apropiere (zonele ajung până la vreo 2 km); raza exactă vine cu contractul C2. Mai departe nu se schimbă nimic față de azi |
+| Când | Doar în ultimul inel: cât distanța până la locație este cel mult cel mai mic prag din `approach_thresholds_m` (1 km în demo). Mai departe nu se schimbă nimic față de azi |
 | Ce se trimite | Doar identificatorul zonei, pe evenimentul `approach`, lângă distanța și timpul de drum care pleacă și azi |
 | Ce nu se trimite niciodată | Coordonate din afara incintei: niciuna nu pleacă de pe telefon. Identificatorul zonei este totuși o poziție aproximativă din afara incintei (un poligon lat de cel puțin 100 m). Regula de mai sus, „nicio poziție din afara incintei nu pleacă de pe telefon”, devine deci, odată cu R11, „nicio coordonată din afara incintei”, iar serverul va ști și din ce direcție vine un telefon, nu doar din ce inel |
-| Cât de des | O zonă se anunță o singură dată pe seară, ca pragurile de distanță de azi |
+| Cât de des | O zonă se anunță o singură dată pe seară, ca pragurile de distanță de azi. La intrarea într-o zonă neanunțată pleacă un `approach` cu distanța și timpul de drum de atunci, chiar fără un prag nou; un prag trecut din interiorul unei zone îi poartă id-ul. La ieșirea din zonă nu pleacă nimic |
+| Ce ține minte serverul | Ultimul `approach` din seara aceea care numește o zonă hotărăște intrarea telefonului; unul ulterior fără zonă îi mută doar inelul |
 | Pentru cine | Aceleași condiții ca la inele: bilet activ, în ziua evenimentului, doar pe drumul spre locație. Cine nu are bilet nu este urmărit în afara perimetrului |
 | Precizie | Punctele cu precizie raportată mai slabă de 50 m se ignoră, ca în incintă |
 | Când se oprește | Ca azi: după ce telefonul a fost în incintă, în seara aceea nu mai pleacă niciun `approach` |
@@ -85,8 +86,8 @@ Logica stă în `LocationCore`, ca Swift pur cu teste, deci se verifică fără 
 
 Încă deschis:
 
-- Cum obține telefonul, pe ultima parte a drumului, poziții destul de bune pentru o zonă de 100 m fără să consume bateria: serviciul de schimbări semnificative, folosit azi pe drum, este prea grosier. Se hotărăște în proiectul taskului R11.
-- Pozițiile mai dese de pe drum rămân pe telefon, dar schimbă ce face aplicația în afara incintei; ce înseamnă pentru minimizare și pentru acord este de hotărât de un om (`docs/10-gdpr-app-store.md`).
+- **Pozițiile de pe drum au rămas cele de azi.** R11 nu cere poziții mai dese sau mai precise, nu adaugă regiuni urmărite și nu ține aplicația trează mai mult: zona se potrivește cu pozițiile care sosesc oricum. Urmarea: un telefon care primește pe drum doar poziții grosiere (peste 50 m) nu anunță nicio zonă și rămâne numărat doar pe inele, deci intrarea lui poate ieși subnumărată. Dacă merită poziții mai bune pe ultimul kilometru este o hotărâre de produs și de confidențialitate (`docs/10-gdpr-app-store.md`), nu una luată aici.
+- Dacă aplicația este închisă chiar cât așteaptă timpul de drum pentru o zonă, zona aceea nu se mai trimite în seara respectivă; la fel se întâmplă azi cu un prag.
 - Comportamentul cu GPS real nu se poate verifica fără un telefon pe teren; intră pe lista de teste făcute de un om (#77).
 
 Ce înseamnă pentru confidențialitate este în `docs/10-gdpr-app-store.md`.

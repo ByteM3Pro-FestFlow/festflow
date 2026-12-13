@@ -123,7 +123,7 @@ Scenariul își pune singur viteza: 240× până la 18:30 și după 00:30, 24× 
 
 **Scorul în trei moduri.** Aceeași seară, cu aceeași sămânță, se rulează de trei ori: fără dispecer, doar cu dispecer, cu dispecer și agent. Scorul este al simulatorului și se calculează din adevărul lui: acoperirea posturilor, minutele-om neacoperite, cea mai lungă așteptare la o poartă, incidentele rezolvate și pierdute, timpul mediu de răspuns. Primele două rulări se păstrează ca valori de referință, iar a treia se compară cu ele pe viu. Cifrele se raportează așa cum ies, și dacă agentul nu bate regulile.
 
-**Zonele de apropiere.** Oamenii aflați pe drum trec prin zona de apropiere care duce la poarta lor (o gară, o parcare, o stație de navetă, un drum de mers pe jos) și trimit evenimentul `approach` cu identificatorul zonei, cum va face și telefonul (`docs/05-localizare-geofencing.md`). Orele de sosire și porțile lor nu se schimbă: se adaugă evenimente, nu se replanifică nimeni. Vine după contractul C2 (#102, #105).
+**Zonele de apropiere.** Oamenii aflați pe drum trec prin zona de apropiere care duce la poarta lor (o gară, o parcare, o stație de navetă, un drum de mers pe jos) și trimit evenimentul `approach` cu identificatorul zonei, cum face și telefonul (`docs/05-localizare-geofencing.md`). Orele de sosire și porțile lor nu se schimbă: se adaugă evenimente, nu se replanifică nimeni. Harta demo are patru zone de apropiere, câte două pentru fiecare intrare în complex: `apropiere-vest-alee` și `apropiere-vest-gara` spre Acces rapid Vest, `apropiere-est-faleza` și `apropiere-est-statiune` spre Acces rapid Est (#102). Poarta Arenei și intrarea de personal nu au zone. Telefoanele virtuale nu trimit încă zona (#105).
 
 ## Desfășurarea demo-ului
 
@@ -167,9 +167,10 @@ Rezerve care țin de tot demo-ul:
 | --- | --- |
 | Pagina de supraveghere, chatul, personalul de la server, turul, testul de fum | În `main` |
 | Tabloul operațional și coada de comenzi în simulator | În `main`; pe server pornite cu `FESTFLOW_OPERATIONS=1` |
-| Agentul care hotărăște (bucla, deciziile, limitele) | Pe ramurile backendului; nu este în `main` |
-| Chatul pe partea de backend și uneltele MCP pentru decizii | În lucru |
-| Mutarea angajaților și notificarea vizitatorilor prin comandă | Simulatorul răspunde încă „acțiune nesuportată”; schimbarea culoarelor, a punctelor de servire și deschiderea unei porți se aplică |
+| Agentul care hotărăște (bucla, deciziile, limitele) | În `main` (PR #386); pornește cu `AGENT_ENABLED=1` și cu cheia Claude, puse pe server. Nu a rulat încă o seară întreagă cu modelul real |
+| Chatul pe partea de backend și uneltele MCP de citire ale agentului | În `main` (PR #385, PR #378) |
+| Mutarea angajaților și notificarea vizitatorilor prin comandă | În `main`: simulatorul le aplică și refuză cu un motiv din contract ce nu se poate (niciun angajat liber, post blocat, loc nepotrivit). Nu au fost verificate independent |
+| Zonele de apropiere | Contractul C2, zonele din hartă, potrivirea pe telefon (oprită implicit) și blocul „Spre intrări” din panou sunt în `main`. Sosirile pe poartă numărate din zone (#103) și telefoanele virtuale care trimit zona (#105) nu sunt |
 | Scorul rulării cu agent și latențele modelului | Nemăsurate |
 
 ### Cifrele măsurate
