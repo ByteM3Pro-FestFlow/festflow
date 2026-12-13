@@ -5,6 +5,7 @@
 //   cu text), în ordine, apoi întrebarea nouă. Un schimb oprit, eșuat sau indisponibil rămâne pe ecran, dar nu pleacă.
 // - Un singur răspuns e în zbor; mesajele pentru un schimb care nu mai e în zbor se ignoră.
 import type { MesajPanou } from "./chat-flux.ts";
+import { textRegulaCurat } from "./rute.ts";
 
 /** `pin`: serverul a cerut PIN-ul operatorului și fereastra lui e deschisă; întrebarea încă n-a plecat spre agent. */
 export type StareRaspuns = "pin" | "asteapta" | "scrie" | "gata" | "oprit" | "esuat" | "indisponibil";
@@ -88,12 +89,19 @@ const istoric = (schimburi: Schimb[]): MesajConversatie[] =>
     { rol: "agent" as const, text: pentruIstoric(s.raspuns) },
   ]);
 
+/** Răspunsul a trecut de `LIMITA_RASPUNS`: s-a tăiat, nu s-a rupt. */
+const TEXT_PREA_LUNG = "Răspunsul e prea lung; se arată primele 20.000 de caractere.";
+
 /**
- * Textul unui schimb eșuat: „s-a oprit înainte de final” doar dacă a sosit ceva din răspuns; altfel de ce nu a ajuns
+ * Textul unui schimb eșuat: tăiat la limită, „s-a oprit înainte de final” doar dacă a sosit ceva din răspuns; altfel de ce nu a ajuns
  * întrebarea (textul rutei) sau, când a ajuns dar agentul nu a scris nimic, că nu a putut răspunde.
  */
 export const textEsuat = (s: Schimb) =>
-  s.raspuns !== "" ? "Răspunsul s-a oprit înainte de final." : (s.motiv ?? "Agentul nu a putut răspunde.");
+  s.motiv === TEXT_PREA_LUNG
+    ? TEXT_PREA_LUNG
+    : s.raspuns !== ""
+      ? "Răspunsul s-a oprit înainte de final."
+      : (s.motiv ?? "Agentul nu a putut răspunde.");
 
 const preaMulte = (schimburi: Schimb[]) => schimburi.filter(incheiat).length * 2 + 1 > LIMITA_MESAJE;
 
@@ -137,12 +145,15 @@ function dinFlux(c: Conversatie, id: number, m: MesajPanou): Conversatie {
       const raspuns = (c.schimburi.find((s) => s.id === id)?.raspuns ?? "") + m.text;
       // Peste limită: se păstrează primele 20 000 de caractere, iar răspunsul se oprește.
       return raspuns.length > LIMITA_RASPUNS
-        ? incheie(c, id, (s) => ({ ...s, raspuns: raspuns.slice(0, LIMITA_RASPUNS), stare: "esuat" }))
+        ? incheie(c, id, (s) => ({ ...s, raspuns: raspuns.slice(0, LIMITA_RASPUNS), stare: "esuat", motiv: TEXT_PREA_LUNG }))
         : inSchimb(c, id, (s) => ({ ...s, raspuns, stare: "scrie" }));
     }
-    case "propunere":
-      // Prima propunere a răspunsului rămâne; una venită după ea (chiar după clicul pe „Salvează”) se ignoră.
-      return inSchimb(c, id, (s) => (s.regula ? null : { ...s, regula: { text: m.text, stare: { fel: "propusa" } } }));
+    case "propunere": {
+      // Prima propunere a răspunsului rămâne; una venită după ea (chiar după clicul pe „Salvează”) se ignoră, la fel
+      // una goală după curățare (ruta nu o trimite). Se păstrează textul curățat: acela se arată și se salvează.
+      const text = textRegulaCurat(m.text);
+      return text ? inSchimb(c, id, (s) => (s.regula ? null : { ...s, regula: { text, stare: { fel: "propusa" } } })) : c;
+    }
     case "gata":
       return incheie(c, id, (s) => ({
         ...s,

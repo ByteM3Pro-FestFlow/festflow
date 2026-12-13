@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LIMITA_CORP_CHAT, TEXTE, chatDinCorp, eroare, eroareChat, idValid, modDinCorp, regulaDinCorp, revizieDinCerere, textAgentLipsa, textParte } from "./rute.ts";
+import { LIMITA_CORP_CHAT, TEXTE, chatDinCorp, eroare, eroareChat, idValid, modDinCorp, regulaDinCorp, revizieDinCerere, textRegulaCurat, textAgentLipsa, textParte } from "./rute.ts";
 
 test("doar un UUID trece drept id; nimic care poate schimba calea spre server", () => {
   assert.ok(idValid("6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90"));
@@ -159,4 +159,15 @@ test("regula nouă: doar spații, caractere de lățime zero sau de control se r
 
 test("chat: textul pentru prea multe conversații deschise", () => {
   assert.equal(TEXTE.ocupat, "Sunt prea multe conversații deschise acum. Încearcă din nou peste puțin.");
+});
+
+// Cele două texte ale verificatorului: doar spații și lățime zero, apoi doar lățime zero.
+const PROPUNERI_GOALE = ["  \u200b\u200b\u2060\ufeff  ", "\u200b\u200c\u200d"];
+
+test("textul folosibil al unei reguli: aceeași curățare ca la salvare, apoi 1..280 de caractere", () => {
+  for (const gol of [...PROPUNERI_GOALE, "", "   ", "\u0000\u0007", 3, null, undefined]) assert.equal(textRegulaCurat(gol), null, JSON.stringify(gol));
+  assert.equal(textRegulaCurat(" \u200bNu lăsa\u0007 medicul\ufeff singur.\u200d "), "Nu lăsa medicul singur.");
+  assert.equal(textRegulaCurat(`\u200b${"x".repeat(280)}\u200b`), "x".repeat(280));
+  assert.equal(textRegulaCurat("x".repeat(281)), null);
+  for (const t of [" \u200bA\u0007 b ", "x".repeat(281), PROPUNERI_GOALE[0]]) assert.equal(regulaDinCorp(JSON.stringify({ text: t })), textRegulaCurat(t));
 });

@@ -321,3 +321,25 @@ test("traducătorul: un mesaj din 1 025 de linii `data:` închide fluxul cu o si
   const r = t.bucata(octeti(`event: delta\n${"data: a\n".repeat(1025)}\n`));
   assert.deepEqual(r, { text: 'event: error\ndata: {"cod":"eroare"}\n\n', gata: true });
 });
+
+const PROPUNERI_GOALE = ["  \u200b\u200b\u2060\ufeff  ", "\u200b\u200c\u200d"];
+
+test("policy_proposal doar din spații sau lățime zero nu iese; textul care iese e cel curățat", () => {
+  const p = (t: string) => `event: policy_proposal\ndata: ${JSON.stringify({ text: t })}\n\n`;
+  for (const gol of PROPUNERI_GOALE) {
+    assert.equal(dinApi(m("policy_proposal", { text: gol })), null);
+    assert.equal(dinPanou(m("policy_proposal", { text: gol })), null);
+  }
+  // O propunere goală nu e „prima”: cea bună de după ea iese.
+  const { iesire } = traduce([p(PROPUNERI_GOALE[0]) + p(PROPUNERI_GOALE[1]), p(" \u200bBună\ufeff "), p("A doua")]);
+  assert.equal(iesire, 'event: policy_proposal\ndata: {"text":"Bună"}\n\n');
+});
+
+test("cititorul: exact 128 KiB într-un mesaj trec, un octet în plus nu", () => {
+  // O linie `data:` numără octeții ei plus 1.
+  const mesaj = (n: number) => octeti(`data: ${"a".repeat(n - 1)}\n\n`);
+  const bun = cititorSse().citeste(mesaj(LIMITA_LINIE_OCTETI));
+  assert.equal(bun.length, 1);
+  assert.equal(bun[0].fel, "mesaj");
+  assert.deepEqual(cititorSse().citeste(mesaj(LIMITA_LINIE_OCTETI + 1)), [{ fel: "prea_lung" }]);
+});

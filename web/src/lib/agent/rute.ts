@@ -104,17 +104,26 @@ export function chatDinCorp(corp: string): { role: "user" | "assistant"; text: s
   return toate.map((m) => ({ role: ROL_SPRE_API[m.rol], text: m.text }));
 }
 
-/** Corpul unei reguli noi: `{ "text": "…" }`; textul fără spațiile de la capete, 1..280 de caractere. */
 /** Lățime zero (U+200B–U+200D, U+2060, U+FEFF) și caracterele de control C0 și C1. */
 const INVIZIBILE = /[\u200B-\u200D\u2060\uFEFF\u0000-\u001F\u007F-\u009F]/g;
 
+/**
+ * Textul folosibil al unei reguli, același la salvare și la propunerea din chat: fără caracterele de lățime zero și de
+ * control (nu se văd, deci o regulă doar din ele și spații e goală) și fără spațiile de la capete, apoi 1..280 de
+ * caractere. `null`: nu e o regulă.
+ */
+export function textRegulaCurat(x: unknown): string | null {
+  if (typeof x !== "string") return null;
+  const text = x.replace(INVIZIBILE, "").trim();
+  return text.length >= 1 && text.length <= LIMITA_REGULA ? text : null;
+}
+
+/** Corpul unei reguli noi: `{ "text": "…" }`; textul curățat (`textRegulaCurat`). */
 export function regulaDinCorp(corp: string): string | null {
   if (corp.length > 2048) return null;
   const x = jsonSigur(corp);
-  if (!obiectCu(x, ["text"]) || typeof x.text !== "string") return null;
-  // Caracterele de lățime zero și cele de control nu se văd: o regulă doar din ele (și spații) e goală.
-  const text = x.text.replace(INVIZIBILE, "").trim();
-  return text.length >= 1 && text.length <= LIMITA_REGULA ? text : null;
+  if (!obiectCu(x, ["text"])) return null;
+  return textRegulaCurat(x.text);
 }
 
 export const TEXTE: Record<Exclude<CodEroare, "nu_mai_merge" | "negasit">, string> = {

@@ -5,7 +5,7 @@
 //   ajunge în browser. Un flux care se termină fără `done` sau `error`, un `done` stricat sau prea mult text devin o
 //   eroare, iar fluxul se închide.
 // - În browser, același cititor citește fluxul panoului, iar `dinPanou` îl înțelege.
-import { idValid } from "./rute.ts";
+import { idValid, textRegulaCurat } from "./rute.ts";
 
 /**
  * Un mesaj SSE citit: un semn de viață (o linie care începe cu `:`), un mesaj cu nume și date, sau `prea_lung`: o linie
@@ -129,8 +129,6 @@ export type MesajPanou =
 
 /** Cât text pot aduce mesajele `delta` dintr-un răspuns, în octeți UTF-8; peste, răspunsul se oprește cu eroare. */
 export const LIMITA_DELTA_OCTETI = 64 * 1024;
-/** Lungimea maximă a unei reguli, din contract (`ChatPolicyProposal`, `PolicyCreate`). */
-export const LIMITA_REGULA = 280;
 /** Semnul de viață trimis spre browser, ca tunelul să nu închidă legătura. */
 export const VIATA = ": \n\n";
 
@@ -145,7 +143,11 @@ function obiectJson(date: string): Record<string, unknown> | null {
   }
 }
 
-const textRegula = (x: unknown): x is string => typeof x === "string" && x.length >= 1 && x.length <= LIMITA_REGULA;
+/** O propunere de regulă cu textul curățat (`textRegulaCurat`); una goală după curățare se aruncă. */
+function propunere(x: Record<string, unknown> | null): MesajPanou | null {
+  const text = x && textRegulaCurat(x.text);
+  return text ? { fel: "propunere", text } : null;
+}
 
 /**
  * Un mesaj din fluxul API-ului, în cuvintele panoului. `null`: se aruncă (nume necunoscut, o bucată de text stricată).
@@ -157,7 +159,7 @@ export function dinApi({ nume, date }: { nume: string; date: string }): MesajPan
     case "delta":
       return x && typeof x.text === "string" && x.text !== "" ? { fel: "delta", text: x.text } : null;
     case "policy_proposal":
-      return x && textRegula(x.text) ? { fel: "propunere", text: x.text } : null;
+      return propunere(x);
     case "done":
       return x && Array.isArray(x.decision_ids) ? { fel: "gata", decizii: x.decision_ids.filter(idValid) } : EROARE;
     case "error":
@@ -188,7 +190,7 @@ export function dinPanou({ nume, date }: { nume: string; date: string }): MesajP
     case "delta":
       return typeof x.text === "string" ? { fel: "delta", text: x.text } : null;
     case "policy_proposal":
-      return textRegula(x.text) ? { fel: "propunere", text: x.text } : null;
+      return propunere(x);
     case "done":
       return Array.isArray(x.decizii) && x.decizii.every(idValid) ? { fel: "gata", decizii: x.decizii } : null;
     case "error":

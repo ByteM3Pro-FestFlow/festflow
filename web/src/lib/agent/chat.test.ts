@@ -378,3 +378,24 @@ test("pentruIstoric: un spațiu exact pe indexul 4000 nu e punctul de tăiere (r
   assert.equal(t, `${"x".repeat(3999)}…`);
   assert.ok(t.length <= 4000);
 });
+
+test("o propunere doar din spații sau lățime zero se ignoră; textul păstrat e cel curățat", () => {
+  let c = pasChat(CONVERSATIE_GOALA, { fel: "trimite", text: "a" });
+  const id = c.inZbor!;
+  c = pasi(
+    c,
+    { fel: "flux", id, mesaj: { fel: "propunere", text: "  ​​⁠﻿  " } },
+    { fel: "flux", id, mesaj: { fel: "propunere", text: "​‌‍" } },
+  );
+  assert.equal(c.schimburi[0].regula, null);
+  c = pasChat(c, { fel: "flux", id, mesaj: { fel: "propunere", text: " ​Nu lăsa medicul singur.﻿ " } });
+  assert.deepEqual(c.schimburi[0].regula, { text: "Nu lăsa medicul singur.", stare: { fel: "propusa" } });
+});
+
+test("un răspuns tăiat la 20 000 de caractere spune de ce; unul oprit la mijloc spune că s-a oprit", () => {
+  let c = pasChat(CONVERSATIE_GOALA, { fel: "trimite", text: "a" });
+  c = pasi(c, delta(1, "x".repeat(LIMITA_RASPUNS)), delta(1, "y"));
+  assert.equal(textEsuat(c.schimburi[0]), "Răspunsul e prea lung; se arată primele 20.000 de caractere.");
+  c = pasi(c, { fel: "trimite", text: "b" }, delta(2, "Încep"), { fel: "rupt", id: 2 });
+  assert.equal(textEsuat(c.schimburi[1]), "Răspunsul s-a oprit înainte de final.");
+});
