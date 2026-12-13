@@ -451,3 +451,10 @@ test("transportul din browser: o salvare de regulă și o întrebare care aștea
     scoate();
   }
 });
+
+test("transportul din browser: un corp JSON fără `ok: false` nu e o eroare a rutei, deci textul lui nu se arată", async () => {
+  for (const corp of [{ ok: true, cod: "x", text: "Nu se arată." }, { cod: "x", text: "Nu se arată." }])
+    await cuFetch(async () => new Response(JSON.stringify(corp), { status: 502 }), async () => {
+      assert.deepEqual(await transportChatBrowser.trimite([], new AbortController().signal, fara, fara), NU_RASPUNDE, JSON.stringify(corp));
+    });
+});
