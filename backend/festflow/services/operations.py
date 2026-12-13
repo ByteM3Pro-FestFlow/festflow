@@ -266,10 +266,23 @@ async def store(engine: AsyncEngine, update: schemas.OperationsUpdate) -> bool:
         if duplicates := duplicate_places(update):
             raise duplicate_place_error(duplicates[0])
         await _require_known_places(connection, update)
+        # Blocările, în ordinea din `commands.py`: seara, ordinea, rândul tabloului, comenzile.
+        # `commands.enqueue` ține rândul tabloului `FOR SHARE`, deci scrierea de mai jos așteaptă
+        # orice comandă pusă în coadă și încă neîncheiată, iar apoi o vede. Primul tablou al serii
+        # nu are încă un rând de blocat: atunci se ia `order_lock`, ca un `enqueue` deschis să se
+        # încheie înainte (și comanda lui fără rulare să expire aici) sau să aștepte tabloul.
+        # Rândul nu poate dispărea între verificare și scriere: golirea așteaptă blocarea serii.
+        if not await _has_picture(connection, update.event_id):
+            await commands.order_lock(connection)
         stored = (await connection.execute(statement)).first() is not None
         if stored:
             # La fiecare tablou păstrat, nu doar la o rulare nouă: rândul tabloului rămâne blocat
-            # până la sfârșitul tranzacției, deci cel păstrat ultimul expiră comenzile oricărei
-            # alte rulări, chiar și pe cele puse în coadă în paralel cu rularea veche.
+            # până la sfârșitul tranzacției, iar comenzile puse în coadă înainte sunt deja
+            # încheiate, deci cel păstrat ultimul expiră comenzile oricărei alte rulări.
             await commands.expire_other_runs(connection, update.event_id, update.run_id)
         return stored
+
+
+async def _has_picture(connection: AsyncConnection, event_id: str) -> bool:
+    exists = select(OperationsSnapshot.event_id).where(OperationsSnapshot.event_id == event_id)
+    return await connection.scalar(exists) is not None

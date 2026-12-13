@@ -26,8 +26,18 @@ Blocările, de care trebuie să țină oricine scrie în `simulation_commands`:
   două citiri ale cozii sau o citire și un `enqueue` nu se așteaptă. Luată a doua oară în aceeași
   tranzacție (de exemplu în `operations.store`), nu schimbă nimic.
 - Ordinea este mereu: `evening_lock.writing`, apoi `order_lock` (doar cine ia un număr), apoi
-  rândurile. Cine ține deja rânduri și abia apoi ia blocarea serii poate intra în impas cu o
-  golire care așteaptă: de aceea apelantul ia blocarea serii la începutul tranzacției.
+  rândul evenimentului din `operations_snapshots`, apoi celelalte rânduri. Cine ține deja rânduri
+  și abia apoi ia blocarea serii poate intra în impas cu o golire care așteaptă: de aceea
+  apelantul ia blocarea serii la începutul tranzacției.
+- `enqueue` citește rularea cu `SELECT ... FOR SHARE` pe rândul tabloului (fără rând, nimic de
+  blocat): un tablou păstrat în același timp așteaptă sfârșitul tranzacției care pune comanda în
+  coadă și apoi o vede, iar o comandă pusă în coadă cât se păstrează un tablou așteaptă tabloul și
+  ia rularea lui. Așa nicio comandă a unei rulări înlocuite nu rămâne `pending`. Fără rând (primul
+  tablou al serii), `operations.store` ia `order_lock` înainte să-l scrie, cu același efect.
+- Cine expiră mai multe comenzi deodată (`expire_stale`, `expire_other_runs`) le blochează în
+  ordinea `sequence`, cu `SELECT ... ORDER BY sequence FOR UPDATE`, și abia apoi le schimbă.
+  Altfel citirea cozii și un tablou nou ar putea bloca aceleași comenzi în ordini diferite (după
+  planul fiecărei instrucțiuni) și s-ar aștepta una pe alta.
 - `created_at` este `now()` din bază, adică începutul tranzacției care pune comanda în coadă. O
   tranzacție lungă îi lasă simulatorului mai puțin de COMMAND_EXPIRY_SECONDS după ce comanda
   devine vizibilă, deci tranzacția apelantului trebuie să fie scurtă.
@@ -120,9 +130,15 @@ def _select() -> Select:
 
 
 async def _run_id(connection: AsyncConnection, event_id: str) -> str | None:
-    """Rularea tabloului operațional păstrat acum pentru eveniment, dacă există unul."""
+    """Rularea tabloului operațional păstrat acum pentru eveniment, dacă există unul.
+
+    Rândul tabloului rămâne blocat `FOR SHARE` până la sfârșitul tranzacției: un tablou nou
+    așteaptă comanda și o expiră, iar unul care se păstrează chiar acum este așteptat.
+    """
     return await connection.scalar(
-        select(OperationsSnapshot.run_id).where(OperationsSnapshot.event_id == event_id)
+        select(OperationsSnapshot.run_id)
+        .where(OperationsSnapshot.event_id == event_id)
+        .with_for_update(read=True)
     )
 
 
@@ -187,27 +203,46 @@ async def expire_stale(connection: AsyncConnection, now: datetime | None = None)
     moment = func.now() if now is None else now
     # Strict mai vechi decât termenul: la exact COMMAND_EXPIRY_SECONDS comanda încă așteaptă.
     deadline = moment - timedelta(seconds=COMMAND_EXPIRY_SECONDS)
-    statement = (
-        update(SimulationCommand)
-        .where(SimulationCommand.status == "pending", SimulationCommand.created_at < deadline)
-        .values(status="expired", resolved_at=moment)
-        .returning(SimulationCommand.id)
+    return await _expire(
+        connection,
+        moment,
+        SimulationCommand.status == "pending",
+        SimulationCommand.created_at < deadline,
     )
-    return list((await connection.scalars(statement)).all())
 
 
 async def expire_other_runs(connection: AsyncConnection, event_id: str, run_id: str) -> list[UUID]:
     """Trece în `expired` comenzile `pending` ale evenimentului emise pentru altă rulare (sau fără rulare)."""
     await evening_lock.writing(connection)
+    return await _expire(
+        connection,
+        func.now(),
+        SimulationCommand.event_id == event_id,
+        SimulationCommand.status == "pending",
+        SimulationCommand.result.is_(None),
+        or_(SimulationCommand.run_id.is_(None), SimulationCommand.run_id != run_id),
+    )
+
+
+async def _expire(connection: AsyncConnection, moment: Any, *conditions: Any) -> list[UUID]:
+    """Blochează comenzile găsite în ordinea `sequence`, apoi le trece în `expired`.
+
+    Oricine expiră comenzi le blochează în aceeași ordine, oricare ar fi planul instrucțiunii,
+    deci două expirări deodată (o citire a cozii și un tablou nou) nu se pot aștepta reciproc.
+    """
+    locked = (
+        select(SimulationCommand.sequence)
+        .where(*conditions)
+        .order_by(SimulationCommand.sequence)
+        .with_for_update()
+    )
+    sequences = list(await connection.scalars(locked))
+    if not sequences:
+        return []
     statement = (
         update(SimulationCommand)
-        .where(
-            SimulationCommand.event_id == event_id,
-            SimulationCommand.status == "pending",
-            SimulationCommand.result.is_(None),
-            or_(SimulationCommand.run_id.is_(None), SimulationCommand.run_id != run_id),
-        )
-        .values(status="expired", resolved_at=func.now())
+        .where(SimulationCommand.sequence.in_(sequences))
+        .values(status="expired", resolved_at=moment)
         .returning(SimulationCommand.id)
     )
     return list((await connection.scalars(statement)).all())
