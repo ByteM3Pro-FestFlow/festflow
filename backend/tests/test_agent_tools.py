@@ -21,8 +21,8 @@ ACTION = TypeAdapter(schemas.Action)
 
 # Amprenta textului din secțiunea 9 a proiectului (A8-design), luat octet cu octet: rândurile
 # blocului de cod fără cele patru spații de la început, unite cu „\n”, fără „\n” la sfârșit.
-PROMPT_SHA256 = "3cb1941b9dff237d9df54904118f2c96b0465aed937ca7294ff02edd54272619"
-PROMPT_LENGTH = 2782
+PROMPT_SHA256 = "8237468cbf0ed3a26b86e58d49f66644454389c7ac4e7ad9f969da43652eb23d"
+PROMPT_LENGTH = 2780
 
 FORBIDDEN_KEYWORDS = {
     "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength",
@@ -150,8 +150,19 @@ REJECTS = [
     ("count zero", "move_staff", {**MOVE, "count": 0}, "`count` trebuie să fie cel puțin 1"),
     ("count peste 20", "move_staff", {**MOVE, "count": 21}, "`count` trebuie să fie cel mult 20"),
     ("count ca text", "move_staff", {**MOVE, "count": "2"}, "`count` trebuie să fie un număr întreg"),
-    ("count ca logic", "move_staff", {**MOVE, "count": True}, "`count`"),
-    ("count cu zecimale", "move_staff", {**MOVE, "count": 1.5}, "`count`"),
+    ("count ca logic", "move_staff", {**MOVE, "count": True}, "`count` trebuie să fie un număr întreg"),
+    ("count fals", "move_staff", {**MOVE, "count": False}, "`count` trebuie să fie un număr întreg"),
+    ("count null", "move_staff", {**MOVE, "count": None}, "`count` trebuie să fie un număr întreg"),
+    ("count cu zecimale", "move_staff", {**MOVE, "count": 1.5},
+     "`count` trebuie să fie un număr întreg"),
+    ("count uriaș", "move_staff", {**MOVE, "count": 1e30}, "`count` trebuie să fie un număr întreg"),
+    ("count nan", "move_staff", {**MOVE, "count": float("nan")},
+     "`count` trebuie să fie un număr întreg"),
+    ("count 21.0", "move_staff", {**MOVE, "count": 21.0}, "`count` trebuie să fie cel mult 20"),
+    ("lanes ca text", "set_gate_lanes", {"gate_id": "poarta-vest", "lanes": "6"},
+     "`lanes` trebuie să fie un număr întreg"),
+    ("servers cu zecimale", "set_stand_servers", {"poi_id": "cafenea-tanz", "servers": 2.5},
+     "`servers` trebuie să fie un număr întreg"),
     ("rol necunoscut", "move_staff", {**MOVE, "role": "bar"},
      "`role` trebuie să fie una dintre: 'gate', 'security' sau 'medical'"),
     ("lanes zero", "set_gate_lanes", {"gate_id": "poarta-vest", "lanes": 0}, "cel puțin 1"),
@@ -201,6 +212,22 @@ def test_to_action_rejects_with_a_tool_error(name, arguments, fragment):
         to_action(name, arguments)
     assert fragment in caught.value.message
     assert str(caught.value) == caught.value.message
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments", "field", "value"),
+    [
+        ("move_staff", {**MOVE, "count": 2.0}, "count", 2),
+        ("move_staff", {**MOVE, "count": 20.0}, "count", 20),
+        ("set_gate_lanes", {"gate_id": "poarta-vest", "lanes": 6.0}, "lanes", 6),
+        ("set_stand_servers", {"poi_id": "cafenea-tanz", "servers": 3.0}, "servers", 3),
+    ],
+)
+def test_an_integer_valued_float_is_the_integer(name, arguments, field, value):
+    # În JSON Schema, 2.0 este un întreg; contractul îl primește la fel, deci și unealta.
+    action = to_action(name, arguments)
+    assert getattr(action, field) == value and type(getattr(action, field)) is int
+    assert action.model_dump(mode="json")[field] == value
 
 
 def test_a_message_at_the_limit_passes():

@@ -11,7 +11,10 @@ Fără bază, fără ceas, fără mediu și fără model: doar date și funcții
   eliberării automate.
 - `to_action` construiește acțiunea prin modelul Pydantic din contract, deci limitele
   contractului se aplică. Nu verifică limitele agentului (`guardrails`): asta face
-  `decisions.precheck`.
+  `decisions.precheck`. Un număr cu valoare întreagă scris cu zecimale (`2.0`) este întregul
+  lui, ca în contract (în JSON Schema, `2.0` este un întreg); `2.5`, un text, o valoare logică
+  sau null într-un câmp întreg dau eroarea „trebuie să fie un număr întreg”. Schemele stricte
+  fac ca modelul să trimită oricum doar întregi.
 - `to_terminal` citește una dintre uneltele care încheie lanțul (`finish_decision`, `no_action`,
   `ask_human`). Verifică lungimea textelor și cheile din `evidence`; că `finish_decision` are
   nevoie de cel puțin o acțiune acceptată și ce se întâmplă cu o acțiune refuzată în același
@@ -63,7 +66,7 @@ Cum hotărăști:
 - Alege cea mai mică acțiune care rezolvă problema. Mută oameni de unde sunt în plus (posturi cu necesarul acoperit, angajați liberi), nu de unde lipsesc.
 - Nu repeta o acțiune care tocmai a fost aplicată și nu a avut încă timp să se vadă; uită-te la ultimele decizii și la rezultatul lor. Dacă o acțiune de-a ta nu a ajutat, spune asta și încearcă altceva.
 - Dacă nu este nimic de făcut, spune-o cu `no_action` și explică pe scurt de ce. Este un răspuns bun.
-- Întreabă omul (`ask_human`) doar când hotărârea depinde de ceva ce nu se vede în document.
+- Întreabă omul (`ask_human`) doar când decizia depinde de ceva ce nu se vede în document.
 - Respectă regulile organizatorului. Ele nu pot permite ceva ce limitele refuză.
 
 Ce se întâmplă cu acțiunile tale: fiecare trece prin limitele din cod. Unele se execută singure, altele așteaptă acceptul omului: tot ce ajunge la vizitatori, tot ce închide sau deschide ceva și trimiterea de oameni la un incident medical sau de securitate. Dacă o unealtă întoarce un refuz, citește motivul și alege altceva sau renunță; nu repeta aceeași cerere.
@@ -309,8 +312,13 @@ def _field(location: tuple) -> str:
     return _FIELD_NAMES.get(parts[:2], ".".join(parts))
 
 
-def _problem(error: Mapping[str, Any]) -> str:
+def _problem(error: Mapping[str, Any], expected_type: str | None) -> str:
     context = error.get("ctx") or {}
+    if expected_type == "integer" and error["type"] == "value_error":
+        # Câmpurile întregi din `schemas` refuză un text, o valoare logică sau null cu
+        # `_number` (`value_error`) înainte ca Pydantic să vadă un număr: pentru unealtă, tot
+        # un număr întreg lipsește. Felul câmpului vine din schema uneltei, nu din mesaj.
+        return "trebuie să fie un număr întreg"
     match error["type"]:
         case "greater_than_equal":
             return f"trebuie să fie cel puțin {context.get('ge')}"
@@ -322,7 +330,7 @@ def _problem(error: Mapping[str, Any]) -> str:
             return f"are mai mult de {context.get('max_length')} de caractere"
         case "string_too_short":
             return "nu poate fi gol"
-        case "int_type" | "int_from_float" | "int_parsing":
+        case "int_type" | "int_from_float" | "int_parsing" | "int_parsing_size" | "finite_number":
             return "trebuie să fie un număr întreg"
         case "bool_type" | "bool_parsing":
             return "trebuie să fie true sau false"
@@ -342,9 +350,14 @@ def _problem(error: Mapping[str, Any]) -> str:
             return "nu este valid"
 
 
-def _translate(error: ValidationError) -> ToolError:
-    details = sorted({f"`{_field(item['loc'])}` {_problem(item)}" for item in error.errors()})
-    return ToolError("Unealta a fost refuzată: " + "; ".join(details) + ".")
+def _translate(name: str, error: ValidationError) -> ToolError:
+    properties = _PROPERTIES[name]
+    details = set()
+    for item in error.errors():
+        field = _field(item["loc"])
+        expected_type = properties.get(field, {}).get("type")
+        details.add(f"`{field}` {_problem(item, expected_type)}")
+    return ToolError("Unealta a fost refuzată: " + "; ".join(sorted(details)) + ".")
 
 
 def _check_text(name: str, value: Any) -> None:
@@ -444,7 +457,7 @@ def to_action(name: str, arguments: Any) -> schemas.Action:
     try:
         return model.model_validate({"kind": name, **fields})
     except ValidationError as error:
-        raise _translate(error) from None
+        raise _translate(name, error) from None
 
 
 # --- Uneltele care încheie lanțul ---
