@@ -240,6 +240,7 @@ Simulatorul poate muta singur personalul acolo unde este nevoie. Operatorul îi 
 | `staff` | `action: "release"`, `ids: [id]` | Scoate fixarea: dispecerul poate muta din nou acei oameni |
 | `staff_send` | `role` (`poarta`, `securitate`, `medical`), `count` (1–20), `to: {kind, id}`, opțional `from: {kind, id}`, `order` (un id nou, orice text) | Ordin pentru personal: trimite `count` oameni din acel rol la un loc și îi fixează acolo până la `staff_free`. Totul sau nimic: un ordin refuzat nu schimbă nimic. `result: {"moved": 2, "order": "…"}`. Vezi „Ordine pentru personal”, mai jos |
 | `staff_free` | `order` | Eliberează oamenii pe care ordinul îi mai ține. `result: {"released": 2}` |
+| `notify` | `audience` (exact una dintre `{"zone": id}`, `{"stand": "senzor-…"}`, `{"gate": id}`, `{"region": {x, y, r}}`, `{"all": true}`), opțional `suggest` (`{"zone": id}` sau `{"stand": "senzor-…"}`), `share` (0–1), `text` (cel mult 180 de caractere) | Notificare către vizitatorii cu aplicația din acel loc. Cu `suggest`, o parte dintre grupurile atinse își schimbă planul și merg în zona propusă. `result: {"notification_id": 3, "notified": 240, "groups": 31, "reacted": 84}`. Vezi „Notificări către vizitatori”, mai jos |
 
 ### Ordine pentru personal
 
@@ -251,6 +252,20 @@ Simulatorul poate muta singur personalul acolo unde este nevoie. Operatorul îi 
 - **Cine pleacă.** Dintre cei care pot fi luați, cei care ajung cel mai repede, apoi id-ul cel mai mic. Nu se trage niciun număr la întâmplare.
 - **Când se termină fixarea.** La `staff_free`; când se încheie provocarea la care i-a trimis ordinul (pleacă spre postul lor); când omul iese din tură; când camera de control îl trimite sau îl eliberează de mână; la sfârșitul serii. După `staff_free`, cu dispecerul pornit oamenii rămân pe loc și îi mută el la următorul ciclu, dacă e cazul; cu dispecerul oprit pleacă imediat spre postul lor de bază.
 - **Scor.** Fiecare om trimis numără o mutare în `score.moves`.
+
+### Notificări către vizitatori
+
+`notify` este notificarea trimisă vizitatorilor simulați; `puppet` `notify` rămâne notificarea de activare cerută pe un telefon real.
+
+- **Cine este atins.** Vizitatorii cu aplicația (nu personalul, nu marionetele) aflați în `audience`: într-o zonă; în raza unui stand (raza felului lui de stand); la o intrare în complex (la coadă sau pe drum, cu sosirea în cel mult 30 de minute); într-o regiune; oriunde în incintă. `notified` numără telefoanele.
+- **Fără `suggest`** notificarea este doar o informare: telefoanele se numără, nimeni nu își schimbă planul și nu se trage niciun număr la întâmplare.
+- **Cu `suggest`**, pentru fiecare grup atins (în ordinea id-urilor) se trage un număr din generatorul notificărilor, separat de al serii; sub `share` (implicit 0,35), grupul vrea să meargă. Merge doar dacă poate: nimeni din el nu este dirijat de mână, nu pleacă acasă, zona îl primește (deschisă, cu loc, cu bilet unde se cere), nu este deja acolo și nu ține de un concert (un grup cu bilet al cărui favorit cântă acum sau începe în cel mult 30 de minute). Un stand propus înseamnă zona lui; un stand de pe promenadă nu se poate propune.
+- **Reacția.** Grupul pleacă tot spre zona propusă, ca oameni liberi: nu sunt marcați ca dirijați, iar după vizită hotărăsc din nou singuri. Fiecare primește în istoric „Notificare: merge la …”.
+- **Jurnal.** O intrare `kind: "notify"`: „Notificare către 240 telefoane (Berăria Nibiru): 31 grupuri (84 oameni) pleacă spre Food Corner — „…””.
+- **Refuzuri**, fără nicio schimbare: `unknown_place` (zonă, stand sau poartă care nu există), `unsupported_place` (Poarta Arenei; propunerea egală cu locul celor anunțați; un stand de pe promenadă propus; o intrare propusă, sau orice propunere pentru cei de la o intrare: mutarea între intrări nu este construită), `conflict` (zona propusă este închisă sau plină), `out_of_range` (`share`), `finished`, altfel `invalid_command`.
+- **Ce nu face încă.** Nu mută oamenii de la o intrare la alta și nu scurtează pe loc cozile standurilor din locul de unde pleacă oamenii; coada unui stand urmează singură mulțimea din jurul lui, în minutele următoare.
+
+Partea de grupuri care reacționează este o presupunere a simulării, nu o cifră măsurată.
 
 Un refuz vine ca `error`, cu un text care spune locul, rolul și numerele, niciodată un om. În motor, eroarea are și un cod stabil (`CommandError.code`), pe care îl citește coada de comenzi:
 

@@ -158,7 +158,7 @@ for _section, _names in {
         "ticketless_entries arrivals AX AY BX BY T0 T1 NEXT_T STATE FLAGS ZONE DEST EDGE "
         "ONMAP KIND INS MAN"
     ),
-    "groups": "groups held waves _pending_groups",
+    "groups": "groups held waves _pending_groups notifications _notify_seq",
     "gates": "gates",
     "zones": (
         "zone_people zone_staff zone_closed zone_capacity zone_pull zone_in zone_out "
@@ -180,7 +180,7 @@ for _section, _names in {
         "ph_enter ph_exit per_enter per_exit fixes fixes_ignored ev_counts"
     ),
     "heap": "_heap",
-    "generators": "rng nprng queue_rng",
+    "generators": "rng nprng queue_rng notify_rng",
     "autowalk": "autowalks playback_speed",
     "sensors": "sensor_window_s _sensor_start _sensor_epoch sensor_sent",
     "programme": "perfs",

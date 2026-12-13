@@ -217,6 +217,18 @@ Camera de control mută oamenii unul câte unul. Agentul de operațiuni nu vede 
 
 Câmpurile, răspunsurile și codurile de refuz sunt în `PROTOCOL.md`, „Ordine pentru personal”.
 
+### Notificări către vizitatori
+
+Agentul poate anunța vizitatorii: „Muzeul Planetelor este liber acum”, „barurile din Berărie sunt libere”. Comanda motorului este `notify` (`engine/notify.py`); coada de comenzi o cheamă pentru `notify_visitors`.
+
+- **Ajunge doar la telefoanele cu aplicația** din locul ales: o zonă, raza unui stand, o intrare, o regiune sau toată incinta.
+- **Cu o zonă propusă**, o parte dintre grupurile atinse merg acolo, ca oameni liberi. Partea implicită este 35%: o presupunere a simulării, nu o cifră măsurată.
+- **Nu pleacă** cei dirijați de mână, cei care pleacă acasă, cei pe care zona nu îi primește și fanii al căror concert cântă acum sau începe în cel mult 30 de minute.
+- **Alegerea** se trage dintr-un generator al notificărilor, separat de al serii: o seară fără notificări este aceeași ca înainte, iar aceeași notificare la aceeași oră dă aceeași seară.
+- **Ce lipsește:** propunerea unei alte intrări (mutarea oamenilor între porți) și scurtarea pe loc a cozilor de la standurile din locul părăsit. Acesta este răspunsul la momentul `zona` din `seara-agent`; testul lui din `tests/test_seara_agent.py` este încă sărit.
+
+Câmpurile și refuzurile sunt în `PROTOCOL.md`, „Notificări către vizitatori”.
+
 ### Senzorii din incintă
 
 Unitatea reală din `sensors/` are două moduri, iar simulatorul le are pe amândouă, ca senzori virtuali:
@@ -470,12 +482,12 @@ Un `after` pe care backend-ul nu îl recunoaște (404 sau 422) face ca citirea s
 | `set_stand_open` | `stand` cu `open` | `previous_open` | `unknown_place` |
 | `set_zone_closed` | `zone` cu `closed` | `previous_closed` | zonă necunoscută: `unknown_place`; perimetrul, pe care backend-ul îl știe, dar motorul nu îl poate închide: `unsupported_place` |
 | `set_path_closed` | `path` cu `closed` | `previous_closed` | `unknown_place` |
-| `notify_visitors` | `notify`: ținta devine `audience` (zonă, poartă de intrare, stand prin senzorul lui; perimetrul înseamnă toată incinta), alternativa devine `suggest`, textul se taie la 140 de caractere | `notified`: `{hidden: false, value: n}` pentru 0 și de la 10 în sus, `{hidden: true}` între 1 și 9 | alee sau incident: `unsupported_place`; poartă propusă altora decât celor de la o poartă, sau invers: `unsupported_place`; zonă sau poartă propusă închisă: `conflict`; restul, codul motorului |
+| `notify_visitors` | `notify`: ținta devine `audience` (zonă, poartă de intrare, stand prin senzorul lui; perimetrul înseamnă toată incinta), alternativa devine `suggest`, textul se taie la 180 de caractere | `notified`: `{hidden: false, value: n}` pentru 0 și de la 10 în sus, `{hidden: true}` între 1 și 9 | alee sau incident: `unsupported_place`; poartă propusă altora decât celor de la o poartă, sau invers: `unsupported_place`; zonă sau poartă propusă închisă: `conflict`; restul, codul motorului |
 | `set_dispatcher` | `set` `dispatcher` | `previous_enabled` | — |
 
 Înaintea oricărei acțiuni: o comandă cu `run_id` al altei rulări este refuzată cu `stale_run` (fără `run_id` se aplică); după sfârșitul serii, `finished`; un `kind` necunoscut, `unsupported_action`. Orice alt refuz al motorului este `invalid_command`, cu mesajul lui. Un refuz nu schimbă nimic. Mesajele au cel mult 300 de caractere și nu numesc niciun angajat: un mesaj al motorului care ar numi unul este înlocuit cu un text neutru. O eroare a motorului care nu este un refuz se scrie în jurnal ca `error` și primește `invalid_command`, cu un mesaj neutru; camera de control merge mai departe.
 
-**Ce lipsește încă din motor.** Ordinele pentru personal sunt în motor (`staff_send`, `staff_free`, cu codurile lor de refuz; vezi „Ordine pentru personal”), deci `move_staff` și `release_staff` se aplică. Notificările (`notify`) și jurnalul cu `issuer` sunt construite în alte taskuri. `inbox.engine_supports(engine)` le caută în motor și este singurul loc care întreabă. Până ajung, `notify_visitors` este refuzată cu `unsupported_action` și un mesaj în română, iar motorul primește comanda fără cine a cerut-o. Refuzurile celor șapte feluri care nu țin de personal sunt verificate de simulator înainte de a chema motorul, nu deduse din textul lui.
+**Ce lipsește încă din motor.** Ordinele pentru personal (`staff_send`, `staff_free`) și notificările (`notify`) sunt în motor, deci `move_staff`, `release_staff` și `notify_visitors` se aplică. O notificare poate propune o zonă sau un stand dintr-o zonă; propunerea unei alte intrări este refuzată cu `unsupported_place`, fiindcă motorul nu mută încă oamenii între intrări. Jurnalul cu `issuer` este construit în alt task: `inbox.engine_supports(engine)` îl caută în motor și este singurul loc care întreabă; până ajunge, motorul primește comanda fără cine a cerut-o.
 
 **În pauză și după o repornire.** Cât ceasul stă, comenzile se aplică la ora simulată de atunci (`applied_at`), iar efectul se vede când ceasul pornește; tabloul nou pleacă imediat. „Repornește” (o rulare nouă, alt `run_id`) golește comenzile citite, rezultatele netrimise și rezultatele ținute minte; comenzile rulării vechi care mai apar în coadă sunt refuzate cu `stale_run`. În practică backend-ul le expiră deja când primește tabloul rulării noi, înainte ca simulatorul să le citească.
 
