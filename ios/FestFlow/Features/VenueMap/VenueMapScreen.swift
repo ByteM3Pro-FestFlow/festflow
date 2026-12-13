@@ -33,6 +33,10 @@ private struct VenueContent: View {
     @State private var isExplainingLocation = false
     @State private var coloring = MapColoring.access
     @State private var isChoosingInterests = false
+    /// Categoria de locuri aleasă în filtru. Nil înseamnă toate.
+    @State private var placeFilter: MapPlace.Category?
+    @State private var selectedPlace: MapPlace?
+    @State private var isSearchingPlaces = false
 
     /// Aglomerația de arătat: doar cât e aleasă și serverul a răspuns măcar o dată.
     private var crowding: Crowding? { coloring == .crowding ? model.crowding : nil }
@@ -47,13 +51,22 @@ private struct VenueContent: View {
                 .screenGutter()
                 .padding(.vertical, Theme.Space.s)
             }
-            Separator()
             if let venue {
+                let places = venue.places
+                if !places.isEmpty {
+                    PlaceFilterBar(categories: places.byCategory.map(\.category), selection: $placeFilter) {
+                        isSearchingPlaces = true
+                    }
+                    .padding(.bottom, Theme.Space.xs)
+                }
+                Separator()
                 VenueMap(
-                    layout: venue.layout, selectedZoneID: $selectedZoneID, showsPosition: permission.access.showsPosition,
-                    activation: notifier?.marked, crowding: crowding
+                    layout: venue.layout, places: places.filter { placeFilter == nil || $0.category == placeFilter },
+                    placeFilter: placeFilter, selectedZoneID: $selectedZoneID, selectedPlace: $selectedPlace,
+                    showsPosition: permission.access.showsPosition, activation: notifier?.marked, crowding: crowding
                 )
             } else {
+                Separator()
                 Theme.surface
                     .loadingPlaceholder()
                     .accessibilityElement()
@@ -64,6 +77,13 @@ private struct VenueContent: View {
         }
         .sheet(isPresented: $isExplainingLocation) { LocationPermissionView() }
         .sheet(isPresented: $isChoosingInterests) { ActivationInterestsView() }
+        .sheet(isPresented: $isSearchingPlaces) {
+            if let venue { PlaceListView(venue: venue) { choose($0) } }
+        }
+        .onChange(of: placeFilter) { _, filter in
+            // Locul ales rămâne doar dacă filtrul nou îl mai arată.
+            if let filter, selectedPlace?.category != filter { selectedPlace = nil }
+        }
         // Cât fila e pe ecran și aplicația în față; la întoarcere pornește din nou, cu o citire imediată.
         .task(id: scenePhase) {
             guard model.showsCrowding, scenePhase == .active else { return }
@@ -85,6 +105,20 @@ private struct VenueContent: View {
         }
         #endif
         #if DEBUG
+        // `-FFPlaces <categorie>`, `-FFPlace <id loc>` și `-FFPlaceList YES`: filtrul, locul ales și lista de
+        // locuri la pornire, pentru capturi în Simulator.
+        .onChange(of: venue == nil, initial: true) { _, isLoading in
+            guard !isLoading, !Self.debugHasPlaced else { return }
+            Self.debugHasPlaced = true
+            let defaults = UserDefaults.standard
+            if let category = defaults.string(forKey: "FFPlaces").flatMap(MapPlace.Category.init) { placeFilter = category }
+            if let id = defaults.string(forKey: "FFPlace"), let place = venue?.places.first(where: { $0.id == id }) {
+                choose(place)
+            }
+            if defaults.bool(forKey: "FFPlaceList") { isSearchingPlaces = true }
+        }
+        #endif
+        #if DEBUG
         .onAppear {
             // `-FFLocation YES`: explicația localizării se deschide la pornire, pentru capturi în Simulator.
             guard UserDefaults.standard.bool(forKey: "FFLocation"), !Self.debugHasExplained else { return }
@@ -96,13 +130,26 @@ private struct VenueContent: View {
 
     #if DEBUG
     private static var debugHasExplained = false
+    private static var debugHasPlaced = false
     #endif
+
+    /// Locul ales din listă se vede pe hartă: un filtru pe altă categorie se șterge, iar zona aleasă se închide.
+    private func choose(_ place: MapPlace) {
+        if let placeFilter, placeFilter != place.category { self.placeFilter = nil }
+        selectedZoneID = nil
+        selectedPlace = place
+    }
 
     /// Sub hartă: legenda sau ce e ales acum, apoi rândurile de localizare și de activări. Nimic nu stă peste hartă.
     private var panel: some View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
-                if let zone = selectedZoneID.flatMap({ venue?.zone($0) }) {
+                if let venue, let place = selectedPlace {
+                    PlaceCard(
+                        place: place, whereabouts: venue.whereabouts(of: place),
+                        queue: model.queues[place.id].flatMap { $0.isFresh ? ActivationInterestsView.queueText($0) : nil }
+                    ) { selectedPlace = nil }
+                } else if let zone = selectedZoneID.flatMap({ venue?.zone($0) }) {
                     selected(zone)
                 } else if let notifier, let nudge = notifier.nudge {
                     InterestNudgeRow(nudge: nudge) { notifier.dismiss() }
@@ -223,7 +270,12 @@ enum MapColoring: CaseIterable {
 
 private struct VenueMap: View {
     let layout: VenueLayout
+    /// Locurile de arătat, deja trecute prin filtru.
+    let places: [MapPlace]
+    /// Categoria aleasă în filtru. Cât e aleasă una, locurile ei sunt marcaje și de departe.
+    let placeFilter: MapPlace.Category?
     @Binding var selectedZoneID: VenueZone.ID?
+    @Binding var selectedPlace: MapPlace?
     let showsPosition: Bool
     /// Activarea anunțată, marcată pe hartă cât rândul ei e deschis.
     let activation: Activation?
@@ -231,12 +283,22 @@ private struct VenueMap: View {
     let crowding: Crowding?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var camera: MapCameraPosition
+    /// Harta e destul de apropiată ca locurile să fie marcaje care se apasă, nu puncte.
+    @State private var isClose = false
+
+    /// Lățimea de hartă, în metri, sub care locurile devin marcaje. De la ea în sus ar sta unul peste altul.
+    private static let closeWidth = 220.0
+    /// Raza punctului unui loc pe harta întreagă, în metri.
+    private static let dotRadius = 3.5
 
     init(
-        layout: VenueLayout, selectedZoneID: Binding<VenueZone.ID?>, showsPosition: Bool, activation: Activation?,
-        crowding: Crowding?
+        layout: VenueLayout, places: [MapPlace], placeFilter: MapPlace.Category?, selectedZoneID: Binding<VenueZone.ID?>,
+        selectedPlace: Binding<MapPlace?>, showsPosition: Bool, activation: Activation?, crowding: Crowding?
     ) {
         self.layout = layout
+        self.places = places
+        self.placeFilter = placeFilter
+        _selectedPlace = selectedPlace
         self.activation = activation
         self.crowding = crowding
         self.showsPosition = showsPosition
@@ -262,6 +324,11 @@ private struct VenueMap: View {
                     .foregroundStyle(Theme.text.opacity(0.04))
                     .stroke(Theme.outline, style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
             }
+            // Aleile, sub tot restul: incinta se citește și unde harta de dedesubt nu are străzi.
+            ForEach(MapPath.bundled) { path in
+                MapPolyline(coordinates: path.points.map(CLLocationCoordinate2D.init))
+                    .stroke(Theme.text.opacity(0.16), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            }
             ForEach(layout.zones) { zone in
                 let level = levels.map { $0[zone.id] }
                 let color = level?.color ?? zone.color
@@ -278,7 +345,10 @@ private struct VenueMap: View {
                         dash: zone.requiresTicket ? [] : [4, 3]))
                 if let label = zone.zone.polygon.labelPoint {
                     Annotation(zone.name, coordinate: CLLocationCoordinate2D(label), anchor: .center) {
-                        Button { selectedZoneID = selectedZoneID == zone.id ? nil : zone.id } label: {
+                        Button {
+                            selectedPlace = nil
+                            selectedZoneID = selectedZoneID == zone.id ? nil : zone.id
+                        } label: {
                             ZoneMarker(
                                 zone: zone, placement: placements[zone.id] ?? .init(), level: level, isSelected: isSelected)
                         }
@@ -289,13 +359,28 @@ private struct VenueMap: View {
                     .annotationTitles(.hidden)
                 }
             }
-            if let activation {
+            // Locurile: puncte pe harta întreagă, marcaje care se apasă de aproape sau cât e aleasă o categorie.
+            if isClose || placeFilter != nil {
+                ForEach(places) { place in marker(of: place) }
+            } else {
+                ForEach(places) { place in
+                    MapCircle(center: CLLocationCoordinate2D(place.location), radius: Self.dotRadius)
+                        .foregroundStyle(Theme.text.opacity(0.55))
+                }
+                if let selectedPlace { marker(of: selectedPlace) }
+            }
+            if let activation, activation.id != selectedPlace?.id {
                 Annotation(activation.name, coordinate: CLLocationCoordinate2D(activation.location), anchor: .center) {
                     ActivationMarker(name: activation.name)
                 }
                 .annotationTitles(.hidden)
             }
             if showsPosition { UserAnnotation { PositionMarker() } }
+        }
+        .onMapCameraChange(frequency: .continuous) { context in
+            let width = context.rect.size.width / MKMapPointsPerMeterAtLatitude(context.region.center.latitude)
+            let close = width < Self.closeWidth
+            if close != isClose { isClose = close }
         }
         .tint(Theme.position)
         .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
@@ -304,28 +389,69 @@ private struct VenueMap: View {
             if showsPosition { MapUserLocationButton() }
         }
         .onChange(of: selectedZoneID) { _, id in
+            // Zona se închide și când e ales un loc: atunci camera merge la loc, nu înapoi la harta întreagă.
+            guard id != nil || selectedPlace == nil else { return }
             // Mutarea camerei e o apropiere, deci cu „Reducere mișcare” harta sare direct la zonă, fără zoom animat.
             withAnimation(reduceMotion ? nil : Theme.Motion.standard) {
                 camera = if let zone = layout.zones.first(where: { $0.id == id }) {
                     Self.region(around: zone.zone.polygon.vertices, margin: 3)
                 } else {
-                    Self.overview(of: layout)
+                    home
                 }
             }
         }
-        .onChange(of: activation, initial: true) { _, activation in
-            guard selectedZoneID == nil else { return }
+        .onChange(of: selectedPlace) { _, place in
+            // La închiderea locului camera rămâne unde e: omul se uită la locurile de alături.
+            guard let place else { return }
             withAnimation(reduceMotion ? nil : Theme.Motion.standard) {
-                camera = activation.map(Self.surroundings) ?? Self.overview(of: layout)
+                camera = Self.surroundings(of: place.location, reach: Self.placeReach)
+            }
+        }
+        .onChange(of: placeFilter) {
+            guard selectedZoneID == nil, selectedPlace == nil else { return }
+            withAnimation(reduceMotion ? nil : Theme.Motion.standard) { camera = home }
+        }
+        .onChange(of: activation, initial: true) { _, activation in
+            guard selectedZoneID == nil, selectedPlace == nil else { return }
+            withAnimation(reduceMotion ? nil : Theme.Motion.standard) {
+                camera = activation.map { Self.surroundings(of: $0.location, reach: Self.activationReach) } ?? home
             }
         }
     }
 
-    /// Activarea și cei 60 m din jurul ei, în care se află și vizitatorul.
-    private static func surroundings(of activation: Activation) -> MapCameraPosition {
-        region(
-            around: [(-1.0, -1.0), (1, 1)].map { activation.location.offset(east: $0.0 * 90, north: $0.1 * 90) },
-            margin: 1)
+    private func marker(of place: MapPlace) -> some MapContent {
+        Annotation(place.name, coordinate: CLLocationCoordinate2D(place.location), anchor: .center) {
+            Button {
+                selectedZoneID = nil
+                selectedPlace = selectedPlace == place ? nil : place
+            } label: {
+                PlaceMarker(place: place, isSelected: place == selectedPlace, isCompact: !isClose)
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("\(place.name), \(place.category.title.lowercased())")
+            .accessibilityAddTraits(place == selectedPlace ? .isSelected : [])
+        }
+        .annotationTitles(.hidden)
+    }
+
+    /// Harta fără nimic ales: toată incinta sau, cu un filtru, locurile categoriei alese.
+    private var home: MapCameraPosition {
+        guard placeFilter != nil, !places.isEmpty else { return Self.overview(of: layout) }
+        // Fiecare loc cu câțiva metri în jur, ca o categorie cu un singur loc să nu apropie harta până la el.
+        let around = places.flatMap { place in
+            [(-1.0, -1.0), (1, 1)].map { place.location.offset(east: $0.0 * Self.placeReach, north: $0.1 * Self.placeReach) }
+        }
+        return Self.region(around: around, margin: Self.overviewMargin)
+    }
+
+    /// Cât se vede în jurul unui loc ales, în metri: destul de aproape ca vecinii lui să fie marcaje.
+    private static let placeReach = 55.0
+    /// Activarea anunțată și cei 60 m din jurul ei, în care se află și vizitatorul.
+    private static let activationReach = 90.0
+
+    /// Un punct și `reach` metri în fiecare parte a lui.
+    private static func surroundings(of point: GeoPoint, reach: Double) -> MapCameraPosition {
+        region(around: [(-1.0, -1.0), (1, 1)].map { point.offset(east: $0.0 * reach, north: $0.1 * reach) }, margin: 1)
     }
 
     /// Unde stă eticheta fiecărei zone pe harta întreagă, ca două etichete să nu se acopere: pe centrul zonei, apoi
