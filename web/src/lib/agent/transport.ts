@@ -3,10 +3,9 @@
 import { citesteFlux } from "../flux-live";
 import { MESAJE_AGENT } from "./din-api";
 import type { Transport } from "./magazin";
+import { creeazaReconectare } from "./reconectare";
 
 const NUME = new Set<string>(MESAJE_AGENT);
-/** Cât așteaptă până redeschide un flux căzut, ca harta live. */
-const REDESCHIDE_MS = 1500;
 
 async function json(r: Response) {
   if (!r.ok && r.headers.get("content-type")?.includes("application/json") !== true) throw new Error(`HTTP ${r.status}`);
@@ -36,12 +35,20 @@ export const transportBrowser: Transport = {
   },
   flux(pe) {
     const oprire = new AbortController();
+    const reconectare = creeazaReconectare();
     void (async () => {
       while (!oprire.signal.aborted) {
-        await citesteFlux(oprire.signal, NUME, (nume, date) => pe.mesaj(nume, date), pe.deschis).catch(() => {});
+        let deschisLa: number | null = null;
+        const deschis = () => {
+          deschisLa = performance.now();
+          pe.deschis();
+        };
+        await citesteFlux(oprire.signal, NUME, (nume, date) => pe.mesaj(nume, date), deschis).catch(() => {});
         if (oprire.signal.aborted) return;
         pe.inchis();
-        await new Promise((gata) => setTimeout(gata, REDESCHIDE_MS));
+        // Tot mai rar cât serverul nu răspunde; de la capăt după o legătură care a ținut.
+        const ms = reconectare.pauza(deschisLa === null ? null : performance.now() - deschisLa);
+        await new Promise((gata) => setTimeout(gata, ms));
       }
     })();
     return () => oprire.abort();
