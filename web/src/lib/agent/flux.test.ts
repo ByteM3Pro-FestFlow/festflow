@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TABLOU_PROBA } from "./date-test.ts";
 import {
+  UNITATE_LIPSA,
   ZBOR_GOL,
   butoane,
   chipuri,
   creeazaZbor,
+  esteAngajati,
   eticheta,
   etichetaActiune,
   filtreaza,
@@ -556,6 +558,28 @@ test("o cifră negativă se arată cu semnul minus, în orice unitate", () => {
   assert.deepEqual(vizibila({ fel: "valoare", n: -5 }, false), { fel: "valoare", n: -5 });
   assert.equal(textCifra({ fel: "valoare", n: -5 }), "−5");
   assert.equal(textCifra({ fel: "valoare", n: -5 }, "min"), "−5 min");
+});
+
+test("lipsa de angajați: un număr negativ se scrie „în plus”, fără minus; verdictul rămâne al cifrelor", () => {
+  assert.equal(textValoare({ fel: "valoare", n: 3 }, UNITATE_LIPSA, false), "3 angajați");
+  assert.equal(textValoare({ fel: "valoare", n: 0 }, UNITATE_LIPSA, false), "0 angajați");
+  assert.equal(textValoare({ fel: "valoare", n: -1 }, UNITATE_LIPSA, false), "1 angajat în plus");
+  assert.equal(textValoare({ fel: "valoare", n: -6 }, UNITATE_LIPSA, false), "6 angajați în plus");
+  assert.equal(textValoare({ fel: "valoare", n: -20 }, UNITATE_LIPSA, false), "20 de angajați în plus");
+  assert.equal(textValoare({ fel: "valoare", n: NaN }, UNITATE_LIPSA, false), "–");
+  assert.equal(esteAngajati(UNITATE_LIPSA), true);
+  const [scade, creste, laFel] = randuriRezultat({
+    masuratLa: "19:55",
+    randuri: [
+      { eticheta: "Angajați lipsă", inainte: { fel: "valoare", n: 3 }, dupa: { fel: "valoare", n: -6 }, unitate: UNITATE_LIPSA, maiBine: "scade", vizitatori: false },
+      { eticheta: "Angajați lipsă", inainte: { fel: "valoare", n: -6 }, dupa: { fel: "valoare", n: -2 }, unitate: UNITATE_LIPSA, maiBine: "scade", vizitatori: false },
+      { eticheta: "Angajați lipsă", inainte: { fel: "valoare", n: -2 }, dupa: { fel: "valoare", n: -2 }, unitate: UNITATE_LIPSA, maiBine: "scade", vizitatori: false },
+    ],
+  });
+  assert.equal(scade.text, "Angajați lipsă 3 angajați → 6 angajați în plus, mai bine");
+  assert.equal(scade.angajati, true);
+  assert.equal(creste.text, "Angajați lipsă 6 angajați în plus → 2 angajați în plus, mai rău");
+  assert.equal(laFel.sens, "la fel");
 });
 
 test("doar un număr care nu e finit e „–”; −0 este 0", () => {

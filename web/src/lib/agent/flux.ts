@@ -1,7 +1,7 @@
 // Ce arată fluxul deciziilor și inspectorul: eticheta stării, butoanele, dovezile de pe card, rezultatul după 10 minute
 // și comenzile aflate în zbor. Totul e pur, ca să se poată testa fără browser; componentele doar îl afișează.
 import { oraLocala } from "../ora.ts";
-import { textAngajati } from "./cuvinte.ts";
+import { textAngajati, UNITATE_LIPSA } from "./cuvinte.ts";
 import { numarCuSemn, plural, procentIntreg, stareaDeciziei, textCifra, textSecunde } from "./text.ts";
 import type { Actiune, CeasSerii, Cifra, Decizie, Raspuns, Rezultat, StareActiune } from "./tipuri";
 
@@ -121,17 +121,18 @@ export const filtreaza = (decizii: Decizie[], filtru: Filtru): Decizie[] => (fil
 
 export const numarAsteapta = (decizii: Decizie[]): number => decizii.filter(asteapta).length;
 
-export { textAngajati };
+export { textAngajati, UNITATE_LIPSA };
 export const textOameni = (n: number) => plural(n, "om", "oameni");
 
-/** Unitatea cifrelor despre angajați; ele se colorează cu violetul angajaților. */
-export const esteAngajati = (unitate?: string) => unitate === "angajați";
+/** Unitățile cifrelor despre angajați; ele se colorează cu violetul angajaților. */
+export const esteAngajati = (unitate?: string) => unitate === "angajați" || unitate === UNITATE_LIPSA;
 
 /**
  * Cifra pe care o vede omul: o cifră despre vizitatori sub 10 (în valoare absolută) devine ascunsă, chiar dacă serverul
  * o trimite, ca să nu apară niciodată un grup mai mic de 10 persoane; un număr care nu e finit devine lipsă, iar −0
  * devine 0. Un număr negativ finit rămâne cifră: contractul are cifre cu semn (o lipsă de angajați negativă înseamnă
- * angajați în plus, o schimbare a ocupării poate scădea), deci se arată cu minus și intră în verdict.
+ * angajați în plus, o schimbare a ocupării poate scădea), deci intră în verdict; se arată cu minus, în afară de lipsa
+ * de angajați, care se scrie „N în plus”.
  * Regula celor 10 ține de `vizitatori`, nu de unitate: „5 persoane” e la fel de ascuns ca „5”.
  */
 export function vizibila(c: Cifra, vizitatori: boolean): Cifra {
@@ -146,7 +147,8 @@ export function vizibila(c: Cifra, vizitatori: boolean): Cifra {
 export const textCuloare = (n: number) => plural(n, "culoar", "culoare");
 
 /**
- * O cifră cu unitatea ei, cum se arată omului, după `vizibila`. Unitățile: „angajați”, „oameni” și „culoare” cu plural, „s” ca
+ * O cifră cu unitatea ei, cum se arată omului, după `vizibila`. Unitățile: „angajați”, „oameni” și „culoare” cu plural,
+ * lipsa de angajați cu „în plus” în loc de minus („6 angajați în plus”), „s” ca
  * durată, „%” lipit de număr, „raport” (o parte din 1) ca procent; orice altă unitate se scrie după număr.
  */
 export function textValoare(c: Cifra, unitate: string | undefined, vizitatori: boolean): string {
@@ -156,6 +158,8 @@ export function textValoare(c: Cifra, unitate: string | undefined, vizitatori: b
   switch (unitate) {
     case "angajați":
       return textAngajati(n);
+    case UNITATE_LIPSA:
+      return n < 0 ? `${textAngajati(-n)} în plus` : textAngajati(n);
     case "oameni":
       return textOameni(n);
     case "s":
