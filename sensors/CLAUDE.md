@@ -2,7 +2,7 @@
 
 Citește: `docs/08-senzori-hardware.md` (fluxul, formatul comun, limitele, hardware-ul). Pentru tabelele `sensors` și `sensor_readings`: `docs/06-backend.md`. Pentru senzorii virtuali de la demo: `docs/09-simulator-harta-demo.md`.
 
-- Python, pe un Raspberry Pi 4, cu laser ToF VL53L0X și radar LD2450. Două moduri: poartă și coadă la bar.
+- Python, pe un Raspberry Pi 4, cu radar LD2450 și, opțional, laser ToF VL53L0X. Unitatea de demo nu are laser: la poartă numără doar radarul (`README.md`, „Fără laser”). Două moduri: poartă și coadă la bar.
 - Cum se montează, pornește și testează: `README.md`. Testele din `tests/` se rulează după orice schimbare de logică.
 - Doar modul poartă trimite la server; coada de la bar nu are loc în contracte.
 - Interfața este aplicația SwiftUI din `ios/` (din acest director); Pi-ul dă doar date: `GET /data` și `GET /stream` (fiecare cadru, pe aceeași conexiune), plus `POST /set` și `POST /reset`, care cer cheia din `FESTFLOW_KEY`. Proiectul se generează cu XcodeGen; `.xcodeproj` nu se editează.
