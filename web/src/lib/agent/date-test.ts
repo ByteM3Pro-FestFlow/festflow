@@ -1,4 +1,5 @@
-// Datele de probă ale secțiunii „Agent”: o seară simulată pe la 21:40, pe harta demo, cât backendul agentului nu există.
+// DATE DE TEST. Doar testele le importă; nimic care ajunge în browser nu le folosește (pagina citește serverul).
+// O seară simulată pe la 21:40, pe harta demo, scrisă direct în modelul de vedere.
 // Conțin fiecare caz pe care trebuie să-l arate pagina: fiecare stare a unei acțiuni, o cifră ascunsă sub 10 telefoane,
 // o poartă cu date învechite, o poartă din interior fără estimarea sosirilor și o poartă descoperită.
 import type { Loc, TablouAgent } from "./tipuri";
@@ -13,6 +14,13 @@ export const TABLOU_PROBA: TablouAgent = {
   mod: "autonom",
   stare: { fel: "activ" },
   oraSerii: "21:40",
+  ceas: { acumMs: Date.UTC(2025, 6, 12, 18, 40), viteza: 1, merge: true },
+  deciziiTaiate: false,
+  necitite: [],
+  modInZbor: null,
+  reguliInZbor: [],
+  cerePin: true,
+  faraDate: {},
   simulat: true,
   decizii: [
     {
@@ -36,7 +44,7 @@ export const TABLOU_PROBA: TablouAgent = {
           treapta: "cu_accept",
           stare: "propusa",
           loc: VEST,
-          expiraInMin: 6,
+          expiraLaMs: Date.UTC(2025, 6, 12, 18, 46),
           sePoateAnula: false,
         },
       ],

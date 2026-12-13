@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TABLOU_PROBA } from "./date-proba.ts";
+import { TABLOU_PROBA } from "./date-test.ts";
 import {
   ZBOR_GOL,
   butoane,
@@ -21,9 +21,11 @@ import {
   textOameni,
   textValoare,
   titluRezultat,
+  vizibila,
+  eroareDecizie,
 } from "./flux.ts";
-import { textCifra, textSecunde } from "./text.ts";
-import type { Actiune, Decizie, Dovada, Raspuns, Rezultat, StareActiune } from "./tipuri.ts";
+import { textCifra, textProcent, textSecunde } from "./text.ts";
+import type { Actiune, CeasSerii, Decizie, Dovada, Raspuns, Rezultat, StareActiune } from "./tipuri.ts";
 
 const actiune = (stare: StareActiune, extra: Partial<Actiune> = {}, i = 0): Actiune => ({
   id: `a${i}`,
@@ -53,25 +55,47 @@ const decizie = (actiuni: Actiune[], extra: Partial<Decizie> = {}): Decizie => (
 const cu = (...stari: StareActiune[]) => decizie(stari.map((s, i) => actiune(s, {}, i)));
 const text = (d: Decizie) => textEticheta(eticheta(d));
 
+// Termenul unei propuneri: mereu ora serii la care expiră, plus cât timp real mai are omul, din ceasul serii.
+// 18:40 UTC este 21:40 la București, în iulie.
+const EXPIRA = Date.UTC(2025, 6, 12, 18, 40);
+const ceasLa = (minuteInainte: number, viteza: number, merge = true): CeasSerii => ({ acumMs: EXPIRA - minuteInainte * 60_000, viteza, merge });
+const propusa = (laMs = EXPIRA, i = 0) => actiune("propusa", { expiraLaMs: laMs }, i);
+
 // Criteriul 1: fiecare stare, cu eticheta și butoanele din tabel.
-test("o propunere așteaptă acceptul, cu termenul ei, și oferă Acceptă și Respinge", () => {
-  const d = decizie([actiune("propusa", { expiraInMin: 4 })]);
-  assert.equal(text(d), "Așteaptă acceptul · expiră în 4 min");
+test("o propunere așteaptă acceptul, cu ora la care expiră, și oferă Acceptă și Respinge", () => {
+  const d = decizie([propusa()]);
+  assert.equal(text(d), "Așteaptă acceptul · expiră la 21:40");
   assert.equal(eticheta(d).ton, "accent");
   assert.equal(eticheta(d).text, "Așteaptă acceptul");
   assert.deepEqual(butoane(d), { accepta: true, respinge: true, anuleaza: false });
 });
 
-test("o propunere fără termen nu spune când expiră; cu termen zero „expiră acum”", () => {
+test("termenul spune și timpul real rămas, după viteza serii: sub 90 s în secunde, altfel în minute întregi", () => {
+  const d = decizie([propusa()]);
+  const cu = (c: CeasSerii | null) => textEticheta(eticheta(d, c));
+  // 40 de minute ale serii înainte de termen.
+  assert.equal(cu(ceasLa(40, 1)), "Așteaptă acceptul · expiră la 21:40 · în circa 40 min");
+  assert.equal(cu(ceasLa(40, 24)), "Așteaptă acceptul · expiră la 21:40 · în circa 1 min", "100 s reale");
+  assert.equal(cu(ceasLa(40, 72)), "Așteaptă acceptul · expiră la 21:40 · în circa 34 s", "33,3 s reale");
+  assert.equal(cu(ceasLa(1, 1)), "Așteaptă acceptul · expiră la 21:40 · în circa 60 s");
+  assert.equal(cu(ceasLa(1.5, 1)), "Așteaptă acceptul · expiră la 21:40 · în circa 1 min", "90 s fix trece la minute");
+  assert.equal(cu(ceasLa(3.99, 1)), "Așteaptă acceptul · expiră la 21:40 · în circa 3 min", "rotunjit în jos");
+  // Ceasul stă, nu se știe, sau termenul a trecut fără ca serverul să spună altceva.
+  assert.equal(cu(ceasLa(40, 24, false)), "Așteaptă acceptul · expiră la 21:40 · ceasul serii stă");
+  assert.equal(cu(null), "Așteaptă acceptul · expiră la 21:40");
+  assert.equal(cu({ acumMs: EXPIRA, viteza: 0, merge: true }), "Așteaptă acceptul · expiră la 21:40", "viteza nu se știe");
+  assert.equal(cu(ceasLa(0, 1)), "Așteaptă acceptul · expiră la 21:40 · acum");
+  assert.equal(cu(ceasLa(-2, 72)), "Așteaptă acceptul · expiră la 21:40 · acum");
+});
+
+test("o propunere fără termen nu spune când expiră", () => {
   assert.equal(text(cu("propusa")), "Așteaptă acceptul");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: 0 })])), "Așteaptă acceptul · expiră acum");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: -2 })])), "Așteaptă acceptul · expiră acum");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: 1 })])), "Așteaptă acceptul · expiră în 1 min");
+  assert.equal(textEticheta(eticheta(cu("propusa"), ceasLa(5, 1))), "Așteaptă acceptul");
 });
 
 test("cu două propuneri, termenul este cel mai apropiat", () => {
-  const d = decizie([actiune("propusa", { expiraInMin: 6 }, 0), actiune("propusa", { expiraInMin: 3 }, 1)]);
-  assert.equal(text(d), "Așteaptă acceptul · expiră în 3 min");
+  const d = decizie([propusa(EXPIRA + 6 * 60_000, 0), propusa(EXPIRA, 1)]);
+  assert.equal(textEticheta(eticheta(d, ceasLa(3, 1))), "Așteaptă acceptul · expiră la 21:40 · în circa 3 min");
 });
 
 test("în execuție: „Se aplică”, fără butoane", () => {
@@ -121,7 +145,7 @@ test("refuzată spune limita, iar fără motiv doar „Refuzată”; eșuată sp
 });
 
 test("eticheta unei singure acțiuni folosește același tabel", () => {
-  assert.equal(textEticheta(etichetaActiune(actiune("propusa", { expiraInMin: 2 }))), "Așteaptă acceptul · expiră în 2 min");
+  assert.equal(textEticheta(etichetaActiune(propusa(), ceasLa(2, 1))), "Așteaptă acceptul · expiră la 21:40 · în circa 2 min");
   assert.equal(textEticheta(etichetaActiune(actiune("aplicata", { aplicataLa: "21:10" }))), "Aplicată la 21:10");
   assert.equal(textEticheta(etichetaActiune(actiune("refuzata", { motivRefuz: "Limita." }))), "Refuzată: Limita.");
 });
@@ -259,10 +283,10 @@ test("cifrele ciudate: un număr care nu e finit e „–”, iar −0 e „0”
   assert.equal(textSecunde(NaN), "–");
   assert.equal(textSecunde(Infinity), "–");
   assert.equal(textSecunde(-0), "0 s");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: NaN })])), "Așteaptă acceptul");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: Infinity })])), "Așteaptă acceptul");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: NaN }, 0), actiune("propusa", { expiraInMin: 3 }, 1)])), "Așteaptă acceptul · expiră în 3 min");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: -0 })])), "Așteaptă acceptul · expiră acum");
+  assert.equal(text(decizie([propusa(NaN)])), "Așteaptă acceptul");
+  assert.equal(text(decizie([propusa(Infinity)])), "Așteaptă acceptul");
+  assert.equal(textEticheta(eticheta(decizie([propusa(NaN, 0), propusa(EXPIRA, 1)]), ceasLa(3, 1))), "Așteaptă acceptul · expiră la 21:40 · în circa 3 min");
+  assert.equal(textEticheta(eticheta(decizie([propusa()]), { acumMs: NaN, viteza: 1, merge: true })), "Așteaptă acceptul · expiră la 21:40");
 });
 
 test("în datele de probă, nicio dovadă de pe card nu arată o cifră de vizitatori între 1 și 9 sau 0 pentru una ascunsă", () => {
@@ -318,8 +342,31 @@ test("secundele: sub un minut „N s”, apoi „N min” sau „N min S s”", 
   assert.equal(textSecunde(600), "10 min");
 });
 
-test("o parte din 1 se arată ca procent", () => {
+test("o parte din 1 se arată ca procent întreg, tăiat spre zero, la fel peste tot (problema 331)", () => {
   assert.equal(textValoare({ fel: "valoare", n: 0.94 }, "raport", false), "94%");
+  assert.equal(textValoare({ fel: "valoare", n: 0.29 }, "raport", false), "29%", "0,29 × 100 = 28,999…");
+  assert.equal(textValoare({ fel: "valoare", n: 0.995 }, "raport", false), "99%");
+  assert.equal(textValoare({ fel: "valoare", n: -0.054 }, "raport", false), "−5%");
+  assert.equal(textValoare({ fel: "valoare", n: -0.29 }, "raport", false), "−29%");
+  assert.equal(textProcent(0.995), "99%", "banda scorului, aceeași regulă");
+  assert.equal(textProcent(0.29), "29%");
+  assert.equal(textProcent(1.2), "100%", "banda scorului nu trece de 100%");
+});
+
+test("verdictul se judecă pe cifrele afișate: două texte la fel dau „la fel” (problema 331)", () => {
+  const rand = (inainte: number, dupa: number, unitate: string, maiBine: "scade" | "creste") =>
+    randuriRezultat({
+      masuratLa: "21:50",
+      randuri: [{ eticheta: "X", inainte: { fel: "valoare", n: inainte }, dupa: { fel: "valoare", n: dupa }, unitate, maiBine, vizitatori: false }],
+    })[0];
+  assert.equal(rand(0.941, 0.944, "raport", "creste").text, "X 94% → 94%, la fel");
+  assert.equal(rand(0.941, 0.944, "raport", "scade").sens, "la fel");
+  assert.equal(rand(95.4, 95.2, "s", "scade").text, "X 1 min 35 s → 1 min 35 s, la fel");
+  assert.equal(rand(120.2, 119.6, "s", "scade").text, "X 2 min → 2 min, la fel");
+  // 0,938 se vede 93%, 0,944 se vede 94%: diferite, deci verdict.
+  assert.equal(rand(0.938, 0.944, "raport", "creste").text, "X 93% → 94%, mai bine");
+  assert.equal(rand(3, 1, "angajați", "scade").text, "X 3 angajați → 1 angajat, mai bine");
+  assert.equal(rand(1, 3, "angajați", "scade").sens, "mai rău");
 });
 
 // Rezultatul după 10 minute.
@@ -355,7 +402,7 @@ test("rezultatul: „înainte → după”, cu „mai bine” sau „mai rău”
       "Angajați la poartă 5 angajați → 9 angajați, mai bine",
       "Sosesc în 15 min 860 → 640",
       "În Hype Play prea puțini → 120",
-      "Încărcarea 80% → 80%",
+      "Încărcarea 80% → 80%, la fel",
     ],
   );
   const [primul, , angajati] = randuriRezultat(rezultat);
@@ -429,12 +476,17 @@ test("o comandă pornită blochează a doua pentru aceeași decizie, dar nu pent
 test("terminarea eliberează decizia; un eșec lasă mesajul până la următoarea comandă", () => {
   const a = termina(porneste(ZBOR_GOL, "d1", "accepta"), "d1", { ok: false, mesaj: "Decizia nu mai așteaptă acceptul." });
   assert.deepEqual(a.inZbor, {});
-  assert.deepEqual(a.erori, { d1: "Decizia nu mai așteaptă acceptul." });
+  assert.deepEqual(a.erori, { d1: { mesaj: "Decizia nu mai așteaptă acceptul." } });
   const b = porneste(a, "d1", "respinge");
   assert.deepEqual(b.erori, {}, "o nouă comandă șterge mesajul");
   const c = termina(b, "d1", { ok: true });
   assert.deepEqual(c, { inZbor: {}, erori: {} });
   assert.equal(termina(c, "d1", { ok: true }), c, "o decizie care nu era în zbor nu schimbă nimic");
+});
+
+test("o comandă la care omul renunță în fereastra PIN-ului: decizia e liberă, fără niciun mesaj", () => {
+  const a = termina(porneste(ZBOR_GOL, "d1", "accepta"), "d1", { ok: false, mesaj: "", anulat: true });
+  assert.deepEqual(a, { inZbor: {}, erori: {} });
 });
 
 test("două clicuri rapide trimit o singură comandă; cât e în zbor, decizia e blocată", async () => {
@@ -456,7 +508,7 @@ test("două clicuri rapide trimit o singură comandă; cât e în zbor, decizia 
   assert.deepEqual(z.stare().inZbor, { d1: "accepta" });
   raspunde({ ok: false, mesaj: "Nu a mers." });
   assert.deepEqual(await primul, { ok: false, mesaj: "Nu a mers." });
-  assert.deepEqual(z.stare(), { inZbor: {}, erori: { d1: "Nu a mers." } });
+  assert.deepEqual(z.stare(), { inZbor: {}, erori: { d1: { mesaj: "Nu a mers." } } });
   assert.equal(anunturi, 2, "un anunț la pornire și unul la terminare");
   // După eșec, butoanele sunt din nou active: a treia comandă pleacă.
   const alTreilea = z.ruleaza("d1", "accepta", async () => ({ ok: true }));
@@ -483,4 +535,83 @@ test("focusul merge pe card, apoi pe titlul inspectorului, apoi pe filtru", () =
   assert.equal(tintaFocus(lant, exista(["inspector", "filtru"])), "inspector", "cardul a ieșit din listă");
   assert.equal(tintaFocus(lant, exista(["filtru"])), "filtru", "inspectorul e închis");
   assert.equal(tintaFocus(lant, exista([])), null);
+});
+
+// Cifrele cu semn: `GateStaffingRow.gap` e negativ când sunt angajați în plus, iar `Evidence.value` și cifrele
+// rezultatului nu au minim. Un număr negativ finit e o cifră ca oricare: cu semnul minus adevărat (U+2212) și în verdict.
+test("o cifră negativă se arată cu semnul minus, în orice unitate", () => {
+  // Dovada `gate.gap`, în angajați: doi în plus.
+  assert.equal(textValoare({ fel: "valoare", n: -2 }, "angajați", false), "−2 angajați");
+  assert.equal(textValoare({ fel: "valoare", n: -1 }, "angajați", false), "−1 angajat");
+  assert.equal(textValoare({ fel: "valoare", n: -20 }, "angajați", false), "−20 de angajați");
+  // Fără unitate (`count`), culoare și o unitate necunoscută panoului.
+  assert.equal(textValoare({ fel: "valoare", n: -3 }, undefined, false), "−3");
+  assert.equal(textValoare({ fel: "valoare", n: -1 }, "culoare", false), "−1 culoar");
+  assert.equal(textValoare({ fel: "valoare", n: -2 }, "culoare", false), "−2 culoare");
+  assert.equal(textValoare({ fel: "valoare", n: -5 }, "min", false), "−5 min");
+  assert.equal(textValoare({ fel: "valoare", n: -1240 }, "oameni", false), "−1.240 de oameni");
+  assert.equal(textValoare({ fel: "valoare", n: -0.05 }, "raport", false), "−5%");
+  assert.equal(textValoare({ fel: "valoare", n: -5 }, "%", false), "−5%");
+  assert.equal(textValoare({ fel: "valoare", n: -95 }, "s", false), "−1 min 35 s");
+  assert.deepEqual(vizibila({ fel: "valoare", n: -5 }, false), { fel: "valoare", n: -5 });
+  assert.equal(textCifra({ fel: "valoare", n: -5 }), "−5");
+  assert.equal(textCifra({ fel: "valoare", n: -5 }, "min"), "−5 min");
+});
+
+test("doar un număr care nu e finit e „–”; −0 este 0", () => {
+  for (const unitate of [undefined, "angajați", "oameni", "s", "%", "raport", "culoare", "min"])
+    for (const n of [NaN, Infinity, -Infinity]) assert.equal(textValoare({ fel: "valoare", n }, unitate, false), "–", `${n} ${unitate}`);
+  assert.equal(textCifra({ fel: "valoare", n: -0 }), "0");
+  assert.equal(textValoare({ fel: "valoare", n: -0 }, "raport", false), "0%");
+  assert.equal(textValoare({ fel: "valoare", n: -0.001 }, "raport", false), "0%");
+  assert.equal(textSecunde(-0), "0 s");
+});
+
+test("o cifră despre vizitatori rămâne ascunsă sub 10 și cu semnul minus", () => {
+  assert.equal(textValoare({ fel: "valoare", n: -5 }, "oameni", true), "prea puțini");
+  assert.equal(textValoare({ fel: "valoare", n: -12 }, "oameni", true), "−12 oameni");
+});
+
+test("o cifră negativă intră în verdict ca oricare alta", () => {
+  const [lipsa, ocupare, creste] = randuriRezultat({
+    masuratLa: "21:50",
+    randuri: [
+      // `gate.gap`: 2 lipsă → 1 în plus; mai puțin e mai bine.
+      { eticheta: "Lipsă la poartă", inainte: { fel: "valoare", n: 2 }, dupa: { fel: "valoare", n: -1 }, unitate: "angajați", maiBine: "scade", vizitatori: false },
+      // `zone.occupancy_change`, ca raport: 10% → −5%.
+      { eticheta: "Schimbarea ocupării", inainte: { fel: "valoare", n: 0.1 }, dupa: { fel: "valoare", n: -0.05 }, unitate: "raport", maiBine: "scade", vizitatori: false },
+      { eticheta: "Culoare libere", inainte: { fel: "valoare", n: -2 }, dupa: { fel: "valoare", n: -1 }, unitate: "culoare", maiBine: "scade", vizitatori: false },
+    ],
+  });
+  assert.equal(lipsa.text, "Lipsă la poartă 2 angajați → −1 angajat, mai bine");
+  assert.equal(lipsa.sens, "mai bine");
+  assert.equal(ocupare.text, "Schimbarea ocupării 10% → −5%, mai bine");
+  assert.equal(creste.text, "Culoare libere −2 culoare → −1 culoar, mai rău");
+});
+
+test("culoarele, cu pluralul românesc", () => {
+  assert.equal(textValoare({ fel: "valoare", n: 1 }, "culoare", false), "1 culoar");
+  assert.equal(textValoare({ fel: "valoare", n: 2 }, "culoare", false), "2 culoare");
+  assert.equal(textValoare({ fel: "valoare", n: 20 }, "culoare", false), "20 de culoare");
+  assert.equal(textValoare({ fel: "valoare", n: 0 }, "culoare", false), "0 culoare");
+});
+
+test("−0 devine 0 în cifra vizibilă (nu doar în text)", () => {
+  const v = vizibila({ fel: "valoare", n: -0 }, true);
+  assert.ok(v.fel === "valoare" && Object.is(v.n, 0));
+  const w = vizibila({ fel: "valoare", n: -0 }, false);
+  assert.ok(w.fel === "valoare" && Object.is(w.n, 0));
+});
+
+test("F2: mesajul unei comenzi eșuate pleacă de lângă decizie când sosește o revizie mai nouă a ei", () => {
+  const z = termina(porneste(ZBOR_GOL, "d1", "accepta"), "d1", { ok: false, mesaj: "Serverul nu a răspuns la timp.", revizie: 10 });
+  assert.deepEqual(z.erori, { d1: { mesaj: "Serverul nu a răspuns la timp.", revizie: 10 } });
+  const d = (revizie?: number) => ({ id: "d1", ...(revizie !== undefined && { revizie }) }) as Decizie;
+  assert.equal(eroareDecizie(z, d(10)), "Serverul nu a răspuns la timp.", "aceeași revizie: mesajul rămâne");
+  assert.equal(eroareDecizie(z, d(11)), null, "una mai nouă: mesajul pleacă");
+  assert.equal(eroareDecizie(z, d()), "Serverul nu a răspuns la timp.", "fără revizie, nu se poate spune că e mai nouă");
+  // Fără revizie la eșec, mesajul rămâne până la comanda următoare.
+  const fara = termina(porneste(ZBOR_GOL, "d1", "accepta"), "d1", { ok: false, mesaj: "x" });
+  assert.equal(eroareDecizie(fara, d(99)), "x");
+  assert.equal(eroareDecizie(ZBOR_GOL, d(1)), null);
 });

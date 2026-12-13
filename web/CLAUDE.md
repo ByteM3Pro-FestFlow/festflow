@@ -12,4 +12,4 @@ Citește: `docs/07-panouri-web-design.md`. Pentru ce înseamnă cifrele: `docs/0
 - Fiecare PR de interfață atașează o captură de ecran.
 - Două roluri: `/admin` (redistribuirea personalului) și `/user` (sondajul angajatului). Regulile sunt în `docs/07`, secțiunea „Roluri”.
 - Doar agregate; eticheta „date simulate” este mereu vizibilă când datele sunt simulate.
-- `AGENT_UI=1` pornește secțiunea „Agent” din `/admin` (supravegherea agentului de operațiuni, pe date de probă); orice altă valoare sau lipsa ei o ascunde. Se citește pe server la fiecare cerere (`src/lib/agent/flag.ts`), deci aceeași imagine merge cu ea pornită sau oprită.
+- `AGENT_UI=1` pornește secțiunea „Agent” din `/admin` (supravegherea agentului de operațiuni; datele vin de la API prin rutele `/api/server/agent` și din fluxul live); orice altă valoare sau lipsa ei o ascunde. Se citește pe server la fiecare cerere (`src/lib/agent/flag.ts`), deci aceeași imagine merge cu ea pornită sau oprită.

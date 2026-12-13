@@ -3,6 +3,7 @@
 // Fluxul live al API-ului (contracts/openapi.yaml, `streamLive`), prin ruta /api/server/live.
 import { useCallback, useEffect, useReducer, useState } from "react";
 import type { components } from "./api/schema";
+import { citesteFlux } from "./flux-live";
 import { type Punct, ZONE, type ZonaId } from "./harta";
 
 type Schemas = components["schemas"];
@@ -169,37 +170,9 @@ function reduce(stare: StareLive, mesaj: Mesaj): StareLive {
 }
 
 const CUNOSCUTE = new Set(["clock", "positions", "occupancy", "sensors", "zone_activity"]);
-/** Pozițiile vin la fiecare secundă, deci o tăcere atât de lungă înseamnă că legătura a căzut. */
-const TACERE_MS = 8_000;
 
-async function citeste(semnal: AbortSignal, trimite: (m: Mesaj) => void) {
-  const inchide = new AbortController();
-  const opreste = () => inchide.abort();
-  semnal.addEventListener("abort", opreste);
-  let garda = setTimeout(opreste, TACERE_MS);
-  try {
-    const raspuns = await fetch("/api/server/live", { signal: inchide.signal });
-    if (!raspuns.ok || !raspuns.body) throw new Error(`HTTP ${raspuns.status}`);
-    const cititor = raspuns.body.pipeThrough(new TextDecoderStream()).getReader();
-    let rest = "";
-    for (;;) {
-      const { done, value } = await cititor.read();
-      if (done) return;
-      clearTimeout(garda);
-      garda = setTimeout(opreste, TACERE_MS);
-      const mesaje = (rest + value).split("\n\n");
-      rest = mesaje.pop()!;
-      for (const text of mesaje) {
-        const nume = /^event: (.*)$/m.exec(text)?.[1];
-        const date = /^data: (.*)$/m.exec(text)?.[1];
-        if (nume && date && CUNOSCUTE.has(nume)) trimite({ nume, date: JSON.parse(date), laMs: performance.now() } as Mesaj);
-      }
-    }
-  } finally {
-    clearTimeout(garda);
-    semnal.removeEventListener("abort", opreste);
-  }
-}
+const citeste = (semnal: AbortSignal, trimite: (m: Mesaj) => void) =>
+  citesteFlux(semnal, CUNOSCUTE, (nume, date, laMs) => trimite({ nume, date, laMs } as Mesaj));
 
 /** `activ` fals: fără server, panoul nu mai încearcă fluxul. */
 export function useLive(activ = true): StareLive {
@@ -233,8 +206,7 @@ export function useOra(ceas: Ceas | null) {
   return acum;
 }
 
-export const oraLocala = (ms: number) =>
-  new Date(ms).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Bucharest" });
+export { oraLocala } from "./ora";
 
 export function useMarionete(activ = true) {
   const [lista, setLista] = useState<Marioneta[]>([]);
