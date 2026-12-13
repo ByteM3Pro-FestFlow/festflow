@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import copy
+import hashlib
 import json
 import math
+import pickle
 import random
 import re
 
@@ -1814,3 +1817,179 @@ def test_whole_evenings_stay_consistent(scenario, closures):
         assert failures(e) == [], e.local()
         ids = [g.id for g in e._pending_groups]
         assert len(ids) == len(set(ids)), e.local()
+
+
+# ---------------------------------------------------------------------- pure read-outs
+#
+# The server reads the engine every real second, at whatever simulated instant it is.
+# A read that stores anything (even a float summed in two steps instead of one) makes the
+# read evening drift away from the unread one, so every read-out must be a pure read.
+
+NOT_STATE = {"world", "lineup", "scenario", "log_entries", "_consistency"}
+
+
+def fingerprint(e) -> dict:
+    """The engine's whole state, generators included, one hash per attribute. Left out:
+    the shared map, lineup and scenario, the log, and the consistency check's own record
+    (`check_consistency()` may update those two)."""
+    return {
+        k: hashlib.sha256(pickle.dumps(v, protocol=5)).hexdigest()
+        for k, v in vars(e).items()
+        if k not in NOT_STATE
+    }
+
+
+def changed(before: dict, after: dict) -> list[str]:
+    return sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
+
+
+def twin(e):
+    """A full copy of a running engine that shares only the read-only map and lineup."""
+    shared = {id(e.world): e.world, id(e.lineup): e.lineup, id(e.scenario): e.scenario}
+    return copy.deepcopy(e, shared)
+
+
+READ_INSTANTS = ("19:33", "20:46", "21:45", "22:33", "23:17", "00:25")  # a challenge live at each
+
+
+@pytest.fixture(scope="module")
+def busy_instants() -> dict:
+    """`seara-provocari` at 7,3 s past a minute (between two dispatch cycles), each time
+    with one of its challenges running."""
+    e = make("seara-provocari")
+    out = {}
+    for hhmm in sorted(READ_INSTANTS, key=at):
+        e.run_until(at(hhmm) + 7.3)
+        assert any(c.state in ("open", "responding", "working") for c in e.challenges.values())
+        out[hhmm] = twin(e)
+    return out
+
+
+def read_outs(e) -> dict:
+    visitor = next(a.id for a in e.agents if a.kind == 0 and a.state not in (0, GONE))
+    responder = next((a.id for a in e.staff_list if a.challenge is not None), e.staff_list[0].id)
+    group = next(iter(e.groups))
+    x, y = e._post_xy(("gate", 0))
+    reads = {
+        "status": lambda: e.status(),
+        "staffing_status": lambda: e.staffing_status(),
+        "challenges_status": lambda: e.challenges_status(),
+        "queues_status": lambda: e.queues_status(),
+        "frame": lambda: e.frame(),
+        "frame_reported": lambda: e.frame(reported=True),
+        "series_all": lambda: e.series(None),
+        "series_keys": lambda: e.series(["coverage", "gate_diverted_person_minutes"]),
+        "inspect_visitor": lambda: e.inspect({"agent": visitor}),
+        "inspect_staff": lambda: e.inspect({"agent": responder}),
+        "inspect_group": lambda: e.inspect({"group": group}),
+        "inspect_gate": lambda: e.inspect({"gate": "poarta-vest"}),
+        "inspect_zone": lambda: e.inspect({"zone": "arena"}),
+        "inspect_path": lambda: e.inspect({"path": WORLD.edges[0].id}),
+        "inspect_region": lambda: e.inspect({"region": {"x": x, "y": y, "r": 80}}),
+        "hello": lambda: e.hello(),
+        "check_consistency": lambda: e.check_consistency(),
+    }
+    if e.waves:
+        wave = next(iter(e.waves))
+        reads["inspect_wave"] = lambda: e.inspect({"wave": wave})
+    return reads
+
+
+READS = [
+    "status",
+    "staffing_status",
+    "challenges_status",
+    "queues_status",
+    "frame",
+    "frame_reported",
+    "series_all",
+    "series_keys",
+    "inspect_visitor",
+    "inspect_staff",
+    "inspect_group",
+    "inspect_gate",
+    "inspect_zone",
+    "inspect_path",
+    "inspect_region",
+    "hello",
+    "check_consistency",
+]
+
+
+@pytest.mark.parametrize("read", READS)
+def test_every_read_out_is_a_pure_read(busy_instants, read):
+    for hhmm, base in busy_instants.items():
+        e = twin(base)
+        before = fingerprint(e)
+        read_outs(e)[read]()
+        assert changed(before, fingerprint(e)) == [], f"{read} at {hhmm}"
+
+
+def test_a_wave_read_out_is_a_pure_read(busy_instants):
+    e = twin(busy_instants["19:33"])
+    before = fingerprint(e)
+    read_outs(e)["inspect_wave"]()
+    assert changed(before, fingerprint(e)) == []
+
+
+def test_reading_the_status_every_second_does_not_change_the_evening():
+    """Two runs of the same evening, one read like the server reads it (here every 0,773
+    simulated seconds for 45 minutes, with five incidents being worked on), one never
+    read: the same state at 23:30, staff histories included."""
+
+    def build():
+        e = make("seara-provocari", people=600, staff_medical=6, staff_security=14, seed=4242)
+        e.run_until(at("19:00") + 3.7)
+        for c in (
+            {"cmd": "challenge", "kind": "medical", "zone": "beraria", "severity": 3},
+            {"cmd": "challenge", "kind": "security", "zone": "scena-centrala", "guards": 5},
+            {"cmd": "challenge", "kind": "medical", "at": [300, 376], "severity": 3},
+            {"cmd": "challenge", "kind": "security", "gate": "poarta-vest", "guards": 6},
+            {"cmd": "challenge", "kind": "security", "zone": "arena", "guards": 3},
+        ):
+            e.command(c)
+        return e
+
+    unread, read = build(), build()
+    t = read.t
+    while t < at("19:45"):
+        t = min(at("19:45"), t + 0.773)
+        unread.run_until(t)
+        read.run_until(t)
+        read.status()
+    for e in (unread, read):
+        e.run_until(at("23:30"))
+    assert changed(fingerprint(unread), fingerprint(read)) == []
+    assert [a.shift for a in unread.staff_list] == [a.shift for a in read.staff_list]
+    assert unread.challenges_status() == read.challenges_status()
+
+
+@pytest.mark.parametrize("action", ["dispatch", "release", "remove"])
+def test_a_staff_command_with_a_repeated_id_is_refused_and_changes_nothing(action):
+    e = sandbox(True)
+    sid = staff(e, "securitate")[0].id
+    command = {"cmd": "staff", "action": action, "ids": [sid, sid]}
+    if action == "dispatch":
+        command["zone"] = "beraria"
+    before, log = fingerprint(e), list(e.command_log)
+    with pytest.raises(CommandError, match="id repetat"):
+        e.command(command)
+    assert changed(before, fingerprint(e)) == [] and e.command_log == log
+    e.command({**command, "ids": [sid]})  # the same command without the repeat is fine
+    assert failures(e) == []
+
+
+def test_reading_an_incident_as_its_first_responder_arrives_is_a_pure_read():
+    """Between two cycles the stored `present` of an incident lags behind who is there: the
+    read-out shows who is there now and stores nothing."""
+    e = sandbox(True)
+    cid = e.command({"cmd": "challenge", "kind": "medical", "zone": "beraria"})["challenge_id"]
+    ch = e.challenges[cid]
+    while not any(e.agents[s].at_post for s in ch.responders):
+        e.advance(1)
+    assert e.t % DISPATCH_INTERVAL_S and ch.present == 0  # arrived after the last cycle
+    e.advance(3.3)
+    before = fingerprint(e)
+    shown = field(e, cid)
+    assert changed(before, fingerprint(e)) == []
+    assert shown["present"] == 1 and ch.present == 0 and 0 < shown["progress"] < 1

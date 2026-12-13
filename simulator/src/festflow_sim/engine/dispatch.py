@@ -1018,11 +1018,17 @@ class DispatchMixin:
             ch.deadline_t = self.t + ch.extra["deadline_s"]
             self._push(ch.deadline_t, _events()[1], ch.id, ("deadline", ch.dl_epoch))
 
+    def _ch_work_now(self, ch: Challenge) -> float:
+        """The work done up to now, at the rate of whoever was on the spot since the last
+        sync. Reads only: a read-out may call it at any instant."""
+        rate = min(1.0, self._ch_present(ch) / ch.required) if ch.required else 0.0
+        return min(ch.work_s, ch.work_done + (self.t - ch.sync_t) * rate)
+
     def _ch_sync(self, ch: Challenge) -> None:
-        """Bring the work done up to now, at the rate of whoever was on the spot."""
+        """Bring the work done up to now. Only the engine's own events and the dispatch
+        cycle call it: splitting the sum at a read's instant would change the evening."""
         if ch.kind in STAFFED and ch.state in ACTIVE:
-            rate = min(1.0, self._ch_present(ch) / ch.required) if ch.required else 0.0
-            ch.work_done = min(ch.work_s, ch.work_done + (self.t - ch.sync_t) * rate)
+            ch.work_done = self._ch_work_now(ch)
             ch.progress = ch.work_done / ch.work_s if ch.work_s else 1.0
         ch.sync_t = self.t
 
@@ -1561,9 +1567,11 @@ class DispatchMixin:
         out = []
         for cid in sorted(self.challenges):
             ch = self.challenges[cid]
-            if ch.kind in STAFFED and ch.state in ACTIVE:
-                self._ch_sync(ch)
-                ch.present = self._ch_present(ch)
+            present, progress = ch.present, ch.progress
+            if ch.kind in STAFFED and ch.state in ACTIVE:  # as of now, without storing it
+                present = self._ch_present(ch)
+                work = self._ch_work_now(ch)
+                progress = work / ch.work_s if ch.work_s else 1.0
             item = {
                 "id": ch.id,
                 "kind": ch.kind,
@@ -1574,11 +1582,11 @@ class DispatchMixin:
                 "started_t": round(ch.started_t, 1),
                 "deadline_t": round(ch.deadline_t, 1),
                 "required": ch.required,
-                "present": ch.present,
+                "present": present,
                 "responders": self._ch_responders(ch),
                 "response_s": None if ch.response_s is None else round(ch.response_s),
                 "resolved_t": None if ch.resolved_t is None else round(ch.resolved_t, 1),
-                "progress": round(ch.progress, 3),
+                "progress": round(progress, 3),
                 "text": ch.text,
             }
             if ch.zone >= 0:

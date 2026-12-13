@@ -2380,6 +2380,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         staff = [self._agent(i) for i in ids]
         if any(a.kind != STAFF or a.state == GONE for a in staff):
             raise CommandError("nu toți cei aleși sunt personal")
+        if len({a.id for a in staff}) != len(staff):  # checked before anything is done
+            raise CommandError("id repetat")
         if action == "dispatch":
             post = self._place(c)
             for a in staff:
