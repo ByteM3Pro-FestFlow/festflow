@@ -17,6 +17,8 @@ export const TABLOU_PROBA: TablouAgent = {
   ceas: { acumMs: Date.UTC(2025, 6, 12, 18, 40), viteza: 1, merge: true },
   deciziiTaiate: false,
   necitite: [],
+  modInZbor: null,
+  reguliInZbor: [],
   faraDate: {},
   simulat: true,
   decizii: [

@@ -3,7 +3,9 @@
 import { citesteFlux } from "../flux-live";
 import { MESAJE_AGENT } from "./din-api";
 import type { Transport } from "./magazin";
+import { ANTET_PIN, cuPin } from "./pin";
 import { creeazaReconectare } from "./reconectare";
+import { type Eroare, TEXTE } from "./rute";
 
 const NUME = new Set<string>(MESAJE_AGENT);
 
@@ -22,11 +24,16 @@ export const transportBrowser: Transport = {
     return json(await fetch(`/api/server/agent/decizii?dupa=${revizie}`, { cache: "no-store" }));
   },
   async trimite(cale, metoda, corp) {
-    const r = await fetch(cale, {
-      method: metoda,
-      cache: "no-store",
-      ...(corp !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(corp) }),
-    });
+    // Fiecare scriere pleacă cu PIN-ul operatorului; la 401 `pin` fereastra îl cere și comanda se repetă.
+    const r = await cuPin((pin) =>
+      fetch(cale, {
+        method: metoda,
+        cache: "no-store",
+        headers: { [ANTET_PIN]: pin, ...(corp !== undefined && { "Content-Type": "application/json" }) },
+        ...(corp !== undefined && { body: JSON.stringify(corp) }),
+      }),
+    );
+    if (r === null) return { ok: false, cod: "anulat", text: TEXTE.anulat } satisfies Eroare;
     try {
       return await r.json();
     } catch {

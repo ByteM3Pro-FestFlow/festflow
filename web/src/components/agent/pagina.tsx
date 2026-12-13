@@ -7,6 +7,7 @@ import { useAgent } from "@/lib/agent/use-agent";
 import { FluxDecizii } from "./flux";
 import { Inspector } from "./inspector";
 import { ModAgent } from "./mod";
+import { DialogPin } from "./dialog-pin";
 import { CarduriPorti } from "./porti";
 import { ReguliPermanente } from "./reguli";
 import { BandaScor } from "./scor";
@@ -61,7 +62,7 @@ export function PaginaAgent() {
         ref={bara}
         className="min-w-0 lg:sticky lg:top-(--bara-sus) lg:z-20 lg:col-span-2 lg:row-start-2 lg:-my-3 lg:bg-background lg:py-3"
       >
-        <ModAgent mod={tablou.mod} stare={tablou.stare} onMod={comenzi.schimbaModul} />
+        <ModAgent mod={tablou.mod} stare={tablou.stare} onMod={comenzi.schimbaModul} inZbor={tablou.modInZbor} />
       </div>
       {tablou.stare.fel === "necitit" ? (
         // Până la prima citire nu se arată nimic ca zero sau ca „nicio poartă”.
@@ -90,7 +91,7 @@ export function PaginaAgent() {
             {decizie ? (
               <Inspector decizie={decizie} comenzi={comenzi} ceas={tablou.ceas} onInchide={() => setDecizieAleasa(null)} />
             ) : (
-              <ReguliPermanente reguli={tablou.reguli} onSterge={comenzi.stergeRegula} faraDate={tablou.faraDate.reguli} />
+              <ReguliPermanente reguli={tablou.reguli} onSterge={comenzi.stergeRegula} faraDate={tablou.faraDate.reguli} inZbor={tablou.reguliInZbor} />
             )}
           </div>
           <div className="min-w-0 lg:col-span-2 lg:row-start-3">
@@ -98,6 +99,8 @@ export function PaginaAgent() {
           </div>
         </>
       )}
+      {/* Fereastra PIN-ului operatorului, pentru scrierile spre agent; se deschide doar când serverul cere PIN. */}
+      <DialogPin />
     </div>
   );
 }

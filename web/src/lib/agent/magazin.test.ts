@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { LISTA_DECIZII } from "./din-api.exemple.ts";
 import { MESAJ_FARA_RASPUNS, creeazaZbor } from "./flux.ts";
 import { BATAIE_MS, RAR_MS, type ParteCeruta, type Transport, creeazaMagazin, magazinLenes } from "./magazin.ts";
-import { eticheta, textEticheta } from "./flux.ts";
+import { butoane, eticheta, etichetaActiune, textEticheta } from "./flux.ts";
 import type { RaspunsDecizii } from "./rute";
 import type { Actiune, Decizie, InstantaneuAgent, TablouAgent } from "./tipuri";
 
@@ -700,4 +700,105 @@ test("o decizie stricată din fluxul live se numără", async () => {
   r.pe()!.mesaj("decision", { id: "rupta" });
   assert.deepEqual(m.stare().necitite, ["rupta"]);
   opreste();
+});
+
+test("o comandă la care omul renunță (PIN): nimic nu se schimbă, nu se pun la zi deciziile, niciun mesaj", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.comanda = () => ({ ok: false, cod: "anulat", text: "Comanda nu a fost trimisă." });
+  r.cereri.length = 0;
+  const anulat = { ok: false, mesaj: "", anulat: true };
+  assert.deepEqual(await m.comenzi.accepta("d1"), anulat);
+  assert.deepEqual(await m.comenzi.schimbaModul("oprit"), anulat);
+  assert.deepEqual(await m.comenzi.stergeRegula("r1"), anulat);
+  assert.deepEqual(stari(m.stare()), ["d1@10:propusa"]);
+  assert.equal(m.stare().mod, "supravegheat");
+  assert.equal(m.stare().reguli.length, 1);
+  assert.ok(!r.cereri.some((x) => x.startsWith("dupa") || x.startsWith("tablou")), r.cereri.join(" | "));
+  opreste();
+});
+
+test("problema 330: anularea unei decizii cu o mutare anulabilă și o notificare: notificarea rămâne „Aplicată”, cu motivul serverului", async () => {
+  const c = ceas();
+  const r = retea();
+  const mutare = (stare: Actiune["stare"], sePoateAnula: boolean): Actiune => ({ ...actiune(stare), id: "m", fel: "move_staff", sePoateAnula, aplicataLa: "21:30" });
+  const notificare = (extra: Partial<Actiune> = {}): Actiune => ({
+    ...actiune("aplicata"),
+    id: "n",
+    fel: "notify_visitors",
+    text: "Notific vizitatorii.",
+    sePoateAnula: false,
+    aplicataLa: "21:30",
+    ...extra,
+  });
+  const cu = (rev: number, actiuni: Actiune[]): Decizie => ({ ...decizie("d1", rev, "aplicata"), actiuni });
+  r.tablou = () => instantaneu([cu(10, [mutare("aplicata", true), notificare()])], 10);
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  const d0 = m.stare().decizii[0];
+  assert.equal(butoane(d0).anuleaza, true, "mutarea se poate anula");
+  assert.equal(butoane({ ...d0, actiuni: [d0.actiuni[1]] }).anuleaza, false, "notificarea singură, nu");
+  r.comanda = () => ({ ok: true, decizie: cu(11, [mutare("anulata", false), notificare({ anulareRefuzata: "o notificare trimisă nu se poate retrage" })]) });
+  assert.deepEqual(await m.comenzi.anuleaza("d1"), { ok: true });
+  const d1 = m.stare().decizii[0];
+  assert.equal(textEticheta(etichetaActiune(d1.actiuni[0])), "Anulată");
+  assert.equal(textEticheta(etichetaActiune(d1.actiuni[1])), "Aplicată la 21:30");
+  assert.equal(etichetaActiune(d1.actiuni[1]).nota, "Anularea a fost refuzată: o notificare trimisă nu se poate retrage");
+  assert.equal(butoane(d1).anuleaza, false);
+  opreste();
+});
+
+// --- Comenzile modului și ale regulilor, păzite în magazin (B3) ---
+
+test("o schimbare de mod în zbor: a doua nu pleacă, iar starea în zbor se vede și după ce pagina revine", async () => {
+  const c = ceas();
+  const r = retea();
+  let raspunde: (x: unknown) => void = () => {};
+  r.comanda = () => new Promise((g) => (raspunde = g));
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.cereri.length = 0;
+  const prima = m.comenzi.schimbaModul("oprit");
+  await gol();
+  assert.equal(m.stare().modInZbor, "oprit");
+  opreste(); // omul pleacă din secțiune
+  const opreste2 = m.abonare(() => {}); // și revine
+  await gol();
+  assert.equal(m.stare().modInZbor, "oprit", "la întoarcere, comutatorul arată cererea în zbor");
+  assert.deepEqual(await m.comenzi.schimbaModul("autonom"), { ok: false, mesaj: "", anulat: true }, "a doua nu pleacă");
+  assert.equal(r.cereri.filter((x) => x.startsWith("POST /api/server/agent/mod")).length, 1);
+  raspunde({ ok: true, mod: "oprit", stare: { fel: "oprit" } });
+  assert.deepEqual(await prima, { ok: true });
+  assert.equal(m.stare().modInZbor, null);
+  assert.equal(m.stare().mod, "oprit");
+  opreste2();
+});
+
+test("ștergerea unei reguli în zbor: a doua nu pleacă, iar rândul arată „Se șterge…” și după revenire", async () => {
+  const c = ceas();
+  const r = retea();
+  let raspunde: (x: unknown) => void = () => {};
+  r.comanda = () => new Promise((g) => (raspunde = g));
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  const prima = m.comenzi.stergeRegula("r1");
+  await gol();
+  assert.deepEqual(m.stare().reguliInZbor, ["r1"]);
+  opreste();
+  const opreste2 = m.abonare(() => {});
+  await gol();
+  assert.deepEqual(m.stare().reguliInZbor, ["r1"]);
+  assert.deepEqual(await m.comenzi.stergeRegula("r1"), { ok: false, mesaj: "", anulat: true });
+  assert.equal(r.cereri.filter((x) => x.startsWith("DELETE")).length, 1);
+  raspunde({ ok: true });
+  assert.deepEqual(await prima, { ok: true });
+  assert.deepEqual(m.stare().reguliInZbor, []);
+  assert.equal(m.stare().reguli.length, 0);
+  opreste2();
 });

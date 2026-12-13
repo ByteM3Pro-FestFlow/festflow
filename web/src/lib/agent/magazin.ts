@@ -50,6 +50,9 @@ export type Timp = {
   acum(): number;
 };
 
+/** Omul a renunțat în fereastra PIN-ului: nimic nu a plecat, nimic de spus. */
+const ANULAT: Raspuns = { ok: false, mesaj: "", anulat: true };
+
 /** Erorile după care nu se știe dacă serverul a făcut comanda: se pun la zi deciziile înainte de a spune ceva. */
 const NESIGURE: ReadonlySet<Eroare["cod"]> = new Set(["timp", "retea", "server", "forma"]);
 
@@ -294,6 +297,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
     const e = epoca;
     const inainte = gaseste(decizieId);
     const r = await trimiteComanda(`/api/server/agent/decizii/${encodeURIComponent(decizieId)}/${comanda}`, "POST", {});
+    if (r && !r.ok && r.cod === "anulat") return ANULAT;
     // Seara a fost golită cât comanda era pe drum: decizia nu mai există în pagină, răspunsul nu o aduce înapoi.
     if (e !== epoca) return { ok: true };
     // Și la 409 vine decizia proaspătă, ca omul să vadă de ce nu se mai poate.
@@ -316,25 +320,41 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
     accepta: peDecizie("accepta"),
     respinge: peDecizie("respinge"),
     anuleaza: peDecizie("anuleaza"),
+    // Modul și regulile au paza în magazin, nu în componentă: dacă omul pleacă din secțiune și revine cât cererea e pe
+    // drum, comutatorul și rândul arată că așteaptă, iar a doua cerere nu pleacă (întoarce „anulat”, fără mesaj).
     async schimbaModul(mod) {
-      const r = await trimiteComanda("/api/server/agent/mod", "POST", { mod });
-      if (!r) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
-      if (!r.ok) return { ok: false, mesaj: r.text };
-      if (r.mod && r.stare) {
-        versiuneAgent++;
-        trimite({ fel: "stare_agent", mod: r.mod, stare: r.stare });
+      if (tablou.modInZbor !== null) return ANULAT;
+      trimite({ fel: "zbor_mod", mod });
+      try {
+        const r = await trimiteComanda("/api/server/agent/mod", "POST", { mod });
+        if (!r) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
+        if (!r.ok && r.cod === "anulat") return ANULAT;
+        if (!r.ok) return { ok: false, mesaj: r.text };
+        if (r.mod && r.stare) {
+          versiuneAgent++;
+          trimite({ fel: "stare_agent", mod: r.mod, stare: r.stare });
+        }
+        return { ok: true };
+      } finally {
+        trimite({ fel: "zbor_mod", mod: null });
       }
-      return { ok: true };
     },
     async stergeRegula(id) {
-      const r = await trimiteComanda(`/api/server/agent/reguli/${encodeURIComponent(id)}`, "DELETE");
-      if (!r) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
-      // O regulă pe care serverul nu o mai are este ștearsă: asta voia omul.
-      if (r.ok || r.cod === "negasit") {
-        trimite({ fel: "sterge_regula", id });
-        return { ok: true };
+      if (tablou.reguliInZbor.includes(id)) return ANULAT;
+      trimite({ fel: "zbor_regula", id, inZbor: true });
+      try {
+        const r = await trimiteComanda(`/api/server/agent/reguli/${encodeURIComponent(id)}`, "DELETE");
+        if (!r) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
+        if (!r.ok && r.cod === "anulat") return ANULAT;
+        // O regulă pe care serverul nu o mai are este ștearsă: asta voia omul.
+        if (r.ok || r.cod === "negasit") {
+          trimite({ fel: "sterge_regula", id });
+          return { ok: true };
+        }
+        return { ok: false, mesaj: r.text };
+      } finally {
+        trimite({ fel: "zbor_regula", id, inZbor: false });
       }
-      return { ok: false, mesaj: r.text };
     },
   };
 

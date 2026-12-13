@@ -23,7 +23,7 @@ import {
   titluRezultat,
   vizibila,
 } from "./flux.ts";
-import { textCifra, textSecunde } from "./text.ts";
+import { textCifra, textProcent, textSecunde } from "./text.ts";
 import type { Actiune, CeasSerii, Decizie, Dovada, Raspuns, Rezultat, StareActiune } from "./tipuri.ts";
 
 const actiune = (stare: StareActiune, extra: Partial<Actiune> = {}, i = 0): Actiune => ({
@@ -341,8 +341,31 @@ test("secundele: sub un minut „N s”, apoi „N min” sau „N min S s”", 
   assert.equal(textSecunde(600), "10 min");
 });
 
-test("o parte din 1 se arată ca procent", () => {
+test("o parte din 1 se arată ca procent întreg, tăiat spre zero, la fel peste tot (problema 331)", () => {
   assert.equal(textValoare({ fel: "valoare", n: 0.94 }, "raport", false), "94%");
+  assert.equal(textValoare({ fel: "valoare", n: 0.29 }, "raport", false), "29%", "0,29 × 100 = 28,999…");
+  assert.equal(textValoare({ fel: "valoare", n: 0.995 }, "raport", false), "99%");
+  assert.equal(textValoare({ fel: "valoare", n: -0.054 }, "raport", false), "−5%");
+  assert.equal(textValoare({ fel: "valoare", n: -0.29 }, "raport", false), "−29%");
+  assert.equal(textProcent(0.995), "99%", "banda scorului, aceeași regulă");
+  assert.equal(textProcent(0.29), "29%");
+  assert.equal(textProcent(1.2), "100%", "banda scorului nu trece de 100%");
+});
+
+test("verdictul se judecă pe cifrele afișate: două texte la fel dau „la fel” (problema 331)", () => {
+  const rand = (inainte: number, dupa: number, unitate: string, maiBine: "scade" | "creste") =>
+    randuriRezultat({
+      masuratLa: "21:50",
+      randuri: [{ eticheta: "X", inainte: { fel: "valoare", n: inainte }, dupa: { fel: "valoare", n: dupa }, unitate, maiBine, vizitatori: false }],
+    })[0];
+  assert.equal(rand(0.941, 0.944, "raport", "creste").text, "X 94% → 94%, la fel");
+  assert.equal(rand(0.941, 0.944, "raport", "scade").sens, "la fel");
+  assert.equal(rand(95.4, 95.2, "s", "scade").text, "X 1 min 35 s → 1 min 35 s, la fel");
+  assert.equal(rand(120.2, 119.6, "s", "scade").text, "X 2 min → 2 min, la fel");
+  // 0,938 se vede 93%, 0,944 se vede 94%: diferite, deci verdict.
+  assert.equal(rand(0.938, 0.944, "raport", "creste").text, "X 93% → 94%, mai bine");
+  assert.equal(rand(3, 1, "angajați", "scade").text, "X 3 angajați → 1 angajat, mai bine");
+  assert.equal(rand(1, 3, "angajați", "scade").sens, "mai rău");
 });
 
 // Rezultatul după 10 minute.
@@ -378,7 +401,7 @@ test("rezultatul: „înainte → după”, cu „mai bine” sau „mai rău”
       "Angajați la poartă 5 angajați → 9 angajați, mai bine",
       "Sosesc în 15 min 860 → 640",
       "În Hype Play prea puțini → 120",
-      "Încărcarea 80% → 80%",
+      "Încărcarea 80% → 80%, la fel",
     ],
   );
   const [primul, , angajati] = randuriRezultat(rezultat);
@@ -458,6 +481,11 @@ test("terminarea eliberează decizia; un eșec lasă mesajul până la următoar
   const c = termina(b, "d1", { ok: true });
   assert.deepEqual(c, { inZbor: {}, erori: {} });
   assert.equal(termina(c, "d1", { ok: true }), c, "o decizie care nu era în zbor nu schimbă nimic");
+});
+
+test("o comandă la care omul renunță în fereastra PIN-ului: decizia e liberă, fără niciun mesaj", () => {
+  const a = termina(porneste(ZBOR_GOL, "d1", "accepta"), "d1", { ok: false, mesaj: "", anulat: true });
+  assert.deepEqual(a, { inZbor: {}, erori: {} });
 });
 
 test("două clicuri rapide trimit o singură comandă; cât e în zbor, decizia e blocată", async () => {

@@ -37,9 +37,13 @@ export function textSecunde(sec: number): string {
  * O parte din 1, ca procent întreg rotunjit în jos: 0,94 → „94%”, 0,995 → „99%”; „100%” doar de la 1 în sus, niciodată mai mult.
  * O valoare care nu e număr sau e negativă este o liniuță.
  */
-export const textProcent = (x: number | null) =>
-  // Epsilonul ține 0,29 × 100 = 28,999… la 29.
-  bun(x) ? `${Math.min(100, Math.floor(x * 100 + 1e-9)) + 0}%` : "–";
+export const textProcent = (x: number | null) => (bun(x) ? `${Math.min(100, procentIntreg(x))}%` : "–");
+
+/**
+ * O parte din 1 ca procent întreg, tăiat spre zero: 0,29 → 29, 0,995 → 99, −0,054 → −5. Aceeași regulă în dovezi, în
+ * rezultat și în banda scorului. Epsilonul ține 0,29 × 100 = 28,999… la 29; `+ 0` face din −0 un 0.
+ */
+export const procentIntreg = (x: number) => Math.trunc(x * 100 + Math.sign(x) * 1e-9) + 0;
 
 // Ce cere omul întâi: o propunere, apoi ce rulează (o execuție sau o anulare), apoi ce s-a aplicat și se mai poate anula; la urmă ce s-a oprit.
 // O stare necunoscută panoului vine ultima: nu cere nimic omului.

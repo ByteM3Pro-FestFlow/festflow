@@ -45,6 +45,8 @@ const tablou = (decizii: Decizie[], extra: Partial<TablouAgent> = {}): TablouAge
   faraDate: {},
   deciziiTaiate: false,
   necitite: [],
+  modInZbor: null,
+  reguliInZbor: [],
   ...extra,
 });
 
@@ -72,9 +74,20 @@ test("acceptul nu atinge celelalte decizii", () => {
   assert.equal(t.decizii[2], inainte.decizii[2]);
 });
 
-test("executarea trece acțiunile în execuție în aplicate, la ora serii, și le face anulabile", () => {
+test("executarea trece acțiunile în execuție în aplicate, la ora serii; dacă se pot anula spune doar serverul", () => {
   const t = aplica(baza(), { fel: "executata", decizieId: "d2" });
-  assert.deepEqual(t.decizii[1].actiuni[0], actiune("a3", "aplicata", { aplicataLa: "21:40", sePoateAnula: true }));
+  assert.deepEqual(t.decizii[1].actiuni[0], actiune("a3", "aplicata", { aplicataLa: "21:40", sePoateAnula: false }));
+  const anulabila = tablou([decizie("m", [actiune("m-a", "in_executie", { sePoateAnula: true })])]);
+  assert.equal(aplica(anulabila, { fel: "executata", decizieId: "m" }).decizii[0].actiuni[0].sePoateAnula, true);
+});
+
+test("problema 330: notificarea acceptată din datele de test nu primește „Anulează”", () => {
+  const id = "d-2140-notificare-vest";
+  const acceptat = aplica(aplica(TABLOU_PROBA, { fel: "accepta", decizieId: id }), { fel: "executata", decizieId: id });
+  const d = acceptat.decizii.find((x) => x.id === id)!;
+  assert.equal(d.actiuni[0].stare, "aplicata");
+  assert.equal(d.actiuni[0].sePoateAnula, false);
+  assert.equal(butoane(d).anuleaza, false);
 });
 
 test("respingerea trece acțiunile propuse în respinse", () => {

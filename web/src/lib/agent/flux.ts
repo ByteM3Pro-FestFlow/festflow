@@ -1,7 +1,7 @@
 // Ce arată fluxul deciziilor și inspectorul: eticheta stării, butoanele, dovezile de pe card, rezultatul după 10 minute
 // și comenzile aflate în zbor. Totul e pur, ca să se poată testa fără browser; componentele doar îl afișează.
 import { oraLocala } from "../ora.ts";
-import { numarCuSemn, plural, stareaDeciziei, textCifra, textSecunde } from "./text.ts";
+import { numarCuSemn, plural, procentIntreg, stareaDeciziei, textCifra, textSecunde } from "./text.ts";
 import type { Actiune, CeasSerii, Cifra, Decizie, Raspuns, Rezultat, StareActiune } from "./tipuri";
 
 /**
@@ -164,7 +164,7 @@ export function textValoare(c: Cifra, unitate: string | undefined, vizitatori: b
     case "%":
       return `${numarCuSemn(n)}%`;
     case "raport":
-      return `${numarCuSemn(Math.round(n * 100) || 0)}%`;
+      return `${numarCuSemn(procentIntreg(n))}%`;
     default:
       return textCifra(v, unitate);
   }
@@ -185,8 +185,11 @@ export type RandText = {
   eticheta: string;
   inainte: string;
   dupa: string;
-  /** Doar când serverul spune ce sens e mai bun și ambele cifre văzute de om sunt numere, diferite. */
-  sens: "mai bine" | "mai rău" | null;
+  /**
+   * Doar când serverul spune ce sens e mai bun și ambele cifre văzute de om sunt numere. Se judecă pe cifrele afișate:
+   * două texte la fel („94% → 94%”) dau „la fel”, oricât ar diferi cifrele brute.
+   */
+  sens: "mai bine" | "mai rău" | "la fel" | null;
   angajati: boolean;
   text: string;
 };
@@ -201,13 +204,14 @@ export function randuriRezultat(r: Rezultat): RandText[] {
   return r.randuri.map((x) => {
     const inainteV = vizibila(x.inainte, x.vizitatori);
     const dupaV = vizibila(x.dupa, x.vizitatori);
-    let sens: RandText["sens"] = null;
-    if (x.maiBine && inainteV.fel === "valoare" && dupaV.fel === "valoare" && inainteV.n !== dupaV.n) {
-      const scade = dupaV.n < inainteV.n;
-      sens = scade === (x.maiBine === "scade") ? "mai bine" : "mai rău";
-    }
     const inainte = textValoare(x.inainte, x.unitate, x.vizitatori);
     const dupa = textValoare(x.dupa, x.unitate, x.vizitatori);
+    let sens: RandText["sens"] = null;
+    if (x.maiBine && inainteV.fel === "valoare" && dupaV.fel === "valoare") {
+      // Formatarea e monotonă (rotunjiri, tăieri), deci două texte diferite au aceeași ordine ca cifrele brute.
+      if (inainte === dupa) sens = "la fel";
+      else sens = dupaV.n < inainteV.n === (x.maiBine === "scade") ? "mai bine" : "mai rău";
+    }
     return {
       eticheta: x.eticheta,
       inainte,
@@ -254,7 +258,7 @@ export function termina(r: RegistruZbor, decizieId: string, raspuns: Raspuns): R
   if (!(decizieId in r.inZbor)) return r;
   return {
     inZbor: fara(r.inZbor, decizieId),
-    erori: raspuns.ok ? fara(r.erori, decizieId) : { ...r.erori, [decizieId]: raspuns.mesaj },
+    erori: raspuns.ok || raspuns.anulat ? fara(r.erori, decizieId) : { ...r.erori, [decizieId]: raspuns.mesaj },
   };
 }
 

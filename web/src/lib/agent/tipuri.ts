@@ -141,6 +141,10 @@ export type TablouAgent = {
   deciziiTaiate: boolean;
   /** Id-urile deciziilor trimise de server care nu au forma contractului (sau `?N` fără id): se numără, nu se arată. */
   necitite: string[];
+  /** Modul cerut de om, cât serverul nu a răspuns; ține și când omul pleacă din secțiune și revine. */
+  modInZbor: ModAgent | null;
+  /** Regulile a căror ștergere așteaptă răspunsul serverului. */
+  reguliInZbor: string[];
 };
 /** O citire a ceasului serii: ora de acum și cât de repede merge, ca pagina să știe ora și între două citiri. */
 export type CeasSerii = { acumMs: number; viteza: number; merge: boolean };
@@ -162,7 +166,8 @@ export type InstantaneuAgent = {
   scor?: Parte<TreiScoruri | null>;
   reguli?: Parte<Regula[]>;
 };
-export type Raspuns = { ok: true } | { ok: false; mesaj: string };
+/** `anulat`: omul a renunțat la comandă (în fereastra PIN-ului); nimic nu a plecat și nu e nimic de spus. */
+export type Raspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true };
 export type ComenziAgent = {
   accepta(decizieId: string): Promise<Raspuns>;
   respinge(decizieId: string): Promise<Raspuns>;

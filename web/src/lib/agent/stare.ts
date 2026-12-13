@@ -21,6 +21,10 @@ export type Eveniment =
   | { fel: "decizie_necitita"; id: string | null }
   /** O comandă a primit 404: serverul nu mai are decizia. */
   | { fel: "decizie_negasita"; decizieId: string }
+  /** Schimbarea modului pleacă (`mod`) sau a primit răspuns (`null`). */
+  | { fel: "zbor_mod"; mod: ModAgent | null }
+  /** Ștergerea unei reguli pleacă sau a primit răspuns. */
+  | { fel: "zbor_regula"; id: string; inZbor: boolean }
   /** Seara a fost luată de la capăt: deciziile s-au șters pe server. */
   | { fel: "decizii_golite" }
   | { fel: "stare_agent"; mod: ModAgent; stare: StareAgent }
@@ -43,6 +47,8 @@ export const TABLOU_GOL: TablouAgent = {
   faraDate: {},
   deciziiTaiate: false,
   necitite: [],
+  modInZbor: null,
+  reguliInZbor: [],
 };
 
 /** Câte decizii ține pagina: cele mai noi. Lista de pe server poate fi mult mai lungă într-o seară lungă. */
@@ -189,7 +195,8 @@ export function aplica(t: TablouAgent, ev: Eveniment): TablouAgent {
       return inActiuni(t, ev.decizieId, (a) => (a.stare === "propusa" ? { ...faraTermen(a), stare: "respinsa" } : null));
     case "executata":
       return inActiuni(t, ev.decizieId, (a) =>
-        a.stare === "in_executie" ? { ...a, stare: "aplicata", aplicataLa: t.oraSerii, sePoateAnula: true } : null,
+        // Dacă acțiunea se poate anula spune doar serverul (`undoable`): o notificare trimisă nu are inversă.
+        a.stare === "in_executie" ? { ...a, stare: "aplicata", aplicataLa: t.oraSerii } : null,
       );
     case "anuleaza":
       return inActiuni(t, ev.decizieId, (a) => (a.stare === "aplicata" && a.sePoateAnula ? { ...faraRefuzAnulare(a), stare: "in_anulare" } : null));
@@ -219,6 +226,13 @@ export function aplica(t: TablouAgent, ev: Eveniment): TablouAgent {
       const decizii = [...t.decizii];
       decizii[i] = { ...decizii[i], negasita: true };
       return { ...t, decizii };
+    }
+    case "zbor_mod":
+      return t.modInZbor === ev.mod ? t : { ...t, modInZbor: ev.mod };
+    case "zbor_regula": {
+      const are = t.reguliInZbor.includes(ev.id);
+      if (are === ev.inZbor) return t;
+      return { ...t, reguliInZbor: ev.inZbor ? [...t.reguliInZbor, ev.id] : t.reguliInZbor.filter((x) => x !== ev.id) };
     }
     case "decizii_golite":
       return t.decizii.length === 0 && t.necitite.length === 0 && !t.deciziiTaiate ? t : { ...t, decizii: [], necitite: [], deciziiTaiate: false };

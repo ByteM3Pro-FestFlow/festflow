@@ -106,6 +106,8 @@ type STablouAgent = {
   faraDate: Partial<Record<SParteTablou, string>>;
   deciziiTaiate: boolean;
   necitite: string[];
+  modInZbor: SModAgent | null;
+  reguliInZbor: string[];
 };
 type SParteTablou = "decizii" | "porti" | "scor" | "reguli";
 type SCeasSerii = { acumMs: number; viteza: number; merge: boolean };
@@ -119,7 +121,7 @@ type SInstantaneuAgent = {
   scor?: SParte<STreiScoruri | null>;
   reguli?: SParte<SRegula[]>;
 };
-type SRaspuns = { ok: true } | { ok: false; mesaj: string };
+type SRaspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true };
 type SComenziAgent = {
   accepta(decizieId: string): Promise<SRaspuns>;
   respinge(decizieId: string): Promise<SRaspuns>;
