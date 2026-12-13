@@ -30,6 +30,9 @@ public struct ApproachTracker: Hashable, Sendable, Codable {
         hasArrived = nil
     }
 
+    /// Telefonul ar trimite praguri acum: nu a fost înăuntru în seara aceasta și nu se depărtează.
+    public var isOnTheWay: Bool { hasArrived != true && isReceding != true }
+
     /// Distanța până la locație, în metri, dacă telefonul tocmai a trecut un prag venind spre ea; altfel nil.
     public mutating func observe(
         _ point: GeoPoint, destination: GeoPoint, thresholds: [Double], evening: String

@@ -11,3 +11,6 @@
 // Alt cont Apple de semnare: ID-ul echipei și un bundle ID propriu.
 // DEVELOPMENT_TEAM = ABCDE12345
 // APP_BUNDLE_ID = com.numele-tau.festflow
+
+// Zonele de apropiere pe evenimentul `approach`, doar cu un server care cunoaște `approach_zone_id`.
+// APPROACH_ZONES_ENABLED = YES

@@ -1,3 +1,5 @@
+import Foundation
+
 /// Ce nu e gata stă aici, oprit.
 enum FeatureFlags {
     /// Urmărirea în zone și trimiterea evenimentelor. Oprită, aplicația cere permisiunea și arată
@@ -28,6 +30,16 @@ enum FeatureFlags {
         #else
         false
         #endif
+    }()
+
+    /// Zonele de apropiere: pe ultima parte a drumului, evenimentul `approach` poartă și id-ul zonei din hartă în
+    /// care este telefonul. Se pornește din configurare (`APPROACH_ZONES_ENABLED = YES`) sau, în Debug, cu
+    /// `-FFApproachZones YES`. Oprite implicit: serverul respinge câmpul cât nu îl cunoaște.
+    static let approachZones: Bool = {
+        #if DEBUG
+        if DebugLaunch.approachZones { return true }
+        #endif
+        return (Bundle.main.object(forInfoDictionaryKey: "FFApproachZonesEnabled") as? String) == "YES"
     }()
 
     /// Catalogul de festivaluri și cumpărarea biletului din aplicație. Plata este simulată. Cât e oprit,

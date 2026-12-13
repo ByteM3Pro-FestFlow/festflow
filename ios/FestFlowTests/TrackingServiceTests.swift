@@ -84,6 +84,34 @@ struct TrackingServiceTests {
         #expect(try json(.approach(at: at, distance: 900, eta: nil)) == expected(["type": "approach", "distance_m": 900]))
     }
 
+    /// Cu o zonă de apropiere pleacă doar id-ul ei; fără zonă cheia lipsește de tot. Niciodată coordonate.
+    @Test func approachCarriesOnlyTheZoneID() throws {
+        let at = fix.timestamp
+        func json(_ event: TrackedEvent) throws -> [String: Any] {
+            try #require(try JSONSerialization.jsonObject(with: service.payload(id: UUID(), for: event)) as? [String: Any])
+        }
+        let inZone = try json(.approach(at: at, distance: 1_400.2, eta: 300, zoneID: "apropiere-vest"))
+        #expect(inZone["approach_zone_id"] as? String == "apropiere-vest")
+        #expect(inZone["distance_m"] as? Int == 1_400)
+        let outside = try json(.approach(at: at, distance: 1_400, eta: 300, zoneID: nil))
+        #expect(!outside.keys.contains("approach_zone_id"))
+        for payload in [inZone, outside] {
+            #expect(Set(payload.keys).isDisjoint(with: ["position", "lat", "lon", "accuracy_m"]))
+            #expect(Set(payload.keys).isSubset(of: [
+                "id", "device_id", "type", "occurred_at", "time_basis", "distance_m", "eta_seconds", "approach_zone_id",
+            ]))
+        }
+        // Un eveniment pus în coadă de versiunea de dinainte, fără zonă, se citește și se trimite la fel.
+        let old = Data(#"{"id":"7b0c3a52-0d5e-4c53-9d0e-0a1f6f1f1a01","device_id":"3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10","type":"approach","occurred_at":"2026-12-12T14:00:00Z","time_basis":"wall","distance_m":900}"#.utf8)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard case .approach(let event) = try decoder.decode(Components.Schemas.LocationEvent.self, from: old) else {
+            Issue.record("Evenimentul vechi nu mai este un approach")
+            return
+        }
+        #expect(event.approachZoneId == nil)
+    }
+
     @Test func momentsHaveWholeSeconds() throws {
         let payload = try service.payload(id: UUID(), for: .point(at: fix.timestamp.addingTimeInterval(0.6), fix: fix))
         #expect(String(decoding: payload, as: UTF8.self).contains("\"2026-12-12T14:00:00Z\""))

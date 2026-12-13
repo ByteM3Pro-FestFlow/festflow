@@ -114,7 +114,23 @@ struct MapPath: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Din harta comună, doar ce trebuie pentru locuri și alei.
+extension ApproachZone {
+    /// Zonele de apropiere din harta pusă în aplicație, în ordinea din hartă. Se citesc o singură dată.
+    static let bundled: [ApproachZone] = MapFile.bundled.map { approachZones(in: $0) } ?? []
+
+    /// Elementele `kind = "approach_zone"` cu `id`, `gate_id` și un poligon. Celelalte sunt sărite.
+    static func approachZones(in map: Data) -> [ApproachZone] {
+        guard let file = try? JSONDecoder().decode(MapFile.self, from: map) else { return [] }
+        return file.features.compactMap { feature in
+            guard feature.properties.kind == "approach_zone", let id = feature.properties.id,
+                let gateID = feature.properties.gateId, let ring = feature.geometry.polygon, ring.count >= 3
+            else { return nil }
+            return ApproachZone(id: id, gateID: gateID, polygon: GeoPolygon(vertices: ring))
+        }
+    }
+}
+
+/// Din harta comună, doar ce trebuie pentru locuri, alei și zonele de apropiere.
 private struct MapFile: Decodable {
     static var bundled: Data? {
         Bundle.main.url(forResource: "demo-map", withExtension: "geojson").flatMap { try? Data(contentsOf: $0) }
@@ -129,10 +145,12 @@ private struct MapFile: Decodable {
             let brand: String?
             let zoneId: String?
             let legendSection: String?
+            let gateId: String?
 
             private enum CodingKeys: String, CodingKey {
                 case kind, id, name, category, brand
                 case zoneId = "zone_id"
+                case gateId = "gate_id"
                 case legendSection = "legend_section"
             }
         }
@@ -142,6 +160,8 @@ private struct MapFile: Decodable {
             let point: GeoPoint?
             /// Doar pentru o linie.
             let line: [GeoPoint]?
+            /// Doar pentru un poligon: inelul exterior.
+            let polygon: [GeoPoint]?
 
             private enum CodingKeys: CodingKey { case type, coordinates }
 
@@ -150,17 +170,12 @@ private struct MapFile: Decodable {
                 func geo(_ pair: [Double]) -> GeoPoint? {
                     pair.count >= 2 ? GeoPoint(latitude: pair[1], longitude: pair[0]) : nil
                 }
-                switch try container.decode(String.self, forKey: .type) {
-                case "Point":
-                    point = (try? container.decode([Double].self, forKey: .coordinates)).flatMap(geo)
-                    line = nil
-                case "LineString":
-                    point = nil
-                    line = (try? container.decode([[Double]].self, forKey: .coordinates))?.compactMap(geo)
-                default:
-                    point = nil
-                    line = nil
-                }
+                let type = try container.decode(String.self, forKey: .type)
+                point = type == "Point" ? (try? container.decode([Double].self, forKey: .coordinates)).flatMap(geo) : nil
+                line = type == "LineString"
+                    ? (try? container.decode([[Double]].self, forKey: .coordinates))?.compactMap(geo) : nil
+                polygon = type == "Polygon"
+                    ? (try? container.decode([[[Double]]].self, forKey: .coordinates))?.first?.compactMap(geo) : nil
             }
         }
 
