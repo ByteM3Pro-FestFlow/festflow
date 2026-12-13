@@ -109,5 +109,3 @@ async def report_command_result(
 async def reset_simulation(engine: Engine) -> None:
     # Anunțul golirii (`live.announce_reset`, și pentru decizii) îl face serviciul, după commit.
     await simulation.reset(engine)
-    # După commit: panourile recitesc și lista deciziilor, golită.
-    await decisions.announce_reset(engine)
