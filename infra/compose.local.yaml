@@ -20,8 +20,8 @@ services:
   # Fără PIN ar rămâne închisă acolo, deci rezerva îl cere înainte să pornească ceva.
   simulator:
     environment:
-      CONTROL_PIN: ${CONTROL_PIN:?lipsește din infra/.env; adaugă în el o linie CONTROL_PIN=<6 cifre>}
+      CONTROL_PIN: ${CONTROL_PIN:?lipsește din infra/.env; adaugă în el o linie CONTROL_PIN=<10 cifre sau mai multe>}
 
   web:
     environment:
-      CONTROL_PIN: ${CONTROL_PIN:?lipsește din infra/.env; adaugă în el o linie CONTROL_PIN=<6 cifre>}
+      CONTROL_PIN: ${CONTROL_PIN:?lipsește din infra/.env; adaugă în el o linie CONTROL_PIN=<10 cifre sau mai multe>}

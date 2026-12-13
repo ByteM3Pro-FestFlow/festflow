@@ -5,11 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play, SkipForward, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PASI, VITEZA_CALMA } from "@/lib/demo";
+import { DESCHIDERE_FARA_MOMENTE, INCHEIERE } from "@/lib/demo-agent";
 import { comenziTur, useTur } from "@/lib/demo-tur";
 import { cn } from "@/lib/utils";
 
-/** Pornește turul. Cât turul rulează, un al doilea clic nu face nimic. */
-export function ButonDemo() {
+/**
+ * Pornește turul. Cât turul rulează, un al doilea clic nu face nimic. Cu `agent` (secțiunea „Agent” pornită pe pagină),
+ * turul este seara agentului; o pagină care nu știe de secțiune păstrează turul de până acum.
+ */
+export function ButonDemo({ agent = false }: { agent?: boolean }) {
   const { faza } = useTur();
   const ruleaza = faza === "merge" || faza === "pauza";
   return (
@@ -18,7 +22,7 @@ export function ButonDemo() {
       size="lg"
       aria-pressed={ruleaza}
       title={ruleaza ? "Turul demo rulează; îl conduci din bara de jos" : "Rulează singur un tur al serii, cât vorbești"}
-      onClick={comenziTur.cere}
+      onClick={() => comenziTur.cere(agent)}
       className="min-h-11 gap-2 px-4 lg:min-h-9"
     >
       {ruleaza ? <i aria-hidden className="size-2 rounded-full bg-primary motion-safe:animate-pulse" /> : <Play aria-hidden />}
@@ -38,6 +42,8 @@ export function BaraDemo() {
   const vizibila = tur.faza !== "oprit";
 
   // Bara e fixă, deci pagina primește dedesubt exact înălțimea ei: nimic din pagină nu rămâne acoperit la capăt.
+  // Pe telefon, în aplicația de staff, bara turului agentului stă deasupra navigației de jos (`data-nav-jos`: 3.5rem,
+  // chenarul și marginea sigură), ca secțiunile să rămână la îndemână cât rulează turul. Bara turului vechi a rămas cum era.
   useEffect(() => {
     const el = bara.current;
     if (!el) return;
@@ -47,13 +53,17 @@ export function BaraDemo() {
   }, [vizibila]);
 
   if (!vizibila) return null;
+  const agent = tur.fel === "agent";
   const pas = PASI[Math.min(tur.pas, PASI.length - 1)];
   const titlu =
     tur.faza === "confirmare"
       ? "Turul demo repornește seara de la 17:00 pentru toți cei care o urmăresc."
       : tur.faza === "gata"
-        ? tur.eroare ? "Turul demo s-a oprit." : `Turul s-a încheiat. Seara merge mai departe, la ${VITEZA_CALMA}×.`
-        : pas.titlu;
+        ? tur.eroare ? "Turul demo s-a oprit." : agent ? INCHEIERE : `Turul s-a încheiat. Seara merge mai departe, la ${VITEZA_CALMA}×.`
+        : agent ? (tur.legenda ?? DESCHIDERE_FARA_MOMENTE) : pas.titlu;
+  const eticheta = agent
+    ? tur.faza === "confirmare" ? "Demo · seara agentului, cam 11 minute" : "Demo · seara agentului"
+    : tur.faza === "confirmare" ? `Demo · ${PASI.length} pași, cam două minute` : `Demo · pasul ${Math.min(tur.pas + 1, PASI.length)} din ${PASI.length}`;
 
   return (
     <>
@@ -61,7 +71,10 @@ export function BaraDemo() {
       <section
         ref={bara}
         aria-label="Turul demo"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-foreground/15 bg-card/92 shadow-[0_-12px_32px] shadow-background/32 backdrop-blur-[18px]"
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-40 border-t border-foreground/15 bg-card/92 shadow-[0_-12px_32px] shadow-background/32 backdrop-blur-[18px]",
+          agent && "max-lg:[body:has([data-nav-jos])_&]:bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))]",
+        )}
       >
         <div aria-hidden className="h-0.5 bg-foreground/8">
           <div
@@ -72,9 +85,7 @@ export function BaraDemo() {
         <div className="mx-auto flex max-w-[1600px] flex-col gap-x-6 gap-y-3 px-4 py-3 lg:flex-row lg:items-center lg:px-6">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <p className="flex flex-wrap items-center gap-x-3 font-mono text-xs text-muted-foreground">
-              <span>
-                {tur.faza === "confirmare" ? `Demo · ${PASI.length} pași, cam două minute` : `Demo · pasul ${Math.min(tur.pas + 1, PASI.length)} din ${PASI.length}`}
-              </span>
+              <span>{eticheta}</span>
               {tur.faza === "pauza" && <span className="text-foreground">în pauză</span>}
               {tur.ceas && tur.faza !== "confirmare" && tur.faza !== "gata" && <span>ora serii {tur.ceas}</span>}
               <span>date simulate</span>
@@ -102,7 +113,8 @@ export function BaraDemo() {
                 <input
                   type="password"
                   autoComplete="off"
-                  inputMode="numeric"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
@@ -139,9 +151,12 @@ export function BaraDemo() {
                       <Play aria-hidden /> Continuă
                     </Button>
                   )}
-                  <Button variant="outline" size="lg" className={BUTON} onClick={comenziTur.urmatorul}>
-                    <SkipForward aria-hidden /> Pasul următor
-                  </Button>
+                  {/* Turul agentului urmează ceasul serii, deci nu are pași de sărit. */}
+                  {!agent && (
+                    <Button variant="outline" size="lg" className={BUTON} onClick={comenziTur.urmatorul}>
+                      <SkipForward aria-hidden /> Pasul următor
+                    </Button>
+                  )}
                   <Button variant="ghost" size="lg" className={BUTON} onClick={comenziTur.opreste}>
                     <Square aria-hidden /> Oprește
                   </Button>

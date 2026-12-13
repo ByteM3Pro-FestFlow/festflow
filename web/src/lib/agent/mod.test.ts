@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TABLOU_PROBA } from "./date-proba.ts";
+import { TABLOU_PROBA } from "./date-test.ts";
 import {
+  TEXT_FARA_PIN,
   CONFIRMARE_AUTONOM,
   type Comutator,
   type RandRegula,
@@ -15,6 +16,7 @@ import {
   RAND_LINISTIT,
   REGULI,
   textStare,
+  textSursaRegula,
 } from "./mod.ts";
 
 // --- Textele: modul ales și starea agentului ---
@@ -219,8 +221,27 @@ test("evenimentele care nu se potrivesc fazei nu schimbă nimic", () => {
   assert.equal(pasRegula(i, { fel: "cere" }), i);
 });
 
-test("regulile de probă vin de la cea mai veche la cea mai nouă", () => {
-  const ore = TABLOU_PROBA.reguli.map((r) => r.adaugataLa);
-  assert.ok(ore.length >= 2);
-  assert.deepEqual(ore, [...ore].sort());
+test("a doua linie a unei reguli spune sursa, nu ora; o sursă necunoscută nu are a doua linie", () => {
+  assert.equal(textSursaRegula("chat"), "Adăugată din chat");
+  assert.equal(textSursaRegula("panou"), "Scrisă în panou");
+  assert.equal(textSursaRegula(null), null);
+  assert.deepEqual(TABLOU_PROBA.reguli.map((r) => textSursaRegula(r.sursa)), ["Scrisă în panou", "Adăugată din chat"]);
+});
+
+// --- Renunțarea la PIN: totul revine cum era, fără mesaj ---
+
+test("renunțarea la PIN în timpul unei schimbări de mod: comutatorul revine la modul de dinainte, fără eroare", () => {
+  const s = pas(pas(linistit("supravegheat"), { fel: "cere", mod: "oprit" }), { fel: "anulat" });
+  assert.deepEqual(s, linistit("supravegheat"));
+  const l = linistit("oprit");
+  assert.equal(pas(l, { fel: "anulat" }), l, "fără cerere în zbor nu schimbă nimic");
+});
+
+test("renunțarea la PIN în timpul ștergerii unei reguli: regula rămâne, fără mesaj", () => {
+  assert.deepEqual(pasRegula(rand({ faza: "in_zbor" }), { fel: "anulat" }), RAND_LINISTIT);
+  assert.equal(pasRegula(RAND_LINISTIT, { fel: "anulat" }), RAND_LINISTIT);
+});
+
+test("nota pentru un panou fără PIN, exact", () => {
+  assert.equal(TEXT_FARA_PIN, "Fără PIN: oricine are adresa panoului poate da comenzi agentului.");
 });

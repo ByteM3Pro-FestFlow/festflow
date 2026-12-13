@@ -20,9 +20,14 @@ class GateCrowd:
     def step(self, now):
         if now >= self.next_arrive:
             to_right = random.random() < 0.65
-            self.walkers.append({"x": -1700.0 if to_right else 1700.0,
-                                 "v": random.uniform(800, 1200) * (1 if to_right else -1),
-                                 "y": random.uniform(450, max(500, self.cfg["gate_w"] - 150))})
+            walker = {"x": -1700.0 if to_right else 1700.0,
+                      "v": random.uniform(800, 1200) * (1 if to_right else -1),
+                      "y": random.uniform(450, max(500, self.cfg["gate_w"] - 150))}
+            self.walkers.append(walker)
+            if self.cfg["gate_w"] >= 1000 and random.random() < 0.25:   # câte doi, umăr la umăr
+                walker["y"] = random.uniform(400, 500)
+                self.walkers.append({**walker, "x": walker["x"] - random.uniform(0, 250) * (1 if to_right else -1),
+                                     "y": walker["y"] + random.uniform(450, 550)})
             self.next_arrive = now + random.uniform(1.8, 4.5)
         for w in self.walkers:
             w["x"] += w["v"] * DT

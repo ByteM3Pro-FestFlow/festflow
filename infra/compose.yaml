@@ -73,6 +73,14 @@ services:
       # AGENT_ENABLED=1 l-ar porni, iar cheia ar citi-o SDK-ul din mediu.
       AGENT_ENABLED: ${AGENT_ENABLED:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # 1 pune în locul modelului reguli fixe, fără niciun apel la API-ul Claude: pentru un demo
+      # fără cheie. Deciziile poartă atunci `model: scripted`. Gol înseamnă modelul adevărat.
+      AGENT_SCRIPTED: ${AGENT_SCRIPTED:-}
+      # Cât de des cheamă agentul modelul, în secunde pe ceasul evenimentului: verificarea
+      # periodică și pauza minimă dintre două apeluri pornite de o problemă. Valori mai mari
+      # înseamnă mai puține apeluri la API-ul Claude. Goale în .env: valorile implicite.
+      AGENT_HEARTBEAT_SECONDS: ${AGENT_HEARTBEAT_SECONDS:-600}
+      AGENT_MIN_GAP_SECONDS: ${AGENT_MIN_GAP_SECONDS:-60}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -103,6 +111,9 @@ services:
       FESTFLOW_API_TOKEN: ${MCP_TOKEN}
       # Cu el, camera de control se deschide și din afară, la /simulare, prin panou.
       CONTROL_PIN: ${CONTROL_PIN:-}
+      # 1 trimite tabloul operațional la backend și aplică comenzile din coada lui (simulator/README.md);
+      # fără 1, simulatorul se poartă ca înainte.
+      FESTFLOW_OPERATIONS: ${FESTFLOW_OPERATIONS:-}
     ports:
       - "127.0.0.1:8765:8765"
     depends_on:

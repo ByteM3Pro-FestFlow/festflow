@@ -369,5 +369,75 @@ check(up8.status()["ok"] is False and up8.status()["error"] == "linia 1?linia 2?
       f"the text of an exception is cleaned too ({up8.status()['error']!r})")
 reply[0] = None
 uplink.log = real_log
+
+# ---- coada pe disc: o repornire fără rețea nu pierde citirile ----
+import tempfile
+tmp = Path(tempfile.mkdtemp())
+URL = f"http://127.0.0.1:{server.server_address[1]}"
+WALL = 1781000000.0
+def unit_at(store, mono, boot="boot-1", synced=True, wall=WALL):
+    return Uplink(URL, "test-token", "senzor-poarta-arena", False, lambda: True, clock=lambda: mono[0],
+                  wall=lambda: wall, clock_synced=lambda: synced, store=store, boot=boot)
+def sent_ids():
+    return [x["id"] for _, _, b in received for x in b["readings"]]
+
+store, mono = tmp / "a.json", [100.0]
+status[0], reply[0], health[0] = 200, None, "up"
+a = unit_at(store, mono); a.record("in"); mono[0] += 5; a.flush(); a.send(); a.save()
+check(not a.queue and not store.exists(), "with the network up nothing is written to the card")
+
+status[0] = 503
+a.record("in"); a.record("in"); mono[0] += 5; a.flush(); a.send(); a.save()
+check(len(a.queue) == 1 and not store.exists(), "a reading that has waited a few seconds is not on disk yet")
+mono[0] += 12; a.send(); a.save()
+check(store.exists() and len(json.loads(store.read_text())["readings"]) == 1, "after ten seconds without the server it is on disk")
+before = store.stat().st_mtime_ns; mono[0] += 1; a.send(); a.save()
+check(store.stat().st_mtime_ns == before, "the file is not rewritten while the queue is the same")
+waiting = a.queue[0]["id"]
+
+mono[0] += 30                                     # serviciul repornește, Pi-ul nu: ceasul monoton continuă
+b = unit_at(store, mono)
+check([r["id"] for r in b.queue] == [waiting] and b.lost == 0, "a service restart finds the reading again")
+status[0] = 200; received.clear(); b.send(); b.save()
+got = received[-1][2]["readings"][0]
+check(sent_ids() == [waiting] and got["count"] == 2 and got["measured_at"] == time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(WALL - 43)),
+      f"...and sends it once, with the moment it was counted ({got['measured_at']})")
+check(not b.queue and json.loads(store.read_text())["readings"] == [], "the file is emptied after the server confirms")
+received.clear(); c = unit_at(store, mono); c.send()
+check(not c.queue and not received, "a second restart does not send it again")
+
+store, mono = tmp / "b.json", [100.0]             # Pi-ul repornește: ceasul monoton o ia de la zero
+status[0] = 503
+d = unit_at(store, mono); d.record("out"); mono[0] += 5; d.flush(); mono[0] += 12; d.send(); d.save()
+waiting = d.queue[0]["id"]
+mono2 = [3.0]; e = unit_at(store, mono2, boot="boot-2", wall=WALL + 3600)
+status[0] = 200; received.clear(); e.send()
+got = received[-1][2]["readings"][0]
+check(sent_ids() == [waiting] and got["measured_at"] == time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(WALL - 12)),
+      f"after a reboot the reading keeps the moment known before it ({got['measured_at']})")
+
+store, mono = tmp / "c.json", [100.0]             # ...dar fără ceas sigur înainte, momentul nu se mai poate afla
+health[0] = "down"
+f = unit_at(store, mono, synced=False); f.record("in"); mono[0] += 5; f.flush(); mono[0] += 12; f.send(); f.save()
+check(json.loads(store.read_text())["readings"][0]["at"] is None, "without a sure clock the reading is saved without a moment")
+g = unit_at(store, mono)
+check(len(g.queue) == 1 and g.lost == 0, "same boot: it still waits, its moment can be worked out later")
+health[0] = "up"; received.clear()
+h = unit_at(store, [3.0], boot="boot-2"); h.send()
+check(not h.queue and h.lost == 1 and h.status()["lost"] == 1 and not received,
+      "after a reboot a reading with no known moment is counted as lost, not sent with a wrong time")
+
+store = tmp / "d.json"; store.write_text("{not json")
+uplink.log = lambda *a: None
+i = unit_at(store, [100.0])
+uplink.log = real_log
+i.record("in"); i.now = lambda: 105.0; i.flush()
+check(len(i.queue) == 1, "a damaged queue file does not stop the counting")
+
+old_max = uplink.QUEUE_MAX; uplink.QUEUE_MAX = 3
+status[0] = 503; mono = [100.0]; j = unit_at(None, mono)
+for _ in range(5): j.record("in"); mono[0] += 5; j.flush()
+check(len(j.queue) == 3 and j.status()["lost"] == 2, "past the limit the oldest readings are dropped and counted")
+uplink.QUEUE_MAX = old_max; status[0] = 200
 server.shutdown()
 print("\nALL PASSED" if not fails else f"\n{fails} FAILED"); sys.exit(1 if fails else 0)

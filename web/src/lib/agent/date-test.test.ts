@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { TABLOU_PROBA } from "./date-proba.ts";
+import { TABLOU_PROBA } from "./date-test.ts";
 import type { Actiune, Cifra, StareActiune } from "./tipuri.ts";
 
 const t = TABLOU_PROBA;
@@ -29,8 +29,8 @@ test("o notificare către vizitatori propusă, cu termen de expirare", () => {
   const a = actiuni().find((x) => x.stare === "propusa" && x.fel === "notifica_vizitatori");
   assert.ok(a);
   assert.equal(a.treapta, "cu_accept");
-  assert.equal(typeof a.expiraInMin, "number");
-  assert.ok(a.expiraInMin! > 0);
+  assert.equal(typeof a.expiraLaMs, "number");
+  assert.ok(TABLOU_PROBA.ceas && a.expiraLaMs! > TABLOU_PROBA.ceas.acumMs);
 });
 
 test("o mutare de angajați aplicată care se poate anula și una care nu", () => {
@@ -63,7 +63,7 @@ test("o decizie are două acțiuni", () => {
 
 test("câmpurile care țin de o stare apar doar la ea", () => {
   for (const a of actiuni()) {
-    if (a.expiraInMin !== undefined) assert.equal(a.stare, "propusa", a.id);
+    if (a.expiraLaMs !== undefined) assert.equal(a.stare, "propusa", a.id);
     if (a.motivRefuz !== undefined) assert.equal(a.stare, "refuzata", a.id);
     if (a.aplicataLa !== undefined) assert.ok(a.stare === "aplicata" || a.stare === "in_anulare" || a.stare === "anulata", a.id);
     if (a.anulareRefuzata !== undefined) assert.equal(a.stare, "aplicata", a.id);
@@ -126,9 +126,9 @@ test("trei scoruri de la aceeași oră a serii, cu ambele rulări de referință
   assert.ok(t.scor?.acum);
   assert.ok(t.scor.referinte?.doarDispecer && t.scor.referinte.faraDispecer);
   for (const s of [t.scor.acum, t.scor.referinte.doarDispecer, t.scor.referinte.faraDispecer]) {
-    assert.ok(s.acoperireMedie >= 0 && s.acoperireMedie <= 1);
+    assert.ok(s.acoperireMedie !== null && s.acoperireMedie >= 0 && s.acoperireMedie <= 1);
     // Vizitatorii numărați de scor (serviți, au renunțat, au intrat) nu sunt niciodată un grup sub 10.
-    for (const n of [s.serviti, s.renuntari, s.intrati]) assert.ok(n === 0 || n >= 10, String(n));
+    for (const n of [s.serviti, s.renuntari, s.intrati]) assert.ok(n !== null && (n === 0 || n >= 10), String(n));
   }
 });
 
@@ -169,4 +169,11 @@ test("nicio cifră despre vizitatori între 1 și 9", () => {
   ];
   assert.ok(vizitatori.length > 0);
   for (const [unde, c] of vizitatori) if (c.fel === "valoare") assert.ok(c.n === 0 || c.n >= 10, `${unde}: ${c.n}`);
+});
+
+test("datele de test nu sunt importate de cod care ajunge în browser", () => {
+  const src = join(import.meta.dirname, "../..");
+  const fisiere = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.ts$|\.exemple\.ts$/.test(f));
+  const vinovate = fisiere.filter((f) => /from ["'][^"']*(date-test|date-proba|din-api\.exemple)["']/.test(readFileSync(join(src, f), "utf8")));
+  assert.deepEqual(vinovate, []);
 });

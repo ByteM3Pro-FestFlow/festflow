@@ -46,7 +46,8 @@ const SURSE: Record<PoartaPersonal["sursa"], string> = {
 /** De unde vine estimarea și de când; o poartă învechită spune doar cât de vechi sunt datele. */
 export function textSursa(p: Pick<PoartaPersonal, "sursa" | "laOra" | "invechit" | "vechimeSec">): { text: string; ton: Ton } {
   if (p.invechit) {
-    const vechi = Number.isFinite(p.vechimeSec) ? `date vechi de ${Math.max(1, Math.floor(p.vechimeSec / 60))} min` : "date vechi";
+    const sec = p.vechimeSec;
+    const vechi = sec !== null && Number.isFinite(sec) ? `date vechi de ${Math.max(1, Math.floor(sec / 60))} min` : "date vechi";
     // Estimarea prin împărțire rămâne marcată și când e veche.
     return { text: p.sursa === "impartire" ? `Estimare · ${vechi}` : vechi, ton: "vechi" };
   }

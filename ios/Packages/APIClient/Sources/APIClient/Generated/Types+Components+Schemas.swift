@@ -690,7 +690,7 @@ extension Components {
             public var eventId: Components.Schemas.Slug
             /// - Remark: Generated from `#/components/schemas/Event/name`.
             public var name: Swift.String
-            /// Fusul orar IANA al locului, pentru afișare. De exemplu `Europe/Bucharest`.
+            /// Fusul orar IANA al locului, pentru afișare și pentru ora 12:00 din regula serii implicite. De exemplu `Europe/Bucharest`.
             ///
             /// - Remark: Generated from `#/components/schemas/Event/timezone`.
             public var timezone: Swift.String
@@ -720,7 +720,7 @@ extension Components {
             /// - Parameters:
             ///   - eventId:
             ///   - name:
-            ///   - timezone: Fusul orar IANA al locului, pentru afișare. De exemplu `Europe/Bucharest`.
+            ///   - timezone: Fusul orar IANA al locului, pentru afișare și pentru ora 12:00 din regula serii implicite. De exemplu `Europe/Bucharest`.
             ///   - startsAt:
             ///   - endsAt:
             ///   - evenings: Serile evenimentului, în ordine.
@@ -1702,7 +1702,14 @@ extension Components {
             }
         }
         /// Telefonul unui vizitator cu bilet a trecut un prag de distanță pe drumul spre
-        /// locație. Nu conține coordonate, doar distanța și ETA.
+        /// locație sau a intrat într-o zonă de apropiere. Nu conține coordonate, doar
+        /// distanța, ETA și, dacă este cazul, id-ul zonei de apropiere.
+        ///
+        /// Un telefon aflat într-o zonă de apropiere poate trimite un `approach` și fără să
+        /// fi trecut un prag nou, cel mult o dată pe seară pentru fiecare zonă. Pentru
+        /// intrarea spre care vine telefonul contează ultimul lui `approach` care numește o
+        /// zonă, trimis în seara aceea, după ultima ieșire: un `approach` de după, fără
+        /// `approach_zone_id`, îi schimbă inelul, nu și intrarea.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/ApproachEvent`.
@@ -1732,6 +1739,16 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ApproachEvent/eta_seconds`.
             public var etaSeconds: Swift.Int?
+            /// Zona de apropiere în care se află telefonul: `id`-ul unui element cu
+            /// `kind: approach_zone` din harta evenimentului (`map/demo-map.geojson`), care
+            /// are și `gate_id`, intrarea în complex spre care duce. Telefonul își
+            /// potrivește singur poziția cu zonele, pe dispozitiv; poziția nu pleacă de pe
+            /// el. Lipsește când telefonul nu este în nicio zonă. Un id necunoscut hărții
+            /// nu respinge evenimentul: se tratează ca lipsă.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ApproachEvent/approach_zone_id`.
+            public var approachZoneId: Components.Schemas.Slug?
             /// Creates a new `ApproachEvent`.
             ///
             /// - Parameters:
@@ -1742,6 +1759,7 @@ extension Components {
             ///   - timeBasis:
             ///   - distanceM: Distanța în linie dreaptă până la locație, în metri.
             ///   - etaSeconds: Timpul de drum rămas, în secunde, socotit de la `occurred_at`, pe același
+            ///   - approachZoneId: Zona de apropiere în care se află telefonul: `id`-ul unui element cu
             public init(
                 id: Components.Schemas.Uuid,
                 deviceId: Components.Schemas.Uuid,
@@ -1749,7 +1767,8 @@ extension Components {
                 occurredAt: Components.Schemas.Timestamp,
                 timeBasis: Components.Schemas.TimeBasis,
                 distanceM: Swift.Int,
-                etaSeconds: Swift.Int? = nil
+                etaSeconds: Swift.Int? = nil,
+                approachZoneId: Components.Schemas.Slug? = nil
             ) {
                 self.id = id
                 self.deviceId = deviceId
@@ -1758,6 +1777,7 @@ extension Components {
                 self.timeBasis = timeBasis
                 self.distanceM = distanceM
                 self.etaSeconds = etaSeconds
+                self.approachZoneId = approachZoneId
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -1767,6 +1787,7 @@ extension Components {
                 case timeBasis = "time_basis"
                 case distanceM = "distance_m"
                 case etaSeconds = "eta_seconds"
+                case approachZoneId = "approach_zone_id"
             }
             public init(from decoder: any Swift.Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1798,6 +1819,10 @@ extension Components {
                     Swift.Int.self,
                     forKey: .etaSeconds
                 )
+                self.approachZoneId = try container.decodeIfPresent(
+                    Components.Schemas.Slug.self,
+                    forKey: .approachZoneId
+                )
                 try decoder.ensureNoAdditionalProperties(knownKeys: [
                     "id",
                     "device_id",
@@ -1805,7 +1830,8 @@ extension Components {
                     "occurred_at",
                     "time_basis",
                     "distance_m",
-                    "eta_seconds"
+                    "eta_seconds",
+                    "approach_zone_id"
                 ])
             }
         }
@@ -2061,8 +2087,9 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Queues/simulated`.
             public var simulated: Swift.Bool
-            /// Punctele de interes care au trimis cel puțin o citire în seara în curs, în
-            /// ordinea `poi_id`.
+            /// Câte un element pentru fiecare punct de interes care a trimis cel puțin o
+            /// citire ce ține de seara implicită (vezi „Seara implicită” în
+            /// `contracts/README.md`), până la `as_of`, în ordinea `poi_id`.
             ///
             ///
             /// - Remark: Generated from `#/components/schemas/Queues/queues`.
@@ -2073,7 +2100,7 @@ extension Components {
             ///   - eventId:
             ///   - asOf:
             ///   - simulated: Adevărat dacă ceasul este simulat sau dacă cel puțin o coadă vine de la un senzor virtual.
-            ///   - queues: Punctele de interes care au trimis cel puțin o citire în seara în curs, în
+            ///   - queues: Câte un element pentru fiecare punct de interes care a trimis cel puțin o
             public init(
                 eventId: Components.Schemas.Slug,
                 asOf: Components.Schemas.Timestamp,

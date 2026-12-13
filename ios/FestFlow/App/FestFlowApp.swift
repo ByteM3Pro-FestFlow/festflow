@@ -1,4 +1,5 @@
 import APIClient
+import LocationCore
 import OSLog
 import SwiftUI
 import SyncQueue
@@ -58,7 +59,8 @@ struct FestFlowApp: App {
                     },
                     onNudge: { notifier.announce($0) }
                 )
-            }
+            },
+            approachZones: FeatureFlags.approachZones ? ApproachZone.bundled : []
         )
         // Pornește aici, nu la apariția ecranului: sistemul poate trezi aplicația în fundal, fără ecran.
         engine.start()

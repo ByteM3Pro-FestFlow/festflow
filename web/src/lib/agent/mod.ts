@@ -16,9 +16,11 @@ export function textStare(s: StareAgent): string {
     case "oprit":
       return "Agent oprit";
     case "pauza":
-      return `Agent în pauză de la ${s.din}: ${propozitie(s.text)} Dispecerul lucrează mai departe.`;
+      return `Agent în pauză${s.din ? ` de la ${s.din}` : ""}: ${propozitie(s.text)} Dispecerul lucrează mai departe.`;
     case "indisponibil":
       return `Agent indisponibil: ${s.text}`;
+    case "necitit":
+      return "Se citește starea agentului…";
   }
 }
 
@@ -30,6 +32,9 @@ const EXPLICATII: Record<ModAgent, string> = {
 
 /** Ce înseamnă modul, într-o propoziție pentru omul care îl alege. */
 export const explicatie = (mod: ModAgent) => EXPLICATII[mod];
+
+/** Sub comutatorul modului, când serverul panoului nu are `CONTROL_PIN`. */
+export const TEXT_FARA_PIN = "Fără PIN: oricine are adresa panoului poate da comenzi agentului.";
 
 export const CONFIRMARE_AUTONOM = "Agentul va aplica singur mutările interne. Treci pe Autonom?";
 
@@ -54,6 +59,8 @@ export type EvComutator =
   | { fel: "renunta" }
   | { fel: "reusit" }
   | { fel: "esuat"; mesaj: string }
+  /** Omul a renunțat în fereastra PIN-ului: comutatorul revine la modul de dinainte, fără mesaj. */
+  | { fel: "anulat" }
   /** Modul din date s-a schimbat (de exemplu, din alt tab). */
   | { fel: "din_date"; mod: ModAgent };
 
@@ -86,6 +93,8 @@ export function pas(s: Comutator, ev: EvComutator, { indisponibil = false }: { i
       return s.inZbor === null ? s : comutator(s.inZbor);
     case "esuat":
       return s.inZbor === null ? s : { ...s, inZbor: null, eroare: ev.mesaj };
+    case "anulat":
+      return s.inZbor === null ? s : { ...s, inZbor: null, eroare: null };
     case "din_date":
       // Răspunsul cererii în zbor hotărăște; până atunci, datele nu mută comutatorul.
       if (s.inZbor !== null || ev.mod === s.ales) return s;
@@ -103,10 +112,17 @@ export const REGULI = {
   gol: "Nicio regulă permanentă.",
 };
 
+/**
+ * A doua linie a unei reguli: de unde vine, nu ora (ora adăugării e pe ceasul real și ar sta lângă orele serii).
+ * O sursă necunoscută nu are a doua linie.
+ */
+export const textSursaRegula = (sursa: "chat" | "panou" | null): string | null =>
+  sursa === "chat" ? "Adăugată din chat" : sursa === "panou" ? "Scrisă în panou" : null;
+
 // Ștergerea unei reguli, pe rândul ei.
 
 export type RandRegula = { faza: "linistit" | "intreaba" | "in_zbor"; eroare: string | null };
-export type EvRegula = { fel: "cere" } | { fel: "renunta" } | { fel: "confirma" } | { fel: "esuat"; mesaj: string };
+export type EvRegula = { fel: "cere" } | { fel: "renunta" } | { fel: "confirma" } | { fel: "esuat"; mesaj: string } | { fel: "anulat" };
 
 export const RAND_LINISTIT: RandRegula = { faza: "linistit", eroare: null };
 
@@ -121,5 +137,7 @@ export function pasRegula(r: RandRegula, ev: EvRegula): RandRegula {
       return r.faza === "intreaba" ? { faza: "in_zbor", eroare: null } : r;
     case "esuat":
       return r.faza === "in_zbor" ? { faza: "linistit", eroare: ev.mesaj } : r;
+    case "anulat":
+      return r.faza === "in_zbor" ? RAND_LINISTIT : r;
   }
 }

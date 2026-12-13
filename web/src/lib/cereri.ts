@@ -1,4 +1,10 @@
 // O cerere către echipă: adminul întreabă cine poate merge, angajații răspund.
+//
+// REZERVĂ FĂRĂ SERVER pentru redistribuire. Sondajul „Poți merge la …?” pornește din „Unde e nevoie de oameni” doar
+// când personalul se calculează în panou (`lib/personal.ts`): flagul oprit, simularea locală sau un server fără
+// tabloul operațional. Când serverul trimite personalul (AGENT_UI=1), mutările le propune agentul și din acel bloc nu
+// pornește niciun sondaj. Rămâne pentru acele cazuri și pentru promovarea zonelor (`cerePromovare`), care nu are încă
+// un echivalent pe server.
 import type { Promovare } from "./engagement";
 import type { ZonaId } from "./harta";
 import { type Nevoie, type Personal, MOBILI } from "./personal";

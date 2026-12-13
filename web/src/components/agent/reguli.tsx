@@ -1,9 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { type EvRegula, RAND_LINISTIT, REGULI, type RandRegula, pasRegula } from "@/lib/agent/mod";
+import { type EvRegula, RAND_LINISTIT, REGULI, type RandRegula, pasRegula, textSursaRegula } from "@/lib/agent/mod";
+import { textFaraDate } from "@/lib/agent/text";
 import type { Raspuns, Regula } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 
@@ -11,12 +13,16 @@ export type PropsReguli = {
   /** În ordinea în care au fost adăugate, cea mai veche întâi. */
   reguli: Regula[];
   onSterge: (id: string) => Promise<Raspuns>;
+  /** De ce serverul nu a dat regulile. */
+  faraDate?: string;
+  /** Regulile a căror ștergere e pe drum, din magazin: rândul arată „Se șterge…” și după ce omul revine în secțiune. */
+  inZbor: string[];
 };
 
 const FARA_RASPUNS = "Regula nu s-a șters: serverul nu a răspuns.";
 
 /** Regulile permanente date agentului din chat; fiecare se poate șterge, după o întrebare pe rândul ei. */
-export function ReguliPermanente({ reguli, onSterge }: PropsReguli) {
+export function ReguliPermanente({ reguli, onSterge, faraDate, inZbor: inZborMagazin }: PropsReguli) {
   const [randuri, setRanduri] = useState<Record<string, RandRegula>>({});
   const butoane = useRef<Record<string, HTMLButtonElement | null>>({});
   const titlu = useRef<HTMLDivElement>(null);
@@ -24,10 +30,20 @@ export function ReguliPermanente({ reguli, onSterge }: PropsReguli) {
   const rand = (id: string) => randuri[id] ?? RAND_LINISTIT;
   const schimba = (id: string, ev: EvRegula) => setRanduri((x) => ({ ...x, [id]: pasRegula(x[id] ?? RAND_LINISTIT, ev) }));
 
+  /** Închide întrebarea și pune focusul pe butonul rândului, după ce acesta e iar în pagină (nu trece pe <body>). */
+  function renunta(id: string) {
+    flushSync(() => schimba(id, { fel: "renunta" }));
+    butoane.current[id]?.focus();
+  }
+
   function sterge(id: string) {
     if (rand(id).faza !== "intreaba") return;
-    schimba(id, { fel: "confirma" });
+    // Rândul dispare când ștergerea reușește: focusul trece întâi, sincron, pe regula următoare sau pe titlu, și rămâne
+    // acolo orice ar sosi.
     const urmatoarea = reguli[reguli.findIndex((r) => r.id === id) + 1]?.id;
+    const buton = urmatoarea ? butoane.current[urmatoarea] : null;
+    (buton?.isConnected ? buton : titlu.current)?.focus();
+    schimba(id, { fel: "confirma" });
     onSterge(id)
       .then(
         (r) => r,
@@ -35,16 +51,16 @@ export function ReguliPermanente({ reguli, onSterge }: PropsReguli) {
       )
       .then((r) => {
         if (r.ok) {
-          // Rândul dispare din date; focusul trece pe regula următoare sau pe titlu.
+          // Rândul dispare din date; focusul e deja pe regula următoare sau pe titlu.
           setRanduri((x) => {
             const rest = { ...x };
             delete rest[id];
             return rest;
           });
-          (urmatoarea ? butoane.current[urmatoarea] : titlu.current)?.focus();
         } else {
-          schimba(id, { fel: "esuat", mesaj: r.mesaj });
-          requestAnimationFrame(() => butoane.current[id]?.focus());
+          // Rândul rămâne: focusul revine pe butonul lui, de unde a pornit ștergerea.
+          flushSync(() => schimba(id, r.anulat ? { fel: "anulat" } : { fel: "esuat", mesaj: r.mesaj }));
+          butoane.current[id]?.focus();
         }
       });
   }
@@ -58,12 +74,15 @@ export function ReguliPermanente({ reguli, onSterge }: PropsReguli) {
         <CardDescription>{REGULI.descriere}</CardDescription>
       </CardHeader>
       <CardContent>
-        {reguli.length === 0 ? (
+        {faraDate !== undefined ? (
+          <p className="text-sm text-muted-foreground">{textFaraDate("Reguli", faraDate)}</p>
+        ) : reguli.length === 0 ? (
           <p className="text-sm text-muted-foreground">{REGULI.gol}</p>
         ) : (
           <ul className="flex flex-col">
             {reguli.map((r) => {
-              const { faza, eroare } = rand(r.id);
+              const { faza: fazaLocala, eroare } = rand(r.id);
+              const faza = inZborMagazin.includes(r.id) ? "in_zbor" : fazaLocala;
               const inZbor = faza === "in_zbor";
               return (
                 <li
@@ -74,9 +93,7 @@ export function ReguliPermanente({ reguli, onSterge }: PropsReguli) {
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm">{r.text}</p>
-                      <p className="text-xs text-muted-foreground">
-                        Adăugată la <time>{r.adaugataLa}</time>
-                      </p>
+                      {textSursaRegula(r.sursa) && <p className="text-xs text-muted-foreground">{textSursaRegula(r.sursa)}</p>}
                     </div>
                     {faza === "linistit" && (
                       <Button
@@ -100,8 +117,7 @@ export function ReguliPermanente({ reguli, onSterge }: PropsReguli) {
                           // Escape închide doar întrebarea, nu și altceva care ascultă tastatura.
                           e.preventDefault();
                           e.stopPropagation();
-                          schimba(r.id, { fel: "renunta" });
-                          requestAnimationFrame(() => butoane.current[r.id]?.focus());
+                          renunta(r.id);
                         }
                       }}
                       className="flex flex-wrap items-center justify-end gap-2"
@@ -112,10 +128,7 @@ export function ReguliPermanente({ reguli, onSterge }: PropsReguli) {
                         variant="secondary"
                         disabled={inZbor}
                         className="motion-reduce:transition-none"
-                        onClick={() => {
-                          schimba(r.id, { fel: "renunta" });
-                          requestAnimationFrame(() => butoane.current[r.id]?.focus());
-                        }}
+                        onClick={() => renunta(r.id)}
                       >
                         Renunță
                       </Button>

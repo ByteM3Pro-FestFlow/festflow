@@ -110,22 +110,115 @@ După pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`), simulatorul 
 
 **Seara `seara-agent`.** O seară nouă, făcută să arate ce aduce anticiparea față de reflexe; `seara-demo` și `seara-mica` (seara de aur) nu se schimbă. Momentele ei:
 
-1. Un val venit cu trenul la o singură poartă, vizibil în datele de apropiere cu 20 de minute înainte, cât cealaltă poartă e liniștită.
-2. Cozi la barurile dintr-o zonă după un concert, cât standurile din altă parte sunt libere.
-3. O poartă care se defectează în timpul sosirilor.
-4. O zonă care pierde public (#134).
-5. Un incident medical cât personalul este întins la limită, ca să se vadă că minimul pe post ține.
-6. Un artist care întârzie (după #135), ca să se miște prognoza.
+| # | Momentul | Ora serii | Timp real de la pornire | Viteza | Ce se vede |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `tren` | 18:40–19:25 | 0:34 | 24× între 18:38 și 19:12 | Un tren anunțat la 18:40 aduce 1.200 de oameni la Acces rapid Est între 19:00 și 19:07 |
+| 2 | `poarta` | 19:45–20:20 | 2:25 | 24× între 19:43 și 20:12 | Acces rapid Vest se blochează 12 minute, cu 1.500 de oameni în fața lui; coada ocolește spre Est |
+| 3 | `baruri` | 20:40–21:15 | 3:59 | 24× între 20:38 și 21:00 | Două baruri din Nibiru Arena rămân cu câte un barman; barurile din Berărie sunt libere |
+| 4 | `zona` | 21:35–22:25 | 5:18 | 72×, apoi 24× între 21:55 și 22:20 | Muzeul Planetelor pierde public; pe la 22:10 panoul îl trece la „Zone de promovat” |
+| 5 | `medical` | 22:45–23:20 | 7:02 | 24× între 22:43 și 23:15 | Arena se umple și nu are niciun medic; la 23:00, o urgență cere doi |
+| 6 | `intarziere` | 23:40–00:30 | 8:38 | 72× | A$AP Rocky începe la 00:15 în loc de 00:00 |
 
-În jurul fiecărui moment ceasul încetinește la 10–24×: la 72×, viteza implicită, un apel de zece secunde la model ar costa douăsprezece minute ale serii. Orele exacte ale momentelor se scriu în descrierea scenariului și se trec aici când seara intră în `main`.
+Scenariul își pune singur viteza: 240× până la 18:30 și după 00:30, 24× în ferestrele din tabel, 72× în rest. Toată seara ține 10 minute și 49 de secunde reale. La 24×, un apel de zece secunde la model costă patru minute ale serii, deci încape între primul semn și pagubă. Orele sunt cele din scenariu (`simulator/README.md`, „Seara agentului”); simulatorul le dă și ca listă (`hello.moments`), din care le citește turul demo.
 
 **Scorul în trei moduri.** Aceeași seară, cu aceeași sămânță, se rulează de trei ori: fără dispecer, doar cu dispecer, cu dispecer și agent. Scorul este al simulatorului și se calculează din adevărul lui: acoperirea posturilor, minutele-om neacoperite, cea mai lungă așteptare la o poartă, incidentele rezolvate și pierdute, timpul mediu de răspuns. Primele două rulări se păstrează ca valori de referință, iar a treia se compară cu ele pe viu. Cifrele se raportează așa cum ies, și dacă agentul nu bate regulile.
 
-**Zonele de apropiere.** Oamenii aflați pe drum trec prin zona de apropiere care duce la poarta lor (o gară, o parcare, o stație de navetă, un drum de mers pe jos) și trimit evenimentul `approach` cu identificatorul zonei, cum va face și telefonul (`docs/05-localizare-geofencing.md`). Orele de sosire și porțile lor nu se schimbă: se adaugă evenimente, nu se replanifică nimeni. Vine după contractul C2 (#102, #105).
+**Zonele de apropiere.** Oamenii aflați pe drum trec prin zona de apropiere care duce la poarta lor (o gară, o parcare, o stație de navetă, un drum de mers pe jos) și trimit evenimentul `approach` cu identificatorul zonei, cum face și telefonul (`docs/05-localizare-geofencing.md`). Orele de sosire și porțile lor nu se schimbă: se adaugă evenimente, nu se replanifică nimeni. Harta demo are patru zone de apropiere, câte două pentru fiecare intrare în complex: `apropiere-vest-alee` și `apropiere-vest-gara` spre Acces rapid Vest, `apropiere-est-faleza` și `apropiere-est-statiune` spre Acces rapid Est (#102). Poarta Arenei și intrarea de personal nu au zone. Telefoanele virtuale nu trimit încă zona (#105).
 
 ## Desfășurarea demo-ului
 
-Pașii de mai jos sunt demo-ul dinaintea pivotului și rămân valabili ca rezervă. Demo-ul nou are cinci momente: agentul vorbește primul despre o poartă; omul acceptă și coada scade; o întrebare liberă în chat și o notificare ajunsă pe telefonul real; scorul în trei moduri; aceeași întrebare pusă din Claude, prin MCP. Scenariul lui, cu comenzi exacte, viteza ceasului la fiecare pas și o rezervă pentru fiecare pas, se scrie în #95, după ce sunt măsurate latențele și scorul. Încă deschis: cum ajunge pe iPhone-ul real o notificare hotărâtă de agent; azi simulatorul poate trimite una doar unui telefon anume (`puppet notify`).
+Demo-ul are cinci momente și rulează pe `seara-agent`, pe server, cu modelul real. Scenariul de mai jos spune și ce nu este încă în `main`; un moment care depinde de așa ceva are rezerva lui și se arată doar dacă piesa a ajuns și a fost încercată. Momentele sunt legate de ce provoacă scenariul (valul trenului, coada de la standuri), nu de un text anume al agentului: modelul real alege singur ce propune și când, deci minutele din tabel sunt orientative. Ce s-a văzut până acum este în „Repetiția din 13 decembrie 2026”, mai jos. O seară întreagă pe „Supravegheat” cu modelul real nu a fost rulată încă, iar scorul rulării cu agent nu a fost măsurat.
+
+### Înainte
+
+Fără tokenuri și fără chei pe ecran. PIN-ul operatorului îl știe prezentatorul și nu se scrie nicăieri.
+
+1. Starea serverului: `curl -s -o /dev/null -w "%{http_code}\n" https://api.andreinita.com/health` scrie `200`.
+2. Panoul: `https://festflow.andreinita.com/admin` are secțiunea „Agent”, prima în bara laterală. Dacă lipsește, `AGENT_UI=1` nu este pus pe server.
+3. Bara modului din „Agent” spune în ce stare e agentul. „Agent indisponibil” înseamnă că agentul nu rulează pe server: demo-ul merge pe rezerva fiecărui moment.
+4. Camera de control: `https://festflow.andreinita.com/simulare`, cu PIN-ul. Nu rulează nicio seară (ceasul stă la 17:00).
+5. Un iPhone cu aplicația instalată și cu notificările acceptate, pe masă, cu ecranul aprins.
+6. Claude, cu serverul MCP `https://api.andreinita.com/mcp` adăugat și încercat cu o întrebare (#97).
+7. Rezerva locală pornită pe laptop și lăsată să aștepte: `infra/local.sh porneste`, apoi `http://localhost:3000/admin` (`infra/README.md`, „Rezerva locală”).
+8. Cu o zi înainte, pe laptop: `cd web && npm run build && npm run fum:agent` se termină cu `FUM AGENT OK`.
+
+### În timpul demo-ului
+
+Seara pornește cu butonul „Demo” din `/admin`: cere PIN-ul, repornește `seara-agent`, pornește ceasul și scrie jos, pe bară, ce se întâmplă la fiecare moment. Nu schimbă viteza și nu injectează nimic. Prezentatorul rămâne în secțiunea „Agent”.
+
+| Moment | Minutul din prezentare (plan) | Ora serii, viteza | Ce apasă prezentatorul | Ce vede sala | Rezerva |
+| --- | --- | --- | --- | --- | --- |
+| 1. Agentul vorbește primul | 0:00–2:20 | 17:00–19:25; 240× până la 18:30, apoi 24× în fereastra trenului | „Demo”, PIN-ul. Apoi nu apasă nimic | Bara anunță trenul de la 18:40. Agentul intervine primul în flux, fără ca cineva să fi apăsat ceva: o propunere pentru Acces rapid Est, cu cifrele pe care se sprijină și cu ora lor, sau, dacă nu are oameni liberi, o întrebare către dispecer. Prezentatorul arată cardurile porților, unde se vede necesarul de la Est | Agentul nu răspunde: bara modului spune de ce, iar dispecerul lucrează singur. Prezentatorul arată cardurile porților: necesarul la Est crește înainte să existe coada |
+| 2. Omul acceptă și poarta se acoperă | 2:20–3:40 | Când apare propunerea de personal pentru Acces rapid Est: în fereastra trenului sau în momentul `poarta` (19:43–20:20), 24× | „Acceptă” pe propunere, PIN-ul; „Arată pe hartă”; „Înapoi la decizie”. O propunere așteaptă cam un minut real la 24×, apoi expiră | Cardul trece pe „Aplicată”. Pe hartă, poarta e scoasă în evidență. După zece minute ale serii (25 de secunde la 24×), cardul arată înainte și după: angajații de la poartă și cei lipsă | Propunerea a expirat: prezentatorul o arată în flux, cu motivul și cifrele ei, și trece mai departe. Simulatorul refuză acțiunea: cardul spune „Refuzată” cu motivul, ceea ce arată limitele din cod. Fără agent: prezentatorul deschide „Acum” și arată coada de la Est cu dispecerul singur |
+| 3. O întrebare și o notificare | 3:40–4:20 | 20:20–20:38, 72× | „Întreabă agentul”: „De ce ai trimis oameni la Acces rapid Est?”; „Acceptă” pe propunerea de notificare, dacă agentul a făcut una | Răspunsul sosește în flux, cu cifrele deciziei. Notificarea acceptată ajunge pe iPhone-ul de pe masă | Chatul răspunde „Agentul nu este disponibil”: prezentatorul deschide decizia în inspector, unde motivul și dovezile sunt scrise. Agentul nu propune nicio notificare sau ea nu ajunge: se trimite din camera de control, cu `puppet notify`, telefonului ales |
+| 4. Scorul în trei moduri | 4:20–5:20 | 20:38–21:15, momentul `baruri`, 24×, apoi 72× | Opțional, înainte de 20:43: „Autonom”, confirmarea și PIN-ul. Apoi arată banda de scor | Pe „Autonom”, decizia de stand care urmează se aplică singură și cardul ei are „Anulează”. Scorul rulării de acum stă lângă cele două rulări de referință: fără dispecer și cu dispecerul singur | Banda spune „fără date”: prezentatorul arată tabelul măsurat din `simulator/README.md` (mai jos) |
+| 5. Aceeași întrebare din Claude | 5:20–6:30 | 21:35 și după, 72× | În Claude: „Ce a hotărât agentul la Acces rapid Est și de ce?” | Claude răspunde prin MCP cu aceeași decizie și aceleași cifre ca panoul | MCP nu se conectează sau unealta lipsește: întrebarea de rezervă este „Câți oameni sunt la Scena centrală și cât stau în medie?”, la care MCP răspunde de dinaintea pivotului |
+
+Rezerve care țin de tot demo-ul:
+
+- **API-ul Claude nu răspunde.** Agentul trece singur „în pauză”, bara modului spune motivul, dispecerul merge mai departe. Se spune sălii exact asta.
+- **Tunelul sau internetul cade.** Se trece pe laptop: `http://localhost:3000/admin`, aceeași seară, pornită din nou cu „Demo”. MCP nu merge în rezervă.
+- **Simulatorul trebuie repornit.** „Demo” repornește seara de la 17:00; primul moment vine după 34 de secunde.
+- **PIN greșit.** Fereastra spune „PIN greșit.” și așteaptă; comanda nu se pierde.
+
+### Repetiția din 13 decembrie 2026
+
+**Pe laptop, cu agentul pe reguli fixe.** Scenariul a fost rulat de două ori cap-coadă: panoul, backendul și simulatorul din `main`, cu `AGENT_SCRIPTED=1`, fără modelul real și fără cheia lui. Ambele rulări au pornit doar din butonul „Demo” și s-au încheiat singure, după 10 minute și 35 de secunde, fără erori în pagină și fără nicio intervenție de mână. Regulile fixe sunt puține (o întrebare când nu sunt oameni liberi, o mutare de personal, locuri de servire la standuri), deci ce a propus agentul aici nu spune ce va propune modelul real.
+
+| Ce | Rezultat |
+| --- | --- |
+| Turul pornește seara și se încheie singur | Da, de două ori |
+| Agentul intervine primul în fereastra trenului | Da: o întrebare, la 19:10 („lipsesc 5 angajați de poartă și niciunul nu este liber”) |
+| „Acceptă” pe mutarea de personal de la Acces rapid Est (propusă la 19:45) | „Aplicată”; după zece minute cardul arată înainte și după |
+| „Arată pe hartă” și „Înapoi la decizie” | Da |
+| „Acceptă”, apoi „Anulează” pe o decizie de stand | „Aplicată”, apoi „Anulată” |
+| „Respinge” | „Respinsă” |
+| „Oprit” | Nicio decizie nouă cât a stat oprit (peste 20 de minute ale serii) |
+| „Autonom” | O decizie de stand s-a aplicat singură, la 20:47 |
+| Banda de scor | Rularea de acum lângă cele două repere |
+| Chatul | „Agentul nu este disponibil acum”: chatul are nevoie de cheia modelului, deci pe reguli fixe nu răspunde |
+| Notificarea pentru vizitatori | Nicio propunere de notificare; regulile fixe o fac doar când nu pot suplimenta un stand |
+| După 21:01 | Agentul nu a mai propus nimic; momentele `zona`, `medical` și `intarziere` au dat doar „Nicio acțiune” |
+
+**Pe server, cu modelul real.** Două lucruri, măsurate o dată fiecare:
+
+- Chatul a răspuns la întrebarea din momentul 3 în 7,2 secunde, cu cifrele deciziei păstrate.
+- Într-o seară rulată pe „Autonom” la circa 47×, agentul a luat 12 decizii. Cinci au fost aplicate prin simulator: o mutare de personal la Acces rapid Est și patru suplimentări la standuri. Șapte au fost doar notate, dintre care patru cu „situația s-a schimbat”, pentru că la viteza aceea răspunsul modelului a venit prea târziu. Scenariul rulează momentele cu decizii la 24×, viteză neîncercată încă cu modelul real. Dacă și la 24× deciziile vin prea târziu, viteza acelor momente trebuie coborâtă în scenariu (o schimbare în `simulator/`), ceea ce lungește demo-ul.
+
+Neacoperit până acum: o seară întreagă pe „Supravegheat” cu modelul real, o notificare ajunsă pe un telefon și întrebarea din Claude prin MCP (#97).
+
+### Ce este în `main` și ce nu
+
+| Piesa | Starea |
+| --- | --- |
+| Pagina de supraveghere, chatul, personalul de la server, turul, testul de fum | În `main` |
+| Tabloul operațional și coada de comenzi în simulator | În `main`; pe server pornite cu `FESTFLOW_OPERATIONS=1` |
+| Agentul care hotărăște (bucla, deciziile, limitele) | În `main` (PR #386); pornește cu `AGENT_ENABLED=1` și cu cheia Claude, puse pe server. Nu a rulat încă o seară întreagă cu modelul real |
+| Chatul pe partea de backend și uneltele MCP de citire ale agentului | În `main` (PR #385, PR #378) |
+| Mutarea angajaților și notificarea vizitatorilor prin comandă | În `main`: simulatorul le aplică și refuză cu un motiv din contract ce nu se poate (niciun angajat liber, post blocat, loc nepotrivit). Nu au fost verificate independent |
+| Zonele de apropiere | Contractul C2, zonele din hartă, potrivirea pe telefon (oprită implicit), telefoanele virtuale care trimit zona și blocul „Spre intrări” din panou sunt în `main`. Sosirile pe poartă numărate din zone (#103) nu sunt: până atunci backendul primește zona, dar nu o numără, iar blocul „Spre intrări” nu apare |
+| Scorul rulării cu agent și latențele modelului | Nemăsurate |
+
+### Cifrele măsurate
+
+Aceeași seară, sămânța 12, rulată fără dispecer, cu dispecerul singur și cu un răspuns bun scris de mână peste dispecer. Răspunsul scris de mână este un reper pentru ce poate o comandă dată la timp, nu agentul. Tabelul întreg este în `simulator/README.md`.
+
+| Cifra | Fără dispecer | Dispecerul singur | Răspunsul scris de mână |
+| --- | ---: | ---: | ---: |
+| Cea mai lungă așteptare la Acces rapid Est, momentul `tren` | 1.098 s | 177 s | 22 s |
+| Cea mai lungă așteptare la Acces rapid Est, momentul `poarta` | 1.150 s | 500 s | 27 s |
+| Renunțați la cele două baruri din Arena, momentul `baruri` | 362 | 389 | 11 |
+| Urgența din Arena: primul medic ajunge după | pierdută | 155 s | 0 s |
+
+### După
+
+1. „Oprește” pe bara turului, dacă mai rulează. Seara rămâne cum e.
+2. Agentul trece pe „Oprit” din bara modului, cu PIN-ul.
+3. Rezerva locală se oprește cu `infra/local.sh opreste`.
+
+### Demo-ul dinaintea pivotului
+
+Rămâne ca rezervă, pe `seara-demo`, din camera de control:
 
 1. Pornește seara simulată. Panoul arată valul de sosiri din ETA înainte ca telefoanele să ajungă la porți.
 2. La intrare, senzorul real numără când trece cineva prin fața lui; senzorii virtuali acoperă restul porților.
@@ -134,11 +227,11 @@ Pașii de mai jos sunt demo-ul dinaintea pivotului și rămân valabili ca rezer
 5. Tai rețeaua telefoanelor virtuale. Când revine, panoul se completează retroactiv din cozile offline.
 6. Întrebi Claude, prin MCP, câți oameni sunt la Scena centrală și cât stau în medie. Răspunsul are aceeași cifră ca panoul.
 
-Panourile marchează vizibil datele ca simulate, ca nimeni din echipa Nibiru să nu le ia drept cifre reale ale complexului. Ca rezervă, tot sistemul poate rula local pe un laptop, fără tunel, dacă internetul de la hackathon cade.
+Panourile marchează vizibil datele ca simulate, ca nimeni din echipa Nibiru să nu le ia drept cifre reale ale complexului.
 
 ## Butonul „Demo”: turul care merge singur
 
-Turul de mai jos este cel din `main`, pe `seara-demo`. După pivot se rescrie pe povestea agentului și pe `seara-agent` (taskul R9); tabelul se schimbă în același PR.
+Butonul are două tururi. Cu secțiunea „Agent” pornită (`AGENT_UI=1`), pe `/admin`, rulează turul serii agentului: repornește `seara-agent`, pornește ceasul fără să aleagă o viteză și doar povestește seara. Textul de pe bară se schimbă cu două minute ale serii înaintea fiecărui moment, după orele date de simulator (`hello.moments`); turul nu trimite nicio viteză și niciun eveniment, la sfârșitul ultimului moment oprește ceasul, ca scorul să rămână pe ecran, iar „Oprește” nu atinge ceasul. Textele sunt în `web/src/lib/demo-agent.ts`. Fără flag și pe celelalte pagini rulează turul de mai jos, pe `seara-demo`, neschimbat.
 
 În antetul celor trei vederi (Urmărire, Admin, Angajat) este un buton „Demo”. Apăsat, rulează singur un tur al serii pe simularea reală, cât vorbesc prezentatorii: trimite simulatorului aceleași comenzi ca fila Control, cu PIN-ul operatorului. Turul ține cam două minute și jumătate.
 

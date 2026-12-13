@@ -31,7 +31,9 @@ import numpy as np
 from . import settings as settings_mod
 from .autowalk import AutoWalkMixin
 from .dispatch import DispatchMixin
+from .notify import NotifyMixin
 from .observe import ObserveMixin
+from .orders import OrdersMixin
 from .phones import PhoneMixin
 from .queues import QueueMixin
 from .scenario import (
@@ -85,7 +87,13 @@ HURRY = 1.8  # how much faster than their walk staff move towards an incident
 
 
 class CommandError(ValueError):
-    """A command that cannot be applied; the message is shown to the operator."""
+    """A command that cannot be applied; the message is shown to the operator. `code` is
+    a stable name of the reason, for whoever reads the refusal by program (the command
+    queue of the API): `invalid_command` unless the command says something more exact."""
+
+    def __init__(self, message: str = "", *, code: str = "invalid_command"):
+        super().__init__(message)
+        self.code = code
 
 
 class Goal:
@@ -245,6 +253,10 @@ class GateState:
         "epoch",
         "wait_s",
         "joined",
+        "closed_t",
+        "queued_t",
+        "closed_rate",
+        "closed_lanes",
     )
 
     def __init__(self, info, lanes: int):
@@ -261,6 +273,10 @@ class GateState:
         self.epoch = 0
         self.wait_s = 0.0
         self.joined = 0  # everyone who ever joined this queue
+        self.closed_t = 0.0  # when the gate last closed
+        self.queued_t = 0.0  # when its queue last went from empty to non-empty
+        self.closed_rate = 0.0  # people per minute it served when it last closed
+        self.closed_lanes = lanes  # its base lanes when it last closed
 
 
 def travel_seconds(distance_m: float) -> float:
@@ -272,11 +288,17 @@ def travel_seconds(distance_m: float) -> float:
     return 300.0 + near / 5.5 + mid / 12.5 + far / 19.5
 
 
-class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin):
+class Engine(
+    PhoneMixin, ObserveMixin, DispatchMixin, OrdersMixin, QueueMixin, NotifyMixin, AutoWalkMixin
+):
     _ev_autowalk = EV_AUTOWALK
 
     # The last five kilometres, one ring per kilometre (docs/05-localizare-geofencing.md).
     APPROACH_THRESHOLDS_M = (5000, 4000, 3000, 2000, 1000)
+    # Approach zones (`approach_zones` on): the share of groups that come by a road with
+    # zones on it, and how far inside a zone a phone is when it matches it.
+    APPROACH_ZONE_SHARE = 0.8
+    APPROACH_ZONE_FIX_M = 20.0
 
     def __init__(
         self,
@@ -367,8 +389,13 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         self._init_phones()
         self._init_observe()
         self._init_dispatch()
+        self._init_orders()
         self._init_queues()
+        self._init_notify()
         self._init_autowalk()
+        # Its own generator: naming the approach zones must never change the evening itself.
+        self.approach_rng = random.Random(int(self.s["seed"]) * 1_000_003 + 0xA20E)
+        self.approach_zone_phones: dict[str, int] = {}  # zone id → phones that named it
 
         self._refresh_routes()
         self._push(30.0, EV_REFRESH, None, 0)
@@ -675,7 +702,25 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
                     when = arrive_t - travel_seconds(d)
                     if d < g.origin_m and when >= self.t:
                         self._push(when, EV_APPROACH, a, (d, arrive_t))
+            self._plan_approach_zones(g, arrive_t)
         return g
+
+    def _plan_approach_zones(self, g: Group, arrive_t: float) -> None:
+        """Phones of a group that comes by a road with approach zones name each zone once,
+        a few metres inside it (or where the trip starts, if that is already inside)."""
+        bands = self.world.approach_bands.get(g.gate)
+        if not self.s["approach_zones"] or not bands:
+            return
+        if self.approach_rng.random() >= self.APPROACH_ZONE_SHARE:
+            return  # a road with no zone on it: these phones stay on the rings only
+        for zone_id, near, far in bands:
+            d = min(far - self.APPROACH_ZONE_FIX_M, g.origin_m)
+            when = arrive_t - travel_seconds(d)
+            if d <= near or when < self.t:
+                continue
+            for a in g.members:
+                if a.app:
+                    self._push(when, EV_APPROACH, a, (d, arrive_t, zone_id))
 
     def _initial_staff(self) -> None:
         w = self.world
@@ -726,6 +771,9 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
                 g.gate = others[0].info.index
                 g.arrive_t = self.t + self.rng.uniform(480, 840)
                 self._push(g.arrive_t, EV_ARRIVE, g, 0)
+                self.dispatch_score["gate_diverted_person_minutes"] += (
+                    size * (g.arrive_t - self.t) / 60.0
+                )
                 return
         g.arrived = True
         self.approaching -= size
@@ -746,6 +794,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         self.NEXT_T[a.id] = INF
         a.queue = info.index
         a.q_t = self.t
+        if not gate.queue:
+            gate.queued_t = self.t
         gate.queue.append(a)
         gate.joined += 1
 
@@ -813,13 +863,17 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
             self._pursue(a, g.goal)
 
     def _on_approach(self, a: Agent, arg) -> None:
-        distance, planned = arg
+        distance, planned, *zone = arg
         g = a.group
         if g.arrive_t - planned > 0.5:  # the trip got longer since this was scheduled
-            self._push(self.t + (g.arrive_t - planned), EV_APPROACH, a, (distance, g.arrive_t))
+            self._push(
+                self.t + (g.arrive_t - planned), EV_APPROACH, a, (distance, g.arrive_t, *zone)
+            )
             return
-        eta = max(0.0, (g.arrive_t - self.t) * (1.0 + self.rng.gauss(0.0, 0.08)))
-        self._emit_approach(a, distance, int(round(eta)))
+        # A zone event draws from its own generator, so the evening is the same with and without.
+        rng = self.approach_rng if zone else self.rng
+        eta = max(0.0, (g.arrive_t - self.t) * (1.0 + rng.gauss(0.0, 0.08)))
+        self._emit_approach(a, distance, int(round(eta)), *zone)
 
     # ================================================================== walking
 
@@ -946,6 +1000,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
             a.q_t = self.t
             self._set_state(a, QUEUE)
             self.NEXT_T[a.id] = INF
+            if not gate.queue:
+                gate.queued_t = self.t
             gate.queue.append(a)
             gate.joined += 1
             self._kick(gate)
@@ -1593,6 +1649,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         for incident_id in [i for i, x in self.incidents.items() if x["kind"] == "network_outage"]:
             self._clear_incident(incident_id)
         self._challenges_end()
+        self._orders_end()
 
     def _on_minute(self, _obj, _arg) -> None:
         self._record_minute()
@@ -2023,6 +2080,10 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         gate.open = is_open
         gate.epoch += 1
         gate.busy = False
+        if not is_open:
+            gate.closed_t = self.t
+            gate.closed_rate = self._rate_per_min(gate)
+            gate.closed_lanes = gate.lanes
         self.log(
             "warn" if not gate.open else "info",
             "gate",
@@ -2035,7 +2096,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         self._kick(gate)
 
     def _divert_queue(self, gate: GateState) -> None:
-        """A site gate closed: whoever queues outside walks round to another open one."""
+        """A site gate closed: whoever queues outside walks round to another open one. The
+        minutes each of them loses on the way are added to the dispatcher's score."""
         others = [
             self.gates[i]
             for i in self.world.site_gates
@@ -2053,6 +2115,8 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
             self.ONMAP[a.id] = False
             self._set_state(a, APPROACH)
             groups[a.group.id] = a.group
+        # A group that arrived since the forecast last pruned the list is still in it.
+        pending = {p.id for p in self._pending_groups}
         for g in groups.values():
             members = [a for a in g.members if a.state == APPROACH and a.arrived_t is None]
             self.queued -= len(members)
@@ -2062,7 +2126,11 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
                 g.gate = others[0].info.index
                 g.arrive_t = self.t + self.rng.uniform(480, 840)
                 self._push(g.arrive_t, EV_ARRIVE, g, 0)
-                self._pending_groups.append(g)
+                if g.id not in pending:
+                    self._pending_groups.append(g)
+                self.dispatch_score["gate_diverted_person_minutes"] += (
+                    len(members) * (g.arrive_t - self.t) / 60.0
+                )
             else:  # part of the group is already inside: the rest queue at the other gate
                 self.approaching -= len(members)
                 self.queued += len(members)
@@ -2354,15 +2422,20 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, QueueMixin, AutoWalkMixin)
         staff = [self._agent(i) for i in ids]
         if any(a.kind != STAFF or a.state == GONE for a in staff):
             raise CommandError("nu toți cei aleși sunt personal")
+        if len({a.id for a in staff}) != len(staff):  # checked before anything is done
+            raise CommandError("id repetat")
         if action == "dispatch":
             post = self._place(c)
             for a in staff:
-                # Sent by hand: the dispatcher leaves them alone until released.
+                # Sent by hand: the dispatcher leaves them alone until released, and an
+                # order that held them no longer does.
+                self._order_drop(a)
                 self._staff_assign(a, post, self._post_need(a, post), pinned=True)
             self.log("info", "staff", f"{len(staff)} oameni din personal trimiși la post nou")
             return {"affected": len(staff)}
         if action == "release":
             for a in staff:
+                self._order_drop(a)
                 a.pinned = False
             self.log("info", "staff", f"{len(staff)} oameni din personal pot fi mutați de dispecer")
             return {"affected": len(staff)}

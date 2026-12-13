@@ -2,15 +2,19 @@
 
 import type { ReactNode } from "react";
 import { chipuri, eticheta, etichetaActiune, locDecizie, randuriRezultat, titluRezultat } from "@/lib/agent/flux";
-import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
+import type { CeasSerii, ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
-import { ButoaneDecizie, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, idCard } from "./decizie-piese";
+import { ButoaneDecizie, ButonHarta, EtichetaStare, type LaLoc, idCard } from "./decizie-piese";
 
 type PropsCard = {
   decizie: Decizie;
   ales: boolean;
   onAlege: (id: string | null) => void;
   comenzi: Pick<ComenziAgent, "accepta" | "respinge" | "anuleaza">;
+  /** Ceasul serii pus la zi, pentru termenul unei propuneri. */
+  ceas: CeasSerii | null;
+  /** Arată locul deciziei pe harta panoului; fără el, cardul nu oferă „Arată pe hartă”. */
+  onLoc?: LaLoc;
 };
 
 /**
@@ -26,7 +30,7 @@ function Cadru({
   clasaTitlu,
   linistit,
   children,
-}: Omit<PropsCard, "comenzi"> & { antet: ReactNode; titlu: string; clasaTitlu: string; linistit?: boolean; children?: ReactNode }) {
+}: Omit<PropsCard, "comenzi" | "ceas" | "onLoc"> & { antet: ReactNode; titlu: string; clasaTitlu: string; linistit?: boolean; children?: ReactNode }) {
   const id = idCard(decizie.id);
   return (
     <article
@@ -64,7 +68,7 @@ const Ora = ({ d, apoi }: { d: Decizie; apoi?: string | null }) => (
 );
 
 /** O decizie cu acțiuni: ora și locul, ce a hotărât, de ce, primele trei cifre, butoanele și rezultatul. */
-function CardActiune({ decizie: d, ales, onAlege, comenzi }: PropsCard) {
+function CardActiune({ decizie: d, ales, onAlege, comenzi, ceas, onLoc }: PropsCard) {
   const rezultat = d.rezultat ? randuriRezultat(d.rezultat).slice(0, 2) : [];
   const dovezi = chipuri(d);
   return (
@@ -76,8 +80,12 @@ function CardActiune({ decizie: d, ales, onAlege, comenzi }: PropsCard) {
       clasaTitlu="text-base font-semibold"
       antet={
         <>
-          <Ora d={d} apoi={locDecizie(d)} />
-          <EtichetaStare e={eticheta(d)} className="sm:text-right" />
+          <span>
+            <Ora d={d} apoi={locDecizie(d)} />
+            {/* Deasupra butonului întins peste card, ca un clic să nu aleagă cardul. */}
+            <ButonHarta decizie={d} onLoc={onLoc} className="relative z-10" />
+          </span>
+          <EtichetaStare e={eticheta(d, ceas)} className="sm:text-right" />
         </>
       }
     >
@@ -100,7 +108,7 @@ function CardActiune({ decizie: d, ales, onAlege, comenzi }: PropsCard) {
           {d.actiuni.map((a) => (
             <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-4">
               <span className="min-w-0">{a.text}</span>
-              <EtichetaStare e={etichetaActiune(a)} className="text-xs sm:text-right" />
+              <EtichetaStare e={etichetaActiune(a, ceas)} className="text-xs sm:text-right" />
             </li>
           ))}
         </ul>
@@ -109,7 +117,7 @@ function CardActiune({ decizie: d, ales, onAlege, comenzi }: PropsCard) {
       <ButoaneDecizie
         decizie={d}
         comenzi={comenzi}
-        revino={[idCard(d.id), ID_TITLU_INSPECTOR, ID_FILTRU]}
+        tinta={idCard(d.id)}
         alerta={!ales}
         className="relative z-10 self-start"
       />
@@ -133,7 +141,7 @@ function CardActiune({ decizie: d, ales, onAlege, comenzi }: PropsCard) {
 }
 
 /** Rândul liniștit al unei decizii fără acțiune sau al unei întrebări: fără butoane și fără cifre. */
-function RandLinistit({ decizie: d, ales, onAlege }: Omit<PropsCard, "comenzi">) {
+function RandLinistit({ decizie: d, ales, onAlege }: Omit<PropsCard, "comenzi" | "ceas" | "onLoc">) {
   const intrebare = d.fel === "intrebare";
   return (
     <Cadru

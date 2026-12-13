@@ -10,136 +10,156 @@
   @font-face { font-family: "Inter"; src: url("fonts/Inter-SemiBold.ttf"); font-weight: 600; }
   @font-face { font-family: "Mono"; src: url("fonts/JetBrainsMono-Medium.ttf"); font-weight: 500; }
   @page { size: 1280px 720px; margin: 0; }
+  /* Culorile, razele și literele sunt cele din design/tokens.json, tema închisă. */
   :root {
-    --bg: #07070a; --surface: #111117; --raised: #18181f; --line: #22222a; --text: #f5f5f8; --muted: #a0a0b4;
-    --brand: #ffa0d1; --on-brand: #18101d; --promenade: #bce7ff; --staff: #9b78f5; --low: #6fbf5a; --high: #ddbb63; --full: #f2666e;
+    --bg: #07070a; --surface: #111117; --raised: #18181f; --line: #22222a; --control: #3a3a45; --text: #f5f5f8; --muted: #a0a0b4; --faint: #85858e;
+    --brand: #ffa0d1; --on-brand: #18101d; --promenade: #bce7ff; --staff: #9b78f5; --low: #4a9a36; --high: #ddbb63; --full: #f2666e;
   }
   * { box-sizing: border-box; margin: 0; }
   body { counter-reset: pagina; } .slide { counter-increment: pagina; } .nr::after { content: counter(pagina, decimal-leading-zero); }
-  .decupaj { position: relative; height: 432px; }
-  .decupaj img { position: absolute; left: 0; top: -542px; width: 100%; }
   html, body { background: var(--bg); }
   body { font-family: "Inter", sans-serif; color: var(--text); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .slide { position: relative; width: 1280px; height: 720px; padding: 56px 64px 64px; overflow: hidden; page-break-after: always; break-after: page;
-    background: radial-gradient(900px 420px at 88% -12%, rgb(193 165 252 / 0.13), transparent 62%), var(--bg); }
+  .slide { position: relative; width: 1280px; height: 720px; padding: 56px 64px 64px; overflow: hidden; page-break-after: always; break-after: page; background: var(--bg); }
   .slide:last-child { page-break-after: auto; break-after: auto; }
   .tag { font-family: "Mono"; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brand); }
-  h1 { font-family: "Jakarta"; font-weight: 600; font-size: 40px; line-height: 1.12; letter-spacing: -0.025em; margin-top: 12px; max-width: 980px; }
+  h1 { font-family: "Jakarta"; font-weight: 600; font-size: 40px; line-height: 1.12; letter-spacing: -0.025em; margin-top: 12px; max-width: 1040px; }
   h1 em { font-style: normal; color: var(--brand); }
   h2 { font-family: "Jakarta"; font-weight: 600; font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; }
   p, li { font-size: 16px; line-height: 1.5; color: var(--muted); }
   p strong, li strong, td strong { color: var(--text); font-weight: 600; }
-  .lead { font-size: 19px; line-height: 1.5; margin-top: 16px; max-width: 900px; }
-  .foot { position: absolute; left: 64px; right: 64px; bottom: 24px; display: flex; justify-content: space-between; font-family: "Mono"; font-size: 11px; color: #6a6a7c; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #3a3a45; border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--muted); }
+  .lead { font-size: 19px; line-height: 1.5; margin-top: 16px; max-width: 940px; }
+  .foot { position: absolute; left: 64px; right: 64px; bottom: 24px; display: flex; justify-content: space-between; font-family: "Mono"; font-size: 11px; color: var(--faint); }
   .grid { display: grid; gap: 16px; margin-top: 28px; }
   .g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px 22px; }
   .card p { font-size: 14.5px; margin-top: 8px; }
   .card .n { font-family: "Jakarta"; font-weight: 600; font-size: 34px; letter-spacing: -0.03em; color: var(--text); line-height: 1; }
   .card .n small { font-size: 15px; color: var(--muted); letter-spacing: 0; font-family: "Inter"; font-weight: 500; margin-left: 4px; }
-  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+  /* Paginile cu puțin text: carduri mai aerisite și litere mai mari. */
+  .roomy .grid { gap: 20px; margin-top: 36px; }
+  .roomy .card { padding: 28px 30px 30px; }
+  .roomy .card h2 { font-size: 23px; }
+  .roomy .card p { font-size: 17px; margin-top: 12px; }
+  .roomy .lead { margin-top: 36px; font-size: 21px; }
+  .mid .card { padding: 24px 26px 26px; } .mid .card p { font-size: 16.5px; margin-top: 10px; } .mid .step { min-height: 214px; padding: 22px 22px; } .mid .step p { font-size: 15px; } .mid .step h2 { font-size: 20px; }
+  .mid .card ul li { font-size: 16.5px; } .mid .card ul li::before { top: 10px; } .mid ul li { font-size: 18px; margin-top: 12px; } .mid ul li::before { top: 11px; } .mid .cols h2 { font-size: 22px; }
+  .k { font-family: "Mono"; font-size: 11px; color: var(--brand); letter-spacing: 0.08em; text-transform: uppercase; }
+  .k.staff { color: var(--staff); } .k.high { color: var(--high); } .k.sky { color: var(--promenade); }
   ul { list-style: none; padding: 0; } li { padding-left: 20px; position: relative; margin-top: 9px; }
   li::before { content: ""; position: absolute; left: 2px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
-  .shot { border-radius: 14px; border: 1px solid var(--line); overflow: hidden; background: #000; box-shadow: 0 18px 50px rgb(0 0 0 / 0.5); }
+  .card ul li { font-size: 14.5px; margin-top: 7px; } .card ul li::before { top: 8px; }
+  .shot { border-radius: 14px; border: 1px solid var(--line); overflow: hidden; background: #000; }
   .shot img { display: block; width: 100%; }
+  .decupaj { position: relative; height: 432px; }
+  .decupaj img { position: absolute; left: 0; top: -542px; width: 100%; }
   .cols { display: grid; gap: 36px; margin-top: 26px; align-items: start; }
-  .phone { width: 196px; border-radius: 30px; border: 5px solid #1d1d25; overflow: hidden; box-shadow: 0 16px 44px rgb(0 0 0 / 0.55); background: #f5f6f8; }
+  .phone { width: 158px; border-radius: 26px; border: 4px solid var(--raised); overflow: hidden; background: var(--bg); }
   .phone img { display: block; width: 100%; }
-  .cap { font-size: 12.5px; color: var(--muted); margin-top: 10px; line-height: 1.4; max-width: 196px; }
+  .cap { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.4; max-width: 158px; }
   .cap strong { color: var(--text); display: block; font-size: 13.5px; }
-  .phone.w { width: 158px; border-radius: 26px; border-width: 4px; } .cap.w { max-width: 158px; font-size: 12px; }
   table { width: 100%; border-collapse: collapse; margin-top: 26px; }
-  th { text-align: left; font-family: "Mono"; font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: #7f7f93; font-weight: 500; padding: 0 16px 10px 0; border-bottom: 1px solid var(--line); }
-  td { font-size: 14.5px; line-height: 1.45; color: var(--muted); padding: 13px 16px 13px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  td:first-child { color: var(--text); font-weight: 600; width: 24%; } td:last-child { color: var(--text); width: 36%; }
+  th { text-align: left; font-family: "Mono"; font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--faint); font-weight: 500; padding: 0 16px 10px 0; border-bottom: 1px solid var(--line); }
+  td { font-size: 15.5px; line-height: 1.45; color: var(--muted); padding: 15px 16px 15px 0; border-bottom: 1px solid var(--line); vertical-align: top; font-variant-numeric: tabular-nums; }
+  td:first-child { color: var(--text); font-weight: 600; width: 49%; } td:last-child { color: var(--brand); font-weight: 600; width: 17%; }
+  th + th, td + td { text-align: right; } th:last-child, td:last-child { padding-right: 0; }
   .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 30px; }
   .step { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; margin-right: 26px; min-height: 178px; }
   .step:last-child { margin-right: 0; }
   .step:not(:last-child)::after { content: "→"; position: absolute; right: -22px; top: 50%; transform: translateY(-50%); color: var(--brand); font-size: 20px; }
-  .step .k { font-family: "Mono"; font-size: 11px; color: var(--brand); letter-spacing: 0.08em; }
-  .step p { font-size: 13.5px; margin-top: 8px; }
-  .note { font-size: 13px; color: #7f7f93; margin-top: 14px; }
-  .cover h1 { font-size: 64px; max-width: 640px; margin-top: 20px; }
-  .cover .lead { font-size: 22px; max-width: 560px; }
-  .crop { position: absolute; right: -40px; top: 60px; width: 640px; height: 600px; border-radius: 28px; overflow: hidden; }
-  .crop img { position: absolute; width: 900px; left: -20px; top: -86px; }
-  .logo { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; font-family: "Jakarta"; font-weight: 600; font-size: 24px; color: var(--on-brand);
-    background: linear-gradient(135deg, #ffa0d1, #c1a5fc 55%, #bce7ff); }
-  .loop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 28px; }
-  .loop .card { min-height: 236px; }
-  .big { font-family: "Jakarta"; font-weight: 600; font-size: 15px; color: var(--brand); letter-spacing: 0.02em; }
+  .step h2 { margin-top: 8px; } .step p { font-size: 13.5px; margin-top: 8px; }
+  .note { font-size: 13px; color: var(--faint); margin-top: 14px; }
+  .mono { font-family: "Mono"; font-size: 14px; color: var(--text); }
+  .cover h1 { font-size: 60px; max-width: 600px; margin-top: 44px; }
+  .cover .lead { font-size: 21px; max-width: 540px; margin-top: 22px; }
+  .crop { position: absolute; right: -48px; top: 72px; width: 620px; height: 576px; border-radius: 18px; border: 1px solid var(--line); overflow: hidden; background: #000; }
+  .crop img { position: absolute; width: 1300px; left: -222px; top: -84px; }
+  .logo { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font-family: "Jakarta"; font-weight: 600; font-size: 24px; color: var(--on-brand); background: var(--brand); }
+  .pill { display: inline-flex; align-items: center; border: 1px solid var(--control); border-radius: 999px; padding: 4px 12px; font-size: 12.5px; color: var(--muted); }
+  .demo { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--brand); color: var(--brand); border-radius: 999px; padding: 5px 14px; font-family: "Mono"; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .q { font-family: "Jakarta"; font-weight: 600; font-size: 30px; line-height: 1.25; letter-spacing: -0.02em; color: var(--text); max-width: 1000px; }
+  .eq { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 18px; align-items: stretch; margin-top: 30px; }
+  .eq .op { align-self: center; font-family: "Jakarta"; font-weight: 600; font-size: 30px; color: var(--brand); }
+  .funnel { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-top: 34px; }
+  .fstep { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 15px 20px; min-height: 300px; display: flex; flex-direction: column; }
+  .fstep h2 { font-size: 19px; margin-top: 8px; }
+  .fstep .who { font-family: "Mono"; font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--faint); margin-top: 16px; }
+  .fstep p { font-size: 14px; line-height: 1.45; margin-top: 5px; }
+  .fstep p.org { color: var(--text); }
+  .fstep.on { border-color: var(--brand); }
+  .loopnote { display: flex; justify-content: space-between; margin-top: 14px; font-family: "Mono"; font-size: 12px; color: var(--faint); letter-spacing: 0.04em; }
 </style>
 </head>
 <body>
 
 <!-- 1 -->
 <section class="slide cover">
-  <div class="crop"><img src="img/macheta-program.jpg" alt=""></div>
+  <div class="crop"><img src="img/agent-flux.png" alt="Secțiunea Agent din panou: modul agentului, cardul porții și fluxul de decizii"></div>
   <div style="display:flex;align-items:center;gap:12px"><span class="logo">F</span><span style="font-family:Jakarta;font-weight:600;font-size:22px">FestFlow</span></div>
-  <h1>Din locația telefoanelor, <em>decizii</em> pentru festival</h1>
-  <p class="lead">Cine vine și când, câți oameni sunt înăuntru, cât stau și unde. Aceleași date fluidizează publicul și arată comercianților ce a mers.</p>
+  <h1>Cum facem ca aglomerația să devină <em>ceva productiv</em>?</h1>
+  <p class="lead">Urmărim tot drumul vizitatorului, de la bilet până la afișul de după festival, și folosim datele ca banii festivalului să lucreze mai bine.</p>
+  <p style="margin-top:28px"><span class="pill">Echipa ByteM3 Pro</span></p>
   <div class="foot"><span>festflow.andreinita.com</span><span class="nr"></span></div>
 </section>
 
 <!-- 2 -->
-<section class="slide">
+<section class="slide roomy">
   <div class="tag">Problema</div>
-  <h1>Un festival ia decizii mari <em>fără cifre</em> despre publicul lui</h1>
+  <h1>Aglomerația <em>costă bani</em>, iar soluțiile obișnuite costă și mai mult</h1>
   <div class="grid g3">
-    <div class="card"><h2>Organizatorul află târziu</h2><p>Coada de la poartă se vede abia când s-a format. Câți oameni sunt înăuntru, unde stau și când vine valul următor rămân estimări din ochi.</p></div>
-    <div class="card"><h2>Comercianții nu știu ce au pierdut</h2><p>Un bar vede câți a servit, nu câți au plecat de la coadă. Un partener plătește o activare și primește înapoi o impresie, nu o cifră.</p></div>
-    <div class="card"><h2>Vizitatorul stă la rând</h2><p>Merge acolo unde merg toți, în același moment. La 200 de metri, un stand la fel de bun e gol.</p></div>
+    <div class="card"><h2>Clienți pierduți la coadă</h2><p>Un bar vede câți a servit, nu câți au plecat de la coadă. Într-o seară simulată, un singur bar pierde peste o treime din clienți.</p></div>
+    <div class="card"><h2>Oameni plătiți în locul greșit</h2><p>Personalul se mută după ce coada s-a format. Până atunci, unii stau la porți goale, iar alte porți se blochează.</p></div>
+    <div class="card"><h2>Soluții scumpe și grele legal</h2><p>Hardware în fiecare colț și urmărirea fiecărui om: costă mult de pus în teren și cer acorduri și GDPR pentru fiecare vizitator.</p></div>
   </div>
-  <p class="lead" style="margin-top:30px">Toate trei au aceeași cauză: nimeni nu vede, la timp, <strong>unde este publicul și încotro merge</strong>.</p>
-  <div class="foot"><span>FestFlow</span><span class="nr"></span></div>
+  <p class="lead">Organizatorul nu vede, la timp, <strong>unde este publicul și încotro merge</strong>, așa că nu știe unde să-și cheltuie banii.</p>
+  <div class="foot"><span>FestFlow · date simulate</span><span class="nr"></span></div>
 </section>
 
 <!-- 3 -->
-<section class="slide">
-  <div class="tag">Soluția</div>
-  <h1>Un singur fir de date, <em>patru locuri</em> în care se vede</h1>
-  <div class="grid g4">
-    <div class="card"><h2>Aplicația vizitatorului</h2><p>iPhone, cu biletul, programul și harta. Cu acordul omului, trimite doar intrări și ieșiri din zone.</p></div>
-    <div class="card"><h2>Serverul</h2><p>Face din evenimente vizite, ocupare, timp petrecut și prognoză. Scalează eșantionul la tot publicul, după senzorii de la porți.</p></div>
-    <div class="card"><h2>Panourile web</h2><p>Urmărire, Admin, Angajat și Business: aceeași hartă și aceleași cifre, pentru roluri diferite.</p></div>
-    <div class="card"><h2>MCP</h2><p>Echipa festivalului întreabă din propriul Claude aceleași cifre pe care le vede în panouri.</p></div>
+<section class="slide mid">
+  <div class="tag">FestFlow, pe scurt</div>
+  <h1>Colectăm datele <em>și le folosim</em></h1>
+  <div class="grid g3" style="margin-top:34px">
+    <div class="card"><div class="k">01 · Colectare</div><h2 style="margin-top:8px">Ieftin și precis</h2><p>O aplicație pe telefoanele pe care oamenii le au deja, plus un senzor la fiecare intrare. Fără camere.</p></div>
+    <div class="card"><div class="k">02 · Analiză</div><h2 style="margin-top:8px">Un agent AI</h2><p>Citește cifrele serii, vede problemele cu 15–30 de minute înainte și propune ce e de făcut, cu cifrele pe care se sprijină.</p></div>
+    <div class="card"><div class="k">03 · Decizie</div><h2 style="margin-top:8px">Un om care hotărăște</h2><p>Organizatorul acceptă, respinge sau anulează dintr-o apăsare și îl întreabă pe agent de ce, în timpul serii.</p></div>
   </div>
-  <p class="lead" style="margin-top:30px">Sistemul nu urmărește persoane. <strong>Măsoară un eșantion</strong>, cei care au aplicația și au acceptat localizarea, și îl extrapolează la tot publicul.</p>
-  <div class="foot"><span>FestFlow</span><span class="nr"></span></div>
+  <p class="lead" style="margin-top:34px">Scopul: <strong>resursele festivalului, cheltuite mai eficient</strong>. Oameni la poarta care urmează să se aglomereze, încă o casă la barul care pierde clienți, cifre reale pentru parteneri.</p>
+  <div class="foot"><span>FestFlow · echipa ByteM3 Pro</span><span class="nr"></span></div>
 </section>
 
 <!-- 4 -->
 <section class="slide">
-  <div class="tag">Cum curg datele</div>
-  <h1>De la un telefon în buzunar la o <em>decizie</em></h1>
-  <div class="flow">
-    <div class="step"><div class="k">01 · TELEFON</div><h2 style="margin-top:8px">Zone, nu trasee</h2><p>GPS și geofencing pe zone de cel puțin 30–40 m. Pe drum, cinci inele: 5, 4, 3, 2 și 1 km până la intrare.</p></div>
-    <div class="step"><div class="k">02 · EVENIMENTE</div><h2 style="margin-top:8px">Intrări și ieșiri</h2><p>„A intrat în Berărie”, „a ieșit”, „e la 3 km, ajunge în 6 minute”. Merg și fără internet, dintr-o coadă de pe telefon.</p></div>
-    <div class="step"><div class="k">03 · CIFRE</div><h2 style="margin-top:8px">Agregate, scalate</h2><p>Ocupare pe zonă, timp petrecut, bilet sau promenadă, prognoza pe artist. Senzorii de la porți dau factorul de scalare.</p></div>
-    <div class="step"><div class="k">04 · DECIZII</div><h2 style="margin-top:8px">Trei beneficiari</h2><p>Organizatorul mută personal. Comerciantul vede ce a pierdut. Vizitatorul află unde e liber.</p></div>
-  </div>
-  <div class="grid g3" style="margin-top:26px">
-    <div class="card"><div class="n">9 <small>zone</small></div><p>și 177 de puncte de interes pe harta demo, după modelul Nibiru.</p></div>
-    <div class="card"><div class="n">152 <small>senzori</small></div><p>virtuali de coadă la standuri, baruri, magazine și activări, plus cei de la porți.</p></div>
-    <div class="card"><div class="n">6.000 <small>de oameni</small></div><p>într-o seară simulată, pe care o putem derula, opri și tulbura în direct.</p></div>
+  <div class="tag">Demo 1</div>
+  <h1>O seară de festival simulată, <em>analizată de Claude</em></h1>
+  <div class="cols" style="grid-template-columns: 1.6fr 1fr">
+    <div class="shot"><img src="img/live.jpg" alt="Harta live a serii simulate: oamenii în zone, porțile și telefoanele noastre"></div>
+    <div>
+      <p><span class="demo">Demo pe viu</span></p>
+      <ul style="margin-top:14px">
+        <li><strong>6.000 de oameni simulați</strong> trec prin porți, stau la concerte, la baruri și la activări.</li>
+        <li><strong>177 de puncte de interes</strong> pe o hartă după modelul Nibiru, cu 152 de senzori virtuali de coadă.</li>
+        <li><strong>Claude citește seara prin MCP</strong>: 14 unelte, aceleași cifre ca în panouri.</li>
+        <li><strong>Agentul vorbește în timpul serii</strong>: analizează, sugerează și răspunde la întrebări.</li>
+      </ul>
+    </div>
   </div>
   <div class="foot"><span>FestFlow · date simulate</span><span class="nr"></span></div>
 </section>
 
 <!-- 5 -->
 <section class="slide">
-  <div class="tag">Fluidizare · înainte de poartă</div>
-  <h1>Coada se vede <em>înainte</em> să se formeze</h1>
-  <div class="cols" style="grid-template-columns: 1.25fr 1fr">
-    <div class="shot"><img src="img/drum.jpg" alt="Vederea Drum: cinci inele în jurul intrării, cu oamenii aflați pe drum"></div>
+  <div class="tag">Ce găsește în date</div>
+  <h1>Cine vinde și cine <em>pierde clienți</em> la coadă</h1>
+  <div class="cols" style="grid-template-columns: 1.35fr 1fr">
+    <div class="shot decupaj"><img src="img/business-standuri.jpg" alt="Tabelul standurilor: opriri, clienți pierduți la coadă, coada și așteptarea de acum"></div>
     <div>
+      <p style="font-size:15px">Dintr-o seară simulată de 6.000 de oameni:</p>
       <ul>
-        <li><strong>Inele din kilometru în kilometru.</strong> La 5, 4, 3, 2 și 1 km, telefonul unui vizitator cu bilet spune cât mai are de mers. Panoul arată câți sunt pe fiecare inel și câți sosesc în 15 minute.</li>
-        <li><strong>Prognoza pe artist.</strong> Din artiștii aleși în aplicație iese curba serii; sosirile reale o corectează pe parcurs.</li>
-        <li><strong>Senzori la porți.</strong> Numără exact intrările și ieșirile și dau factorul cu care eșantionul devine public întreg.</li>
+        <li><strong>Bar 12 pierde 36% din clienți la coadă</strong>: 739 din 2.053 au plecat fără să cumpere. Așteptarea: 16 minute.</li>
+        <li><strong>Comerciantul vede câți a servit.</strong> FestFlow îi arată și câți au renunțat, deci cât ar fi adus încă o casă deschisă în ora de vârf.</li>
+        <li><strong>Aceeași coadă o vede și agentul</strong>: propune încă un om la servire înainte ca oamenii să renunțe.</li>
+        <li>Se grupează pe locație, pe brand sau pe zonă și se descarcă în CSV.</li>
       </ul>
-      <p class="note" style="margin-top:20px">Ce câștigă organizatorul: deschide culoare și trimite oameni la poartă cu un sfert de oră înaintea valului, nu după.</p>
     </div>
   </div>
   <div class="foot"><span>FestFlow · date simulate</span><span class="nr"></span></div>
@@ -147,16 +167,16 @@
 
 <!-- 6 -->
 <section class="slide">
-  <div class="tag">Fluidizare · în incintă</div>
-  <h1>O singură hartă: <em>unde</em> este publicul, acum</h1>
-  <div class="cols" style="grid-template-columns: 1.35fr 1fr">
-    <div class="shot"><img src="img/live.jpg" alt="Pagina Urmărire: harta incintei cu oamenii, cifrele pe zone și telefoanele echipei"></div>
+  <div class="tag">În timp real · fluxul de decizii</div>
+  <h1>Agentul propune în timpul serii, <em>omul acceptă</em></h1>
+  <div class="cols" style="grid-template-columns: 1.8fr 1fr">
+    <div class="shot"><img src="img/agent-flux.png" alt="Secțiunea Agent din Admin: modul agentului, cardul porții și fluxul de decizii"></div>
     <div>
       <ul>
-        <li><strong>Cifre pe fiecare zonă</strong>, împărțite în public cu bilet și promenadă, cu tendința față de acum 15 minute.</li>
-        <li><strong>„Unde e nevoie de oameni”.</strong> Adminul vede zona care se umple și întreabă echipa; angajatul răspunde de pe telefon.</li>
-        <li><strong>„Zone de promovat”.</strong> Când o zonă pierde public față de restul, angajații fără zonă fixă sunt trimiși să aducă lume.</li>
-        <li><strong>Butonul „Demo”</strong> rulează singur un tur: seară nouă, val la o poartă, poartă închisă, urgență, cădere de rețea.</li>
+        <li><strong>Fluxul de decizii</strong>: ce a văzut agentul, ce propune și de ce, cu cifrele pe care se sprijină și cu ora lor.</li>
+        <li><strong>Cardurile porților</strong>: câți sosesc în următoarele 15 minute și câți angajați lipsesc.</li>
+        <li><strong>Acceptă, Respinge, Anulează</strong>: o apăsare, cu PIN-ul operatorului.</li>
+        <li><strong>Rezultatul</strong> apare pe același card după zece minute ale serii: înainte și după.</li>
       </ul>
     </div>
   </div>
@@ -165,187 +185,206 @@
 
 <!-- 7 -->
 <section class="slide">
-  <div class="tag">Fluidizare · vizitatorul</div>
-  <h1>Publicul se împarte singur, dacă <em>știe</em> unde e liber</h1>
-  <div class="cols" style="grid-template-columns: auto auto auto 1fr; gap: 26px">
-    <div><div class="phone"><img src="img/app-aglomeratie.jpg" alt=""></div><p class="cap"><strong>Aglomerația pe hartă</strong>Zonele comparate între ele, în culori și cuvinte.</p></div>
-    <div><div class="phone"><img src="img/app-activari.jpg" alt=""></div><p class="cap"><strong>Activări care te interesează</strong>Bifezi și alegi un interval din seară.</p></div>
-    <div><div class="phone"><img src="img/app-notificare.jpg" alt=""></div><p class="cap"><strong>Notificarea</strong>Activarea de lângă tine sau „e mai liber acum”.</p></div>
+  <div class="tag">În timp real · chatul</div>
+  <h1>Organizatorul îl întreabă <em>de ce</em></h1>
+  <div class="cols" style="grid-template-columns: 1.8fr 1fr">
+    <div class="shot"><img src="img/agent-chat.png" alt="Sertarul „Întreabă agentul”, cu o întrebare și răspunsul agentului"></div>
     <div>
       <ul>
-        <li><strong>Anunțul nu umple locul pe care îl recomandă.</strong> Pleacă doar dacă activarea e liberă, nu se umple și drumul pe jos ține sub 6 minute.</li>
-        <li><strong>Nu ajung toți odată.</strong> Fiecare telefon așteaptă o întârziere proprie, între 0 și 4 minute, și verifică din nou.</li>
-        <li><strong>Fără recompense și fără cont.</strong> Câștigul omului este timpul: mai puțin stat la rând.</li>
+        <li><strong>Răspunsul sosește în flux</strong>, cu cifrele deciziei.</li>
+        <li><strong>Un răspuns poate propune o regulă permanentă</strong>, în cuvintele organizatorului; omul o salvează sau nu.</li>
+        <li><strong>Aceeași întrebare, din propriul Claude</strong>, prin MCP: „Ce a hotărât agentul la Acces rapid Est și de ce?”</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>FestFlow · date simulate</span><span class="nr"></span></div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="tag">Ce aduce anticiparea</div>
+  <h1>Aceeași seară, rulată de trei ori: <em>cifre măsurate</em></h1>
+  <table>
+    <tr><th>Cifra</th><th>Fără dispecer</th><th>Dispecerul singur</th><th>Un răspuns dat la timp</th></tr>
+    <tr><td>Cea mai lungă așteptare la Acces rapid Est, la valul de la tren</td><td>1.098 s</td><td>177 s</td><td>22 s</td></tr>
+    <tr><td>Cea mai lungă așteptare la Acces rapid Est, cu poarta Vest blocată</td><td>1.150 s</td><td>500 s</td><td>27 s</td></tr>
+    <tr><td>Renunțați la cele două baruri din Arena rămase fără personal</td><td>362</td><td>389</td><td>11</td></tr>
+    <tr><td>Primul medic la urgența din Arena</td><td>pierdută</td><td>155 s</td><td>0 s</td></tr>
+  </table>
+  <p class="lead" style="margin-top:26px;max-width:1080px">A treia coloană este un răspuns scris de mână, dat la primul semn: arată cât se poate câștiga prin anticipare, nu ce a făcut agentul. <strong>Scorul unei seri întregi cu agentul nu a fost încă măsurat.</strong></p>
+  <p class="note">Simulare, sămânța 12. Scorul îl calculează simulatorul din adevărul lui; agentul nu îl vede.</p>
+  <div class="foot"><span>FestFlow · date simulate</span><span class="nr"></span></div>
+</section>
+
+<!-- 9 -->
+<section class="slide mid">
+  <div class="tag">Cum colectăm datele</div>
+  <h1>Cel mai ieftin, precis și eficient: <em>software plus hardware</em></h1>
+  <div class="eq">
+    <div class="card"><div class="k">Software</div><h2 style="margin-top:8px">Aplicația de iPhone</h2><p>Rulează pe telefoanele pe care oamenii le au deja: niciun echipament pe vizitator. Cu acordul lui, trimite doar intrări și ieșiri din zone.</p></div>
+    <div class="op">+</div>
+    <div class="card"><div class="k staff">Hardware</div><h2 style="margin-top:8px">Un senzor la fiecare intrare</h2><p>Un Raspberry Pi cu un radar, fără camere. Numără fiecare trecere și sensul ei, până la trei oameni deodată.</p></div>
+    <div class="op">=</div>
+    <div class="card"><div class="k sky">Împreună</div><h2 style="margin-top:8px">Tot publicul</h2><p>Aplicația spune unde merg oamenii, pe un eșantion. Senzorul spune câți au intrat. Raportul dintre ele extrapolează eșantionul la tot festivalul.</p></div>
+  </div>
+  <p class="lead" style="margin-top:30px">Hardware doar la porți, nu în fiecare colț. Restul îl fac telefoanele care sunt deja în buzunar.</p>
+  <div class="foot"><span>FestFlow</span><span class="nr"></span></div>
+</section>
+
+<!-- funnel -->
+<section class="slide">
+  <div class="tag">Funnel-ul, cap-coadă</div>
+  <h1>De la bilet la ediția următoare, <em>o singură aplicație</em></h1>
+  <div class="funnel">
+    <div class="fstep on"><div class="k">01</div><h2>Descoperă</h2><div class="who">Vizitatorul</div><p>Vede festivalurile, programul și biletele.</p><div class="who">Organizatorul</div><p class="org">Un canal de vânzare propriu.</p></div>
+    <div class="fstep on"><div class="k">02</div><h2>Cumpără</h2><div class="who">Vizitatorul</div><p>Biletul, în aplicație, legat de telefon.</p><div class="who">Organizatorul</div><p class="org">Cine vine cu bilet și cine doar pe promenadă.</p></div>
+    <div class="fstep on"><div class="k">03</div><h2>Alege artiștii</h2><div class="who">Vizitatorul</div><p>Își face programul cu favoriții.</p><div class="who">Organizatorul</div><p class="org">Curba sosirilor pe fiecare artist, înainte să vină cineva.</p></div>
+    <div class="fstep"><div class="k">04</div><h2>Pe drum</h2><div class="who">Vizitatorul</div><p>Nimic de făcut.</p><div class="who">Organizatorul</div><p class="org">Câți sosesc în 15 minute, pe fiecare poartă.</p></div>
+    <div class="fstep"><div class="k">05</div><h2>La poartă</h2><div class="who">Vizitatorul</div><p>Arată codul QR de pe bilet.</p><div class="who">Organizatorul</div><p class="org">Senzorul numără intrările; agentul pregătește porțile.</p></div>
+    <div class="fstep"><div class="k">06</div><h2>În incintă</h2><div class="who">Vizitatorul</div><p>Vede unde e liber și activările care îl interesează.</p><div class="who">Organizatorul</div><p class="org">Cozi, zone, clienți pierduți; deciziile agentului.</p></div>
+    <div class="fstep"><div class="k">07</div><h2>După</h2><div class="who">Vizitatorul</div><p>Primește povestea serii și trimite afișul.</p><div class="who">Organizatorul</div><p class="org">Fiecare afiș trimis e o invitație la ediția următoare.</p></div>
+  </div>
+  <div class="loopnote"><span>Pașii 01–03 înainte de festival: date fără niciun senzor</span><span>Pasul 07 se întoarce la 01 →</span></div>
+  <p class="lead" style="margin-top:26px;max-width:1080px">Biletul este motivul pentru care vizitatorul instalează aplicația. Din clipa aceea, <strong>fiecare pas al lui devine o cifră pentru organizator</strong>, agregată, nu despre el.</p>
+  <div class="foot"><span>FestFlow</span><span class="nr"></span></div>
+</section>
+
+<!-- ticketing -->
+<section class="slide">
+  <div class="tag">Funnel · biletul</div>
+  <h1>Totul începe cu <em>biletul din aplicație</em></h1>
+  <div class="cols" style="grid-template-columns: repeat(5, auto) 1fr; gap: 20px; margin-top: 22px">
+    <div><div class="phone"><img src="img/bilet-festivaluri.jpg" alt=""></div><p class="cap"><strong>Festivaluri</strong>Catalogul, cu biletul tău marcat.</p></div>
+    <div><div class="phone"><img src="img/bilet-festival.jpg" alt=""></div><p class="cap"><strong>Festivalul</strong>Capete de afiș și bilete.</p></div>
+    <div><div class="phone"><img src="img/bilet-cumparare.jpg" alt=""></div><p class="cap"><strong>Cumpărarea</strong>Un bilet, legat de telefon.</p></div>
+    <div><div class="phone"><img src="img/bilet-qr.jpg" alt=""></div><p class="cap"><strong>Biletul</strong>Codul QR pentru poartă.</p></div>
+    <div><div class="phone"><img src="img/bilet-program.jpg" alt=""></div><p class="cap"><strong>Programul</strong>Artiștii favoriți, cu stea.</p></div>
+    <div>
+      <ul>
+        <li><strong>Un bilet cumpărat altundeva</strong> se adaugă scanând codul QR.</li>
+        <li><strong>Favoriții pleacă la server</strong> odată cu biletul: din ei iese prognoza pe fiecare artist.</li>
+        <li><strong>Fără bilet</strong>, omul e „Promenadă”: vede harta, dar nu trimite nimic până nu intră.</li>
+      </ul>
+      <p class="note">Plată simulată în demo: nu se încasează nimic.</p>
+    </div>
+  </div>
+  <div class="foot"><span>FestFlow · capturi din aplicație, date simulate</span><span class="nr"></span></div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <div class="tag">Funnel · pe drum și la poartă</div>
+  <h1>Coada se vede <em>înainte</em> să se formeze</h1>
+  <div class="cols" style="grid-template-columns: 1.25fr 1fr">
+    <div class="shot"><img src="img/drum.jpg" alt="Vederea Drum: cinci inele în jurul intrării, cu oamenii aflați pe drum"></div>
+    <div>
+      <ul>
+        <li><strong>Cine e pe drum.</strong> La 5, 4, 3, 2 și 1 km, telefonul unui vizitator cu bilet trimite doar distanța și ora sosirii, nu poziția. Panoul arată câți sunt pe fiecare inel.</li>
+        <li><strong>Zone de apropiere.</strong> Câte două în fața fiecărei intrări publice: spun spre ce poartă vine fiecare telefon.</li>
+        <li><strong>Necesarul pe fiecare poartă.</strong> Din sosirile următoarelor 15 minute iese câți angajați îi trebuie porții. Este primul declanșator al agentului.</li>
+      </ul>
+      <p class="note" style="margin-top:18px">Ce câștigă organizatorul: deschide culoare și trimite oameni la poartă cu un sfert de oră înaintea valului, nu după.</p>
+    </div>
+  </div>
+  <div class="foot"><span>FestFlow · date simulate</span><span class="nr"></span></div>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+  <div class="tag">Funnel · după festival</div>
+  <h1>La final, omul primește <em>povestea serii lui</em></h1>
+  <div class="cols" style="grid-template-columns: repeat(5, auto) 1fr; gap: 20px; margin-top: 22px">
+    <div><div class="phone"><img src="img/app-festivalul-tau.jpg" alt=""></div><p class="cap"><strong>Festivalul tău</strong>Seri, artiști și ore, pe zone.</p></div>
+    <div><div class="phone"><img src="img/poveste-timp.jpg" alt=""></div><p class="cap"><strong>Cât ai stat</strong>Pe fiecare seară.</p></div>
+    <div><div class="phone"><img src="img/poveste-artist.jpg" alt=""></div><p class="cap"><strong>Artistul tău</strong>La cine ai stat cel mai mult.</p></div>
+    <div><div class="phone"><img src="img/poveste-zone.jpg" alt=""></div><p class="cap"><strong>Unde ai fost</strong>Timpul pe zone.</p></div>
+    <div><div class="phone"><img src="img/poveste-afis.jpg" alt=""></div><p class="cap"><strong>Afișul</strong>De trimis mai departe.</p></div>
+    <div>
+      <ul>
+        <li><strong>Din aceleași vizite</strong> din care ies cifrele festivalului.</li>
+        <li><strong>Aglomerația pe zone</strong>: publicul se împarte singur dacă știe unde e liber.</li>
+        <li><strong>Fără recompense.</strong> Beneficiul rămâne în aplicație.</li>
+        <li><strong>Afișul pleacă la prieteni</strong>: funnel-ul se întoarce la început, la ediția următoare.</li>
       </ul>
     </div>
   </div>
   <div class="foot"><span>FestFlow · capturi din aplicație, date simulate</span><span class="nr"></span></div>
 </section>
 
-<!-- 7b -->
-<section class="slide">
-  <div class="tag">Vizitatorul · „Festivalul tău”</div>
-  <h1>În schimbul localizării, omul primește <em>povestea serii lui</em></h1>
-  <div class="cols" style="grid-template-columns: repeat(5, auto) 1fr; gap: 20px; margin-top: 22px">
-    <div><div class="phone w"><img src="img/wrapped-recap.jpg" alt=""></div><p class="cap w"><strong>Festivalul tău</strong>Seri, artiști și ore, pe zone.</p></div>
-    <div><div class="phone w"><img src="img/wrapped-story-time.jpg" alt=""></div><p class="cap w"><strong>Cât ai stat</strong>Pe fiecare seară.</p></div>
-    <div><div class="phone w"><img src="img/wrapped-story-topArtist.jpg" alt=""></div><p class="cap w"><strong>Artistul tău</strong>La cine ai stat cel mai mult.</p></div>
-    <div><div class="phone w"><img src="img/wrapped-story-zones.jpg" alt=""></div><p class="cap w"><strong>Unde ai fost</strong>Timpul pe zone.</p></div>
-    <div><div class="phone w"><img src="img/wrapped-story-summary.jpg" alt=""></div><p class="cap w"><strong>Afișul</strong>De trimis mai departe.</p></div>
-    <div>
-      <ul>
-        <li><strong>Fără recompense.</strong> Beneficiul rămâne în aplicație: statisticile proprii și unde e liber.</li>
-        <li><strong>Aceleași vizite</strong> din care ies cifrele festivalului, arătate omului despre el însuși.</li>
-        <li><strong>Afișul pleacă la prieteni</strong>: fiecare poveste trimisă este o invitație la ediția următoare.</li>
-      </ul>
-    </div>
-  </div>
-  <div class="foot"><span>FestFlow · capturi din aplicație, date demo</span><span class="nr"></span></div>
-</section>
-
-<!-- 8 -->
-<section class="slide">
-  <div class="tag">Business</div>
-  <h1>Pentru comercianți și parteneri: <em>ce a atras</em> publicul</h1>
-  <div class="cols" style="grid-template-columns: 1.35fr 1fr">
-    <div class="shot"><img src="img/business.jpg" alt="Pagina Business: engagement pe zone și pe standuri"></div>
-    <div>
-      <h2>Pe zonă</h2>
-      <ul>
-        <li>Vizitatori, vizite și timp mediu petrecut.</li>
-        <li><strong>Partea zonei din tot timpul publicului</strong>: măsura de engagement.</li>
-      </ul>
-      <h2 style="margin-top:20px">Pe stand, magazin sau activare</h2>
-      <ul>
-        <li>Opriri în seara asta și în ultimele 30 de minute.</li>
-        <li><strong>Clienți pierduți la coadă</strong> și rata de abandon.</li>
-        <li>Coada și așteptarea de acum.</li>
-      </ul>
-      <p class="note" style="margin-top:18px">Se grupează pe locație, pe brand sau pe zonă și se descarcă în CSV.</p>
-    </div>
-  </div>
-  <div class="foot"><span>FestFlow · date simulate</span><span class="nr"></span></div>
-</section>
-
-<!-- 8b -->
-<section class="slide">
-  <div class="tag">Business · pe stand</div>
-  <h1>Cine vinde și cine <em>pierde clienți</em> la coadă</h1>
-  <div class="cols" style="grid-template-columns: 1.35fr 1fr">
-    <div class="shot decupaj"><img src="img/business-standuri.jpg" alt="Tabelul standurilor: opriri, clienți pierduți la coadă, coada și așteptarea de acum"></div>
-    <div>
-      <p style="font-size:15px">Dintr-o seară simulată de 6.000 de oameni:</p>
-      <ul>
-        <li><strong>Bar 12 pierde 36% din clienți la coadă</strong>: 739 din 2.053 au plecat fără să cumpere. Așteptarea: 16 minute.</li>
-        <li><strong>Trei locuri din Arena</strong> adună aproape toate pierderile; restul barurilor nu pierd pe nimeni.</li>
-        <li><strong>Kent</strong>, o activare, are 613 opriri într-o singură locație.</li>
-      </ul>
-      <p class="note" style="margin-top:20px">Comerciantul vede câți a servit. FestFlow îi arată și câți au renunțat, deci cât ar fi adus încă o casă deschisă în ora de vârf.</p>
-    </div>
-  </div>
-  <div class="foot"><span>FestFlow · date simulate</span><span class="nr"></span></div>
-</section>
-
-<!-- 9 -->
-<section class="slide">
-  <div class="tag">Business · ce decizii permit datele</div>
-  <h1>Fiecare cifră răspunde la o <em>întrebare de bani</em></h1>
-  <table>
-    <tr><th>Întrebarea</th><th>Cifra din FestFlow</th><th>Decizia</th></tr>
-    <tr><td>Unde pierd clienți?</td><td>Clienții care au plecat de la coadă și rata de abandon, pe fiecare stand.</td><td>Încă o casă sau încă un om, exact în orele în care se pierde.</td></tr>
-    <tr><td>Cât valorează locul meu?</td><td>Partea zonei din tot timpul petrecut de public.</td><td>Chirie și amplasare după atenția primită, nu după suprafață.</td></tr>
-    <tr><td>A meritat activarea?</td><td>Opriri pe brand și pe locație, în seară și în ultimele 30 de minute.</td><td>Raport pentru sponsor, cu cifre comparabile între seri și între ediții.</td></tr>
-    <tr><td>Când am nevoie de personal?</td><td>Coada și așteptarea pe stand; sosirile din următoarele 15 minute.</td><td>Ture pe orele de vârf, nu pe toată seara.</td></tr>
-    <tr><td>Ce program îmi aduce public?</td><td>Prognoza pe artist și mișcarea dintre zone înainte și după concert.</td><td>Stoc și oferte legate de capul de afiș.</td></tr>
-  </table>
-  <div class="foot"><span>FestFlow</span><span class="nr"></span></div>
-</section>
-
-<!-- 10 -->
-<section class="slide">
-  <div class="tag">Engagement pentru comercianți</div>
-  <h1>Nu doar măsurăm: <em>aducem publicul</em> acolo unde lipsește</h1>
-  <div class="loop">
-    <div class="card"><div class="big">1 · MĂSURĂM</div><h2 style="margin-top:10px">Zona care pierde public</h2><p>Engagement-ul unei zone este partea ei din timpul petrecut de public. Dacă scade cu cel puțin 35% față de ora dinainte, în timp ce restul incintei nu scade, zona apare la „de promovat”.</p></div>
-    <div class="card"><div class="big">2 · ACȚIONĂM</div><h2 style="margin-top:10px">Oameni și anunțuri</h2><p>Adminul trimite angajați fără zonă fixă să invite lumea. Vizitatorii care au bifat o activare primesc pe telefon „e mai liber acum”, eșalonat, ca să nu vină toți deodată.</p></div>
-    <div class="card"><div class="big">3 · VERIFICĂM</div><h2 style="margin-top:10px">A funcționat?</h2><p>Engagement-ul se compară cu nivelul de dinaintea scăderii, nu cu ultima oră. Comerciantul vede efectul în cifrele standului lui: opriri în ultimele 30 de minute.</p></div>
-  </div>
-  <p class="lead" style="margin-top:26px">Pentru un comerciant, asta înseamnă <strong>public trimis către el când are loc</strong>, nu doar un raport la sfârșitul serii.</p>
-  <p class="note">La semifinală, anunțul pleacă de pe telefonul vizitatorului. Trimiterea automată de la server, când scade o activare, este pentru finală.</p>
-  <div class="foot"><span>FestFlow</span><span class="nr"></span></div>
-</section>
-
-<!-- 11 -->
-<section class="slide">
-  <div class="tag">Avantajele, pe roluri</div>
-  <h1>Aceleași date, <em>trei câștiguri</em></h1>
-  <div class="grid g3">
-    <div class="card"><h2><span class="dot" style="background:var(--staff)"></span>Organizatorul</h2>
-      <ul><li>Vede valul cu circa un sfert de oră înainte.</li><li>Mută personal unde se umple, nu unde s-a umplut.</li><li>Împarte publicul între zone, în loc să închidă una.</li><li>Știe ce program a ținut lumea în incintă.</li></ul></div>
-    <div class="card"><h2><span class="dot" style="background:var(--brand)"></span>Comercianții și partenerii</h2>
-      <ul><li>Cifre pe locația lor, nu pe tot festivalul.</li><li>Clienții pierduți la coadă, nu doar cei serviți.</li><li>Public trimis către ei când au loc.</li><li>Dovadă pentru sponsor, descărcabilă.</li></ul></div>
-    <div class="card"><h2><span class="dot" style="background:var(--promenade)"></span>Vizitatorul</h2>
-      <ul><li>Vede unde e liber înainte să pornească.</li><li>Își alege activările și ora la care ar merge.</li><li>Stă mai puțin la rând.</li><li>Primește „Festivalul tău”: cât a stat și unde.</li></ul></div>
-  </div>
-  <div class="foot"><span>FestFlow</span><span class="nr"></span></div>
-</section>
-
 <!-- 12 -->
-<section class="slide">
-  <div class="tag">Confidențialitate</div>
-  <h1>Cifre despre public, <em>niciodată</em> despre o persoană</h1>
-  <div class="grid g2">
-    <div class="card"><h2>Doar agregate</h2><p>Panourile, pagina Business și MCP arată numai totaluri. Un grup sub 10 telefoane este ascuns și nu poate fi aflat prin scădere din alte cifre; am verificat asta separat și am reparat scurgerile găsite.</p></div>
-    <div class="card"><h2>Acorduri separate</h2><p>Localizarea și notificările se cer fiecare cu explicația ei. Aplicația merge la fel și fără ele, iar oprirea este la fel de ușoară ca pornirea.</p></div>
-    <div class="card"><h2>Alegerile rămân pe telefon</h2><p>Activările bifate, intervalul ales și notificările primite nu ajung la server. Serverul nu știe cui i s-a arătat un anunț.</p></div>
-    <div class="card"><h2>Date simulate, marcate</h2><p>În demo nu există vizitatori reali. Fiecare ecran care arată cifre simulate poartă eticheta „Date simulate”.</p></div>
+<section class="slide mid">
+  <div class="tag">Agentul · cum hotărăște</div>
+  <h1>Codul calculează și limitează, <em>modelul alege și explică</em></h1>
+  <div class="flow" style="margin-top:32px">
+    <div class="step"><div class="k">01 · Declanșator</div><h2>Cod, nu model</h2><p>O zonă aproape plină, o coadă peste prag, lipsă de angajați la o poartă, un incident, un vârf din prognoză.</p></div>
+    <div class="step"><div class="k">02 · Context</div><h2>Doar agregate</h2><p>Construit de cod din aceleași servicii ca panourile. Fiecare cifră își poartă ora. Niciun grup sub 10 persoane.</p></div>
+    <div class="step"><div class="k">03 · Acțiune</div><h2>Doar prin unelte</h2><p>Modelul alege dintre acțiunile permise. Limitele din cod răspund: permisă, cere accept sau refuzată.</p></div>
+    <div class="step"><div class="k">04 · Rezultat</div><h2>Măsurat</h2><p>Decizia își arată cifrele de dinainte și de după, pe același card. Modelul nu calculează niciuna.</p></div>
+  </div>
+  <div class="grid g3" style="margin-top:22px">
+    <div class="card"><div class="k staff">Se execută singur</div><p>Mutări interne care se pot anula: angajați între posturi, culoare la porți, oameni la un stand.</p></div>
+    <div class="card"><div class="k">Cere o apăsare</div><p>Tot ce ajunge la vizitatori, orice închidere și orice incident medical sau de securitate.</p></div>
+    <div class="card"><div class="k sky">Fără model, seara merge</div><p>Dacă AI-ul nu răspunde, agentul apare în pauză. Dispecerul după reguli lucrează mai departe.</p></div>
   </div>
   <div class="foot"><span>FestFlow</span><span class="nr"></span></div>
 </section>
 
 <!-- 13 -->
-<section class="slide">
+<section class="slide roomy">
+  <div class="tag">Legal · GDPR</div>
+  <h1>Cifre despre public, <em>niciodată</em> despre o persoană</h1>
+  <div class="grid g2" style="margin-top:28px">
+    <div class="card"><h2>Doar agregate</h2><p>Panourile, MCP și agentul văd numai totaluri. Un grup sub 10 telefoane este ascuns și nu poate fi aflat prin scădere din alte cifre.</p></div>
+    <div class="card"><h2>Acorduri separate</h2><p>Localizarea și notificările se cer fiecare cu explicația ei. Aplicația merge la fel și fără ele, iar oprirea este la fel de ușoară ca pornirea.</p></div>
+    <div class="card"><h2>Senzor fără camere</h2><p>Radarul vede puncte care se mișcă, nu fețe. La API ajung doar numere de treceri.</p></div>
+    <div class="card"><h2>Alegerile rămân pe telefon</h2><p>Activările bifate și notificările primite nu ajung la server. Agentul nu numește niciodată un angajat.</p></div>
+  </div>
+  <div class="foot"><span>FestFlow</span><span class="nr"></span></div>
+</section>
+
+<!-- 14 -->
+<section class="slide mid">
   <div class="tag">Ce merge azi, cap-coadă</div>
   <h1>Construit la hackathon, <em>verificat</em> pe cifre</h1>
-  <div class="cols" style="grid-template-columns: 1fr 1fr">
-    <div>
-      <ul>
-        <li><strong>Un iPhone real pe hartă.</strong> Îl tragi în panou, telefonul crede că a ajuns acolo, aplicația confirmă zona și serverul îl numără.</li>
-        <li><strong>Camera de control a simulării</strong>, pe domeniu: se vede fără parolă, se conduce cu PIN.</li>
-        <li><strong>Cozile de la standuri</strong> ajung la server, iar pagina Business le arată pe fiecare stand.</li>
-        <li><strong>Notificări în aplicație</strong>: lângă o activare, „e mai liber acum” și la cerere, pentru demo.</li>
-        <li><strong>MCP</strong>: șase unelte de citire, aceleași cifre ca în panou.</li>
-      </ul>
-    </div>
-    <div class="grid g2" style="margin-top:0">
-      <div class="card"><div class="n">900+</div><p>teste automate pe server, simulator, aplicație și punte.</p></div>
-      <div class="card"><div class="n">−0,3…−7%</div><p>abaterea totalului din incintă față de adevărul din simulare.</p></div>
-      <div class="card"><div class="n">1.133 <small>din 1.139</small></div><p>sosiri prognozate, corectate cu ora de sosire, față de cele măsurate.</p></div>
-      <div class="card"><div class="n">2×</div><p>fiecare cifră este verificată de un al doilea agent, fără contextul celui care a scris-o.</p></div>
-    </div>
+  <div class="grid g2" style="margin-top:26px">
+    <div class="card"><div class="k">Agentul</div><p>Bucla pe API-ul Claude, limitele din cod, deciziile cu Acceptă, Respinge și Anulează, regulile permanente și chatul. Rulează pe server.</p></div>
+    <div class="card"><div class="k">Supravegherea</div><p>Secțiunea „Agent” pe date reale, legătura de la decizie la hartă, turul „Demo” al serii agentului și un test de fum în browser.</p></div>
+    <div class="card"><div class="k">Simulatorul</div><p>Seara agentului cu șase momente, tabloul operațional, comenzile agentului aplicate pe hartă și scorul lângă două rulări de referință.</p></div>
+    <div class="card"><div class="k">Datele</div><p>Aplicația de iPhone, ingestia, cifrele și prognoza, 14 unelte MCP, zonele de apropiere pe hartă, numărarea cu radarul la poartă.</p></div>
+  </div>
+  <div class="card" style="margin-top:16px"><div class="k high">În lucru</div>
+    <ul style="display:grid;grid-template-columns:repeat(3,1fr);gap:0 28px">
+      <li>Scorul unei seri întregi cu agentul.</li>
+      <li>Zonele de apropiere pe telefon.</li>
+      <li>Senzorul real, legat la panou.</li>
+    </ul>
   </div>
   <div class="foot"><span>FestFlow · date simulate</span><span class="nr"></span></div>
 </section>
 
-<!-- 14 -->
-<section class="slide">
+<!-- 15 -->
+<section class="slide mid">
   <div class="tag">Ce urmează</div>
   <h1>De la demo la <em>prima seară reală</em></h1>
-  <div class="cols" style="grid-template-columns: 1fr 1fr">
+  <div class="cols" style="grid-template-columns: 1.15fr 1fr; margin-top: 34px">
     <div>
       <h2>Pentru finală</h2>
-      <ul>
-        <li>Notificări trimise de server când scade engagement-ul unei activări, cu locurile libere împărțite între cei interesați.</li>
-        <li>Engagement pe fiecare stand și în MCP, ca partenerul să întrebe direct „unde am pierdut clienți?”.</li>
-        <li>Recomandări de activări, doar cu profil completat de vizitator și acord separat.</li>
-        <li>Senzorul real de la intrarea personalului, legat la panou.</li>
+      <ul style="margin-top:6px">
+        <li>Seara în trei moduri, cu agentul măsurat: scor și latențe.</li>
+        <li>Zonele de apropiere pe telefon, încercate pe teren cu GPS real.</li>
+        <li>Notificarea hotărâtă de agent, pe telefonul real.</li>
+        <li>Unelte MCP de acțiune: acceptarea unei decizii din Claude.</li>
+        <li>Engagement pe fiecare stand, ca partenerul să întrebe direct „unde am pierdut clienți?”.</li>
+        <li>Vânzare reală a biletelor: plată, bilete semnate și conturi.</li>
+        <li>Autentificare reală și jurnal pe fiecare operator.</li>
       </ul>
     </div>
     <div>
-      <div class="card"><h2>Demo-ul rulează acum</h2><p style="font-family:Mono;font-size:14px;color:var(--text)">festflow.andreinita.com</p><p>Urmărire · Admin · Angajat · Business · Simulare</p></div>
+      <div class="card"><div class="k">Demo-ul rulează acum</div><p class="mono" style="margin-top:10px;font-size:19px">festflow.andreinita.com</p><p>Agent · Urmărire · Admin · Angajat · Business · Simulare</p></div>
+      <div class="card" style="margin-top:16px"><div class="k sky">Din propriul Claude</div><p class="mono" style="margin-top:10px">api.andreinita.com/mcp</p><p>14 unelte de citire, aceleași cifre ca în panouri.</p></div>
     </div>
   </div>
-  <div class="foot"><span>FestFlow · echipa ByteM3Pro</span><span class="nr"></span></div>
+  <div class="foot"><span>FestFlow · echipa ByteM3 Pro</span><span class="nr"></span></div>
 </section>
 
 </body>

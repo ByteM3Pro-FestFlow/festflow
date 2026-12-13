@@ -13,6 +13,7 @@ import math
 
 from .model import (
     Anchor,
+    ApproachZone,
     DemoMap,
     Gate,
     Node,
@@ -145,8 +146,19 @@ def to_geojson(m: DemoMap) -> dict:
                 footprint_m=None if poi.footprint_m is None else list(poi.footprint_m),
             )
         )
+    for approach in m.approach_zones:  # last, so the features before them keep their place
+        features.append(
+            _feature(
+                _polygon(a, approach.polygon),
+                kind="approach_zone",
+                id=approach.id,
+                name=approach.name,
+                gate_id=approach.gate_id,
+            )
+        )
 
-    lon_lat = [_position(a, p) for p in m.perimeter]  # every feature lies inside the perimeter
+    # The box of the venue: approach zones lie outside it, on the roads to the entrances.
+    lon_lat = [_position(a, p) for p in m.perimeter]
     return {
         "type": "FeatureCollection",
         "name": m.id,
@@ -297,5 +309,14 @@ def from_geojson(collection: dict) -> DemoMap:
                 ),
             )
             for f in by_kind.get("poi", [])
+        ),
+        approach_zones=tuple(
+            ApproachZone(
+                id=f["properties"]["id"],
+                name=f["properties"]["name"],
+                gate_id=f["properties"]["gate_id"],
+                polygon=ring(f),
+            )
+            for f in by_kind.get("approach_zone", [])
         ),
     )
