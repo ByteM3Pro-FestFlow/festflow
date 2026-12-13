@@ -16,6 +16,8 @@ import os
 import sys
 import time
 import traceback
+import uuid
+from collections import deque
 from pathlib import Path
 
 from websockets.asyncio.server import ServerConnection, serve
@@ -29,6 +31,9 @@ from .demo_map.projection import to_local, to_wgs84
 from .engine import CommandError, Engine, World, list_scenarios, load_lineup, load_scenario
 from .engine.autowalk import STOPPED_BY_DRAG
 from .engine.core import GONE, PUPPET
+from .inbox import apply as apply_command
+from .inbox import clip, describe, log_entry
+from .operations import build_picture, load_baselines
 from .publisher import Publisher
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -42,7 +47,15 @@ AUTOWALK_SEND_S = 2.0
 # What a view-only connection may send: these read the simulation or change only what
 # that one page receives. Anything else, also a command added later, is refused.
 READ_ONLY_COMMANDS = frozenset({"inspect", "watch", "series", "subscribe"})
+# The operations picture: one every 30 simulated seconds, and at least one every 20 real
+# seconds, also while the clock stands (README, „Tabloul operațional”).
+OPERATIONS_GRID_S = 30.0
+OPERATIONS_EVERY_WALL_S = 20.0
 VIEW_ONLY_MESSAGE = "Doar vizualizare. Introdu PIN-ul operatorului pentru control."
+# The Agent tab (`status.agent`): the newest commands from the backend's queue it lists,
+# and the score's figures that count visitors, hidden from 1 to 9 like everywhere else.
+AGENT_COMMANDS_MAX = 30
+VISITOR_COUNTS = ("stand_served", "stand_abandoned", "entered")
 
 
 class Client:
@@ -71,6 +84,9 @@ class ControlRoom:
         self.engine: Engine
         self._status_due = 0.0
         self._clock_due = 0.0
+        self._operations_wall = 0.0  # when the last operations picture was handed over
+        self._operations_next_t = 0.0  # the next multiple of 30 simulated seconds
+        self._settings_due = False  # a command from the queue changed a setting
         self._new_run(scenario_id, overrides)
         if publisher.enabled and publisher.waiting:
             text = "API-ul păstrează datele pe care le are până la „Pornește”"
@@ -88,15 +104,143 @@ class ControlRoom:
         )
         self.scenario_id = scenario_id
         self.run_id += 1
+        # The run's name for the API: new for every run, also after a restart of the
+        # process. Random on purpose, from the wall, never from an engine generator.
+        self.run_uid = uuid.uuid4().hex
         self.running = False
         self.real_phones: dict[str, int] = {}  # device_id -> its marker in this engine
         self._favs_given: dict[str, list[str]] = {}  # the favourites the engine has of each
         self._walk_sent: dict[str, tuple[float, tuple[float, float]]] = {}  # when, where
+        # The backend's commands answered in this run: id -> result. One read again is
+        # answered with its result, never applied twice.
+        self._command_results: dict[str, dict] = {}
+        # What the Agent tab lists of them, newest last, and the newest picture's score.
+        self._agent_commands: deque[dict] = deque(maxlen=AGENT_COMMANDS_MAX)
+        self._agent_seq = 0
+        self._agent_score: dict | None = None
         self.publisher.reset()
         self._speed_plan = list(scenario.speeds)
         self._follow_speed_plan()
         self._sync_sensor_window()
         self._push_clock()
+        self._baselines = load_baselines(scenario_id) if self.publisher.operations_enabled else None
+        self.offer_operations()
+
+    def offer_operations(self, now: float | None = None) -> bool:
+        """Build the operations picture now and hand it to the publisher, which keeps only
+        the newest. Outside the engine's event loop, between two calls that advance it.
+        Nothing happens without `--operations`. Returns whether a picture was built."""
+        if not self.publisher.operations_enabled:
+            return False
+        e = self.engine
+        picture = build_picture(
+            e, event_id=self.publisher.event_id, run_id=self.run_uid, baselines=self._baselines
+        )
+        self.publisher.offer_operations(picture)
+        self._agent_score = picture.get("score")
+        self._operations_wall = time.monotonic() if now is None else now
+        self._operations_next_t = (e.t // OPERATIONS_GRID_S + 1) * OPERATIONS_GRID_S
+        return True
+
+    def operations_due(self, now: float | None = None) -> bool:
+        """One picture when the engine crossed a multiple of 30 simulated seconds (one
+        only, at the engine's time, however many it crossed), or when 20 real seconds went
+        by without one. Returns whether a picture was built."""
+        if not self.publisher.operations_enabled:
+            return False
+        now = time.monotonic() if now is None else now
+        if (
+            self.engine.t >= self._operations_next_t
+            or now - self._operations_wall >= OPERATIONS_EVERY_WALL_S
+        ):
+            return self.offer_operations(now)
+        return False
+
+    def pull_operations_errors(self) -> int:
+        """Pictures the API refused (422): each one is an error in the log, with the
+        server's message. Returns how many were written."""
+        errors = self.publisher.take_operations_errors()
+        for text in errors:
+            self.engine.log("error", "operations", text)
+        return len(errors)
+
+    def pull_commands(self) -> int:
+        """The commands the publisher read from the backend's queue, in `sequence` order:
+        each is applied once, on this thread, which owns the engine (`inbox.apply`), and
+        its result goes back to the publisher to be posted. One read again gets the result
+        it already had. Also while the clock stands: applied at the simulated time of now.
+        After an applied command a fresh operations picture goes out. Returns how many
+        commands were taken."""
+        e = self.engine
+        for level, text in self.publisher.take_command_notes():
+            e.log(level, "publisher", text)
+        commands = self.publisher.take_commands()
+        changed = False
+        for command in commands:
+            command_id = command["id"]
+            result = self._command_results.get(command_id)
+            if result is not None:
+                self.publisher.offer_command_result(command_id, result, fresh=False)
+                continue
+            result = apply_command(e, command, self.run_uid)
+            self._command_results[command_id] = result
+            e.log(*log_entry(e, command, result))
+            self._note_command(command, result)
+            self.publisher.offer_command_result(command_id, result)
+            if result["status"] == "applied":
+                changed = True
+                if command["action"]["kind"] == "set_dispatcher":
+                    self._settings_due = True
+        if changed:
+            self.offer_operations()
+        return len(commands)
+
+    def _note_command(self, command: dict, result: dict) -> None:
+        """One answered command, as the Agent tab lists it: who, what, when, how it went.
+        The line names places only, never a staff member (`inbox.describe`, and refusal
+        messages that `inbox` already cleaned)."""
+        e = self.engine
+        action = command.get("action") if isinstance(command, dict) else None
+        kind = action.get("kind") if isinstance(action, dict) else None
+        text = describe(e, action)
+        code = None
+        if result["status"] != "applied":
+            reason = result.get("reason") or {}
+            code = reason.get("code")
+            if reason.get("message"):
+                text = f"{text}: {reason['message']}"
+        decision = command.get("decision_id") if isinstance(command, dict) else None
+        self._agent_seq += 1
+        self._agent_commands.append(
+            {
+                "seq": self._agent_seq,
+                "t": round(float(e.t), 1),
+                "issuer": "human" if command.get("issuer") == "human" else "agent",
+                "kind": clip(kind, 40) if isinstance(kind, str) else None,
+                "text": clip(text[:1].upper() + text[1:]),
+                "status": "applied" if result["status"] == "applied" else "refused",
+                "code": code,
+                "decision": decision[:8] if isinstance(decision, str) and decision else None,
+            }
+        )
+
+    def agent_status(self) -> dict:
+        """`status.agent` (PROTOCOL.md, „Agentul de operațiuni”): only read, never built
+        anew; the score is the newest picture's."""
+        if not self.publisher.operations_enabled:
+            return {"enabled": False}
+        out: dict = {
+            "enabled": True,
+            "run_uid": self.run_uid,
+            "link": self.publisher.link(),
+        }
+        backend = self.publisher.agent_mode()
+        if backend is not None:
+            out["backend"] = backend
+        out["commands"] = [dict(c) for c in reversed(self._agent_commands)]
+        if self._agent_score is not None:
+            out["score"] = _hide_small_counts(self._agent_score)
+        return out
 
     def autostart(self, speed: float | None = None, start: bool = False) -> None:
         """`festflow-sim run --speed N --start`: what the operator would otherwise do in
@@ -139,10 +283,12 @@ class ControlRoom:
         message["view_only"] = bool(client and client.view_only)
         message["pin_control"] = bool(client and client.public and not client.view_only)
         message["run_id"] = self.run_id
+        message["run_uid"] = self.run_uid
         message["scenario"] = self.scenario_id
         message["scenarios"] = [
             {"id": s.id, "name": s.name, "description": s.description} for s in list_scenarios()
         ]
+        message["moments"] = [dict(m) for m in self.engine.scenario.moments]
         return message
 
     def status(self, client: Client | None = None) -> dict:
@@ -162,6 +308,7 @@ class ControlRoom:
         publisher["phones_offline"] = e.network_down
         publisher["queued_events"] += len(e.offline_queue)
         message["publisher"] = publisher
+        message["agent"] = self.agent_status()
         message["watch"] = None
         if client is not None and client.watch is not None:
             try:
@@ -216,6 +363,7 @@ class ControlRoom:
             self._drain()
             self._follow_speed_plan()
             self._push_clock()
+            self.offer_operations()
             return [{"type": "ok", "req": req, "result": {"t": e.t}}]
         if name == "restart":
             scenario_id = c.get("scenario") or self.scenario_id
@@ -284,6 +432,8 @@ class ControlRoom:
             if moved.external:  # a real phone: the API gets the target, the bridge follows
                 lon, lat = to_wgs84(self.world.map.anchor, e.pos(moved))
                 self.publisher.move_real_phone(moved.device_id, lat, lon)
+        if name != "puppet":  # a puppet is a phone: nothing of it is in the picture
+            self.offer_operations()  # the backend sees a change made by hand at once
         out = [{"type": "ok", "req": req, "result": result}]
         if name == "set":
             out.append({"_broadcast": {"type": "settings", "values": dict(e.s)}})
@@ -421,6 +571,7 @@ class ControlRoom:
         self.effective_speed += 0.2 * (achieved - self.effective_speed)
         self._drain()
         self._follow_speed_plan()
+        self.operations_due()
         if e.t >= e.end_t:
             self.running = False
             e.log("info", "clock", "Seara s-a încheiat")
@@ -467,7 +618,10 @@ class ControlRoom:
                 self.sync_favorites()
                 self.pull_puppets()
                 self.pull_notifications()
+                self.pull_operations_errors()
+                self.pull_commands()  # also while the clock stands
                 self.advance(wall_dt)
+                self.operations_due()  # also while the clock stands
                 self.push_autowalk()
             except Exception:  # an engine bug must be visible, not fatal
                 traceback.print_exc()
@@ -477,6 +631,9 @@ class ControlRoom:
                     "consistency",
                     "Eroare internă în motor; simularea s-a oprit (vezi consola)",
                 )
+            if self._settings_due:  # as after a `set` from the page
+                self._settings_due = False
+                await self.broadcast({"type": "settings", "values": dict(self.engine.s)})
             frames: dict[bool, bytes] = {}
             for client in list(self.clients):
                 if now >= client.next_frame:
@@ -547,6 +704,22 @@ class ControlRoom:
             pass
         finally:
             self.clients.discard(client)
+
+
+def _small(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 9
+
+
+def _hide_small_counts(value):
+    """A copy of the score in which a count of visitors from 1 to 9 is None."""
+    if isinstance(value, dict):
+        return {
+            k: None if k in VISITOR_COUNTS and _small(v) else _hide_small_counts(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_hide_small_counts(v) for v in value]
+    return value
 
 
 PUBLIC_PREFIX = "/public/"
