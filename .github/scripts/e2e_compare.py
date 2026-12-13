@@ -38,11 +38,6 @@ KNOWN = {
         "#292",
         {"hidden": False, "people": 25, "devices": 9},
     ),
-    **{
-        (threshold, f"sensors senzor-poarta-{gate} out"): ("#293", answered)
-        for threshold in ("contract", "exact")
-        for gate, answered in (("arena", 1027), ("est", 298), ("vest", 399))
-    },
 }
 
 GROUPS = {
@@ -348,9 +343,10 @@ def selftest(verbose: bool = False) -> int:
         if got != want:
             failures.append(f"{label}: așteptat {want!r}, primit {got!r}")
 
+    # Ieșirile de după ultimul act țin de seara încheiată (#293, reparat): cifra veche pică.
     name = "sensors senzor-poarta-arena out"
-    for shown, verdict in ((1055, "ok"), (1027, "known"), (1040, "differ"), (None, "differ")):
-        expect(f"#293 {shown}", classify("contract", name, shown, same(shown, 1055))[0], verdict)
+    for shown, verdict in ((1055, "ok"), (1027, "differ"), (1040, "differ"), (None, "differ")):
+        expect(f"ieșiri {shown}", classify("contract", name, shown, same(shown, 1055))[0], verdict)
     name = "arrivals 2025-07-12T15:00:00Z ticket"
     answered = {"hidden": False, "people": 25, "devices": 9}
     third = {"hidden": False, "people": 30, "devices": 10}
