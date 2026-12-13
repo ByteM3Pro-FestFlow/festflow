@@ -166,6 +166,51 @@ def test_without_configuration_every_mode_is_off(api, monkeypatch, enabled, key)
             assert "model" not in state and "paused_reason" not in state
 
 
+# --- Modelul numit în stare ---
+
+
+def test_the_scripted_model_is_named_in_the_state_and_in_the_live_message(api, monkeypatch):
+    from festflow.services import agent_scripted
+
+    assert agent_state.SCRIPTED_MODEL == agent_scripted.MODEL == "scripted"
+    monkeypatch.setattr(config, "AGENT_ENABLED", True)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", False)
+    monkeypatch.setattr(config, "AGENT_SCRIPTED", True)
+    heard = Heard(api)
+    state = put_mode(api, "supervised")
+    assert (state["status"], state["model"]) == ("running", "scripted")
+    assert api.get(MODE).json()["model"] == "scripted"
+    [message] = heard.agent()
+    assert message["model"] == "scripted" and message == state
+
+
+def test_the_scripted_model_wins_over_a_key(api, monkeypatch):
+    """`agent.build_model` alege modelul cu reguli fixe și când există cheia."""
+    monkeypatch.setattr(config, "AGENT_ENABLED", True)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
+    monkeypatch.setattr(config, "AGENT_SCRIPTED", True)
+    assert api.get(MODE).json()["model"] == "scripted"
+
+
+def test_the_real_model_is_named_without_the_scripted_setting(api, monkeypatch):
+    monkeypatch.setattr(config, "AGENT_ENABLED", True)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
+    monkeypatch.setattr(config, "AGENT_SCRIPTED", False)
+    heard = Heard(api)
+    state = put_mode(api, "autonomous")
+    assert state["model"] == "claude-opus-5-5" == api.get(MODE).json()["model"]
+    assert [message["model"] for message in heard.agent()] == ["claude-opus-5-5"]
+
+
+@pytest.mark.parametrize("scripted", [True, False])
+def test_an_unavailable_agent_names_no_model(api, monkeypatch, scripted):
+    monkeypatch.setattr(config, "AGENT_ENABLED", False)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
+    monkeypatch.setattr(config, "AGENT_SCRIPTED", scripted)
+    assert "model" not in put_mode(api, "supervised")
+    assert "model" not in api.get(MODE).json()
+
+
 @pytest.mark.parametrize("mode", ["supervised", "autonomous"])
 def test_with_configuration_the_agent_runs(available, api, mode):
     state = put_mode(api, mode)
