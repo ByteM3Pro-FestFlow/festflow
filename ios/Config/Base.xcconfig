@@ -8,6 +8,10 @@ API_BASE_URL = https:/$()/api.andreinita.com
 // Se pune doar în Local.xcconfig, niciodată aici.
 API_TOKEN =
 
+// Zonele de apropiere: pe drum, evenimentul `approach` poartă și zona din hartă în care este telefonul.
+// Oprite până când serverul primește câmpul `approach_zone_id`; altfel ar respinge evenimentele. YES le pornește.
+APPROACH_ZONES_ENABLED = NO
+
 APP_BUNDLE_ID = com.andreinita.festflow
 DEVELOPMENT_TEAM = J5RN35943X
 

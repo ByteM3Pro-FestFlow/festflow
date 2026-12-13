@@ -7,7 +7,8 @@ public enum TrackedEvent: Hashable, Sendable {
     /// pentru o vizită începută de o versiune care nu o păstra.
     case exit(zoneID: Zone.ID, at: Date, fix: LocationFix?)
     case point(at: Date, fix: LocationFix)
-    case approach(at: Date, distance: Double, eta: TimeInterval?)
+    /// `zoneID` este zona de apropiere în care se află telefonul, doar id-ul ei, niciodată poziția.
+    case approach(at: Date, distance: Double, eta: TimeInterval?, zoneID: String? = nil)
 }
 
 /// Regulile din docs/05: o intrare se confirmă după 2 minute continue, cu ora primului punct; o ieșire, la a

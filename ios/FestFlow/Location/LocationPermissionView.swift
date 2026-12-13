@@ -133,7 +133,7 @@ struct LocationPermissionView: View {
         } else {
             point(
                 Symbol.sent, "Ce se trimite în plus",
-                "Cu bilet activ, în ziua evenimentului: cât de aproape ești și ora estimată a sosirii. Tot fără numele tău.")
+                "Cu bilet activ, în ziua evenimentului: cât de aproape ești, prin ce loc de pe drum treci și ora estimată a sosirii. Tot fără numele tău.")
             point(
                 Symbol.notSent, "Ce nu se trimite",
                 "Nimic în afara zilelor evenimentului. Organizatorul vede doar totaluri de grup, niciun om anume.")
