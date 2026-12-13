@@ -20,6 +20,8 @@ POARTĂ (privită de sus)                 COADĂ LA BAR
 
 La poartă, trecerea trebuie să fie mai îngustă de circa 1,2 m (raza utilă a laserului). Laserul numără, radarul spune în ce parte a mers omul. Dacă sensul iese invers, pornește „Inversează intrare / ieșire” din Reglaje.
 
+Unitatea de demo nu are laser: numără doar radarul (vezi „Fără laser” mai jos). Atunci așaz-o cu 30–50 cm în spatele marginii trecerii, nu chiar pe margine. Radarul vede un evantai de ±60°, deci la 30 cm de el vede doar o fâșie de vreo 50 cm de fiecare parte a liniei, iar cine trece repede pe lângă unitate iese din evantai înainte să fie văzut destul de departe de linie.
+
 ## Cablaj
 
 Pinii sunt cei fizici de pe Pi. Urmează etichetele de pe placa radarului, nu culorile firelor.
@@ -61,7 +63,13 @@ FESTFLOW_SENSOR_ID=senzor-poarta-personal
 
 `FESTFLOW_SENSOR_ID` este un senzor din harta demo. La demo unitatea stă la intrarea personalului (`senzor-poarta-personal`): simulatorul nu trimite pe nimeni și nicio citire acolo, deci panoul arată doar ce numără ea. La celelalte porți, citirile ei s-ar aduna cu cele virtuale.
 
-Fără laser (de exemplu când laserul nu răspunde), adaugă `FESTFLOW_NO_LASER=1` în același fișier: radarul numără singur, iar aplicația nu mai arată laserul ca defect. Numără o trecere când cineva ajunge de pe o parte a liniei din fața unității pe cealaltă, la cel puțin 40 cm de linie de fiecare parte, în cel mult 3 secunde. Cine stă lângă unitate și se mișcă puțin nu e numărat.
+Fără laser (unitatea de demo nu are, sau laserul nu răspunde), adaugă `FESTFLOW_NO_LASER=1` în același fișier: radarul numără singur, iar aplicația nu mai arată laserul ca defect. Fără această linie, unitatea trece oricum singură pe radar când nu găsește laserul. Regulile numărătorii doar cu radarul:
+
+- O trecere este un om care ajunge de pe o parte a liniei din fața unității pe cealaltă, la cel puțin 40 cm de linie de fiecare parte, în cel mult 3 secunde. Cine stă lângă unitate și se mișcă puțin nu e numărat.
+- Fiecare om are urma lui, până la cele trei ținte ale radarului. Doi oameni alăturați, unul în spatele altuia sau care se încrucișează sunt tot atâtea treceri, fiecare cu sensul ei. Urma ține minte și viteza omului, deci doi oameni care se încrucișează nu își schimbă urmele între ei, iar un cadru pierdut de radar nu rupe urma.
+- Două ținte la mai puțin de 25 cm una de alta sunt același om, văzut de radar de două ori.
+- O urmă care dispare după ce a trecut de linie cu cel puțin 15 cm, mergând mai departe, este o trecere: omul a ieșit din evantaiul radarului.
+- În `/data`, `inferred` numără trecerile la care urma a lipsit mai mult de un sfert de secundă cât a traversat sau a dispărut după linie; restul sunt urmărite cap-coadă. `groups` numără dățile în care au trecut împreună doi sau trei oameni, iar `saturated` spune că radarul a avut trei ținte în trecere, deci cifra este un minim.
 
 Ora citirilor: Raspberry Pi 4 nu are ceas cu baterie, iar pornit fără internet ține ora de la ultima oprire. De aceea Pi-ul trimite doar după ce ceasul e sigur: sincronizat prin NTP sau, dacă rețeaua blochează NTP, corectat după antetul `Date` de la `/health` al API-ului. Până atunci trecerile așteaptă pe Pi cu momentul lor, iar aplicația arată „Ceasul Pi-ului nu e sincronizat”.
 
@@ -167,6 +175,9 @@ Dacă schimbi forma răspunsului `/data`, schimbă și `ios/Sources/SensorData.s
 - Codul nu a fost încă rulat pe senzorii reali, iar aplicația nu a fost încă instalată pe un iPhone: pragurile din `gate.py` și `bar.py`, semnul axei x a radarului și citirea laserului trebuie verificate pe Pi.
 - Doi sau trei oameni care trec împreună sunt numărați separat doar dacă radarul îi vede ca ținte diferite; cât de aproape pot fi unul de altul ca să-i mai despartă nu s-a măsurat încă pe radarul real. Doi oameni lipiți, văzuți ca o singură țintă, rămân o trecere: regula pentru șir (`TRAIN_MM` din `gate.py`) este oprită până la calibrare.
 - Cu trei ținte în trecere radarul este la limită: cifra este un minim, iar `saturated` din `/data` o spune.
+- Doar cu radarul, numărătoarea a fost măsurată numai pe un radar simulat (10 cadre pe secundă, ținte care tremură cu 8 cm, 15% din cadre pierdute, evantai de ±60°, cel mult trei ținte): la o poartă cu 12 sosiri pe minut, dintre care un sfert perechi, iese cu circa 6% mai puțin decât realitatea; înainte de urmele cu viteză ieșea cu circa 15% mai puțin. Cu 30 de sosiri pe minut sunt des peste trei oameni în evantai și iese cu circa 15% mai puțin. Pe radarul adevărat cifrele vor fi altele; se măsoară cu `--record` și `--truth`.
+- Doar cu radarul, cine trece repede (1,4 m/s) la 30 cm de unitate este pierdut cam o dată din zece; de la 45 cm în sus, sub o dată din o sută. De aceea unitatea stă cu 30–50 cm în spatele marginii trecerii.
+- Doar cu radarul, cine intră cu cel puțin 15 cm peste linie, se oprește acolo și se întoarce este numărat ca o trecere.
 - Radarul vede cel mult trei ținte; o coadă de peste 4–6 oameni iese subnumărată.
 - Coada de citiri netrimise stă în memorie: se pierde dacă Pi-ul repornește.
 - Laserul VL53L0X măsoară o singură distanță, nu o imagine de adâncime. O imagine reală ar cere un senzor ToF cu mai multe zone, de exemplu VL53L5CX (8×8).
