@@ -1,11 +1,13 @@
 from typing import Annotated
 
-from fastapi import Query
+from fastapi import Depends, Query
+from fastapi.responses import StreamingResponse
 
 from festflow import schemas
 from festflow.api import Engine, errors, v1_router
 from festflow.errors import not_found
 from festflow.services import agent_state, decisions
+from festflow.services.figures import require_event
 
 router = v1_router("agent")
 
@@ -138,3 +140,35 @@ async def undo_decision(
 ) -> schemas.Decision:
     await decisions.tick_quietly(engine, event_id)
     return await decisions.undo(engine, event_id, decision_id)
+
+
+# --- Chatul: doar citire; logica stă în `services/agent_chat.py` ---
+
+
+async def _known_event(event_id: schemas.Slug, engine: Engine) -> None:
+    """Un eveniment necunoscut dă 404 înaintea verificării corpului (422)."""
+    async with engine.connect() as connection:
+        await require_event(connection, event_id)
+
+
+@router.post(
+    "/events/{event_id}/agent/chat",
+    operation_id="chatWithAgent",
+    response_class=StreamingResponse,
+    dependencies=[Depends(_known_event)],
+    responses={
+        200: {
+            "content": {"text/event-stream": {"schema": {"type": "string"}}},
+            "description": "Flux deschis; se închide după `done` sau `error`.",
+        },
+        **errors(404, 422),
+        503: {"model": schemas.Error, "description": "Serviciul cerut nu este disponibil acum."},
+    },
+)
+async def chat_with_agent(
+    event_id: schemas.Slug, body: schemas.ChatRequest, engine: Engine
+) -> StreamingResponse:
+    # Importat aici: cu agentul oprit, pornirea API-ului nu atinge nimic din chat sau din model.
+    from festflow.services import agent_chat
+
+    return await agent_chat.respond(engine, event_id, body.messages)
