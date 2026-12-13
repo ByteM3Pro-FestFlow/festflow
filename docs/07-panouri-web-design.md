@@ -4,7 +4,7 @@ După pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`), pagina princ
 
 ## Pagina de supraveghere a agentului
 
-Secțiunea este în `main`, în spatele flagului `AGENT_UI`, citit pe serverul panoului: `AGENT_UI=1` o pornește, orice altceva o lasă oprită. Deocamdată rulează pe date de probă, marcate ca atare. Legătura cu harta este în `main` (R5). Legarea la backend prin contractul C1 și chatul sunt în lucru (taskurile R6–R10 din `docs/01-semifinala.md`); unde tabelul de mai jos descrie una dintre ele, o spune.
+Secțiunea este în `main`, în spatele flagului `AGENT_UI`, citit pe serverul panoului: `AGENT_UI=1` o pornește, orice altceva o lasă oprită. Citește date reale de la backend, prin rutele serverului Next.js (R6): deciziile, modul agentului, regulile, personalul la porți și scorul. Pagina nu mai are date de probă: o parte pe care backendul nu o servește încă spune că nu are date, iar celelalte părți merg mai departe. Nu a rulat încă pe un backend cu agentul pornit, pentru că deciziile, modul și regulile nu sunt în `main` pe partea de backend. Legătura cu harta este în `main` (R5). Chatul (R7) și personalul citit din tabloul operațional (R8) sunt în verificare, iar turul demo și testul de fum (R9, R10) urmează; unde tabelul de mai jos descrie una dintre ele, o spune.
 
 Pagina răspunde la o singură întrebare: ce a hotărât agentul și sunt de acord? Omul trebuie să înțeleagă o decizie în trei secunde. Este o secțiune nouă, „Agent”, în aplicația de staff, vizibilă doar adminului, prima în bara laterală; lângă nume stă numărul de propuneri care așteaptă acceptul. Respectă aceleași ghiduri ca restul aplicației (mai jos, „Aplicația de staff după ghidurile Apple”): gândită pentru un ecran de PC, o singură culoare de accent, carduri plate, nimic care pulsează.
 
@@ -35,8 +35,12 @@ Reguli care țin pagina corectă:
 
 - Cifrele vin din backend, niciodată calculate în browser; pagina le citește prin rutele serverului Next.js, ca tokenul să nu ajungă în browser.
 - Un buton apăsat rămâne dezactivat până vine răspunsul și nu trimite de două ori.
+- Comenzile către agent cer PIN-ul operatorului: acceptă, respinge, anulează, schimbarea modului și ștergerea unei reguli. Este același `CONTROL_PIN` ca la camera de control a simulatorului. Citirea rămâne deschisă oricui ajunge la panou. PIN-ul se cere într-o singură fereastră pentru toate comenzile care așteaptă și se ține minte cât e deschisă fila; o comandă nu pleacă de două ori cu același PIN. Fără `CONTROL_PIN` configurat comenzile trec, iar pagina spune: „Fără PIN: oricine are adresa panoului poate da comenzi agentului.” Nimic nu limitează numărul de încercări, deci PIN-ul are 8 caractere hexazecimale sau mai multe.
+- „Anulează” apare doar cât backendul spune că decizia se mai poate anula (`undoable`), nu după un calcul al paginii.
+- Fluxul arată cele mai noi 200 de decizii și spune când a tăiat din ele.
+- După o comandă, focusul de la tastatură rămâne pe cardul deciziei; dacă acel card iese din listă (de exemplu sub filtrul „Așteaptă acceptul”), focusul trece pe filtrul ales.
 - Un grup de vizitatori sub 10 se vede ca „prea puțini”, și pe carduri, și în dovezile unei decizii. Regula se aplică și în browser, ca a doua pază, oricărei cifre marcate ca fiind despre vizitatori. Datele vechi se văd ca vechi, cu vârsta lor, nu ca zero.
-- În rezultatul unei decizii, „mai bine” sau „mai rău” apare doar când backendul spune în ce sens e o îmbunătățire și doar din cifre pe care cititorul le vede; lângă o cifră ascunsă nu apare niciun verdict.
+- În rezultatul unei decizii, „mai bine” sau „mai rău” apare doar când backendul spune în ce sens e o îmbunătățire și doar din cifre pe care cititorul le vede; lângă o cifră ascunsă nu apare niciun verdict. Verdictul se scoate din valorile afișate: două cifre care se văd egale după rotunjire dau „la fel”.
 - Angajații mutați de agent se deosebesc pe hartă de cei mutați de dispecer sau de mână. Angajații sunt violet peste tot.
 - Fiecare cifră de pe pagină are o unealtă MCP (`docs/13-mcp.md`).
 - Cu flagul oprit, `/admin`, `/user`, `/live` și `/business` arată exact ca înainte.
