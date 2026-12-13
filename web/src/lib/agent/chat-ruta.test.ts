@@ -156,7 +156,7 @@ test("un API care nu răspunde la antete sau răspunde cu eroare eliberează loc
   assert.doesNotMatch(await r2.text(), /SECRET/);
   assert.equal(doi.deschise(), 0);
   const trei = creeazaRutaChat({ cale: "/chat", cereApi: async () => new Response("{}", { status: 503 }) });
-  assert.equal((await trei.raspunde(MESAJE, new AbortController().signal)).status, 503);
+  assert.equal((await trei.raspunde(MESAJE, new AbortController().signal)).status, 502, "un 503 fără eroarea contractului");
   assert.equal(trei.deschise(), 0);
 });
 
@@ -181,7 +181,7 @@ test("un browser care nu citește: ruta nu mai citește din API cât coada e pli
             anulat = true;
           },
         }),
-        { status: 200 },
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
       ),
   });
   const r = await ruta.raspunde(MESAJE, new AbortController().signal);
@@ -249,4 +249,99 @@ test("un milion de linii de comentariu de la API: câteva semne de viață spre 
   assert.ok(text.endsWith(sse("done", { decizii: [] })));
   assert.ok(text.length < 200, `${text.length} octeți spre browser`);
   assert.ok(process.memoryUsage().heapUsed - inainte < 32 * 1024 * 1024);
+});
+
+/** Un corp care numără cât s-a citit din el și dacă a fost anulat. */
+function corpUrmarit(text: string, bucati = 1) {
+  const b = codor.encode(text);
+  const pas = Math.ceil(b.length / bucati);
+  const stare = { citite: 0, anulat: false };
+  let de = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(c) {
+      if (de >= b.length) return c.close();
+      c.enqueue(b.slice(de, de + pas));
+      stare.citite++;
+      de += pas;
+    },
+    cancel: () => void (stare.anulat = true),
+  });
+  return { body, stare };
+}
+
+const NU_RASPUNDE = "Serverul nu răspunde. Întrebarea nu a ajuns la agent.";
+const INDISPONIBIL = { ok: false, cod: "indisponibil", text: "Agentul nu este disponibil acum, deci nu poate răspunde." };
+
+test("503: „indisponibil” doar cu eroarea JSON a contractului `agent_unavailable`; orice alt 503 e „Serverul nu răspunde”", async () => {
+  const cazuri: [string, string | null, string, unknown][] = [
+    ["HTML", "text/html", "<html><body><h1>Service Unavailable</h1></body></html>", null],
+    ["gol", null, "", null],
+    ["alt cod", "application/json", JSON.stringify({ code: "maintenance", message: "x" }), null],
+    ["cod fără message", "application/json", JSON.stringify({ code: "agent_unavailable" }), null],
+    ["JSON stricat", "application/json", "{agent_unavailable", null],
+    ["codul bun, dar text/plain", "text/plain", JSON.stringify({ code: "agent_unavailable", message: "x" }), null],
+    ["codul bun", "application/json", JSON.stringify({ code: "agent_unavailable", message: "Agentul nu e configurat." }), INDISPONIBIL],
+    ["codul bun, cu charset", "application/json; charset=utf-8", JSON.stringify({ code: "agent_unavailable", message: "x" }), INDISPONIBIL],
+  ];
+  for (const [nume, tip, corp, astept] of cazuri) {
+    const ruta = creeazaRutaChat({
+      cale: "/chat",
+      cereApi: async () => new Response(corp === "" ? null : corp, { status: 503, headers: tip ? { "Content-Type": tip } : {} }),
+    });
+    const r = await ruta.raspunde(MESAJE, new AbortController().signal);
+    const x = await r.json();
+    if (astept) {
+      assert.equal(r.status, 503, nume);
+      assert.deepEqual(x, astept, nume);
+    } else {
+      assert.equal(r.status, 502, nume);
+      assert.equal(x.text, NU_RASPUNDE, nume);
+      assert.notEqual(x.cod, "indisponibil", nume);
+    }
+    assert.equal(ruta.deschise(), 0, nume);
+  }
+});
+
+test("503: corpul unei pagini HTML nu se citește, iar un JSON uriaș se citește doar până la limită", async () => {
+  const pagina = corpUrmarit("<html>…</html>");
+  const ruta = creeazaRutaChat({ cale: "/chat", cereApi: async () => new Response(pagina.body, { status: 503, headers: { "Content-Type": "text/html" } }) });
+  assert.equal((await ruta.raspunde(MESAJE, new AbortController().signal)).status, 502);
+  assert.equal(pagina.stare.anulat, true);
+  assert.ok(pagina.stare.citite <= 1, "cel mult bucata pe care o aduce fluxul singur");
+  const mare = corpUrmarit(`{"code":"agent_unavailable","message":"${"x".repeat(1024 * 1024)}"}`, 256);
+  const doi = creeazaRutaChat({ cale: "/chat", cereApi: async () => new Response(mare.body, { status: 503, headers: { "Content-Type": "application/json" } }) });
+  const r = await doi.raspunde(MESAJE, new AbortController().signal);
+  assert.equal(r.status, 502, "peste limită nu e eroarea contractului");
+  assert.equal(mare.stare.anulat, true);
+  assert.ok(mare.stare.citite < 10, `citite ${mare.stare.citite} bucăți de 4 KiB`);
+});
+
+test("2xx: doar `text/event-stream` (cu sau fără parametri) e flux; altceva e „Serverul nu răspunde”, fără să se citească", async () => {
+  for (const tip of ["text/html", "application/json", "text/plain", null, "text/event-streamx"]) {
+    const corp = corpUrmarit(tip === "application/json" ? '{"ok":true}' : "<html>Cloudflare</html>");
+    let semnal!: AbortSignal;
+    const ruta = creeazaRutaChat({
+      cale: "/chat",
+      cereApi: async (_c, s) => {
+        semnal = s;
+        return new Response(corp.body, { status: 200, headers: tip ? { "Content-Type": tip } : {} });
+      },
+    });
+    const r = await ruta.raspunde(MESAJE, new AbortController().signal);
+    assert.equal(r.status, 502, String(tip));
+    assert.deepEqual(await r.json(), { ok: false, cod: "forma", text: NU_RASPUNDE });
+    assert.equal(corp.stare.anulat, true, String(tip));
+    assert.ok(corp.stare.citite <= 1, String(tip));
+    assert.equal(semnal.aborted, true, `${tip}: apelul spre API e oprit`);
+    assert.equal(ruta.deschise(), 0);
+  }
+  for (const tip of ["text/event-stream; charset=utf-8", "Text/Event-Stream"]) {
+    const ruta = creeazaRutaChat({
+      cale: "/chat",
+      cereApi: async () => new Response(sse("delta", { text: "Da." }) + sse("done", { decision_ids: [] }), { status: 200, headers: { "Content-Type": tip } }),
+    });
+    const r = await ruta.raspunde(MESAJE, new AbortController().signal);
+    assert.equal(r.status, 200, tip);
+    assert.equal(await r.text(), `${sse("delta", { text: "Da." })}${sse("done", { decizii: [] })}`, tip);
+  }
 });

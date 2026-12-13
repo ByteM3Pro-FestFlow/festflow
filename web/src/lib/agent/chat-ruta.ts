@@ -48,6 +48,44 @@ const ANTETE_FLUX = {
   "X-Accel-Buffering": "no",
 };
 
+/** Tipul media al răspunsului, fără parametri, cu litere mici. */
+const tipMedia = (r: Response) => (r.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
+
+/** Un răspuns bun al API-ului e un flux SSE; o pagină HTML cu 200 (tunelul) nu e. */
+const esteFlux = (r: Response) => tipMedia(r) === "text/event-stream";
+
+/** Cât se citește din corpul unui 503 ca să se vadă dacă e eroarea contractului. */
+const CORP_EROARE = 4096;
+
+/**
+ * Un 503 cu eroarea contractului (`Error`: `code` și `message`) cu codul `agent_unavailable`. Corpul se citește doar
+ * dacă e JSON și doar până la `CORP_EROARE` octeți; peste, nu e eroarea contractului.
+ */
+async function agentIndisponibil(r: Response): Promise<boolean> {
+  if (tipMedia(r) !== "application/json" || !r.body) return false;
+  const cititor = r.body.getReader();
+  const decodor = new TextDecoder();
+  let text = "";
+  let octeti = 0;
+  try {
+    for (;;) {
+      const { done, value } = await cititor.read();
+      if (done) break;
+      octeti += value.byteLength;
+      if (octeti > CORP_EROARE) return false;
+      text += decodor.decode(value, { stream: true });
+    }
+    const x: unknown = JSON.parse(text + decodor.decode());
+    if (typeof x !== "object" || x === null) return false;
+    const { code, message } = x as { code?: unknown; message?: unknown };
+    return code === "agent_unavailable" && typeof message === "string";
+  } catch {
+    return false;
+  } finally {
+    cititor.cancel().catch(() => {});
+  }
+}
+
 const json = (corp: unknown, status: number) => Response.json(corp, { status, headers: { "Cache-Control": "no-store" } });
 
 export function creeazaRutaChat({ cale, cereApi, limite = LIMITE_CHAT }: { cale: string; cereApi: CereApi; limite?: LimiteChat }) {
@@ -74,22 +112,26 @@ export function creeazaRutaChat({ cale, cereApi, limite = LIMITE_CHAT }: { cale:
       // Fără redirecționări: un 3xx nu duce conversația (și tokenul) spre altă adresă; devine „Serverul nu răspunde”.
       r = await cereApi(cale, semnal, JSON.stringify({ messages: mesaje }), "POST", { redirect: "error" });
     } catch {
+      clearTimeout(asteptare);
       elibereaza();
       const { status, corp } = eroareChat(oprire.signal.aborted ? { fel: "timp" } : { fel: "retea" });
       return json(corp, status);
-    } finally {
-      clearTimeout(asteptare);
     }
 
-    if (r.status !== 200 || !r.body) {
-      elibereaza();
-      // Corpul unei erori nu se citește: nu ajunge nicăieri.
+    if (!r.ok || !r.body || !esteFlux(r)) {
+      // Doar eroarea JSON a contractului pentru un agent indisponibil se citește, cel mult `CORP_EROARE` octeți și tot
+      // în timpul antetelor; orice alt corp (o pagină a tunelului, un 200 care nu e flux) se aruncă necitit.
+      const indisponibil = r.status === 503 && (await agentIndisponibil(r));
+      clearTimeout(asteptare);
+      oprire.abort();
       await r.body?.cancel().catch(() => {});
-      if (r.status === 503) return json({ ok: false, cod: "indisponibil", text: TEXTE.indisponibil }, 503);
+      elibereaza();
+      if (indisponibil) return json({ ok: false, cod: "indisponibil", text: TEXTE.indisponibil }, 503);
       if (r.status === 422) return json({ ok: false, cod: "corp", text: TEXTE.corp }, 400);
-      const { status, corp } = eroareChat(r.status === 200 ? { fel: "forma" } : { fel: "raspuns", status: r.status });
+      const { status, corp } = eroareChat(r.ok ? { fel: "forma" } : { fel: "raspuns", status: r.status });
       return json(corp, status);
     }
+    clearTimeout(asteptare);
 
     const sursa = r.body.getReader();
     const t = traducator();
