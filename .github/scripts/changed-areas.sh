@@ -12,9 +12,13 @@
 # scripturilor (`scripts=true`). Dacă diferența nu se poate calcula, rulează tot: mai bine un
 # minut în plus decât un job sărit. Autotestul: .github/scripts/test-changed-areas.sh.
 set -uo pipefail
+# Numele se compară ca octeți: un nume care nu e UTF-8 valid se potrivește la fel pe macOS și Linux.
+export LC_ALL=C
 
 AREAS="contracts-map backend simulator web design sensors"
 
+# Un director se scrie `dir(/|$)`: o intrare cu exact acel nume (legătură simbolică, submodul,
+# fișier pus în locul directorului) pornește jobul ca un fișier din el.
 pattern_for() {
   # Doar pentru autotest: CHANGED_AREAS_TEST_PATTERN='<job>=<tipar>' înlocuiește tiparul unui
   # job, ca să se poată verifica ce se întâmplă cu un tipar stricat. ci.yml nu o setează.
@@ -26,17 +30,17 @@ pattern_for() {
     # contracts/scripts/check.sh citește doar contracts/; map/copiaza-in-backend.sh compară
     # map/demo-map.geojson cu backend/festflow/seed_data/; `festflow-sim map check` citește map/
     # și codul hărții din simulator.
-    contracts-map) echo '^(contracts/|map/|backend/festflow/seed_data/|backend/festflow/mcp_tools\.json$|simulator/src/festflow_sim/(demo_map/|cli\.py$|cli_paths\.py$|__init__\.py$)|simulator/(pyproject\.toml|uv\.lock)$)' ;;
+    contracts-map) echo '^(contracts(/|$)|map(/|$)|backend/festflow/seed_data(/|$)|backend/festflow/mcp_tools\.json$|simulator/src/festflow_sim/(demo_map(/|$)|cli\.py$|cli_paths\.py$|__init__\.py$)|simulator/(pyproject\.toml|uv\.lock)$)' ;;
     # Testele backend-ului citesc contracts/, map/, programul din aplicația iOS (test_content.py)
     # și seara de aur a simulatorului (test_golden_evening.py).
-    backend) echo '^(backend/|contracts/|map/|simulator/tests/golden/|ios/FestFlow/Resources/beach-please-2025\.json$)' ;;
+    backend) echo '^(backend(/|$)|contracts(/|$)|map(/|$)|simulator/tests/golden(/|$)|ios/FestFlow/Resources/beach-please-2025\.json$)' ;;
     # Testele simulatorului citesc map/, design/generated/, contracts/schemas/ și seed-ul backend-ului.
-    simulator) echo '^(simulator/|map/|design/|contracts/|backend/festflow/seed\.py$|backend/festflow/seed_data/)' ;;
+    simulator) echo '^(simulator(/|$)|map(/|$)|design(/|$)|contracts(/|$)|backend/festflow/seed\.py$|backend/festflow/seed_data(/|$))' ;;
     # Panoul importă harta, jetoanele de design și tipurile generate din contract.
-    web) echo '^(web/|contracts/|design/|map/)' ;;
+    web) echo '^(web(/|$)|contracts(/|$)|design(/|$)|map(/|$))' ;;
     # design/build.mjs --check compară doar design/generated/ cu design/tokens.json.
-    design) echo '^design/' ;;
-    sensors) echo '^sensors/' ;;
+    design) echo '^design(/|$)' ;;
+    sensors) echo '^sensors(/|$)' ;;
   esac
 }
 
@@ -67,6 +71,11 @@ if [ "${1:-}" = "--all" ]; then
 elif [ $# -ne 1 ]; then
   echo "folosire: $0 <bază>...<vârf> | <înainte>..<după> | --all" >&2
   exit 2
+# O diferență care începe cu `-` ar ajunge la git diff ca opțiune (`--output=<fișier>`): nu se
+# rulează, ci rulează tot.
+elif [ "${1#-}" != "$1" ]; then
+  all=true
+  echo "::warning::diferența $1 începe cu -, deci nu se dă lui git diff; rulează tot" >&2
 # --no-renames: o redenumire apare cu ambele căi, altfel calea veche, pe care o citește poate
 # un test, nu ar ajunge la reguli. -z: nume separate prin NUL, fără ghilimele și escape-uri.
 elif ! git diff --no-renames --name-only -z "$1" -- > "$list"; then
@@ -79,7 +88,7 @@ if [ "$all" = false ]; then
   while IFS= read -r -d '' file; do
     printf '  %s\n' "$file" >&2
   done < "$list"
-  matches '^\.github/'
+  matches '^\.github(/|$)'
   case $? in
     0) all=true; echo "rulează tot: s-a schimbat .github/" >&2 ;;
     1) ;;

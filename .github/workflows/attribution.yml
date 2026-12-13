@@ -9,8 +9,9 @@
 #   - rulează doar cod de încredere: arborele scos este cel din main, nu cel din PR;
 #   - jetonul jobului are doar drept de citire (`contents: read`), nu se păstrează în
 #     .git/config (`persist-credentials: false`) și servește doar la `git fetch`;
-#   - commit-urile PR-ului se aduc doar ca obiecte git și se citesc doar cu `git rev-list` și
-#     `git log`: nimic din PR nu se scoate în arbore, nu se construiește și nu se execută;
+#   - commit-urile PR-ului se aduc doar ca obiecte git și sunt doar citite de git (`cat-file`,
+#     `rev-list`, `rev-parse`): nimic din PR nu se scoate în arbore, nu se construiește și nu se
+#     execută; jetonul se scoate din mediu înainte de verificare;
 #   - titlul și descrierea ajung la script doar prin variabile de mediu, ca text.
 #
 # Ce nu se adaugă niciodată în acest flux:
@@ -104,6 +105,8 @@ jobs:
               fetch "$sha"
             fi
           done
+          # Verificarea nu are nevoie de jeton.
+          unset FETCH_TOKEN
           bash .github/scripts/check-attribution.sh "$BASE_SHA..$HEAD_SHA"
       - name: Commit-urile împinse pe main
         if: github.event_name == 'push'

@@ -143,6 +143,37 @@ files_case "mcp_tools.json.orig: doar backend" backend backend/festflow/mcp_tool
 files_case "cli.pyc: doar simulator" simulator simulator/src/festflow_sim/cli.pyc
 files_case "programul iOS cu alt sufix" nimic ios/FestFlow/Resources/beach-please-2025.json.orig
 
+echo "== Fișierul care decide nu este primul"
+# git dă fișierele în ordinea octeților; fiecare fișier contează, nu doar primul sau primele două.
+files_case "docs/ apoi web/" web docs/a.md web/src/x.ts
+files_case "șase fișiere, potrivirea ultima" sensors docs/a.md docs/b.md docs/c.md docs/d.md infra/e.yaml sensors/z.py
+files_case ".git-blame-ignore-revs apoi .github/" tot .git-blame-ignore-revs .github/x.md
+
+echo "== Intrări cu exact numele unui director"
+# O intrare fără fișier pe disc, pusă direct în index: legătură simbolică, submodul sau fișier.
+index_case() { # nume așteptare mod cale
+  local name="$1" want="$2" mode="$3" path="$4" object
+  git checkout -q --detach base
+  if [ "$mode" = 160000 ]; then
+    object="$(git rev-parse base)"
+  else
+    object="$(printf 'țintă\n' | git hash-object -w --stdin)"
+  fi
+  git update-index --add --cacheinfo "$mode,$object,$path"
+  git commit -q -m "$name"
+  run_case "$name" "$want" base...HEAD
+  git reset -q --hard base
+}
+index_case "fișier numit map" "contracts-map backend simulator web" 100644 map
+index_case "legătură simbolică numită contracts" "contracts-map backend simulator web" 120000 contracts
+index_case "submodul în locul serii de aur" "backend simulator" 160000 simulator/tests/golden
+index_case "legătură simbolică seed_data" "contracts-map backend simulator" 120000 backend/festflow/seed_data
+index_case "legătură simbolică demo_map" "contracts-map simulator" 120000 simulator/src/festflow_sim/demo_map
+index_case "fișier numit .github" tot 100644 .github
+index_case "fișier numit design" "simulator web design" 100644 design
+index_case "nume care nu e UTF-8 valid" backend 100644 $'backend/\xc3.py'
+files_case "map.txt, contracts.md, backend.md, web.ts" nimic map.txt contracts.md backend.md web.ts
+
 echo "== Mutări și ștergeri"
 git checkout -q --detach base
 mkdir -p docs/vechi
@@ -174,6 +205,13 @@ files_case "directoare cu același nume, mai adânc" nimic docs/backend/a.md doc
 
 echo "== Argumente și erori"
 run_case "--all" tot --all
+run_case "diferență care începe cu -: tot" tot "--output=$work/scris-de-git-diff"
+if grep -F "::warning::" "$work/stderr" >/dev/null && [ ! -e "$work/scris-de-git-diff" ]; then
+  report "diferență care începe cu -: avertisment, niciun fișier scris" yes
+else
+  report "diferență care începe cu -: avertisment, niciun fișier scris" no "$(cat "$work/stderr")"
+fi
+run_case "diferență -R: tot" tot -R
 run_case "revizie necunoscută: tot" tot nu-exista...HEAD
 if grep -F "::warning::" "$work/stderr" >/dev/null; then
   report "revizie necunoscută: avertisment" yes
