@@ -1,6 +1,7 @@
 // Harta comună din map/demo-map.geojson. Când există API-ul, perimetrul și zonele vin din
 // GET /v1/events/{event_id}/zones, cu aceleași proprietăți.
 import date from "../../../map/demo-map.geojson";
+import { zoneApropiere } from "./spre-intrari";
 
 export type Punct = [number, number];
 export type CategoriePunct = "toilet" | "medical" | "food" | "drink" | "activation" | "attraction" | "shop" | "service";
@@ -98,3 +99,6 @@ export const zonaLa = (pct: Punct): ZonaId | null =>
     : null;
 
 export const PROMENADA: ZonaId = PERIMETRU.properties.id;
+
+/** Zonele de apropiere din afara incintei, fiecare cu intrarea spre care duce; lipsesc cât harta nu le are. */
+export const ZONE_APROPIERE = zoneApropiere(harta.features);

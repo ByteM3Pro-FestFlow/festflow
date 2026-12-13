@@ -57,6 +57,23 @@ export function creeazaServerDeProba({ token, intarziereMs = 400 }: { token: str
     model: "claude-opus-5-5",
     updated_at: iso(Date.now()),
   });
+  /** Inelele de distanță și, cu zone de apropiere în hartă, publicul pe drum spre fiecare intrare (`gates`). */
+  const inele = (): Corp200<"/v1/events/{event_id}/approach-rings", "get"> => ({
+    event_id: EV,
+    evening: "2025-07-12",
+    as_of: iso(acumSeara()),
+    simulated: true,
+    rings: [5000, 4000, 3000, 2000, 1000].map((distance_m, i) => ({
+      distance_m,
+      on_the_way: { hidden: false, people: 40 + 35 * i, devices: 8 + 7 * i },
+      arriving_15m: { hidden: false, people: i < 3 ? 0 : 25 * i, devices: i < 3 ? 0 : 5 * i },
+    })),
+    gates: [
+      { gate_id: "poarta-vest", name: "Acces rapid Vest", on_the_way: { hidden: false, people: 95, devices: 19 } },
+      { gate_id: "poarta-est", on_the_way: { hidden: false, people: 101, devices: 21 } },
+    ],
+    puppets: [],
+  });
   const lista = (dupa: number | null, limita: number): Corp200<"/v1/events/{event_id}/agent/decisions", "get"> => {
     const alese =
       dupa === null
@@ -199,6 +216,7 @@ export function creeazaServerDeProba({ token, intarziereMs = 400 }: { token: str
       return;
     }
     if (req.method === "GET" && p === `${E}/gate-staffing`) return raspunde(res, 200, necesar());
+    if (req.method === "GET" && p === `${E}/approach-rings`) return raspunde(res, 200, inele());
     if (req.method === "GET" && p === `${E}/operations`) return raspunde(res, 200, operatiuni());
     if (req.method === "GET" && p === `${E}/agent/policies`) return raspunde(res, 200, listaReguli());
     if (p === `${E}/agent/mode`) {
@@ -270,7 +288,7 @@ export function creeazaServerDeProba({ token, intarziereMs = 400 }: { token: str
         return raspunde(res, 200, structuredClone(d) satisfies Corp200<"/v1/events/{event_id}/agent/decisions/{decision_id}/reject", "post">);
       }
     }
-    // Ce nu ține de agent (ocuparea, sosirile, inelele): serverul nu are încă endpoint-ul.
+    // Ce nu ține de agent (ocuparea, sosirile): serverul nu are încă endpoint-ul.
     return eroare(res, 404, "not_found");
   }
 

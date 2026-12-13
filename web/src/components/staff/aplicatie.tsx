@@ -38,6 +38,7 @@ import type { Selectie } from "@/lib/simulator";
 import { reiaDemo, reiaEchipa, schimba, schimbaCeasul } from "@/lib/stare-demo";
 import { cereriAcum, deschiseAdmin, inRezerva, vede } from "@/lib/cereri-acum";
 import { type Tura, tura as situatiaTurei } from "@/lib/tura";
+import { idCardPoarta } from "@/lib/spre-intrari";
 import { cn } from "@/lib/utils";
 import { type Seara, useSeara } from "./use-seara";
 
@@ -316,6 +317,31 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
     setSectiune("agent");
     window.scrollTo({ top: 0 });
   };
+  // Un rând din „Spre intrări” (harta drumului): cardul de personal al porții, în „Agent”.
+  const [cardPoarta, setCardPoarta] = useState<{ id: string; pana: number } | null>(null);
+  const laPoarta = (poarta: string) => {
+    setCardPoarta({ id: idCardPoarta(poarta), pana: Date.now() + 4000 });
+    setSectiune("agent");
+  };
+  // Pagina „Agent” își citește cardurile după ce apare: până atunci focusul stă pe titlul ei, apoi trece pe card.
+  // Dacă porțile nu sosesc în câteva secunde, rămâne pe titlu.
+  useEffect(() => {
+    if (!cardPoarta || peEcran !== "agent") return;
+    titlu.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
+    const id = setInterval(() => {
+      const card = document.getElementById(cardPoarta.id);
+      if (card) {
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: "center" });
+      }
+      if (card || Date.now() > cardPoarta.pana) {
+        clearInterval(id);
+        setCardPoarta(null);
+      }
+    }, 100);
+    return () => clearInterval(id);
+  }, [cardPoarta, peEcran]);
   const inapoiLaDecizie = () => {
     if (!dinDecizie) return;
     setDecizieAleasa(dinDecizie.decizieId);
@@ -357,6 +383,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
       onSelectie={(s) => setZonaAleasa(s?.fel === "zona" ? s.id : null)}
       alegere={null}
       agent={agentii}
+      laPoarta={cuAgent ? laPoarta : undefined}
     />
   );
 
