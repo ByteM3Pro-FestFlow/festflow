@@ -70,10 +70,35 @@ R9. **`inputs`**, în această ordine, fiecare doar dacă a intrat în rând: `a
     un `arriving_15m` vizibil, chiar dacă a câștigat măsurătoarea), `entry_share` (poarta este
     intrare în complex și `arriving_15m` se vede), `entries` (un tablou la zi a dat `entries_5m`),
     `queue` (un tablou la zi a dat `queue`), `operations` (un tablou la zi a dat culoarele și
-    angajații). `approach_zones` nu se folosește aici.
+    angajații). Cu `arrivals_source: approach_zones` (N5), în locul lui `entry_share` stă
+    `approach_zones`, în aceleași condiții.
 R10. `as_of` este „acum” pe ceasul evenimentului; `horizon_seconds` este 900. `simulated` este
     adevărat când ceasul este simulat, când sosirile sunt simulate sau când s-a folosit un tablou
     (unul la zi: doar el intră în cifre).
+
+Zonele de apropiere (#103), doar cu `APPROACH_ZONES_ENABLED` și cu cel puțin o zonă de apropiere
+în hartă; altfel răspunsul este cel de mai sus, cu `entry_share`. Intrarea fiecărui telefon pe drum
+o hotărăște `forecast.py` (regulile N2–N4); aici nu se numără niciun telefon.
+
+N5. **Sosirile din zonele de apropiere (`arrivals_source: approach_zones`).** Pentru fiecare
+    intrare în complex care ia parte la împărțire (aceleași ca la R4 și R8), `arriving_15m` =
+    telefoanele pe drum aflate pe un inel, a căror intrare este aceasta și care ajung înainte de
+    `as_of` plus 15 minute (aceeași regulă ca `arriving_15m` al inelelor și `next_15m`), prin
+    `forecast._estimate`, cu aceiași factori. O intrare spre care nu duce nicio zonă are zero
+    (arătat). `arrival_share` lipsește peste tot. O intrare închisă își păstrează cifra: oamenii
+    tot vin spre ea; `lanes_needed` și `staff_needed` rămân 0 (R7). Restul rândului (R1–R10) se
+    calculează ca mai sus din acest `arriving_15m`.
+N6. **Cifre ascunse cu `approach_zones`.** `arriving_15m` se ascunde la TOATE intrările, iar
+    rândurile cad pe intrările măsurate ca la R5 (`inputs` fără `arrivals`), când:
+    - `next_15m` al incintei este ascuns;
+    - o intrare are 1–9 telefoane care ajung în 15 minute;
+    - telefoanele așteptate de incintă în 15 minute fără intrare (`next_15m` al incintei minus
+      suma intrărilor) sunt 1–9. `next_15m` numără un set mai larg decât intrările: și pe cei pe
+      drum dincolo de ultimul inel și pe neplecații așteptați în fereastră. Telefoanele intrărilor
+      sunt o parte din el, deci diferența este exact cea care s-ar afla prin scădere;
+    - la o intrare, telefoanele pe drum spre ea care NU ajung în 15 minute (`on_the_way` din N3
+      minus cele care ajung) sunt 1–9, cât `gates[].on_the_way` se vede (N4 hotărăște întâi,
+      apoi N6 îi citește rezultatul).
 
 Cifrele de aici despre poartă (culoare, coadă, angajați) sunt operaționale și nu se ascund;
 doar `arriving_15m` este despre vizitatori și trece prin `estimates`.
@@ -197,6 +222,37 @@ def split(
     }
 
 
+def approach_split(
+    total: schemas.Estimate,
+    entrances: Iterable[str],
+    approach: forecast.GateApproach,
+) -> dict[str, tuple[float | None, schemas.Estimate]]:
+    """N5 și N6: `arriving_15m` al fiecărei intrări din zonele de apropiere, fără parte."""
+    entrances = list(entrances)
+    hidden = {gate_id: (None, schemas.Estimate(hidden=True)) for gate_id in entrances}
+    if total.hidden:
+        return hidden
+    tallies = {gate.gate_id: gate for gate in approach.gates}
+    zero = forecast.Tally()
+    arriving = {
+        gate_id: tallies[gate_id].arriving if gate_id in tallies else zero
+        for gate_id in entrances
+    }
+    if any(estimates.is_hidden(tally.devices) for tally in arriving.values()):
+        return hidden
+    if estimates.is_hidden(total.devices - sum(tally.devices for tally in arriving.values())):
+        return hidden
+    if approach.shown and any(
+        estimates.is_hidden(gate.on_the_way.devices - gate.arriving.devices)
+        for gate in approach.gates
+    ):
+        return hidden
+    return {
+        gate_id: (None, forecast._estimate(tally, approach.factors))
+        for gate_id, tally in arriving.items()
+    }
+
+
 def reported_share(share: float) -> float:
     """Partea arătată: două zecimale, jumătățile urcă, ca `estimates.rounded`."""
     return estimates.rounded(share * 100) / 100
@@ -212,13 +268,15 @@ def _row(
     en_route: int,
     arrival: tuple[float | None, schemas.Estimate] | None,
     chosen: Settings,
+    source: str = "entry_share",
 ) -> schemas.GateStaffingRow:
     share, arriving = arrival if arrival is not None else (None, None)
     shows_arrivals = arriving is not None and not arriving.hidden
     forecast_per_minute = arriving.people / 15 if shows_arrivals else 0.0
     used = {
         "arrivals": shows_arrivals,
-        "entry_share": shows_arrivals,
+        "approach_zones": shows_arrivals and source == "approach_zones",
+        "entry_share": shows_arrivals and source == "entry_share",
         "entries": known is not None,
         "queue": known is not None,
         "operations": known is not None,
@@ -228,7 +286,7 @@ def _row(
         "name": gate.name,
         "zone_id": gate.zone_id,
         "arriving_15m": arriving,
-        "arrival_share": reported_share(share) if shows_arrivals else None,
+        "arrival_share": reported_share(share) if shows_arrivals and share is not None else None,
         "inputs": _inputs(*used.items()),
     }
     if known is None:
@@ -269,8 +327,10 @@ def staffing(
     shown: Picture | None,
     total: schemas.Estimate,
     arrivals_simulated: bool,
+    approach: forecast.GateApproach | None = None,
 ) -> schemas.GateStaffing:
-    """Răspunsul întreg, fără bază de date: porțile pentru public, tabloul și sosirile incintei."""
+    """Răspunsul întreg, fără bază de date: porțile pentru public, tabloul și sosirile incintei;
+    cu `approach` (N5–N6), sosirile pe intrări vin din zonele de apropiere."""
     fresh = shown if shown is not None and shown.fresh else None
     chosen = settings(fresh)
     known = {gate.gate_id: gate for gate in fresh.body.gates} if fresh else {}
@@ -286,17 +346,21 @@ def staffing(
         for gate in gates
         if gate.zone_id == perimeter_id and (fresh is None or gate.gate_id in known)
     ]
-    arrivals = split(
-        total,
-        {gate_id: known[gate_id].entries_5m if gate_id in known else 0 for gate_id in entrances},
-        {gate_id: known[gate_id].open if gate_id in known else True for gate_id in entrances},
-    )
+    source = "entry_share" if approach is None else "approach_zones"
+    if approach is None:
+        arrivals = split(
+            total,
+            {gate_id: known[gate_id].entries_5m if gate_id in known else 0 for gate_id in entrances},
+            {gate_id: known[gate_id].open if gate_id in known else True for gate_id in entrances},
+        )
+    else:
+        arrivals = approach_split(total, entrances, approach)
     return schemas.GateStaffing.of(
         event_id=event_id,
         as_of=clock.now,
         simulated=clock.simulated or arrivals_simulated or fresh is not None,
         horizon_seconds=HORIZON_SECONDS,
-        arrivals_source="entry_share",
+        arrivals_source=source,
         operations_status="ok" if fresh else "no_data",
         operations_as_of=shown.as_of if shown is not None else None,
         target_wait_seconds=chosen.target_wait_seconds,
@@ -310,6 +374,7 @@ def staffing(
                 en_route.get(gate.gate_id, 0),
                 arrivals.get(gate.gate_id),
                 chosen,
+                source,
             )
             for gate in gates
         ],
@@ -344,6 +409,7 @@ async def get_gate_staffing(engine: AsyncEngine, event_id: str) -> schemas.GateS
         gates = public_gates(await sensors.load_gates(connection, event_id, now))
         shown = await operations.latest(connection, event_id, now)
     arrivals = await forecast.get_arrivals(engine, event_id)
+    approach = await forecast.get_gate_approach(engine, event_id)
     return staffing(
-        event_id, now, perimeter_id, gates, shown, arrivals.next_15m, arrivals.simulated
+        event_id, now, perimeter_id, gates, shown, arrivals.next_15m, arrivals.simulated, approach
     )

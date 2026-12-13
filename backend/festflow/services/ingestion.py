@@ -1,4 +1,10 @@
-"""Primirea loturilor de evenimente de locație și de citiri de senzor."""
+"""Primirea loturilor de evenimente de locație și de citiri de senzor.
+
+Zona de apropiere a unui `approach` (`approach_zone_id`) se păstrează exact cum a venit, dar doar
+dacă harta are un element `kind: approach_zone` cu acel `id`; un id necunoscut hărții se păstrează
+ca NULL, iar evenimentul este primit ca înainte (contractul: „se tratează ca lipsă”). Nicio
+coordonată nu se păstrează pentru un `approach`.
+"""
 
 from typing import Any
 from uuid import UUID
@@ -10,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from festflow import schemas
 from festflow.models import Device, LocationEvent, QueueReading, Sensor, SensorReading, Zone
-from festflow.services import evening_lock, queues
+from festflow.services import content, evening_lock, queues
 
 # Contractul cere un `id` în fiecare refuz, dar un element stricat poate să nu aibă unul.
 NO_ID = UUID(int=0)
@@ -30,6 +36,8 @@ def _id_of(item: Any, key: str = "id") -> UUID:
 
 def _row(event: schemas.LocationEvent) -> dict[str, Any]:
     position = getattr(event, "position", None)
+    zone = getattr(event, "approach_zone_id", None)
+    known = {zone_id for zone_id, _ in content.map_approach_zones()}
     return {
         "id": event.id,
         "device_id": event.device_id,
@@ -41,6 +49,7 @@ def _row(event: schemas.LocationEvent) -> dict[str, Any]:
         "accuracy_m": position and position.accuracy_m,
         "distance_m": getattr(event, "distance_m", None),
         "eta_seconds": getattr(event, "eta_seconds", None),
+        "approach_zone_id": zone if zone in known else None,
     }
 
 

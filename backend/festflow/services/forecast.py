@@ -124,6 +124,29 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
   inelului (`on_the_way` minus `arriving_15m`) are 1–9, fiindcă s-ar afla prin scădere, și când
   `on_the_way` este ascuns și sosesc telefoane, fiindcă l-ar da de gol. Apoi aceeași regulă
   între inele: dacă a rămas un singur `arriving_15m` ascuns, se ascunde și cel mai mic vizibil.
+- **Intrarea spre care vine un telefon** (zonele de apropiere, #103). Regulile sunt numerotate ca
+  în tichet; cifrele apar doar cu `APPROACH_ZONES_ENABLED` și doar dacă harta are cel puțin o
+  zonă de apropiere. Altfel răspunsurile sunt cele de dinainte.
+  N2. Doar pentru un telefon pe drum (`Guest.state(now) == ON_THE_WAY`). Intrarea lui este
+      `gate_id` al zonei numite de ULTIMUL lui `approach` cu zonă păstrată, dintre semnalele
+      serii trimise după ultima ieșire și până la `now`, în ordinea momentului (aceleași semnale
+      și aceeași ordine ca pentru inel și ETA). Un `approach` de după, fără zonă, schimbă inelul
+      și păstrează intrarea; unul care numește altă zonă schimbă intrarea. Fără un asemenea
+      semnal, telefonul nu are intrare. O zonă care duce spre o poartă care nu este intrare în
+      complex a evenimentului (perimetrul, fără intrarea personalului) nu dă nicio intrare.
+  N3. `gates` pe `/approach-rings`: câte un element pentru fiecare intrare în complex spre care
+      duce cel puțin o zonă de apropiere din hartă, în ordinea porților din hartă. `on_the_way`
+      numără telefoanele pe drum aflate pe un inel (cel de dincolo de ultimul inel nu este pe
+      niciun inel și la nicio intrare) a căror intrare este aceasta, prin `_estimate`, cu
+      aceiași factori ca inelele.
+  N4. **Cifre ascunse pe intrări.** `on_the_way` se ascunde la TOATE intrările când: o intrare
+      are 1–9 telefoane; telefoanele de pe inele fără intrare sunt 1–9 în total; pe un inel,
+      cele fără intrare sunt 1–9; sau un inel are `on_the_way` ascuns (după regula
+      complementului) și telefoanele cu intrare nu sunt zero. Zero se arată zero. Inelele nu se
+      schimbă: aceleași cifre și aceeași ascundere, cu sau fără zone.
+  Numărătoarea pe intrări și ascunderea sunt funcții pure: `Guest.gate`, `_rings`,
+  `_gates_hidden`. `/gate-staffing` citește de aici sosirile pe intrări (`get_gate_approach`),
+  cu regulile N5–N6 la începutul fișierului `gate_staffing.py`.
 - **Scalarea** trece doar prin `_factors`: factorul publicului cu bilet din seara cerută, așa cum
   este acum, aplicat tuturor intervalelor, și celor trecute, ca în `visitor-split`. Cât porțile
   nu au numărat destul, factorul este 1; când apare, toate cele trei curbe cresc împreună.
@@ -133,7 +156,7 @@ import asyncio
 import time
 from bisect import bisect_left, bisect_right
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from fractions import Fraction
@@ -143,7 +166,7 @@ from uuid import UUID
 from sqlalchemy import Row, select
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from festflow import schemas
+from festflow import config, schemas
 from festflow.errors import not_found
 from festflow.models import (
     Artist,
@@ -154,7 +177,7 @@ from festflow.models import (
     Preference,
     Ticket,
 )
-from festflow.services import estimates, figures, sensors
+from festflow.services import content, estimates, figures, sensors
 from festflow.services.clock import Clock
 from festflow.services.figures import INTERVAL, Snapshot
 from festflow.services.visits import Visit, until
@@ -218,6 +241,8 @@ class Guest:
     eta: list[datetime] = field(default_factory=list)
     distance: list[int] = field(default_factory=list)
     """Distanța fiecărui `approach`, în metri, în aceeași ordine ca `sent`."""
+    zones: list[str | None] = field(default_factory=list)
+    """Zona de apropiere păstrată a fiecărui `approach`, în aceeași ordine ca `sent`."""
 
     def state(self, moment: datetime) -> tuple[int, datetime | None]:
         """Starea la un moment dat și, pentru cine e pe drum, ora la care ajunge."""
@@ -234,6 +259,21 @@ class Guest:
                 return GONE, None
             return ON_THE_WAY, max(arrival, moment)
         return (NOT_DEPARTED if left is None else GONE), None
+
+    def gate(self, moment: datetime, zone_gates: Mapping[str, str]) -> str | None:
+        """N2: intrarea spre care vine un telefon pe drum, din ultimul `approach` cu zonă trimis
+        după ultima ieșire; `zone_gates` ține doar zonele care duc spre o intrare în complex."""
+        left = None
+        index = bisect_right(self.stay_starts, moment) - 1
+        if index >= 0:
+            left = self.stays[index].end
+        for index in range(bisect_right(self.sent, moment) - 1, -1, -1):
+            if left is not None and self.sent[index] <= left:
+                break
+            zone = self.zones[index] if index < len(self.zones) else None
+            if zone is not None:
+                return zone_gates.get(zone)
+        return None
 
     def last_distance(self, moment: datetime) -> int:
         """Distanța ultimului `approach` de până la un moment; doar pentru cine este pe drum."""
@@ -318,6 +358,30 @@ class Ring:
 
 
 @dataclass(frozen=True)
+class GateTally:
+    """O intrare în complex înainte de scalare: cine vine spre ea și cine ajunge în 15 minute."""
+
+    gate_id: str
+    on_the_way: Tally
+    arriving: Tally
+
+
+@dataclass(frozen=True)
+class Approach:
+    """N2–N4, înainte de scalare."""
+
+    gates: list[GateTally]
+    """Toate intrările în complex ale evenimentului, în ordinea din hartă, și cele fără zonă."""
+    zoned: list[str]
+    """Intrările spre care duce cel puțin o zonă: elementele lui `gates` din `/approach-rings`."""
+    hidden: bool
+    """N4: `on_the_way` ascuns la toate intrările."""
+
+
+NO_APPROACH = Approach(gates=[], zoned=[], hidden=False)
+
+
+@dataclass(frozen=True)
 class Outlook:
     """Tot ce întorc cele două endpoint-uri, înainte de ascundere și de scalare."""
 
@@ -346,6 +410,7 @@ class Outlook:
     rings: list[Ring]
     """De la cel mai depărtat la cel mai apropiat."""
     puppets: list[schemas.PuppetApproach]
+    approach: Approach = NO_APPROACH
 
 
 async def _performances(connection: AsyncConnection, event_id: str) -> list[Row]:
@@ -421,7 +486,7 @@ async def _guests(
         )
         guest.stay_starts = [visit.start for visit in guest.stays]
 
-    signals: dict[UUID, list[tuple[datetime, datetime, int]]] = {}
+    signals: dict[UUID, list[tuple[datetime, datetime, int, str | None]]] = {}
     rows = await connection.execute(
         select(
             LocationEvent.device_id,
@@ -429,30 +494,43 @@ async def _guests(
             LocationEvent.time_basis,
             LocationEvent.distance_m,
             LocationEvent.eta_seconds,
+            LocationEvent.approach_zone_id,
         ).where(LocationEvent.type == "approach", until(clock, LocationEvent))
     )
     for row in rows:
         if row.device_id not in guests:
             continue
         sent = clock.to_event(row.occurred_at, row.time_basis)
-        if not since <= sent <= clock.now:
-            continue
         seconds = row.eta_seconds
         if seconds is None:
             seconds = (row.distance_m or 0) / FALLBACK_SPEED_MPS
         # Durata este pe ceasul semnalului, deci se adună înainte de trecerea pe ceasul serii.
         arrival = clock.to_event(row.occurred_at + timedelta(seconds=seconds), row.time_basis)
         signals.setdefault(row.device_id, []).append(
-            (sent, max(arrival, sent), row.distance_m or 0)
+            (sent, max(arrival, sent), row.distance_m or 0, row.approach_zone_id)
         )
     for device_id, items in signals.items():
-        guest = guests[device_id]
-        # La aceeași secundă rămâne semnalul cu sosirea cea mai târzie, oricum ar fi sosit.
-        items.sort()
-        guest.sent = [sent for sent, _, _ in items]
-        guest.eta = [arrival for _, arrival, _ in items]
-        guest.distance = [distance for _, _, distance in items]
+        _place(guests[device_id], items, since, clock.now)
     return guests
+
+
+def _place(
+    guest: Guest,
+    items: list[tuple[datetime, datetime, int, str | None]],
+    since: datetime,
+    now: datetime,
+) -> None:
+    """Semnalele `approach` ale serii (de la `since` până la `now`), în ordinea momentului:
+    `(trimis, sosire, distanță, zonă)`, toate pe ceasul evenimentului."""
+    # La aceeași secundă rămâne semnalul cu sosirea cea mai târzie, oricum ar fi sosit.
+    items = sorted(
+        (item for item in items if since <= item[0] <= now),
+        key=lambda item: (item[0], item[1], item[2], item[3] or ""),
+    )
+    guest.sent = [sent for sent, _, _, _ in items]
+    guest.eta = [arrival for _, arrival, _, _ in items]
+    guest.distance = [distance for _, _, distance, _ in items]
+    guest.zones = [zone for _, _, _, zone in items]
 
 
 def _mark_groups(guests: list[Guest], ends: list[datetime], starts_at: datetime) -> None:
@@ -569,16 +647,40 @@ def _with_complement(counts: Sequence[int], hidden: list[bool]) -> list[bool]:
     return hidden
 
 
-def _rings(
-    guests: dict[UUID, Guest], thresholds: Sequence[int], now: datetime, evening_over: bool
-) -> tuple[list[Ring], list[schemas.PuppetApproach]]:
-    """Telefoanele de pe drum, pe inele, și marionetele dintre ele.
+def _gates_hidden(rings: Sequence[Ring], loose: Sequence[int], gates: Sequence[int]) -> bool:
+    """N4: dacă `on_the_way` se ascunde la toate intrările.
 
-    „Pe drum” este starea din `Guest.state`, aceeași ca pe carduri și în sosiri.
+    `loose` sunt telefoanele fără intrare de pe fiecare inel, în ordinea inelelor; `gates`,
+    telefoanele fiecărei intrări."""
+    return (
+        any(estimates.is_hidden(number) for number in gates)
+        or estimates.is_hidden(sum(loose))
+        or any(estimates.is_hidden(number) for number in loose)
+        or (any(ring.hidden for ring in rings) and sum(gates) > 0)
+    )
+
+
+def _rings(
+    guests: dict[UUID, Guest],
+    thresholds: Sequence[int],
+    now: datetime,
+    evening_over: bool,
+    entrances: Sequence[str] = (),
+    zone_gates: Mapping[str, str] | None = None,
+) -> tuple[list[Ring], list[schemas.PuppetApproach], Approach]:
+    """Telefoanele de pe drum, pe inele, și marionetele dintre ele; apoi, pe aceleași telefoane,
+    intrările spre care vin (N2–N4).
+
+    „Pe drum” este starea din `Guest.state`, aceeași ca pe carduri și în sosiri. `entrances`
+    sunt intrările în complex, în ordinea din hartă; `zone_gates`, zonele care duc spre ele.
     """
+    zone_gates = zone_gates or {}
     nearest_first = sorted(set(thresholds))
     on_the_way = dict.fromkeys(nearest_first, Tally())
     arriving = dict.fromkeys(nearest_first, Tally())
+    loose = dict.fromkeys(nearest_first, 0)
+    gate_on = dict.fromkeys(entrances, Tally())
+    gate_arriving = dict.fromkeys(entrances, Tally())
     puppets = []
     for device_id, guest in guests.items():
         if evening_over:
@@ -591,8 +693,16 @@ def _rings(
             continue
         ring = nearest_first[index]
         on_the_way[ring] = on_the_way[ring].plus()
-        if arrival < now + RING_AHEAD:
+        soon = arrival < now + RING_AHEAD
+        if soon:
             arriving[ring] = arriving[ring].plus()
+        gate = guest.gate(now, zone_gates)
+        if gate in gate_on:
+            gate_on[gate] = gate_on[gate].plus()
+            if soon:
+                gate_arriving[gate] = gate_arriving[gate].plus()
+        else:
+            loose[ring] += 1
         if guest.puppet:
             puppets.append(
                 schemas.PuppetApproach(
@@ -622,7 +732,17 @@ def _rings(
         Ring(ring, on_the_way[ring], arriving[ring], hidden[index], soon_hidden[index])
         for index, ring in enumerate(order)
     ]
-    return rings, puppets
+    zoned = set(zone_gates.values())
+    approach = Approach(
+        gates=[GateTally(gate, gate_on[gate], gate_arriving[gate]) for gate in entrances],
+        zoned=[gate for gate in entrances if gate in zoned],
+        hidden=_gates_hidden(
+            rings,
+            [loose[ring] for ring in order],
+            [gate_on[gate].devices for gate in entrances if gate in zoned],
+        ),
+    )
+    return rings, puppets, approach
 
 
 def _outlook(
@@ -632,6 +752,7 @@ def _outlook(
     guests: dict[UUID, Guest],
     factors: estimates.Factors,
     thresholds: Sequence[int] = (),
+    entrances: Sequence[str] = (),
 ) -> Outlook:
     now = snapshot.clock.now
     tonight = [row for row in performances if row.evening == night.evening]
@@ -664,7 +785,12 @@ def _outlook(
     staying = only_present = only_arriving = 0
 
     _mark_groups(everyone, ends, night.starts_at)
-    rings, puppets = _rings(guests, thresholds, now, evening_over)
+    zone_gates = {
+        zone: gate for zone, gate in content.map_approach_zones() if gate in set(entrances)
+    }
+    rings, puppets, approach = _rings(
+        guests, thresholds, now, evening_over, entrances, zone_gates
+    )
 
     for guest in everyone:
         leaves_at = guest.leaves_at
@@ -789,7 +915,19 @@ def _outlook(
         artist_ids=frozenset(row.artist_id for row in performances),
         rings=rings,
         puppets=puppets,
+        approach=approach,
     )
+
+
+def _entrances(snapshot: Snapshot) -> list[str]:
+    """Intrările în complex ale evenimentului (perimetrul, fără intrarea personalului, ca în
+    `gate_staffing`), în ordinea porților din hartă."""
+    found = {
+        gate.sensor.gate_id
+        for gate in snapshot.gates
+        if gate.access != "staff" and gate.sensor.zone_id == snapshot.perimeter_id
+    }
+    return [gate_id for gate_id, _ in content.map_gates() if gate_id in found]
 
 
 async def _load(engine: AsyncEngine, event_id: str, evening: date | None) -> Outlook:
@@ -803,7 +941,13 @@ async def _load(engine: AsyncEngine, event_id: str, evening: date | None) -> Out
             select(Event.approach_thresholds_m).where(Event.id == event_id)
         )
     return _outlook(
-        snapshot, night, performances, guests, _factors(snapshot, night), thresholds or ()
+        snapshot,
+        night,
+        performances,
+        guests,
+        _factors(snapshot, night),
+        thresholds or (),
+        _entrances(snapshot),
     )
 
 
@@ -950,11 +1094,54 @@ async def get_arrivals(
     )
 
 
+def approach_zones_on() -> bool:
+    """Cifrele pe intrări apar doar cu `APPROACH_ZONES_ENABLED` și cu zone de apropiere în hartă."""
+    return config.APPROACH_ZONES_ENABLED and bool(content.map_approach_zones())
+
+
+def _approach_gates(outlook: Outlook) -> list[schemas.ApproachGate] | None:
+    """N3–N4: `gates` din `/approach-rings`, sau `None` când nu apare."""
+    if not approach_zones_on():
+        return None
+    names = dict(content.map_gates())
+    approach = outlook.approach
+    return [
+        schemas.ApproachGate.of(
+            gate_id=gate.gate_id,
+            name=names.get(gate.gate_id),
+            on_the_way=_estimate(gate.on_the_way, outlook.factors, approach.hidden),
+        )
+        for gate in approach.gates
+        if gate.gate_id in approach.zoned
+    ]
+
+
+@dataclass(frozen=True)
+class GateApproach:
+    """Ce citește `gate_staffing` (N5–N6) despre intrări, înainte de scalare."""
+
+    gates: list[GateTally]
+    shown: bool
+    """Dacă `gates[].on_the_way` se vede pe `/approach-rings` (N4)."""
+    factors: estimates.Factors
+
+
+async def get_gate_approach(engine: AsyncEngine, event_id: str) -> GateApproach | None:
+    """Intrările serii în curs, din același calcul ca `/arrivals`; `None` fără zone de apropiere
+    sau cu `APPROACH_ZONES_ENABLED` oprit."""
+    if not approach_zones_on():
+        return None
+    outlook = await _shared.outlook(engine, event_id, None)
+    return GateApproach(
+        gates=outlook.approach.gates, shown=not outlook.approach.hidden, factors=outlook.factors
+    )
+
+
 async def get_approach_rings(
     engine: AsyncEngine, event_id: str, evening: date | None = None
 ) -> schemas.ApproachRings:
     outlook = await _shared.outlook(engine, event_id, evening)
-    return schemas.ApproachRings(
+    return schemas.ApproachRings.of(
         event_id=event_id,
         evening=outlook.night.evening,
         as_of=outlook.now,
@@ -967,5 +1154,6 @@ async def get_approach_rings(
             )
             for ring in outlook.rings
         ],
+        gates=_approach_gates(outlook),
         puppets=outlook.puppets,
     )
