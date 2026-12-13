@@ -4,7 +4,7 @@ from fastapi import Body, Query
 
 from festflow import schemas
 from festflow.api import Engine, errors, v1_router
-from festflow.services import clock, commands, operations, simulation
+from festflow.services import clock, commands, decisions, operations, simulation
 
 router = v1_router("simulare")
 
@@ -72,6 +72,8 @@ async def notify_puppet(device_id: schemas.Uuid, engine: Engine) -> schemas.Pupp
 async def set_simulation_operations(body: schemas.OperationsUpdate, engine: Engine) -> None:
     # Un tablou mai vechi din aceeași rulare se ignoră și primește tot 204.
     await operations.store(engine, body)
+    # După commit: propunerile altei rulări expiră, iar o eroare aici nu schimbă răspunsul.
+    await decisions.tick_quietly(engine, body.event_id)
 
 
 @router.get(
@@ -95,11 +97,15 @@ async def list_simulation_commands(
 async def report_command_result(
     command_id: schemas.Uuid, result: Annotated[schemas.CommandResult, Body()], engine: Engine
 ) -> schemas.SimulationCommand:
-    return await commands.report(engine, command_id, result)
+    command = await commands.report(engine, command_id, result)
+    # După commit: acțiunea comenzii trece în starea ei; o eroare aici nu schimbă răspunsul.
+    await decisions.tick_quietly(engine, command.event_id)
+    return command
 
 
 @router.post(
     "/simulation/reset", operation_id="resetSimulation", status_code=204, responses=errors()
 )
 async def reset_simulation(engine: Engine) -> None:
+    # Anunțul golirii (`live.announce_reset`, și pentru decizii) îl face serviciul, după commit.
     await simulation.reset(engine)

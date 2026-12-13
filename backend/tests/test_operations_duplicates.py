@@ -1,7 +1,7 @@
 """Un tablou în care același loc apare de două ori în aceeași listă este respins întreg cu 422.
 
-Poarta în `gates`, locul (fel și id) în `posts`, standul în `stands` și `id`-ul în `incidents`
-apar o singură dată; altfel cifrele de mai departe ar număra de două ori.
+Poarta în `gates`, locul (fel și id) în `posts`, standul în `stands`, `id`-ul în `incidents` și
+rolul în `staff_pool` apar o singură dată; altfel cifrele de mai departe ar număra de două ori.
 """
 
 import copy
@@ -25,6 +25,7 @@ REPEATS = {
     "incident": (
         "incidents", 0, operations.DuplicatePlace("incidents[3].id", "incident", "incident-2"),
     ),
+    "role": ("staff_pool", 0, operations.DuplicatePlace("staff_pool[3].role", "role", "gate")),
 }  # fmt: skip
 
 
@@ -72,6 +73,8 @@ def test_the_error_names_only_the_place():
     error = operations.duplicate_place_error(REPEATS["gate"][2])
     assert (error.status, error.code) == (422, "invalid")
     assert error.message == "gates[3].gate_id: poarta poarta-arena apare de două ori în tablou."
+    error = operations.duplicate_place_error(REPEATS["role"][2])
+    assert error.message == "staff_pool[3].role: rolul gate apare de două ori în tablou."
 
 
 @pytest.mark.parametrize("name", REPEATS)

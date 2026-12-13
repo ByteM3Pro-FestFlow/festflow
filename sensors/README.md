@@ -118,6 +118,17 @@ python3 sensors/festflow_sensor.py --replay sensors/tests/recordings/poarta-1.js
 
 `--truth` scrie în înregistrare ce s-a numărat de mână, iar `--replay` arată eroarea față de el. `--accept` blochează cifrele de azi: de acum, `tests/test_recordings.py` cere ca reluarea să dea exact aceste cifre, deci pică dacă o schimbare din `gate.py` sau `bar.py` schimbă numărătoarea. Dacă schimbarea e voită (o îmbunătățire), înregistrarea se acceptă din nou. Un minut de înregistrare are cam 10 KiB comprimat. `sim-gate` și `sim-bar` din `tests/recordings/` sunt făcute de simulator (`python3 tests/test_recordings.py --make-samples`), nu de senzori reali.
 
+### Calibrarea pentru oameni care trec împreună
+
+Numărarea a doi sau trei oameni dintr-o singură întrerupere a razei se verifică pe patru înregistrări scurte, fiecare cu `--truth`:
+
+1. 20 de treceri singure, în ambele sensuri: nicio trecere nu are voie să iasă dublă.
+2. 10 treceri câte doi, umăr la umăr, la distanțe diferite între ei: arată de la ce distanță îi mai desparte radarul.
+3. 10 treceri câte doi în șir lipit: dau lungimea de la care se pornește `TRAIN_MM` în `gate.py` (acum 0, adică oprit).
+4. 10 treceri în care unul intră când altul iese.
+
+`/data` arată, pe lângă totaluri: `now` (câți oameni vede radarul în dreptul razei), `groups` (întreruperi cu doi sau trei oameni), `inferred` (treceri văzute de un singur senzor sau deduse) și `saturated` (trei ținte în trecere: cifra este un minim).
+
 ## Cod și teste
 
 | Fișier | Ce ține |
@@ -154,7 +165,8 @@ Dacă schimbi forma răspunsului `/data`, schimbă și `ios/Sources/SensorData.s
 ## Limite
 
 - Codul nu a fost încă rulat pe senzorii reali, iar aplicația nu a fost încă instalată pe un iPhone: pragurile din `gate.py` și `bar.py`, semnul axei x a radarului și citirea laserului trebuie verificate pe Pi.
-- Doi oameni unul lângă altul pot fi numărați ca unul.
+- Doi sau trei oameni care trec împreună sunt numărați separat doar dacă radarul îi vede ca ținte diferite; cât de aproape pot fi unul de altul ca să-i mai despartă nu s-a măsurat încă pe radarul real. Doi oameni lipiți, văzuți ca o singură țintă, rămân o trecere: regula pentru șir (`TRAIN_MM` din `gate.py`) este oprită până la calibrare.
+- Cu trei ținte în trecere radarul este la limită: cifra este un minim, iar `saturated` din `/data` o spune.
 - Radarul vede cel mult trei ținte; o coadă de peste 4–6 oameni iese subnumărată.
 - Coada de citiri netrimise stă în memorie: se pierde dacă Pi-ul repornește.
 - Laserul VL53L0X măsoară o singură distanță, nu o imagine de adâncime. O imagine reală ar cere un senzor ToF cu mai multe zone, de exemplu VL53L5CX (8×8).

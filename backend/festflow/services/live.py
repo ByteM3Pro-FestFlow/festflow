@@ -238,6 +238,22 @@ def publish(event_id: str, name: str, data: schemas.Output) -> None:
     LISTENERS.publish(event_id, name, data)
 
 
+async def announce_reset(engine: AsyncEngine) -> None:
+    """După golirea serii (după `commit`): un singur `operations_updated` la fiecare conexiune
+    deschisă, cu `operations.RESET_TOPICS` (toate subiectele din contract, printre care
+    `decisions`), ca panoul să recitească tabloul și lista deciziilor, golite. Este singurul anunț
+    al golirii.
+
+    Se trimite și fără tablou, la orice eveniment cu panouri deschise: contractul anunță golirea,
+    nu doar dispariția tabloului. Tura care vede apoi tabloul lipsă nu mai trimite nimic.
+    """
+    async with engine.connect() as connection:
+        now = (await event_clock.current(connection)).now
+    message = schemas.OperationsUpdated(as_of=now, topics=list(operations.RESET_TOPICS))
+    for event_id in list(LISTENERS.queues):
+        publish(event_id, "operations_updated", message)
+
+
 async def _agent(hub: LiveHub, event_id: str) -> str:
     """Starea agentului, ca la `GET .../agent/mode`; fără rând, cea implicită."""
     # Importul stă aici: `agent_state` publică prin acest modul.
@@ -298,7 +314,8 @@ async def _ticks(hub: LiveHub, event_id: str, queue: asyncio.Queue[str]) -> Asyn
                 ),
             )
         # Un tablou nou (sau unul care a trecut între la zi și vechi) se anunță o dată pe tură,
-        # deci cel mult o dată pe secundă oricâte sosesc; unul ignorat nu schimbă nimic.
+        # deci cel mult o dată pe secundă oricâte sosesc; unul ignorat nu schimbă nimic. Un tablou
+        # dispărut (golirea serii) l-a anunțat deja `announce_reset`, prin coadă.
         if (picture := frame.picture) is None:
             pictured = None
         elif (shown := (picture.run_id, picture.as_of, picture.fresh, picture.body)) != pictured:

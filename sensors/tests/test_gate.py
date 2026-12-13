@@ -17,13 +17,14 @@ def unit(laser=True, **cfg):
         u.set_laser_present()
     return u
 
-def play(u, seconds, walkers, radar=True, laser=True):
-    """walkers: funcții de timp care întorc (x, y) sau None."""
+def play(u, seconds, walkers, radar=True, laser=True, seen=None):
+    """walkers: funcții de timp care întorc (x, y) sau None. seen: pe care îi vede radarul (implicit pe toți)."""
     t0 = now[0]
     while now[0] - t0 < seconds:
         pos = [p for p in (w(now[0] - t0) for w in walkers) if p]
         if radar:
-            u.on_radar([{"i": i + 1, "x": int(x), "y": int(y), "s": 100, "r": 360} for i, (x, y) in enumerate(pos[:3])])
+            vis = pos if seen is None else [p for p in (w(now[0] - t0) for w in seen) if p]
+            u.on_radar([{"i": i + 1, "x": int(x), "y": int(y), "s": 100, "r": 360} for i, (x, y) in enumerate(vis[:3])])
         if laser:
             u.on_laser(min((int(y) for x, y in pos if abs(x) < 180), default=9999))
         u.tick()
@@ -90,4 +91,49 @@ u = unit(); u.set_cfg({"gate_w": "99999", "mode": "nope", "gate_swap": "x"})
 check(u.cfg["gate_w"] == 1900 and u.cfg["mode"] == "gate" and u.cfg["gate_swap"] == 0, "bad /set values clamped or ignored")
 u = unit(); u.set_cfg({"mode": "bar"}); play(u, 2, [walk(-1500, 1500)])
 check(counts(u) == (0, 0, 0) and "bar" in u.snapshot() and not u.healthy(), "bar mode does not count or report the gate")
+
+# ---- mai mulți oameni în aceeași întrerupere a razei ----
+import gate
+u = unit(); play(u, 5, [walk(-1500, 1500, y=500), walk(-1500, 1500, y=950)])
+s = u.gate.snapshot()
+check(counts(u) == (2, 0, 0) and s["groups"] == 1 and s["inferred"] == 0 and s["last"][0]["n"] == 2,
+      f"two people side by side are two entries -> {counts(u)}")
+u = unit(); play(u, 5, [walk(-1500, 1500, y=500), walk(-1500, 1500, y=950, start=0.3)])
+check(counts(u) == (2, 0, 0), f"side by side, one half a step behind -> {counts(u)}")
+u = unit(); play(u, 5, [walk(-1500, 1500, y=500), walk(1500, -1500, y=950)])
+check(counts(u) == (1, 1, 0), f"one enters while another leaves: one entry and one exit -> {counts(u)}")
+u = unit(); play(u, 5, [walk(-1500, 1500, y=400), walk(-1500, 1500, y=700), walk(-1500, 1500, y=1000)])
+s = u.gate.snapshot()
+check(counts(u) == (3, 0, 0) and s["saturated"], f"three abreast are three, and the count is marked as a minimum -> {counts(u)}")
+u = unit(); play(u, 5, [walk(-1500, 1500, y=700)])
+check(not u.gate.snapshot()["saturated"], "one person does not mark the count as a minimum")
+u = unit(); play(u, 5, [walk(-1500, 1500, y=700), walk(-1500, 1500, y=780)])
+check(counts(u) == (1, 0, 0), f"one person seen by the radar as two close targets counts once -> {counts(u)}")
+u = unit(); play(u, 5, [walk(-1500, 1500, y=500), lambda t: (300, 950)])
+check(counts(u) == (1, 0, 0), f"someone standing beside the beam is not added to the one who passes -> {counts(u)}")
+def steps_in_and_back(t):                       # intră în rază, trece puțin de ea și se întoarce
+    if t < 1.7: return (-1500 + t * 1000, 950)
+    if t < 3.4: return (200 - (t - 1.7) * 1000, 950)
+u = unit(); play(u, 6, [steps_in_and_back])
+check(counts(u) == (0, 0, 0), f"someone who steps through the beam and comes back did not pass -> {counts(u)}")
+u = unit(); play(u, 6, [walk(-1500, 1500, y=500, start=0.2), steps_in_and_back])
+check(counts(u) == (1, 0, 0), f"...and is not added to the one who passes at the same time -> {counts(u)}")
+u = unit(); play(u, 5, [walk(-1500, 1500)], radar=False)
+check(u.gate.snapshot()["inferred"] == 1, "a pass the radar did not see is marked as inferred")
+u = unit(laser=False); play(u, 5, [walk(-1500, 1500)], laser=False)
+check(u.gate.snapshot()["inferred"] == 1, "radar only: every pass is marked as inferred")
+u = unit(); play(u, 1.5, [lambda t: (0, 500), lambda t: (-300, 900), lambda t: (0, 1600)])
+check(u.gate.snapshot()["now"] == 2, f"people in the passage right now: two, the third is behind it -> {u.gate.snapshot()['now']}")
+# șir lipit, văzut de radar ca o singură țintă: oprit implicit, pornit aici cu un prag
+first, second = walk(-1500, 1500), walk(-1500, 1500, start=0.45)
+u = unit(); play(u, 5, [first, second], seen=[first])
+check(counts(u) == (1, 0, 0), f"tight file with the rule off stays one pass -> {counts(u)}")
+gate.TRAIN_MM = 700
+u = unit(); play(u, 5, [first, second], seen=[first])
+check(counts(u) == (2, 0, 0) and u.gate.snapshot()["inferred"] == 1, f"tight file with the rule on: two, the second inferred -> {counts(u)}")
+u = unit(); play(u, 5, [walk(-1500, 1500)])
+check(counts(u) == (1, 0, 0), f"one person with the rule on is still one -> {counts(u)}")
+u = unit(); play(u, 10, [lingers])
+check(u.gate.snapshot()["total"] == 1, f"standing in the beam with the rule on is still one -> {counts(u)}")
+gate.TRAIN_MM = 0
 print("\nALL PASSED" if not fails else f"\n{fails} FAILED"); sys.exit(1 if fails else 0)

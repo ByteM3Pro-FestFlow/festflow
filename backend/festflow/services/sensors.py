@@ -16,6 +16,16 @@ concert și cele de după 06:00. Fereastra `[opens_at, closes_at)` vine din `fig
 citire exact la trecere ține de seara nouă. Totalurile și ambele părți ale factorului de scalare
 (reperul de la porți și eșantionul din telefoane) se numără pe aceeași fereastră. O citire care
 ține de seară se numără întreagă, chiar dacă intervalul ei a început înaintea ferestrei.
+
+Regula perechii, pentru `sample_entries` și `reference_count` (factorul și `basis` nu se schimbă,
+deci nici vreo cifră în oameni):
+- Când cele două publicuri se numără separat și unul are 1–9 telefoane în eșantion sau 1–9
+  telefoane în perimetru la `now` (cele pe care ocuparea le ascunde), ambele eșantioane se
+  ascund: din `devices_inside` minus eșantionul unui public ar ieși celălalt. Un public cu zero
+  telefoane nu ascunde nimic. Cu factorul comun, din toate telefoanele, eșantionul este al
+  tuturor și regula nu se aplică.
+- Un factor `sensors` al cărui eșantion s-a ascuns astfel nu are `reference_count`: din reper și
+  factor ar ieși eșantionul.
 """
 
 import json
@@ -328,10 +338,10 @@ def scaling(
 
     counted = _reference(ticketed, opens_at, closes_at, end)
     zones = {gate.sensor.zone_id for gate in ticketed}
-    entries = _entries(
+    sampled = _entries(
         phones, ["ticket"], zones, opens_at, counted[1] if counted else end, closes_at
     )
-    ticket = _factor("ticket", counted and counted[0], *entries)
+    ticket = _factor("ticket", counted and counted[0], *sampled)
 
     counted = _reference(others, opens_at, closes_at, end)
     until = counted[1] if counted else end
@@ -351,7 +361,34 @@ def scaling(
         known = with_ticket * ticket.factor if devices >= estimates.MIN_GROUP else 0.0
         reference = max(counted[0] - known, 0.0)
     entries = _entries(phones, ["promenade"], {perimeter_id}, opens_at, until, closes_at)
-    return [ticket, _factor("promenade", reference, *entries)]
+    promenade = _factor("promenade", reference, *entries)
+    inside = _inside(phones, perimeter_id, now)
+    # Regula perechii, ca la `estimates.breakdown`: din `devices_inside` minus eșantionul unui
+    # public ar ieși celălalt public, iar un eșantion ascuns s-ar afla din reper și factor.
+    if any(map(estimates.is_hidden, (sampled[1], entries[1], *inside.values()))):
+        return [_without_sample(ticket), _without_sample(promenade)]
+    return [ticket, promenade]
+
+
+def _inside(
+    phones: Iterable[Phone], perimeter_id: str | None, now: datetime
+) -> dict[schemas.Audience, int]:
+    """Telefoanele din perimetru la `now`, pe public, ca la ocupare (`figures._present`)."""
+    return estimates.count(
+        phone.audience
+        for phone in phones
+        if any(visit.zone_id == perimeter_id and visit.includes(now) for visit in phone.visits)
+    )
+
+
+def _without_sample(scale: schemas.ScalingFactor) -> schemas.ScalingFactor:
+    """Același factor, fără eșantion și fără reper: din reper și factor ar ieși eșantionul."""
+    return schemas.ScalingFactor(
+        audience=scale.audience,
+        factor=scale.factor,
+        basis=scale.basis,
+        sample_entries=schemas.Count(hidden=True),
+    )
 
 
 def factors(scales: Iterable[schemas.ScalingFactor]) -> Factors:

@@ -41,7 +41,9 @@ Celelalte reguli:
 - `summary` este o propoziție în română, scrisă de cod după un șablon pe fel, cu numele de afișat
   al locului și cuvintele din `design/tokens.json`. Verbul se acordă cu numărul („este trimis 1”,
   „sunt trimiși 2”). Minutele sunt întregi, cu jumătățile în sus și cel puțin unul (61 s „1
-  minut”, 90 s „2 minute”). Vârful este al publicului cu bilet: curba prognozei îi numără doar
+  minut”, 90 s „2 minute”), la cozi și la vârf. Excepție: la `stale-data:location` sunt minutele
+  trecute de tot, rotunjite în jos (330 s „De 5 minute”, 450 s „De 7 minute”), iar sub un minut
+  „De mai puțin de un minut”. Vârful este al publicului cu bilet: curba prognozei îi numără doar
   pe ei.
 - **Văzută prima oară.** Tabelul `situation_problems`. La fiecare evaluare, într-o singură
   tranzacție: o problemă găsită acum și aflată în tabel își păstrează `first_seen_at`, iar
@@ -53,6 +55,10 @@ Celelalte reguli:
   eveniment, orice alt apel pentru el așteaptă fără să țină o conexiune. Toți cei care așteaptă
   când ea se termină împart O SINGURĂ evaluare următoare, pornită abia atunci: cifrele ei sunt
   citite după sosirea fiecăruia, iar nimeni nu primește o evaluare începută înainte să sosească.
+  Excepție: prognoza își păstrează propria citire comună timp de o secundă
+  (`forecast.SHARED_SECONDS`), deci părțile care vin din ea (`forecast_peak` și `arriving_15m`
+  al porților) pot fi cu cel mult aproximativ o secundă plus o încărcare mai vechi decât sosirea
+  celui care întreabă; evaluarea de după ea vede datele noi.
   Așa, o evaluare mai veche nu poate scrie după una mai nouă (și șterge o problemă care există),
   iar o evaluare ține cel mult două conexiuni (tranzacția ei și citirea serviciului de acum),
   oricâte panouri ar întreba deodată: 50 de apeluri costă 2–3 evaluări. O eroare ajunge la toți
@@ -72,12 +78,14 @@ Celelalte reguli:
 """
 
 import asyncio
+import math
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
-from sqlalchemy import Integer, cast, delete, func, select
+from sqlalchemy import Integer, cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -195,6 +203,13 @@ def count(value: int, one: str, many: str) -> str:
 def minutes(seconds: float) -> str:
     """Minute întregi, jumătățile în sus, cel puțin unul: 61 s „1 minut”, 90 s „2 minute”."""
     return count(max(1, estimates.rounded(seconds / 60)), "minut", "minute")
+
+
+def minutes_passed(seconds: float) -> str:
+    """Minutele trecute de tot, rotunjite în jos: 330 s „5 minute”, 450 s „7 minute”; sub un
+    minut, „mai puțin de un minut”."""
+    whole = math.floor(seconds / 60)
+    return "mai puțin de un minut" if whole < 1 else count(whole, "minut", "minute")
 
 
 def shown(figure: schemas.Estimate | None) -> bool:
@@ -468,7 +483,7 @@ def stale_location(
             id="stale-data:location",
             kind="stale_data",
             severity=0.5,
-            summary=f"De {minutes(freshness)} nu a mai sosit nicio locație de la telefoane.",
+            summary=f"De {minutes_passed(freshness)} nu a mai sosit nicio locație de la telefoane.",
             evidence=[
                 value("location.freshness_seconds", freshness, "data_quality", quality.as_of)
             ],
@@ -602,6 +617,42 @@ async def remember(
         },
     ).returning(SituationProblem.problem_id, SituationProblem.first_seen_at)
     return {row.problem_id: row.first_seen_at for row in await connection.execute(statement)}
+
+
+async def handled(connection: AsyncConnection, event_id: str) -> dict[str, float]:
+    """Gravitatea la care agentul s-a ocupat ultima oară de fiecare problemă de acum.
+
+    Doar problemele de care s-a ocupat (`agent_severity`); o problemă care a dispărut și a
+    reapărut are un rând nou, deci lipsește de aici.
+    """
+    rows = await connection.execute(
+        select(SituationProblem.problem_id, SituationProblem.agent_severity).where(
+            SituationProblem.event_id == event_id, SituationProblem.agent_severity.is_not(None)
+        )
+    )
+    return {row.problem_id: row.agent_severity for row in rows}
+
+
+async def mark_handled(
+    connection: AsyncConnection, event_id: str, severities: dict[str, float], decision_id: UUID
+) -> None:
+    """Agentul s-a ocupat de aceste probleme, la aceste gravități, prin decizia dată.
+
+    În tranzacția apelantului. Ia aceleași blocaje ca scrierea unei evaluări, în aceeași ordine
+    (`evening_lock.writing`, apoi blocajul evenimentului), deci cele două nu se pot bloca
+    reciproc pe rânduri. O problemă care nu mai are rând (a dispărut între timp) nu primește
+    unul: dacă reapare, este nouă și pentru agent.
+    """
+    await evening_lock.writing(connection)
+    await connection.execute(
+        select(func.pg_advisory_xact_lock(cast(SITUATION_KEY, Integer), func.hashtext(event_id)))
+    )
+    for problem_id, grade in sorted(severities.items()):
+        await connection.execute(
+            update(SituationProblem)
+            .where(SituationProblem.event_id == event_id, SituationProblem.problem_id == problem_id)
+            .values(agent_severity=grade, agent_decision_id=decision_id)
+        )
 
 
 class _Gate:
