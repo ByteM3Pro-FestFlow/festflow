@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON 'src/**/*.test.ts'",
-    "api": "npx --yes openapi-typescript@7 ../contracts/openapi.yaml -o src/lib/api/schema.d.ts"
+    "api": "npx --yes openapi-typescript@7 ../contracts/openapi.yaml -o src/lib/api/schema.d.ts",
+    "fum:agent": "node e2e/fum-agent.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -33,6 +34,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "playwright-core": "1.66.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }
