@@ -44,3 +44,18 @@ async def get_lineup(
 )
 async def get_zones(event_id: schemas.Slug, engine: Engine) -> schemas.ZoneCollection:
     return await content.get_zones(engine, event_id)
+
+
+@router.get(
+    "/events/{event_id}/pois",
+    operation_id="getPois",
+    responses=errors(404),
+    response_model_exclude_none=True,
+)
+async def get_pois(
+    event_id: schemas.Slug,
+    engine: Engine,
+    category: schemas.PoiCategory = None,
+    zone_id: schemas.Slug = None,
+) -> schemas.PoiCollection:
+    return await content.get_pois(engine, event_id, category, zone_id)
