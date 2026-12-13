@@ -23,7 +23,7 @@ Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
   - O citire schimbă seara: `challenges_status()` scrie munca făcută la o provocare (`_ch_sync`), iar `status()` îl apelează. O citire între ciclurile de 30 s ale dispecerului mută deci starea, iar rotunjirile pot duce la altă seară. O prind `test_reading_between_dispatcher_cycles_is_free` și cazul 3.
   - `staff remove` cu același id de două ori se aplică pe jumătate și se oprește cu `ValueError`; `dispatch` și `release` cu id-uri repetate sunt primite. O prinde `test_refused_commands_change_nothing`.
 
-  Până intră #297, aceste teste pică pe ramura aceasta. Mai e o abatere mică, care nu ține de determinism: după închiderea unei intrări, unele grupuri apar de două ori în lista sosirilor așteptate, iar dispecerul numără cu până la 5 % prea mulți oameni pe drum spre cealaltă intrare (descrisă în PR, nereparată aici).
+  Cu #297 intrat, toate testele trec. Tot #297 a reparat și abaterea găsită la prima rundă: după închiderea unei intrări, unele grupuri apăreau de două ori în lista sosirilor așteptate.
 
 ## 13 decembrie 2026: scorul și prognoza dispecerului nu mai mint (#258, #260, #262, parte din #268)
 

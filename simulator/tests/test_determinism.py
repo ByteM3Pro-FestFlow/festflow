@@ -478,7 +478,7 @@ def test_what_is_left_out_is_pinned():
     ]  # fmt: skip
     gate = [
         "info", "open", "lanes", "staff", "queue", "in_total", "out_total", "busy", "epoch",
-        "wait_s", "joined",
+        "wait_s", "joined", "closed_t", "queued_t", "closed_rate", "closed_lanes",
     ]  # fmt: skip
     assert digest_module._AGENT_SLOTS == agent == own_slots(Agent)
     assert digest_module._GROUP_SLOTS == group == own_slots(Group)

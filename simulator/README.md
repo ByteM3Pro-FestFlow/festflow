@@ -359,12 +359,12 @@ Testele rulează pe „Seară cu provocări”, cu dispecerul pornit și cu list
 
 O comandă refuzată nu trebuie să lase nicio urmă: nici în stare, nici în generatoarele de id-uri, nici în ce urmează să plece. Comenzile pe care doar un scenariu le poate da (`kind = "command"`) au testul lor.
 
-**Ce au găsit testele în motor** (repararea este în PR-ul #297, `simulator/score-integrity`):
+**Ce au găsit testele în motor** (ambele reparate în PR-ul #297, `simulator/score-integrity`):
 
-- `challenges_status()` aduce la zi munca făcută la o provocare (`_ch_sync`), iar `status()` îl apelează. O citire între două cicluri ale dispecerului schimbă deci starea, iar rotunjirile o pot duce la altă seară. O prind `test_reading_between_dispatcher_cycles_is_free` și cazul 3.
-- `staff remove` cu același id de două ori se aplică pe jumătate și apoi se oprește cu o eroare; `dispatch` și `release` cu id-uri repetate sunt primite. O prinde `test_refused_commands_change_nothing`.
+- `challenges_status()` aducea la zi munca făcută la o provocare (`_ch_sync`), iar `status()` îl apela. O citire între două cicluri ale dispecerului schimba deci starea, iar rotunjirile o puteau duce la altă seară. O prind `test_reading_between_dispatcher_cycles_is_free` și cazul 3.
+- `staff remove` cu același id de două ori se aplica pe jumătate și apoi se oprea cu o eroare; `dispatch` și `release` cu id-uri repetate erau primite. O prinde `test_refused_commands_change_nothing`.
 
-Până intră reparația, aceste teste pică. Restul trec.
+Cu reparația intrată, toate testele trec: citirile nu mai scriu nimic, iar un id repetat este refuzat înainte să se schimbe ceva.
 
 O comandă nouă (`_cmd_*`), o acțiune, un incident sau o provocare nouă trebuie adăugate în listă sau într-o excepție cu motivul ei, altfel un test pică. Ce rămâne pe dinafară din stare este fixat în test (`test_what_is_left_out_is_pinned`), iar `test_every_field_moves_the_digest` schimbă pe rând fiecare atribut și fiecare câmp al obiectelor motorului și cere ca amprenta să se miște.
 
