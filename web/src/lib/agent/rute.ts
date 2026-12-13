@@ -5,7 +5,10 @@ import type { Decizie, ModAgent, StareAgent } from "./tipuri";
 /** Cum a răspuns serverul API, din punctul de vedere al unei rute: un status HTTP, timpul depășit sau nicio legătură. */
 export type Iesire = { fel: "raspuns"; status: number } | { fel: "timp" } | { fel: "retea" } | { fel: "forma" };
 
-export type CodEroare = "origine" | "oprit" | "id" | "corp" | "nu_mai_merge" | "negasit" | "invalid" | "acces" | "timp" | "retea" | "server" | "forma";
+export type CodEroare =
+  | "origine" | "oprit" | "pin" | "prea_mare" | "id" | "corp" | "nu_mai_merge" | "negasit" | "invalid" | "acces" | "timp" | "retea" | "server" | "forma"
+  /** Nu vine de la o rută: omul a renunțat la comandă în fereastra PIN-ului. */
+  | "anulat";
 export type Eroare = { ok: false; cod: CodEroare; text: string; decizie?: Decizie };
 export type RaspunsDecizie = { ok: true; decizie: Decizie } | Eroare;
 export type RaspunsMod = { ok: true; mod: ModAgent; stare: StareAgent } | Eroare;
@@ -25,9 +28,12 @@ export const idValid = (id: unknown): id is string => typeof id === "string" && 
 
 const MODURI: readonly ModAgent[] = ["oprit", "supravegheat", "autonom"];
 
+/** Cât poate avea corpul cererii de schimbare a modului; `{"mod":"supravegheat"}` are 21 de caractere. */
+export const MAX_CORP_MOD = 200;
+
 /** Corpul cererii de schimbare a modului: `{ "mod": "oprit" | "supravegheat" | "autonom" }`, nimic altceva. */
 export function modDinCorp(corp: string): ModAgent | null {
-  if (corp.length > 200) return null;
+  if (corp.length > MAX_CORP_MOD) return null;
   try {
     const x: unknown = JSON.parse(corp);
     if (typeof x !== "object" || x === null || Array.isArray(x) || Object.keys(x).length !== 1) return null;
@@ -47,6 +53,9 @@ export function revizieDinCerere(valoare: string | null): number | null {
 export const TEXTE: Record<Exclude<CodEroare, "nu_mai_merge" | "negasit">, string> = {
   origine: "Cererea nu vine din panou.",
   oprit: "Secțiunea Agent este oprită pe acest server.",
+  pin: "PIN greșit.",
+  prea_mare: "Cererea este prea mare.",
+  anulat: "Comanda nu a fost trimisă.",
   id: "Id-ul nu este valid.",
   corp: "Cererea nu are forma așteptată.",
   invalid: "Serverul a refuzat cererea: nu are forma așteptată.",
@@ -56,6 +65,30 @@ export const TEXTE: Record<Exclude<CodEroare, "nu_mai_merge" | "negasit">, strin
   server: "Serverul a răspuns cu o eroare. Încearcă din nou.",
   forma: "Serverul a răspuns, dar panoul nu înțelege răspunsul.",
 };
+
+/**
+ * Paza unei scrieri, în ordine: cererea vine din paginile panoului (403; un POST cu corp trebuie să fie
+ * `application/json`, ca un formular din altă pagină să nu poată trimite fără întrebarea CORS a browserului), secțiunea
+ * e pornită (404), PIN-ul operatorului e bun (401), iar corpul, când ruta îl citește, are `Content-Length` și nu trece
+ * de limită (413). Toate înainte de a citi corpul și de orice apel spre server.
+ */
+export function verificaScriere(p: {
+  altaParte: boolean;
+  cuJson: boolean;
+  contentType: string | null;
+  pornit: boolean;
+  pinBun: boolean;
+  lungime?: { valoare: string | null; max: number };
+}): { status: number; cod: CodEroare } | null {
+  if (p.altaParte || (p.cuJson && !p.contentType?.startsWith("application/json"))) return { status: 403, cod: "origine" };
+  if (!p.pornit) return { status: 404, cod: "oprit" };
+  if (!p.pinBun) return { status: 401, cod: "pin" };
+  if (p.lungime) {
+    const v = p.lungime.valoare;
+    if (v === null || !/^\d{1,9}$/.test(v) || Number(v) > p.lungime.max) return { status: 413, cod: "prea_mare" };
+  }
+  return null;
+}
 
 /** Ce înseamnă 409 („nu se mai poate”) și 404 pentru fiecare comandă, după contract. */
 const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula", { nu_mai_merge: string; negasit: string }> = {

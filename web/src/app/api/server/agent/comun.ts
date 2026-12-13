@@ -2,10 +2,11 @@
 // merg doar modelul de vedere și textele din `lib/agent/rute.ts`, niciodată corpul unui răspuns de pe server.
 import { EVENIMENT, cereApi } from "@/lib/api/server";
 import { dinAltaParte } from "@/lib/api/origine";
+import { pinBun } from "@/lib/api/simulator";
 import { agentPornit } from "@/lib/agent/flag";
 import { decizieDinApi } from "@/lib/agent/din-api";
 import { numeLoc } from "@/lib/agent/nume-loc";
-import { COMENZI, type Comanda, type ComandaDecizie, type Eroare, type Iesire, TEXTE, eroare, idValid } from "@/lib/agent/rute";
+import { COMENZI, type Comanda, type ComandaDecizie, type Eroare, type Iesire, TEXTE, eroare, idValid, verificaScriere } from "@/lib/agent/rute";
 
 export const CALE = `/v1/events/${EVENIMENT}`;
 /** Cât așteaptă o rută după API, la fiecare apel. */
@@ -18,7 +19,8 @@ export async function cere(
   metoda?: "POST" | "PUT" | "DELETE",
 ): Promise<{ iesire: Iesire; date: unknown }> {
   try {
-    const r = await cereApi(cale, AbortSignal.timeout(TIMP_MS), corp, metoda);
+    // Fără redirecționări: un 3xx de la server nu duce tokenul și corpul spre altă cale.
+    const r = await cereApi(cale, AbortSignal.timeout(TIMP_MS), corp, metoda, { redirect: "error" });
     if (!r.ok) {
       // Corpul unei erori nu se citește: nu ajunge nicăieri.
       await r.body?.cancel().catch(() => {});
@@ -43,13 +45,20 @@ export const json = (corp: unknown, status = 200) => Response.json(corp, { statu
 export const gresit = (status: number, cod: Eroare["cod"]) => json({ ok: false, cod, text: TEXTE[cod as keyof typeof TEXTE] } satisfies Eroare, status);
 
 /**
- * Paza unei scrieri: cererea vine din paginile panoului (403 altfel; `Content-Type: application/json` pentru POST,
- * ca un formular din altă pagină să nu poată trimite fără întrebarea CORS a browserului) și secțiunea e pornită (404).
+ * Paza unei scrieri (`verificaScriere`): originea și `Content-Type` (403), secțiunea pornită (404), PIN-ul operatorului,
+ * același cu al camerei de control a simulatorului (401; fără `CONTROL_PIN` configurat trece, ca la simulator), apoi,
+ * pentru o rută care citește corpul, `Content-Length` cel mult `maxCorp` (413). Corpul nu se citește înainte.
  */
-export function pazaScriere(cerere: Request, { json: cuJson }: { json: boolean }): Response | null {
-  if (dinAltaParte(cerere) || (cuJson && !cerere.headers.get("content-type")?.startsWith("application/json"))) return gresit(403, "origine");
-  if (!agentPornit()) return gresit(404, "oprit");
-  return null;
+export function pazaScriere(cerere: Request, { json: cuJson, maxCorp }: { json: boolean; maxCorp?: number }): Response | null {
+  const r = verificaScriere({
+    altaParte: dinAltaParte(cerere),
+    cuJson,
+    contentType: cerere.headers.get("content-type"),
+    pornit: agentPornit(),
+    pinBun: pinBun(cerere),
+    ...(maxCorp !== undefined && { lungime: { valoare: cerere.headers.get("content-length"), max: maxCorp } }),
+  });
+  return r ? gresit(r.status, r.cod) : null;
 }
 
 /** Răspunsul unei comenzi pe o decizie: decizia nouă, sau eroarea cu decizia proaspătă când serverul spune 409. */

@@ -1,10 +1,11 @@
 import { MOD_SPRE_API, stareAgentDinApi } from "@/lib/agent/din-api";
-import { type RaspunsMod, eroare, modDinCorp } from "@/lib/agent/rute";
+import { type RaspunsMod, MAX_CORP_MOD, eroare, modDinCorp } from "@/lib/agent/rute";
 import { CALE, cere, gresit, json, pazaScriere, reusit } from "../comun";
 
 /** Schimbă modul agentului. Corpul: `{ "mod": "oprit" | "supravegheat" | "autonom" }`. Întoarce starea de după. */
 export async function POST(cerere: Request) {
-  const paza = pazaScriere(cerere, { json: true });
+  // Mărimea se verifică din `Content-Length`, înainte de a citi corpul.
+  const paza = pazaScriere(cerere, { json: true, maxCorp: MAX_CORP_MOD });
   if (paza) return paza;
   const mod = modDinCorp(await cerere.text());
   if (mod === null) return gresit(400, "corp");
