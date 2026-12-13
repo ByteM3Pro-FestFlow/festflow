@@ -8,12 +8,20 @@ porți și intrările telefoanelor prin aceleași porți. Cele două surse nu aj
 timp: senzorul trimite la sfârșitul intervalului numărat, iar telefonul confirmă o intrare abia
 după `CONFIRMATION`, cu ora la care a intrat. De aceea amândouă se numără până la același
 moment, ultimul pe care îl acoperă și una, și cealaltă; altfel raportul ar sări la fiecare citire.
+
+O citire ține de seara pe care regula serii implicite o alege la momentul ei, adică la sfârșitul
+intervalului numărat (contracts/README.md, „Seara implicită”): seara `2025-07-12` adună citirile
+de la 12:00 pe 12 iulie până la 12:00 pe 13 iulie, ora locală, inclusiv cele dinainte de primul
+concert și cele de după 06:00. Fereastra `[opens_at, closes_at)` vine din `figures.windows`; o
+citire exact la trecere ține de seara nouă. Totalurile și ambele părți ale factorului de scalare
+(reperul de la porți și eșantionul din telefoane) se numără pe aceeași fereastră. O citire care
+ține de seară se numără întreagă, chiar dacă intervalul ei a început înaintea ferestrei.
 """
 
 import json
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 
@@ -38,6 +46,8 @@ AUDIENCES: tuple[schemas.Audience, ...] = ("ticket", "promenade")
 REENTRY = timedelta(minutes=10)
 # O citire `unknown` se împarte egal între intrări și ieșiri.
 ENTERING = {"in": 1.0, "unknown": 0.5, "out": 0.0}
+# Înaintea oricărei citiri: o citire a serii se numără întreagă, oricând a început intervalul ei.
+BEGINNING = datetime.min.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -169,8 +179,10 @@ def version(gates: Iterable[Gate]) -> tuple:
 def counts(
     event_id: str, clock: Clock, night: Row, opens_at: datetime, gates: list[Gate]
 ) -> schemas.SensorCounts:
-    """Contoarele unei seri. Seara unui senzor începe la `opens_at`, când s-a încheiat cea
-    dinainte: porțile se deschid înaintea primului concert, iar trecerile de atunci sunt ale ei.
+    """Contoarele unei seri: citirile cu momentul în `[opens_at, night.closes_at)`.
+
+    `opens_at` este momentul în care seara implicită trece la această seară (12:00 ora locală
+    după ce s-a încheiat cea dinainte), iar `night.closes_at` cel în care trece la următoarea.
     """
 
     def count(gate: Gate) -> schemas.SensorCount:
@@ -180,7 +192,7 @@ def counts(
             and silence(clock, gate.last_received) <= SILENCE_SECONDS
         )
         tonight = [
-            reading for reading in gate.readings if opens_at < reading.end <= night.ends_at
+            reading for reading in gate.readings if opens_at <= reading.end < night.closes_at
         ]
         shown = schemas.SensorCount.of(
             sensor_id=sensor.id,
@@ -225,31 +237,43 @@ def counts(
 # --- Factorul de scalare ---
 
 
-def _reference(gates: list[Gate], start: datetime, end: datetime) -> tuple[float, datetime] | None:
-    """Intrările numărate la porțile date de la `start` și momentul până la care sunt numărate.
+def _reference(
+    gates: list[Gate], opens_at: datetime, closes_at: datetime, end: datetime
+) -> tuple[float, datetime] | None:
+    """Intrările numărate la porțile date în citirile serii și momentul până la care sunt numărate.
 
-    Momentul este cel mai devreme dintre `end` și ultima citire a fiecărei porți: dincolo de el,
-    o poartă nu a spus încă nimic. O poartă care tace de la un moment încolo oprește deci
-    numărătoarea acolo, pentru toate, iar factorul rămâne cel de atunci, nu unul strâmb.
+    Citirile serii sunt cele cu momentul în `[opens_at, closes_at)`, ca la `counts`. Momentul
+    este cel mai devreme dintre `end` și ultima citire a fiecărei porți: dincolo de el, o poartă
+    nu a spus încă nimic. O poartă care tace de la un moment încolo oprește deci numărătoarea
+    acolo, pentru toate, iar factorul rămâne cel de atunci, nu unul strâmb. O citire care trece de
+    acest moment se numără doar pentru partea de dinaintea lui.
 
     `None` dacă vreo poartă nu a trimis nimic în seara aceasta: telefoanele intrate pe la ea ar
     rămâne în eșantion fără să fie în reper, iar factorul ar ieși prea mic.
     """
-    if not gates or not all(gate.readings and gate.readings[-1].end > start for gate in gates):
+    tonight = [
+        [reading for reading in gate.readings if opens_at <= reading.end < closes_at]
+        for gate in gates
+    ]
+    if not gates or not all(tonight):
         return None
     until = min(end, *(gate.readings[-1].end for gate in gates))
-    entered = sum(reading.entering(start, until) for gate in gates for reading in gate.readings)
+    entered = sum(
+        reading.entering(BEGINNING, until) for readings in tonight for reading in readings
+    )
     return entered, until
 
 
 def _entries(
     phones: Iterable[Phone], audiences: Collection[schemas.Audience], zone_ids: set[str | None],
-    start: datetime, end: datetime,
+    start: datetime, end: datetime, closes_at: datetime,
 ) -> tuple[int, int]:  # fmt: skip
-    """Intrările telefoanelor din publicurile date în zonele date, în `[start, end]`, și câte
-    telefoane sunt.
+    """Intrările telefoanelor din publicurile date în zonele date, în `[start, end]` și înainte
+    de `closes_at`, și câte telefoane sunt.
 
-    O vizită începută la mai puțin de `REENTRY` de la ieșirea din aceeași zonă nu este o intrare.
+    O intrare exact la `closes_at` ține de seara următoare, ca o citire de la poartă în același
+    moment. O vizită începută la mai puțin de `REENTRY` de la ieșirea din aceeași zonă nu este o
+    intrare.
     """
     each = []
     for phone in phones:
@@ -261,7 +285,7 @@ def _entries(
             if visit.zone_id not in zone_ids:
                 continue
             returned = visit.zone_id in left and visit.start - left[visit.zone_id] < REENTRY
-            entries += start <= visit.start <= end and not returned
+            entries += start <= visit.start <= end and visit.start < closes_at and not returned
             left[visit.zone_id] = visit.end or visit.start
         if entries:
             each.append(entries)
@@ -291,34 +315,42 @@ def scaling(
     gates: list[Gate], phones: list[Phone], perimeter_id: str | None,
     opens_at: datetime, closes_at: datetime, now: datetime,
 ) -> list[schemas.ScalingFactor]:  # fmt: skip
-    """Factorii unei seri, după ce se știe la `now`; întâi `ticket`, de care depinde `promenade`."""
+    """Factorii unei seri, după ce se știe la `now`; întâi `ticket`, de care depinde `promenade`.
+
+    Reperul și eșantionul se numără pe aceeași fereastră, `[opens_at, closes_at)`: citirile
+    porților după momentul lor, intrările telefoanelor după ora la care au intrat.
+    """
     # O intrare de după acest moment poate să nu fi fost încă anunțată de telefon.
     end = min(now - CONFIRMATION, closes_at)
     visitors = [gate for gate in gates if gate.counts_visitors]
     ticketed = [gate for gate in visitors if gate.sensor.requires_ticket]
     others = [gate for gate in visitors if not gate.sensor.requires_ticket]
 
-    counted = _reference(ticketed, opens_at, end)
+    counted = _reference(ticketed, opens_at, closes_at, end)
     zones = {gate.sensor.zone_id for gate in ticketed}
-    entries = _entries(phones, ["ticket"], zones, opens_at, counted[1] if counted else end)
+    entries = _entries(
+        phones, ["ticket"], zones, opens_at, counted[1] if counted else end, closes_at
+    )
     ticket = _factor("ticket", counted and counted[0], *entries)
 
-    counted = _reference(others, opens_at, end)
+    counted = _reference(others, opens_at, closes_at, end)
     until = counted[1] if counted else end
     if counted and ticket.basis == "none":
         # Fără factorul `ticket`, oamenii cu bilet nu se pot scădea din intrările în complex:
         # promenada i-ar primi pe toți cei cu bilet și fără aplicație. Cele două publicuri iau
         # atunci același factor, din toate intrările în complex și din toate telefoanele intrate.
         # Totalul rămâne cel numărat la porți; împărțirea presupune aceeași pondere a aplicației.
-        entries = _entries(phones, AUDIENCES, {perimeter_id}, opens_at, until)
+        entries = _entries(phones, AUDIENCES, {perimeter_id}, opens_at, until, closes_at)
         return [_factor(audience, counted[0], *entries) for audience in AUDIENCES]
     reference = None
     if counted:
-        with_ticket, devices = _entries(phones, ["ticket"], {perimeter_id}, opens_at, until)
+        with_ticket, devices = _entries(
+            phones, ["ticket"], {perimeter_id}, opens_at, until, closes_at
+        )
         # Un grup sub prag nu se scade: s-ar afla din reper, iar porțile se văd oricum.
         known = with_ticket * ticket.factor if devices >= estimates.MIN_GROUP else 0.0
         reference = max(counted[0] - known, 0.0)
-    entries = _entries(phones, ["promenade"], {perimeter_id}, opens_at, until)
+    entries = _entries(phones, ["promenade"], {perimeter_id}, opens_at, until, closes_at)
     return [ticket, _factor("promenade", reference, *entries)]
 
 

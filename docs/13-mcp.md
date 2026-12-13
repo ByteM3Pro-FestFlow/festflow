@@ -111,7 +111,7 @@ Agentul are nevoie și de `AGENT_ENABLED=1`, și de cheie. Codul agentului, cu m
 
 ### Endpoint-urile din contractul C1
 
-Contractul C1 este în `main`; sursa rămâne `contracts/openapi.yaml`, iar regulile lui sunt în `contracts/README.md`, „Operațiuni și agent”. Backendul le implementează pe rând (taskurile A din `docs/01-semifinala.md`); în `main` nu răspunde încă niciunul dintre cele de mai jos.
+Contractul C1 este în `main`; sursa rămâne `contracts/openapi.yaml`, iar regulile lui sunt în `contracts/README.md`, „Operațiuni și agent”. Backendul le implementează pe rând (taskurile A din `docs/01-semifinala.md`); în `main` răspund deocamdată primele patru rânduri de mai jos (tabloul operațional, coada de comenzi a simulatorului și necesarul pe porți), împreună cu mesajul live `operations_updated`; situația, deciziile, modul, regulile și chatul încă nu.
 
 | Endpoint | La ce folosește |
 | --- | --- |

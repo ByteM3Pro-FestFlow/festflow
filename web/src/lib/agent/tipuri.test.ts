@@ -35,6 +35,7 @@ type SActiune = {
   aplicataLa?: string;
   anulareRefuzata?: string;
   sePoateAnula: boolean;
+  mutare?: { n: number; deLa: SLoc | null; la: SLoc };
 };
 type SRandRezultat = { eticheta: string; inainte: SCifra; dupa: SCifra; unitate?: string; maiBine?: "scade" | "creste"; vizitatori: boolean };
 type SRezultat = { masuratLa: string; randuri: SRandRezultat[] };
