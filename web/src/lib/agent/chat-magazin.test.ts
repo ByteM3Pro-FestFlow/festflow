@@ -2,18 +2,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MesajConversatie } from "./chat.ts";
 import type { MesajPanou } from "./chat-flux.ts";
-import { type TransportChat, chatLenes, creeazaChat } from "./chat-magazin.ts";
+import { type IesireChat, type TransportChat, chatLenes, creeazaChat, transportChatBrowser } from "./chat-magazin.ts";
 import type { Raspuns } from "./tipuri";
 
 const gol = () => new Promise((r) => setImmediate(r));
 
 /** O rețea de test: fiecare cerere așteaptă până o încheie testul. */
 function retea() {
-  const cereri: { mesaje: MesajConversatie[]; semnal: AbortSignal; pe: (m: MesajPanou) => void; incheie: (r: "gata" | "indisponibil" | "rupt") => void; arunca: () => void }[] = [];
+  const cereri: {
+    mesaje: MesajConversatie[];
+    semnal: AbortSignal;
+    pe: (m: MesajPanou) => void;
+    pin: (s: "cere" | "dat") => void;
+    incheie: (r: IesireChat) => void;
+    arunca: () => void;
+  }[] = [];
   const transport: TransportChat = {
-    trimite: (mesaje, semnal, pe) =>
+    trimite: (mesaje, semnal, pe, pin) =>
       new Promise((incheie, arunca) => {
-        cereri.push({ mesaje, semnal, pe, incheie, arunca: () => arunca(new Error("rețea")) });
+        cereri.push({ mesaje, semnal, pe, pin, incheie, arunca: () => arunca(new Error("rețea")) });
         semnal.addEventListener("abort", () => arunca(new DOMException("oprit", "AbortError")));
       }),
   };
@@ -132,4 +139,196 @@ test("chatul leneș nu creează nimic până la prima folosire", () => {
   l.trimite("a");
   assert.equal(create, 1);
   assert.equal(r.cereri.length, 1);
+});
+
+test("PIN: fereastra deschisă ține schimbul fără „Agentul scrie…”; PIN-ul bun îl pornește, o singură cerere", async () => {
+  const r = retea();
+  const c = creeazaChat(r.transport, async () => ({ ok: true }));
+  c.trimite("Unde lipsesc oameni?");
+  r.cereri[0].pin("cere");
+  assert.equal(c.stare().schimburi[0].stare, "pin");
+  r.cereri[0].pin("dat");
+  assert.equal(c.stare().schimburi[0].stare, "asteapta");
+  r.cereri[0].pe({ fel: "delta", text: "La Vest." });
+  r.cereri[0].pe({ fel: "gata", decizii: [] });
+  r.cereri[0].incheie("gata");
+  await gol();
+  assert.equal(c.stare().schimburi[0].stare, "gata");
+  assert.equal(r.cereri.length, 1);
+});
+
+test("PIN: renunțarea scoate întrebarea și o dă înapoi; conversația de dinainte rămâne; un 401 mai târziu cere iar PIN-ul", async () => {
+  const r = retea();
+  const c = creeazaChat(r.transport, async () => ({ ok: true }));
+  c.trimite("Prima");
+  r.cereri[0].pe({ fel: "delta", text: "Răspuns." });
+  r.cereri[0].pe({ fel: "gata", decizii: [] });
+  r.cereri[0].incheie("gata");
+  await gol();
+  c.trimite("A doua");
+  r.cereri[1].pin("cere");
+  r.cereri[1].incheie("anulat");
+  await gol();
+  assert.deepEqual(c.stare().schimburi.map((s) => s.intrebare), ["Prima"]);
+  assert.equal(c.stare().inapoi?.text, "A doua");
+  assert.equal(c.stare().inZbor, null);
+  // PIN-ul ținut minte nu mai e bun la o întrebare următoare: fereastra se deschide iar, conversația rămâne.
+  c.trimite("A treia");
+  r.cereri[2].pin("cere");
+  assert.deepEqual(c.stare().schimburi.map((s) => `${s.intrebare}:${s.stare}`), ["Prima:gata", "A treia:pin"]);
+});
+
+test("PIN la salvarea unei reguli: renunțarea o lasă propusă", async () => {
+  const r = retea();
+  const c = creeazaChat(r.transport, async () => ({ ok: false, mesaj: "", anulat: true }));
+  c.trimite("regulă");
+  r.cereri[0].pe({ fel: "propunere", text: "R" });
+  r.cereri[0].pe({ fel: "gata", decizii: [] });
+  const id = c.stare().schimburi[0].id;
+  await c.salveazaRegula(id);
+  assert.deepEqual(c.stare().schimburi[0].regula?.stare, { fel: "propusa" });
+});
+
+test("un răspuns de 4800 de caractere, apoi o întrebare: istoricul trimis are cel mult 4000, cu „…”", async () => {
+  const r = retea();
+  const c = creeazaChat(r.transport, async () => ({ ok: true }));
+  c.trimite("Lung?");
+  const lung = "cuvant ".repeat(686).slice(0, 4800);
+  r.cereri[0].pe({ fel: "delta", text: lung });
+  r.cereri[0].pe({ fel: "gata", decizii: [] });
+  r.cereri[0].incheie("gata");
+  await gol();
+  assert.equal(c.stare().schimburi[0].raspuns.length, 4800);
+  c.trimite("Și?");
+  const agent = r.cereri[1].mesaje[1];
+  assert.equal(agent.rol, "agent");
+  assert.ok(agent.text.length <= 4000);
+  assert.ok(agent.text.endsWith("…"));
+});
+
+test("eșecul rutei ajunge ca motiv al schimbului", async () => {
+  const r = retea();
+  const c = creeazaChat(r.transport, async () => ({ ok: true }));
+  c.trimite("a");
+  r.cereri[0].incheie({ neajuns: "Serverul nu are încă chatul agentului." });
+  await gol();
+  assert.equal(c.stare().schimburi[0].stare, "esuat");
+  assert.equal(c.stare().schimburi[0].motiv, "Serverul nu are încă chatul agentului.");
+});
+
+test("chatul leneș: „Oprește”, „Conversație nouă” și regulile nu creează nimic; pagina părăsită fără nimic în zbor nu anunță", async () => {
+  let create = 0;
+  const l = chatLenes(() => {
+    create++;
+    return creeazaChat(retea().transport, async () => ({ ok: true }));
+  });
+  l.opreste();
+  l.noua();
+  l.renuntaRegula(1);
+  await l.salveazaRegula(1);
+  assert.equal(create, 0);
+  const r = retea();
+  const c = creeazaChat(r.transport, async () => ({ ok: true }));
+  let anunturi = 0;
+  c.abonare(() => anunturi++);
+  c.paraseste();
+  assert.equal(anunturi, 0);
+  assert.equal(c.stare(), c.stare());
+  c.trimite("a");
+  r.cereri[0].pe({ fel: "gata", decizii: [] });
+  r.cereri[0].incheie("gata");
+  await gol();
+  const inainte = anunturi;
+  c.paraseste();
+  assert.equal(anunturi, inainte + 1, "conversația se uită și se anunță");
+  assert.deepEqual(c.stare().schimburi, []);
+});
+
+// --- Transportul din browser, cu un `fetch` de test ---
+
+const sse = (nume: string, date: unknown) => `event: ${nume}\ndata: ${JSON.stringify(date)}\n\n`;
+
+/** Un corp de flux din bucăți; `anulat` spune dacă cititorul l-a închis. */
+function flux(bucati: string[], { deschis = false } = {}) {
+  const stare = { anulat: false };
+  const codor = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      for (const b of bucati) c.enqueue(codor.encode(b));
+      if (!deschis) c.close();
+    },
+    cancel() {
+      stare.anulat = true;
+    },
+  });
+  return { body, stare };
+}
+
+async function cuFetch(raspuns: () => Promise<Response>, f: (cereri: RequestInit[]) => Promise<void>) {
+  const vechi = globalThis.fetch;
+  const cereri: RequestInit[] = [];
+  globalThis.fetch = (async (_url: unknown, init: RequestInit) => {
+    cereri.push(init);
+    return raspuns();
+  }) as typeof fetch;
+  try {
+    await f(cereri);
+  } finally {
+    globalThis.fetch = vechi;
+  }
+}
+
+const fara = () => {};
+
+test("transportul din browser: 503 → indisponibil, cu corpul închis", async () => {
+  const { body, stare } = flux(['{"ok":false}'], { deschis: true });
+  await cuFetch(async () => new Response(body, { status: 503 }), async (cereri) => {
+    const iesire = await transportChatBrowser.trimite([{ rol: "om", text: "a" }], new AbortController().signal, fara, fara);
+    assert.equal(iesire, "indisponibil");
+    assert.equal(stare.anulat, true);
+    assert.equal(cereri.length, 1);
+    assert.equal(new Headers(cereri[0].headers).get("x-control-pin"), "");
+    assert.deepEqual(JSON.parse(String(cereri[0].body)), { mesaje: [{ rol: "om", text: "a" }] });
+  });
+});
+
+test("transportul din browser: mesajele ajung în ordine; după done fluxul se închide; fără done e rupt", async () => {
+  const bun = flux([sse("delta", { text: "La " }), sse("delta", { text: "Vest." }) + sse("done", { decizii: [] }), sse("delta", { text: "după" })], { deschis: true });
+  await cuFetch(async () => new Response(bun.body, { status: 200 }), async () => {
+    const primite: MesajPanou[] = [];
+    const iesire = await transportChatBrowser.trimite([{ rol: "om", text: "a" }], new AbortController().signal, (m) => primite.push(m), fara);
+    assert.equal(iesire, "gata");
+    assert.deepEqual(primite, [{ fel: "delta", text: "La " }, { fel: "delta", text: "Vest." }, { fel: "gata", decizii: [] }]);
+    assert.equal(bun.stare.anulat, true, "cititorul închide fluxul după done");
+  });
+  const rupt = flux([sse("delta", { text: "La " })]);
+  await cuFetch(async () => new Response(rupt.body, { status: 200 }), async () => {
+    assert.equal(await transportChatBrowser.trimite([{ rol: "om", text: "a" }], new AbortController().signal, fara, fara), "rupt");
+  });
+});
+
+test("transportul din browser: o eroare a rutei întoarce textul ei; altceva decât JSON sau rețeaua căzută, „Serverul nu răspunde”", async () => {
+  const t = (status: number, corp: string) => async () => new Response(corp, { status, headers: { "Content-Type": "application/json" } });
+  await cuFetch(t(404, JSON.stringify({ ok: false, cod: "negasit", text: "Serverul nu are încă chatul agentului." })), async () => {
+    assert.deepEqual(await transportChatBrowser.trimite([], new AbortController().signal, fara, fara), { neajuns: "Serverul nu are încă chatul agentului." });
+  });
+  await cuFetch(t(502, "<html>Bad gateway</html>"), async () => {
+    assert.deepEqual(await transportChatBrowser.trimite([], new AbortController().signal, fara, fara), { neajuns: "Serverul nu răspunde. Întrebarea nu a ajuns la agent." });
+  });
+  await cuFetch(
+    async () => {
+      throw new TypeError("Failed to fetch");
+    },
+    async () => {
+      assert.deepEqual(await transportChatBrowser.trimite([], new AbortController().signal, fara, fara), { neajuns: "Serverul nu răspunde. Întrebarea nu a ajuns la agent." });
+    },
+  );
+});
+
+test("transportul din browser: un flux de panou cu o linie prea lungă se oprește ca rupt", async () => {
+  const lung = flux([`data: ${"x".repeat(200 * 1024)}`], { deschis: true });
+  await cuFetch(async () => new Response(lung.body, { status: 200 }), async () => {
+    assert.equal(await transportChatBrowser.trimite([], new AbortController().signal, fara, fara), "rupt");
+    assert.equal(lung.stare.anulat, true);
+  });
 });
