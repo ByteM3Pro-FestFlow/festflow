@@ -368,7 +368,7 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
           </nav>
 
           <div className="mt-auto flex flex-col gap-3 px-1">
-            <ButonDemo />
+            <ButonDemo agent={cuAgent} />
             <div className="flex flex-col gap-0.5 px-1.5">
               <Stare seara={seara} className="flex-wrap" />
               <p className="text-xs text-muted-foreground">
@@ -539,8 +539,10 @@ export function AplicatieStaff({ rol, agent = false }: { rol: Rol; agent?: boole
           </main>
         </div>
 
+        {/* `data-nav-jos`: pe telefon, bara turului demo (components/demo.tsx) se așază deasupra acestei navigații. */}
         <nav
           aria-label="Secțiuni"
+          data-nav-jos
           className="fixed inset-x-0 bottom-0 z-30 border-t border-foreground/8 bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 lg:hidden"
         >
           <ul className="mx-auto flex max-w-xl">
