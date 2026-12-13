@@ -669,6 +669,33 @@ async def list_(
     )
 
 
+async def list_decisions(
+    engine: AsyncEngine,
+    event_id: str,
+    after_revision: int | None = None,
+    status: str | None = None,
+    limit: int | None = None,
+) -> schemas.DecisionList:
+    """`listDecisions` și unealta MCP `list_decisions`: fără `limit`, `DEFAULT_LIMIT`.
+
+    Nu trece deciziile la zi: ruta cheamă întâi `tick_quietly`, MCP doar citește.
+    """
+    async with engine.connect() as connection:
+        return await list_(connection, event_id, after_revision, status, limit or DEFAULT_LIMIT)
+
+
+async def get_decision(engine: AsyncEngine, event_id: str, decision_id: UUID) -> schemas.Decision:
+    """`getDecision` și unealta MCP `get_decision`: o decizie necunoscută este `NotFound`.
+
+    Nu trece deciziile la zi: ruta cheamă întâi `tick_quietly`, MCP doar citește.
+    """
+    async with engine.connect() as connection:
+        decision = await get(connection, event_id, decision_id)
+    if decision is None:
+        raise NotFound()
+    return decision
+
+
 async def recent(connection: AsyncConnection, event_id: str, limit: int) -> list[schemas.Decision]:
     """Cele mai noi decizii, primele cele mai noi, pentru contextul agentului."""
     rows = (

@@ -85,10 +85,7 @@ async def list_decisions(
     limit: Annotated[int, Query(ge=1, le=200)] = None,
 ) -> schemas.DecisionList:
     await decisions.tick_quietly(engine, event_id)
-    async with engine.connect() as connection:
-        return await decisions.list_(
-            connection, event_id, after_revision, status, limit or decisions.DEFAULT_LIMIT
-        )
+    return await decisions.list_decisions(engine, event_id, after_revision, status, limit)
 
 
 @router.get(
@@ -101,11 +98,7 @@ async def get_decision(
     event_id: schemas.Slug, decision_id: schemas.Uuid, engine: Engine
 ) -> schemas.Decision:
     await decisions.tick_quietly(engine, event_id)
-    async with engine.connect() as connection:
-        decision = await decisions.get(connection, event_id, decision_id)
-    if decision is None:
-        raise not_found("Decizia")
-    return decision
+    return await decisions.get_decision(engine, event_id, decision_id)
 
 
 @router.post(
