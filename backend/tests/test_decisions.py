@@ -1775,3 +1775,218 @@ def test_z9_an_undone_move_is_shown_only_after_the_release_is_visible(world, dat
         " '\"2025-07-12T18:32:00Z\"'), as_of = '2025-07-12T18:32:00Z'"
     )
     assert shown_of(world, action_id) is False
+
+
+# --- FIX ROUND 2: Z10, `Past.released` ---
+#
+# Poarta Arenei are 2 angajați de poartă ai ei, iar dispecerul cere minimum 2. Agentul aduce încă
+# 2 din rezervă (`TO_ARENA`), deci tabloul arată 4. Mutarea verificată (`MOVE`) ia 2 de la Poarta
+# Arenei: cât cei aduși sunt fixați, din 4 rămân 2 de socotit, deci 0 după mutare: refuz. Cu 4
+# oameni ai postului (după eliberare), ar rămâne 2: trece, dar doar dacă `released` este adevărat.
+
+TO_ARENA = pool_move(2, {"kind": "gate", "id": "poarta-arena"})
+REINFORCED_AT = "2025-07-12T18:30:40Z"
+UNDO_UNTIL = "2025-07-12T19:00:40Z"
+RELEASED_AT = "2025-07-12T19:00:41Z"
+
+
+def arena(present: int, as_of: str, **changes) -> dict:
+    """Tabloul de vârf cu atâția angajați de poartă la Poarta Arenei și minimul 2 la porți."""
+    dispatcher = {**peak()["dispatcher"], "gate_min_staff": 2}
+    return arena_with(present, as_of=as_of, dispatcher=dispatcher, **changes)
+
+
+def released_of(api, action_id) -> bool:
+    (earlier,) = [past for owner, past in _past_of(api) if str(owner) == str(action_id)]
+    return earlier.released
+
+
+def refusal_of(api, action: dict = MOVE) -> str | None:
+    refusal = _precheck(api, action)
+    return None if refusal is None else refusal.code
+
+
+def reinforced(api, database) -> tuple[str, str]:
+    """Agentul a adus 2 angajați la Poarta Arenei, aplicat și arătat de tablou.
+
+    Întoarce id-ul deciziei și al acțiunii."""
+    send_picture(api, arena(2, START))
+    decision, _ = applied_move(api, database, TO_ARENA, at=REINFORCED_AT)
+    send_picture(api, arena(4, "2025-07-12T18:31:00Z"))
+    action_id = decision["actions"][0]["id"]
+    assert shown_of(api, action_id) is True and released_of(api, action_id) is False
+    return decision["id"], action_id
+
+
+def automatic_release(api, database, action_id) -> dict:
+    """La `undo_until`, eliberarea automată pleacă; întoarce comanda ei."""
+    set_clock(api, UNDO_UNTIL)
+    tick(api)
+    (release,) = [row for row in queued(database) if row["purpose"] == "undo"]
+    assert (release["issuer"], str(release["action_id"])) == ("agent", action_id)
+    assert release["action"]["kind"] == "release_staff"
+    return release
+
+
+def test_z10_the_verifiers_case_refused_until_the_release_shows_then_allowed(world, database):
+    _, action_id = reinforced(world, database)
+    set_clock(world, "2025-07-12T18:36:00Z")
+    # (a) la propunere: cei 2 aduși de agent nu țin minimul postului.
+    refused_now = record(world, MOVE)["actions"][0]
+    assert refused_now["status"] == "refused"
+    assert refused_now["refusal"]["code"] == "min_staff_at_post"
+    # (a) la trimitere: propusă cât postul avea 6, acceptată de un om după ce are 4.
+    set_mode(world, "supervised")
+    send_picture(world, arena(6, "2025-07-12T18:36:00Z"))
+    proposal = record(world, MOVE)
+    assert proposal["actions"][0]["status"] == "proposed"
+    send_picture(world, arena(4, "2025-07-12T18:36:10Z"))
+    response = post(world, proposal["id"], "accept")
+    assert response.status_code == 200
+    accepted = response.json()["actions"][0]
+    assert (accepted["status"], accepted["refusal"]["by"]) == ("refused", "guardrail")
+    assert accepted["refusal"]["code"] == "min_staff_at_post"
+    assert [row["purpose"] for row in queued(database, proposal["id"])] == []
+    # (b) eliberarea automată este aplicată; tabloul de dinainte de rezultat nu o arată.
+    release = automatic_release(world, database, action_id)
+    report(world, release["id"], applied(RELEASED_AT, staff_moved=2))
+    assert released_of(world, action_id) is False
+    assert refusal_of(world) == "min_staff_at_post"
+    # Tabloul strict de după eliberare: cei 2 aduși au plecat. Mutarea respectă minimul pe el.
+    send_picture(world, arena(2, "2025-07-12T19:00:42Z"))
+    assert released_of(world, action_id) is True
+    assert refusal_of(world) == "min_staff_at_post"
+    # Postul are din nou 4 oameni ai lui: aceeași mutare trece (fără `released`, încă un refuz).
+    send_picture(world, arena(4, "2025-07-12T19:00:43Z"))
+    assert released_of(world, action_id) is True
+    assert refusal_of(world) is None
+    proposal = record(world, MOVE)
+    assert proposal["actions"][0]["status"] == "proposed"
+    accepted = post(world, proposal["id"], "accept").json()["actions"][0]
+    assert accepted["status"] == "executing"
+    (command,) = queued(database, proposal["id"])
+    assert (command["issuer"], command["purpose"]) == ("human", "apply")
+
+
+def test_z10_a_picture_at_the_same_moment_as_the_release_does_not_show_it(world, database):
+    _, action_id = reinforced(world, database)
+    release = automatic_release(world, database, action_id)
+    report(world, release["id"], applied(RELEASED_AT, staff_moved=2))
+    send_picture(world, arena(4, RELEASED_AT))
+    assert released_of(world, action_id) is False
+    assert refusal_of(world) == "min_staff_at_post"
+    send_picture(world, arena(4, "2025-07-12T19:00:42Z"))
+    assert released_of(world, action_id) is True
+    assert refusal_of(world) is None
+
+
+def test_z10_a_picture_received_before_the_result_does_not_show_the_release(world, database):
+    _, action_id = reinforced(world, database)
+    release = automatic_release(world, database, action_id)
+    # `as_of` este după aplicare, dar tabloul a sosit înainte ca rezultatul să fie păstrat.
+    send_picture(world, arena(4, "2025-07-12T19:00:50Z"))
+    report(world, release["id"], applied(RELEASED_AT, staff_moved=2))
+    assert released_of(world, action_id) is False
+    assert refusal_of(world) == "min_staff_at_post"
+    send_picture(world, arena(4, "2025-07-12T19:00:51Z"))
+    assert released_of(world, action_id) is True
+
+
+def test_z10_a_lost_release_never_counts(world, database):
+    decision_id, action_id = reinforced(world, database)
+    release = automatic_release(world, database, action_id)
+    expire(database, release["id"], 31)
+    tick(world)
+    assert [row["status"] for row in inverses_of(database, decision_id)] == ["expired"]
+    send_picture(world, arena(4, "2025-07-12T19:01:00Z"))
+    assert released_of(world, action_id) is False
+    assert refusal_of(world) == "min_staff_at_post"
+
+
+def test_z10_an_automatic_nothing_to_release_counts_after_a_later_picture(world, database):
+    _, action_id = reinforced(world, database)
+    release = automatic_release(world, database, action_id)
+    report(world, release["id"], refused("nothing_to_release", at=RELEASED_AT))
+    assert released_of(world, action_id) is False
+    send_picture(world, arena(4, "2025-07-12T19:00:42Z"))
+    assert released_of(world, action_id) is True
+    assert refusal_of(world) is None
+
+
+def test_z10_a_persons_undo_refused_with_nothing_to_release_does_not_count(world, database):
+    decision_id, action_id = reinforced(world, database)
+    set_clock(world, "2025-07-12T18:36:00Z")
+    assert post(world, decision_id, "undo").status_code == 200
+    (person,) = inverses_of(database, decision_id)
+    assert person["issuer"] == "human"
+    report(world, person["id"], refused("nothing_to_release", at="2025-07-12T18:36:01Z"))
+    assert fetch(world, decision_id)["actions"][0]["status"] == "applied"
+    send_picture(world, arena(4, "2025-07-12T18:37:00Z"))
+    assert released_of(world, action_id) is False
+    assert refusal_of(world) == "min_staff_at_post"
+    # `nothing_to_release` încheie și eliberarea automată: postul rămâne fără cei 2 până la
+    # sfârșitul rulării, pe partea sigură.
+    set_clock(world, "2025-07-12T19:01:00Z")
+    tick(world)
+    send_picture(world, arena(4, "2025-07-12T19:01:00Z"))
+    assert len(inverses_of(database, decision_id)) == 1
+    assert released_of(world, action_id) is False
+
+
+def test_z10_a_release_of_another_run_does_not_count(world, database):
+    _, action_id = reinforced(world, database)
+    release = automatic_release(world, database, action_id)
+    report(world, release["id"], applied(RELEASED_AT, staff_moved=2))
+    # Inversa păstrată pentru altă rulare decât tabloul nu arată nimic pentru acesta.
+    database.execute(
+        "UPDATE simulation_commands SET run_id = 'seara-veche' WHERE id = %s", [release["id"]]
+    )
+    send_picture(world, arena(4, "2025-07-12T19:00:42Z"))
+    assert released_of(world, action_id) is False
+    assert refusal_of(world) == "min_staff_at_post"
+    # Într-o rulare nouă, acțiunile celei vechi nu mai sunt deloc în `past`.
+    send_picture(world, arena(4, "2025-07-12T19:00:43Z", run_id="seara-noua"))
+    assert [owner for owner, _ in _past_of(world) if owner is not None] == []
+    assert refusal_of(world) is None
+
+
+def test_z10_a_late_result_on_the_release_counts_with_the_next_later_picture(world, database):
+    decision_id, action_id = reinforced(world, database)
+    release = automatic_release(world, database, action_id)
+    expire(database, release["id"], 31)
+    tick(world)
+    send_picture(world, arena(4, "2025-07-12T19:01:00Z"))
+    assert released_of(world, action_id) is False
+    # Rezultatul sosit după expirare se păstrează; tabloul de dinaintea lui nu îl arată.
+    report(world, release["id"], applied(RELEASED_AT, staff_moved=2))
+    assert queued(database, decision_id)[-1]["status"] == "applied"
+    assert released_of(world, action_id) is False
+    assert refusal_of(world) == "min_staff_at_post"
+    send_picture(world, arena(4, "2025-07-12T19:01:10Z"))
+    assert released_of(world, action_id) is True
+    assert refusal_of(world) is None
+
+
+def test_z10_only_a_move_is_released_and_a_persons_applied_undo_counts(world, database):
+    decision_id, action_id = reinforced(world, database)
+    lanes = record(world, LANES)
+    (command,) = queued(database, lanes["id"])
+    report(world, command["id"], applied(REINFORCED_AT, previous_lanes=4))
+    lanes_id = lanes["actions"][0]["id"]
+    set_clock(world, "2025-07-12T18:36:00Z")
+    for undone in (decision_id, lanes["id"]):
+        assert post(world, undone, "undo").status_code == 200
+        inverse = inverses_of(database, undone)[-1]
+        report(world, inverse["id"], applied("2025-07-12T18:36:01Z"))
+    send_picture(world, arena(4, "2025-07-12T18:37:00Z"))
+    assert released_of(world, action_id) is True
+    assert released_of(world, lanes_id) is False
+
+
+def test_z10_an_automatic_release_refused_with_another_code_does_not_count(world, database):
+    _, action_id = reinforced(world, database)
+    release = automatic_release(world, database, action_id)
+    report(world, release["id"], refused("simulator_busy", at=RELEASED_AT))
+    send_picture(world, arena(4, "2025-07-12T19:00:42Z"))
+    assert released_of(world, action_id) is False
+    assert refusal_of(world) == "min_staff_at_post"
