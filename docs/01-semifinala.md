@@ -44,11 +44,11 @@ Pe lângă ele, firul Simulator definește harta cu zonele de apropiere (după C
 Starea în noaptea de 13 decembrie:
 
 - **C1 este în `main`** (PR #252); `docs/13-mcp.md` îi folosește numele. C2 nu este încă scris.
-- **Pagina de supraveghere este în `main`, pe date de probă**, în spatele flagului `AGENT_UI` (R1–R4, PR #296). Legarea la backend (R6) și legătura cu harta (R5) sunt în lucru.
+- **Pagina de supraveghere este în `main`, pe date de probă**, în spatele flagului `AGENT_UI` (R1–R4, PR #296), cu legătura de la o decizie la hartă (R5, PR #342). Legarea la backend (R6) și chatul (R7) sunt în lucru.
 - **Retrimiterea după golirea serii** de pe telefon este în `main` (#76, PR #289); nu a fost încercată pe un telefon real.
 - **Rezerva locală** (`infra/local.sh`) este în `main` (PR #300); #96 rămâne deschis până la o pornire reală, cronometrată.
 - **Scorul unei seri din simulator** este în `main` (PR #290). Comparația în trei (fără dispecer, cu dispecer, cu agent) nu este încă de încredere: cele trei rulări nu joacă aceeași seară (#309), deci diferențele dintre ele nu se arată ca rezultat până la reparație.
-- **Din backendul agentului** au ajuns în `main` tabelele lui, `/data-quality` și `/pois` (PR #308). Endpoint-urile din C1 și trimiterea tabloului operațional din simulator nu sunt încă în `main`; taskurile A și S sunt în lucru pe ramurile lor.
+- **Din backendul agentului** au ajuns în `main` tabelele lui, `/data-quality` și `/pois` (PR #308), apoi tabloul operațional (`PUT /v1/simulation/operations`, `GET …/operations`, mesajul live `operations_updated`), coada de comenzi pentru simulator și necesarul pe porți (`GET …/gate-staffing`) (PR #337). Nimic din acestea nu pornește agentul: situația, deciziile, modul, regulile și chatul nu sunt încă în `main`, și nici trimiterea tabloului operațional din simulator; taskurile A și S sunt în lucru pe ramurile lor.
 - **Povestea „Festivalul tău”** din aplicație se construiește din vizitele trimise de server și este în `main` (PR #318); nu a fost încercată pe un telefon real.
 - **Verificările automate (CI)** rulează pe `main` (PR #242), iar prima rulare complet verde este la `c45f469`. Nimic nu blochează butonul de integrare, deci verificările se citesc cu `gh pr checks` înainte de fiecare integrare.
 
