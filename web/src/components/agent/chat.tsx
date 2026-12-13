@@ -19,7 +19,8 @@ const LANGA_CAPAT_PX = 40;
 const RANDURI_MAX = 6;
 const FARA_MISCARE = "motion-reduce:transition-none motion-reduce:active:scale-100";
 
-// De la această lățime sertarul stă lângă pagină; mai jos o acoperă, ca o foaie, iar pagina din spate e inertă.
+// De la această lățime sertarul acoperă partea din dreapta a paginii, ca inspectorul, iar pagina rămâne folosibilă;
+// mai jos o acoperă toată, ca o foaie, iar pagina din spate e inertă.
 const LAT = "(min-width: 64rem)";
 const useLat = () =>
   useSyncExternalStore(
@@ -54,6 +55,9 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
   const c = useChat();
   const lat = useLat();
   const [ciorna, setCiorna] = useState("");
+  /** O lipire pe care `maxLength` a tăiat-o; anunțul rămâne până la următoarea editare. */
+  const [scurtat, setScurtat] = useState(false);
+  const dinLipire = useRef(false);
   const radacina = useRef<HTMLDivElement>(null);
   const camp = useRef<HTMLTextAreaElement>(null);
   const lista = useRef<HTMLDivElement>(null);
@@ -73,6 +77,27 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
   useEffect(() => {
     if (deschis) requestAnimationFrame(() => camp.current?.focus());
   }, [deschis]);
+
+  // Omul a renunțat la PIN: întrebarea nu a plecat, deci se întoarce în câmp, cu focusul pe el.
+  // Textul se pune la randare (o singură dată pentru fiecare renunțare), focusul după.
+  const nrInapoi = c.inapoi?.nr ?? 0;
+  const [inapoiPus, setInapoiPus] = useState(nrInapoi);
+  if (inapoiPus !== nrInapoi) {
+    setInapoiPus(nrInapoi);
+    if (c.inapoi) {
+      setCiorna(c.inapoi.text);
+      setScurtat(false);
+    }
+  }
+  useEffect(() => {
+    if (nrInapoi > 0) camp.current?.focus();
+  }, [nrInapoi]);
+
+  /**
+   * Focusul pe câmpul întrebării, înainte ca butonul apăsat să dispară sau să devină inactiv (o sugestie, „Trimite”,
+   * „Oprește”, „Încearcă din nou”, „Conversație nouă”); rămâne acolo și după răspuns.
+   */
+  const peCamp = () => camp.current?.focus();
 
   // Escape închide sertarul, o singură dată; o întrebare deschisă în pagină (modul Autonom) își ia singură tasta.
   const laTasta = useEffectEvent((e: KeyboardEvent) => {
@@ -94,7 +119,8 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
     const eu = radacina.current;
     const facute: Element[] = [];
     for (const el of Array.from(document.body.children)) {
-      if (el === eu || el.hasAttribute("inert")) continue;
+      // Fereastra PIN-ului (`data-sare-inert`) se poate deschide peste sertar, deci rămâne vie.
+      if (el === eu || el.hasAttribute("inert") || el.hasAttribute("data-sare-inert")) continue;
       el.setAttribute("inert", "");
       facute.push(el);
     }
@@ -125,7 +151,14 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
   }
 
   function trimiteCiorna() {
-    if (trimite(ciorna)) setCiorna("");
+    if (!trimite(ciorna)) return;
+    setCiorna("");
+    setScurtat(false);
+  }
+
+  function conversatieNoua() {
+    peCamp();
+    chat.noua();
   }
 
   function laDecizie(id: string) {
@@ -170,7 +203,7 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
             Întreabă agentul
           </h2>
           {c.schimburi.length > 0 && (
-            <Button variant="ghost" size="sm" className={FARA_MISCARE} onClick={() => chat.noua()}>
+            <Button variant="ghost" size="sm" className={FARA_MISCARE} onClick={conversatieNoua}>
               Conversație nouă
             </Button>
           )}
@@ -197,7 +230,10 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
                   <Button
                     variant="secondary"
                     className={cn(FARA_MISCARE, "h-auto min-h-9 w-full justify-start py-2 text-left whitespace-normal")}
-                    onClick={() => trimite(s)}
+                    onClick={() => {
+                      peCamp();
+                      trimite(s);
+                    }}
                   >
                     {s}
                   </Button>
@@ -213,6 +249,7 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
                 schimb={s}
                 poateReincerca={s.id === ultimul?.id && poateReincerca(c, s.id)}
                 onReincearca={() => {
+                  peCamp();
                   langaCapat.current = true;
                   chat.reincearca();
                 }}
@@ -230,7 +267,7 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
         {plin && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border px-3 py-2">
             <p className="min-w-0 flex-1 basis-48 text-sm">Conversația a ajuns la limită. Începe una nouă.</p>
-            <Button variant="secondary" className={FARA_MISCARE} onClick={() => chat.noua()}>
+            <Button variant="secondary" className={FARA_MISCARE} onClick={conversatieNoua}>
               Conversație nouă
             </Button>
           </div>
@@ -240,6 +277,7 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
           className="flex flex-col gap-1"
           onSubmit={(e) => {
             e.preventDefault();
+            peCamp();
             if (inZbor) chat.opreste();
             else trimiteCiorna();
           }}
@@ -251,12 +289,27 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
               value={ciorna}
               maxLength={LIMITA_TEXT}
               aria-label="Întrebarea ta"
-              aria-describedby={numarator ? "chat-numarator" : undefined}
+              aria-describedby={[numarator && "chat-numarator", scurtat && "chat-scurtat"].filter(Boolean).join(" ") || undefined}
               placeholder="Scrie o întrebare"
               // Cât un răspuns e în zbor, câmpul nu primește text; rămâne focusabil, ca focusul să nu se piardă.
               readOnly={inZbor}
               aria-disabled={inZbor || undefined}
-              onChange={(e) => setCiorna(e.target.value)}
+              onChange={(e) => {
+                setCiorna(e.target.value);
+                if (dinLipire.current) dinLipire.current = false;
+                else setScurtat(false);
+              }}
+              onPaste={(e) => {
+                if (inZbor) return;
+                const t = e.currentTarget;
+                const lipit = e.clipboardData.getData("text").replace(/\r\n?/g, "\n");
+                dinLipire.current = true;
+                setScurtat(t.value.length - (t.selectionEnd - t.selectionStart) + lipit.length > LIMITA_TEXT);
+                // O lipire care nu schimbă nimic (câmpul plin) nu aduce `change`: următoarea editare șterge anunțul.
+                setTimeout(() => {
+                  dinLipire.current = false;
+                });
+              }}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
                 e.preventDefault();
@@ -273,6 +326,11 @@ export function ChatAgent({ deschis, onInchide, buton, decizii, agentIndisponibi
               {inZbor ? "Oprește" : "Trimite"}
             </Button>
           </div>
+          {scurtat && (
+            <p id="chat-scurtat" className="text-xs text-muted-foreground">
+              Textul a fost scurtat la 4{"\u00a0"}000 de caractere.
+            </p>
+          )}
           {numarator && (
             <p id="chat-numarator" className="text-xs text-muted-foreground tabular-nums">
               {numarator}

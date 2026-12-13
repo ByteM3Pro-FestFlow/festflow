@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FlaskConical, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -165,8 +166,17 @@ export function PaginaAgent() {
         agentIndisponibil={tablou.stare.fel === "indisponibil" || tablou.stare.fel === "oprit" || tablou.mod === "oprit"}
         onDecizie={laDecizieCitata}
       />
-      {/* Fereastra PIN-ului operatorului, pentru scrierile spre agent; se deschide doar când serverul cere PIN. */}
-      <DialogPin />
+      {/*
+        Fereastra PIN-ului operatorului, pentru scrierile spre agent și întrebările din chat; se deschide doar când
+        serverul cere PIN. Stă direct în <body>, lângă sertarul de chat, ca pagina făcută inertă de sertar sub 1024 px
+        să nu o facă și pe ea inertă.
+      */}
+      {createPortal(
+        <div className="hig" data-sare-inert="">
+          <DialogPin />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
