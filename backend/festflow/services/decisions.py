@@ -17,7 +17,8 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
   nu au fost refuzate intră în `past` ca `executing`, trimise sau doar propuse, ca două acțiuni
   ale unei decizii să nu treacă împreună de o limită. `outcome_due_at` este la 10 minute după
   decizie, doar pentru `action`. O decizie `action` fără acțiuni, una `no_action` sau `question`
-  cu acțiuni ori o `question` fără întrebare sunt greșeli de program (`ValueError`).
+  cu acțiuni, o `question` fără întrebare ori o acțiune `release_staff` (agentul nu o propune
+  niciodată: există doar ca inversă a unei mutări) sunt greșeli de program (`ValueError`).
 - D2 `_send`: citește tabloul (`operations.latest`) și `past`, cheamă `check`; un refuz trece
   acțiunea în `refused` (`guardrail_refused`) fără nicio comandă; altfel o pune în coadă
   (`purpose="apply"`), păstrează `command_id` și o trece în `executing` (`sent`). `issuer` este
@@ -27,7 +28,11 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
   plus comenzile inverse ale rulării, ca `Past(undo=True)`. `at` este `applied_at`, altfel
   `accepted_at`, altfel `decided_at` (toate pe ceasul evenimentului). `shown` este adevărat doar
   când tabloul a fost primit după rezultatul comenzii (`received_at > resolved_at`) și `as_of`
-  nu este înainte de `applied_at`. `undone_at` este `issued_at` al ultimei comenzi inverse.
+  este strict după `applied_at`: un tablou cu `as_of == applied_at` poate fi de dinaintea
+  comenzii. Pentru o acțiune `undone`, `shown` înseamnă că eliberarea se vede: tabloul a fost
+  primit după ce s-a păstrat rezultatul aplicat al inversei (cel mai târziu, dacă sunt mai
+  multe) și `as_of` este strict după `undone_at`. `undone_at` este `issued_at` al ultimei
+  comenzi inverse.
   Fără tablou, `past` este gol: `check` refuză oricum cu `stale_picture`.
 - D4 `accept`: blochează decizia; expiră întâi propunerile trecute de `expires_at` sau ale altei
   rulări; fiecare acțiune `proposed` primește `accepted_at` și pleacă prin `_send` cu `issuer`
@@ -42,10 +47,20 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
   nouă a aceluiași lucru, acțiunile acelea primesc întâi `undo_refusal` `superseded`, păstrat.
 - D7 `undoable` se calculează la fiecare citire; `undo_until` se păstrează la aplicare.
 - D8 `tick`: expiră comenzile vechi (`commands.expire_stale`), apoi trece acțiunile după
-  rezultatele comenzilor lor, expiră propunerile, apoi eliberează singur, la `undo_until`,
-  angajații mutați de un `move_staff` care nu a fost trimis la un incident (`release_staff`
-  emis de agent, în orice mod, o singură dată pe acțiune; acțiunea rămâne `applied`). Fiecare
-  decizie schimbată primește un `revision` nou și un singur mesaj live `decision`, după commit.
+  rezultatele comenzilor lor, expiră propunerile, apoi eliberează singur angajații mutați
+  (`_release`, mai jos). Fiecare decizie schimbată primește un `revision` nou și un singur
+  mesaj live `decision`, după commit.
+- D8.4 eliberarea automată: nicio fixare nu rămâne fără capăt (contractul). Pentru fiecare
+  `move_staff` `applied` din rularea de acum, trimis la altceva decât un incident, cu
+  `undo_until <= now`, în orice mod al agentului: dacă are o comandă inversă `pending` sau una
+  cu rezultatul `applied`, nimic; dacă nu are niciuna, agentul trimite `release_staff`; dacă
+  ULTIMA lui inversă (a unui om sau o eliberare de dinainte) a expirat fără rezultat sau a fost
+  refuzată cu alt cod decât `nothing_to_release`, agentul trimite una nouă după ce acea inversă
+  are cel puțin `AGENT_RELEASE_RETRY_SECONDS` (implicit 60) secunde reale de la `created_at`.
+  `nothing_to_release` încheie eliberarea. Cel mult o inversă `pending` pe acțiune. Acțiunea
+  rămâne `applied`; prima eliberare automată îi dă deciziei un `revision` nou și un mesaj
+  `decision` (`undoable` devine fals), reîncercările nu. Panoul trebuie să recitească și o
+  decizie al cărei `undo_until` a trecut: `undoable` se schimbă atunci fără niciun mesaj.
 - D9 `tick` rulează la sfârșitul `reportCommandResult` și `setSimulationOperations` și la începutul
   celor cinci rute ale deciziilor; o eroare a lui se scrie în jurnal și nu schimbă răspunsul.
 - D10 `list_`: fără `after_revision`, cele mai noi după `decided_at`; cu el, cele cu `revision` mai
@@ -57,15 +72,20 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
 
 Rezultatele comenzilor (`_result_step`, funcție pură): `result_*` și `no_result` doar pentru
 comanda acțiunii (`command_id`); `undo_*` doar pentru comenzile ei inverse emise de om. Cât
-acțiunea este `undoing`, `undo_applied` vine de la oricare inversă a ei, iar `undo_refused` și
-`undo_no_result` doar de la ultima (`undo_command_id`). Cu acțiunea înapoi în `applied`, doar
-ultima inversă mai contează: aplicată târziu, acțiunea devine `undone`; refuzată târziu după
-`no_result`, motivul ia locul lui `no_result`. Un rezultat deja folosit nu ajunge a doua oară la
-`guardrails.next_status`, fiindcă starea acțiunii s-a schimbat; o trecere pe care `next_status`
-nu o cunoaște lasă starea neschimbată și se scrie în jurnal.
+acțiunea este `undoing` sau înapoi în `applied`, `undo_applied` vine de la oricare inversă a
+unui om (și una mai veche, aplicată târziu după ce una mai nouă a fost refuzată sau a expirat),
+cu `undone_at` din rezultatul ei. `undo_refused` și `undo_no_result` vin doar de la ultima
+(`undo_command_id`); refuzată târziu după `no_result`, motivul ia locul lui `no_result`.
+Rezultatul unei eliberări automate nu schimbă acțiunea. Un rezultat deja folosit nu ajunge a
+doua oară la `guardrails.next_status`, fiindcă starea acțiunii s-a schimbat; o trecere pe care
+`next_status` nu o cunoaște lasă starea neschimbată și se scrie în jurnal.
 
 Blocările: orice tranzacție de aici care scrie o decizie sau o acțiune ia întâi
-`evening_lock.writing`, apoi `commands.order_lock`, și abia apoi citește și scrie rânduri.
+`evening_lock.writing`, apoi `commands.order_lock`, apoi rândul tabloului evenimentului cu
+`FOR SHARE` (fără tablou, nimic de blocat), și abia apoi citește și scrie alte rânduri (în
+`tick`, înainte de `commands.expire_stale`). Așa un tablou nou nu se poate păstra între
+`guardrails.check` și `commands.enqueue`, iar `run_id` al comenzii este rularea pe care a
+văzut-o `check`; `operations.store` așteaptă sfârșitul tranzacției.
 `order_lock` este unul singur pentru toate comenzile și deciziile, deci aceste tranzacții trec pe
 rând: două acceptări, două anulări sau două treceri deodată nu trimit nimic de două ori, iar
 `revision` devine vizibil în ordinea în care a fost tras. Cititorii nu iau nicio blocare.
@@ -85,17 +105,18 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
-from sqlalchemy import Row, and_, exists, false, func, insert, or_, select, update
+from sqlalchemy import Row, and_, false, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from sqlalchemy.orm import aliased
 
-from festflow import schemas
+from festflow import config, schemas
 from festflow.errors import ApiError
 from festflow.models import (
     DECISION_REVISION,
     AgentDecision,
     AgentDecisionAction,
     Event,
+    OperationsSnapshot,
     SimulationCommand,
     Zone,
 )
@@ -181,6 +202,8 @@ def validate_draft(draft: Draft) -> None:
         raise ValueError(f"o decizie `{draft.kind}` nu are acțiuni")
     if draft.kind == "question" and not draft.question:
         raise ValueError("o decizie `question` are nevoie de întrebare")
+    if any(getattr(action, "kind", None) == "release_staff" for action in draft.actions):
+        raise ValueError("`release_staff` nu este o acțiune a agentului, doar inversa unei mutări")
 
 
 def pace(clock: Clock) -> tuple[float, bool]:
@@ -230,17 +253,19 @@ def _result_step(
         if status == "executing" and own.status == "expired":
             return "no_result", {}
         return None
+    if status not in ("undoing", "applied"):
+        return None
+    applied = [
+        inverse
+        for inverse in [*inverses, *([last_inverse] if last_inverse else [])]
+        if inverse.result is not None and inverse.result.status == "applied"
+    ]
+    if applied:
+        # Oricare inversă aplicată anulează acțiunea; ultima are întâietate dacă a reușit și ea.
+        last = [one for one in applied if last_inverse and one.id == last_inverse.id]
+        chosen = (last or applied)[0]
+        return "undo_applied", {"undone_at": chosen.result.applied_at, "undo_refusal": None}
     if status == "undoing":
-        applied = [
-            inverse
-            for inverse in inverses
-            if inverse.result is not None and inverse.result.status == "applied"
-        ]
-        if applied:
-            # Ultima are întâietate, dacă a reușit și ea.
-            last = [one for one in applied if last_inverse and one.id == last_inverse.id]
-            chosen = (last or applied)[0]
-            return "undo_applied", {"undone_at": chosen.result.applied_at, "undo_refusal": None}
         if last_inverse is None:
             return None
         if last_inverse.result is not None and last_inverse.result.status == "refused":
@@ -248,11 +273,7 @@ def _result_step(
         if last_inverse.status == "expired" and last_inverse.result is None:
             return "undo_no_result", {"undo_refusal": _dump(no_result_refusal())}
         return None
-    if status == "applied" and last_inverse is not None and last_inverse.result is not None:
-        if last_inverse.result.status == "applied":
-            return "undo_applied", {
-                "undone_at": last_inverse.result.applied_at, "undo_refusal": None,
-            }  # fmt: skip
+    if last_inverse is not None and last_inverse.result is not None:
         reason = _dump(last_inverse.result.reason)
         # Doar refuzul sosit după ce se renunțase (`no_result`) schimbă ceva, o singură dată.
         if (undo_refusal or {}).get("code") == "no_result" and reason != undo_refusal:
@@ -320,6 +341,18 @@ async def _past(
     if picture is None:
         return []
     chosen = set(as_executing)
+    # Când s-a păstrat rezultatul aplicat al inversei unui om; cel mai târziu, dacă sunt mai multe.
+    released = aliased(SimulationCommand)
+    released_at = (
+        select(func.max(released.resolved_at))
+        .where(
+            released.action_id == AgentDecisionAction.id,
+            released.purpose == "undo",
+            released.issuer == "human",
+            released.status == "applied",
+        )
+        .scalar_subquery()
+    )
     rows = await connection.execute(
         select(
             AgentDecisionAction.id,
@@ -332,6 +365,7 @@ async def _past(
             AgentDecision.decided_at,
             _SENT.resolved_at,
             _INVERSE.issued_at.label("undo_issued_at"),
+            released_at.label("released_at"),
         )
         .join(AgentDecision, AgentDecision.id == AgentDecisionAction.decision_id)
         .outerjoin(_SENT, _SENT.id == AgentDecisionAction.command_id)
@@ -341,11 +375,8 @@ async def _past(
     )
     past: Past = []
     for row in rows:
-        shown = (
-            row.resolved_at is not None
-            and row.applied_at is not None
-            and picture.received_at > row.resolved_at
-            and picture.as_of >= row.applied_at
+        shown = shown_in(
+            picture, row.status, row.resolved_at, row.applied_at, row.released_at, row.undone_at
         )
         past.append(
             (
@@ -392,6 +423,30 @@ async def _past(
             )
         )
     return past
+
+
+def shown_in(
+    picture: operations.Picture,
+    status: str,
+    resolved_at: datetime | None,
+    applied_at: datetime | None,
+    released_at: datetime | None,
+    undone_at: datetime | None,
+) -> bool:
+    """`Past.shown`: tabloul arată deja rezultatul comenzii (D3).
+
+    Primit după ce s-a păstrat rezultatul și cu `as_of` STRICT după momentul aplicării: la
+    egalitate, tabloul poate fi de dinaintea comenzii. Pentru o acțiune `undone`, rezultatul care
+    contează este al inversei aplicate (`released_at`, `undone_at`): eliberarea se vede.
+    """
+    if status == "undone":
+        resolved_at, applied_at = released_at, undone_at
+    return (
+        resolved_at is not None
+        and applied_at is not None
+        and picture.received_at > resolved_at
+        and picture.as_of > applied_at
+    )
 
 
 def _without(past: Past, action_id: UUID | None) -> list[guardrails.Past]:
@@ -640,10 +695,21 @@ async def precheck(
 # --- Scrierea ---
 
 
-async def _writing(connection: AsyncConnection) -> None:
-    """Blocările oricărei scrieri a unei decizii: întâi seara, apoi ordinea, apoi rândurile."""
+async def _lock_picture(connection: AsyncConnection, event_id: str) -> None:
+    """Rândul tabloului evenimentului, `FOR SHARE`: un tablou nou așteaptă sfârșitul tranzacției."""
+    await connection.execute(
+        select(OperationsSnapshot.event_id)
+        .where(OperationsSnapshot.event_id == event_id)
+        .with_for_update(read=True)
+    )
+
+
+async def _writing(connection: AsyncConnection, event_id: str) -> None:
+    """Blocările oricărei scrieri a unei decizii, mereu în această ordine: seara, ordinea, rândul
+    tabloului, apoi celelalte rânduri."""
     await evening_lock.writing(connection)
     await commands.order_lock(connection)
+    await _lock_picture(connection, event_id)
 
 
 async def _lock(connection: AsyncConnection, event_id: str, decision_id: UUID) -> Row:
@@ -740,7 +806,7 @@ async def record(engine: AsyncEngine, event_id: str, draft: Draft) -> schemas.De
     """D1: păstrează decizia și trimite ce poate pleca singur, într-o singură tranzacție."""
     validate_draft(draft)
     async with engine.begin() as connection:
-        await _writing(connection)
+        await _writing(connection, event_id)
         await require_event(connection, event_id)
         world = await _world(connection, event_id)
         decided_at = world.clock.now
@@ -881,7 +947,7 @@ async def _apply_results(connection: AsyncConnection, event_id: str, world: Worl
             .order_by(AgentDecisionAction.decision_id, AgentDecisionAction.position)
         )
     ).all()
-    undoing = [row.id for row in rows if row.status == "undoing"]
+    undoing = [row.id for row in rows if row.status in ("undoing", "applied")]
     inverses: dict[UUID, list[Sent]] = {}
     if undoing:
         found = await connection.execute(
@@ -929,42 +995,95 @@ async def _apply_results(connection: AsyncConnection, event_id: str, world: Worl
     return changed
 
 
-async def _release(connection: AsyncConnection, event_id: str, world: World) -> None:
-    """D8.4: la `undo_until`, angajații unui `move_staff` sunt eliberați de agent, o singură dată.
+@dataclass(frozen=True)
+class Inverse:
+    """O comandă inversă a unei mutări, cum o vede eliberarea automată."""
+
+    status: str  # CommandStatus
+    code: str | None  # codul refuzului, dacă a fost refuzată
+    created_at: datetime  # ceasul real
+    issuer: str
+
+
+def release_due(inverses: Sequence[Inverse], now: datetime, retry_seconds: int) -> bool:
+    """D8.4: dacă agentul trimite acum o eliberare. `inverses` în ordinea `sequence`, `now` real.
+
+    Nimic cât o inversă așteaptă sau după una aplicată; fără niciuna, da; după una expirată fără
+    rezultat sau refuzată cu alt cod decât `nothing_to_release`, da, după `retry_seconds`
+    secunde reale de la `created_at` al ultimei.
+    """
+    if any(inverse.status in ("pending", "applied") for inverse in inverses):
+        return False
+    if not inverses:
+        return True
+    last = inverses[-1]
+    if last.status == "refused" and last.code == "nothing_to_release":
+        return False
+    return last.created_at <= now - timedelta(seconds=retry_seconds)
+
+
+async def _release(connection: AsyncConnection, event_id: str, world: World) -> set[UUID]:
+    """D8.4: la `undo_until`, agentul eliberează angajații unui `move_staff`, până reușește.
 
     Doar în rularea de acum și nu pentru cei trimiși la un incident. Acțiunea rămâne `applied`;
-    rezultatul eliberării nu o schimbă.
+    rezultatul eliberării nu o schimbă. Întoarce deciziile care primesc prima lor eliberare
+    automată (Z5: `undoable` devine fals și panoul trebuie să afle).
     """
     if world.picture is None:
-        return
-    released = exists().where(
-        SimulationCommand.action_id == AgentDecisionAction.id, SimulationCommand.purpose == "undo"
-    )
-    rows = await connection.execute(
+        return set()
+    rows = (
+        await connection.execute(
+            select(
+                AgentDecisionAction.id,
+                AgentDecisionAction.decision_id,
+                AgentDecisionAction.action,
+                AgentDecisionAction.command_id,
+                AgentDecisionAction.effect,
+            )
+            .join(AgentDecision, AgentDecision.id == AgentDecisionAction.decision_id)
+            .where(
+                AgentDecision.event_id == event_id,
+                AgentDecision.run_id == world.run_id,
+                AgentDecisionAction.status == "applied",
+                AgentDecisionAction.action["kind"].astext == "move_staff",
+                AgentDecisionAction.undo_until <= world.clock.now,
+            )
+            .order_by(AgentDecisionAction.undo_until, AgentDecisionAction.id)
+        )
+    ).all()
+    if not rows:
+        return set()
+    inverses: dict[UUID, list[Inverse]] = {}
+    found = await connection.execute(
         select(
-            AgentDecisionAction.id,
-            AgentDecisionAction.decision_id,
-            AgentDecisionAction.action,
-            AgentDecisionAction.command_id,
-            AgentDecisionAction.effect,
+            SimulationCommand.action_id,
+            SimulationCommand.status,
+            SimulationCommand.result,
+            SimulationCommand.created_at,
+            SimulationCommand.issuer,
         )
-        .join(AgentDecision, AgentDecision.id == AgentDecisionAction.decision_id)
         .where(
-            AgentDecision.event_id == event_id,
-            AgentDecision.run_id == world.run_id,
-            AgentDecisionAction.status == "applied",
-            AgentDecisionAction.action["kind"].astext == "move_staff",
-            AgentDecisionAction.undo_until <= world.clock.now,
-            ~released,
+            SimulationCommand.action_id.in_([row.id for row in rows]),
+            SimulationCommand.purpose == "undo",
         )
-        .order_by(AgentDecisionAction.undo_until, AgentDecisionAction.id)
+        .order_by(SimulationCommand.sequence)
     )
+    for command in found:
+        code = (command.result or {}).get("reason", {}).get("code")
+        inverses.setdefault(command.action_id, []).append(
+            Inverse(command.status, code, command.created_at, command.issuer)
+        )
+    # Ora reală a bazei, aceeași care a dat `created_at`; setarea se citește la folosire.
+    now = await connection.scalar(select(func.now()))
+    retry = config.AGENT_RELEASE_RETRY_SECONDS
+    first: set[UUID] = set()
     for row in rows:
         action = ACTION.validate_python(row.action)
         if action.to.kind == "incident":
             continue
         release = guardrails.inverse(action, row.command_id, _parse_effect(row.effect))
-        if release is None:
+        earlier = inverses.get(row.id, [])
+        if release is None or not release_due(earlier, now, retry):
             continue
         await commands.enqueue(
             connection,
@@ -975,6 +1094,9 @@ async def _release(connection: AsyncConnection, event_id: str, world: World) -> 
             action_id=row.id,
             purpose="undo",
         )
+        if not any(inverse.issuer == "agent" for inverse in earlier):
+            first.add(row.decision_id)
+    return first
 
 
 async def _finish(
@@ -995,12 +1117,12 @@ def _announce(event_id: str, decisions: Iterable[schemas.Decision]) -> None:
 async def tick(engine: AsyncEngine, event_id: str) -> None:
     """D8: idempotentă; două treceri deodată merg pe rând, sub blocarea de ordine."""
     async with engine.begin() as connection:
-        await _writing(connection)
+        await _writing(connection, event_id)
         await commands.expire_stale(connection)
         world = await _world(connection, event_id)
         changed = await _apply_results(connection, event_id, world)
         changed |= await _expire_proposals(connection, event_id, world)
-        await _release(connection, event_id, world)
+        changed |= await _release(connection, event_id, world)
         decisions = await _finish(connection, event_id, changed)
     _announce(event_id, decisions)
 
@@ -1017,7 +1139,7 @@ async def accept(engine: AsyncEngine, event_id: str, decision_id: UUID) -> schem
     """D4."""
     conflict = None
     async with engine.begin() as connection:
-        await _writing(connection)
+        await _writing(connection, event_id)
         await require_event(connection, event_id)
         await _lock(connection, event_id, decision_id)
         world = await _world(connection, event_id)
@@ -1046,7 +1168,7 @@ async def reject(engine: AsyncEngine, event_id: str, decision_id: UUID) -> schem
     """D5."""
     conflict = None
     async with engine.begin() as connection:
-        await _writing(connection)
+        await _writing(connection, event_id)
         await require_event(connection, event_id)
         await _lock(connection, event_id, decision_id)
         world = await _world(connection, event_id)
@@ -1074,7 +1196,7 @@ async def undo(engine: AsyncEngine, event_id: str, decision_id: UUID) -> schemas
     conflict = None
     changed: set[UUID] = set()
     async with engine.begin() as connection:
-        await _writing(connection)
+        await _writing(connection, event_id)
         await require_event(connection, event_id)
         decision = await _lock(connection, event_id, decision_id)
         world = await _world(connection, event_id)
@@ -1136,7 +1258,7 @@ async def set_outcome(
 ) -> schemas.Decision:
     """D12: păstrează rezultatul măsurat și anunță decizia."""
     async with engine.begin() as connection:
-        await _writing(connection)
+        await _writing(connection, event_id)
         await _lock(connection, event_id, decision_id)
         await connection.execute(
             update(AgentDecision)
@@ -1151,7 +1273,7 @@ async def set_outcome(
 async def skip_outcome(engine: AsyncEngine, event_id: str, decision_id: UUID) -> None:
     """Nu se mai măsoară nimic pentru decizie; `revision` rămâne același, fiindcă nu se vede."""
     async with engine.begin() as connection:
-        await _writing(connection)
+        await _writing(connection, event_id)
         await _lock(connection, event_id, decision_id)
         await connection.execute(
             update(AgentDecision)
