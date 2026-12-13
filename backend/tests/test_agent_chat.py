@@ -9,12 +9,13 @@ import os
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import psycopg.rows
 import pytest
 
 from festflow import config, schemas
-from festflow.services import agent_chat, decisions, forecast, operations
+from festflow.services import agent_chat, decisions, forecast, local_time, operations
 from festflow.services.agent_chat import Final, Text, ToolCall
 from festflow.services.agent_model import ModelUnavailable
 from tests.conftest import BACKEND
@@ -193,7 +194,14 @@ def test_a_plain_answer_streams_three_deltas_then_done(enabled, monkeypatch):
     assert response.headers["x-accel-buffering"] == "no"
     [request] = model.requests
     assert request.system == agent_chat.SYSTEM_PROMPT
-    assert request.messages == [{"role": "user", "content": QUESTION[0]["text"]}]
+    [message] = request.messages
+    assert message["role"] == "user"
+    clock, question = message["content"]
+    # Textul omului intră neschimbat, după rândul ceasului, într-un bloc al lui.
+    assert question == {"type": "text", "text": QUESTION[0]["text"]}
+    assert clock["type"] == "text"
+    assert clock["text"].startswith("Ceasul evenimentului: acum este ")
+    assert "ora locală (Europe/Bucharest, UTC+0" in clock["text"]
     assert model.closed == 1
 
 
@@ -218,6 +226,58 @@ def test_the_system_prompt_and_tools_are_byte_stable():
     assert "simulate" in prompt and "get_decision" in prompt and "hotărâre" not in prompt
     assert not any(character.isdigit() for character in prompt)
     assert "expires_at" in prompt and "undo_until" in prompt
+
+
+def test_the_system_prompt_says_clock_times_are_local():
+    prompt = agent_chat.SYSTEM_PROMPT
+    assert (
+        "- Orice oră o scrii în ora locală a evenimentului, ca `HH:MM`, pe douăzeci și patru de "
+        "ore. Momentele din rezultatele uneltelor sunt în UTC (se termină cu `Z`): transformă-le "
+        "după rândul „Ceasul evenimentului” din mesajul omului, care dă fusul orar, ora locală de "
+        "acum și același moment în UTC. Nu scrie niciodată „UTC” și nici diferența de fus orar în "
+        "răspuns.\n"
+    ) in prompt
+    # Fusul orar și ora sunt ale cererii: stau în mesaj, nu în prefixul păstrat în cache.
+    assert "Europe/" not in prompt
+
+
+def test_the_clock_line_gives_local_time_next_to_utc_in_summer_and_winter():
+    summer = local_time.clock_line(datetime(2025, 7, 12, 17, 4, tzinfo=UTC), "Europe/Bucharest")
+    assert summer == (
+        "Ceasul evenimentului: acum este 20:04, ora locală (Europe/Bucharest, UTC+03:00); "
+        "același moment în UTC este 2025-07-12T17:04:00Z."
+    )
+    winter = local_time.clock_line(datetime(2025, 12, 12, 22, 30, tzinfo=UTC), "Europe/Bucharest")
+    assert winter == (
+        "Ceasul evenimentului: acum este 00:30, ora locală (Europe/Bucharest, UTC+02:00); "
+        "același moment în UTC este 2025-12-12T22:30:00Z."
+    )
+
+
+def test_the_cached_prefix_is_the_same_at_two_moments_and_the_clock_line_is_local(
+    enabled, monkeypatch
+):
+    lines, requests = [], []
+    for moment in ("2025-07-12T17:04:00Z", "2025-12-12T18:30:00Z"):
+        set_clock(enabled, moment)
+        model = FakeChat(say("Bine."))
+        assert events(talk(enabled, monkeypatch, model))[-1][0] == "done"
+        [request] = model.requests
+        requests.append(request)
+        lines.append(request.messages[-1]["content"][0]["text"])
+    summer, winter = requests
+    assert (summer.system, summer.tools) == (winter.system, winter.tools)
+    assert (summer.system, summer.tools) == (agent_chat.SYSTEM_PROMPT, agent_chat.TOOLS)
+    assert lines == [
+        (
+            "Ceasul evenimentului: acum este 20:04, ora locală (Europe/Bucharest, UTC+03:00); "
+            "același moment în UTC este 2025-07-12T17:04:00Z."
+        ),
+        (
+            "Ceasul evenimentului: acum este 20:30, ora locală (Europe/Bucharest, UTC+02:00); "
+            "același moment în UTC este 2025-12-12T18:30:00Z."
+        ),
+    ]
 
 
 # --- 3. „De ce ai…” ---
