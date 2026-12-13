@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -20,7 +21,7 @@ from festflow.api import (
     simulation,
 )
 from festflow.health import router as health_router
-from festflow.services import gate_staffing
+from festflow.services import gate_staffing, guardrails
 from festflow.services.live import LiveHub
 
 log = logging.getLogger(__name__)
@@ -39,7 +40,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.live = LiveHub(app.state.engine)
     app.state.redis = Redis.from_url(config.REDIS_URL)
     async with mcp_server.running(app):
-        yield
+        # Bucla agentului pornește doar cu AGENT_ENABLED; altfel nimic din ea nu se importă.
+        app.state.agent_task = None
+        if config.AGENT_ENABLED:
+            from festflow.services import agent
+
+            app.state.agent_task = agent.start(app)
+        try:
+            yield
+        finally:
+            if app.state.agent_task is not None:
+                app.state.agent_task.cancel()
+                await asyncio.gather(app.state.agent_task, return_exceptions=True)
     await app.state.redis.aclose()
     await app.state.engine.dispose()
 
@@ -93,5 +105,7 @@ def create_app() -> FastAPI:
 
 # O setare greșită a porților oprește pornirea cu un mesaj clar, nu dă 500 la fiecare cerere.
 gate_staffing.server_settings()
+# Limitele agentului se verifică tot la pornire: o setare `AGENT_*` greșită oprește aplicația.
+guardrails.limits()
 
 app = create_app()

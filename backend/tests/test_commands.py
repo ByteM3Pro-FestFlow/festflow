@@ -9,16 +9,18 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from random import Random
 from uuid import uuid4
 
 import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 from pydantic import TypeAdapter, ValidationError
+from sqlalchemy import text
 
 from festflow import schemas
 from festflow.errors import ApiError
-from festflow.services import commands, evening_lock
+from festflow.services import commands, evening_lock, operations, simulation
 from tests.conftest import REPO
 from tests.test_contract import CONTRACT
 
@@ -531,12 +533,16 @@ def test_a_later_enqueue_waits_until_an_open_one_commits(api):
                     )
 
             task = asyncio.ensure_future(enqueue_b())
-            # Cât A este deschisă, B nu termină și coada nu arată nimic.
-            done, _ = await asyncio.wait({task}, timeout=0.5)
+            # Cât A este deschisă, B stă la `order_lock` și coada nu arată nimic. Fără blocare,
+            # B s-ar încheia întâi: se vede imediat, fără să depindă de vreo durată.
+            waiting = asyncio.ensure_future(waiting_at_a_lock(engine))
+            await asyncio.wait({task, waiting}, return_when=asyncio.FIRST_COMPLETED)
+            finished_early = task.done()
+            waiting.cancel()
             during = await commands.pending(engine)
             await transaction.commit()
             second = await asyncio.wait_for(task, timeout=10)
-        return first, second, bool(done), during
+        return first, second, finished_early, during
 
     first, second, finished_early, during = api.portal.call(scenario)
     assert not finished_early
@@ -747,27 +753,57 @@ def answer(api, method: str, path: str):
         return f"{type(error).__name__}: {str(error)[:200]}"
 
 
+def waits(postgres_dsn, wait_event: str, timeout: float = 10.0) -> None:
+    """Așteaptă până când o tranzacție stă la o blocare de felul dat (`pg_stat_activity`).
+
+    `advisory` este blocarea serii; `transactionid` este un rând ținut de altă tranzacție.
+    Fiecare întrebare este o tranzacție nouă, deci vede starea de acum.
+    """
+    deadline = time.monotonic() + timeout
+    with psycopg.connect(postgres_dsn, autocommit=True) as watcher:
+        while not watcher.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+            "AND wait_event_type = 'Lock' AND wait_event = %s",
+            [wait_event],
+        ).fetchone()[0]:
+            assert time.monotonic() < deadline, f"nicio tranzacție nu stă la {wait_event}"
+            time.sleep(0.01)
+
+
 def test_a_reset_racing_a_poll_never_deadlocks(api, database, postgres_dsn):
     """Scenariul verificării: citirea ia rândurile pe index, golirea în ordinea din tabel.
 
     A treia conexiune ține o comandă din mijloc, ca citirea să rămână la jumătatea rândurilor cât
-    pornește golirea. Fără blocarea serii la citire, cele două se blocau reciproc.
+    pornește golirea. Fără blocarea serii la citire, cele două se blocau reciproc. Nimic nu
+    doarme: testul așteaptă până când baza arată fiecare tranzacție la blocarea ei.
     """
     fill_applied(database, 10_000)
     # Ordinea din tabel este C, B, A, iar cea din index A, B, C: rândul ținut este B.
     middle = shuffled_stale(database, 3)[1]
-    holder = psycopg.connect(postgres_dsn)
-    try:
-        holder.execute("SELECT 1 FROM simulation_commands WHERE id = %s FOR UPDATE", [middle])
-        with ThreadPoolExecutor(2) as pool:
-            poll = pool.submit(answer, api, "get", POLL)
-            time.sleep(0.5)
-            reset = pool.submit(answer, api, "post", RESET)
-            time.sleep(1.0)
-            holder.commit()
-            results = (poll.result(timeout=30), reset.result(timeout=30))
-    finally:
-        holder.close()
+    finished: list[str] = []
+
+    def timed(name, method, path):
+        try:
+            return answer(api, method, path)
+        finally:
+            finished.append(name)
+
+    with ThreadPoolExecutor(2) as pool:
+        holder = psycopg.connect(postgres_dsn)
+        try:
+            holder.execute("SELECT 1 FROM simulation_commands WHERE id = %s FOR UPDATE", [middle])
+            poll = pool.submit(timed, "poll", "get", POLL)
+            # Citirea a luat blocarea serii și stă la rândul B.
+            waits(postgres_dsn, "transactionid")
+            reset = pool.submit(timed, "reset", "post", RESET)
+            # Ordinea în care au luat blocările: citirea ține blocarea serii și stă la rândul B;
+            # golirea stă la blocarea serii, deci nu a atins niciun rând. Niciuna nu s-a încheiat.
+            waits(postgres_dsn, "advisory")
+            assert finished == []
+        finally:
+            # Eliberează rândul B și când testul pică, altfel firele ar aștepta la nesfârșit.
+            holder.close()
+        results = (poll.result(timeout=30), reset.result(timeout=30))
     assert results == (200, 204)
     assert database.execute("SELECT count(*) FROM simulation_commands").fetchone() == (0,)
 
@@ -812,3 +848,191 @@ def test_expire_stale_can_be_called_alone(api, database):
     age(database, command.id, 31)
     assert call(api, commands.expire_stale) == [command.id]
     assert stored(database, command.id)["status"] == "expired"
+
+
+# --- Un `enqueue` și un tablou al altei rulări deodată (#348) ---
+# Nimic nu doarme: testele așteaptă până când baza arată că o tranzacție stă la o blocare.
+
+PICTURE = json.loads((REPO / "contracts/examples/operations/empty-start.json").read_text())
+
+
+def picture_of(run_id: str, as_of: str = "2025-07-12T18:00:00Z") -> schemas.OperationsUpdate:
+    return schemas.OperationsUpdate.model_validate({**PICTURE, "run_id": run_id, "as_of": as_of})
+
+
+async def waiting_at_a_lock(engine, count: int = 1, timeout: float = 10.0) -> None:
+    """Așteaptă până când cel puțin `count` alte tranzacții stau la o blocare (`pg_stat_activity`)."""
+    query = text(
+        "SELECT count(*) FROM pg_stat_activity "
+        "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    )
+    deadline = time.monotonic() + timeout
+    while True:
+        # O tranzacție nouă la fiecare întrebare: într-una singură, `pg_stat_activity` nu se schimbă.
+        async with engine.connect() as watcher:
+            if await watcher.scalar(query) >= count:
+                return
+        assert time.monotonic() < deadline, "nicio tranzacție nu așteaptă o blocare"
+        await asyncio.sleep(0.01)
+
+
+def test_a_picture_of_a_new_run_waits_for_an_open_enqueue_and_expires_its_command(api, database):
+    """Reproducerea din #348: comanda este pusă în coadă cu `run-a` și tranzacția rămâne deschisă
+    cât sosește tabloul cu `run-b`. Tabloul așteaptă commit-ul și apoi expiră comanda."""
+    engine = api.app.state.engine
+    put_picture(api, "run-a")
+
+    async def scenario():
+        async with engine.connect() as connection:
+            transaction = await connection.begin()
+            queued = await commands.enqueue(
+                connection, event_id=EVENT, issuer="agent", action=ACTION.validate_python(LANES)
+            )
+            storing = asyncio.ensure_future(operations.store(engine, picture_of("run-b")))
+            await waiting_at_a_lock(engine)
+            assert not storing.done()
+            await transaction.commit()
+            return queued, await asyncio.wait_for(storing, timeout=10)
+
+    queued, kept = api.portal.call(scenario)
+    assert (queued.run_id, kept) == ("run-a", True)
+    assert statuses(database, queued) == ["expired"]
+    assert database.execute("SELECT run_id FROM operations_snapshots").fetchone() == ("run-b",)
+    assert polled(api) == []
+
+
+def test_an_enqueue_waits_for_a_picture_being_stored_and_takes_its_run(api, database, postgres_dsn):
+    """Ordinea inversă: tabloul cu `run-b` și-a scris rândul și tranzacția lui e încă deschisă.
+
+    Tabloul rămâne deschis fiindcă o altă conexiune ține o comandă veche pe care trebuie să o
+    expire. `enqueue` așteaptă tabloul și ia `run-b`; nicio comandă a lui `run-a` nu mai așteaptă.
+    """
+    engine = api.app.state.engine
+    put_picture(api, "run-a")
+    old = enqueue(api)
+    holder = psycopg.connect(postgres_dsn)
+    try:
+        holder.execute("SELECT 1 FROM simulation_commands WHERE id = %s FOR UPDATE", [old.id])
+
+        async def scenario():
+            storing = asyncio.ensure_future(operations.store(engine, picture_of("run-b")))
+            # Tabloul și-a scris rândul și stă la comanda ținută.
+            await waiting_at_a_lock(engine)
+            queuing = asyncio.ensure_future(_enqueue(engine))
+            # Și `enqueue` stă: la rândul tabloului.
+            await waiting_at_a_lock(engine, 2)
+            assert not queuing.done()
+            await asyncio.to_thread(holder.commit)
+            return await asyncio.wait_for(storing, 10), await asyncio.wait_for(queuing, 10)
+
+        kept, fresh = api.portal.call(scenario)
+    finally:
+        holder.close()
+    assert kept is True
+    assert fresh.run_id == "run-b"
+    assert statuses(database, old, fresh) == ["expired", "pending"]
+    assert [(command["id"], command["run_id"]) for command in polled(api)] == [
+        (str(fresh.id), "run-b")
+    ]
+
+
+async def _enqueue(engine) -> schemas.SimulationCommand:
+    async with engine.begin() as connection:
+        return await commands.enqueue(
+            connection, event_id=EVENT, issuer="agent", action=ACTION.validate_python(LANES)
+        )
+
+
+def test_the_first_picture_of_the_evening_waits_for_an_open_enqueue(api, database):
+    """Fără tablou nu există rând de blocat: primul tablou ia `order_lock`, deci așteaptă și el
+    comanda deschisă (fără rulare) și o expiră."""
+    engine = api.app.state.engine
+
+    async def scenario():
+        async with engine.connect() as connection:
+            transaction = await connection.begin()
+            queued = await commands.enqueue(
+                connection, event_id=EVENT, issuer="agent", action=ACTION.validate_python(LANES)
+            )
+            storing = asyncio.ensure_future(operations.store(engine, picture_of("run-b")))
+            await waiting_at_a_lock(engine)
+            assert not storing.done()
+            await transaction.commit()
+            return queued, await asyncio.wait_for(storing, timeout=10)
+
+    queued, kept = api.portal.call(scenario)
+    assert (queued.run_id, kept) == (None, True)
+    assert statuses(database, queued) == ["expired"]
+    assert polled(api) == []
+
+
+def test_mixed_writers_never_deadlock_and_never_leave_a_command_of_a_replaced_run(api, database):
+    """O căutare: peste 1.000 de operații amestecate, câte 24 deodată, cu sămânță fixă.
+
+    Puneri în coadă, tablouri a două rulări (și unele mai vechi, ignorate), citiri ale cozii,
+    expirări forțate, rezultate și goliri. Nicio eroare de server și niciun impas; după fiecare
+    lot, nicio comandă `pending` nu este a altei rulări decât tabloul păstrat.
+    """
+    engine = api.app.state.engine
+    random = Random(348)
+    action = ACTION.validate_python(LANES)
+    seen: list = []
+    clock = iter(range(1_000_000))
+
+    async def poll():
+        await commands.pending(engine)
+
+    async def force_expiry():
+        async with engine.begin() as connection:
+            await commands.expire_stale(connection, datetime.now(UTC) + timedelta(minutes=5))
+
+    async def put():
+        second = next(clock) - random.randint(0, 3)  # uneori mai vechi: ignorat
+        moment = (datetime(2025, 7, 12, 18, tzinfo=UTC) + timedelta(seconds=second)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        await operations.store(engine, picture_of(random.choice(("run-a", "run-b")), moment))
+
+    async def queue():
+        async with engine.begin() as connection:
+            command = await commands.enqueue(connection, event_id=EVENT, issuer="agent", action=action)
+        seen.append(command.id)
+
+    async def result():
+        if seen:
+            body = random.choice((APPLIED, REFUSED))
+            await commands.report(engine, random.choice(seen), RESULT.validate_python(body))
+
+    async def reset():
+        await simulation.reset(engine)
+
+    kinds = [queue] * 6 + [put] * 6 + [poll] * 4 + [force_expiry] * 2 + [result] * 4 + [reset]
+    failures: list[str] = []
+
+    async def one(kind):
+        try:
+            await kind()
+        except ApiError as error:
+            if error.status >= 500:
+                failures.append(f"{kind.__name__}: {error.status}")
+        except Exception as error:  # noqa: BLE001 — orice altă eroare ar fi un 500
+            failures.append(f"{kind.__name__}: {type(error).__name__}: {str(error)[:120]}")
+
+    async def search():
+        done = 0
+        while done < 1_008:
+            batch = [random.choice(kinds) for _ in range(24)]
+            await asyncio.gather(*(one(kind) for kind in batch))
+            done += len(batch)
+            async with engine.connect() as connection:
+                stray = await connection.scalar(text(
+                    "SELECT count(*) FROM simulation_commands c JOIN operations_snapshots s "
+                    "ON s.event_id = c.event_id "
+                    "WHERE c.status = 'pending' AND c.run_id IS DISTINCT FROM s.run_id"
+                ))  # fmt: skip
+            assert stray == 0, f"după {done} operații: {stray} comenzi ale altei rulări"
+        return done
+
+    done = api.portal.call(search)
+    assert done >= 1_000
+    assert failures == []
