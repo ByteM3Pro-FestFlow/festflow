@@ -69,8 +69,8 @@ services:
       # Același token apără /mcp și tot /v1 (backend/festflow/config.py): fără el, API-ul ar
       # răspunde 401 la panou, la simulator și la telefoane, deci Compose nu pornește deloc.
       MCP_TOKEN: ${MCP_TOKEN:?lipsește din infra/.env}
-      # Trecute de acum pentru agentul de operațiuni, care nu este încă în main (docs/13-mcp.md):
-      # AGENT_ENABLED=1 l-ar porni, iar cheia ar citi-o SDK-ul din mediu.
+      # Agentul de operațiuni (docs/13-mcp.md): AGENT_ENABLED=1 îl pornește, iar cheia o citește
+      # SDK-ul din mediu.
       AGENT_ENABLED: ${AGENT_ENABLED:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # 1 pune în locul modelului reguli fixe, fără niciun apel la API-ul Claude: pentru un demo
@@ -81,6 +81,10 @@ services:
       # înseamnă mai puține apeluri la API-ul Claude. Goale în .env: valorile implicite.
       AGENT_HEARTBEAT_SECONDS: ${AGENT_HEARTBEAT_SECONDS:-600}
       AGENT_MIN_GAP_SECONDS: ${AGENT_MIN_GAP_SECONDS:-60}
+      # 1 face API-ul să numere publicul de pe drum pe intrări, din zonele de apropiere (`gates` pe
+      # /approach-rings, `arrivals_source: approach_zones` pe /gate-staffing). Gol: răspunsurile de
+      # dinainte, fără nicio cifră pe intrare.
+      APPROACH_ZONES_ENABLED: ${APPROACH_ZONES_ENABLED:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
