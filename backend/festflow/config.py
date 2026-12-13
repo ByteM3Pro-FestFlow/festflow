@@ -30,6 +30,21 @@ GATE_LANE_RATE_PER_MINUTE = float(os.environ.get("GATE_LANE_RATE_PER_MINUTE", "2
 GATE_MIN_STAFF = int(os.environ.get("GATE_MIN_STAFF", "1"))
 GATE_MAX_STAFF = int(os.environ.get("GATE_MAX_STAFF", "12"))
 
+# Pragurile detectorului de probleme (`festflow/services/situation.py`, `/situation`). Raportul
+# ocupare ÷ capacitate de la care o zonă este „Aproape plin” și de la care este „Peste capacitate”;
+# secundele de așteptare la un stand, sau oamenii la coadă când citirea nu are așteptare (strict
+# peste); secundele până la termenul unui incident, pe ceasul evenimentului; secundele până la
+# vârful prognozat; secundele de la ultima locație după care locațiile sunt vechi.
+SITUATION_ZONE_NEAR_RATIO = float(os.environ.get("SITUATION_ZONE_NEAR_RATIO", "0.8"))
+SITUATION_ZONE_OVER_RATIO = float(os.environ.get("SITUATION_ZONE_OVER_RATIO", "1.0"))
+SITUATION_STAND_WAIT_SECONDS = int(os.environ.get("SITUATION_STAND_WAIT_SECONDS", "480"))
+SITUATION_STAND_WAITING = int(os.environ.get("SITUATION_STAND_WAITING", "10"))
+SITUATION_INCIDENT_DEADLINE_SECONDS = int(
+    os.environ.get("SITUATION_INCIDENT_DEADLINE_SECONDS", "120")
+)
+SITUATION_PEAK_SECONDS = int(os.environ.get("SITUATION_PEAK_SECONDS", "1200"))
+SITUATION_LOCATION_STALE_SECONDS = int(os.environ.get("SITUATION_LOCATION_STALE_SECONDS", "300"))
+
 # După câte secunde reale fără rezultat expiră o comandă din coada simulatorului. Pauza
 # simulării nu oprește acest termen.
 COMMAND_EXPIRY_SECONDS = int(os.environ.get("COMMAND_EXPIRY_SECONDS", "30"))
