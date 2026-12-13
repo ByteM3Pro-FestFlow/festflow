@@ -37,6 +37,15 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
   primit după ce s-a păstrat rezultatul aplicat al inversei (cel mai târziu, dacă sunt mai
   multe) și `as_of` este strict după `undone_at`. `undone_at` este `issued_at` al ultimei
   comenzi inverse.
+  `released` (Z10) este adevărat doar pentru un `move_staff` care are o eliberare (rând din
+  `simulation_commands` cu `action_id` al lui, `purpose="undo"` și acțiunea `release_staff`) cu
+  rezultatul `applied` (a unui om sau automată) sau, doar pentru cea automată (`issuer` `agent`),
+  refuzată cu `nothing_to_release`, păstrată pentru rularea tabloului, iar tabloul a fost primit
+  după ce s-a păstrat acel rezultat (`received_at > resolved_at`) și are `as_of` strict după
+  `applied_at` al rezultatului. La egalitate, fără rezultat (expirată), cu alt refuz, refuzul
+  `nothing_to_release` al unui om sau altă rulare: `False`. Un rezultat sosit târziu își mută
+  `resolved_at`, deci contează de la următorul tablou primit după el. Se hotărăște în aceeași
+  interogare și cu același tablou ca `shown`, cel dat lui `check`.
   Fără tablou, `past` este gol: `check` refuză oricum cu `stale_picture`.
 - D4 `accept`: blochează decizia; expiră întâi propunerile trecute de `expires_at` sau ale altei
   rulări; fiecare acțiune `proposed` primește `accepted_at` și pleacă prin `_send` cu `issuer`
@@ -69,7 +78,8 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
   celor cinci rute ale deciziilor; o eroare a lui se scrie în jurnal și nu schimbă răspunsul.
 - D10 `list_`: fără `after_revision`, cele mai noi după `decided_at`; cu el, cele cu `revision` mai
   mare, crescător. `revision` din răspuns este ca în contract (`DecisionList`).
-- D11 golirea serii anunță `operations_updated` cu subiectul `decisions` (`announce_reset`).
+- D11 golirea serii o anunță o singură dată `live.announce_reset` (din `simulation.reset`), cu
+  subiectele din `operations.RESET_TOPICS`, printre care `decisions`; de aici nu se anunță nimic.
 - D12 `set_outcome` păstrează rezultatul și anunță decizia, doar dacă tabloul păstrat acum (citit
   sub blocări) este al rulării pe care s-a măsurat (`run_id`, dat de apelant), iar decizia nu are
   încă un rezultat și este a aceleiași rulări; altfel întoarce `None` fără nicio schimbare. O
@@ -111,7 +121,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
-from sqlalchemy import Row, and_, false, func, insert, or_, select, update
+from sqlalchemy import DateTime, Row, and_, false, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from sqlalchemy.orm import aliased
 
@@ -121,7 +131,6 @@ from festflow.models import (
     DECISION_REVISION,
     AgentDecision,
     AgentDecisionAction,
-    Event,
     OperationsSnapshot,
     SimulationCommand,
     Zone,
@@ -142,7 +151,6 @@ DEFAULT_LIMIT = 50
 COMMAND_STATUS_OF_PAST = {
     "pending": "executing", "applied": "applied", "refused": "refused", "expired": "failed",
 }  # fmt: skip
-ALL_TOPICS = ["operations", "gate_staffing", "situation", "decisions"]
 
 
 class NotFound(ApiError):
@@ -359,6 +367,29 @@ async def _past(
         )
         .scalar_subquery()
     )
+    # Z10: o eliberare a acestei acțiuni pe care tabloul o arată deja (`Past.released`).
+    release = aliased(SimulationCommand)
+    release_applied_at = release.result["applied_at"].astext.cast(DateTime(timezone=True))
+    shows_release = (
+        select(release.id)
+        .where(
+            release.action_id == AgentDecisionAction.id,
+            release.purpose == "undo",
+            release.action["kind"].astext == "release_staff",
+            release.run_id == picture.run_id,
+            or_(
+                release.result["status"].astext == "applied",
+                and_(
+                    release.issuer == "agent",
+                    release.result["status"].astext == "refused",
+                    release.result["reason"]["code"].astext == "nothing_to_release",
+                ),
+            ),
+            release.resolved_at < picture.received_at,
+            release_applied_at < picture.as_of,
+        )
+        .exists()
+    )
     rows = await connection.execute(
         select(
             AgentDecisionAction.id,
@@ -372,6 +403,7 @@ async def _past(
             _SENT.resolved_at,
             _INVERSE.issued_at.label("undo_issued_at"),
             released_at.label("released_at"),
+            shows_release.label("shows_release"),
         )
         .join(AgentDecision, AgentDecision.id == AgentDecisionAction.decision_id)
         .outerjoin(_SENT, _SENT.id == AgentDecisionAction.command_id)
@@ -384,17 +416,20 @@ async def _past(
         shown = shown_in(
             picture, row.status, row.resolved_at, row.applied_at, row.released_at, row.undone_at
         )
+        action = ACTION.validate_python(row.action)
         past.append(
             (
                 row.id,
                 guardrails.Past(
-                    action=ACTION.validate_python(row.action),
+                    action=action,
                     status="executing" if row.id in chosen else row.status,
                     at=row.applied_at or row.accepted_at or row.decided_at,
                     effect=_parse_effect(row.effect),
                     shown=shown,
                     # Momentul în care omul a cerut anularea: altfel `check` blochează locul.
                     undone_at=row.undo_issued_at or row.undone_at,
+                    # Doar o mutare are oameni de eliberat; la îndoială, `False`.
+                    released=action.kind == "move_staff" and row.shows_release is True,
                 ),
             )
         )
@@ -638,6 +673,33 @@ async def list_(
         revision=revision,
         decisions=decisions,
     )
+
+
+async def list_decisions(
+    engine: AsyncEngine,
+    event_id: str,
+    after_revision: int | None = None,
+    status: str | None = None,
+    limit: int | None = None,
+) -> schemas.DecisionList:
+    """`listDecisions` și unealta MCP `list_decisions`: fără `limit`, `DEFAULT_LIMIT`.
+
+    Nu trece deciziile la zi: ruta cheamă întâi `tick_quietly`, MCP doar citește.
+    """
+    async with engine.connect() as connection:
+        return await list_(connection, event_id, after_revision, status, limit or DEFAULT_LIMIT)
+
+
+async def get_decision(engine: AsyncEngine, event_id: str, decision_id: UUID) -> schemas.Decision:
+    """`getDecision` și unealta MCP `get_decision`: o decizie necunoscută este `NotFound`.
+
+    Nu trece deciziile la zi: ruta cheamă întâi `tick_quietly`, MCP doar citește.
+    """
+    async with engine.connect() as connection:
+        decision = await get(connection, event_id, decision_id)
+    if decision is None:
+        raise NotFound()
+    return decision
 
 
 async def recent(connection: AsyncConnection, event_id: str, limit: int) -> list[schemas.Decision]:
@@ -1318,13 +1380,3 @@ async def skip_outcome(engine: AsyncEngine, event_id: str, decision_id: UUID) ->
             .where(AgentDecision.id == decision_id)
             .values(outcome_due_at=None)
         )
-
-
-async def announce_reset(engine: AsyncEngine) -> None:
-    """D11: după golirea serii, fiecare eveniment află că lista deciziilor trebuie recitită."""
-    async with engine.connect() as connection:
-        clock = await event_clock.current(connection)
-        event_ids = list(await connection.scalars(select(Event.id).order_by(Event.id)))
-    message = schemas.OperationsUpdated(as_of=clock.now, topics=list(ALL_TOPICS))
-    for event_id in event_ids:
-        live.publish(event_id, "operations_updated", message)

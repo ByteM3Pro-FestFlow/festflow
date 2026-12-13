@@ -750,3 +750,42 @@ def test_picture_fields_are_as_expected():
     assert [field.name for field in dataclasses.fields(operations.Picture)] == [
         "run_id", "as_of", "received_at", "age_seconds", "fresh", "body",
     ]  # fmt: skip
+
+
+# --- Cele mai mari numere pe care le primește tabloul (#350) ---
+
+
+def at_the_limits(body, rate, target_wait):
+    """Fiecare număr al tabloului la cea mai mare valoare primită: `MAX_COUNT`, iar culoarele și
+    servitorii la plafonul din contract. Debitul și așteptarea-țintă sunt alese de test."""
+    limits = {"lanes": 100, "base_lanes": 40, "servers": 40}
+
+    def walk(value, key=None):
+        if isinstance(value, dict):
+            return {name: walk(item, name) for name, item in value.items()}
+        if isinstance(value, list):
+            return [walk(item, key) for item in value]
+        if isinstance(value, int) and not isinstance(value, bool):
+            return limits.get(key, operations.MAX_COUNT)
+        return value
+
+    body = walk(body)
+    body["dispatcher"].update(gate_lane_rate_per_minute=rate, gate_target_wait_seconds=target_wait)
+    return body
+
+
+@pytest.mark.parametrize("target_wait", [1, operations.MAX_COUNT])
+@pytest.mark.parametrize("rate", [1 / operations.MAX_COUNT, operations.MAX_COUNT])
+def test_the_largest_accepted_picture_never_breaks_the_gate_staffing(api, arrivals, rate, target_wait):
+    put(api, at_the_limits(example(), rate, target_wait))
+    answer = get(api)
+    assert answer["operations_status"] == "ok"
+    assert all(row["gap"] is not None for row in answer["gates"])
+    assert api.get(f"{PATH}/situation").status_code == 200
+
+
+def test_a_number_that_does_not_fit_is_refused_before_the_gate_staffing_reads_it(api, arrivals):
+    body = example()
+    body["gates"][0]["queue"] = 10**400
+    assert api.put("/v1/simulation/operations", json=body).status_code == 422
+    assert get(api)["operations_status"] == "no_data"

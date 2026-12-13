@@ -102,7 +102,8 @@ def test_freshness_is_measured_on_the_event_clock(night, monkeypatch):
     assert data["as_of"] == stamp("21:12")
     assert (data["last_event_at"], data["freshness_seconds"]) == (stamp("21:00"), 720)
     # 12 minute de eveniment: telefonul nu mai este activ, dar este încă înăuntru (unul singur).
-    assert data["sample"] == {"active_devices": NOBODY, "devices_inside": HIDDEN}
+    # Cât ocuparea ascunde publicurile, telefoanele active se ascund odată cu ele.
+    assert data["sample"] == {"active_devices": HIDDEN, "devices_inside": HIDDEN}
     assert data["simulated"] is True
 
 
@@ -118,13 +119,17 @@ def test_active_devices_follow_the_threshold(night, phones, shown):
     assert sample(night) == {"active_devices": shown, "devices_inside": NOBODY}
 
 
-@pytest.mark.parametrize(("phones", "shown"), [(9, HIDDEN), (10, visible(10)), (11, visible(11))])
-def test_devices_inside_follow_the_threshold(night, phones, shown):
-    # Înăuntru de 20 de minute, fără alt semnal: nu sunt activi.
+@pytest.mark.parametrize(
+    ("phones", "shown", "active"),
+    [(9, HIDDEN, HIDDEN), (10, visible(10), NOBODY), (11, visible(11), NOBODY)],
+)
+def test_devices_inside_follow_the_threshold(night, phones, shown, active):
+    # Înăuntru de 20 de minute, fără alt semnal: nu sunt activi. Cu nouă, ocuparea ascunde
+    # publicurile, iar telefoanele active se ascund odată cu ele.
     night.phones(phones, enter(PERIMETER, "22:40"))
     # Ieșiți: nici înăuntru, nici activi.
     night.phones(12, enter(PERIMETER, "22:00"), leave(PERIMETER, "22:30"))
-    assert sample(night) == {"active_devices": NOBODY, "devices_inside": shown}
+    assert sample(night) == {"active_devices": active, "devices_inside": shown}
     occupancy = night.get(f"{PATH}/occupancy")["inside"]["total"]
     assert occupancy.get("devices") == shown.get("value")
 
