@@ -68,7 +68,7 @@ ssh -p 4444 andrei@andreinita.go.ro 'cd festflow/infra \
 
 ### Prima actualizare după trecerea la stack-ul complet
 
-1. Pe server, adaugă în `~/festflow/infra/.env` `CONTROL_PIN=` cu un PIN (vezi `.env.example`) și verifică că există `MCP_TOKEN`.
+1. Pe server, adaugă în `~/festflow/infra/.env` `CONTROL_PIN=` cu un PIN de 10 cifre sau mai lung (comanda e în `.env.example`) și verifică că există `MCP_TOKEN`. Un PIN scurt nu ajunge: același PIN apără și comenzile către agent din panou, iar nimic nu limitează numărul de încercări.
 2. Rulează o dată rsync cu `-n` în plus, ca să vezi ce ar șterge `--delete`, apoi comenzile de mai sus.
 3. Se întâmplă o singură dată: containerul nginx al paginii provizorii este înlocuit de panou, iar PostgreSQL repornește o dată, cu datele intacte, pentru că s-a schimbat verificarea lui de sănătate.
 4. Dacă baza nu avea deloc tabela `alembic_version` (tabele create altfel decât cu Alembic), `migrate` pică cu „already exists”; spune-i echipei de backend înainte să faci altceva.
@@ -103,7 +103,7 @@ Următoarea actualizare reconstruiește din fișierele de pe server. Pentru a r�
 
 Simulatorul pornește oprit, la 17:00, și nu atinge API-ul până nu apeși „Pornește” (sau un pas, sau „Repornește”). Atunci golește seara de pe API și o începe pe a lui. Motorul nu își păstrează starea pe disc, deci:
 
-- O repornire a containerului `simulator` (un `up` cu cod nou în `simulator/`, o eroare) nu șterge nimic de pe API, dar seara din simulator se pierde. „Pornește” începe una nouă, de la 17:00.
+- O repornire a containerului `simulator` (un `up` cu cod nou în `simulator/` sau cu alte variabile pentru el, o eroare) nu șterge nimic de pe API, dar seara din simulator se pierde. „Pornește” începe una nouă, de la 17:00.
 - Dacă o actualizare schimbă `simulator/`, fă-o între două rulări ale demo-ului, nu în timpul uneia.
 
 Dacă `migrate` scrie că datele demo nu s-au actualizat din cauza unei zone sau a unui senzor scos din hartă, golește seara (`POST /v1/simulation/reset`, sau „Repornește” în simulator), apoi `docker compose run --rm migrate`.
@@ -191,7 +191,7 @@ Portul 3000 este luat de panoul din Compose; oprește-l întâi: `docker compose
 
 Rulează în Compose și este deja legat la API-ul local, cu tokenul din `infra/.env`. Pornește oprit, la 17:00: seara începe abia la „Pornește” (vezi [„Seara simulată”](#seara-simulată)).
 
-Camera de control se deschide la `http://localhost:3000/simulare` și cere PIN-ul operatorului: `CONTROL_PIN` din `infra/.env`, un număr din 6 cifre. Direct, fără PIN, se deschide și la `http://127.0.0.1:8765`, doar de pe laptop.
+Camera de control se deschide la `http://localhost:3000/simulare` și cere PIN-ul operatorului: `CONTROL_PIN` din `infra/.env`, 10 cifre generate de script. Direct, fără PIN, se deschide și la `http://127.0.0.1:8765`, doar de pe laptop.
 
 ### iPhone-urile
 
@@ -218,7 +218,9 @@ Partea cu MCP din demo nu merge în rezervă: claude.ai are nevoie de adresa pub
 
 ### Agentul de operațiuni
 
-Codul din backend care citește `AGENT_ENABLED` și `ANTHROPIC_API_KEY` nu este încă în `main`, iar secțiunea „Agent” din panou este deocamdată doar pe `feat/web`; Compose trece de acum variabilele, ca să meargă când ajung. Agentul din rezervă ar porni cu `AGENT_ENABLED=1` și `ANTHROPIC_API_KEY` în `infra/.env` (cheia doar acolo, niciodată în repo), plus `AGENT_UI=1` pentru secțiunea din `/admin`; celelalte setări ale lui ar avea valori implicite. După planul din `docs/13-mcp.md`, cu internet ar rula ca pe server, iar fără internet n-ar ajunge la model și ar apărea „în pauză”, cu dispecerul, simulatorul și panoul mergând mai departe. Neverificat încă.
+Codul din backend care citește `AGENT_ENABLED` și `ANTHROPIC_API_KEY` nu este încă în `main`; Compose trece de acum variabilele, ca să meargă când ajunge. Secțiunea „Agent” din panou este în `main` și apare doar cu `AGENT_UI=1`. Agentul din rezervă ar porni cu `AGENT_ENABLED=1` și `ANTHROPIC_API_KEY` în `infra/.env` (cheia doar acolo, niciodată în repo), plus `AGENT_UI=1` pentru secțiunea din `/admin`; celelalte setări ale lui ar avea valori implicite. După planul din `docs/13-mcp.md`, cu internet ar rula ca pe server, iar fără internet n-ar ajunge la model și ar apărea „în pauză”, cu dispecerul, simulatorul și panoul mergând mai departe. Neverificat încă.
+
+Secțiunea „Agent” și agentul au nevoie de trei comutatoare împreună, în `infra/.env`, la fel pe server și în rezervă: `FESTFLOW_OPERATIONS=1` pentru simulator (trimite tabloul operațional și aplică comenzile din coadă), `AGENT_ENABLED=1` cu `ANTHROPIC_API_KEY` pentru backend și `AGENT_UI=1` pentru panou. Rezerva nu pornește singură tabloul: `infra/local.sh` lasă `FESTFLOW_OPERATIONS` gol. O schimbare a lui `FESTFLOW_OPERATIONS` recreează containerul `simulator`, deci oprește seara în curs (vezi [„Seara simulată”](#seara-simulată)).
 
 ### Ce nu s-a măsurat încă
 

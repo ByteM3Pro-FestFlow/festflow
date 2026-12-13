@@ -8,6 +8,7 @@ import { Inspector } from "./inspector.js";
 import { Panels } from "./panels.js";
 import { StaffDirectory, StaffPanel, roleStyle, roleIcon, STAFF_STATE } from "./staff.js";
 import { Dispatch, CHALLENGE_STATE } from "./dispatch.js";
+import { AgentTab } from "./agent.js";
 import { ContextMenu, Tooltip } from "./menu.js";
 import { pref, setPref } from "./prefs.js";
 import { PoiList, poiCategories, poiIcon, poiStyle, categoryLabel } from "./poi.js";
@@ -31,7 +32,7 @@ const LAYER_LABEL = {
 };
 
 const DEFAULT_LAYERS = { dots: true, reported: false, density: true, heat: true, pois: true, labels: true, queues: true, route: true, manual: true };
-const TABS = ["inspect", "staff", "dispatch", "zones", "gates", "sensors", "charts", "log", "system"];
+const TABS = ["inspect", "staff", "dispatch", "agent", "zones", "gates", "sensors", "charts", "log", "system"];
 
 const app = {
   state: createState(),
@@ -694,6 +695,7 @@ function onHello() {
   app.panels.reset();
   app.inspector.render();
   app.dispatch.onHello();
+  if (app.tab === "agent") app.agentTab.render();
   app.poiList.render();
   renderPoiFilters();
   renderDispatcherToggle();
@@ -727,6 +729,7 @@ function onStatus() {
   $("#staff-count").textContent = nStaff ? String(nStaff) : "";
   if (app.tab === "staff") app.staffPanel.render();
   app.dispatch.onStatus();
+  if (app.tab === "agent") app.agentTab.render();
   renderDispatcherToggle();
   if (app.state.status?.staffing || app.state.status?.challenges) legendDirty = true;
 }
@@ -1236,6 +1239,7 @@ function setTab(name) {
     app.staffPanel.render(true);
   }
   if (name === "dispatch") app.dispatch.renderTab();
+  if (name === "agent") app.agentTab.render();
   if (name === "charts") {
     app.requestSeries();
     requestAnimationFrame(() => app.panels.renderCharts());
@@ -1797,6 +1801,7 @@ function init() {
   app.staff = new StaffDirectory(app);
   app.staffPanel = new StaffPanel(app, $("#staff-panel"));
   app.dispatch = new Dispatch(app);
+  app.agentTab = new AgentTab(app);
   app.poiList = new PoiList(app, $("#poi-panel"));
   app.sensorsPanel = new SensorsPanel(app, $("#sensors-panel"));
   app.mapOnly = MAP_ONLY;

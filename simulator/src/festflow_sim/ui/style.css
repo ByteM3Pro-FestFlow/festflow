@@ -31,6 +31,10 @@
   --ticket: var(--ff-ticket);
   --promenade: var(--ff-promenade);
   --staff: var(--ff-staff);
+  /* Who issued a command from the backend's queue (fila Agent): the operations agent or a
+     person. Two names for colours the theme already has, so tokens.css stays the copy. */
+  --issuer-agent: var(--ff-position);
+  --issuer-human: var(--ff-brand);
   --font: Inter, system-ui, sans-serif;
   --display: "Plus Jakarta Sans", Inter, system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
@@ -511,6 +515,41 @@ button.chip { font-family: var(--font); }
 .dec { display: grid; grid-template-columns: 48px 1fr; gap: 6px; padding: 4px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .dec:hover { background: var(--panel-2); }
 .dec .t { font-family: var(--mono); color: var(--dim); }
+
+/* Agent tab: view-only, no controls */
+.agent-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.agent-head h3 { margin: 0; font-size: 17px; font-family: var(--display); font-weight: 600; }
+.agent-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.agent-link { margin-left: auto; font-size: 12.5px; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
+.agent-why { margin-bottom: 4px; }
+.agent-off { padding-top: 28px; }
+.agent-score { font-size: 12.5px; }
+.agent-score col.c-label { width: 34%; }
+.agent-score th { cursor: default; white-space: normal; vertical-align: bottom; line-height: 1.2; position: static; }
+.agent-score td:first-child { font-weight: 500; }
+.agent-score td .unit { color: var(--dim); font-weight: 400; font-size: 11.5px; }
+.agent-score td.now { color: var(--text); font-weight: 600; padding-right: 0; }
+.agent-score .mark { display: inline-block; width: 1.3em; text-align: right; font-family: var(--font); font-size: 11px; }
+.agent-score th:last-child { padding-right: calc(1.3em + 3px); }
+.agent-now { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; margin-top: 8px; }
+.agent-now .stile .k { min-height: 2.4em; }
+.agent-now .stile .v { font-size: 16px; white-space: nowrap; }
+.agent-cmds { display: flex; flex-direction: column; font-size: 13px; }
+.agent-cmd { display: grid; grid-template-columns: 44px 46px minmax(0, 1fr); gap: 2px 6px; padding: 5px 2px; border-bottom: 1px solid var(--line); align-items: baseline; }
+.agent-cmd .t { font-family: var(--mono); color: var(--dim); }
+.agent-cmd .text { overflow-wrap: anywhere; }
+.agent-cmd .agent-out { grid-column: 3; font-size: 12px; font-weight: 600; }
+.agent-cmd .agent-out code { color: inherit; }
+.agent-cmd.refused .text { color: var(--dim); }
+.issuer { justify-self: start; font-size: 11.5px; font-weight: 600; padding: 0 6px; border-radius: 4px; border: 1px solid; }
+.issuer-agent { color: var(--issuer-agent); border-color: color-mix(in srgb, var(--issuer-agent) 55%, transparent); }
+.issuer-human { color: var(--issuer-human); border-color: color-mix(in srgb, var(--issuer-human) 55%, transparent); }
+.agent-moments { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.agent-moment { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px; padding: 4px 6px; border-radius: 5px; }
+.agent-moment .t { font-family: var(--mono); color: var(--dim); }
+.agent-moment.is-current { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.agent-moment.is-past { color: var(--faint); }
+.agent-moment.is-past b { font-weight: 500; }
 
 /* inspector */
 .insp-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
