@@ -4,10 +4,10 @@ import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import { FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { esteAngajati, eticheta, etichetaActiune, etichetaSimulat, randuriRezultat, textValoare } from "@/lib/agent/flux";
+import { esteAngajati, eticheta, etichetaActiune, etichetaSimulat, randuriRezultat, textValoare, tintaFocus } from "@/lib/agent/flux";
 import type { CeasSerii, ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
-import { ButoaneDecizie, ButonHarta, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, type LaLoc, idCard, locPeHarta, recupereazaFocus } from "./decizie-piese";
+import { ButoaneDecizie, ButonHarta, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, type LaLoc, idCard, locPeHarta } from "./decizie-piese";
 
 export type PropsInspector = {
   /** Decizia aleasă în flux; `null` când nu e aleasă niciuna. */
@@ -42,12 +42,15 @@ function Detalii({ decizie: d, comenzi, ceas, onInchide, onLoc }: Omit<PropsInsp
   const radacina = useRef<HTMLDivElement>(null);
 
   // La închidere, focusul care era în inspector se întoarce pe cardul deciziei, ca tastatura să nu-și piardă locul;
-  // dacă filtrul a scos cardul din listă, pe filtru.
+  // dacă filtrul a scos cardul din listă, pe filtru. Se mută înainte ca inspectorul să dispară, deci nu trece pe <body>.
   const inchide = () => {
     const activ = document.activeElement;
     const inauntru = !activ || activ === document.body || radacina.current?.contains(activ);
+    if (inauntru) {
+      const id = tintaFocus([idCard(d.id), ID_FILTRU], (x) => document.getElementById(x) !== null);
+      if (id) document.getElementById(id)?.focus();
+    }
     onInchide();
-    if (inauntru) recupereazaFocus([idCard(d.id), ID_FILTRU]);
   };
   const laEscape = useEffectEvent((e: KeyboardEvent) => {
     if (e.key === "Escape" && !e.defaultPrevented) inchide();
@@ -114,7 +117,7 @@ function Detalii({ decizie: d, comenzi, ceas, onInchide, onLoc }: Omit<PropsInsp
           </div>
         )}
 
-        <ButoaneDecizie decizie={d} comenzi={comenzi} revino={[ID_TITLU_INSPECTOR, ID_FILTRU]} alerta />
+        <ButoaneDecizie decizie={d} comenzi={comenzi} tinta={ID_TITLU_INSPECTOR} alerta />
 
         {d.dovezi.length > 0 && (
           <Sectiune titlu="Pe ce cifre">
@@ -136,7 +139,7 @@ function Detalii({ decizie: d, comenzi, ceas, onInchide, onLoc }: Omit<PropsInsp
                     <td className={cn("py-1.5 pr-3 text-right font-medium whitespace-nowrap tabular-nums", esteAngajati(x.unitate) && "text-angajat")}>
                       {textValoare(x.cifra, x.unitate, x.vizitatori)}
                     </td>
-                    <td className="py-1.5 text-right font-mono text-xs text-muted-foreground">{x.laOra}</td>
+                    <td className="py-1.5 text-right font-mono text-xs whitespace-nowrap text-muted-foreground">{x.laOra}</td>
                   </tr>
                 ))}
               </tbody>

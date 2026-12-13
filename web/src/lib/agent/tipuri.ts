@@ -171,7 +171,8 @@ export type InstantaneuAgent = {
   cerePin?: boolean;
 };
 /** `anulat`: omul a renunțat la comandă (în fereastra PIN-ului); nimic nu a plecat și nu e nimic de spus. */
-export type Raspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true };
+/** `revizie`: la o comandă eșuată pe o decizie, revizia deciziei de atunci (mesajul nu mai ține după una mai nouă). */
+export type Raspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true; revizie?: number };
 export type ComenziAgent = {
   accepta(decizieId: string): Promise<Raspuns>;
   respinge(decizieId: string): Promise<Raspuns>;

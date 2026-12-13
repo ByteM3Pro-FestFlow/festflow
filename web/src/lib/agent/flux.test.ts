@@ -22,6 +22,7 @@ import {
   textValoare,
   titluRezultat,
   vizibila,
+  eroareDecizie,
 } from "./flux.ts";
 import { textCifra, textProcent, textSecunde } from "./text.ts";
 import type { Actiune, CeasSerii, Decizie, Dovada, Raspuns, Rezultat, StareActiune } from "./tipuri.ts";
@@ -475,7 +476,7 @@ test("o comandă pornită blochează a doua pentru aceeași decizie, dar nu pent
 test("terminarea eliberează decizia; un eșec lasă mesajul până la următoarea comandă", () => {
   const a = termina(porneste(ZBOR_GOL, "d1", "accepta"), "d1", { ok: false, mesaj: "Decizia nu mai așteaptă acceptul." });
   assert.deepEqual(a.inZbor, {});
-  assert.deepEqual(a.erori, { d1: "Decizia nu mai așteaptă acceptul." });
+  assert.deepEqual(a.erori, { d1: { mesaj: "Decizia nu mai așteaptă acceptul." } });
   const b = porneste(a, "d1", "respinge");
   assert.deepEqual(b.erori, {}, "o nouă comandă șterge mesajul");
   const c = termina(b, "d1", { ok: true });
@@ -507,7 +508,7 @@ test("două clicuri rapide trimit o singură comandă; cât e în zbor, decizia 
   assert.deepEqual(z.stare().inZbor, { d1: "accepta" });
   raspunde({ ok: false, mesaj: "Nu a mers." });
   assert.deepEqual(await primul, { ok: false, mesaj: "Nu a mers." });
-  assert.deepEqual(z.stare(), { inZbor: {}, erori: { d1: "Nu a mers." } });
+  assert.deepEqual(z.stare(), { inZbor: {}, erori: { d1: { mesaj: "Nu a mers." } } });
   assert.equal(anunturi, 2, "un anunț la pornire și unul la terminare");
   // După eșec, butoanele sunt din nou active: a treia comandă pleacă.
   const alTreilea = z.ruleaza("d1", "accepta", async () => ({ ok: true }));
@@ -593,4 +594,24 @@ test("culoarele, cu pluralul românesc", () => {
   assert.equal(textValoare({ fel: "valoare", n: 2 }, "culoare", false), "2 culoare");
   assert.equal(textValoare({ fel: "valoare", n: 20 }, "culoare", false), "20 de culoare");
   assert.equal(textValoare({ fel: "valoare", n: 0 }, "culoare", false), "0 culoare");
+});
+
+test("−0 devine 0 în cifra vizibilă (nu doar în text)", () => {
+  const v = vizibila({ fel: "valoare", n: -0 }, true);
+  assert.ok(v.fel === "valoare" && Object.is(v.n, 0));
+  const w = vizibila({ fel: "valoare", n: -0 }, false);
+  assert.ok(w.fel === "valoare" && Object.is(w.n, 0));
+});
+
+test("F2: mesajul unei comenzi eșuate pleacă de lângă decizie când sosește o revizie mai nouă a ei", () => {
+  const z = termina(porneste(ZBOR_GOL, "d1", "accepta"), "d1", { ok: false, mesaj: "Serverul nu a răspuns la timp.", revizie: 10 });
+  assert.deepEqual(z.erori, { d1: { mesaj: "Serverul nu a răspuns la timp.", revizie: 10 } });
+  const d = (revizie?: number) => ({ id: "d1", ...(revizie !== undefined && { revizie }) }) as Decizie;
+  assert.equal(eroareDecizie(z, d(10)), "Serverul nu a răspuns la timp.", "aceeași revizie: mesajul rămâne");
+  assert.equal(eroareDecizie(z, d(11)), null, "una mai nouă: mesajul pleacă");
+  assert.equal(eroareDecizie(z, d()), "Serverul nu a răspuns la timp.", "fără revizie, nu se poate spune că e mai nouă");
+  // Fără revizie la eșec, mesajul rămâne până la comanda următoare.
+  const fara = termina(porneste(ZBOR_GOL, "d1", "accepta"), "d1", { ok: false, mesaj: "x" });
+  assert.equal(eroareDecizie(fara, d(99)), "x");
+  assert.equal(eroareDecizie(ZBOR_GOL, d(1)), null);
 });

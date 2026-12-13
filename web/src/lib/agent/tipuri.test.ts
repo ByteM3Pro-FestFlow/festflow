@@ -123,7 +123,7 @@ type SInstantaneuAgent = {
   reguli?: SParte<SRegula[]>;
   cerePin?: boolean;
 };
-type SRaspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true };
+type SRaspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true; revizie?: number };
 type SComenziAgent = {
   accepta(decizieId: string): Promise<SRaspuns>;
   respinge(decizieId: string): Promise<SRaspuns>;
