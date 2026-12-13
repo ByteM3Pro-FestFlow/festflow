@@ -36,7 +36,8 @@ struct FestFlowApp: App {
         _interests = State(initialValue: interests)
         let folder = URL.applicationSupportDirectory.appending(path: "Localizare")
         let engine = LocationEngine(
-            service: tracking,
+            // După golirea serii serverul a uitat și biletul, și favoriții: modelul îi trimite din nou.
+            service: ObservedTrackingService(tracking) { model.serverForgotDevice() },
             store: FileEventStore(url: folder.appending(path: "coada.jsonl")),
             stateURL: folder.appending(path: "stare.json"),
             hasTicket: { model.ticket != nil },

@@ -94,7 +94,38 @@ Fiecare vizitator virtual decide singur unde merge: la scenă când cântă un a
 
 În scenariu se pot injecta incidente: rețeaua cade trei minute, un artist întârzie, o poartă se închide. Același scenariu fix este și testul de aur din CI.
 
+## Simulatorul ca lume a agentului
+
+După pivotul din 12 decembrie 2026 (`docs/00-rezumat-decizii.md`), simulatorul este lumea în care acționează agentul de operațiuni și locul în care deciziile lui primesc un scor. Ce urmează se construiește acum (taskurile S0–S10 din `docs/01-semifinala.md`), după contractul C1, care este în `main`; detaliile de protocol se scriu întâi în `simulator/PROTOCOL.md`.
+
+**Ce exista deja.** Dispecerul automat (`simulator/src/festflow_sim/engine/dispatch.py`) lucrează la 30 de secunde ale serii: calculează necesarul de angajați la porți, zone, alei și incidente, mută oamenii după regulile din `simulator/README.md`, notează fiecare decizie cu motivul ei și ține un scor. Necesarul se calculează și cu dispecerul oprit. Aceeași sămânță și aceleași comenzi la aceleași ore ale serii dau aceeași seară, la orice viteză.
+
+**Tabloul operațional.** Simulatorul trimite backendului ce ar ști un centru de operațiuni: porțile (deschise sau nu, culoare, angajați, coadă, timp de așteptare), posturile cu oamenii prezenți, pe drum și necesari, incidentele deschise, rezerva de personal pe roluri și scorul. Sunt date operaționale, marcate ca simulate. Pleacă pe ceasul serii, nu pe cel real, ca să nu inunde la viteză mare. Backendul nu primește nimic din adevărul simulatorului pe care un sistem real nu l-ar avea; excepția este scorul, etichetat ca fiind al simulatorului. Scorul ajunge doar în banda de scor și în `get_operations`; nu intră în contextul agentului și nu declanșează decizii. Necesarul pe post din tablou îl calculează dispecerul; pentru porți, agentul folosește necesarul calculat de backend din date măsurate (`docs/13-mcp.md`).
+
+**Coada de comenzi.** Simulatorul nu primește conexiuni: întreabă el backendul ce comenzi are de executat, cum face deja pentru marionete, le aplică la o oră a serii și răspunde „aplicată” sau „refuzată”, cu motivul. Cu o excepție, comenzile sunt cele pe care le are deja camera de control: mutarea și eliberarea angajaților, culoarele și deschiderea unei porți, câți oameni servesc la un stand și deschiderea lui, închiderea unei zone sau alei, pornirea și oprirea dispecerului. Notificarea vizitatorilor dintr-un loc este o comandă nouă (S3). O comandă aplicată de două ori are efectul uneia; una rămasă dintr-o seară repornită este refuzată, pentru că fiecare rulare are un identificator al ei. Fiecare comandă aplicată intră într-un jurnal, cu ora serii și cu autorul ei, din care seara se poate rula din nou la fel (S0).
+
+**Cine a dat comanda.** Fiecare comandă poartă autorul ei: regulă (dispecerul), agent sau om. Jurnalul, inspectorul de personal și harta îl arată, ca sala să vadă care mutări au fost ale agentului. Angajații trimiși de agent rămân la post ca aceia trimiși de mână, până sunt eliberați sau până când decizia este anulată. Backendul îi eliberează singur la 30 de minute ale serii după mutare, dar nu mai devreme de 120 de secunde reale, socotite la viteza din clipa mutării; cei trimiși la un incident rămân până se încheie incidentul.
+
+**Vizitatorii reacționează.** La o notificare trimisă într-o zonă, la coada unei porți sau lângă un stand, o parte dintre vizitatorii cu aplicație își schimbă planul, după o setare. Cei fără aplicație nu pot reacționa.
+
+**Seara `seara-agent`.** O seară nouă, făcută să arate ce aduce anticiparea față de reflexe; `seara-demo` și `seara-mica` (seara de aur) nu se schimbă. Momentele ei:
+
+1. Un val venit cu trenul la o singură poartă, vizibil în datele de apropiere cu 20 de minute înainte, cât cealaltă poartă e liniștită.
+2. Cozi la barurile dintr-o zonă după un concert, cât standurile din altă parte sunt libere.
+3. O poartă care se defectează în timpul sosirilor.
+4. O zonă care pierde public (#134).
+5. Un incident medical cât personalul este întins la limită, ca să se vadă că minimul pe post ține.
+6. Un artist care întârzie (după #135), ca să se miște prognoza.
+
+În jurul fiecărui moment ceasul încetinește la 10–24×: la 72×, viteza implicită, un apel de zece secunde la model ar costa douăsprezece minute ale serii. Orele exacte ale momentelor se scriu în descrierea scenariului și se trec aici când seara intră în `main`.
+
+**Scorul în trei moduri.** Aceeași seară, cu aceeași sămânță, se rulează de trei ori: fără dispecer, doar cu dispecer, cu dispecer și agent. Scorul este al simulatorului și se calculează din adevărul lui: acoperirea posturilor, minutele-om neacoperite, cea mai lungă așteptare la o poartă, incidentele rezolvate și pierdute, timpul mediu de răspuns. Primele două rulări se păstrează ca valori de referință, iar a treia se compară cu ele pe viu. Cifrele se raportează așa cum ies, și dacă agentul nu bate regulile.
+
+**Zonele de apropiere.** Oamenii aflați pe drum trec prin zona de apropiere care duce la poarta lor (o gară, o parcare, o stație de navetă, un drum de mers pe jos) și trimit evenimentul `approach` cu identificatorul zonei, cum va face și telefonul (`docs/05-localizare-geofencing.md`). Orele de sosire și porțile lor nu se schimbă: se adaugă evenimente, nu se replanifică nimeni. Vine după contractul C2 (#102, #105).
+
 ## Desfășurarea demo-ului
+
+Pașii de mai jos sunt demo-ul dinaintea pivotului și rămân valabili ca rezervă. Demo-ul nou are cinci momente: agentul vorbește primul despre o poartă; omul acceptă și coada scade; o întrebare liberă în chat și o notificare ajunsă pe telefonul real; scorul în trei moduri; aceeași întrebare pusă din Claude, prin MCP. Scenariul lui, cu comenzi exacte, viteza ceasului la fiecare pas și o rezervă pentru fiecare pas, se scrie în #95, după ce sunt măsurate latențele și scorul. Încă deschis: cum ajunge pe iPhone-ul real o notificare hotărâtă de agent; azi simulatorul poate trimite una doar unui telefon anume (`puppet notify`).
 
 1. Pornește seara simulată. Panoul arată valul de sosiri din ETA înainte ca telefoanele să ajungă la porți.
 2. La intrare, senzorul real numără când trece cineva prin fața lui; senzorii virtuali acoperă restul porților.
@@ -106,6 +137,8 @@ Fiecare vizitator virtual decide singur unde merge: la scenă când cântă un a
 Panourile marchează vizibil datele ca simulate, ca nimeni din echipa Nibiru să nu le ia drept cifre reale ale complexului. Ca rezervă, tot sistemul poate rula local pe un laptop, fără tunel, dacă internetul de la hackathon cade.
 
 ## Butonul „Demo”: turul care merge singur
+
+Turul de mai jos este cel din `main`, pe `seara-demo`. După pivot se rescrie pe povestea agentului și pe `seara-agent` (taskul R9); tabelul se schimbă în același PR.
 
 În antetul celor trei vederi (Urmărire, Admin, Angajat) este un buton „Demo”. Apăsat, rulează singur un tur al serii pe simularea reală, cât vorbesc prezentatorii: trimite simulatorului aceleași comenzi ca fila Control, cu PIN-ul operatorului. Turul ține cam două minute și jumătate.
 

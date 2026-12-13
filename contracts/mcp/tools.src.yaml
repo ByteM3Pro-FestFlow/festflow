@@ -4,6 +4,7 @@
 # `output` numește schema din `openapi.yaml` pe care o întoarce unealta; este aceeași
 # cu răspunsul endpoint-ului din `rest`, deci cifrele sunt aceleași ca în panou.
 # `event_id` este opțional peste tot: când lipsește, unealta folosește evenimentul demo.
+# `required` numește parametrii fără de care unealta nu are ce întoarce.
 
 - name: get_live_occupancy
   title: Ocupare live
@@ -29,7 +30,11 @@
   input:
     evening:
       $ref: '#/components/schemas/EveningDate'
-      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+      description: >-
+        Seara, ca dată locală de început. Fără ea, după „acum” de pe ceasul
+        evenimentului: seara în curs; între două seri, cea abia încheiată până la 12:00
+        ora locală din ziua în care s-a încheiat, apoi următoarea; înainte de prima,
+        prima; după ultima, ultima. Răspunsul spune în `evening` ce seară a folosit.
     zone_id:
       $ref: '#/components/schemas/Slug'
       description: Doar această zonă, de exemplu `arena` (Nibiru Arena).
@@ -47,7 +52,11 @@
   input:
     evening:
       $ref: '#/components/schemas/EveningDate'
-      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+      description: >-
+        Seara, ca dată locală de început. Fără ea, după „acum” de pe ceasul
+        evenimentului: seara în curs; între două seri, cea abia încheiată până la 12:00
+        ora locală din ziua în care s-a încheiat, apoi următoarea; înainte de prima,
+        prima; după ultima, ultima. Răspunsul spune în `evening` ce seară a folosit.
 
 - name: get_artist_forecast
   title: Ore de vârf și prognoza pe artist
@@ -61,7 +70,11 @@
   input:
     evening:
       $ref: '#/components/schemas/EveningDate'
-      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+      description: >-
+        Seara, ca dată locală de început. Fără ea, după „acum” de pe ceasul
+        evenimentului: seara în curs; între două seri, cea abia încheiată până la 12:00
+        ora locală din ziua în care s-a încheiat, apoi următoarea; înainte de prima,
+        prima; după ultima, ultima. Răspunsul spune în `evening` ce seară a folosit.
     artist_id:
       $ref: '#/components/schemas/Slug'
       description: Doar cardurile acestui artist, de exemplu `asap-rocky`.
@@ -76,7 +89,11 @@
   input:
     evening:
       $ref: '#/components/schemas/EveningDate'
-      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+      description: >-
+        Seara, ca dată locală de început. Fără ea, după „acum” de pe ceasul
+        evenimentului: seara în curs; între două seri, cea abia încheiată până la 12:00
+        ora locală din ziua în care s-a încheiat, apoi următoarea; înainte de prima,
+        prima; după ultima, ultima. Răspunsul spune în `evening` ce seară a folosit.
 
 - name: get_data_quality
   title: Calitatea datelor
@@ -104,3 +121,89 @@
     zone_id:
       $ref: '#/components/schemas/Slug'
       description: Doar punctele din această zonă, de exemplu `food-corner`; `perimetru` pentru promenadă.
+
+- name: get_operations
+  title: Tabloul operațional
+  description: >-
+    Ce știe acum centrul de operațiuni: angajații pe posturi și pe roluri (doar numere,
+    niciodată un om anume), cât cere fiecare loc și cât îi lipsește, porțile cu
+    culoarele, coada și așteptarea lor, incidentele deschise, standurile și scorul
+    simulatorului. Cu `status: no_data`, tabloul este vechi: cifrele sunt ultimele
+    cunoscute, nu cele de acum.
+  rest: GET /v1/events/{event_id}/operations
+  output: Operations
+  input: {}
+
+- name: get_gate_staffing
+  title: Necesarul de angajați pe porți
+  description: >-
+    Pentru fiecare intrare pentru public: câți oameni ajung în următoarele 15 minute,
+    câte culoare și câți angajați îi trebuie, câți are și cât lipsește (`gap`; negativ
+    înseamnă în plus). `arrivals_source` spune dacă sosirile pe poartă vin din zonele de
+    apropiere sau sunt o împărțire aproximativă după intrările recente.
+  rest: GET /v1/events/{event_id}/gate-staffing
+  output: GateStaffing
+  input: {}
+
+- name: get_situation
+  title: Problemele de acum
+  description: >-
+    Problemele pe care le vede acum detectorul, cele mai grave primele: zone aproape
+    pline sau peste capacitate, cozi lungi la standuri, porți cu prea puțini angajați,
+    incidente fără destui oameni sau aproape de termen, vârfuri prognozate, date vechi.
+    Fiecare are locul, gravitatea de la 0 la 1 și cifrele din spatele ei. Sunt găsite de
+    reguli fixe, nu de un model.
+  rest: GET /v1/events/{event_id}/situation
+  output: Situation
+  input: {}
+
+- name: list_decisions
+  title: Deciziile agentului
+  description: >-
+    Ce a hotărât agentul de operațiuni, cele mai noi primele: ce a văzut, ce a făcut sau
+    a propus, de ce, în ce stare este fiecare acțiune (propusă, aplicată, refuzată,
+    anulată) și ce a ieșit după 10 minute. Doar citire: de aici nu se acceptă și nu se
+    anulează nimic.
+  rest: GET /v1/events/{event_id}/agent/decisions
+  output: DecisionList
+  input:
+    status:
+      $ref: '#/components/schemas/DecisionStatus'
+      description: Doar deciziile cu această stare, de exemplu `proposed` pentru cele care așteaptă acceptul.
+    limit:
+      type: integer
+      minimum: 1
+      maximum: 200
+      description: Cel mult atâtea decizii. Implicit 50.
+
+- name: get_decision
+  title: O decizie a agentului
+  description: >-
+    O singură decizie a agentului, după id: declanșatorul, explicația, dovezile cu
+    sursa și momentul fiecărei cifre, acțiunile cu starea lor și rezultatul măsurat.
+  rest: GET /v1/events/{event_id}/agent/decisions/{decision_id}
+  output: Decision
+  required: [decision_id]
+  input:
+    decision_id:
+      $ref: '#/components/schemas/Uuid'
+      description: Id-ul deciziei, din `list_decisions`.
+
+- name: get_agent_state
+  title: Modul și starea agentului
+  description: >-
+    În ce mod este agentul de operațiuni (`off`, `supervised`, `autonomous`), dacă
+    lucrează, este oprit sau în pauză și de ce, și ce model folosește. Doar citire: de
+    aici nu se schimbă modul.
+  rest: GET /v1/events/{event_id}/agent/mode
+  output: AgentState
+  input: {}
+
+- name: list_policies
+  title: Regulile date agentului
+  description: >-
+    Regulile de durată pe care organizatorul le-a dat agentului, în cuvintele lui, de
+    exemplu „Nu lăsa punctul medical sub doi oameni”. Doar citire.
+  rest: GET /v1/events/{event_id}/agent/policies
+  output: PolicyList
+  input: {}

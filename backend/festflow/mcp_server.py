@@ -14,7 +14,6 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
-from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
@@ -24,7 +23,7 @@ from starlette.types import Receive, Scope, Send
 from festflow import config, schemas
 from festflow.auth import token_matches
 from festflow.errors import ApiError, not_found
-from festflow.services import content, figures, forecast, system
+from festflow.services import content, data_quality, figures, forecast
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +43,7 @@ INSTRUCTIONS = (
 )
 
 
-def build_server(engine: AsyncEngine, redis: Redis) -> MCPServer:
+def build_server(engine: AsyncEngine) -> MCPServer:
     server = MCPServer(
         "festflow",
         title="FestFlow",
@@ -54,20 +53,6 @@ def build_server(engine: AsyncEngine, redis: Redis) -> MCPServer:
         # SDK-ul configurează logging-ul întregului proces; WARNING este nivelul implicit din Python.
         log_level="WARNING",
     )
-
-    @server.tool(
-        title="Calitatea datelor",
-        description=(
-            "Spune dacă sistemul FestFlow funcționează (baza de date și Redis) și dacă există "
-            "date despre vizitatori din care se pot calcula cifre. Apeleaz-o înainte de a "
-            "răspunde la întrebări despre ocupare, timp petrecut, sosiri sau prognoză."
-        ),
-        annotations=ToolAnnotations(
-            read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
-        ),
-    )
-    async def get_data_quality() -> system.DataQuality:
-        return await system.get_data_quality(engine, redis)
 
     async def event_or_demo(event_id: str | None) -> str:
         """Fără `event_id`, evenimentul demo: primul din `GET /v1/events`."""
@@ -156,6 +141,18 @@ def build_server(engine: AsyncEngine, redis: Redis) -> MCPServer:
         event = await event_or_demo(event_id)
         return await forecast.get_forecast(engine, event, evening, artist_id)
 
+    @read_tool("get_data_quality")
+    async def get_data_quality(event_id: schemas.Slug | None = None) -> schemas.DataQuality:
+        return await data_quality.get_data_quality(engine, await event_or_demo(event_id))
+
+    @read_tool("get_pois")
+    async def get_pois(
+        event_id: schemas.Slug | None = None,
+        category: schemas.PoiCategory | None = None,
+        zone_id: schemas.Slug | None = None,
+    ) -> schemas.PoiCollection:
+        return await content.get_pois(engine, await event_or_demo(event_id), category, zone_id)
+
     return server
 
 
@@ -218,7 +215,7 @@ async def running(app: FastAPI) -> AsyncIterator[None]:
         yield
         return
     # Managerul se poate porni o singură dată, deci serverul se construiește la fiecare pornire.
-    server = build_server(app.state.engine, app.state.redis)
+    server = build_server(app.state.engine)
     app.state.mcp = server.streamable_http_app(
         streamable_http_path=PATH,
         stateless_http=True,

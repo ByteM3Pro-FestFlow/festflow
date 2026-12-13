@@ -1,4 +1,5 @@
-"""Command line: `festflow-sim map build|check`, `festflow-sim run` and `festflow-sim golden`.
+"""Command line: `festflow-sim map build|check`, `festflow-sim run`, `festflow-sim golden`
+and `festflow-sim score`.
 
 `map build` writes, next to the source: demo-map.geojson, demo-map.svg, pois.json, pois.csv.
 """
@@ -6,8 +7,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from .cli_paths import MAP_DIR, SOURCE_NAME
@@ -101,6 +104,144 @@ def _run(args) -> int:
     return run(args.host, args.port, args.scenario, publisher, speed=args.speed, start=args.start)
 
 
+def _until_t(text: str) -> float:
+    """`HH:MM`, local time, within the run (after 17:00, at most 06:30)."""
+    from .engine.scenario import END_T, local_to_t
+
+    hours, sep, minutes = text.partition(":")
+    if not (sep and hours.isdigit() and minutes.isdigit() and len(minutes) == 2):
+        raise ValueError(f"--until {text}: ora se scrie HH:MM, de exemplu 21:00")
+    if int(hours) > 23 or int(minutes) > 59:
+        raise ValueError(f"--until {text}: oră inexistentă")
+    t = local_to_t(text)
+    if not 0 < t <= END_T:
+        raise ValueError(f"--until {text}: rularea ține de la 17:00 la 06:30")
+    return t
+
+
+def _overrides(args) -> dict:
+    from .engine import settings
+
+    overrides: dict = {"dispatcher": args.dispatcher == "on"}
+    for item in args.set:
+        key, sep, raw = item.partition("=")
+        if not sep:
+            raise ValueError(f"--set {item}: se scrie cheie=valoare")
+        if key == "dispatcher":
+            raise ValueError("dispecerul se alege cu --dispatcher on|off")
+        try:
+            value = json.loads(raw)
+        except json.JSONDecodeError:
+            value = raw
+        overrides[key] = settings.coerce(key, value)
+    return overrides
+
+
+def _out_problem(path: Path) -> str | None:
+    """Why the score could not be written to `path`, checked before the evening runs."""
+    parent = path.parent
+    if path.is_dir():
+        return f"--out {path}: este un director"
+    if not parent.is_dir():
+        return f"--out {path}: directorul {parent} nu există"
+    if path.exists() and not os.access(path, os.W_OK):
+        return f"--out {path}: fișierul nu se poate scrie"
+    if not path.exists() and not os.access(parent, os.W_OK):
+        return f"--out {path}: în directorul {parent} nu se poate scrie"
+    return None
+
+
+def _check_baselines(args) -> int:
+    from . import score
+
+    given = [
+        name
+        for name, value in (
+            ("--scenario", args.scenario),
+            ("--dispatcher", args.dispatcher),
+            ("--set", args.set),
+            ("--until", args.until),
+            ("--out", args.out),
+            ("--write-baseline", args.write_baseline),
+        )
+        if value
+    ]
+    if given:
+        print(f"eroare: --check-baselines nu se combină cu {', '.join(given)}", file=sys.stderr)
+        return 2
+    checked = sorted(p.name for p in score.BASELINE_DIR.glob("*.json"))
+    if not checked:
+        print(f"eroare: niciun reper de verificat în {score.BASELINE_DIR}", file=sys.stderr)
+        return 1
+    started = time.perf_counter()
+    differing = score.check_baselines()
+    for name, keys in differing.items():
+        print(f"diferă: {name}: {', '.join(keys)}", file=sys.stderr)
+    if not differing:
+        print(f"repere ok: {', '.join(checked)}")
+    print(f"{len(checked)} repere în {time.perf_counter() - started:.1f} s", file=sys.stderr)
+    return 1 if differing else 0
+
+
+def _score(args) -> int:
+    from . import score
+
+    if args.check_baselines:
+        return _check_baselines(args)
+    if args.scenario is None or args.dispatcher is None:
+        print("eroare: sunt necesare --scenario și --dispatcher on|off", file=sys.stderr)
+        return 2
+    if args.write_baseline and (args.set or args.until):
+        print("eroare: un reper este scenariul așa cum e scris, toată seara", file=sys.stderr)
+        return 2
+    try:
+        overrides = _overrides(args)
+        until = _until_t(args.until) if args.until else None
+        from .engine import load_scenario
+
+        load_scenario(args.scenario)
+    except ValueError as error:
+        print(f"eroare: {error}", file=sys.stderr)
+        return 2
+    problem = _out_problem(args.out) if args.out else None
+    if problem:
+        print(f"eroare: {problem}", file=sys.stderr)
+        return 2
+    started = time.perf_counter()
+    engine, samples = score.run_evening(args.scenario, overrides, until_t=until)
+    result = score.score(engine, samples)
+    text = score.dumps(result)
+    if args.out:
+        args.out.write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    print(
+        f"scor {args.scenario}, dispecer {args.dispatcher}, până la {engine.local()}: "
+        f"{time.perf_counter() - started:.1f} s (date simulate)",
+        file=sys.stderr,
+    )
+    for failure in result["consistency"]["failed"]:
+        print(
+            f"verificare picată la t={failure['t']:g}: {failure['id']}: {failure['detail']}",
+            file=sys.stderr,
+        )
+    for refused in result["refused"]:
+        print(f"comandă refuzată la t={refused['t']:g}: {refused['message']}", file=sys.stderr)
+    if args.write_baseline:
+        path = score.baseline_path(args.scenario, overrides["dispatcher"])
+        if not result["consistency"]["ok"] or result["refused"]:
+            print(
+                f"eroare: reperul {path.name} nu s-a scris: rularea are verificări picate "
+                "sau comenzi refuzate",
+                file=sys.stderr,
+            )
+            return 1
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        print(f"am scris {path}", file=sys.stderr)
+    return 0 if result["consistency"]["ok"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="festflow-sim")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -159,9 +300,36 @@ def main(argv: list[str] | None = None) -> int:
         "later at their simulated hour",
     )
 
+    score_parser = commands.add_parser(
+        "score", help="run one evening headless, without the server, and write its score as JSON"
+    )
+    score_parser.add_argument("--scenario", help="required, except with --check-baselines")
+    score_parser.add_argument("--dispatcher", choices=("on", "off"))
+    score_parser.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="another setting for this run, e.g. --set queue_demand=1.5",
+    )
+    score_parser.add_argument("--until", metavar="HH:MM", help="stop at this local time")
+    score_parser.add_argument("--out", type=Path, help="write the JSON here, not to stdout")
+    score_parser.add_argument(
+        "--write-baseline",
+        action="store_true",
+        help="also store it as baselines/<scenario>.<on|off>.json",
+    )
+    score_parser.add_argument(
+        "--check-baselines",
+        action="store_true",
+        help="re-run every stored baseline and fail if one differs",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "run":
         return _run(args)
+    if args.command == "score":
+        return _score(args)
     if args.command == "golden":
         return _golden(args.check)
     try:
