@@ -2,6 +2,17 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: `seara-grea`, seara cu cele mai multe peripeții
+
+**Stare:** gata, cu teste și repere de scor.
+
+- **Scenariul:** `scenarios/seara-grea.toml`, șapte acte și șaisprezece necazuri, câte două-trei deodată, între 18:10 și 00:20; 9 minute și 47 de secunde reale. Fiecare dintre cele zece acțiuni ale agentului este răspunsul bun undeva.
+- **Necazuri noi față de `seara-agent`:** două valuri anunțate la porți diferite, o poartă, un bar, o zonă și o alee uitate închise (fără incident pe ele), o mulțime spre Scena Centrală, tură redusă la securitate și dispecerul automat care se oprește la 23:30.
+- **Măsurat** (sămânța 12; fără dispecer / dispecerul singur / răspunsul scris de mână): provocări rezolvate 0 / 4 / 8 din 9; minute în care a lipsit câte un om 5.469 / 1.701 / 939; oameni × minute la intrări 44.811 / 38.070 / 7.709. La fel pe semințele 5 și 31.
+- **Teste:** `tests/test_seara_grea.py` (11 teste): fiecare act se vede cu dispecerul singur și este rezolvat de răspunsul scris de mână, care folosește toate cele zece feluri de acțiune și dă înapoi tot ce a luat.
+- **Repere:** `baselines/seara-grea.on.json` și `.off.json`.
+- **Ce lipsește:** scorul nu pedepsește separat o acțiune greșită; tura redusă de la 22:50 nu poate fi câștigată de nimeni.
+
 ## 13 decembrie 2026: vizitatorii reacționează la o notificare (`notify`, prima parte din #240)
 
 **Stare:** gata pentru zone, cu teste. `notify_visitors` din coada de comenzi se aplică acum în motor.

@@ -1,7 +1,10 @@
 """Apelul la model: singurul fișier care importă `anthropic` și singurul care atinge rețeaua.
 
 Fișierul se importă doar când agentul este pornit; cu `AGENT_ENABLED` oprit, nimic de la pornirea
-API-ului nu îl atinge, deci nici `anthropic` nu se încarcă.
+API-ului nu îl atinge. `anthropic` se încarcă abia când `AnthropicModel` își construiește
+clientul sau răspunde: bucla și modelul cu reguli fixe (`agent_scripted.py`) folosesc `Model`,
+`Reply`, `ToolCall` și `ModelUnavailable` de aici fără SDK, deci cu `AGENT_SCRIPTED` pornit
+`anthropic` nu se încarcă deloc.
 
 - `Model` este ce cere bucla: `respond(system, tools, messages) -> Reply`. Testele folosesc un
   model înregistrat (`tests/fakes.py`), niciodată pe acesta.
@@ -33,8 +36,6 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-import anthropic
-
 from festflow import config
 
 logger = logging.getLogger(__name__)
@@ -46,17 +47,20 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 PROCESSED = frozenset({"tool_use", "end_turn"})
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
-# De la cea mai precisă la cea mai generală: prima potrivire câștigă.
-ERRORS: tuple[tuple[type[Exception], str], ...] = (
-    (anthropic.AuthenticationError, "model_auth"),
-    (anthropic.PermissionDeniedError, "model_forbidden"),
-    (anthropic.NotFoundError, "model_not_found"),
-    (anthropic.RateLimitError, "model_rate_limited"),
-    (anthropic.APIStatusError, "model_error"),
-    (anthropic.APITimeoutError, "model_timeout"),
-    (anthropic.APIConnectionError, "model_unreachable"),
-    (anthropic.AnthropicError, "model_error"),
+# Clasele de erori ale SDK-ului, după nume, de la cea mai precisă la cea mai generală: prima
+# potrivire câștigă. După nume, ca fișierul să se poată importa fără SDK.
+ERRORS: tuple[tuple[str, str], ...] = (
+    ("AuthenticationError", "model_auth"),
+    ("PermissionDeniedError", "model_forbidden"),
+    ("NotFoundError", "model_not_found"),
+    ("RateLimitError", "model_rate_limited"),
+    ("APIStatusError", "model_error"),
+    ("APITimeoutError", "model_timeout"),
+    ("APIConnectionError", "model_unreachable"),
+    ("AnthropicError", "model_error"),
 )
+# Codurile pe care le poate purta `ModelUnavailable`.
+CODES = frozenset({code for _, code in ERRORS} | {"model_refused", "model_incomplete"})
 
 
 class ModelUnavailable(Exception):
@@ -125,7 +129,9 @@ def effort(value: str) -> str:
 
 
 def _unavailable(error: Exception) -> ModelUnavailable:
-    code = next(code for kind, code in ERRORS if isinstance(error, kind))
+    import anthropic  # deja încărcat: eroarea vine de la el
+
+    code = next(code for name, code in ERRORS if isinstance(error, getattr(anthropic, name)))
     status_code = getattr(error, "status_code", None)
     status_code = status_code if isinstance(status_code, int) else None
     # Doar felul și codul HTTP: mesajul excepției poate purta detalii ale cererii.
@@ -139,12 +145,16 @@ class AnthropicModel:
     def __init__(self, client: Any = None) -> None:
         self._effort = effort(config.AGENT_EFFORT)
         if client is None:
+            import anthropic  # SDK-ul se încarcă abia aici, nu la importul fișierului
+
             client = anthropic.AsyncAnthropic(
                 timeout=config.AGENT_TIMEOUT_SECONDS, max_retries=MAX_RETRIES
             )
         self._client = client
 
     async def respond(self, system: str, tools: list[dict], messages: list[dict]) -> Reply:
+        import anthropic  # cu un client dat din afară (teste), SDK-ul se încarcă aici
+
         arguments: dict[str, Any] = {
             "model": MODEL,
             "max_tokens": MAX_TOKENS,

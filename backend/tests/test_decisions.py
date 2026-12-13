@@ -9,6 +9,7 @@ Deciziile intră prin `decisions.record`, ca din bucla agentului de mai târziu.
 import ast
 import asyncio
 import copy
+import functools
 import json
 import os
 import random
@@ -1028,11 +1029,70 @@ def test_d12_outcomes_are_due_after_ten_minutes_and_stored_once(world, heard):
     assert [str(found) for found in _due(world, after(600))] == [decision["id"]]
     engine = world.app.state.engine
     outcome = schemas.DecisionOutcome.model_validate(OUTCOME)
-    changed = world.portal.call(decisions.set_outcome, engine, EVENT, UUID(decision["id"]), outcome)
+    changed = set_outcome(world, decision["id"], outcome, decision["run_id"])
     assert changed.revision > decision["revision"]
     assert dumped(changed)["outcome"] == OUTCOME
     assert decision_messages(heard)[-1] == changed
     assert _due(world, after(900)) == []
+
+
+def set_outcome(api, decision_id, outcome, run_id):
+    call = functools.partial(
+        decisions.set_outcome, api.app.state.engine, EVENT, UUID(str(decision_id)), outcome,
+        run_id=run_id,
+    )  # fmt: skip
+    return api.portal.call(call)
+
+
+def stored_outcome(database, decision_id):
+    return database.execute(
+        "SELECT outcome, revision FROM agent_decisions WHERE id = %s", [decision_id]
+    ).fetchone()
+
+
+def test_d12_an_outcome_is_never_overwritten(world, database, heard):
+    decision = record(world, MOVE)
+    first = schemas.DecisionOutcome.model_validate(OUTCOME)
+    other = schemas.DecisionOutcome.model_validate({**OUTCOME, "measured_at": after(900)})
+    assert set_outcome(world, decision["id"], first, decision["run_id"]) is not None
+    before = stored_outcome(database, decision["id"])
+    count = len(decision_messages(heard))
+    assert set_outcome(world, decision["id"], other, decision["run_id"]) is None
+    assert stored_outcome(database, decision["id"]) == before
+    assert before[0]["measured_at"] == OUTCOME["measured_at"]
+    assert len(decision_messages(heard)) == count
+
+
+@pytest.mark.parametrize("run_id", ["alta-rulare", ""])
+def test_d12_an_outcome_of_another_run_is_not_written(world, database, heard, run_id):
+    decision = record(world, MOVE)
+    count = len(decision_messages(heard))
+    outcome = schemas.DecisionOutcome.model_validate(OUTCOME)
+    assert set_outcome(world, decision["id"], outcome, run_id) is None
+    assert stored_outcome(database, decision["id"]) == (None, decision["revision"])
+    assert len(decision_messages(heard)) == count
+    # Rămâne de măsurat în rularea ei.
+    assert [str(found) for found in _due(world, after(600))] == [decision["id"]]
+
+
+def test_d12_an_outcome_is_not_written_once_the_stored_picture_is_of_another_run(
+    world, database, heard
+):
+    """Decizia și `run_id` dat sunt ale rulării A, dar tabloul păstrat acum este al rulării B."""
+    decision = record(world, MOVE)
+    send_picture(world, run_id="alta-rulare")
+    # Tabloul noii rulări poate expira propunerea: starea de după el este reperul.
+    before = tuple(stored_outcome(database, decision["id"]))
+    assert before[0] is None
+    count = len(decision_messages(heard))
+    outcome = schemas.DecisionOutcome.model_validate(OUTCOME)
+    assert set_outcome(world, decision["id"], outcome, decision["run_id"]) is None
+    assert tuple(stored_outcome(database, decision["id"])) == before
+    assert len(decision_messages(heard)) == count
+    # Fără niciun tablou, la fel.
+    database.execute("DELETE FROM operations_snapshots")
+    assert set_outcome(world, decision["id"], outcome, decision["run_id"]) is None
+    assert tuple(stored_outcome(database, decision["id"])) == before
 
 
 def test_d12_skip_outcome_keeps_the_revision(world, heard):
@@ -1775,6 +1835,90 @@ def test_z9_an_undone_move_is_shown_only_after_the_release_is_visible(world, dat
         " '\"2025-07-12T18:32:00Z\"'), as_of = '2025-07-12T18:32:00Z'"
     )
     assert shown_of(world, action_id) is False
+
+
+# `record(..., expect_run_id=...)`: bucla agentului cere rularea contextului ei.
+
+
+def record_expecting(api, run_id, *actions: dict):
+    engine = api.app.state.engine
+    return api.portal.call(
+        functools.partial(decisions.record, engine, EVENT, draft(*actions), expect_run_id=run_id)
+    )
+
+
+def revision_drawn(database) -> tuple:
+    return tuple(
+        database.execute("SELECT last_value, is_called FROM agent_decision_revision_seq").fetchone()
+    )
+
+
+def test_expect_run_id_equal_to_the_current_run_records_as_without_it(world, database, heard):
+    set_mode(world, "autonomous")
+    decision = record_expecting(world, "seara-agent-7f3a", MOVE)
+    assert decision is not None and decision.run_id == "seara-agent-7f3a"
+    assert [action.status for action in decision.actions] == ["executing"]
+    (command,) = queued(database, decision.id)
+    assert command["purpose"] == "apply" and command["issuer"] == "agent"
+    assert [item.id for item in decision_messages(heard)] == [decision.id]
+
+
+@pytest.mark.parametrize("change", ["other_run", "no_picture", "off"])
+def test_expect_run_id_writes_nothing_for_another_run_no_picture_or_mode_off(
+    world, database, heard, change
+):
+    set_mode(world, "autonomous")
+    if change == "other_run":
+        send_picture(world, run_id="alta-rulare")
+    elif change == "no_picture":
+        database.execute("DELETE FROM operations_snapshots")
+    else:
+        set_mode(world, "off")
+    before = revision_drawn(database)
+    heard.clear()
+    assert record_expecting(world, "seara-agent-7f3a", MOVE, NOTIFY) is None
+    counts = database.execute(
+        "SELECT (SELECT count(*) FROM agent_decisions), (SELECT count(*) FROM"
+        " agent_decision_actions), (SELECT count(*) FROM simulation_commands)"
+    ).fetchone()
+    assert tuple(counts) == (0, 0, 0)
+    assert revision_drawn(database) == before and decision_messages(heard) == []
+    last = database.execute(
+        "SELECT last_decision_at FROM agent_state WHERE event_id = %s", [EVENT]
+    ).fetchone()[0]
+    assert last is None
+
+
+def test_without_expect_run_id_mode_off_and_another_run_still_record(world, database):
+    """Ceilalți apelanți nu dau argumentul: `record` se poartă ca înainte."""
+    send_picture(world, run_id="alta-rulare")
+    decision = record(world, MOVE)
+    assert decision["mode"] == "off" and decision["run_id"] == "alta-rulare"
+    assert decision["actions"][0]["status"] == "proposed"
+
+
+def test_expect_run_id_is_checked_under_the_locks(world, database):
+    """O rulare nouă care sosește cât `record` așteaptă blocările nu lasă nicio decizie: rularea
+    se citește după `evening_lock.writing`, `order_lock` și rândul tabloului."""
+    set_mode(world, "autonomous")
+    engine = world.app.state.engine
+    real = decisions._writing
+    done = []
+
+    async def writing(connection, event_id):
+        if not done:
+            done.append(True)
+            await operations.store(
+                engine, schemas.OperationsUpdate.model_validate(peak(run_id="alta-rulare"))
+            )
+        await real(connection, event_id)
+
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(decisions, "_writing", writing)
+        assert record_expecting(world, "seara-agent-7f3a", MOVE) is None
+    assert done == [True]
+    assert database.execute("SELECT count(*) FROM agent_decisions").fetchone()[0] == 0
+    assert queued(database) == []
 
 
 # --- FIX ROUND 2: Z10, `Past.released` ---

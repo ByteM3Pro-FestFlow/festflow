@@ -3,13 +3,15 @@
 Formatul și regulile sunt în contracts/: o citire cel puțin la 20 de secunde,
 chiar și cu zero treceri, dar nimic când senzorul nu mai răspunde. Citirile
 stau în coadă până când serverul le confirmă, și nu pleacă până când ceasul
-Pi-ului nu e sigur (vezi Clock).
+Pi-ului nu e sigur (vezi Clock). Cele care așteaptă mai mult de câteva secunde
+se scriu și pe disc, ca o repornire fără rețea să nu le piardă (vezi `save`).
 """
 from __future__ import annotations
 
 import email.utils
 import http.client
 import json
+import os
 import subprocess
 import threading
 import time
@@ -17,6 +19,7 @@ import urllib.error
 import urllib.request
 import uuid
 from collections import Counter, deque
+from pathlib import Path
 
 from drivers import log
 
@@ -32,6 +35,16 @@ REASONS_SHOWN = 5
 ERROR_MAX = 200
 CRASH_RELOG_S = 300    # aceeași cădere din buclă se scrie din nou în jurnal cel mult o dată la atâtea secunde
 BODY_DEADLINE_S = 10   # tot răspunsul are atâtea secunde; pe lângă cele 5 s ale fiecărei citiri din rețea
+QUEUE_MAX = 5000       # citiri ținute cât nu e rețea; peste atât, cele mai vechi se pierd și se numără
+SAVE_AFTER_S = 10      # o citire netrimisă atâta timp ajunge pe disc; cu rețea, pe card nu se scrie nimic
+
+
+def boot_id() -> str:
+    """Același cât Pi-ul nu repornește: ceasul monoton continuă, deci momentele din coadă rămân bune."""
+    try:
+        return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    except OSError:
+        return ""
 
 
 def ingest_result(body: bytes, ids: list) -> dict | None:
@@ -136,7 +149,8 @@ class Clock:
 
 class Uplink:
     def __init__(self, url: str, token: str, sensor_id: str, virtual: bool, healthy,
-                 clock=time.monotonic, wall=time.time, clock_synced=ntp_synced):
+                 clock=time.monotonic, wall=time.time, clock_synced=ntp_synced,
+                 store: Path | None = None, boot: str | None = None):
         self.base = url.rstrip("/")
         self.url = self.base + "/v1/sensor-readings"
         self.token = token
@@ -147,7 +161,11 @@ class Uplink:
         self.wall = wall
         self.lock = threading.Lock()
         self.counts = {"in": 0, "out": 0, "unknown": 0}
-        self.queue: deque = deque(maxlen=5000)
+        self.queue: deque = deque()
+        self.lost = 0                    # citiri care nu vor mai ajunge la server: coadă plină sau moment necunoscut
+        self.store = store               # fișierul cozii; None = doar în memorie
+        self.boot = boot_id() if boot is None else boot
+        self.saved: list = []            # id-urile scrise ultima dată pe disc
         self.window_start = clock()
         self.last_reading = -1e9
         self.ok = None                   # None = încă nimic trimis
@@ -155,6 +173,69 @@ class Uplink:
         self.sent = 0
         self.clock = Clock(self._server_time, clock_synced, wall, clock)
         self.sleep = time.sleep
+        self.load()
+
+    # ---- coada pe disc ----
+    def load(self) -> None:
+        """Reia citirile rămase de la rularea dinainte. După o repornire a Pi-ului rămân doar cele
+        al căror moment era deja știut; restul nu mai pot fi așezate în timp și se numără ca pierdute."""
+        if not self.store:
+            return
+        try:
+            data = json.loads(self.store.read_text())
+            same_boot = bool(self.boot) and data.get("boot") == self.boot
+            kept = []
+            for r in data["readings"]:
+                at = r.pop("at", None)
+                if not (isinstance(r.get("id"), str) and r.get("sensor_id") == self.sensor_id):
+                    continue
+                if same_boot and isinstance(r.get("_mono"), (int, float)):
+                    kept.append(r)
+                elif isinstance(at, (int, float)):
+                    r.pop("_mono", None)
+                    kept.append({**r, "_at": at})
+                else:
+                    self.lost += 1
+        except FileNotFoundError:
+            return
+        except Exception as e:                   # un fișier stricat nu oprește numărătoarea
+            log(f"Coada de pe disc nu a putut fi citită ({short(e)}); se pornește cu una goală.")
+            return
+        self.queue.extend(kept[-QUEUE_MAX:])
+        self.saved = [r["id"] for r in self.queue]
+        if kept or self.lost:
+            log(f"Coada de pe disc: {len(kept)} citiri reluate, {self.lost} fără moment cunoscut, pierdute.")
+
+    def save(self) -> None:
+        """Scrie pe disc citirile care așteaptă de mai mult de `SAVE_AFTER_S`; golește fișierul când au plecat."""
+        if not self.store:
+            return
+        with self.lock:
+            now, wall, offset = self.now(), self.wall(), self.clock.offset
+            waiting = list(self.queue)
+            if not any("_at" in r or now - r["_mono"] >= SAVE_AFTER_S for r in waiting):
+                waiting = []
+            ids = [r["id"] for r in waiting]
+            if ids == self.saved:
+                return
+            readings = []
+            for r in waiting:                    # `at`: momentul real, dacă ceasul e sigur acum
+                at = r.get("_at", None if offset is None else wall + offset - (now - r.get("_mono", now)))
+                readings.append({**{k: v for k, v in r.items() if k != "_at"}, "at": at})
+        try:
+            tmp = self.store.with_name(self.store.name + ".tmp")
+            tmp.write_text(json.dumps({"boot": self.boot, "readings": readings}))
+            os.replace(tmp, self.store)
+            self.saved = ids
+        except OSError as e:
+            self._result(self.ok is True, f"coada nu se poate scrie pe disc: {short(e)}")
+
+    def _push(self, reading: dict) -> None:
+        """Cu `self.lock` ținut. Peste `QUEUE_MAX`, cea mai veche citire se pierde și se numără."""
+        self.queue.append(reading)
+        while len(self.queue) > QUEUE_MAX:
+            self.queue.popleft()
+            self.lost += 1
 
     def record(self, direction: str) -> None:
         with self.lock:
@@ -183,13 +264,13 @@ class Uplink:
             passed = {d: n for d, n in self.counts.items() if n}
             if passed:
                 for direction, n in passed.items():
-                    self.queue.append(self._reading(direction, n, window))
+                    self._push(self._reading(direction, n, window))
                 self.counts = dict.fromkeys(self.counts, 0)
                 self.last_reading = self.window_start = now
             elif not healthy:
                 self.window_start = now          # un senzor mort nu raportează zerouri
             elif now - self.last_reading >= HEARTBEAT_S:
-                self.queue.append(self._reading("unknown", 0, window))
+                self._push(self._reading("unknown", 0, window))
                 self.last_reading = self.window_start = now
 
     def _server_time(self) -> float | None:
@@ -208,8 +289,9 @@ class Uplink:
             return None
 
     def _wire(self, reading: dict, offset: float, mono: float, wall: float) -> dict:
-        at = wall + offset - (mono - reading["_mono"])
-        out = {k: v for k, v in reading.items() if k != "_mono"}
+        # `_at`: citire reluată de pe disc după o repornire, cu momentul ei real deja știut.
+        at = reading["_at"] if "_at" in reading else wall + offset - (mono - reading["_mono"])
+        out = {k: v for k, v in reading.items() if k not in ("_mono", "_at")}
         out["measured_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at))
         return out
 
@@ -296,6 +378,7 @@ class Uplink:
                     next_flush = self.now() + WINDOW_S
                 self.clock.correction()      # și când nu e nimic de trimis, ca aplicația să știe
                 self.send()
+                self.save()
             except Exception as e:           # bucla nu se oprește; o cădere repetată se scrie rar, nu la fiecare pas
                 text = f"{type(e).__name__}: {short(e)}"
                 if text != crash or self.now() - crash_at >= CRASH_RELOG_S:
@@ -308,5 +391,5 @@ class Uplink:
 
     def status(self) -> dict:
         with self.lock:
-            return {"ok": self.ok, "queued": len(self.queue), "sent": self.sent,
+            return {"ok": self.ok, "queued": len(self.queue), "sent": self.sent, "lost": self.lost,
                     "error": self.error, "sensor_id": self.sensor_id, "clock": self.clock.source}
