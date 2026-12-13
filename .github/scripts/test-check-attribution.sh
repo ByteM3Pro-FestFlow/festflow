@@ -164,8 +164,22 @@ commit_case "subiect: Add Claude API client" 0 "Add Claude API client"
 commit_case "Generated with + unealtă, în commit" 0 $'Regenerate the client\n\nGenerated with openapi-typescript 7.'
 
 echo "== Adresa Anthropic, sesiuni de agent, aider"
-commit_case "noreply@anthropic.com în commit" 1 $'Add login\n\nContact: noreply@anthropic.com'
-body_case "NoReply@Anthropic.COM" 1 "Contact: NoReply@Anthropic.COM"
+commit_case "identitate Anthropic în commit" 1 $'Add login\n\nPair: Ana <noreply@anthropic.com>'
+body_case "identitate cu NoReply@Anthropic.COM" 1 "Lucrat cu Ana <NoReply@Anthropic.COM>"
+body_case "regula explicată în proză, cu adresa" 0 "Regula interzice adrese de tip \`noreply@anthropic.com\` în commit-uri."
+commit_case "adresa pomenită în proză, în commit" 0 $'Explain the rule\n\nTrailers naming noreply@anthropic.com are rejected.'
+body_case "sesiune app.devin.ai" 1 "Link to Devin run: https://app.devin.ai/sessions/abc123"
+body_case "formulă în listă numerotată" 1 "1. Generated with Claude Code"
+body_case "formulă în listă cu paranteză" 1 "2) Scris de Claude"
+body_case "număr urmat de text obișnuit" 0 "1. Clientul este generat cu openapi-typescript."
+body_case "Generated using + nume" 1 "Generated using Claude Code"
+body_case "Written with + nume" 1 "Written with Claude"
+body_case "Assisted by + nume" 1 "Assisted by Copilot"
+body_case "Made by + nume" 1 "Made by Claude"
+body_case "trailer cu opencode" 1 "Co-authored-by: opencode <bot@example.com>"
+body_case "diacritice lipite de un nume: literă, nu margine" 0 "Signed-off-by: Ioana Opusă <ioana@example.com>"
+body_case "Generated using + unealtă" 0 "Generated using openapi-typescript 7."
+body_case "trailer cu adresă cursoragent" 1 "Co-authored-by: Agent <cursoragent@cursor.com>"
 body_case "sesiune claude.ai/code" 1 "Session: https://claude.ai/code/session_01ABCdef"
 body_case "sarcină chatgpt.com/codex" 1 "Task: https://chatgpt.com/codex/tasks/task_e_42"
 commit_case "sesiune în commit" 1 $'Add login\n\nhttps://claude.ai/code/session_01ABCdef'
@@ -223,6 +237,17 @@ expect "doar vârful, fără interval" 0 bash "$script" HEAD
 expect "doar primul, fără interval" 1 bash "$script" HEAD~2
 expect "toată istoria până la vârf" 1 bash "$script" --history HEAD
 expect "toată istoria curată" 0 bash "$script" --history base
+
+echo "== Commit-uri deja pe main, aduse într-o ramură de domeniu"
+git checkout -q --detach base
+make_commit $'Old work on main\n\nCo-Authored-By: Claude <noreply@anthropic.com>'
+git branch -f already-on-main HEAD
+make_commit "Add the feature"
+expect "commit rău venit din main, fără ATTRIBUTION_ALREADY_ON" 1 bash "$script" base..HEAD
+expect "commit rău venit din main, sărit" 0 env ATTRIBUTION_ALREADY_ON=already-on-main bash "$script" base..HEAD
+expect "ref necunoscut: se verifică tot intervalul" 1 env ATTRIBUTION_ALREADY_ON=nu-exista bash "$script" base..HEAD
+make_commit $'More\n\nSigned-off-by: Copilot'
+expect "commit rău propriu, cu ATTRIBUTION_ALREADY_ON" 1 env ATTRIBUTION_ALREADY_ON=already-on-main bash "$script" base..HEAD
 
 echo "== Titlul și descrierea PR-ului"
 git checkout -q --detach base

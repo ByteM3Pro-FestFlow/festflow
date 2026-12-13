@@ -1,7 +1,15 @@
-"""Evenimentul, programul și zonele, așa cum au fost încărcate de `festflow.seed`."""
+"""Evenimentul, programul și zonele, așa cum au fost încărcate de `festflow.seed`.
+
+Punctele de interes nu au tabel: sunt elementele `poi` din harta din `seed_data`, neschimbate
+și în ordinea din hartă. Punctele unui eveniment sunt cele ale căror zone sunt ale lui, ca la
+cozi (`services/queues.py`). Un filtru care nu găsește nimic întoarce o listă goală.
+"""
 
 import json
+from collections.abc import Collection, Iterable
 from datetime import date
+from functools import cache
+from pathlib import Path
 
 from sqlalchemy import Row, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
@@ -127,3 +135,48 @@ async def get_zones(engine: AsyncEngine, event_id: str) -> schemas.ZoneCollectio
         )
         features = [_zone_feature(row) for row in rows]
     return schemas.ZoneCollection(type="FeatureCollection", features=features)
+
+
+@cache
+def map_pois() -> tuple[schemas.PoiFeature, ...]:
+    """Elementele `poi` din harta demo, în ordinea din hartă."""
+    demo_map = json.loads((Path(__file__).parents[1] / "seed_data/demo-map.geojson").read_text())
+    return tuple(
+        schemas.PoiFeature.model_validate(feature)
+        for feature in demo_map["features"]
+        if feature["properties"]["kind"] == "poi"
+    )
+
+
+def select_pois(
+    features: Iterable[schemas.PoiFeature],
+    event_zone_ids: Collection[str],
+    category: str | None = None,
+    zone_id: str | None = None,
+) -> list[schemas.PoiFeature]:
+    """Punctele din zonele evenimentului care trec de ambele filtre, în ordinea primită."""
+    return [
+        feature
+        for feature in features
+        if feature.properties.zone_id in event_zone_ids
+        and (category is None or feature.properties.category == category)
+        and (zone_id is None or feature.properties.zone_id == zone_id)
+    ]
+
+
+async def _event_zone_ids(engine: AsyncEngine, event_id: str) -> set[str]:
+    async with engine.connect() as connection:
+        if not await connection.scalar(select(exists().where(Event.id == event_id))):
+            raise not_found("Evenimentul")
+        return set(await connection.scalars(select(Zone.id).where(Zone.event_id == event_id)))
+
+
+async def get_pois(
+    engine: AsyncEngine,
+    event_id: str,
+    category: str | None = None,
+    zone_id: str | None = None,
+) -> schemas.PoiCollection:
+    zone_ids = await _event_zone_ids(engine, event_id)
+    features = select_pois(map_pois(), zone_ids, category, zone_id)
+    return schemas.PoiCollection(type="FeatureCollection", features=features)

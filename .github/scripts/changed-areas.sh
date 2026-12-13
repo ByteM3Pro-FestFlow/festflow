@@ -19,7 +19,8 @@ pattern_for() {
     # map/demo-map.geojson cu backend/festflow/seed_data/; `festflow-sim map check` citește map/
     # și codul hărții din simulator.
     contracts-map) echo '^(contracts/|map/|backend/festflow/seed_data/|backend/festflow/mcp_tools\.json$|simulator/src/festflow_sim/(demo_map/|cli\.py$|cli_paths\.py$|__init__\.py$)|simulator/(pyproject\.toml|uv\.lock)$)' ;;
-    # Testele backend-ului citesc contracts/, map/ și programul din aplicația iOS (test_content.py).
+    # Testele backend-ului citesc contracts/, map/, programul din aplicația iOS (test_content.py)
+    # și seara de aur a simulatorului (test_golden_evening.py).
     backend) echo '^(backend/|contracts/|map/|simulator/tests/golden/|ios/FestFlow/Resources/beach-please-2025\.json$)' ;;
     # Testele simulatorului citesc map/, design/generated/, contracts/schemas/ și seed-ul backend-ului.
     simulator) echo '^(simulator/|map/|design/|contracts/|backend/festflow/seed\.py$|backend/festflow/seed_data/)' ;;
@@ -39,7 +40,9 @@ if [ "${1:-}" = "--all" ]; then
 elif [ $# -ne 1 ]; then
   echo "folosire: $0 <bază>...<vârf> | <înainte>..<după> | --all" >&2
   exit 2
-elif ! files="$(git diff --name-only "$1" --)"; then
+# --no-renames: o redenumire apare cu ambele căi, altfel calea veche, pe care o citește poate
+# un test, nu ar ajunge la reguli. core.quotePath=false: numele cu diacritice rămân necitate.
+elif ! files="$(git -c core.quotePath=false diff --no-renames --name-only "$1" --)"; then
   all=true
   echo "::warning::diferența $1 nu se poate calcula; rulează tot" >&2
 fi
@@ -55,8 +58,16 @@ fi
 
 for area in $AREAS; do
   run=false
-  if [ "$all" = true ] || printf '%s\n' "$files" | grep -E "$(pattern_for "$area")" >/dev/null; then
+  if [ "$all" = true ]; then
     run=true
+  else
+    printf '%s\n' "$files" | grep -E "$(pattern_for "$area")" >/dev/null
+    # 0: un fișier se potrivește; 1: niciunul; 2 sau mai mult: tiparul e stricat, deci rulează.
+    case $? in
+      0) run=true ;;
+      1) ;;
+      *) run=true; echo "::warning::tiparul jobului $area nu se poate aplica; jobul rulează" >&2 ;;
+    esac
   fi
   echo "$area=$run"
   echo "  $area: $run" >&2

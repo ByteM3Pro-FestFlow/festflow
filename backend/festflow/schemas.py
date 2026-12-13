@@ -190,6 +190,17 @@ class VisitorTypeTime(Output):
     seconds: Counted
 
 
+class VisitorVisit(Output):
+    zone_id: Slug
+    start: Timestamp
+    end: Timestamp
+
+
+class VisitorStay(Output):
+    arrival: Timestamp
+    departure: Timestamp
+
+
 class VisitorStats(Output):
     device_id: Uuid
     event_id: Slug
@@ -201,6 +212,10 @@ class VisitorStats(Output):
     total_seconds: Counted
     zones: list[VisitorZoneTime]
     by_type: list[VisitorTypeTime]
+    # Opțională doar în contract, pentru clienții care citesc un server mai vechi.
+    # De aici pleacă mereu.
+    visits: list[VisitorVisit] = None
+    stay: VisitorStay = None
 
 
 # --- Conținut ---
@@ -289,6 +304,36 @@ class ZoneFeature(Output):
 class ZoneCollection(Output):
     type: Literal["FeatureCollection"]
     features: list[ZoneFeature]
+
+
+class PointGeometry(Output):
+    type: Literal["Point"]
+    coordinates: LonLat
+
+
+class PoiProperties(Output):
+    kind: Literal["poi"]
+    id: Slug
+    name: str
+    category: PoiCategory
+    zone_id: Slug
+    brand: str = None
+    legend: str = None
+    legend_section: str = None
+    footprint_m: Annotated[
+        list[Annotated[float, Field(gt=0)]], Field(min_length=2, max_length=2)
+    ] = None
+
+
+class PoiFeature(Output):
+    type: Literal["Feature"]
+    geometry: PointGeometry
+    properties: PoiProperties
+
+
+class PoiCollection(Output):
+    type: Literal["FeatureCollection"]
+    features: list[PoiFeature]
 
 
 # --- Ingestie ---
@@ -476,6 +521,30 @@ class ScalingFactor(Output):
 
 
 SensorStatus = Literal["ok", "no_data"]
+
+
+class SampleSize(Output):
+    active_devices: Count
+    devices_inside: Count
+
+
+class SensorHealth(Output):
+    sensor_id: Slug
+    status: SensorStatus
+    virtual: bool
+    last_reading_at: Timestamp = None
+
+
+class DataQuality(Output):
+    event_id: Slug
+    as_of: Timestamp
+    simulated: bool
+    min_group_size: int
+    last_event_at: Timestamp = None
+    freshness_seconds: Counted = None
+    sample: SampleSize
+    scaling: list[ScalingFactor]
+    sensors: list[SensorHealth]
 
 
 class PoiQueue(Output):
