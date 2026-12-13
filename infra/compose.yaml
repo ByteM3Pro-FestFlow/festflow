@@ -103,6 +103,9 @@ services:
       FESTFLOW_API_TOKEN: ${MCP_TOKEN}
       # Cu el, camera de control se deschide și din afară, la /simulare, prin panou.
       CONTROL_PIN: ${CONTROL_PIN:-}
+      # 1 trimite tabloul operațional la backend și aplică comenzile din coada lui (simulator/README.md);
+      # fără 1, simulatorul se poartă ca înainte.
+      FESTFLOW_OPERATIONS: ${FESTFLOW_OPERATIONS:-}
     ports:
       - "127.0.0.1:8765:8765"
     depends_on:
