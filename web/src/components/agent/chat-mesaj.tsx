@@ -60,10 +60,11 @@ export function SchimbChat({ schimb: s, poateReincerca, onReincearca, onSalveaza
                   <button
                     type="button"
                     onClick={() => onDecizie(d.id)}
-                    className="flex h-7 max-w-full items-center gap-1.5 rounded-full border border-foreground/8 px-2.5 text-xs outline-none hover:border-foreground/15 focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-7 max-w-full items-baseline gap-1.5 rounded-lg border border-foreground/8 px-2.5 py-1 text-left text-xs outline-none hover:border-foreground/15 focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <time className="shrink-0 font-mono text-muted-foreground">{d.laOra}</time>
-                    <span className="truncate">{d.rezumat}</span>
+                    {/* Titlul vine de la server: se rupe oriunde, ca un cuvânt lung să nu lărgească pagina. */}
+                    <span className="min-w-0 wrap-anywhere">{d.rezumat}</span>
                   </button>
                 </li>
               ))}

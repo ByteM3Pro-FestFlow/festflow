@@ -109,16 +109,20 @@ export function chatLenes(fabrica: () => Chat): Chat {
   };
 }
 
-/** Rețeaua chatului în browser: doar ruta panoului, care adaugă tokenul pe server. */
+/** Singurul apel al chatului spre ruta panoului (care adaugă tokenul pe server); aici se poate adăuga un antet comun. */
+export const cereChat = (mesaje: MesajConversatie[], semnal: AbortSignal) =>
+  fetch("/api/server/agent/chat", {
+    method: "POST",
+    cache: "no-store",
+    signal: semnal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mesaje }),
+  });
+
+/** Rețeaua chatului în browser: cererea, apoi fluxul panoului citit mesaj cu mesaj. */
 export const transportChatBrowser: TransportChat = {
   async trimite(mesaje, semnal, pe) {
-    const r = await fetch("/api/server/agent/chat", {
-      method: "POST",
-      cache: "no-store",
-      signal: semnal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mesaje }),
-    });
+    const r = await cereChat(mesaje, semnal);
     if (r.status === 503) {
       await r.body?.cancel().catch(() => {});
       return "indisponibil";

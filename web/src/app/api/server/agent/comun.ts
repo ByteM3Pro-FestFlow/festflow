@@ -87,11 +87,22 @@ export async function comandaDecizie(cerere: Request, params: Promise<{ id: stri
 }
 
 /**
- * Corpul cererii ca text, citit cel mult până la `limita` octeți: unul mai mare (după `Content-Length` sau după ce a
- * venit deja) nu se mai citește. `null` și pentru un corp care nu e UTF-8.
+ * Mărimea corpului, verificată înainte de a citi ceva din el: `Content-Length` trebuie să existe (browserul îl trimite
+ * mereu pentru un corp text) și să nu treacă de `limita` octeți. Altfel ruta răspunde 413 fără să citească corpul.
+ */
+export function marimeBuna(cerere: Request, limita: number): boolean {
+  const n = cerere.headers.get("content-length");
+  return n !== null && /^\d{1,10}$/.test(n) && Number(n) <= limita;
+}
+
+/** Corpul unei cereri prea mari sau fără `Content-Length`. */
+export const preaMare = () => json({ ok: false, cod: "corp", text: TEXTE.corp } satisfies Eroare, 413);
+
+/**
+ * Corpul cererii ca text, citit cel mult până la `limita` octeți (după `marimeBuna`, o a doua pază, pe octeții care
+ * chiar vin). `null` pentru un corp mai mare sau care nu e UTF-8.
  */
 export async function corpLimitat(cerere: Request, limita: number): Promise<string | null> {
-  if (Number(cerere.headers.get("content-length") ?? 0) > limita) return null;
   if (!cerere.body) return "";
   const cititor = cerere.body.getReader();
   const bucati: Uint8Array[] = [];

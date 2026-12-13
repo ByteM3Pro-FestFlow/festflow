@@ -95,7 +95,7 @@ export function chatDinCorp(corp: string): { role: "user" | "assistant"; text: s
 
 /** Corpul unei reguli noi: `{ "text": "…" }`; textul fără spațiile de la capete, 1..280 de caractere. */
 export function regulaDinCorp(corp: string): string | null {
-  if (corp.length > 4096) return null;
+  if (corp.length > 2048) return null;
   const x = jsonSigur(corp);
   if (!obiectCu(x, ["text"]) || typeof x.text !== "string") return null;
   const text = x.text.trim();

@@ -1,6 +1,9 @@
 import { regulaDinApi } from "@/lib/agent/din-api";
 import { type RaspunsRegulaNoua, eroare, regulaDinCorp } from "@/lib/agent/rute";
-import { CALE, cere, corpLimitat, gresit, json, pazaScriere, reusit } from "../comun";
+import { CALE, cere, corpLimitat, gresit, json, marimeBuna, pazaScriere, preaMare, reusit } from "../comun";
+
+/** Cât poate avea corpul: o regulă are cel mult 280 de caractere. */
+const LIMITA_CORP = 2048;
 
 /**
  * Salvează o regulă propusă în chat, după clicul omului pe „Salvează ca regulă”. Corpul: `{ "text": "…" }`, 1..280 de
@@ -9,7 +12,8 @@ import { CALE, cere, corpLimitat, gresit, json, pazaScriere, reusit } from "../c
 export async function POST(cerere: Request) {
   const paza = pazaScriere(cerere, { json: true });
   if (paza) return paza;
-  const corp = await corpLimitat(cerere, 4096);
+  if (!marimeBuna(cerere, LIMITA_CORP)) return preaMare();
+  const corp = await corpLimitat(cerere, LIMITA_CORP);
   const text = corp === null ? null : regulaDinCorp(corp);
   if (text === null) return gresit(400, "corp");
   const { iesire, date } = await cere(`${CALE}/agent/policies`, JSON.stringify({ text, source: "chat" }), "POST");
