@@ -463,7 +463,7 @@ def test_what_the_fake_received_is_plain_json_with_the_blocks():
 # --- Importuri și cheia ---
 
 
-def test_only_this_module_imports_anthropic():
+def test_only_these_two_modules_import_anthropic():
     importers = sorted(
         str(path.relative_to(BACKEND))
         for path in (BACKEND / "festflow").rglob("*.py")
@@ -478,7 +478,10 @@ def test_only_this_module_imports_anthropic():
             if isinstance(node, ast.ImportFrom)
         }
     )
-    assert importers == ["festflow/services/agent_model.py"]
+    assert importers == [
+        "festflow/services/agent_chat_model.py",
+        "festflow/services/agent_model.py",
+    ]
 
 
 def test_the_code_never_reads_the_key():

@@ -41,8 +41,9 @@ Regulile:
   `internal_error`, și jurnalul primește felul ei cu traseul, fără nimic din conversație. Textul
   unei excepții nu ajunge niciodată în răspuns.
 - Fluxul (`stream`): fiecare mesaj este `event: <nume>\\ndata: <JSON pe un rând>\\n\\n`; cât nu
-  pleacă nimic `PING_SECONDS` (10) secunde, pleacă `: ping`. Când clientul pleacă, pasul în curs
-  se anulează, fluxul modelului se închide și nu mai rulează nimic.
+  pleacă nimic `PING_SECONDS` (10) secunde, pleacă `: ping`. Când clientul pleacă, chiar și înainte să
+  pornească fluxul (`ChatResponse`), pasul în curs se anulează, fluxul modelului se închide și
+  nu mai rulează nimic.
 - Promptul de sistem și uneltele sunt aceiași octeți la fiecare cerere (fără ceas, fără id-uri):
   tot ce se schimbă stă în mesaje.
 """
@@ -577,6 +578,21 @@ async def stream(task: asyncio.Task, queue: asyncio.Queue) -> AsyncIterator[str]
         task.cancel()
 
 
+class ChatResponse(StreamingResponse):
+    """Fluxul chatului: pasul în curs se anulează la ieșire, oricum s-ar încheia răspunsul, și
+    când clientul pleacă înainte ca fluxul să fi pornit."""
+
+    def __init__(self, task: asyncio.Task, queue: asyncio.Queue) -> None:
+        super().__init__(stream(task, queue), media_type="text/event-stream", headers=HEADERS)
+        self.task = task
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self.task.cancel()
+
+
 def _key_present() -> bool:
     """Doar dacă cheia există; valoarea nu iese din funcție."""
     return bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
@@ -607,7 +623,7 @@ def _settle(task: asyncio.Task) -> None:
 
 async def respond(
     engine: AsyncEngine, event_id: str, messages: list[schemas.ChatMessage]
-) -> StreamingResponse:
+) -> ChatResponse:
     """Ruta, după 401 și 404: 422, 503, apoi fluxul, deschis abia după prima bucată a modelului."""
     model_messages(messages)
     if not available():
@@ -628,4 +644,4 @@ async def respond(
     if not started.is_set() and task.done() and not task.cancelled():
         if isinstance(task.exception(), ModelUnavailable):
             raise ApiError(503, "agent_unavailable", UNAVAILABLE)
-    return StreamingResponse(stream(task, queue), media_type="text/event-stream", headers=HEADERS)
+    return ChatResponse(task, queue)
