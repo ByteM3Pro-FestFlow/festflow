@@ -258,16 +258,202 @@ def test_action_rejects_the_wrong_shape(action):
 # --- Câteva reguli din contract pe care schema le spune doar prin tip ---
 
 
-@pytest.mark.parametrize(
-    "value",
-    ["2", 2.0, True],
-    ids=["text", "fraction", "boolean"],
-)
-def test_simulator_integers_are_strict(value):
+def _instances(value, found: dict) -> None:
+    """Prima instanță a fiecărui model, din arborele unui exemplu citit."""
+    if isinstance(value, list):
+        for item in value:
+            _instances(item, found)
+    elif isinstance(value, schemas.Input):
+        found.setdefault(type(value), value)
+        for name in type(value).model_fields:
+            _instances(getattr(value, name), found)
+
+
+def _bases() -> dict[type, dict]:
+    found: dict[type, schemas.Input] = {}
+    for folder, path in VALID:
+        _instances(adapter(FOLDERS[folder]).validate_python(read(path)), found)
+    return {
+        model: instance.model_dump(mode="json", exclude_none=True, by_alias=True)
+        for model, instance in found.items()
+    }
+
+
+# `sequence` îl dă serverul, nu simulatorul: rămâne cum era (`int` cu `ge=1`, fără `strict`).
+SERVER_BUILT = {("SimulationCommand", "sequence")}
+
+# Modelele de intrare cu câmpuri întregi, numărate și de verificarea independentă.
+INTEGER_MODELS = {
+    "DispatcherSettings", "GateOperations", "PostStaffing", "PostStaffByRole", "Incident",
+    "StaffPool", "StandOperations", "ScoreNow", "ScoreTotals", "MoveStaffAction",
+    "SetGateLanesAction", "SetStandServersAction", "CommandEffect", "NotifiedCount",
+}
+
+
+def _integer_fields() -> list[tuple[type, str, str, int | None, int | None]]:
+    """Fiecare câmp întreg al fiecărui model de intrare C1, cu limitele lui."""
+    fields = []
+    for name in C1:
+        model = getattr(schemas, name)
+        if not (isinstance(model, type) and issubclass(model, schemas.Input)):
+            continue
+        for field_name, field in model.model_fields.items():
+            if field.annotation is not int or (name, field_name) in SERVER_BUILT:
+                continue
+            low = high = None
+            for rule in field.metadata:
+                low = getattr(rule, "ge", low)
+                high = getattr(rule, "le", high)
+            fields.append((model, field_name, field.alias or field_name, low, high))
+    return fields
+
+
+INTEGER_FIELDS = _integer_fields()
+BASES = _bases()
+
+
+def _integer_cases():
+    for model, name, key, low, high in INTEGER_FIELDS:
+        cases = [
+            ("whole", 3, 3),
+            ("whole-float", 3.0, 3),
+            ("fraction", 2.5, None),
+            ("text", "3", None),
+            ("true", True, None),
+            ("false", False, None),
+            ("null", None, None),
+            ("at-minimum", low, low),
+            ("at-minimum-float", float(low), low),
+            ("below-minimum", low - 1, None),
+            ("below-minimum-float", float(low - 1), None),
+        ]
+        if high is not None:
+            cases += [
+                ("at-maximum", high, high),
+                ("at-maximum-float", float(high), high),
+                ("above-maximum", high + 1, None),
+                ("above-maximum-float", float(high + 1), None),
+            ]
+        for case, value, expected in cases:
+            for mode in ("python", "json"):
+                yield pytest.param(
+                    model, key, value, expected, mode, id=f"{model.__name__}.{key}-{case}-{mode}"
+                )
+
+
+INTEGER_CASES = list(_integer_cases())
+
+
+def test_every_integer_field_of_the_simulator_is_covered():
+    # Toate cele 14 modele au un exemplu din care se pornește; niciun câmp nu scapă.
+    assert {model.__name__ for model, *_ in INTEGER_FIELDS} == INTEGER_MODELS
+    assert all(low is not None for *_, low, _high in INTEGER_FIELDS)
+    assert {model for model, *_ in INTEGER_FIELDS} <= set(BASES)
+
+
+@pytest.mark.parametrize("model, key, value, expected, mode", INTEGER_CASES)
+def test_simulator_integers_follow_json_schema(model, key, value, expected, mode):
+    """Ca `Natural`: `3` și `3.0` sunt întregul 3; `2.5`, `"3"`, `true`, `null` nu sunt."""
+    body = {**BASES[model], key: value}
+    if mode == "json":
+        validate = lambda: model.model_validate_json(json.dumps(body))  # noqa: E731
+    else:
+        validate = lambda: model.model_validate(body)  # noqa: E731
+    if expected is None:
+        with pytest.raises(ValidationError):
+            validate()
+        return
+    parsed = validate()
+    dumped = parsed.model_dump(mode="json", exclude_none=True, by_alias=True)
+    assert type(dumped[key]) is int and dumped[key] == expected
+    # În JSON se scrie `3`, nu `3.0`: un număr cu virgulă s-ar citi aici ca text.
+    text = parsed.model_dump_json(exclude_none=True, by_alias=True)
+    assert json.loads(text, parse_float=lambda raw: f"float {raw}")[key] == expected
+
+
+def test_a_float_score_from_the_simulator_is_accepted():
+    # Cazul găsit de verificare: scorul simulatorului scrie întregii ca numere cu virgulă.
+    picture = read(EXAMPLES / "operations/evening-peak.json")
+    picture["score"]["live"]["max_gate_wait_seconds"] = 115.0
+    parsed = schemas.OperationsUpdate.model_validate_json(json.dumps(picture))
+    assert parsed.score.live.max_gate_wait_seconds == 115
+    picture["score"]["live"]["max_gate_wait_seconds"] = 115
+    assert parsed.model_dump(mode="json", exclude_none=True) == picture
+
+
+def test_server_built_sequence_is_unchanged():
+    field = schemas.SimulationCommand.model_fields["sequence"]
+    assert field.annotation is int
+    assert [getattr(rule, "ge", None) for rule in field.metadata] == [1]
+
+
+# --- `from` pe rețea, `from_` în Python ---
+
+
+ARENA = {"kind": "gate", "id": "poarta-arena"}
+MOVE_JSON = {**ACTIONS["MoveStaffAction"], "from": ARENA}
+
+
+def test_move_staff_is_built_in_code_by_field_name():
+    built = schemas.MoveStaffAction.of(
+        kind="move_staff",
+        role="gate",
+        count=2,
+        to=schemas.PlaceRef(**GATE),
+        from_=schemas.PlaceRef(**ARENA),
+    )
+    assert built.from_ == schemas.PlaceRef(**ARENA)
+    assert built.model_dump(mode="json", exclude_none=True) == MOVE_JSON
+    assert built.model_dump(mode="json", exclude_none=True, by_alias=True) == MOVE_JSON
+    assert json.loads(built.model_dump_json(exclude_none=True)) == MOVE_JSON
+    # Fără locul de plecare, câmpul lipsește.
+    alone = schemas.MoveStaffAction.of(
+        kind="move_staff", role="gate", count=2, to=GATE, from_=None
+    )
+    assert alone.model_dump(mode="json", exclude_none=True) == ACTIONS["MoveStaffAction"]
+    # Și cu numele de pe rețea, tot prin `of`.
+    assert schemas.MoveStaffAction.of(**MOVE_JSON) == built
+
+
+def test_move_staff_of_checks_like_the_wire():
     with pytest.raises(ValidationError):
-        schemas.SetGateLanesAction.model_validate(
-            {"kind": "set_gate_lanes", "gate_id": "poarta-vest", "lanes": value}
+        schemas.MoveStaffAction.of(kind="move_staff", role="gate", count=21, to=GATE, from_=ARENA)
+    with pytest.raises(TypeError):
+        schemas.MoveStaffAction.of(
+            kind="move_staff", role="gate", count=2, to=GATE, from_=ARENA, **{"from": ARENA}
         )
+
+
+def test_move_staff_wire_accepts_only_from():
+    action = TypeAdapter(schemas.Action)
+    wrong = {**ACTIONS["MoveStaffAction"], "from_": ARENA}
+    assert action.validate_json(json.dumps(MOVE_JSON)).from_ == schemas.PlaceRef(**ARENA)
+    for validate in (
+        lambda: action.validate_json(json.dumps(wrong)),
+        lambda: action.validate_python(wrong),
+        lambda: schemas.MoveStaffAction.model_validate(wrong),
+        lambda: schemas.MoveStaffAction.model_validate_json(json.dumps(wrong)),
+        lambda: schemas.MoveStaffAction(**wrong),
+    ):
+        with pytest.raises(ValidationError):
+            validate()
+
+
+def test_move_staff_body_through_a_route_accepts_only_from():
+    # Cum validează FastAPI un corp: `validate_python`, fără `by_name`.
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    app = FastAPI()
+
+    @app.post("/move", status_code=204)
+    def move(body: schemas.MoveStaffAction) -> None:
+        assert body.from_ == schemas.PlaceRef(**ARENA)
+
+    client = TestClient(app)
+    assert client.post("/move", json=MOVE_JSON).status_code == 204
+    wrong = {**ACTIONS["MoveStaffAction"], "from_": ARENA}
+    assert client.post("/move", json=wrong).status_code == 422
 
 
 def test_simulator_booleans_are_strict():

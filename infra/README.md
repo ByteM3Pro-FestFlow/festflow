@@ -37,7 +37,7 @@ Intrarea se face cu cheie SSH. Parola nu se scrie în repo, iar agenții nu fac 
 
 ## Pornirea
 
-Pe server, fișierele stau în `~/festflow`, iar comenzile se dau din `~/festflow/infra`. Pe un laptop, aceiași pași merg din directorul `infra/` al repo-ului, fără tunel.
+Pe server, fișierele stau în `~/festflow`, iar comenzile se dau din `~/festflow/infra`. Pe laptop, ca rezervă la demo, nu urma pașii de aici: folosește [„Rezerva locală”](#rezerva-locală), cu `infra/local.sh`.
 
 ```bash
 cp .env.example .env   # apoi completează-l; fiecare variabilă este explicată acolo
@@ -64,7 +64,7 @@ ssh -p 4444 andrei@andreinita.go.ro 'cd festflow/infra \
 - `--delete` șterge de pe server fișierele șterse din repo, ca o migrare sau o pagină scoasă să nu intre în imagine. `.env` este exclus, deci rămâne.
 - Cât timp se construiesc imaginile și rulează `migrate`, versiunea veche merge mai departe. Dacă migrarea pică, comanda se oprește acolo și nu schimbă niciun container.
 - `up` recreează doar containerele a căror imagine sau configurare s-a schimbat. O actualizare doar a API-ului nu atinge simulatorul și nici seara care rulează în el: simulatorul ține evenimentele în coadă până răspunde API-ul din nou.
-- `.env` nu se copiază. `MCP_TOKEN` lipsă oprește `docker compose` înainte să atingă ceva.
+- `.env` nu se copiază. `MCP_TOKEN` lipsă oprește `docker compose` înainte să atingă ceva. Altfel n-ar avea rost să pornească: același token apără `/mcp` și tot `/v1`, deci fără el API-ul ar răspunde 401 și panoului, și simulatorului, și telefoanelor.
 
 ### Prima actualizare după trecerea la stack-ul complet
 
@@ -131,3 +131,96 @@ Tokenul stă doar pe server, în `~/.config/cloudflared/festflow.token`. Dacă a
 systemctl --user status cloudflared-festflow
 journalctl --user -u cloudflared-festflow -n 50
 ```
+
+## Rezerva locală
+
+Dacă la prezentare cade internetul sau tunelul, tot demo-ul pornește pe laptopul de prezentare: panoul, API-ul, simulatorul, baza de date și Redis. Fără tunel, fără Mac mini; serverul nu se atinge. `infra/local.sh` pune `compose.local.yaml` peste `compose.yaml` și atinge doar proiectul Compose `festflow`.
+
+Față de server, rezerva schimbă două lucruri: API-ul ascultă pe toate interfețele (portul 8000), ca să ajungă la el iPhone-urile din aceeași rețea, și `CONTROL_PIN` devine obligatoriu. Celelalte porturi rămân pe `127.0.0.1`.
+
+**Riscul portului deschis:** `/v1` și `/mcp` cer tokenul, dar pe `http` simplu tokenul trece necriptat, deci oricine ascultă pe un Wi-Fi deschis sau comun îl poate citi. `/health`, `/`, `/docs` și `/openapi.json` răspund oricui din rețea, fără token, dar nu conțin date ale serii. Folosește o rețea pe care o controlezi (hotspotul unui telefon al echipei).
+
+### Înainte de prezentare, cu internet
+
+1. **Docker Desktop instalat și deschis**, cu „Engine running”. Scriptul nu îl pornește singur: dacă Docker nu răspunde, se oprește și spune asta. Docker Compose trebuie să fie 2.24.4 sau mai nou, pentru `!override` din `compose.local.yaml`: verifică cu `docker compose version`; scriptul se oprește pe unul mai vechi.
+2. **Repo-ul pe `main`, adus la zi:** `git switch main && git pull`.
+3. **Prima construire, cu internet:** `infra/local.sh porneste`. Build-ul descarcă imaginile de bază, pachetele npm și Python și fonturile panoului. **Prima construire nu se poate face fără internet**, deci se face înainte de prezentare și se reia după fiecare `git pull`.
+4. **O probă:** `infra/local.sh stare`, deschide `http://localhost:3000`, apoi `infra/local.sh opreste`.
+
+La prima rulare, scriptul creează `infra/.env` din `.env.example`, cu `POSTGRES_PASSWORD`, `MCP_TOKEN` și `CONTROL_PIN` aleatoare și drepturi 600. Nu afișează valorile. Un `infra/.env` care există deja nu se rescrie niciodată.
+
+### La demo
+
+Din rădăcina repo-ului: `infra/local.sh porneste`; din alt director, cu calea întreagă spre fișier.
+
+```bash
+infra/local.sh porneste   # construiește, pornește și așteaptă să fie totul sănătos
+infra/local.sh stare      # containerele și răspunsul de la /health
+infra/local.sh opreste    # oprește containerele; baza de date și Redis rămân pe volume
+```
+
+Dacă build-ul pică (de exemplu fără internet) și imaginile au fost construite o dată, scriptul scrie „ATENȚIE” și pornește cu ele; avertismentul, cu data fiecărei imagini, se repetă la final. Dacă nu au fost construite niciodată, se oprește: atunci rezerva nu se poate porni.
+
+Scriptul lucrează doar cu Docker-ul de pe laptop: dacă `DOCKER_HOST` sau contextul Docker curent duc în altă parte (de exemplu la server), se oprește fără să atingă nimic. Un `infra/.env` căruia îi lipsește `POSTGRES_PASSWORD`, `MCP_TOKEN` sau `CONTROL_PIN` nu se completează singur: scriptul spune ce linie trebuie adăugată.
+
+La final, `porneste` scrie adresele și cât a durat:
+
+| Ce | Adresă |
+| --- | --- |
+| Panoul | `http://localhost:3000` |
+| Starea API-ului | `http://localhost:8000/health`, bine: `{"status":"ok","database":"ok","redis":"ok"}` |
+| Camera de control | `http://localhost:3000/simulare` |
+| API-ul pentru iPhone-uri | `http://<nume-mac>.local:8000`, cu numele scris de script (din `scutil --get LocalHostName`) |
+
+`CONTROL_PIN` și `MCP_TOKEN` se citesc din `infra/.env`; scriptul spune unde e fișierul, nu valorile. După o schimbare în `infra/.env`, rulează din nou `infra/local.sh porneste`: Compose recreează doar containerele atinse. O valoare exportată în shell (de exemplu `ANTHROPIC_API_KEY`) are prioritate față de `infra/.env`.
+
+### Panoul
+
+Panoul din Compose nu are nevoie de `web/.env.local`: primește `API_URL=http://api:8000` și `API_TOKEN` din `infra/.env`.
+
+Doar dacă pornești panoul separat, cu `npm run dev` în `web/`, peste API-ul local, pune în `web/.env.local`:
+
+```bash
+API_URL=http://127.0.0.1:8000
+API_TOKEN=<MCP_TOKEN din infra/.env>
+```
+
+Portul 3000 este luat de panoul din Compose; oprește-l întâi: `docker compose -p festflow -f compose.yaml -f compose.local.yaml stop web`, din `infra/`. `SIM_URL` are implicit `ws://127.0.0.1:8765/ws`, simulatorul local, deci nu trebuie pus.
+
+### Simulatorul
+
+Rulează în Compose și este deja legat la API-ul local, cu tokenul din `infra/.env`. Pornește oprit, la 17:00: seara începe abia la „Pornește” (vezi [„Seara simulată”](#seara-simulată)).
+
+Camera de control se deschide la `http://localhost:3000/simulare` și cere PIN-ul operatorului: `CONTROL_PIN` din `infra/.env`, un număr din 6 cifre. Direct, fără PIN, se deschide și la `http://127.0.0.1:8765`, doar de pe laptop.
+
+### iPhone-urile
+
+1. **Aceeași rețea** (neîncercat pe telefoane): hotspotul unui telefon, cu laptopul și celelalte telefoane conectate la el, sau un Wi-Fi fără izolarea clienților. Izolarea clienților, des pornită pe rețelele de oaspeți, blochează și numele `.local`, și portul 8000. Hotspotul laptopului nu ajută când cade internetul: macOS partajează doar o altă conexiune. Dacă firewall-ul macOS este pornit, permite conexiunile de intrare pentru Docker.
+2. **Proba din telefon:** în Safari, `http://<nume-mac>.local:8000/health` trebuie să arate același răspuns ca pe laptop. Dacă numele `.local` nu se găsește, folosește IP-ul laptopului, din `ipconfig getifaddr en0`: `http://<IP>:8000` (neîncercat pe telefoane).
+3. **Aplicația, construită pentru API-ul local:** în `ios/`, copiază `Config/Local.xcconfig.example` ca `Config/Local.xcconfig` (dacă nu există deja) și pune în el:
+
+   ```
+   API_BASE_URL = http:/$()/<nume-mac>.local:8000
+   API_TOKEN = <MCP_TOKEN din infra/.env>
+   ```
+
+   Cu IP în loc de nume: `API_BASE_URL = http:/$()/<IP>:8000`. `$()` rămâne așa: desparte cele două bare, altfel xcconfig le citește ca început de comentariu. Apoi construiește și instalează din nou aplicația pe fiecare telefon, ca în `ios/README.md`, „Instalarea pe un iPhone”. Tokenul și adresa intră în aplicație la build, deci telefoanele construite pentru server nu merg pe rezervă fără o nouă instalare. Puntea `scripts/demo-iphones.py` citește același `Config/Local.xcconfig`, deci vorbește și ea cu API-ul local.
+4. **`http` simplu spre `.local`:** aplicația `FestFlow` îl are permis deja (`NSAllowsLocalNetworking` în `ios/project.yml`). La prima legătură, iOS cere acordul pentru rețeaua locală: apasă „Permite”. Dacă a fost refuzat: Setări, Aplicații, FestFlow, Rețea locală. „FestFlow Demo” nu folosește serverul deloc.
+5. **După demo:** pune la loc adresa și tokenul serverului în `Config/Local.xcconfig` și instalează din nou.
+
+### Senzorul real de la poartă
+
+Pi-ul trimite la adresa publică, deci în rezervă nu apare nimic de la el până nu e îndreptat spre laptop. În `/etc/festflow-sensor.env` de pe Pi (vezi [„Senzorul de la poarta personalului”](#senzorul-de-la-poarta-personalului)): `FESTFLOW_API_URL=http://<nume-mac>.local:8000` și `FESTFLOW_TOKEN=<MCP_TOKEN din infra/.env de pe laptop>`, apoi `sudo systemctl restart festflow-sensor`. După demo, pune la loc valorile serverului. Neîncercat.
+
+### MCP
+
+Partea cu MCP din demo nu merge în rezervă: claude.ai are nevoie de adresa publică HTTPS, pe care laptopul nu o are, iar `transport_security()` din `backend/festflow/mcp_server.py` acceptă doar numele `127.0.0.1`, `localhost`, `[::1]`, `api.andreinita.com` și `api`, nu `<nume-mac>.local`.
+
+### Agentul de operațiuni
+
+Codul din backend care citește `AGENT_ENABLED` și `ANTHROPIC_API_KEY` nu este încă în `main`, iar secțiunea „Agent” din panou este deocamdată doar pe `feat/web`; Compose trece de acum variabilele, ca să meargă când ajung. Agentul din rezervă ar porni cu `AGENT_ENABLED=1` și `ANTHROPIC_API_KEY` în `infra/.env` (cheia doar acolo, niciodată în repo), plus `AGENT_UI=1` pentru secțiunea din `/admin`; celelalte setări ale lui ar avea valori implicite. După planul din `docs/13-mcp.md`, cu internet ar rula ca pe server, iar fără internet n-ar ajunge la model și ar apărea „în pauză”, cu dispecerul, simulatorul și panoul mergând mai departe. Neverificat încă.
+
+### Ce nu s-a măsurat încă
+
+- **Timpul pornirii pe laptopul de demo:** _de măsurat de un om, cu imaginile deja construite: `infra/local.sh porneste` scrie la final „pornit în … s”. Timp măsurat: ______ (data, laptopul)._
+- Un iPhone din aceeași rețea care apare pe `/live` al panoului local.

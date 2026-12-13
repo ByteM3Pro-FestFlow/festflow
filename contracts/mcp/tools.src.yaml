@@ -30,7 +30,11 @@
   input:
     evening:
       $ref: '#/components/schemas/EveningDate'
-      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+      description: >-
+        Seara, ca dată locală de început. Fără ea, după „acum” de pe ceasul
+        evenimentului: seara în curs; între două seri, cea abia încheiată până la 12:00
+        ora locală din ziua în care s-a încheiat, apoi următoarea; înainte de prima,
+        prima; după ultima, ultima. Răspunsul spune în `evening` ce seară a folosit.
     zone_id:
       $ref: '#/components/schemas/Slug'
       description: Doar această zonă, de exemplu `arena` (Nibiru Arena).
@@ -48,7 +52,11 @@
   input:
     evening:
       $ref: '#/components/schemas/EveningDate'
-      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+      description: >-
+        Seara, ca dată locală de început. Fără ea, după „acum” de pe ceasul
+        evenimentului: seara în curs; între două seri, cea abia încheiată până la 12:00
+        ora locală din ziua în care s-a încheiat, apoi următoarea; înainte de prima,
+        prima; după ultima, ultima. Răspunsul spune în `evening` ce seară a folosit.
 
 - name: get_artist_forecast
   title: Ore de vârf și prognoza pe artist
@@ -62,7 +70,11 @@
   input:
     evening:
       $ref: '#/components/schemas/EveningDate'
-      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+      description: >-
+        Seara, ca dată locală de început. Fără ea, după „acum” de pe ceasul
+        evenimentului: seara în curs; între două seri, cea abia încheiată până la 12:00
+        ora locală din ziua în care s-a încheiat, apoi următoarea; înainte de prima,
+        prima; după ultima, ultima. Răspunsul spune în `evening` ce seară a folosit.
     artist_id:
       $ref: '#/components/schemas/Slug'
       description: Doar cardurile acestui artist, de exemplu `asap-rocky`.
@@ -77,7 +89,11 @@
   input:
     evening:
       $ref: '#/components/schemas/EveningDate'
-      description: Seara, ca dată locală de început. Fără ea, seara în curs.
+      description: >-
+        Seara, ca dată locală de început. Fără ea, după „acum” de pe ceasul
+        evenimentului: seara în curs; între două seri, cea abia încheiată până la 12:00
+        ora locală din ziua în care s-a încheiat, apoi următoarea; înainte de prima,
+        prima; după ultima, ultima. Răspunsul spune în `evening` ce seară a folosit.
 
 - name: get_data_quality
   title: Calitatea datelor

@@ -279,6 +279,9 @@ class OperationsSnapshot(Base):
 
     `picture` este corpul `OperationsUpdate`, așa cum a sosit. `as_of` este pe ceasul
     evenimentului; `received_at` este ora reală a serverului.
+
+    Orice tranzacție care scrie aici ia întâi `evening_lock.writing`, ca o golire a serii care
+    rulează în același timp să nu lase în urmă rânduri din seara veche.
     """
 
     __tablename__ = "operations_snapshots"
@@ -295,10 +298,17 @@ class SimulationCommand(Base):
 
     `sequence` îl dă doar baza și nu o ia niciodată de la capăt, nici după ce golirea serii
     șterge comenzile. `action` este corpul `Action`, iar `result` corpul `CommandResult`.
-    `decision_id` și `action_id` nu au cheie străină: golirea șterge hotărârile separat.
+    `decision_id` și `action_id` nu au cheie străină: golirea șterge deciziile separat.
 
     `issued_at` este pe ceasul evenimentului, la intrarea în coadă. `created_at` și `resolved_at`
     sunt ore reale; `resolved_at` este momentul în care a sosit rezultatul sau a expirat comanda.
+
+    Orice tranzacție care scrie aici ia întâi `evening_lock.writing`, ca o golire a serii care
+    rulează în același timp să nu lase în urmă rânduri din seara veche.
+    `sequence` se trage când rulează instrucțiunea, nu la commit. De aceea cine trage unul ia întâi
+    blocajul de ordine (`commands.order_lock`), după `evening_lock.writing` și niciodată înaintea
+    lui: numerele intră în ordinea în care au fost trase, iar un cititor care merge după
+    `after` nu sare niciunul. Cititorii nu iau niciun blocaj.
     """
 
     __tablename__ = "simulation_commands"
@@ -327,19 +337,27 @@ class SimulationCommand(Base):
 
 
 # De aici vine `agent_decisions.revision`, la scriere și la fiecare schimbare. O singură
-# numărătoare pentru toate hotărârile: cea schimbată ultima are cel mai mare număr. Golirea serii
-# nu o atinge.
+# numărătoare pentru toate deciziile, trasă sub blocajul de ordine (vezi `AgentDecision`): decizia
+# schimbată ultima are cel mai mare număr după ce tranzacția ei face commit. Golirea serii nu o
+# atinge.
 DECISION_REVISION = Sequence("agent_decision_revision_seq", metadata=Base.metadata)
 
 
 class AgentDecision(Base):
-    """O hotărâre a agentului: ce a văzut, ce a hotărât și ce a ieșit. Acțiunile ei au tabelul lor.
+    """O decizie a agentului: ce a văzut, ce a hotărât și ce a ieșit. Acțiunile ei au tabelul lor.
 
     La fiecare schimbare, serviciul pune din nou `revision = DECISION_REVISION.next_value()`.
     `trigger`, `evidence` și `outcome` sunt corpurile din contract.
 
     `decided_at` și `outcome_due_at` (când trebuie măsurat rezultatul) sunt pe ceasul
     evenimentului; `created_at` și `updated_at` sunt ore reale.
+
+    Orice tranzacție care scrie aici ia întâi `evening_lock.writing`, ca o golire a serii care
+    rulează în același timp să nu lase în urmă rânduri din seara veche.
+    `revision` se trage când rulează instrucțiunea, nu la commit. De aceea cine trage unul ia întâi
+    blocajul de ordine (`commands.order_lock`), după `evening_lock.writing` și niciodată înaintea
+    lui: numerele intră în ordinea în care au fost trase, iar un cititor care merge după
+    `after_revision` nu sare niciunul. Cititorii nu iau niciun blocaj.
     """
 
     __tablename__ = "agent_decisions"
@@ -361,7 +379,7 @@ class AgentDecision(Base):
     revision: Mapped[int] = mapped_column(server_default=DECISION_REVISION.next_value(), unique=True)
     kind: Mapped[str]
     status: Mapped[str]
-    # Modul agentului în clipa hotărârii.
+    # Modul agentului în clipa deciziei.
     mode: Mapped[str | None]
     trigger: Mapped[dict[str, Any]] = mapped_column(JSONB)
     summary: Mapped[str]
@@ -378,17 +396,21 @@ class AgentDecision(Base):
 
 
 class AgentDecisionAction(Base):
-    """Acțiunile unei hotărâri, în ordinea din `position`. Se șterg odată cu hotărârea.
+    """Acțiunile unei decizii, în ordinea din `position`. Se șterg odată cu decizia.
 
     `action` este corpul `Action`; `refusal`, `effect` și `undo_refusal` sunt cele din contract.
     `command_id` și `undo_command_id` numesc comenzile trimise simulatorului, fără cheie străină.
 
     Toate momentele sunt pe ceasul evenimentului.
+
+    Orice tranzacție care scrie aici ia întâi `evening_lock.writing`, ca o golire a serii care
+    rulează în același timp să nu lase în urmă rânduri din seara veche.
     """
 
     __tablename__ = "agent_decision_actions"
     __table_args__ = (
         CheckConstraint("autonomy IN ('automatic', 'needs_acceptance')", name="autonomy"),
+        CheckConstraint("position >= 0", name="position"),
         CheckConstraint(
             "status IN ('proposed', 'executing', 'applied', 'undoing', 'undone', 'refused', "
             "'failed', 'rejected', 'expired')",
@@ -439,14 +461,19 @@ class AgentPolicy(Base):
 class AgentState(Base):
     """Starea agentului, un rând pe eveniment. Fără rând, agentul este oprit.
 
-    Golirea serii păstrează rândul și `mode`, ales de om, și golește pauza și ultimele momente.
+    Golirea serii păstrează rândul și `mode`, ales de om, și golește pauza și ultimele momente;
+    doar dacă a golit ceva, pune `updated_at` la ora reală.
 
     `last_decision_at` și `last_heartbeat_at` sunt pe ceasul evenimentului; `updated_at` este
     ora reală.
     """
 
     __tablename__ = "agent_state"
-    __table_args__ = (CheckConstraint("mode IN ('off', 'supervised', 'autonomous')", name="mode"),)
+    __table_args__ = (
+        CheckConstraint("mode IN ('off', 'supervised', 'autonomous')", name="mode"),
+        # Codul și mesajul pauzei vin împreună.
+        CheckConstraint("(paused_code IS NULL) = (paused_message IS NULL)", name="paused"),
+    )
 
     event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), primary_key=True)
     mode: Mapped[str] = mapped_column(server_default="off")
@@ -462,10 +489,18 @@ class SituationProblem(Base):
     """Problemele pe care detectorul le vede acum, ca „văzută prima oară” să țină între evaluări.
 
     `first_seen_at` și `last_seen_at` sunt pe ceasul evenimentului.
+
+    Orice tranzacție care scrie aici ia întâi `evening_lock.writing`, ca o golire a serii care
+    rulează în același timp să nu lase în urmă rânduri din seara veche.
     """
 
     __tablename__ = "situation_problems"
-    __table_args__ = (CheckConstraint("severity BETWEEN 0 AND 1", name="severity"),)
+    __table_args__ = (
+        CheckConstraint("severity BETWEEN 0 AND 1", name="severity"),
+        CheckConstraint(
+            "agent_severity IS NULL OR agent_severity BETWEEN 0 AND 1", name="agent_severity"
+        ),
+    )
 
     event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), primary_key=True)
     problem_id: Mapped[str] = mapped_column(primary_key=True)
@@ -473,6 +508,6 @@ class SituationProblem(Base):
     severity: Mapped[float]
     first_seen_at: Mapped[datetime]
     last_seen_at: Mapped[datetime]
-    # Gravitatea la care agentul s-a ocupat ultima oară de problemă și hotărârea de atunci.
+    # Gravitatea la care agentul s-a ocupat ultima oară de problemă și decizia de atunci.
     agent_severity: Mapped[float | None]
     agent_decision_id: Mapped[UUID | None]

@@ -190,6 +190,17 @@ class VisitorTypeTime(Output):
     seconds: Counted
 
 
+class VisitorVisit(Output):
+    zone_id: Slug
+    start: Timestamp
+    end: Timestamp
+
+
+class VisitorStay(Output):
+    arrival: Timestamp
+    departure: Timestamp
+
+
 class VisitorStats(Output):
     device_id: Uuid
     event_id: Slug
@@ -201,6 +212,10 @@ class VisitorStats(Output):
     total_seconds: Counted
     zones: list[VisitorZoneTime]
     by_type: list[VisitorTypeTime]
+    # Opțională doar în contract, pentru clienții care citesc un server mai vechi.
+    # De aici pleacă mereu.
+    visits: list[VisitorVisit] = None
+    stay: VisitorStay = None
 
 
 # --- Conținut ---
@@ -754,10 +769,13 @@ class Forecast(Output):
 # Ce trimite simulatorul (tabloul, rezultatele comenzilor) și ce trimite panoul (modul
 # agentului, regulile, chatul) are `additionalProperties: false`: modelele moștenesc `Input`.
 # Valorile lor sunt stricte: un text în loc de număr sau de valoare logică este refuzat.
+# Un întreg se citește ca `Natural`: contractul este JSON Schema 2020-12, unde `115.0` este
+# un `integer` valid, deci `3.0` trece și se păstrează ca `3`, iar `2.5`, `"3"` și `true` nu.
+# Fără plafonul lui `Natural`: tabloul și comenzile stau în JSONB, nu în coloane întregi.
 # Răspunsurile moștenesc `Output`.
 
 Flag = Annotated[bool, Field(strict=True)]
-Quantity = Annotated[int, Field(strict=True, ge=0)]
+Quantity = Annotated[int, Field(ge=0), BeforeValidator(_number)]
 Share = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
 Ratio = Annotated[float, Field(ge=0, le=1)]
 UniqueSlugs = Annotated[
@@ -794,7 +812,7 @@ class Place(Input):
 
 class DispatcherSettings(Input):
     enabled: Flag
-    gate_target_wait_seconds: Annotated[int, Field(strict=True, ge=1)]
+    gate_target_wait_seconds: Annotated[int, Field(ge=1), BeforeValidator(_number)]
     gate_lane_rate_per_minute: Annotated[
         float, Field(strict=True, gt=0, allow_inf_nan=False)
     ]
@@ -806,8 +824,8 @@ class GateOperations(Input):
     gate_id: Slug
     name: Annotated[PlainText, Field(max_length=80)] = None
     open: Flag
-    lanes: Annotated[int, Field(strict=True, ge=0, le=100)]
-    base_lanes: Annotated[int, Field(strict=True, ge=1, le=40)]
+    lanes: Annotated[int, Field(ge=0, le=100), BeforeValidator(_number)]
+    base_lanes: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)]
     staff: Quantity
     queue: Quantity
     wait_seconds: Quantity
@@ -860,7 +878,7 @@ class StaffPool(Input):
 class StandOperations(Input):
     poi_id: Slug
     open: Flag
-    servers: Annotated[int, Field(strict=True, ge=1, le=40)]
+    servers: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)]
 
 
 class ScoreNow(Input):
@@ -949,9 +967,22 @@ class MoveStaffAction(Input):
 
     kind: Literal["move_staff"]
     role: StaffRole
-    count: Annotated[int, Field(strict=True, ge=1, le=20)]
+    count: Annotated[int, Field(ge=1, le=20), BeforeValidator(_number)]
     from_: Annotated[PlaceRef, Field(alias="from")] = None
     to: PlaceRef
+
+    @classmethod
+    def of(cls, **values: Any) -> Self:
+        """Construiește mutarea din cod, cu numele din Python: `of(..., from_=loc)`.
+
+        Pe rețea rămâne doar `from`. `validate_by_name` ar face și `from_` primit de oricine
+        validează fără `by_name=False`, inclusiv corpurile din FastAPI, deci nu se folosește.
+        """
+        if "from_" in values:
+            if "from" in values:
+                raise TypeError("`from` și `from_` sunt același câmp; dă-l o singură dată")
+            values["from"] = values.pop("from_")
+        return super().of(**values)
 
 
 class ReleaseStaffAction(Input):
@@ -962,7 +993,7 @@ class ReleaseStaffAction(Input):
 class SetGateLanesAction(Input):
     kind: Literal["set_gate_lanes"]
     gate_id: Slug
-    lanes: Annotated[int, Field(strict=True, ge=1, le=40)]
+    lanes: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)]
 
 
 class SetGateOpenAction(Input):
@@ -974,7 +1005,7 @@ class SetGateOpenAction(Input):
 class SetStandServersAction(Input):
     kind: Literal["set_stand_servers"]
     poi_id: Slug
-    servers: Annotated[int, Field(strict=True, ge=1, le=40)]
+    servers: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)]
 
 
 class SetStandOpenAction(Input):
@@ -1040,8 +1071,8 @@ class NotifiedCount(Input):
 
 class CommandEffect(Input):
     staff_moved: Quantity = None
-    previous_lanes: Annotated[int, Field(strict=True, ge=1, le=40)] = None
-    previous_servers: Annotated[int, Field(strict=True, ge=1, le=40)] = None
+    previous_lanes: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)] = None
+    previous_servers: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)] = None
     previous_open: Flag = None
     previous_closed: Flag = None
     previous_enabled: Flag = None

@@ -9,6 +9,8 @@ protocol FestivalService: Sendable {
 
     /// Festivalurile din care alege vizitatorul, cu biletele puse în vânzare.
     func festivals() async throws -> [Festival]
+    /// Face telefonul cunoscut serverului. Fără server nu are ce face.
+    func registerDevice() async throws
     func registerTicket(code: String) async throws -> Ticket
     /// Cumpără un bilet și îl leagă de telefon. În demo plata este simulată.
     func purchaseTicket(offerID: TicketOffer.ID, eventID: FestivalEvent.ID) async throws -> Ticket
@@ -26,6 +28,7 @@ protocol FestivalService: Sendable {
 }
 
 extension FestivalService {
+    func registerDevice() async throws {}
     func crowding() async throws -> Crowding? { nil }
     func activationQueues() async throws -> [QueueReading] { [] }
 }
