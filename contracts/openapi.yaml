@@ -5012,6 +5012,14 @@ components:
         scădere din `/arrivals`. Atunci sosirile pe minut sunt doar cele
         măsurate, iar `inputs` nu conține `arrivals`.
 
+        Cu `approach_zones`, o intrare în complex spre care nu duce nicio zonă are
+        `arriving_15m` zero, iar `arriving_15m` se ascunde la toate intrările în complex
+        și când telefoanele așteptate în următoarele 15 minute care nu au numit nicio
+        zonă ar fi între 1 și 9, sau când, la vreo intrare, telefoanele de pe drum spre
+        ea care nu ajung în 15 minute ar fi între 1 și 9, iar `gates` din
+        `/approach-rings` se vede: altfel s-ar afla prin scădere din `/arrivals`,
+        respectiv din `gates`.
+
         **Fără un tablou operațional la zi** (`operations_status: no_data`) nu se știe
         nimic despre poartă: lipsesc `open`, `queue`, `wait_seconds`, `lanes`,
         `base_lanes`, `entries_5m`, `staff_needed`, `staff_present`, `staff_en_route` și

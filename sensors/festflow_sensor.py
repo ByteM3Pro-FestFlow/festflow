@@ -421,7 +421,8 @@ def main() -> None:
 
     token = os.environ.get("FESTFLOW_TOKEN", "")     # doar din mediu, niciodată din argumente
     if args.api_url and token:
-        unit.uplink = Uplink(args.api_url, token, args.sensor_id, args.simulate, unit.healthy)
+        unit.uplink = Uplink(args.api_url, token, args.sensor_id, args.simulate, unit.healthy,
+                             store=None if args.simulate else settings_path.with_name("queue.json"))
         unit.gate.on_pass = unit.uplink.record
         threading.Thread(target=unit.uplink.run, daemon=True).start()
         log(f"Readings go to {args.api_url} as {args.sensor_id}")
