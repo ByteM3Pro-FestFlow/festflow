@@ -26,7 +26,7 @@ from festflow.models import (
     SituationProblem,
     Ticket,
 )
-from festflow.services import evening_lock
+from festflow.services import evening_lock, live
 
 # Biletele emise pentru telefoanele virtuale; cele demo, `FF-DEMO-…`, au alt prefix.
 TICKET_PREFIX = "FF-SIM-"
@@ -195,7 +195,8 @@ async def reset(engine: AsyncEngine) -> None:
     """Golește seara. Telefoanele reale își păstrează înregistrarea, biletul și preferințele.
 
     Agentul o ia de la capăt cu modul ales de om și cu regulile organizatorului. Numerele
-    comenzilor și ale deciziilor (`sequence`, `revision`) merg mai departe, nu de la unu.
+    comenzilor și ale deciziilor (`sequence`, `revision`) merg mai departe, nu de la unu. După
+    commit, fluxul live anunță golirea cu un `operations_updated` (`live.announce_reset`).
     """
     virtual = select(Device.id).where(Device.virtual).scalar_subquery()
     evening = (LocationEvent, SensorReading, QueueReading, PuppetTarget, ClockAnchor)
@@ -221,3 +222,5 @@ async def reset(engine: AsyncEngine) -> None:
             .values(device_id=None, status="issued", registered_at=None)
         )
         await connection.execute(delete(Device).where(Device.virtual))
+    # După commit: panourile deschise recitesc tabloul golit.
+    await live.announce_reset(engine)
