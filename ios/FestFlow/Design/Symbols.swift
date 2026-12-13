@@ -63,6 +63,15 @@ nonisolated enum Symbol {
     static let attraction = "balloon.2"
     static let promenade = "figure.walk"
 
+    // Locurile de pe hartă. Mâncarea, băuturile, magazinele, experiențele și activările le au pe cele de mai sus.
+    static let service = "lifepreserver"
+    static let toilet = "toilet"
+    static let medical = "cross.case"
+    static let gate = "door.left.hand.open"
+    static let search = "magnifyingglass"
+    /// Toate locurile, fără filtru.
+    static let allPlaces = "mappin"
+
     // Aglomerația unei zone, lângă cuvântul ei.
     static let crowdFree = "checkmark"
     static let crowdModerate = "equal"
