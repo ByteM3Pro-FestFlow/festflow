@@ -284,7 +284,6 @@ def test_g1_never_refuses_release_staff(pic):
         move(to=("incident", "incident-99")),
         move(to=("incident", "incident-7"), role="medical"),
         move(to=("incident", "incident-8"), role="security"),
-        move(to=("poi", "toaleta-vest")),
         act("set_gate_lanes", gate_id="poarta-nord", lanes=3),
         act("set_gate_open", gate_id="poarta-nord", open=False),
         act("set_stand_servers", poi_id="toaleta-vest", servers=2),
@@ -317,6 +316,22 @@ def test_g2_refuses_an_unknown_place(action):
 )
 def test_g2_passes_known_places_and_does_not_check_zones_or_paths(action):
     assert refused(action) is None
+
+
+@pytest.mark.parametrize("stand", ["food-corner-bar", "toaleta-vest"])
+def test_g2_a_move_to_a_stand_is_unsupported(stand):
+    # B2: contractul spune că simulatorul refuză un `poi` ca destinație cu `unsupported_place`;
+    # felul locului este motivul, fie că standul este în tablou, fie că nu.
+    for action in (
+        move(to=("poi", stand)),
+        move(role="security", source=("zone", "beraria"), to=("poi", stand)),
+    ):
+        refusal = guardrails.check(action, PICTURE, True, [], NOW, LIMITS)
+        assert refusal is not None and refusal.code == "unsupported_place"
+        assert f"standul {stand}" in refusal.message and refusal.message.endswith(".")
+    # Tabloul vechi se spune întâi (G1); o notificare pentru cei de lângă stand rămâne permisă.
+    assert refused(move(to=("poi", stand)), fresh=False) == "stale_picture"
+    assert refused(notify(target=("poi", "food-corner-bar"))) is None
 
 
 def test_g2_a_gate_only_in_posts_is_unknown():
@@ -482,9 +497,36 @@ def test_check_reads_past_once_whatever_iterable_it_is():
         assert result is not None and result.code == expected
 
 
-@pytest.mark.parametrize("status", ["proposed", "refused", "failed", "rejected", "expired"])
+@pytest.mark.parametrize("status", ["proposed", "refused", "rejected", "expired"])
 def test_g4_ignores_moves_that_did_not_leave(status):
     assert refused(OUT, [past(OUT, status)]) is None
+
+
+@pytest.mark.parametrize("shown", [False, True])
+def test_g4_a_failed_move_counts_as_gone(shown):
+    # B1: comanda a rămas fără rezultat, dar simulatorul poate să o fi aplicat. 3 angajați de
+    # poartă la Poarta Vest, minimum 2: după o mutare `failed` de 1, a doua ar lăsa 1. Nu se
+    # socotește niciodată arătată de tablou, oricât de veche este.
+    lost = past(OUT, "failed", at=NOW - timedelta(hours=5), shown=shown)
+    assert refused(OUT, [lost]) == "min_staff_at_post"
+    # Și o mutare `failed` din rezervă poate să fi luat oameni chiar de aici (F4).
+    pool = past(move(to=("zone", "food-corner")), "failed", shown=shown)
+    assert refused(OUT, [pool]) == "min_staff_at_post"
+    # Alt rol sau alt post nu contează.
+    other_role = move(role="security", source=SOURCE, to=("zone", "beraria"))
+    other_post = move(source=("gate", "poarta-est"), to=("zone", "beraria"))
+    assert refused(OUT, [past(other_role, "failed"), past(other_post, "failed")]) is None
+
+
+def test_g4_a_failed_move_adds_nobody_at_its_destination():
+    # B1: doi angajați trimiși spre Poarta Vest printr-o comandă `failed` nu se adaugă celor 3
+    # din tablou: de acolo tot un singur om poate pleca.
+    arriving = past(move(count=2, source=("gate", "poarta-est"), to=SOURCE), "failed")
+    assert refused(OUT, [arriving]) is None
+    assert (
+        refused(move(count=2, source=SOURCE, to=("zone", "beraria")), [arriving])
+        == "min_staff_at_post"
+    )
 
 
 def test_g4_ignores_moves_of_another_role_or_from_another_post():
@@ -562,6 +604,17 @@ def test_g5_counts_moves_the_picture_does_not_show(status):
 def test_g5_does_not_count_moves_the_picture_shows(status):
     taken = past(move(count=1, role="security", to=("zone", "beraria")), status, shown=True)
     assert refused(move(count=2, role="security"), [taken]) is None
+
+
+@pytest.mark.parametrize("shown", [False, True])
+def test_g5_a_failed_pool_move_counts_as_taken(shown):
+    # B1: 6 liberi de poartă; 3 au plecat poate cu o comandă `failed`, deci rămân 3 de trimis.
+    taken = past(move(count=3, to=("zone", "beraria")), "failed", shown=shown)
+    assert refused(move(count=4), [taken]) == "no_staff_available"
+    assert refused(move(count=3), [taken]) is None
+    # O mutare `failed` de la un post nu ia din rezervă.
+    from_post = past(move(count=3, source=("gate", "poarta-est"), to=("zone", "beraria")), "failed")
+    assert refused(move(count=4), [from_post]) is None
 
 
 def test_g5_uses_free_not_free_minus_pinned():
@@ -2392,7 +2445,7 @@ def test_property_moves_never_break_the_limits():
             action = move(count=rng.randint(1, 7), role=rng.choice(ROLES), source=source, to=to)
             if guardrails.check(action, pic, True, history, now, limits) is None:
                 # Tabloul rămâne cel de la început, deci nicio mutare nu se vede în el (F3).
-                status = rng.choice(["executing", "applied", "undoing", "undone"])
+                status = rng.choice(["executing", "failed", "applied", "undoing", "undone"])
                 history.append(Past(action=action, status=status, at=now))
                 allowed.append(action)
         allowed_total += len(allowed)
@@ -2421,6 +2474,174 @@ def test_property_moves_never_break_the_limits():
             assert taken <= free
     # Proprietatea spune ceva doar dacă au trecut destule mutări.
     assert allowed_total > SEQUENCES
+
+
+def moves_model(seed, sequences, strict_shown=True):
+    """Un simulator care spune adevărul despre oameni, cu rezultate pierdute sau târzii.
+
+    Oamenii stau la posturi sau în rezervă (`free` înseamnă aici doar rezerva). Comenzile se
+    aplică în ordinea trimiterii, dar mai târziu; rezultatul vine târziu, după ce comanda a fost
+    dată drept pierdută, sau deloc; tabloul este o fotografie mai veche. Apelantul din model pune
+    `shown` după regula de la `Past`; la același moment (`as_of == applied_at`) nu se știe dacă
+    fotografia a prins mutarea, deci rămâne `False`. Întoarce ce s-a întâmplat și de câte ori
+    simulatorul a aplicat o mutare a agentului care lasă postul sub minim (`below_minimum`) sau a
+    trebuit să refuze una din rezervă fiindcă nu mai erau oameni liberi (`pool_short`).
+    """
+    rng = random.Random(seed)
+    places = [("gate", id) for id in GATES] + [("zone", id) for id in ZONES]
+    counts = dict.fromkeys(
+        ["approved", "moved", "lost", "late", "unsettled", "below_minimum", "pool_short"], 0
+    )
+    example = None
+    events = (
+        ["tick"] * 2 + ["snap"] * 2 + ["publish"] * 2 + ["propose"] * 5 + ["apply"] * 3
+        + ["deliver"] * 2 + ["expire"]
+    )  # fmt: skip
+    for _ in range(sequences):
+        limits = Limits(
+            max_staff_per_move=rng.randint(1, 5),
+            min_staff_at_post={role: rng.randint(0, 3) for role in ROLES},
+            post_cooldown_seconds=rng.choice([1, 300]),
+        )
+        open_gates = {id: rng.random() < 0.7 for id in GATES}
+        dispatcher = {
+            "enabled": True, "gate_target_wait_seconds": 300, "gate_lane_rate_per_minute": 10.0,
+            "gate_min_staff": rng.randint(0, 3), "gate_max_staff": 8,
+        }  # fmt: skip
+
+        def floor(place, role):
+            minimum = limits.min_staff_at_post[role]
+            if place[0] == "gate" and role == "gate" and open_gates[place[1]]:
+                minimum = max(minimum, dispatcher["gate_min_staff"])
+            return minimum
+
+        # Ce are simulatorul.
+        present = {(place, role): rng.randint(0, 8) for place in places for role in ROLES}
+        reserve = {role: rng.randint(0, 8) for role in ROLES}
+        now = AS_OF
+        # `order` numără ce află backendul, în ordine: rezultate înregistrate și tablouri primite.
+        order = 1
+        taken = {"present": dict(present), "reserve": dict(reserve), "as_of": now}
+        board = {**taken, "received": 0}
+        actions, queue = [], []
+
+        def seen(item):
+            if item["status"] != "applied" or item["recorded"] >= board["received"]:
+                return False
+            if strict_shown:
+                return board["as_of"] > item["applied_at"]
+            return board["as_of"] >= item["applied_at"]
+
+        def history():
+            return [
+                Past(action=item["action"], status=item["status"], at=item["at"], shown=seen(item))
+                for item in actions
+            ]
+
+        for _ in range(rng.randint(5, 60)):
+            event = rng.choice(events)
+            if event == "tick":
+                now += timedelta(seconds=rng.choice([1, 30, 120, 301, 400]))
+            elif event == "snap":
+                taken = {"present": dict(present), "reserve": dict(reserve), "as_of": now}
+            elif event == "publish":
+                board = {**taken, "received": order}
+                order += 1
+            elif event == "propose":
+                source = rng.choice(places + [None, None])
+                to = rng.choice([place for place in places if place != source])
+                action = move(rng.choice([1, 1, 2, 2, 3, 6]), rng.choice(ROLES), to, source)
+                pic = picture(
+                    as_of=stamp(board["as_of"]),
+                    gates=[gate(id, id, open_gates[id]) for id in GATES],
+                    posts=[
+                        staffing(
+                            *place, place[1], **{r: board["present"][(place, r)] for r in ROLES}
+                        )
+                        for place in places
+                    ],
+                    staff_pool=[
+                        {"role": role, "total": 40, "free": board["reserve"][role], "pinned": 0}
+                        for role in ROLES
+                    ],
+                    dispatcher=dispatcher,
+                    incidents=[],
+                )
+                earlier = history()
+                if guardrails.check(action, pic, True, earlier, now, limits) is None:
+                    counts["approved"] += 1
+                    counts["unsettled"] += any(
+                        entry.status in ("executing", "failed") for entry in earlier
+                    )
+                    item = {
+                        "action": action, "status": "executing", "at": now, "where": "queued",
+                        "recorded": None, "applied_at": None,
+                    }  # fmt: skip
+                    actions.append(item)
+                    queue.append(item)
+            elif event == "apply" and queue:
+                item = queue.pop(0)
+                if item["where"] != "queued":
+                    continue
+                action = item["action"]
+                target = ((action.to.kind, action.to.id), action.role)
+                if action.from_ is None:
+                    if reserve[action.role] < action.count:
+                        counts["pool_short"] += 1
+                        example = example or ("pool_short", [e.status for e in history()])
+                        item["where"] = "refused"
+                        continue
+                    reserve[action.role] -= action.count
+                else:
+                    origin = ((action.from_.kind, action.from_.id), action.role)
+                    if present[origin] < action.count:
+                        item["where"] = "refused"
+                        continue
+                    if present[origin] - action.count < floor(*origin):
+                        counts["below_minimum"] += 1
+                        example = example or (
+                            "below_minimum", present[origin], action.count, floor(*origin),
+                            [(e.status, e.shown) for e in history()],
+                        )  # fmt: skip
+                    present[origin] -= action.count
+                    counts["moved"] += 1
+                present[target] += action.count
+                item["where"], item["applied_at"] = "applied", now
+            elif event == "deliver":
+                waiting = [item for item in actions if item["where"] in ("applied", "refused")]
+                if waiting:
+                    item = rng.choice(waiting)
+                    counts["late"] += item["status"] == "failed"
+                    if item["where"] == "applied":
+                        item["status"] = guardrails.next_status(item["status"], "result_applied")
+                        item["at"] = item["applied_at"]
+                    else:
+                        item["status"] = guardrails.next_status(item["status"], "result_refused")
+                    item["where"], item["recorded"] = "reported", order
+                    order += 1
+            elif event == "expire":
+                executing = [item for item in actions if item["status"] == "executing"]
+                if executing:
+                    # Dată drept pierdută: simulatorul poate să o fi aplicat sau să o aplice încă.
+                    item = rng.choice(executing)
+                    item["status"] = guardrails.next_status(item["status"], "no_result")
+                    counts["lost"] += 1
+                    if item["where"] == "queued" and rng.random() < 0.5:
+                        item["where"] = "dropped"
+    return counts, example
+
+
+def test_property_posts_keep_their_minimum_when_results_are_lost_or_late():
+    # B1: o mutare rămasă fără rezultat poate să fi fost aplicată, deci oamenii ei sunt plecați.
+    counts, example = moves_model(20261213, SEQUENCES)
+    assert counts["below_minimum"] == 0, example
+    assert counts["pool_short"] == 0, example
+    # Proprietatea spune ceva doar dacă s-au întâmplat destule din fiecare.
+    assert counts["approved"] > 2 * SEQUENCES
+    assert counts["moved"] > SEQUENCES // 2
+    assert counts["unsettled"] > SEQUENCES
+    assert counts["lost"] > SEQUENCES // 2
+    assert counts["late"] > SEQUENCES // 4
 
 
 def test_property_notifications_never_break_the_rate_limit():

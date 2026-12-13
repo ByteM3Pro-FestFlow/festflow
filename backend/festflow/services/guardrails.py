@@ -60,20 +60,26 @@ Autonomia (`autonomy`) o hotărăște codul, după felul acțiunii:
 `route` execută singur doar o acțiune `automatic` în modul `autonomous`; restul se propune,
 inclusiv în modul `off`.
 
-O mutare „a plecat” (G4, G5) când este `executing` sau când este `applied`, `undoing` ori
-`undone` și tabloul nu o arată încă: `shown` nu este exact `True`. `shown` înseamnă că tabloul
-dat lui `check` arată deja rezultatul comenzii; îl hotărăște apelantul, după regula scrisă la
-`Past`, iar modulul nu compară `at` cu `as_of`.
+O mutare „a plecat” (G4, G5) când este `executing` sau `failed`, ori când este `applied`,
+`undoing` sau `undone` și tabloul nu o arată încă: `shown` nu este exact `True`. `shown` înseamnă
+că tabloul dat lui `check` arată deja rezultatul comenzii; îl hotărăște apelantul, după regula
+scrisă la `Past`, iar modulul nu compară `at` cu `as_of`.
+O mutare `failed` a rămas fără rezultat, dar simulatorul poate să o fi aplicat: oamenii ei se
+socotesc plecați de la postul sau din rezerva de unde au fost ceruți și nu se socotesc niciodată
+arătați de tablou, până la sfârșitul rulării (sau până când rezultatul târziu o face `applied`
+ori `refused`). Nicio mutare nu adaugă oameni la destinație: cei sosiți se văd doar în tablou.
 Oamenii eliberați de o anulare nu se întorc neapărat la postul lor, deci o mutare anulată și
-nearătată contează la fel ca una aplicată. Acțiunile respinse, expirate, refuzate sau eșuate nu
-contează niciodată în G4–G8. `release_staff` nu este refuzat niciodată: doar eliberează oameni.
+nearătată contează la fel ca una aplicată. Acțiunile `proposed`, respinse, expirate sau refuzate
+nu contează niciodată în G4–G8; cele `failed` contează în G4, G5 și G8, nu și în G6 sau G7.
+`release_staff` nu este refuzat niciodată: doar eliberează oameni.
 
 `check` întoarce primul refuz, în ordinea de mai jos, sau `None`:
 
 - G1 `stale_picture`: tabloul lipsește sau `fresh` nu este exact `True`. La a doua verificare
   înseamnă că lumea s-a mișcat cât omul s-a gândit; codul rămâne același.
 - G2 `unsupported_place`: `from` al unei mutări nu este o poartă, o zonă sau o alee (acolo stau
-  angajații); un incident sau un `poi` ca plecare primește codul din contract, înainte să se
+  angajații) sau `to` al ei este un `poi`: contractul spune că simulatorul refuză cu acest cod
+  un incident ca plecare și un `poi` ca destinație. Felul locului se verifică înainte să se
   caute locul în tablou. `unknown_place`: un loc numit nu este în tablou: o poartă care nu este
   în `gates` (nu ajunge să fie în `posts`), un `poi` care nu este în `stands`, un incident care
   nu este în `incidents` sau este `resolved` ori `failed`. Zonele și aleile nu se verifică. Se
@@ -125,6 +131,13 @@ contează niciodată în G4–G8. `release_staff` nu este refuzat niciodată: do
   aceeași valoare rămân permise, deci cererea se poate repeta. Când rezultatul ei sosește târziu,
   devine cea mai veche schimbare aplicată și se aplică regula reperului. O schimbare `failed` nu
   se socotește aplicată cu valoare necunoscută: ar opri și repetarea ei.
+  Regula compară ora emiterii unei comenzi fără rezultat (ceasul evenimentului, din backend) cu
+  `applied_at` al celor aplicate (de la simulator) și se bazează pe pauza obișnuită (G6), care
+  refuză a doua schimbare de culoare pe aceeași poartă cât prima este `executing` sau `applied`
+  și are mai puțin de `post_cooldown_seconds` de la `at`, pentru ca o abatere între cele două
+  ceasuri mai mică decât pauza să nu conteze.
+  O primă schimbare de culoare pierdută de tot (fără rezultat până la sfârșit) ține poarta
+  plafonată la valoarea ei până la sfârșitul rulării.
 
 Anularea:
 
@@ -191,6 +204,8 @@ SENSITIVE_INCIDENTS = frozenset({"medical", "security"})
 ENDED_INCIDENTS = frozenset({"resolved", "failed"})
 # Locurile de unde pot pleca angajați: posturi, nu incidente sau standuri.
 POST_KINDS = frozenset({"gate", "zone", "path"})
+# Locurile unde pot fi trimiși angajați: simulatorul refuză un stand ca destinație.
+DESTINATION_KINDS = frozenset({"gate", "zone", "path", "incident"})
 # Acțiunile care pun o pauză pe ce ating (G6).
 COOLDOWN_KINDS = frozenset(
     {
@@ -200,6 +215,9 @@ COOLDOWN_KINDS = frozenset(
 )  # fmt: skip
 # Ce a schimbat lumea de curând (G6).
 MOVED = frozenset({"executing", "applied"})
+# O mutare cu aceste stări a plecat sau poate să fi plecat, orice ar arăta tabloul (G4, G5):
+# una `failed` nu are rezultat, dar simulatorul poate să o fi aplicat.
+LEFT = frozenset({"executing", "failed"})
 # O mutare cu aceste stări a plecat, cât tabloul nu o arată încă (G4, G5).
 LEFT_UNLESS_SHOWN = frozenset({"applied", "undoing", "undone"})
 # Ce a anulat un om (G6).
@@ -555,6 +573,12 @@ def _check_places(action: Any, picture: schemas.OperationsUpdate) -> schemas.Ref
             "Angajații pot pleca doar de la o poartă, o zonă sau o alee, nu de la "
             f"{_place(*source, {})}.",
         )
+    if _kind(action) == "move_staff" and action.to.kind not in DESTINATION_KINDS:
+        return _refusal(
+            "unsupported_place",
+            "Angajații pot fi trimiși doar la o poartă, o zonă, o alee sau un incident, nu la "
+            f"{_place(action.to.kind, action.to.id, {})}.",
+        )
     for place in _named_places(action):
         if not _exists(picture, place):
             ended = " sau s-a încheiat" if place[0] == "incident" else ""
@@ -566,8 +590,8 @@ def _check_places(action: Any, picture: schemas.OperationsUpdate) -> schemas.Ref
 
 
 def _left(earlier: Past) -> bool:
-    """Oamenii unei mutări de dinainte au plecat, iar tabloul nu o arată încă."""
-    if earlier.status == "executing":
+    """Oamenii unei mutări de dinainte au plecat (sau poate au plecat), iar tabloul nu o arată."""
+    if earlier.status in LEFT:
         return True
     # Doar `True` înseamnă „se vede”; orice altă valoare rămâne pe partea sigură.
     return earlier.status in LEFT_UNLESS_SHOWN and earlier.shown is not True
