@@ -11,13 +11,10 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from festflow import config, errors, mcp_server
 from festflow.api import aggregates, content, devices, ingestion, live, operations, simulation
 from festflow.health import router as health_router
-from festflow.services import guardrails
+from festflow.services import gate_staffing, guardrails
 from festflow.services.live import LiveHub
 
 log = logging.getLogger(__name__)
-
-# Limitele agentului se verifică la pornire: o setare `AGENT_*` greșită oprește aplicația.
-guardrails.limits()
 
 
 @asynccontextmanager
@@ -84,5 +81,10 @@ def create_app() -> FastAPI:
     drop_default_validation_errors(app)
     return app
 
+
+# O setare greșită a porților oprește pornirea cu un mesaj clar, nu dă 500 la fiecare cerere.
+gate_staffing.server_settings()
+# Limitele agentului se verifică tot la pornire: o setare `AGENT_*` greșită oprește aplicația.
+guardrails.limits()
 
 app = create_app()
