@@ -28,7 +28,9 @@ function fereastra(raspunsuri: (string | null)[]) {
   const i: IntrebarePin = {
     async cere(gresit) {
       cerute.push(gresit);
-      return raspunsuri.shift() ?? null;
+      // Întrebată mai des decât a pregătit testul: eșuează imediat, ca o implementare greșită să nu blocheze suita.
+      if (raspunsuri.length === 0) throw new Error("fereastra a fost întrebată de prea multe ori");
+      return raspunsuri.shift()!;
     },
     gata: () => void inchisa++,
   };
@@ -110,6 +112,9 @@ test("o eroare de rețea la repetare închide fereastra și ajunge la cine a cer
 
 // --- Mai multe comenzi care așteaptă PIN-ul: o singură fereastră pentru toate ---
 
+/** Testele cu fereastra condusă de test au o limită de timp: o implementare greșită care întreabă din nou eșuează. */
+const testScurt = (nume: string, f: () => Promise<void>) => test(nume, { timeout: 2000 }, f);
+
 /** O fereastră la care testul răspunde când vrea. */
 function fereastraManuala() {
   const cerute: boolean[] = [];
@@ -149,7 +154,7 @@ function serverComun(pinuri: Record<string, string> = {}) {
 
 const pasi = () => new Promise((r) => setTimeout(r, 0));
 
-test("două comenzi refuzate în același moment: o fereastră, iar PIN-ul dat le repetă pe amândouă, în ordinea în care au plecat", async () => {
+testScurt("două comenzi refuzate în același moment: o fereastră, iar PIN-ul dat le repetă pe amândouă, în ordinea în care au plecat", async () => {
   const s = serverComun();
   const f = fereastraManuala();
   const st = stocare("0000");
@@ -165,7 +170,7 @@ test("două comenzi refuzate în același moment: o fereastră, iar PIN-ul dat l
   assert.equal(st.m.get(CHEIE_PIN), PIN);
 });
 
-test("trei comenzi, una refuzată din nou: fereastra rămâne cu „PIN greșit”, iar doar aceea mai așteaptă", async () => {
+testScurt("trei comenzi, una refuzată din nou: fereastra rămâne cu „PIN greșit”, iar doar aceea mai așteaptă", async () => {
   const s = serverComun({ regula: "9999" });
   const f = fereastraManuala();
   const st = stocare("0000");
@@ -186,7 +191,7 @@ test("trei comenzi, una refuzată din nou: fereastra rămâne cu „PIN greșit�
   assert.equal(f.inchisa(), 1);
 });
 
-test("„Renunță” cu trei comenzi în așteptare: niciuna nu mai pleacă, toate primesc `null`, fereastra se închide o dată", async () => {
+testScurt("„Renunță” cu trei comenzi în așteptare: niciuna nu mai pleacă, toate primesc `null`, fereastra se închide o dată", async () => {
   const s = serverComun();
   const f = fereastraManuala();
   const st = stocare("0000");
@@ -194,12 +199,13 @@ test("„Renunță” cu trei comenzi în așteptare: niciuna nu mai pleacă, to
   await pasi();
   f.raspunde(null);
   assert.deepEqual(await toate, [null, null, null]);
+  assert.deepEqual(f.cerute, [true], "după „Renunță”, fereastra nu mai e întrebată");
   assert.deepEqual(s.trimise, { mod: ["0000"], accept: ["0000"], regula: ["0000"] });
   assert.equal(f.inchisa(), 1);
   assert.equal(st.m.get(CHEIE_PIN), "0000", "PIN-ul ținut minte nu se schimbă");
 });
 
-test("ordinea e cea a comenzilor, nu a refuzurilor: o comandă mai veche al cărei 401 vine mai târziu pleacă tot prima", async () => {
+testScurt("ordinea e cea a comenzilor, nu a refuzurilor: o comandă mai veche al cărei 401 vine mai târziu pleacă tot prima", async () => {
   const s = serverComun();
   const f = fereastraManuala();
   const st = stocare("0000");
@@ -223,7 +229,7 @@ test("ordinea e cea a comenzilor, nu a refuzurilor: o comandă mai veche al căr
   assert.deepEqual(s.ordine, ["nou:0000", "vechi:0000", `vechi:${PIN}`, `nou:${PIN}`]);
 });
 
-test("o comandă nouă cât fereastra e deschisă intră în aceeași așteptare și pleacă o dată cu PIN-ul dat", async () => {
+testScurt("o comandă nouă cât fereastra e deschisă intră în aceeași așteptare și pleacă o dată cu PIN-ul dat", async () => {
   const s = serverComun();
   const f = fereastraManuala();
   const st = stocare("0000");
