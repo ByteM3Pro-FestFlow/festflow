@@ -686,6 +686,23 @@ def test_rings_are_scaled_like_the_other_figures(night):
     assert rings(night)[1000] == (ZERO, ZERO)
 
 
+@pytest.mark.parametrize("zone", [None, "apropiere-vest"])
+def test_approach_zones_change_no_ring_and_add_no_gates(night, zone):
+    # Numărătoarea pe porți din zonele de apropiere nu există încă: inelele rămân aceleași.
+    with_zone = {} if zone is None else {"approach_zone_id": zone}
+    night.each(night.crowd(6), approach("20:45", 600, distance=3000, **with_zone))
+    night.each(night.crowd(6), approach("20:45", 600, distance=3000))
+    night.each(night.crowd(10), approach("20:40", 1800, distance=5000, **with_zone))
+    assert rings(night) == {
+        5000: (shown(10), ZERO),
+        4000: (ZERO, ZERO),
+        3000: (shown(12), shown(12)),
+        2000: (ZERO, ZERO),
+        1000: (ZERO, ZERO),
+    }
+    assert "gates" not in night.get(f"{PATH}/approach-rings", evening="2025-07-12")
+
+
 def test_a_puppet_on_the_way_is_named_with_its_ring_and_eta(night):
     puppet = str(uuid4())
     body = {
