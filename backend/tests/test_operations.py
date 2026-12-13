@@ -630,7 +630,8 @@ def test_reset_is_announced_once_to_every_open_connection(night, monkeypatch):
     assert night.api.post("/v1/simulation/reset").status_code == 204
     for stream in streams:
         message, _ = stream.until("operations_updated", limit=3)
-        assert message["topics"] == TOPICS
+        # Golirea golește și lista deciziilor: panoul o recitește (contractul).
+        assert message["topics"] == [*TOPICS, "decisions"]
         assert message["as_of"].endswith("Z") and "." not in message["as_of"]
         # Un singur mesaj: tura care vede apoi tabloul lipsă nu mai trimite altul.
         assert "operations_updated" not in stream.names(8)

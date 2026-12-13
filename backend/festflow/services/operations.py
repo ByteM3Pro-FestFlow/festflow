@@ -63,6 +63,9 @@ RATE_FIELD = "dispatcher.gate_lane_rate_per_minute"
 
 # Ce recitește panoul când se schimbă tabloul (`OperationsUpdated.topics`).
 TOPICS = ("operations", "gate_staffing", "situation")
+# Ce recitește panoul după golirea serii: toate subiectele din contract. `decisions` apare doar
+# aici, fiindcă altfel lista deciziilor se schimbă numai prin mesaje `decision`.
+RESET_TOPICS = (*TOPICS, "decisions")
 
 
 @dataclass(frozen=True)

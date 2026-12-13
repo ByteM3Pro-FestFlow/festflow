@@ -240,14 +240,16 @@ def publish(event_id: str, name: str, data: schemas.Output) -> None:
 
 async def announce_reset(engine: AsyncEngine) -> None:
     """După golirea serii (după `commit`): un singur `operations_updated` la fiecare conexiune
-    deschisă, cu toate subiectele din `operations.TOPICS`, ca panoul să recitească tabloul golit.
+    deschisă, cu `operations.RESET_TOPICS` (toate subiectele din contract, printre care
+    `decisions`), ca panoul să recitească tabloul și lista deciziilor, golite. Este singurul anunț
+    al golirii.
 
     Se trimite și fără tablou, la orice eveniment cu panouri deschise: contractul anunță golirea,
     nu doar dispariția tabloului. Tura care vede apoi tabloul lipsă nu mai trimite nimic.
     """
     async with engine.connect() as connection:
         now = (await event_clock.current(connection)).now
-    message = schemas.OperationsUpdated(as_of=now, topics=list(operations.TOPICS))
+    message = schemas.OperationsUpdated(as_of=now, topics=list(operations.RESET_TOPICS))
     for event_id in list(LISTENERS.queues):
         publish(event_id, "operations_updated", message)
 
