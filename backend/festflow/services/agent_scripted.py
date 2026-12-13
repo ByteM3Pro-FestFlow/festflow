@@ -316,7 +316,8 @@ def _first(messages: list[dict]) -> tuple[str, dict]:
     """Propoziția declanșatorului și documentul din primul mesaj al trecerii."""
     text = messages[0]["content"]
     head, _, rest = text.partition("\n")
-    _, _, document = rest.partition("\n")
+    # Între declanșator și document poate sta rândul ceasului; documentul vine după titlu.
+    _, _, document = rest.partition("Starea de acum:\n")
     return head.removeprefix("Declanșator: "), json.loads(document)
 
 

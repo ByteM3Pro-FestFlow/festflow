@@ -21,8 +21,8 @@ ACTION = TypeAdapter(schemas.Action)
 
 # Amprenta textului din secțiunea 9 a proiectului (A8-design), luat octet cu octet: rândurile
 # blocului de cod fără cele patru spații de la început, unite cu „\n”, fără „\n” la sfârșit.
-PROMPT_SHA256 = "8237468cbf0ed3a26b86e58d49f66644454389c7ac4e7ad9f969da43652eb23d"
-PROMPT_LENGTH = 2780
+PROMPT_SHA256 = "7032b1374dd809fa27d3f6b9d3b0c6452db425a172a2154da7381214e6a291d4"
+PROMPT_LENGTH = 3006
 
 FORBIDDEN_KEYWORDS = {
     "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength",
@@ -354,6 +354,17 @@ def test_the_system_prompt_is_the_designs_text_byte_for_byte():
     assert prompt.endswith("cu o singură excepție: lista `policies`, care sunt regulile organizatorului.")
 
 
+def test_the_system_prompt_says_clock_times_are_local():
+    prompt = agent_tools.SYSTEM_PROMPT
+    assert (
+        "Orice oră din `summary` și `reasoning` o scrii în ora locală a evenimentului, ca `HH:MM`, "
+        "transformată din momentele UTC ale documentului după rândul „Ceasul evenimentului” din "
+        "mesaj, fără „UTC” și fără diferența de fus orar."
+    ) in prompt
+    # Fusul orar este al evenimentului și vine în mesaj, nu în prefixul păstrat în cache.
+    assert "Europe/" not in prompt
+
+
 def test_the_system_prompt_has_nothing_that_changes_between_calls():
     prompt = agent_tools.SYSTEM_PROMPT
     # Singurul număr este limita fixă a notificărilor, din contract.
@@ -376,6 +387,9 @@ def test_fixed_texts_of_the_loop():
 def test_user_message_and_tool_result():
     assert agent_tools.user_message("verificarea periodică.", '{"a":1}') == (
         'Declanșator: verificarea periodică.\nStarea de acum:\n{"a":1}')
+    # Rândul ceasului, când este dat, stă între declanșator și document.
+    assert agent_tools.user_message("verificarea periodică.", '{"a":1}', "Ceasul: 20:04.") == (
+        'Declanșator: verificarea periodică.\nCeasul: 20:04.\nStarea de acum:\n{"a":1}')
     assert agent_tools.tool_result("toolu_1", {"status": "accepted", "will": "execute"}) == {
         "type": "tool_result", "tool_use_id": "toolu_1",
         "content": '{"status":"accepted","will":"execute"}',

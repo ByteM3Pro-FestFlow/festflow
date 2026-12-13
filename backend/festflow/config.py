@@ -53,6 +53,13 @@ COMMAND_EXPIRY_SECONDS = int(os.environ.get("COMMAND_EXPIRY_SECONDS", "30"))
 # ieșire. Căderea de rețea din demo ține 15 minute și nu trebuie să golească panoul.
 VISIT_SILENCE_MINUTES = int(os.environ.get("VISIT_SILENCE_MINUTES", "30"))
 
+# Cifrele pe intrări din zonele de apropiere (`gates` pe `/approach-rings`, `arrivals_source:
+# approach_zones` pe `/gate-staffing`) apar doar cu APPROACH_ZONES_ENABLED (1, true sau yes).
+# Oprit, răspunsurile sunt cele de dinainte; zona numită de un `approach` se păstrează oricum.
+APPROACH_ZONES_ENABLED = os.environ.get("APPROACH_ZONES_ENABLED", "").strip().lower() in {
+    "1", "true", "yes",
+}  # fmt: skip
+
 # Agentul de operațiuni pornește doar cu AGENT_ENABLED (1, true sau yes) și cu cheia modelului.
 # Cheia vine numai din mediu: nu se scrie în repo, în bază, în loguri sau într-un răspuns. Codul
 # ține doar dacă există; valoarea ei o citește SDK-ul, din mediu.
