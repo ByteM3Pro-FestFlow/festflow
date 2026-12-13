@@ -19,7 +19,7 @@
 [map]
 id = "harta-demo"
 name = "Harta demo FestFlow"
-version = 3
+version = 4
 width_m = 574
 height_m = 462
 
@@ -38,6 +38,8 @@ min_zone_width_m = 40.0        # pragul de 30–40 m cerut de GPS
 min_zone_gap_m = 8.0           # locațiile reale sunt apropiate; sub atât devin o singură zonă
 min_perimeter_margin_m = 10.0
 min_poi_spacing_m = 2.0        # două puncte de interes mai apropiate de atât sunt același loc
+min_approach_width_m = 100.0   # o zonă de apropiere este lată de cel puțin 100 m
+max_approach_distance_m = 1000.0 # și stă în ultimul inel de distanță din jurul porții ei
 max_poi_walk_m = 40.0          # o toaletă sau un stand stă la cel mult atât de o alee sau de o zonă
 min_poi_edge_clearance_m = 1.0 # un punct de interes nu stă pe marginea unei zone
 
@@ -196,6 +198,39 @@ id = "senzor-poarta-personal"
 name = "Senzor Intrare personal"
 gate = "poarta-personal"
 virtual = false
+
+# --- Zone de apropiere ---------------------------------------------------------
+# Poligoane din afara incintei, pe drumurile pe care se vine la o intrare publică.
+# Telefonul unui vizitator cu bilet potrivește poziția cu ele pe ultima parte a
+# drumului și trimite doar id-ul zonei, niciodată coordonate
+# (docs/05-localizare-geofencing.md). `gate` = intrarea spre care duce zona.
+# Accesul Vest se ia dinspre gară, pe direcția vest-nord-vest; Accesul Est dinspre
+# stațiune, pe faleză, spre sud-sud-vest. Fiecare intrare are o zonă apropiată
+# (ultimele câteva sute de metri) și una depărtată (până la vreo 900 m).
+
+[[approach_zones]]
+id = "apropiere-vest-alee"
+name = "Aleea spre Accesul Vest"
+gate = "poarta-vest"
+polygon = [[-330, 372], [-30, 372], [-30, 492], [-330, 492]]
+
+[[approach_zones]]
+id = "apropiere-vest-gara"
+name = "Gara și parcarea Vest"
+gate = "poarta-vest"
+polygon = [[-900, 352], [-360, 352], [-360, 512], [-900, 512]]
+
+[[approach_zones]]
+id = "apropiere-est-faleza"
+name = "Faleza spre Accesul Est"
+gate = "poarta-est"
+polygon = [[473, -290], [593, -290], [593, -12], [473, -12]]
+
+[[approach_zones]]
+id = "apropiere-est-statiune"
+name = "Drumul dinspre stațiune"
+gate = "poarta-est"
+polygon = [[453, -880], [613, -880], [613, -320], [453, -320]]
 
 # --- Alei ---------------------------------------------------------------------
 # kind: junction = răscruce, între zone; entry = pe marginea zonei `zone`.

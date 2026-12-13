@@ -62,6 +62,10 @@ class Rules:
     # A point of interest keeps this distance from a zone edge, so that every client
     # agrees on the zone it belongs to.
     min_poi_edge_clearance_m: float = 1.0
+    # An approach zone is matched on the phone with coarser fixes than a zone inside.
+    min_approach_width_m: float = 100.0
+    # Approach zones stay inside the last distance ring around their gate.
+    max_approach_distance_m: float = 1000.0
 
 
 @dataclass(frozen=True)
@@ -145,6 +149,16 @@ class Poi:
 
 
 @dataclass(frozen=True)
+class ApproachZone:
+    """A polygon outside the venue, on a road people take to one public entrance."""
+
+    id: str
+    name: str
+    gate_id: str
+    polygon: Ring
+
+
+@dataclass(frozen=True)
 class DemoMap:
     id: str
     name: str
@@ -162,6 +176,7 @@ class DemoMap:
     paths: tuple[PathEdge, ...]
     rules: Rules = field(default_factory=Rules)
     pois: tuple[Poi, ...] = ()
+    approach_zones: tuple[ApproachZone, ...] = ()
 
     def zone(self, zone_id: str) -> Zone:
         return _by_id(self.zones, zone_id, "zone")
@@ -411,4 +426,13 @@ def _from_source(raw: dict) -> DemoMap:
         paths=paths,
         rules=Rules(**{k: float(v) for k, v in raw.get("rules", {}).items()}),
         pois=_pois(raw.get("pois", []), zones, perimeter_id),
+        approach_zones=tuple(
+            ApproachZone(
+                id=_text(z["id"], "approach zone id"),
+                name=_text(z["name"], f"approach zone {z['id']}: name"),
+                gate_id=_text(z["gate"], f"approach zone {z['id']}: gate"),
+                polygon=normalise_ring(z["polygon"]),
+            )
+            for z in raw.get("approach_zones", [])
+        ),
     )
