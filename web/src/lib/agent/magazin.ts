@@ -15,7 +15,7 @@ import { MESAJ_FARA_RASPUNS } from "./flux.ts";
 import { type NumeLoc, mesajDinApi } from "./din-api.ts";
 import type { ComandaDecizie, Eroare, RaspunsDecizii } from "./rute";
 import { type Eveniment, TABLOU_GOL, aplica, asteaptaAccept } from "./stare.ts";
-import type { CeasSerii, ComenziAgent, Decizie, InstantaneuAgent, ModAgent, Raspuns, StareAgent, TablouAgent } from "./tipuri";
+import type { CeasSerii, ComenziAgent, Decizie, InstantaneuAgent, ModAgent, Raspuns, Regula, StareAgent, TablouAgent } from "./tipuri";
 
 export const BATAIE_MS = 5000;
 
@@ -40,7 +40,14 @@ export type Timp = {
   acum(): number;
 };
 
-type RaspunsRuta = { ok: true; decizie?: Decizie; mod?: ModAgent; stare?: StareAgent } | Eroare;
+type RaspunsRuta = { ok: true; decizie?: Decizie; mod?: ModAgent; stare?: StareAgent; regula?: unknown } | Eroare;
+
+/** O regulă din răspunsul rutei: forma modelului de vedere, altfel nimic. */
+const regulaDinRuta = (x: unknown): Regula | null => {
+  if (typeof x !== "object" || x === null) return null;
+  const r = x as Record<string, unknown>;
+  return typeof r.id === "string" && typeof r.text === "string" && typeof r.adaugataLa === "string" ? { id: r.id, text: r.text, adaugataLa: r.adaugataLa } : null;
+};
 
 /** Un răspuns de la rutele panoului: `{ ok }`, cu textul erorii la eșec. Altceva înseamnă că ruta nu a răspuns. */
 function raspunsRuta(x: unknown): RaspunsRuta | null {
@@ -232,8 +239,23 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
     },
   };
 
+  /**
+   * Salvează o regulă propusă în chat. Ruta întoarce regula, care intră în listă pe loc, fără o citire nouă; o listă
+   * citită mai târziu o aduce o singură dată (`stare.ts`).
+   */
+  async function adaugaRegula(text: string): Promise<Raspuns> {
+    const r = await trimiteComanda("/api/server/agent/reguli", "POST", { text });
+    if (!r) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
+    if (!r.ok) return { ok: false, mesaj: r.text };
+    const regula = regulaDinRuta(r.regula);
+    if (!regula) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
+    trimite({ fel: "regula_noua", regula });
+    return { ok: true };
+  }
+
   return {
     stare: () => tablou,
+    adaugaRegula,
     abonare(f: () => void) {
       ascultatori.add(f);
       if (ascultatori.size === 1) porneste();
@@ -265,6 +287,7 @@ export function magazinLenes(fabrica: () => Magazin) {
   };
   return {
     stare: (): TablouAgent => m?.stare() ?? TABLOU_GOL,
+    adaugaRegula: (text: string) => ia().adaugaRegula(text),
     abonare: (f: () => void) => ia().abonare(f),
     comenzi,
   };

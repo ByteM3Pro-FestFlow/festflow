@@ -1,16 +1,22 @@
 // Ce au în comun rutele secțiunii „Agent” (`web/src/app/api/server/agent/`) și magazinul din browser: forma
 // răspunsurilor, verificarea id-urilor și textele de eroare. Pur, fără secrete și fără apeluri; rutele fac apelurile.
-import type { Decizie, ModAgent, StareAgent } from "./tipuri";
+import type { Decizie, ModAgent, Regula, StareAgent } from "./tipuri";
 
 /** Cum a răspuns serverul API, din punctul de vedere al unei rute: un status HTTP, timpul depășit sau nicio legătură. */
 export type Iesire = { fel: "raspuns"; status: number } | { fel: "timp" } | { fel: "retea" } | { fel: "forma" };
 
-export type CodEroare = "origine" | "oprit" | "id" | "corp" | "nu_mai_merge" | "negasit" | "invalid" | "acces" | "timp" | "retea" | "server" | "forma";
+export type CodEroare =
+  | "origine" | "oprit" | "id" | "corp" | "nu_mai_merge" | "negasit" | "invalid" | "acces" | "timp" | "retea" | "server" | "forma"
+  /** Chatul: agentul nu este disponibil (503 de la server). */
+  | "indisponibil"
+  /** O regulă nouă: sunt deja 20 (409 de la server). */
+  | "limita_reguli";
 export type Eroare = { ok: false; cod: CodEroare; text: string; decizie?: Decizie };
 export type RaspunsDecizie = { ok: true; decizie: Decizie } | Eroare;
 export type RaspunsMod = { ok: true; mod: ModAgent; stare: StareAgent } | Eroare;
 export type RaspunsRegula = { ok: true } | Eroare;
 export type RaspunsDecizii = { ok: true; decizii: Decizie[]; revizie: number } | Eroare;
+export type RaspunsRegulaNoua = { ok: true; regula: Regula } | Eroare;
 
 /** Comenzile pe o decizie: calea din panou și calea din contract. */
 export const COMENZI = { accepta: "accept", respinge: "reject", anuleaza: "undo" } as const;
@@ -44,6 +50,58 @@ export function revizieDinCerere(valoare: string | null): number | null {
   return Number(valoare);
 }
 
+/** Cât poate avea corpul unei cereri de chat, în octeți; cererea mai mare se refuză înainte de a fi citită toată. */
+export const LIMITA_CORP_CHAT = 256 * 1024;
+const LIMITA_MESAJE = 40;
+const LIMITA_TEXT = 4000;
+const LIMITA_REGULA = 280;
+const ROL_SPRE_API = { om: "user", agent: "assistant" } as const;
+
+const obiectCu = (x: unknown, chei: string[]): x is Record<string, unknown> =>
+  typeof x === "object" && x !== null && !Array.isArray(x) && Object.keys(x).length === chei.length && chei.every((k) => k in x);
+
+function jsonSigur(corp: string): unknown {
+  try {
+    return JSON.parse(corp);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Corpul cererii de chat, în cuvintele panoului: `{ "mesaje": [{ "rol": "om" | "agent", "text": "…" }] }`, 1..40 mesaje,
+ * fiecare text de 1..4000 de caractere (lungimea șirului, ca în contract), ultimul al omului. Întoarce mesajele în
+ * cuvintele contractului (`ChatMessage`), sau `null` pentru orice altă formă.
+ */
+export function chatDinCorp(corp: string): { role: "user" | "assistant"; text: string }[] | null {
+  if (corp.length > LIMITA_CORP_CHAT) return null;
+  const x = jsonSigur(corp);
+  if (!obiectCu(x, ["mesaje"]) || !Array.isArray(x.mesaje)) return null;
+  const mesaje: unknown[] = x.mesaje;
+  if (mesaje.length < 1 || mesaje.length > LIMITA_MESAJE) return null;
+  const bune = mesaje.every(
+    (m) =>
+      obiectCu(m, ["rol", "text"]) &&
+      (m.rol === "om" || m.rol === "agent") &&
+      typeof m.text === "string" &&
+      m.text.length >= 1 &&
+      m.text.length <= LIMITA_TEXT,
+  );
+  if (!bune) return null;
+  const toate = mesaje as { rol: "om" | "agent"; text: string }[];
+  if (toate.at(-1)!.rol !== "om") return null;
+  return toate.map((m) => ({ role: ROL_SPRE_API[m.rol], text: m.text }));
+}
+
+/** Corpul unei reguli noi: `{ "text": "…" }`; textul fără spațiile de la capete, 1..280 de caractere. */
+export function regulaDinCorp(corp: string): string | null {
+  if (corp.length > 4096) return null;
+  const x = jsonSigur(corp);
+  if (!obiectCu(x, ["text"]) || typeof x.text !== "string") return null;
+  const text = x.text.trim();
+  return text.length >= 1 && text.length <= LIMITA_REGULA ? text : null;
+}
+
 export const TEXTE: Record<Exclude<CodEroare, "nu_mai_merge" | "negasit">, string> = {
   origine: "Cererea nu vine din panou.",
   oprit: "Secțiunea Agent este oprită pe acest server.",
@@ -55,10 +113,12 @@ export const TEXTE: Record<Exclude<CodEroare, "nu_mai_merge" | "negasit">, strin
   retea: "Serverul nu răspunde. Încearcă din nou.",
   server: "Serverul a răspuns cu o eroare. Încearcă din nou.",
   forma: "Serverul a răspuns, dar panoul nu înțelege răspunsul.",
+  indisponibil: "Agentul nu este disponibil acum, deci nu poate răspunde.",
+  limita_reguli: "Sunt deja 20 de reguli. Șterge una ca să o poți salva pe aceasta.",
 };
 
 /** Ce înseamnă 409 („nu se mai poate”) și 404 pentru fiecare comandă, după contract. */
-const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula", { nu_mai_merge: string; negasit: string }> = {
+const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula" | "regula_noua" | "chat", { nu_mai_merge: string; negasit: string }> = {
   accepta: { nu_mai_merge: "Decizia nu mai așteaptă acceptul: a fost respinsă sau a expirat.", negasit: "Decizia nu mai există pe server." },
   respinge: {
     nu_mai_merge: "Decizia nu mai poate fi respinsă: a fost acceptată, s-a aplicat singură sau a expirat.",
@@ -67,6 +127,8 @@ const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula", { nu_mai_merge: stri
   anuleaza: { nu_mai_merge: "Decizia nu mai are nicio acțiune care se poate anula.", negasit: "Decizia nu mai există pe server." },
   mod: { nu_mai_merge: "Modul nu se poate schimba acum.", negasit: "Serverul nu are agentul de operațiuni." },
   regula: { nu_mai_merge: "Regula nu se poate șterge acum.", negasit: "Regula nu mai există." },
+  regula_noua: { nu_mai_merge: TEXTE.limita_reguli, negasit: "Serverul nu are încă regulile agentului." },
+  chat: { nu_mai_merge: TEXTE.server, negasit: "Serverul nu are încă chatul agentului." },
 };
 
 export type Comanda = keyof typeof PE_COMANDA;
@@ -82,7 +144,7 @@ export function eroare(comanda: Comanda, iesire: Iesire): { status: number; corp
   if (iesire.fel === "forma") return e(502, "forma", TEXTE.forma);
   switch (iesire.status) {
     case 409:
-      return e(409, "nu_mai_merge", PE_COMANDA[comanda].nu_mai_merge);
+      return comanda === "regula_noua" ? e(409, "limita_reguli", TEXTE.limita_reguli) : e(409, "nu_mai_merge", PE_COMANDA[comanda].nu_mai_merge);
     case 404:
       return e(404, "negasit", PE_COMANDA[comanda].negasit);
     case 422:

@@ -453,11 +453,18 @@ export function scorDinApi(x: unknown): Mapat<{ scor: TreiScoruri | null; simula
 
 // --- Regulile ------------------------------------------------------------------------------------------------------
 
+const esteRegula = (p: unknown): p is J => obiect(p) && text(p.id) && text(p.text) && moment(p.created_at);
+const regula = (p: J): Regula => ({ id: p.id as string, text: p.text as string, adaugataLa: ora(p.created_at as string) });
+
 /** `PolicyList`, în ordinea în care au fost adăugate. Ora este pe ceasul real (`created_at`), ca în contract. */
 export function reguliDinApi(x: unknown): Mapat<Regula[]> {
-  if (!obiect(x) || !lista(x.policies) || !x.policies.every((p) => obiect(p) && text(p.id) && text(p.text) && moment(p.created_at)))
-    return gresit("regulile nu au forma contractului");
-  return bun((x.policies as J[]).map((p) => ({ id: p.id as string, text: p.text as string, adaugataLa: ora(p.created_at as string) })));
+  if (!obiect(x) || !lista(x.policies) || !x.policies.every(esteRegula)) return gresit("regulile nu au forma contractului");
+  return bun((x.policies as J[]).map(regula));
+}
+
+/** O singură `Policy`: răspunsul lui `addPolicy`. */
+export function regulaDinApi(x: unknown): Mapat<Regula> {
+  return esteRegula(x) ? bun(regula(x)) : gresit("regula nu are forma contractului");
 }
 
 // --- Fluxul live ---------------------------------------------------------------------------------------------------

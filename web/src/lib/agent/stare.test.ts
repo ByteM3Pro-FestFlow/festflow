@@ -336,3 +336,12 @@ test("termenele propunerilor se pun la zi cu ora serii; restul rămâne neatins"
   const fara = aplica(TABLOU_GOL, { fel: "decizie_noua", decizie: dinServer("q", 1, 40) });
   assert.equal(aplica(fara, { fel: "termene", acumMs: 0 }), fara);
 });
+
+test("o regulă nouă se adaugă la capătul listei, o singură dată", () => {
+  const t = tablou([]);
+  const r = { id: "r3", text: "Nu lăsa medicul singur.", adaugataLa: "21:40" };
+  const n = aplica(t, { fel: "regula_noua", regula: r });
+  assert.deepEqual(n.reguli.map((x) => x.id), ["r1", "r2", "r3"]);
+  assert.equal(aplica(n, { fel: "regula_noua", regula: r }), n);
+  assert.equal(aplica(n, { fel: "regula_noua", regula: { ...r, text: "alt text" } }), n, "același id nu se dublează");
+});

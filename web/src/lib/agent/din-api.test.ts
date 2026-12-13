@@ -10,6 +10,7 @@ import {
   mesajDinApi,
   portiDinApi,
   reguliDinApi,
+  regulaDinApi,
   scorDinApi,
   stareAgentDinApi,
   STARE_NECUNOSCUTA_AGENT,
@@ -474,6 +475,15 @@ test("regulile din exemplul contractului", () => {
     valoare: [{ id: "91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f", text: "Nu lăsa punctul medical sub doi oameni.", adaugataLa: "11:02" }],
   });
   assert.equal(reguliDinApi({ policies: [{ id: "x" }] }).ok, false);
+});
+
+test("o singură regulă (răspunsul lui addPolicy), cu aceeași formă ca în listă", () => {
+  assert.deepEqual(regulaDinApi(REGULI.policies[0]), {
+    ok: true,
+    valoare: { id: "91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f", text: "Nu lăsa punctul medical sub doi oameni.", adaugataLa: "11:02" },
+  });
+  for (const rau of [null, [], { id: "x" }, { ...REGULI.policies[0], created_at: "ieri" }, { ...REGULI.policies[0], text: 3 }])
+    assert.equal(regulaDinApi(rau).ok, false, JSON.stringify(rau));
 });
 
 // --- Fluxul live ---
