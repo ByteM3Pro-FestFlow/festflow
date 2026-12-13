@@ -70,7 +70,9 @@ tmp = Path(tempfile.mkdtemp())
 gate_snap = live("gate", 120, 3, tmp / "gate.jsonl.gz", change_at=(60, {"gate_w": 1300}))
 gate_live = recording.counts(gate_snap)
 _, snap = recording.replay(tmp / "gate.jsonl.gz", Unit)
-check(gate_live["total"] >= 20 and recording.counts(snap) == gate_live and snap["gate"]["last"] == gate_snap["gate"]["last"],
+# `at` din ultimele treceri este ora reală la care s-a numărat, alta la reluare: se compară sensul și grupul.
+passes = lambda s: [(p["dir"], p["n"]) for p in s["gate"]["last"]]
+check(gate_live["total"] >= 20 and recording.counts(snap) == gate_live and passes(snap) == passes(gate_snap),
       f"gate: the replay counts exactly what was counted live ({gate_live})")
 check(snap["cfg"]["gate_w"] == 1300, "a setting changed during the recording is replayed")
 bar_snap = live("bar", 120, 5, tmp / "bar.jsonl")
