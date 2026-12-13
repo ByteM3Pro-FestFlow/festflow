@@ -9,6 +9,7 @@
 // - Un obiect care nu are forma contractului întoarce `{ ok: false }`, nu un obiect pe jumătate umplut.
 import type { components } from "../api/schema";
 import { oraLocala } from "../ora.ts";
+import { idValid } from "./rute.ts";
 import type {
   Actiune,
   CeasSerii,
@@ -454,7 +455,13 @@ export function scorDinApi(x: unknown): Mapat<{ scor: TreiScoruri | null; simula
 
 // --- Regulile ------------------------------------------------------------------------------------------------------
 
-const esteRegula = (p: unknown): p is J => obiect(p) && text(p.id) && text(p.text) && moment(p.created_at);
+/**
+ * O regulă de arătat: id-ul un UUID (altfel nu ajunge nici în browser, nici într-o cale spre server) și textul de
+ * 1..280 de caractere, ca în contract.
+ */
+const esteRegula = (p: unknown): p is J =>
+  obiect(p) && idValid(p.id) && text(p.text) && p.text.length >= 1 && p.text.length <= LIMITA_REGULA && moment(p.created_at);
+const LIMITA_REGULA = 280;
 /** `source` din contract: `chat` (propusă în chat, confirmată de om), `human` (scrisă în panou); altceva, necunoscut. */
 const SURSE_REGULA: Record<string, Regula["sursa"]> = { chat: "chat", human: "panou" };
 const regula = (p: J): Regula => ({
@@ -463,10 +470,10 @@ const regula = (p: J): Regula => ({
   sursa: typeof p.source === "string" && Object.hasOwn(SURSE_REGULA, p.source) ? SURSE_REGULA[p.source] : null,
 });
 
-/** `PolicyList`, în ordinea în care au fost adăugate. */
+/** `PolicyList`, în ordinea în care au fost adăugate. O regulă care nu are forma contractului se aruncă, restul rămân. */
 export function reguliDinApi(x: unknown): Mapat<Regula[]> {
-  if (!obiect(x) || !lista(x.policies) || !x.policies.every(esteRegula)) return gresit("regulile nu au forma contractului");
-  return bun((x.policies as J[]).map(regula));
+  if (!obiect(x) || !lista(x.policies)) return gresit("regulile nu au forma contractului");
+  return bun(x.policies.filter(esteRegula).map(regula));
 }
 
 /** O singură `Policy`: răspunsul lui `addPolicy`. */
