@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { TABLOU_PROBA } from "./date-proba.ts";
-import { type CatalogHarta, angajatiDeLaAgent, chipuriHarta, locDeAratat, scurtAgent, selectiePentru, textAgent, textAgentLa } from "./harta.ts";
+import {
+  type CatalogHarta, angajatiDeLaAgent, chipuriHarta, locDeAratat, pozitieInsigna, scurtAgent, selectiePentru, textAgent, textAgentLa,
+} from "./harta.ts";
 import { aplica } from "./stare.ts";
 import type { Actiune, Decizie, Loc, StareActiune } from "./tipuri.ts";
 
@@ -196,4 +198,55 @@ test("forma scurtă de pe hartă și textul insignei unei porți", () => {
   assert.equal(textAgentLa(2, "Acces rapid Vest"), "2 angajați trimiși de agent la Acces rapid Vest");
   assert.equal(textAgentLa(1, "Poarta Arenei"), "1 angajat trimis de agent la Poarta Arenei");
   assert.equal(textAgentLa(20, "Poarta Arenei"), "20 de angajați trimiși de agent la Poarta Arenei");
+});
+
+// --- Insigna unei porți, lângă cercul ei ---
+
+const CADRU = { latime: 400, inaltime: 300 };
+const INSIGNA = { lat: 24, inalt: 16 };
+const atinge = (p: { x: number; y: number }, q: { x: number; y: number; w: number; h: number }) =>
+  p.x < q.x + q.w && p.x + INSIGNA.lat > q.x && p.y < q.y + q.h && p.y + INSIGNA.inalt > q.y;
+
+test("insigna: întâi în stânga, pe partea opusă etichetei porții", () => {
+  // Eticheta e dedesubt: insigna urcă deasupra cercului (10 px de centru), lipită în stânga lui.
+  assert.deepEqual(pozitieInsigna({ x: 200, y: 150 }, INSIGNA, true, CADRU, []), { x: 175, y: 124 });
+  // Eticheta e deasupra: insigna coboară.
+  assert.deepEqual(pozitieInsigna({ x: 200, y: 150 }, INSIGNA, false, CADRU, []), { x: 175, y: 160 });
+});
+
+test("insigna: o poziție ocupată trece la următoarea, în ordinea fixă", () => {
+  const stanga = { x: 170, y: 120, w: 10, h: 10 };
+  assert.deepEqual(pozitieInsigna({ x: 200, y: 150 }, INSIGNA, true, CADRU, [stanga]), { x: 201, y: 124 }, "dreapta, sus");
+  const sus = { x: 150, y: 110, w: 100, h: 20 };
+  assert.deepEqual(pozitieInsigna({ x: 200, y: 150 }, INSIGNA, true, CADRU, [sus]), { x: 166, y: 142 }, "stânga cercului");
+  const stangaCerc = { x: 150, y: 140, w: 40, h: 10 };
+  assert.deepEqual(pozitieInsigna({ x: 200, y: 150 }, INSIGNA, true, CADRU, [sus, stangaCerc]), { x: 210, y: 142 }, "dreapta cercului");
+  const dreaptaCerc = { x: 205, y: 140, w: 40, h: 10 };
+  assert.equal(pozitieInsigna({ x: 200, y: 150 }, INSIGNA, true, CADRU, [sus, stangaCerc, dreaptaCerc]), null, "nicio poziție liberă");
+});
+
+test("insigna nu stă niciodată peste cercul porții", () => {
+  for (const sub of [true, false])
+    for (const pct of [{ x: 200, y: 150 }, { x: 3, y: 3 }, { x: 397, y: 297 }, { x: 0, y: 150 }]) {
+      const p = pozitieInsigna(pct, INSIGNA, sub, CADRU, []);
+      if (p) assert.ok(!atinge(p, { x: pct.x - 7, y: pct.y - 7, w: 14, h: 14 }), JSON.stringify({ pct, sub, p }));
+    }
+});
+
+test("insigna: poziția se verifică după ce e adusă în cadru, nu înainte", () => {
+  // Poarta la marginea de sus, cu eticheta dedesubt: „sus” iese din cadru și, adusă înăuntru, ar cădea peste
+  // eticheta porții; se trece la o poziție liberă.
+  // Fără verificarea de după, prima poziție (deasupra, în afara cadrului) ar părea liberă.
+  const eticheta = { x: 20, y: 14, w: 20, h: 22 };
+  const p = pozitieInsigna({ x: 30, y: 4 }, INSIGNA, true, CADRU, [eticheta]);
+  assert.deepEqual(p, { x: 40, y: 2 }, "dreapta cercului, singura liberă în cadru");
+  assert.ok(!atinge(p!, eticheta));
+  assert.ok(p.x >= 2 && p.y >= 2 && p.x + INSIGNA.lat <= CADRU.latime - 2 && p.y + INSIGNA.inalt <= CADRU.inaltime - 2, "în cadru");
+});
+
+test("insigna: fără loc liber în cadru, nu se desenează", () => {
+  const tot = { x: 0, y: 0, w: 400, h: 300 };
+  assert.equal(pozitieInsigna({ x: 200, y: 150 }, INSIGNA, true, CADRU, [tot]), null);
+  // Colțul hărții, cu eticheta porții peste tot ce rămâne în cadru lângă cerc.
+  assert.equal(pozitieInsigna({ x: 2, y: 2 }, INSIGNA, true, CADRU, [{ x: 0, y: 0, w: 60, h: 40 }]), null);
 });

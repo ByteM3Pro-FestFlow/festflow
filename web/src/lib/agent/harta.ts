@@ -93,3 +93,45 @@ export const scurtAgent = (n: number) => `+${n}`;
 
 /** Textul insignei unei porți pentru cititorul de ecran: „2 angajați trimiși de agent la Acces rapid Vest”. */
 export const textAgentLa = (n: number, loc: string) => `${textAgent(n)} la ${loc}`;
+
+/** Cât de departe de centrul cercului unei porți stă insigna: raza cercului (5), conturul (2) și câțiva pixeli. */
+export const LANGA_CERC = 10;
+/** Jumătatea laturii pătratului care acoperă cercul unei porți, cu contur: raza 5 și conturul 2. */
+const RAZA_CERC = 7;
+type Cutie = { x: number; y: number; w: number; h: number };
+
+/**
+ * Unde stă insigna agentului lângă cercul unei porți, în pixeli pe hartă (colțul din stânga sus), sau `null` când nu are
+ * loc. Regula e aceeași pentru toate porțile. Insigna stă de partea cercului opusă etichetei porții (`etichetaSub`:
+ * eticheta e sub cerc, deci insigna deasupra). Pozițiile se încearcă în ordine: (1) în stânga, pe partea opusă
+ * etichetei; (2) în dreapta, pe aceeași parte; (3) la stânga cercului, la mijlocul lui; (4) la dreapta cercului.
+ * Fiecare se aduce întâi în cadru (2 px de margine), apoi se verifică: câștigă prima care nu atinge nimic din `ocupat`
+ * (etichetele zonelor și ale porților) și nici cercul porții.
+ */
+export function pozitieInsigna(
+  pct: { x: number; y: number },
+  insigna: { lat: number; inalt: number },
+  etichetaSub: boolean,
+  cadru: { latime: number; inaltime: number },
+  ocupat: Cutie[],
+): { x: number; y: number } | null {
+  const { x, y } = pct;
+  const { lat, inalt } = insigna;
+  const vertical = etichetaSub ? y - LANGA_CERC - inalt : y + LANGA_CERC;
+  const toate = [...ocupat, { x: x - RAZA_CERC, y: y - RAZA_CERC, w: 2 * RAZA_CERC, h: 2 * RAZA_CERC }];
+  const atinge = (c: { x: number; y: number }) => toate.some((q) => c.x < q.x + q.w && c.x + lat > q.x && c.y < q.y + q.h && c.y + inalt > q.y);
+  const inCadru = (c: { x: number; y: number }) => ({
+    x: Math.min(Math.max(c.x, 2), cadru.latime - lat - 2),
+    y: Math.min(Math.max(c.y, 2), cadru.inaltime - inalt - 2),
+  });
+  return (
+    [
+      { x: x - lat - 1, y: vertical },
+      { x: x + 1, y: vertical },
+      { x: x - LANGA_CERC - lat, y: y - inalt / 2 },
+      { x: x + LANGA_CERC, y: y - inalt / 2 },
+    ]
+      .map(inCadru)
+      .find((c) => !atinge(c)) ?? null
+  );
+}
