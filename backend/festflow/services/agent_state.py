@@ -51,7 +51,7 @@ _POLICY = (AgentPolicy.id, AgentPolicy.text, AgentPolicy.source, AgentPolicy.cre
 
 
 def available() -> bool:
-    return config.AGENT_ENABLED and (bool(config.ANTHROPIC_API_KEY) or config.AGENT_SCRIPTED)
+    return config.AGENT_ENABLED and (config.ANTHROPIC_API_KEY_SET or config.AGENT_SCRIPTED)
 
 
 def describe(

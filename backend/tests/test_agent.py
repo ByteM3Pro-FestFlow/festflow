@@ -238,7 +238,7 @@ def real_seconds(monkeypatch):
 def available(api, monkeypatch):
     """Agentul este disponibil; `api` pornește înainte, deci fără sarcina de fundal."""
     monkeypatch.setattr(config, "AGENT_ENABLED", True)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "cheie-de-test")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
     return api
 
 
@@ -1012,7 +1012,7 @@ def test_an_event_without_a_state_row_is_off(available, database):
 @pytest.mark.parametrize(("enabled", "key"), [(False, "cheie"), (True, ""), (False, "")])
 def test_an_unavailable_agent_never_calls_the_model(evening, database, monkeypatch, enabled, key):
     monkeypatch.setattr(config, "AGENT_ENABLED", enabled)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", key)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", bool(key))
     model = Model()
     assert step(evening, model) is None and model.calls == 0
     assert stored(database) == [] and state(database)["last_heartbeat_at"] is None
@@ -1924,7 +1924,7 @@ def background(database, seeded_database, monkeypatch):
     monkeypatch.setattr(config, "DATABASE_URL", seeded_database)
     monkeypatch.setattr(config, "API_TOKEN", TOKEN)
     monkeypatch.setattr(config, "AGENT_ENABLED", True)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "cheie-de-test")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
     monkeypatch.setattr(config, "AGENT_POLL_SECONDS", 0.03)
 
     built = []
@@ -2010,7 +2010,7 @@ def test_the_task_runs_a_pass_for_every_event_that_is_not_off(background, databa
 
 def test_an_unavailable_agent_starts_no_task_and_builds_no_model(background, database, monkeypatch):
     """`AGENT_ENABLED` fără cheie și fără modelul cu scenariu: nici sarcină, nici model."""
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", False)
     with background(Model()) as api:
         assert api.app.state.agent_task is None
         prepare(api)
@@ -2031,7 +2031,7 @@ def test_a_model_that_cannot_be_built_stops_the_start(background, monkeypatch):
 
 
 def test_the_scripted_model_starts_the_task_without_a_key(background, database, monkeypatch):
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", False)
     monkeypatch.setattr(config, "AGENT_SCRIPTED", True)
     with background() as api:
         assert api.app.state.agent_task is not None

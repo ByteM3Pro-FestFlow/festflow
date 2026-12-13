@@ -448,7 +448,7 @@ def test_the_agent_is_available_with_the_key_or_the_scripted_model(
     monkeypatch, enabled, key, scripted, expected
 ):
     monkeypatch.setattr(config, "AGENT_ENABLED", enabled)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", key)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", bool(key))
     monkeypatch.setattr(config, "AGENT_SCRIPTED", scripted)
     assert agent_state.available() is expected
 
@@ -460,7 +460,7 @@ def test_with_the_scripted_model_anthropic_is_never_imported(value):
     script = (
         "import sys, asyncio, festflow.main as main\n"
         "from festflow import config\n"
-        "assert config.AGENT_SCRIPTED and not config.ANTHROPIC_API_KEY\n"
+        "assert config.AGENT_SCRIPTED and not config.ANTHROPIC_API_KEY_SET\n"
         "async def go():\n"
         "    async with main.lifespan(main.app):\n"
         "        task = main.app.state.agent_task\n"
@@ -493,7 +493,7 @@ def test_the_scripted_setting_is_off_for_anything_else(value):
 @pytest.fixture
 def scripted(evening, monkeypatch):
     """Seara testelor buclei (Acces rapid Vest fără angajați: lipsesc 2), fără cheie."""
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", False)
     monkeypatch.setattr(config, "AGENT_SCRIPTED", True)
     return evening
 
