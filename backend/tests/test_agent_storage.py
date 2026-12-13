@@ -120,9 +120,11 @@ def sequences(database) -> set[str]:
 
 
 def columns(database) -> set[tuple]:
-    """Coloanele tabelelor de dinaintea agentului, cu tot ce le descrie."""
+    """Coloanele tabelelor de dinaintea agentului, cu tot ce le descrie, fără poziție: o coloană
+    adăugată de o migrare de după aceasta (`approach_zone_id`) primește altă poziție după
+    coborâre și urcare."""
     rows = database.execute(
-        "SELECT table_name, column_name, ordinal_position, data_type, is_nullable, column_default "
+        "SELECT table_name, column_name, data_type, is_nullable, column_default "
         "FROM information_schema.columns WHERE table_schema = 'public'"
     )
     return {row for row in rows if row[0] not in TABLES}

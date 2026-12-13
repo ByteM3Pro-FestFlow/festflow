@@ -148,6 +148,28 @@ def map_pois() -> tuple[schemas.PoiFeature, ...]:
     )
 
 
+@cache
+def map_approach_zones() -> tuple[tuple[str, str], ...]:
+    """Zonele de apropiere din harta demo, `(id, gate_id)`, în ordinea din hartă."""
+    demo_map = json.loads((Path(__file__).parents[1] / "seed_data/demo-map.geojson").read_text())
+    return tuple(
+        (feature["properties"]["id"], feature["properties"]["gate_id"])
+        for feature in demo_map["features"]
+        if feature["properties"]["kind"] == "approach_zone"
+    )
+
+
+@cache
+def map_gates() -> tuple[tuple[str, str | None], ...]:
+    """Porțile din harta demo, `(id, name)`, în ordinea din hartă."""
+    demo_map = json.loads((Path(__file__).parents[1] / "seed_data/demo-map.geojson").read_text())
+    return tuple(
+        (feature["properties"]["id"], feature["properties"].get("name"))
+        for feature in demo_map["features"]
+        if feature["properties"]["kind"] == "gate"
+    )
+
+
 def select_pois(
     features: Iterable[schemas.PoiFeature],
     event_zone_ids: Collection[str],
