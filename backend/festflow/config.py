@@ -23,10 +23,6 @@ API_TOKEN = MCP_TOKEN
 # este la zi (`status: no_data`).
 OPERATIONS_STALE_SECONDS = int(os.environ.get("OPERATIONS_STALE_SECONDS", "60"))
 
-# După câte secunde reale fără rezultat expiră o comandă din coada simulatorului. Pauza
-# simulării nu oprește acest termen.
-COMMAND_EXPIRY_SECONDS = int(os.environ.get("COMMAND_EXPIRY_SECONDS", "30"))
-
 # Setările porților pentru `/gate-staffing` (`festflow/services/gate_staffing.py`), folosite cât
 # nu există un tablou operațional la zi; altfel vin din blocul lui `dispatcher`.
 GATE_TARGET_WAIT_SECONDS = int(os.environ.get("GATE_TARGET_WAIT_SECONDS", "120"))
@@ -49,14 +45,19 @@ SITUATION_INCIDENT_DEADLINE_SECONDS = int(
 SITUATION_PEAK_SECONDS = int(os.environ.get("SITUATION_PEAK_SECONDS", "1200"))
 SITUATION_LOCATION_STALE_SECONDS = int(os.environ.get("SITUATION_LOCATION_STALE_SECONDS", "300"))
 
+# După câte secunde reale fără rezultat expiră o comandă din coada simulatorului. Pauza
+# simulării nu oprește acest termen.
+COMMAND_EXPIRY_SECONDS = int(os.environ.get("COMMAND_EXPIRY_SECONDS", "30"))
+
 # După câte minute de tăcere a telefonului, pe ceasul evenimentului, se încheie o vizită fără
 # ieșire. Căderea de rețea din demo ține 15 minute și nu trebuie să golească panoul.
 VISIT_SILENCE_MINUTES = int(os.environ.get("VISIT_SILENCE_MINUTES", "30"))
 
 # Agentul de operațiuni pornește doar cu AGENT_ENABLED (1, true sau yes) și cu cheia modelului.
-# Cheia vine numai din mediu: nu se scrie în repo, în bază, în loguri sau într-un răspuns.
+# Cheia vine numai din mediu: nu se scrie în repo, în bază, în loguri sau într-un răspuns. Codul
+# ține doar dacă există; valoarea ei o citește SDK-ul, din mediu.
 AGENT_ENABLED = os.environ.get("AGENT_ENABLED", "").strip().lower() in {"1", "true", "yes"}
-ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+ANTHROPIC_API_KEY_SET = bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
 
 # Limitele agentului de operațiuni (`festflow/services/guardrails.py`). Secundele sunt pe ceasul
 # evenimentului, în afară de AGENT_PROPOSAL_REAL_SECONDS și AGENT_UNDO_REAL_SECONDS, care sunt
@@ -97,3 +98,28 @@ AGENT_FALLBACKS = os.environ.get("AGENT_FALLBACKS", "1").strip().lower() not in 
     "0", "false", "no", "off",
 }  # fmt: skip
 AGENT_TIMEOUT_SECONDS = float(os.environ.get("AGENT_TIMEOUT_SECONDS", "60"))
+
+# Bucla agentului (`festflow/services/agent.py`). AGENT_POLL_SECONDS: secunde reale între două
+# treceri. AGENT_STALE_EVENT_SECONDS: cu cât se poate mișca ceasul evenimentului cât se gândește
+# modelul fără ca situația să fie verificată din nou. AGENT_SCRIPTED (1, true sau yes) pune în
+# locul modelului unul cu reguli fixe, fără rețea și fără cheie (`agent_scripted.py`), pentru
+# verificări.
+# Cele trei setări ale buclei se citesc ca numere, iar un text care nu este număr rămâne text:
+# `agent.settings()` le verifică intervalele la pornirea buclei și oprește aplicația cu numele
+# setării. Cu agentul oprit, nimic nu le verifică.
+
+
+def _loop_number(name: str, default: str) -> float | str:
+    text = os.environ.get(name, default)
+    try:
+        return float(text)
+    except ValueError:
+        return text
+
+
+AGENT_POLL_SECONDS = _loop_number("AGENT_POLL_SECONDS", "2")
+# După un apel eșuat la model, câte secunde reale nu mai pleacă niciun apel pentru acel eveniment,
+# orice l-ar declanșa.
+AGENT_RETRY_SECONDS = _loop_number("AGENT_RETRY_SECONDS", "15")
+AGENT_STALE_EVENT_SECONDS = _loop_number("AGENT_STALE_EVENT_SECONDS", "180")
+AGENT_SCRIPTED = os.environ.get("AGENT_SCRIPTED", "").strip().lower() in {"1", "true", "yes"}
