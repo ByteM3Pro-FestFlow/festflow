@@ -9,9 +9,11 @@ const text = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-text" })
 const etichete = JetBrains_Mono({ subsets: ["latin", "latin-ext"], variable: "--font-label" });
 
 export const metadata: Metadata = {
-  title: "FestFlow",
-  description: "Panoul live al serii: câți oameni sunt, câți vin și unde.",
-  robots: { index: false },
+  title: "FestFlow: agentul de operațiuni al festivalului",
+  description:
+    "Demo cu date simulate: un agent AI supravegheat de om, care citește în timp real câți oameni sunt la festival, câți vin și unde, și propune ce e de făcut înainte să se formeze coada.",
+  // Deschis roboților: juriul și asistenții AI citesc demo-ul; ghidul pentru ei este /llms.txt.
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,0 +1,40 @@
+# FestFlow
+
+> Un agent AI de operațiuni pentru festivaluri, supravegheat de om. Telefoanele vizitatorilor (aplicație iOS, cu acord, doar geofencing) și un senzor radar la fiecare intrare dau cifre agregate despre public în timp real; un agent pe Claude vede problemele cu 15–30 de minute înainte și propune acțiuni prin unelte, în limite puse în cod; organizatorul acceptă, respinge sau anulează. Organizatorul întreabă aceleași cifre din propriul Claude, printr-un server MCP cu 14 unelte de citire. Demo pentru festivalul Nibiru, echipa ByteM3 Pro, HackStage 12–13 decembrie 2026. Toate datele din demo sunt simulate (6.000 de vizitatori virtuali).
+
+English summary: FestFlow is a human-supervised AI operations agent for festivals. Opt-in phone geofencing plus a radar gate sensor produce aggregate, real-time crowd numbers; a Claude-based agent anticipates problems (gate jams, bar queues losing customers, missing staff) and proposes actions through tools within code-enforced limits; a human accepts, rejects or undoes them. An MCP server exposes 14 read tools. All demo data is simulated. Documentation is in Romanian.
+
+Stack: SwiftUI (iOS 17+), FastAPI, PostgreSQL with PostGIS, Redis, Next.js, Python simulator, Raspberry Pi radar sensor, MCP. Runs in Docker on an ARM Mac mini behind a Cloudflare tunnel.
+
+## Demo
+
+- [Panoul live](https://festflow.andreinita.com): admin, angajat, harta live, supravegherea agentului; fără parolă, date simulate
+- [Starea API-ului](https://api.andreinita.com/health)
+- [Prezentarea (PDF, 17 pagini)](docs/prezentare/FestFlow-prezentare.pdf): problema, soluția, demo-ul, funnel-ul vizitatorului, GDPR
+- [Capturi din aplicația iOS](ios/capturi/README.md)
+
+## Începe de aici
+
+- [README](README.md): ce este, ce merge, arhitectura, cum se rulează
+- [Rezumatul deciziilor](docs/00-rezumat-decizii.md): de ce Nibiru, de ce un agent, toate deciziile
+- [Starea demo-ului](docs/01-semifinala.md): ce este în `main`, cu PR-urile, și ce nu a fost încă încercat
+
+## Componente
+
+- [Backend](docs/06-backend.md): modelul de date, endpoint-urile, procesarea
+- [Agentul și MCP](docs/13-mcp.md): bucla agentului, limitele, deciziile, chatul, cele 14 unelte MCP
+- [Cifrele](docs/02-indicatori-si-prognoza.md): ocupare, sosiri, timp petrecut, scalarea eșantionului, prognoza pe artist
+- [Aplicația iOS](ios/README.md) și [localizarea](docs/05-localizare-geofencing.md)
+- [Panourile web](web/README.md) și [designul lor](docs/07-panouri-web-design.md)
+- [Simulatorul](simulator/README.md) și [harta demo](docs/09-simulator-harta-demo.md)
+- [Senzorii de la porți](sensors/README.md)
+- [Contractele](contracts/README.md): OpenAPI, evenimente, uneltele MCP (`contracts/mcp/tools.json`)
+- [Infrastructura](infra/README.md)
+
+## Optional
+
+- [GDPR și App Store](docs/10-gdpr-app-store.md)
+- [Agenți și CI](docs/12-agenti-ci.md)
+- [Statistici și predicții](docs/14-statistici-predictii.md)
+- [Riscuri și surse](docs/15-riscuri-surse.md)
+- [Etapele de după semifinală](docs/11-etape-livrare.md)

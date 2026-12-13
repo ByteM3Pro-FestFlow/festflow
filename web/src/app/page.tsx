@@ -16,7 +16,11 @@ export default function Page() {
           <i aria-hidden className="grid size-11 shrink-0 place-items-center rounded-lg bg-linear-135 from-primary via-(--ff-glow) via-55% to-promenada text-xl font-bold text-primary-foreground not-italic shadow-[0_4px_18px] shadow-primary/30">F</i>
           FestFlow
         </h1>
-        <p className="mt-3 text-base text-muted-foreground">Cum intri în panou?</p>
+        <p className="mt-3 text-base text-muted-foreground">
+          Agentul de operațiuni al festivalului: vede din cifre unde se va forma coada și propune ce e de făcut; omul acceptă
+          dintr-o apăsare.
+        </p>
+        <p className="mt-2 text-base text-muted-foreground">Cum intri în panou?</p>
       </div>
       <nav aria-label="Alege rolul" className="flex flex-col gap-3">
         {ROLURI.map((r) => {
