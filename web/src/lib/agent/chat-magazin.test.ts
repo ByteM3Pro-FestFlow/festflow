@@ -412,3 +412,42 @@ test("magazinul: cât fereastra PIN-ului e deschisă schimbul nu „așteaptă�
   assert.deepEqual(c.stare().schimburi, []);
   assert.deepEqual(c.stare().inapoi, { text: "Întrebarea mea", nr: 1 });
 });
+
+test("transportul din browser: o salvare de regulă și o întrebare care așteaptă PIN-ul pleacă amândouă cu un singur PIN, o dată", async () => {
+  const { CHEIE_PIN, cuPin, inregistreazaIntrebarea } = await import("./pin.ts");
+  // Un test de mai sus a ținut minte PIN-ul (Node are `sessionStorage`): aici nu e niciunul.
+  globalThis.sessionStorage?.removeItem(CHEIE_PIN);
+  let ceriri = 0;
+  let deschide: (pin: string) => void = () => {};
+  const scoate = inregistreazaIntrebarea({
+    cere: () => {
+      ceriri++;
+      return new Promise((g) => (deschide = g));
+    },
+    gata: () => {},
+  });
+  const trimise: string[] = [];
+  const vechi = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    const pin = new Headers(init.headers).get("x-control-pin");
+    if (pin !== "4321") return new Response(JSON.stringify({ ok: false, cod: "pin", text: "PIN greșit." }), { status: 401 });
+    trimise.push(String(url));
+    return url.endsWith("/chat")
+      ? new Response(sse("done", { decizii: [] }), { status: 200, headers: FLUX })
+      : new Response(JSON.stringify({ ok: true }), { status: 201 });
+  }) as typeof fetch;
+  try {
+    const regula = cuPin((pin) => fetch("/api/server/agent/reguli", { method: "POST", headers: { "X-Control-Pin": pin } }));
+    await gol();
+    const intrebare = transportChatBrowser.trimite([{ rol: "om", text: "a" }], new AbortController().signal, fara, fara);
+    for (let i = 0; i < 5; i++) await gol();
+    deschide("4321");
+    assert.equal((await regula)?.status, 201);
+    assert.equal(await intrebare, "gata");
+    assert.equal(ceriri, 1, "o singură fereastră pentru amândouă");
+    assert.deepEqual(trimise, ["/api/server/agent/reguli", "/api/server/agent/chat"]);
+  } finally {
+    globalThis.fetch = vechi;
+    scoate();
+  }
+});
