@@ -14,6 +14,7 @@ Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 - **Citiri noi:** `staffing.free`, `staffing.orders`, `staff[].order` (`PROTOCOL.md`). Verificarea `staffing` numără și oamenii ținuți de ordine.
 - **Ce nu s-a schimbat:** o seară fără ordine. Seara de aur și reperele trec neatinse.
 - **Teste:** `tests/test_orders.py` (46): regula celor liberi, alegerea după drum, fiecare cod de refuz cu starea neschimbată, plecarea dintr-un post, provocarea rezolvată de oamenii trimiși prin ordin cu dispecerul oprit, medicul care așteaptă în zonă și răspunde în 0 s, eliberarea cu dispecerul pornit și oprit, o seară întreagă cu 30 de ordine, repetată cu aceeași amprentă.
+- **Testele rulează în paralel:** `pytest-xdist`, un proces pe nucleu și un fișier de teste pe proces (`addopts` din `pyproject.toml`). Suita ajunsese la 18–19 minute în CI, la limita de 20 a jobului, iar prima rulare a acestui PR a fost oprită la limită. Pe laptop: 649 s pe rând, 357 s pe două procese, 222 s pe toate nucleele, cu aceleași rezultate.
 - **Ce lipsește:** pagina nu arată încă ordinele; jurnalul cu cine a dat comanda și notificările către vizitatori sunt taskuri separate.
 
 ## 13 decembrie 2026: seara agentului, scenariul `seara-agent` (parte din #134)
