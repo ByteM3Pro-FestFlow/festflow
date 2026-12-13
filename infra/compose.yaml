@@ -73,6 +73,9 @@ services:
       # AGENT_ENABLED=1 l-ar porni, iar cheia ar citi-o SDK-ul din mediu.
       AGENT_ENABLED: ${AGENT_ENABLED:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # 1 pune în locul modelului reguli fixe, fără niciun apel la API-ul Claude: pentru un demo
+      # fără cheie. Deciziile poartă atunci `model: scripted`. Gol înseamnă modelul adevărat.
+      AGENT_SCRIPTED: ${AGENT_SCRIPTED:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
