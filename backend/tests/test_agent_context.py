@@ -833,9 +833,8 @@ def test_a_small_group_shown_by_mistake_is_hidden_here():
     over = rows["zone-over-capacity:beraria"]
     assert over["summary"] == agent_context.HIDDEN_SUMMARY
     assert "evidence" not in over
-    peak_row = rows["forecast-peak:forecast"]
-    assert peak_row["summary"] == agent_context.HIDDEN_SUMMARY
-    assert "evidence" not in peak_row
+    # Detectorul nu mai dă nicio problemă pentru un vârf sub 10 oameni.
+    assert "forecast-peak:forecast" not in rows
     assert "9 oameni" not in text
     assert_every_number_is_a_fact(context)
 
