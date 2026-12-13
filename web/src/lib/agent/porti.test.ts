@@ -210,3 +210,7 @@ test("„prea puțini” și „fără date” sunt cuvinte, nu cifre; liniuța 
   assert.equal(esteCuvant("–"), false);
   assert.equal(esteCuvant("– / –"), false);
 });
+
+test("o lipsă de −0,4 se rotunjește la 0: „Acoperit”, nu „0 în plus”", () => {
+  assert.equal(textLipsa(poarta({ lipsa: -0.4, prezenti: 3, necesari: 3, peDrum: 0 }))?.text, "Acoperit");
+});

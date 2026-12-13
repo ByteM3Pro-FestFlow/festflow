@@ -237,7 +237,9 @@ export const TEXT_COMANDA: Record<Comanda, { gata: string; inZbor: string }> = {
   anuleaza: { gata: "Anulează", inZbor: "Se anulează…" },
 };
 
-export type RegistruZbor = { inZbor: Record<string, Comanda>; erori: Record<string, string> };
+/** Mesajul unei comenzi eșuate și revizia deciziei de atunci, dacă se știe. */
+export type EroareComanda = { mesaj: string; revizie?: number };
+export type RegistruZbor = { inZbor: Record<string, Comanda>; erori: Record<string, EroareComanda> };
 
 export const ZBOR_GOL: RegistruZbor = { inZbor: {}, erori: {} };
 
@@ -258,8 +260,22 @@ export function termina(r: RegistruZbor, decizieId: string, raspuns: Raspuns): R
   if (!(decizieId in r.inZbor)) return r;
   return {
     inZbor: fara(r.inZbor, decizieId),
-    erori: raspuns.ok || raspuns.anulat ? fara(r.erori, decizieId) : { ...r.erori, [decizieId]: raspuns.mesaj },
+    erori:
+      raspuns.ok || raspuns.anulat
+        ? fara(r.erori, decizieId)
+        : { ...r.erori, [decizieId]: { mesaj: raspuns.mesaj, ...(raspuns.revizie !== undefined && { revizie: raspuns.revizie }) } },
   };
+}
+
+/**
+ * Mesajul de arătat lângă butoanele unei decizii: al ultimei comenzi eșuate, cât decizia nu are o revizie mai nouă decât
+ * cea de la eșec. O revizie mai nouă (pe flux sau la punerea la zi) e starea serverului de acum, iar mesajul ar fi vechi.
+ */
+export function eroareDecizie(r: RegistruZbor, d: Pick<Decizie, "id" | "revizie">): string | null {
+  const e = r.erori[d.id];
+  if (!e) return null;
+  if (e.revizie !== undefined && d.revizie !== undefined && d.revizie > e.revizie) return null;
+  return e.mesaj;
 }
 
 export const MESAJ_FARA_RASPUNS = "Comanda nu a ajuns la server. Încearcă din nou.";

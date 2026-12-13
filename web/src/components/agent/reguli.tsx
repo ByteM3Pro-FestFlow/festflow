@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type EvRegula, RAND_LINISTIT, REGULI, type RandRegula, pasRegula, textSursaRegula } from "@/lib/agent/mod";
@@ -29,10 +30,20 @@ export function ReguliPermanente({ reguli, onSterge, faraDate, inZbor: inZborMag
   const rand = (id: string) => randuri[id] ?? RAND_LINISTIT;
   const schimba = (id: string, ev: EvRegula) => setRanduri((x) => ({ ...x, [id]: pasRegula(x[id] ?? RAND_LINISTIT, ev) }));
 
+  /** Închide întrebarea și pune focusul pe butonul rândului, după ce acesta e iar în pagină (nu trece pe <body>). */
+  function renunta(id: string) {
+    flushSync(() => schimba(id, { fel: "renunta" }));
+    butoane.current[id]?.focus();
+  }
+
   function sterge(id: string) {
     if (rand(id).faza !== "intreaba") return;
-    schimba(id, { fel: "confirma" });
+    // Rândul dispare când ștergerea reușește: focusul trece întâi, sincron, pe regula următoare sau pe titlu, și rămâne
+    // acolo orice ar sosi.
     const urmatoarea = reguli[reguli.findIndex((r) => r.id === id) + 1]?.id;
+    const buton = urmatoarea ? butoane.current[urmatoarea] : null;
+    (buton?.isConnected ? buton : titlu.current)?.focus();
+    schimba(id, { fel: "confirma" });
     onSterge(id)
       .then(
         (r) => r,
@@ -40,16 +51,16 @@ export function ReguliPermanente({ reguli, onSterge, faraDate, inZbor: inZborMag
       )
       .then((r) => {
         if (r.ok) {
-          // Rândul dispare din date; focusul trece pe regula următoare sau pe titlu.
+          // Rândul dispare din date; focusul e deja pe regula următoare sau pe titlu.
           setRanduri((x) => {
             const rest = { ...x };
             delete rest[id];
             return rest;
           });
-          (urmatoarea ? butoane.current[urmatoarea] : titlu.current)?.focus();
         } else {
-          schimba(id, r.anulat ? { fel: "anulat" } : { fel: "esuat", mesaj: r.mesaj });
-          requestAnimationFrame(() => butoane.current[id]?.focus());
+          // Rândul rămâne: focusul revine pe butonul lui, de unde a pornit ștergerea.
+          flushSync(() => schimba(id, r.anulat ? { fel: "anulat" } : { fel: "esuat", mesaj: r.mesaj }));
+          butoane.current[id]?.focus();
         }
       });
   }
@@ -106,8 +117,7 @@ export function ReguliPermanente({ reguli, onSterge, faraDate, inZbor: inZborMag
                           // Escape închide doar întrebarea, nu și altceva care ascultă tastatura.
                           e.preventDefault();
                           e.stopPropagation();
-                          schimba(r.id, { fel: "renunta" });
-                          requestAnimationFrame(() => butoane.current[r.id]?.focus());
+                          renunta(r.id);
                         }
                       }}
                       className="flex flex-wrap items-center justify-end gap-2"
@@ -118,10 +128,7 @@ export function ReguliPermanente({ reguli, onSterge, faraDate, inZbor: inZborMag
                         variant="secondary"
                         disabled={inZbor}
                         className="motion-reduce:transition-none"
-                        onClick={() => {
-                          schimba(r.id, { fel: "renunta" });
-                          requestAnimationFrame(() => butoane.current[r.id]?.focus());
-                        }}
+                        onClick={() => renunta(r.id)}
                       >
                         Renunță
                       </Button>

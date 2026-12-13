@@ -102,7 +102,8 @@ export function BaraDemo() {
                 <input
                   type="password"
                   autoComplete="off"
-                  inputMode="numeric"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}

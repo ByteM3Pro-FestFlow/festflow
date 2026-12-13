@@ -2,7 +2,8 @@
 // merg doar modelul de vedere și textele din `lib/agent/rute.ts`, niciodată corpul unui răspuns de pe server.
 import { EVENIMENT, cereApi } from "@/lib/api/server";
 import { dinAltaParte } from "@/lib/api/origine";
-import { pinBun } from "@/lib/api/simulator";
+import { arePin, pinBun } from "@/lib/api/simulator";
+import { creeazaAvertismente } from "@/lib/agent/avertismente";
 import { agentPornit } from "@/lib/agent/flag";
 import { decizieDinApi } from "@/lib/agent/din-api";
 import { numeLoc } from "@/lib/agent/nume-loc";
@@ -58,8 +59,12 @@ export function pazaScriere(cerere: Request, { json: cuJson, maxCorp }: { json: 
     pinBun: pinBun(cerere),
     ...(maxCorp !== undefined && { lungime: { valoare: cerere.headers.get("content-length"), max: maxCorp } }),
   });
+  avertismente.dupaPaza(r, arePin);
   return r ? gresit(r.status, r.cod) : null;
 }
+
+/** Jurnalul serverului: o linie pentru un panou fără PIN, cel mult una pe minut pentru un PIN greșit; fără valori. */
+const avertismente = creeazaAvertismente((text) => console.warn(text), () => Date.now());
 
 /** Răspunsul unei comenzi pe o decizie: decizia nouă, sau eroarea cu decizia proaspătă când serverul spune 409. */
 export async function raspunsDecizie(comanda: Comanda, id: string, iesire: Iesire, date: unknown): Promise<Response> {

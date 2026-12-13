@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LISTA_DECIZII } from "./din-api.exemple.ts";
-import { MESAJ_FARA_RASPUNS, creeazaZbor } from "./flux.ts";
+import { MESAJ_FARA_RASPUNS, creeazaZbor, eroareDecizie } from "./flux.ts";
 import { BATAIE_MS, RAR_MS, type ParteCeruta, type Transport, creeazaMagazin, magazinLenes } from "./magazin.ts";
 import { butoane, eticheta, etichetaActiune, textEticheta } from "./flux.ts";
 import type { RaspunsDecizii } from "./rute";
@@ -330,7 +330,7 @@ test("un 409 arată textul rutei și decizia proaspătă", async () => {
   const m = creeazaMagazin(r.transport, c);
   const opreste = m.abonare(() => {});
   await gol();
-  assert.deepEqual(await m.comenzi.accepta("d1"), { ok: false, mesaj: "Decizia nu mai așteaptă acceptul: a fost respinsă sau a expirat." });
+  assert.deepEqual(await m.comenzi.accepta("d1"), { ok: false, mesaj: "Decizia nu mai așteaptă acceptul: a fost respinsă sau a expirat.", revizie: 12 });
   assert.deepEqual(stari(m.stare()), ["d1@12:expirata"]);
   opreste();
 });
@@ -342,9 +342,10 @@ test("fără legătură sau cu un răspuns care nu e al rutei: mesajul „nu a a
   r.comanda = () => {
     throw new Error("rețea");
   };
-  assert.deepEqual(await m.comenzi.respinge("d1"), { ok: false, mesaj: MESAJ_FARA_RASPUNS });
+  // Fără abonat, decizia se citește la punerea la zi de după eșec; mesajul poartă revizia ei.
+  assert.deepEqual(await m.comenzi.respinge("d1"), { ok: false, mesaj: MESAJ_FARA_RASPUNS, revizie: 10 });
   r.comanda = () => "<html>";
-  assert.deepEqual(await m.comenzi.anuleaza("d1"), { ok: false, mesaj: MESAJ_FARA_RASPUNS });
+  assert.deepEqual(await m.comenzi.anuleaza("d1"), { ok: false, mesaj: MESAJ_FARA_RASPUNS, revizie: 10 });
 });
 
 test("modul: starea de după vine de la server; un eșec întoarce textul", async () => {
@@ -697,6 +698,7 @@ test("o comandă fără răspuns, iar serverul nu a schimbat nimic: butoanele r�
   assert.deepEqual(await zbor.ruleaza("d1", "accepta", () => m.comenzi.accepta("d1")), {
     ok: false,
     mesaj: "Serverul nu a răspuns la timp. Încearcă din nou.",
+    revizie: 10,
   });
   assert.ok(r.cereri.includes("dupa 10"));
   assert.deepEqual(stari(m.stare()), ["d1@10:propusa"], "propunerea rămâne, cu butoanele ei");
@@ -705,7 +707,7 @@ test("o comandă fără răspuns, iar serverul nu a schimbat nimic: butoanele r�
   r.comanda = () => {
     throw new Error("rețea");
   };
-  assert.deepEqual(await m.comenzi.accepta("d1"), { ok: false, mesaj: MESAJ_FARA_RASPUNS });
+  assert.deepEqual(await m.comenzi.accepta("d1"), { ok: false, mesaj: MESAJ_FARA_RASPUNS, revizie: 10 });
   opreste();
 });
 
@@ -849,7 +851,7 @@ test("problema 330: anularea unei decizii cu o mutare anulabilă și o notificar
 
 // --- Comenzile modului și ale regulilor, păzite în magazin (B3) ---
 
-test("o schimbare de mod în zbor: a doua nu pleacă, iar starea în zbor se vede și după ce pagina revine", async () => {
+test("o schimbare de mod în zbor: a doua nu pleacă, iar starea în zbor se vede și după ce pagina revine", { timeout: 2000 }, async () => {
   const c = ceas();
   const r = retea();
   let raspunde: (x: unknown) => void = () => {};
@@ -874,7 +876,7 @@ test("o schimbare de mod în zbor: a doua nu pleacă, iar starea în zbor se ved
   opreste2();
 });
 
-test("ștergerea unei reguli în zbor: a doua nu pleacă, iar rândul arată „Se șterge…” și după revenire", async () => {
+test("ștergerea unei reguli în zbor: a doua nu pleacă, iar rândul arată „Se șterge…” și după revenire", { timeout: 2000 }, async () => {
   const c = ceas();
   const r = retea();
   let raspunde: (x: unknown) => void = () => {};
@@ -896,4 +898,140 @@ test("ștergerea unei reguli în zbor: a doua nu pleacă, iar rândul arată „
   assert.deepEqual(m.stare().reguliInZbor, []);
   assert.equal(m.stare().reguli.length, 0);
   opreste2();
+});
+
+// --- Runda 2 ---
+
+test("F2: o comandă eșuată poartă revizia deciziei de atunci, ca mesajul să plece când vine una mai nouă", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const zbor = creeazaZbor();
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  r.comanda = () => ({ ok: false, cod: "timp", text: "Serverul nu a răspuns la timp. Încearcă din nou." });
+  const rasp = await zbor.ruleaza("d1", "accepta", () => m.comenzi.accepta("d1"));
+  assert.deepEqual(rasp, { ok: false, mesaj: "Serverul nu a răspuns la timp. Încearcă din nou.", revizie: 10 });
+  const d10 = m.stare().decizii[0];
+  assert.equal(eroareDecizie(zbor.stare(), d10), "Serverul nu a răspuns la timp. Încearcă din nou.");
+  // Serverul face acceptul mai târziu; decizia vine pe flux cu o revizie nouă: mesajul nu mai stă lângă ea.
+  r.pe()!.mesaj("decision", { ...deciziaApi(11, "applied"), id: "d1" });
+  await gol();
+  const d11 = m.stare().decizii.find((d) => d.id === "d1")!;
+  assert.equal(d11.revizie, 11);
+  assert.equal(eroareDecizie(zbor.stare(), d11), null);
+  opreste();
+});
+
+test("modul: două cereri în același moment, pleacă una; după răspuns (și după un eșec) paza se ridică", { timeout: 2000 }, async () => {
+  const c = ceas();
+  const r = retea();
+  let raspunde: (x: unknown) => void = () => {};
+  r.comanda = () => new Promise((g) => (raspunde = g));
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.cereri.length = 0;
+  const a = m.comenzi.schimbaModul("oprit");
+  const b = m.comenzi.schimbaModul("autonom");
+  assert.deepEqual(await b, { ok: false, mesaj: "", anulat: true });
+  await gol();
+  assert.deepEqual(r.cereri, ["POST /api/server/agent/mod"]);
+  raspunde({ ok: false, cod: "server", text: "Serverul a răspuns cu o eroare. Încearcă din nou." });
+  assert.deepEqual(await a, { ok: false, mesaj: "Serverul a răspuns cu o eroare. Încearcă din nou." });
+  assert.equal(m.stare().modInZbor, null);
+  const d = m.comenzi.schimbaModul("autonom");
+  await gol();
+  assert.equal(r.cereri.length, 2, "după un eșec, următoarea pleacă");
+  raspunde({ ok: true, mod: "autonom", stare: { fel: "activ" } });
+  assert.deepEqual(await d, { ok: true });
+  opreste();
+});
+
+test("regulile: aceeași regulă de două ori în același moment pleacă o dată; alta pleacă alături", { timeout: 2000 }, async () => {
+  const c = ceas();
+  const r = retea();
+  const raspunsuri: ((x: unknown) => void)[] = [];
+  r.comanda = () => new Promise((g) => raspunsuri.push(g));
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.cereri.length = 0;
+  const a = m.comenzi.stergeRegula("r1");
+  const b = m.comenzi.stergeRegula("r1");
+  const alta = m.comenzi.stergeRegula("r2");
+  assert.deepEqual(await b, { ok: false, mesaj: "", anulat: true });
+  await gol();
+  assert.deepEqual(r.cereri, ["DELETE /api/server/agent/reguli/r1", "DELETE /api/server/agent/reguli/r2"]);
+  assert.deepEqual(m.stare().reguliInZbor, ["r1", "r2"]);
+  for (const g of raspunsuri) g({ ok: true });
+  assert.deepEqual(await a, { ok: true });
+  assert.deepEqual(await alta, { ok: true });
+  assert.deepEqual(m.stare().reguliInZbor, []);
+  opreste();
+});
+
+test("răspunsul modului e mai nou decât o citire pornită înainte: citirea nu întoarce modul vechi", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  assert.equal(m.stare().mod, "supravegheat");
+  let raspundeCitirea: (x: InstantaneuAgent) => void = () => {};
+  r.tablou = () => new Promise((g) => (raspundeCitirea = g));
+  await c.treci(BATAIE_MS); // fluxul nu e deschis: bătaia citește tot, iar serverul întârzie
+  r.comanda = () => ({ ok: true, mod: "autonom", stare: { fel: "activ" } });
+  assert.deepEqual(await m.comenzi.schimbaModul("autonom"), { ok: true });
+  assert.equal(m.stare().mod, "autonom");
+  raspundeCitirea(instantaneu([decizie("d1", 10)], 10));
+  await gol();
+  assert.equal(m.stare().mod, "autonom", "citirea de dinainte are modul vechi");
+  opreste();
+});
+
+test("o citire adunată cât alta era pe drum nu mai pleacă după ce nimeni nu mai ascultă", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  let raspundeCitirea: (x: InstantaneuAgent) => void = () => {};
+  r.tablou = () => new Promise((g) => (raspundeCitirea = g));
+  r.pe()!.mesaj("operations_updated", { as_of: "2025-07-12T18:41:01Z", topics: ["gate_staffing"] });
+  await gol();
+  r.pe()!.mesaj("operations_updated", { as_of: "2025-07-12T18:41:02Z", topics: ["operations"] }); // se adună
+  await gol();
+  r.cereri.length = 0;
+  opreste();
+  raspundeCitirea(instantaneu([decizie("d1", 10)], 10));
+  await gol();
+  await c.treci(RAR_MS);
+  assert.deepEqual(r.cereri.filter((x) => x.startsWith("tablou")), [], "citirea adunată nu pleacă");
+});
+
+test("o listă cu aceeași revizie ca cea știută nu e o golire: o decizie venită pe flux, mai nouă, rămâne", async () => {
+  const c = ceas();
+  const r = retea();
+  r.tablou = () => instantaneu([decizie("d1", 40), decizie("d2", 51, "aplicata", 40)], 51);
+  r.dupa = () => {
+    throw new Error("rețea"); // punerea la zi nu reușește: revizia știută rămâne a listei (51)
+  };
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  r.pe()!.mesaj("decision", deciziaApi(52)); // pe flux, o decizie mai nouă decât lista
+  await gol();
+  assert.ok(m.stare().decizii.some((d) => d.id === ID_API));
+  r.pe()!.inchis();
+  await c.treci(BATAIE_MS); // lista vine din nou, tot la revizia 51
+  assert.ok(m.stare().decizii.some((d) => d.id === ID_API), "nu e o golire: decizia de pe flux rămâne");
+  assert.deepEqual(stari(m.stare()).filter((x) => x.startsWith("d")), ["d2@51:aplicata", "d1@40:propusa"]);
+  opreste();
 });

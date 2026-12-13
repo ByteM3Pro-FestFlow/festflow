@@ -6,6 +6,7 @@ import { FlaskConical, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { tintaFocus } from "@/lib/agent/flux";
+import { TEXT_FARA_PIN } from "@/lib/agent/mod";
 import { useAgent } from "@/lib/agent/use-agent";
 import { chat } from "@/lib/agent/use-chat";
 import { ChatAgent, ID_CHAT } from "./chat";
@@ -134,6 +135,8 @@ export function PaginaAgent({
             </Button>
           }
         />
+        {/* Doar când serverul panoului spune că nu are PIN; până la prima citire nu se știe și nu apare. */}
+        {tablou.cerePin === false && <p className="mt-1.5 px-1 text-xs text-muted-foreground">{TEXT_FARA_PIN}</p>}
       </div>
       {tablou.stare.fel === "necitit" ? (
         // Până la prima citire nu se arată nimic ca zero sau ca „nicio poartă”.
