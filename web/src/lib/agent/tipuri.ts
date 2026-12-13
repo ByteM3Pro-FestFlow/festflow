@@ -121,6 +121,48 @@ export type TreiScoruri = {
   /** Adevărat când tabloul operațional nu mai vine: cifrele sunt ultimele primite, nu cele de acum. */
   vechi?: boolean;
 };
+/** Rolul unui angajat din tabloul operațional; `alt` pentru un rol pe care panoul nu îl cunoaște încă. */
+export type RolAngajat = "poarta" | "paza" | "medical" | "alt";
+/**
+ * Un loc din tabloul operațional și oamenii lui (`PostStaffing`). Toate cifrele vin calculate de server; `lipsa` este
+ * `necesar − prezenți − pe drum`, niciodată sub zero. `loc.fel` este `necunoscut` pentru un fel de loc nou, păstrat
+ * doar când serverul îi dă un nume.
+ */
+export type Post = {
+  loc: { fel: Loc["fel"] | "necunoscut"; id: string; nume: string };
+  /** De ce e nevoie de oameni aici, cum o scrie serverul. */
+  eticheta?: string;
+  necesar: number;
+  prezenti: number;
+  peDrum: number;
+  /** Câți dintre cei de la post sau de pe drum au fost trimiși printr-o comandă. */
+  fixati: number;
+  lipsa: number;
+  /** 0..1, după regulile dispecerului. */
+  gravitate: number;
+  /** De când e nevoie de oameni aici, pe ceasul serii, în ms. */
+  deLaMs?: number;
+  /** Cifrele din spatele nevoii, ca text, cum le scrie serverul (doar ce măsoară centrul de operațiuni). */
+  detaliu?: string;
+  /** Oamenii locului pe roluri: `cati` = prezenți + pe drum. */
+  peRoluri: { rol: RolAngajat; cati: number }[];
+};
+/** Angajații unui rol aflați în tură; `liberi` și `fixati` sunt părți din `total`. */
+export type Rezerva = { rol: RolAngajat; total: number; liberi: number; fixati: number };
+/**
+ * Personalul din tabloul operațional al serverului (`GET .../operations`). `fara_date`: tabloul nu a mai sosit de
+ * `minute` minute (`null` când serverul nu a primit niciunul); cifrele sunt atunci ultimele știute și nu se arată.
+ * `necitite`: rândurile care nu au forma contractului și au fost lăsate deoparte.
+ */
+export type PosturiServer = {
+  stare: { fel: "ok" } | { fel: "fara_date"; minute: number | null };
+  /** Momentul tabloului pe ceasul serii, în ms; `null` înainte de primul tablou. */
+  laMs: number | null;
+  simulat: boolean;
+  posturi: Post[];
+  rezerva: Rezerva[];
+  necitite: number;
+};
 /** O regulă permanentă dată agentului de om. */
 export type Regula = { id: string; text: string; adaugataLa: string };
 /** Părțile paginii care se citesc separat de pe server; fiecare poate lipsi fără să le strice pe celelalte. */
@@ -131,6 +173,8 @@ export type TablouAgent = {
   porti: PoartaPersonal[];
   scor: TreiScoruri | null;
   reguli: Regula[];
+  /** Personalul din tabloul operațional: datele sau de ce lipsesc; `null` cât nu a fost citit. */
+  posturi: Parte<PosturiServer> | null;
   oraSerii: string;
   /** Ceasul serii pus la zi în pagină (o dată pe secundă), pentru termenele propunerilor; `null` cât nu se știe. */
   ceas: CeasSerii | null;
@@ -165,6 +209,7 @@ export type InstantaneuAgent = {
   porti?: Parte<PoartaPersonal[]>;
   scor?: Parte<TreiScoruri | null>;
   reguli?: Parte<Regula[]>;
+  posturi?: Parte<PosturiServer>;
 };
 /** `anulat`: omul a renunțat la comandă (în fereastra PIN-ului); nimic nu a plecat și nu e nimic de spus. */
 export type Raspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true };

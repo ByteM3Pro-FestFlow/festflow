@@ -18,9 +18,13 @@ import type {
   Loc,
   ModAgent,
   PoartaPersonal,
+  Post,
+  PosturiServer,
   RandRezultat,
   Regula,
+  Rezerva,
   Rezultat,
+  RolAngajat,
   Scor,
   StareActiune,
   StareAgent,
@@ -452,6 +456,100 @@ export function scorDinApi(x: unknown): Mapat<{ scor: TreiScoruri | null; simula
   });
 }
 
+// --- Personalul din tabloul operațional ----------------------------------------------------------------------------
+
+const ROLURI: Record<S["StaffRole"], RolAngajat> = { gate: "poarta", security: "paza", medical: "medical" };
+/** Un rol pe care panoul nu îl cunoaște încă rămâne, ca „alt rol”: angajații lui tot se numără. */
+const rol = (r: unknown): RolAngajat => din(ROLURI, r) ?? "alt";
+
+/** Un număr de angajați: întreg și nenegativ, cum cere contractul. */
+const angajati = (x: unknown): x is number => numar(x) && Number.isInteger(x) && x >= 0;
+/** Un text opțional al serverului: lipsă, `null` sau gol înseamnă că nu e. */
+const textOptional = (x: unknown): string | undefined => (text(x) && x.trim() ? x : undefined);
+
+/** `PostStaffing`; `null` când rândul nu are forma contractului sau locul nu poate fi numit. */
+function post(p: unknown, numeLoc?: NumeLoc): Post | null {
+  if (
+    !obiect(p) ||
+    !obiect(p.place) ||
+    !text(p.place.kind) ||
+    !text(p.place.id) ||
+    !angajati(p.required) ||
+    !angajati(p.present) ||
+    !angajati(p.en_route) ||
+    !angajati(p.pinned) ||
+    !angajati(p.shortfall) ||
+    !numar(p.severity) ||
+    p.severity < 0 ||
+    p.severity > 1 ||
+    !optional(p.label, text) ||
+    !optional(p.detail, text) ||
+    !optional(p.since, moment) ||
+    !lista(p.staff) ||
+    !p.staff.every((r) => obiect(r) && text(r.role) && angajati(r.present) && angajati(r.en_route))
+  )
+    return null;
+  const fel = din(LOCURI, p.place.kind);
+  const numeServer = textOptional(p.place.name);
+  const eticheta = textOptional(p.label);
+  // Un fel de loc nou rămâne doar dacă serverul îi dă un nume: altfel pagina n-ar avea ce scrie pe card.
+  const nume = fel ? (numeServer ?? numeLoc?.(fel, p.place.id) ?? p.place.id) : (numeServer ?? eticheta);
+  if (nume === undefined) return null;
+  const detaliu = textOptional(p.detail);
+  return {
+    loc: { fel: fel ?? "necunoscut", id: p.place.id, nume },
+    ...(eticheta !== undefined && { eticheta }),
+    necesar: p.required,
+    prezenti: p.present,
+    peDrum: p.en_route,
+    fixati: p.pinned,
+    lipsa: p.shortfall,
+    gravitate: p.severity,
+    ...(moment(p.since) && { deLaMs: Date.parse(p.since) }),
+    ...(detaliu !== undefined && { detaliu }),
+    peRoluri: (p.staff as J[]).map((r) => ({ rol: rol(r.role), cati: (r.present as number) + (r.en_route as number) })),
+  };
+}
+
+/** `StaffPool`; `null` când rândul nu are forma contractului. */
+function rezerva(r: unknown): Rezerva | null {
+  if (!obiect(r) || !text(r.role) || !angajati(r.total) || !angajati(r.free) || !angajati(r.pinned)) return null;
+  return { rol: rol(r.role), total: r.total, liberi: r.free, fixati: r.pinned };
+}
+
+/**
+ * Personalul din `Operations`: posturile și rezerva pe roluri. Un rând care nu are forma contractului se lasă deoparte
+ * și se numără, ca la decizii. Doar câmpurile de mai sus trec: un câmp în plus (de exemplu un număr de vizitatori) nu
+ * ajunge în browser. `status` altul decât `ok` înseamnă că tabloul nu mai vine: „fără date”, cu vârsta lui în minute.
+ */
+export function posturiDinApi(x: unknown, numeLoc?: NumeLoc): Mapat<PosturiServer> {
+  if (!obiect(x) || !text(x.status) || typeof x.simulated !== "boolean" || !lista(x.posts) || !lista(x.staff_pool))
+    return gresit("tabloul operațional nu are forma contractului");
+  let necitite = 0;
+  const posturi: Post[] = [];
+  for (const p of x.posts) {
+    const m = post(p, numeLoc);
+    if (m) posturi.push(m);
+    else necitite++;
+  }
+  const rezerve: Rezerva[] = [];
+  for (const r of x.staff_pool) {
+    const m = rezerva(r);
+    if (m) rezerve.push(m);
+    else necitite++;
+  }
+  const varsta = numar(x.age_seconds) && x.age_seconds >= 0 ? x.age_seconds : null;
+  return bun({
+    // Statusul se citește închis la eroare: doar `ok` lasă cifrele să se vadă.
+    stare: x.status === "ok" ? { fel: "ok" } : { fel: "fara_date", minute: varsta === null ? null : Math.max(1, Math.floor(varsta / 60)) },
+    laMs: moment(x.as_of) ? Date.parse(x.as_of) : null,
+    simulat: x.simulated,
+    posturi,
+    rezerva: rezerve,
+    necitite,
+  });
+}
+
 // --- Regulile ------------------------------------------------------------------------------------------------------
 
 /** `PolicyList`, în ordinea în care au fost adăugate. Ora este pe ceasul real (`created_at`), ca în contract. */
@@ -468,8 +566,8 @@ export type MesajAgent =
   /** O decizie care nu are forma contractului: pagina o numără, nu o arată. */
   | { fel: "decizie_necitita"; id: string | null }
   | { fel: "agent"; mod: ModAgent; stare: StareAgent }
-  /** `golite`: seara a fost luată de la capăt, deciziile s-au șters. `porti`, `scor`: de recitit. */
-  | { fel: "operatiuni"; golite: boolean; porti: boolean; scor: boolean }
+  /** `golite`: seara a fost luată de la capăt, deciziile s-au șters. `porti`, `scor`, `posturi`: de recitit. */
+  | { fel: "operatiuni"; golite: boolean; porti: boolean; scor: boolean; posturi: boolean }
   | { fel: "ceas"; ceas: CeasSerii };
 
 /** Numele mesajelor din fluxul live care privesc secțiunea „Agent”. */
@@ -494,7 +592,8 @@ export function mesajDinApi(nume: string, date: unknown, ctx: Context): MesajAge
     case "operations_updated": {
       if (!obiect(date) || !lista(date.topics)) return null;
       const t = date.topics;
-      return { fel: "operatiuni", golite: t.includes("decisions"), porti: t.includes("gate_staffing") || t.includes("operations"), scor: t.includes("operations") };
+      const op = t.includes("operations");
+      return { fel: "operatiuni", golite: t.includes("decisions"), porti: t.includes("gate_staffing") || op, scor: op, posturi: op };
     }
     case "clock": {
       const m = ceasDinApi(date);
