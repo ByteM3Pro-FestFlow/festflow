@@ -179,7 +179,7 @@ def opening(request: Request) -> str:
 
 def document_of(request: Request) -> dict:
     """Documentul din primul mesaj, așa cum l-a primit modelul."""
-    return json.loads(request.messages[0]["content"].split("\n", 2)[2])
+    return json.loads(request.messages[0]["content"].partition("Starea de acum:\n")[2])
 
 
 def quoted(sentence: str) -> str:
@@ -363,7 +363,12 @@ def test_the_model_reads_the_prompt_the_tools_the_trigger_and_the_rendered_conte
     assert request.tools == agent_tools.TOOLS
     [first] = request.messages
     assert first["role"] == "user"
-    sentence, heading, document = first["content"].split("\n", 2)
+    sentence, line, heading, document = first["content"].split("\n", 3)
+    # Ora de acum, în ora locală a evenimentului (iulie, UTC+03:00) lângă același moment în UTC.
+    assert line == (
+        "Ceasul evenimentului: acum este 21:30, ora locală (Europe/Bucharest, UTC+03:00); "
+        f"același moment în UTC este {START}."
+    )
     assert heading == "Starea de acum:"
     # Documentul este cel scris de `render`: JSON cu cheile sortate, fără nimic după el.
     parsed = json.loads(document)
@@ -373,6 +378,29 @@ def test_the_model_reads_the_prompt_the_tools_the_trigger_and_the_rendered_conte
     # Propoziția numește problema cu textul din document (sau cu id-ul ei), nu cu altceva.
     assert parsed["problems"][0]["summary"] == GATE_SUMMARY
     assert names_problem(sentence, "nouă", GATE_SUMMARY, PROBLEM)
+
+
+def test_the_cached_prefix_stays_the_same_and_only_the_clock_line_moves(evening):
+    first = Model(reply(nothing()))
+    step(evening, first)
+    set_clock(evening, after(600))
+    second = Model(reply(nothing("Nimic nou.")))
+    step(evening, second)
+    [one], [two] = first.requests, second.requests
+    # Promptul de sistem și uneltele (prefixul păstrat în cache) sunt aceiași octeți.
+    assert (one.system, one.tools) == (two.system, two.tools)
+    assert (one.system, one.tools) == (agent_tools.SYSTEM_PROMPT, agent_tools.TOOLS)
+    lines = [request.messages[0]["content"].split("\n")[1] for request in (one, two)]
+    assert lines == [
+        (
+            "Ceasul evenimentului: acum este 21:30, ora locală (Europe/Bucharest, UTC+03:00); "
+            "același moment în UTC este 2025-07-12T18:30:00Z."
+        ),
+        (
+            "Ceasul evenimentului: acum este 21:40, ora locală (Europe/Bucharest, UTC+03:00); "
+            "același moment în UTC este 2025-07-12T18:40:00Z."
+        ),
+    ]
 
 
 def test_the_same_decision_is_only_proposed_in_supervised_mode(evening, database):
@@ -1100,8 +1128,8 @@ def test_the_heartbeat_fires_after_600_event_seconds(evening, database):
     model = Model(reply(nothing("Nimic nou.")))
     decision = step(evening, model)
     assert model.requests[0].messages[0]["content"].startswith(
-        "Declanșator: verificarea periodică.\nStarea de acum:\n"
-    )
+        "Declanșator: verificarea periodică.\nCeasul evenimentului: acum este "
+    ) and "\nStarea de acum:\n" in model.requests[0].messages[0]["content"]
     assert decision.trigger.model_dump(exclude_none=True) == {"kind": "heartbeat"}
     # Fără problemă declanșatoare și fără dovezi citate: nicio dovadă.
     assert decision.evidence == []
@@ -1606,7 +1634,7 @@ def test_five_phones_and_a_peak_of_nine_never_reach_the_model_or_the_decision(
     assert model.calls == 3
     # Fiecare octet trimis modelului, în toate rundele: promptul, uneltele, mesajele.
     for request in model.requests:
-        document = json.loads(request.messages[0]["content"].split("\n", 2)[2])
+        document = json.loads(request.messages[0]["content"].partition("Starea de acum:\n")[2])
         [beraria] = [row for row in document["zones"] if row["id"] == "beraria"]
         assert beraria["people"] == {"hidden": True} and "ratio" not in beraria
         assert document["forecast"]["peak"]["people"] == {"hidden": True}

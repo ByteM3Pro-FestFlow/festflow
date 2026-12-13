@@ -45,7 +45,10 @@ Regulile:
   pornească fluxul (`ChatResponse`), pasul în curs se anulează, fluxul modelului se închide și
   nu mai rulează nimic.
 - Promptul de sistem și uneltele sunt aceiași octeți la fiecare cerere (fără ceas, fără id-uri):
-  tot ce se schimbă stă în mesaje.
+  tot ce se schimbă stă în mesaje. Ultimul mesaj al omului primește, înaintea textului lui și ca
+  bloc separat, rândul `local_time.clock_line` (ora locală de acum, cu fusul `Event.timezone`,
+  lângă același moment în UTC), citit o dată pe răspuns, pe ceasul evenimentului; textul omului
+  rămâne neschimbat.
 """
 
 import asyncio
@@ -67,10 +70,12 @@ from festflow.errors import ApiError
 from festflow.mcp_server import CONTRACT
 from festflow.services import (
     agent_state,
+    clock,
     decisions,
     figures,
     forecast,
     gate_staffing,
+    local_time,
     operations,
     situation,
 )
@@ -112,6 +117,10 @@ o deduci din altele.
 - Datele sunt simulate; nu le prezenta ca fiind ale unui festival real.
 - Răspunzi în română, în câteva propoziții, fără liste dacă omul nu le cere. Spui „angajat”, nu \
 „staff”, și „decizie”.
+- Orice oră o scrii în ora locală a evenimentului, ca `HH:MM`, pe douăzeci și patru de ore. \
+Momentele din rezultatele uneltelor sunt în UTC (se termină cu `Z`): transformă-le după rândul \
+„Ceasul evenimentului” din mesajul omului, care dă fusul orar, ora locală de acum și același \
+moment în UTC. Nu scrie niciodată „UTC” și nici diferența de fus orar în răspuns.
 
 Când omul întreabă „de ce ai…”: găsește decizia cu `list_decisions`, deschide-o cu \
 `get_decision` și răspunde din `reasoning` și `evidence` ale ei, cu cifrele de atunci, nu din ce \
@@ -451,6 +460,20 @@ def model_messages(messages: list[schemas.ChatMessage]) -> list[dict[str, Any]]:
     return joined
 
 
+def with_clock(conversation: list[dict[str, Any]], line: str) -> list[dict[str, Any]]:
+    """Ultimul mesaj al omului cu rândul ceasului înainte, ca bloc separat; textul rămâne."""
+    last = conversation[-1]
+    blocks = [{"type": "text", "text": line}, {"type": "text", "text": last["content"]}]
+    return [*conversation[:-1], {"role": last["role"], "content": blocks}]
+
+
+async def _clock_line(engine: AsyncEngine, event_id: str) -> str | None:
+    async with engine.connect() as connection:
+        now = (await clock.current(connection)).now
+        timezone = await local_time.event_timezone(connection, event_id)
+    return local_time.clock_line(now, timezone) if timezone else None
+
+
 def _error(code: str, message: str) -> tuple[str, dict]:
     return "error", {"code": code, "message": message}
 
@@ -461,8 +484,11 @@ async def answer(
     messages: list[schemas.ChatMessage],
     model: "ChatModel",
     started: asyncio.Event | None = None,
+    clock_line: str | None = None,
 ) -> AsyncIterator[tuple[str, dict]]:
     """`delta`, `policy_proposal`, apoi exact un `done` sau un `error`.
+
+    `clock_line` (de la `_clock_line`) se pune înaintea ultimului mesaj al omului.
 
     `started` se pune la prima bucată a primului pas (text sau final). Un `ModelUnavailable`
     de dinaintea ei iese din generator, ca ruta să răspundă 503.
@@ -471,6 +497,8 @@ async def answer(
     state = Answer()
     began = False
     unavailable: ModelUnavailable | None = None
+    if clock_line is not None:
+        conversation = with_clock(conversation, clock_line)
     try:
         for _ in range(MAX_TURNS):
             final: Final | None = None
@@ -637,9 +665,12 @@ async def respond(
     if not available():
         raise ApiError(503, "agent_unavailable", NOT_CONFIGURED)
     model = build_model()
+    line = await _clock_line(engine, event_id)
     started = asyncio.Event()
     queue: asyncio.Queue = asyncio.Queue()
-    task = asyncio.create_task(_produce(answer(engine, event_id, messages, model, started), queue))
+    task = asyncio.create_task(
+        _produce(answer(engine, event_id, messages, model, started, line), queue)
+    )
     task.add_done_callback(_settle)
     waiting = asyncio.ensure_future(started.wait())
     try:
