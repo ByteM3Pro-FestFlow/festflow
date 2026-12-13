@@ -1,0 +1,10 @@
+{
+  "id": "5d0c7a52-9e1b-4f3a-8a64-1c2d3e4f5a06",
+  "device_id": "3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10",
+  "type": "approach",
+  "occurred_at": "2025-07-12T17:41:00Z",
+  "time_basis": "event",
+  "distance_m": 640,
+  "eta_seconds": 420,
+  "approach_zone_id": "apropiere-vest"
+}

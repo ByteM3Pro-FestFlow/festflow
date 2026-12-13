@@ -2,6 +2,8 @@ name = "Seara grea"
 description = "Seara cu cele mai multe peripeții, pentru agentul de operațiuni: 6.000 de oameni din program, șapte acte și șaisprezece necazuri, câte două-trei deodată. Fiecare dintre cele zece acțiuni ale agentului este răspunsul bun undeva: două valuri la porți diferite, o poartă uitată închisă, baruri fără personal și un bar închis, Berăria uitată închisă, o alee blocată, o zonă de promovat, o urgență fără medic aproape și dispecerul automat care se oprește. Ceasul merge la 24× în primele minute ale fiecărui act, la 72× între ele și la 240× înainte de 18:05 și după 00:25."
 
 [settings]
+# Telefoanele de pe drum numesc zona de apropiere prin care trec (map/README.md).
+approach_zones = true
 people = 6000
 dispatcher = true
 # Un culoar scanează biletul și verifică bagajul: 12 oameni pe minut, nu 25, deci un tren

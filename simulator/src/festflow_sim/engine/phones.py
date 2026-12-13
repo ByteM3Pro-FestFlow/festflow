@@ -231,21 +231,26 @@ class PhoneMixin:
                 }
             )
 
-    def _emit_approach(self, a, distance: int, eta: int) -> None:
+    def _emit_approach(self, a, distance: int, eta: int, zone_id: str | None = None) -> None:
+        """A distance ring crossed, or an approach zone entered (`zone_id`): the key is
+        there only inside a zone, and no position ever leaves the phone out here."""
         self.ev_counts["approach"] += 1
         self.EVN[a.id] += 1
+        if zone_id is not None:
+            self.approach_zone_phones[zone_id] = self.approach_zone_phones.get(zone_id, 0) + 1
         if self.emit:
-            self._sink().append(
-                {
-                    "id": self._uuid(),
-                    "device_id": a.device_id,
-                    "type": "approach",
-                    "occurred_at": self.iso(),
-                    "time_basis": "event",
-                    "distance_m": int(distance),
-                    "eta_seconds": int(eta),
-                }
-            )
+            event = {
+                "id": self._uuid(),
+                "device_id": a.device_id,
+                "type": "approach",
+                "occurred_at": self.iso(),
+                "time_basis": "event",
+                "distance_m": int(distance),
+                "eta_seconds": int(eta),
+            }
+            if zone_id is not None:
+                event["approach_zone_id"] = zone_id
+            self._sink().append(event)
 
     def _phone_depart(self, a) -> None:
         """The phone left the site: close whatever visit it still had open."""
