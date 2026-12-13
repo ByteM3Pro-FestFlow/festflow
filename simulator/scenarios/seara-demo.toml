@@ -2,6 +2,8 @@ name = "Seara demo"
 description = "Seara de 12 iulie, 6.000 de oameni și două marionete: rețea căzută, trafic pe drum spre A$AP Rocky și un artist întârziat. Încetinește singură la momentele de arătat."
 
 [settings]
+# Telefoanele de pe drum numesc zona de apropiere prin care trec (map/README.md).
+approach_zones = true
 people = 6000
 
 # Marionetele echipei, pe hartă de la 17:00. Se trag din panoul FestFlow (cu --publish)

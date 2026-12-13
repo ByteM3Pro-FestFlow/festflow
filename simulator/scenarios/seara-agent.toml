@@ -2,6 +2,8 @@ name = "Seara agentului"
 description = "Seara pe care o urmărește agentul de operațiuni, peste dispecerul automat: 6.000 de oameni din program și șase momente. 18:40, se anunță un tren spre Acces rapid Est; 19:45, Acces rapid Vest se blochează când sosesc oamenii pentru Oscar; 20:40, două baruri din Arena rămân cu câte un singur barman până la 21:15; 21:35, Muzeul Planetelor pierde public; 22:45, Lil Tecca cântă într-o Arena tot mai plină, fără niciun medic, iar la 23:00 urmează o urgență medicală acolo; 23:40, A$AP Rocky întârzie. Ceasul merge la 24× în prima parte a momentelor 1, 2, 3 și 5 (18:38–19:12, 19:43–20:12, 20:38–21:00, 22:43–23:15) și cât panoul vede scăderea din momentul 4 (21:55–22:20), la 72× între ele, deci și în momentul 6, și la 240× înainte de 18:30 și după 00:30."
 
 [settings]
+# Telefoanele de pe drum numesc zona de apropiere prin care trec (map/README.md).
+approach_zones = true
 people = 6000
 dispatcher = true
 # Un culoar scanează biletul și verifică bagajul: 12 oameni pe minut, nu 25, deci un tren

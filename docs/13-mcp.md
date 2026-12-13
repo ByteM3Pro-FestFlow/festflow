@@ -61,7 +61,7 @@ Limitele nu stau în prompt. Fiecare acțiune propusă trece printr-un modul fă
 | Notificări către vizitatori | Una pe țintă la 15 minute ale serii și cel mult 6 pe oră a serii |
 | Culoarele de bază ale unei porți | Cel mult cu 2 peste valoarea de dinaintea primei schimbări a agentului (refuzul `max_gate_lanes`) |
 
-Valorile sunt cele specificate pentru taskul A6, care nu este încă în `main`; fiecare este o setare a backendului, iar sursa rămâne codul lui. Limitele refuză singure și o acțiune spre un loc necunoscut sau fără oameni liberi, când tabloul operațional o arată deja. Anularea cerută de om nu trece prin limite: ultimul cuvânt îl are simulatorul. O acțiune refuzată se întoarce la model ca eroare, ca să poată alege altceva, cu un număr maxim de încercări. Nicio cale nu execută o acțiune pe care modulul nu a aprobat-o.
+Valorile sunt cele specificate pentru taskul A6, care este în `main` (PR #386); fiecare este o setare a backendului, iar sursa rămâne codul lui. Limitele refuză singure și o acțiune spre un loc necunoscut sau fără oameni liberi, când tabloul operațional o arată deja. Anularea cerută de om nu trece prin limite: ultimul cuvânt îl are simulatorul. O acțiune refuzată se întoarce la model ca eroare, ca să poată alege altceva, cu un număr maxim de încercări. Nicio cale nu execută o acțiune pe care modulul nu a aprobat-o.
 
 Dacă ceasul serii a înaintat prea mult cât a gândit modelul, decizia se verifică din nou pe cifrele proaspete înainte de execuție. Dacă API-ul Claude nu răspunde, agentul notează eroarea, apare ca fiind în pauză și încearcă din nou la următorul declanșator; dispecerul merge mai departe.
 
@@ -109,11 +109,11 @@ Backendul ține el însuși bucla, peste API-ul Claude, pentru că acțiunile tr
 | `CONTROL_PIN` | Serverul panoului web | PIN-ul operatorului. Panoul îl cere la fiecare comandă către agent (acceptă, respinge, anulează, modul, ștergerea unei reguli); citirea nu îl cere. Fără el, comenzile trec. 10 cifre sau mai multe |
 | `FESTFLOW_OPERATIONS` | Simulator | `1` trimite tabloul operațional la backend și aplică comenzile din coada lui. Fără el, agentul nu are ce citi și comenzile lui nu ajung în seară |
 
-Agentul are nevoie și de `AGENT_ENABLED=1`, și de cheie. Codul agentului, cu modelul fixat și cu citirea acestor variabile, este pe ramurile backendului și nu este încă în `main`; `AGENT_UI` este citit deja de panoul din `main`.
+Agentul are nevoie și de `AGENT_ENABLED=1`, și de cheie. Codul agentului, cu modelul fixat și cu citirea acestor variabile, este în `main` (PR #386), iar `AGENT_UI` este citit de panoul din `main`. Cât de des cheamă agentul modelul se reglează cu `AGENT_HEARTBEAT_SECONDS` și `AGENT_MIN_GAP_SECONDS`, în secunde ale serii; la o viteză mare a serii răspunsul modelului sosește cu multe minute ale serii întârziere, deci un demo cu agentul se rulează la viteze mici.
 
 ### Endpoint-urile din contractul C1
 
-Contractul C1 este în `main`; sursa rămâne `contracts/openapi.yaml`, iar regulile lui sunt în `contracts/README.md`, „Operațiuni și agent”. Backendul le implementează pe rând (taskurile A din `docs/01-semifinala.md`); în `main` răspund deocamdată primele patru rânduri de mai jos (tabloul operațional, coada de comenzi a simulatorului și necesarul pe porți), împreună cu mesajul live `operations_updated`; situația, deciziile, modul, regulile și chatul încă nu.
+Contractul C1 este în `main`; sursa rămâne `contracts/openapi.yaml`, iar regulile lui sunt în `contracts/README.md`, „Operațiuni și agent”. Backendul le implementează pe rând (taskurile A din `docs/01-semifinala.md`); în `main` răspund toate rândurile de mai jos: tabloul operațional, coada de comenzi a simulatorului, necesarul pe porți, situația, deciziile, modul, regulile și chatul, împreună cu mesajul live `operations_updated`.
 
 | Endpoint | La ce folosește |
 | --- | --- |

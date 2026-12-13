@@ -286,6 +286,17 @@ Agentul poate anunța vizitatorii: „Muzeul Planetelor este liber acum”, „b
 
 Câmpurile și refuzurile sunt în `PROTOCOL.md`, „Notificări către vizitatori”.
 
+### Zonele de apropiere
+
+Pe drum, telefoanele cu bilet trimit `approach` la fiecare inel de distanță (5, 4, 3, 2 și 1 km). Cu setarea `approach_zones` pornită, numesc și zona de apropiere prin care trec, în `approach_zone_id`, deci backendul află spre ce intrare vine fiecare (`map/README.md`, „Zonele de apropiere”).
+
+- **Unde este un om de pe drum.** Motorul nu ține o poziție în afara incintei, doar distanța până la poarta grupului. O zonă este deci bucata de drum dintre cel mai apropiat și cel mai depărtat metru al ei față de poartă: 360–904 m și 30–335 m la Vest, 378–941 m și 70–353 m la Est.
+- **Când pleacă evenimentul.** O singură dată pe zonă și pe telefon, la 20 m în interiorul zonei, cu distanța și timpul de drum din acel moment. Un grup care pornește din interiorul zonei depărtate o numește de unde pornește. Inelele se trec în afara oricărei zone (zonele se opresc înainte de 1 km), deci un eveniment de inel nu poartă niciodată zonă.
+- **Cine le numește.** 80% dintre grupuri vin pe un drum cu zone; restul rămân doar pe inele, ca un telefon cu precizie slabă sau venit pe alt drum. Partea de 80% este o presupunere a simulării.
+- **Nu schimbă seara.** Tragerile vin dintr-un generator separat: cu setarea pornită sau oprită, seara este aceeași om cu om, doar cu evenimente `approach` în plus (pe `seara-provocari`, 3.937 în loc de 2.820 până la 21:00).
+- **Unde este pornită.** În `seara-agent`, `seara-grea`, `seara-demo`, `seara-plina` și `seara-provocari`. Seara de aur (`seara-mica`) o ține oprită, deci fluxul ei de aur nu s-a schimbat.
+- **Ce lipsește:** un grup trimis la altă poartă după ce a numit o zonă (poartă închisă) nu își corectează zona; backendul îl vede intrând pe cealaltă poartă.
+
 ### Senzorii din incintă
 
 Unitatea reală din `sensors/` are două moduri, iar simulatorul le are pe amândouă, ca senzori virtuali:

@@ -2,6 +2,15 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: zonele de apropiere, pe hartă și în motor (#102, #105)
+
+**Stare:** gata, cu teste. Harta are patru zone de apropiere, iar telefoanele virtuale le numesc pe drum.
+
+- **Harta:** un fel nou de element, `approach_zone` (`id`, `name`, `gate_id`), câte două zone pe fiecare intrare publică, late de cel puțin 100 m, în afara perimetrului și în ultimul inel. Regulile sunt în `festflow-sim map check`; descrierea, în `map/README.md`.
+- **Motorul:** cu setarea `approach_zones`, telefoanele cu bilet trimit un `approach` cu `approach_zone_id` când intră într-o zonă, o singură dată pe zonă. 80% dintre grupuri vin pe un drum cu zone (presupunere). Generator separat (`approach_rng`): seara rămâne aceeași om cu om.
+- **Scenarii:** pornită în `seara-agent`, `seara-grea`, `seara-demo`, `seara-plina`, `seara-provocari`; oprită în seara de aur, al cărei flux nu s-a schimbat. Reperele de scor nu s-au schimbat.
+- **Măsurat** pe `seara-provocari` până la 21:00: 3.937 de evenimente `approach` în loc de 2.820; restul cifrelor sunt identice.
+- **Ce lipsește:** grupul trimis la altă poartă după ce a numit o zonă nu își corectează zona; adevărul „câți vin spre fiecare poartă” nu este încă în `status`.
 ## 13 decembrie 2026: `seara-grea`, seara cu cele mai multe peripeții
 
 **Stare:** gata, cu teste și repere de scor.
