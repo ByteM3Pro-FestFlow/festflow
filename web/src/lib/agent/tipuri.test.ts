@@ -92,7 +92,30 @@ type STreiScoruri = {
   referinte: { faraDispecer: SScor; doarDispecer: SScor } | null;
   vechi?: boolean;
 };
-type SRegula = { id: string; text: string; adaugataLa: string };
+type SRegula = { id: string; text: string; sursa: "chat" | "panou" | null };
+type SRolAngajat = "poarta" | "paza" | "medical" | "alt";
+type SPost = {
+  loc: { fel: SLoc["fel"] | "necunoscut"; id: string; nume: string };
+  eticheta?: string;
+  necesar: number;
+  prezenti: number;
+  peDrum: number;
+  fixati: number;
+  lipsa: number;
+  gravitate: number;
+  deLaMs?: number;
+  detaliu?: string;
+  peRoluri: { rol: SRolAngajat; cati: number }[];
+};
+type SRezerva = { rol: SRolAngajat; total: number; liberi: number; fixati: number };
+type SPosturiServer = {
+  stare: { fel: "ok" } | { fel: "fara_date"; minute: number | null; aSosit: boolean };
+  laMs: number | null;
+  simulat: boolean;
+  posturi: SPost[];
+  rezerva: SRezerva[];
+  necitite: number;
+};
 type STablouAgent = {
   mod: SModAgent;
   stare: SStareAgent;
@@ -100,6 +123,7 @@ type STablouAgent = {
   porti: SPoartaPersonal[];
   scor: STreiScoruri | null;
   reguli: SRegula[];
+  posturi: SParte<SPosturiServer> | null;
   oraSerii: string;
   ceas: SCeasSerii | null;
   simulat: boolean;
@@ -121,6 +145,7 @@ type SInstantaneuAgent = {
   porti?: SParte<SPoartaPersonal[]>;
   scor?: SParte<STreiScoruri | null>;
   reguli?: SParte<SRegula[]>;
+  posturi?: SParte<SPosturiServer>;
   cerePin?: boolean;
 };
 type SRaspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true; revizie?: number };
@@ -149,6 +174,10 @@ const verificari = [
   egal<Egal<T.Scor, SScor>>(),
   egal<Egal<T.TreiScoruri, STreiScoruri>>(),
   egal<Egal<T.Regula, SRegula>>(),
+  egal<Egal<T.RolAngajat, SRolAngajat>>(),
+  egal<Egal<T.Post, SPost>>(),
+  egal<Egal<T.Rezerva, SRezerva>>(),
+  egal<Egal<T.PosturiServer, SPosturiServer>>(),
   egal<Egal<T.TablouAgent, STablouAgent>>(),
   egal<Egal<T.ParteTablou, SParteTablou>>(),
   egal<Egal<T.CeasSerii, SCeasSerii>>(),
@@ -175,6 +204,10 @@ const NUME = [
   "Scor",
   "TreiScoruri",
   "Regula",
+  "RolAngajat",
+  "Post",
+  "Rezerva",
+  "PosturiServer",
   "TablouAgent",
   "ParteTablou",
   "CeasSerii",

@@ -1,6 +1,6 @@
 // Ce au în comun rutele secțiunii „Agent” (`web/src/app/api/server/agent/`) și magazinul din browser: forma
 // răspunsurilor, verificarea id-urilor și textele de eroare. Pur, fără secrete și fără apeluri; rutele fac apelurile.
-import type { Decizie, ModAgent, StareAgent } from "./tipuri";
+import type { Decizie, ModAgent, Regula, StareAgent } from "./tipuri";
 
 /** Cum a răspuns serverul API, din punctul de vedere al unei rute: un status HTTP, timpul depășit sau nicio legătură. */
 export type Iesire = { fel: "raspuns"; status: number } | { fel: "timp" } | { fel: "retea" } | { fel: "forma" };
@@ -8,12 +8,19 @@ export type Iesire = { fel: "raspuns"; status: number } | { fel: "timp" } | { fe
 export type CodEroare =
   | "origine" | "oprit" | "pin" | "prea_mare" | "id" | "corp" | "nu_mai_merge" | "negasit" | "invalid" | "acces" | "timp" | "retea" | "server" | "forma"
   /** Nu vine de la o rută: omul a renunțat la comandă în fereastra PIN-ului. */
-  | "anulat";
+  | "anulat"
+  /** Chatul: agentul nu este disponibil (503 de la server). */
+  | "indisponibil"
+  /** Chatul: sunt deja prea multe conversații deschise în panou (429). */
+  | "ocupat"
+  /** O regulă nouă: sunt deja 20 (409 de la server). */
+  | "limita_reguli";
 export type Eroare = { ok: false; cod: CodEroare; text: string; decizie?: Decizie };
 export type RaspunsDecizie = { ok: true; decizie: Decizie } | Eroare;
 export type RaspunsMod = { ok: true; mod: ModAgent; stare: StareAgent } | Eroare;
 export type RaspunsRegula = { ok: true } | Eroare;
 export type RaspunsDecizii = { ok: true; decizii: Decizie[]; revizie: number; necitite: string[] } | Eroare;
+export type RaspunsRegulaNoua = { ok: true; regula: Regula } | Eroare;
 
 /** Comenzile pe o decizie: calea din panou și calea din contract. */
 export const COMENZI = { accepta: "accept", respinge: "reject", anuleaza: "undo" } as const;
@@ -50,6 +57,92 @@ export function revizieDinCerere(valoare: string | null): number | null {
   return Number(valoare);
 }
 
+/**
+ * Cât poate avea corpul unei cereri de chat, în octeți; cererea mai mare se refuză înainte de a fi citită. Încape orice
+ * conversație permisă de contract: 40 de mesaje × 4000 de caractere, fiecare scris în JSON în cel mult 6 octeți
+ * (`\u0001`), plus restul JSON-ului.
+ */
+export const LIMITA_CORP_CHAT = 1024 * 1024;
+const LIMITA_MESAJE = 40;
+const LIMITA_TEXT = 4000;
+const LIMITA_REGULA = 280;
+const ROL_SPRE_API = { om: "user", agent: "assistant" } as const;
+
+const obiectCu = (x: unknown, chei: string[]): x is Record<string, unknown> =>
+  typeof x === "object" && x !== null && !Array.isArray(x) && Object.keys(x).length === chei.length && chei.every((k) => k in x);
+
+function jsonSigur(corp: string): unknown {
+  try {
+    return JSON.parse(corp);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Corpul cererii de chat, în cuvintele panoului: `{ "mesaje": [{ "rol": "om" | "agent", "text": "…" }] }`, 1..40 mesaje,
+ * fiecare text de 1..4000 de caractere (lungimea șirului, ca în contract), ultimul al omului; o întrebare a omului doar
+ * din spații se refuză. Întoarce mesajele în
+ * cuvintele contractului (`ChatMessage`), sau `null` pentru orice altă formă.
+ */
+export function chatDinCorp(corp: string): { role: "user" | "assistant"; text: string }[] | null {
+  if (corp.length > LIMITA_CORP_CHAT) return null;
+  const x = jsonSigur(corp);
+  if (!obiectCu(x, ["mesaje"]) || !Array.isArray(x.mesaje)) return null;
+  const mesaje: unknown[] = x.mesaje;
+  if (mesaje.length < 1 || mesaje.length > LIMITA_MESAJE) return null;
+  const bune = mesaje.every(
+    (m) =>
+      obiectCu(m, ["rol", "text"]) &&
+      (m.rol === "om" || m.rol === "agent") &&
+      typeof m.text === "string" &&
+      m.text.length <= LIMITA_TEXT &&
+      // O întrebare doar din spații nu pleacă; textul trimis rămâne cel scris.
+      (m.rol === "agent" ? m.text.length >= 1 : m.text.trim().length >= 1),
+  );
+  if (!bune) return null;
+  const toate = mesaje as { rol: "om" | "agent"; text: string }[];
+  if (toate.at(-1)!.rol !== "om") return null;
+  return toate.map((m) => ({ role: ROL_SPRE_API[m.rol], text: m.text }));
+}
+
+/** Caracterele de control (Cc). Cele care sunt spații (tab, rând nou) devin un spațiu, ca două cuvinte să nu se lipească. */
+const CONTROL = /\p{Cc}/gu;
+/**
+ * Caracterele de format (Cf: lățime zero, direcția textului ca U+202E, cratima moale, etichetele U+E0000…) și surogatele
+ * singure (Cs). Nu se văd sau schimbă felul în care se arată restul textului, deci o regulă ar putea arăta altfel decât
+ * e salvată.
+ */
+const FORMAT = /[\p{Cf}\p{Cs}]/gu;
+/** Spațiile, plus caracterele care se văd ca spațiu gol: umplutura Hangul (U+3164, U+115F, U+1160) și Braille gol (U+2800). */
+const SPATII = /[\s\u3164\u2800\u115F\u1160]+/gu;
+/** O regulă are cel puțin o literă sau o cifră. */
+const LITERA_SAU_CIFRA = /[\p{L}\p{N}]/u;
+
+/**
+ * Textul folosibil al unei reguli, același pentru regula salvată de om, pentru propunerea din chat și pentru lista de
+ * reguli de la API: fără caracterele de control, de format și surogatele singure, cu fiecare șir de spații făcut unul,
+ * fără spațiile de la capete; apoi cel puțin o literă sau o cifră și 1..280 de caractere. Textul curățat este cel care
+ * pleacă spre API, se arată și se păstrează. `null`: nu e o regulă.
+ */
+export function textRegulaCurat(x: unknown): string | null {
+  if (typeof x !== "string") return null;
+  const text = x
+    .replace(CONTROL, (c) => (/\s/u.test(c) ? " " : ""))
+    .replace(FORMAT, "")
+    .replace(SPATII, " ")
+    .trim();
+  return text.length >= 1 && text.length <= LIMITA_REGULA && LITERA_SAU_CIFRA.test(text) ? text : null;
+}
+
+/** Corpul unei reguli noi: `{ "text": "…" }`; textul curățat (`textRegulaCurat`). */
+export function regulaDinCorp(corp: string): string | null {
+  if (corp.length > 2048) return null;
+  const x = jsonSigur(corp);
+  if (!obiectCu(x, ["text"])) return null;
+  return textRegulaCurat(x.text);
+}
+
 export const TEXTE: Record<Exclude<CodEroare, "nu_mai_merge" | "negasit">, string> = {
   origine: "Cererea nu vine din panou.",
   oprit: "Secțiunea Agent este oprită pe acest server.",
@@ -64,6 +157,9 @@ export const TEXTE: Record<Exclude<CodEroare, "nu_mai_merge" | "negasit">, strin
   retea: "Serverul nu răspunde. Încearcă din nou.",
   server: "Serverul a răspuns cu o eroare. Încearcă din nou.",
   forma: "Serverul a răspuns, dar panoul nu înțelege răspunsul.",
+  indisponibil: "Agentul nu este disponibil acum, deci nu poate răspunde.",
+  ocupat: "Sunt prea multe conversații deschise acum. Încearcă din nou peste puțin.",
+  limita_reguli: "Sunt deja 20 de reguli. Șterge una ca să o poți salva pe aceasta.",
 };
 
 /**
@@ -91,7 +187,7 @@ export function verificaScriere(p: {
 }
 
 /** Ce înseamnă 409 („nu se mai poate”) și 404 pentru fiecare comandă, după contract. */
-const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula", { nu_mai_merge: string; negasit: string }> = {
+const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula" | "regula_noua", { nu_mai_merge: string; negasit: string }> = {
   accepta: { nu_mai_merge: "Decizia nu mai așteaptă acceptul: a fost respinsă sau a expirat.", negasit: "Decizia nu mai există pe server." },
   respinge: {
     nu_mai_merge: "Decizia nu mai poate fi respinsă: a fost acceptată, s-a aplicat singură sau a expirat.",
@@ -100,6 +196,7 @@ const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula", { nu_mai_merge: stri
   anuleaza: { nu_mai_merge: "Decizia nu mai are nicio acțiune care se poate anula.", negasit: "Decizia nu mai există pe server." },
   mod: { nu_mai_merge: "Modul nu se poate schimba acum.", negasit: "Serverul nu are agentul de operațiuni." },
   regula: { nu_mai_merge: "Regula nu se poate șterge acum.", negasit: "Regula nu mai există." },
+  regula_noua: { nu_mai_merge: TEXTE.limita_reguli, negasit: "Serverul nu are încă regulile agentului." },
 };
 
 export type Comanda = keyof typeof PE_COMANDA;
@@ -115,7 +212,7 @@ export function eroare(comanda: Comanda, iesire: Iesire): { status: number; corp
   if (iesire.fel === "forma") return e(502, "forma", TEXTE.forma);
   switch (iesire.status) {
     case 409:
-      return e(409, "nu_mai_merge", PE_COMANDA[comanda].nu_mai_merge);
+      return comanda === "regula_noua" ? e(409, "limita_reguli", TEXTE.limita_reguli) : e(409, "nu_mai_merge", PE_COMANDA[comanda].nu_mai_merge);
     case 404:
       return e(404, "negasit", PE_COMANDA[comanda].negasit);
     case 422:
@@ -126,6 +223,24 @@ export function eroare(comanda: Comanda, iesire: Iesire): { status: number; corp
     default:
       return e(502, "server", TEXTE.server);
   }
+}
+
+/** Textele chatului când întrebarea nu a ajuns la agent: nu e o comandă, deci nu „nu s-a aplicat”. */
+export const TEXTE_CHAT = {
+  negasit: "Serverul nu are încă chatul agentului.",
+  acces: "Serverul a refuzat accesul panoului. Întrebarea nu a ajuns la agent.",
+  nu_raspunde: "Serverul nu răspunde. Întrebarea nu a ajuns la agent.",
+} as const;
+
+/** Eroarea rutei de chat când cererea spre API nu a mers (503 și 422 le tratează ruta). */
+export function eroareChat(iesire: Iesire): { status: number; corp: Eroare } {
+  const e = (status: number, cod: CodEroare, text: string) => ({ status, corp: { ok: false as const, cod, text } });
+  if (iesire.fel === "timp") return e(504, "timp", TEXTE_CHAT.nu_raspunde);
+  if (iesire.fel === "retea") return e(502, "retea", TEXTE_CHAT.nu_raspunde);
+  if (iesire.fel === "forma") return e(502, "forma", TEXTE_CHAT.nu_raspunde);
+  if (iesire.status === 404) return e(404, "negasit", TEXTE_CHAT.negasit);
+  if (iesire.status === 401 || iesire.status === 403) return e(502, "acces", TEXTE_CHAT.acces);
+  return e(502, "server", TEXTE_CHAT.nu_raspunde);
 }
 
 /** De ce lipsește o parte a paginii, pentru rândul „fără date”. 404 înseamnă că serverul nu are încă endpoint-ul. */

@@ -10,6 +10,7 @@ import {
   mesajDinApi,
   portiDinApi,
   reguliDinApi,
+  regulaDinApi,
   scorDinApi,
   stareAgentDinApi,
   STARE_NECUNOSCUTA_AGENT,
@@ -546,9 +547,31 @@ test("scorul: câmpurile au minim 0 în contract, deci o valoare negativă este 
 test("regulile din exemplul contractului", () => {
   assert.deepEqual(reguliDinApi(REGULI), {
     ok: true,
-    valoare: [{ id: "91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f", text: "Nu lăsa punctul medical sub doi oameni.", adaugataLa: "11:02" }],
+    valoare: [{ id: "91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f", text: "Nu lăsa punctul medical sub doi oameni.", sursa: "panou" }],
   });
-  assert.equal(reguliDinApi({ policies: [{ id: "x" }] }).ok, false);
+  assert.equal(reguliDinApi({ policies: "nu" }).ok, false);
+});
+
+test("o singură regulă (răspunsul lui addPolicy), cu aceeași formă ca în listă", () => {
+  assert.deepEqual(regulaDinApi(REGULI.policies[0]), {
+    ok: true,
+    valoare: { id: "91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f", text: "Nu lăsa punctul medical sub doi oameni.", sursa: "panou" },
+  });
+  const cu = (source: unknown) => regulaDinApi({ ...REGULI.policies[0], source });
+  assert.deepEqual([cu("chat"), cu("human"), cu("robot"), cu(undefined), cu("toString")].map((r) => (r.ok ? r.valoare.sursa : "eroare")), ["chat", "panou", null, null, null]);
+  for (const rau of [
+    null,
+    [],
+    { id: "x" },
+    { ...REGULI.policies[0], created_at: "ieri" },
+    { ...REGULI.policies[0], text: 3 },
+    { ...REGULI.policies[0], id: "<script>alert(1)</script>" },
+    { ...REGULI.policies[0], id: "../mode" },
+    { ...REGULI.policies[0], id: "91c4e8d2-3a5b-4c6d-8e7f-0a1b2c3d4e5f/../x" },
+    { ...REGULI.policies[0], text: "x".repeat(281) },
+    { ...REGULI.policies[0], text: "" },
+  ])
+    assert.equal(regulaDinApi(rau).ok, false, JSON.stringify(rau));
 });
 
 // --- Fluxul live ---
@@ -562,18 +585,21 @@ test("mesajele fluxului live care privesc agentul", () => {
     golite: true,
     porti: false,
     scor: false,
+    posturi: false,
   });
   assert.deepEqual(mesajDinApi("operations_updated", { as_of: "2025-07-12T18:41:00Z", topics: ["gate_staffing", "situation"] }, CTX), {
     fel: "operatiuni",
     golite: false,
     porti: true,
     scor: false,
+    posturi: false,
   });
   assert.deepEqual(mesajDinApi("operations_updated", { as_of: "2025-07-12T18:41:00Z", topics: ["operations"] }, CTX), {
     fel: "operatiuni",
     golite: false,
     porti: true,
     scor: true,
+    posturi: true,
   });
   assert.equal(mesajDinApi("clock", { now: "2025-07-12T18:41:00Z", speed: 10, running: false }, CTX)?.fel, "ceas");
   // Ce nu privește agentul sau nu are forma contractului nu oprește nimic.
@@ -581,4 +607,38 @@ test("mesajele fluxului live care privesc agentul", () => {
   assert.deepEqual(mesajDinApi("decision", { id: 1 }, CTX), { fel: "decizie_necitita", id: null });
   assert.deepEqual(mesajDinApi("decision", { id: "rupta" }, CTX), { fel: "decizie_necitita", id: "rupta" });
   assert.equal(mesajDinApi("operations_updated", {}, CTX), null);
+});
+
+test("lista de reguli: o regulă cu id care nu e UUID sau cu text peste 280 de caractere se aruncă, restul rămân", () => {
+  const bun = REGULI.policies[0];
+  const r = reguliDinApi({
+    ...REGULI,
+    policies: [
+      { ...bun, id: "orice", text: "id stricat" },
+      bun,
+      { ...bun, id: "0d9c3a11-5b7e-4f60-8a21-3c4d5e6f7a80", text: "x".repeat(281) },
+      { ...bun, id: "0d9c3a11-5b7e-4f60-8a21-3c4d5e6f7a81", text: "x".repeat(280) },
+      { id: 3 },
+      null,
+    ],
+  });
+  assert.ok(r.ok);
+  assert.deepEqual(r.valoare.map((x) => x.id), [bun.id, "0d9c3a11-5b7e-4f60-8a21-3c4d5e6f7a81"]);
+});
+
+test("lista de reguli: o regulă invizibilă după curățare se aruncă; textul arătat e cel curățat (fără U+202E)", () => {
+  const bun = REGULI.policies[0];
+  const id = (n: number) => `0d9c3a11-5b7e-4f60-8a21-3c4d5e6f7a${String(n).padStart(2, "0")}`;
+  const r = reguliDinApi({
+    ...REGULI,
+    policies: [
+      { ...bun, id: id(1), text: "‎‏" },
+      { ...bun, id: id(2), text: "Nu închide ‮Acces rapid Vest" },
+      { ...bun, id: id(3), text: "ㅤ⠀" },
+      { ...bun, id: id(4), text: "\u{E0041}­" },
+    ],
+  });
+  assert.ok(r.ok);
+  assert.deepEqual(r.valoare.map((x) => [x.id, x.text]), [[id(2), "Nu închide Acces rapid Vest"]]);
+  assert.equal(regulaDinApi({ ...bun, text: "‪‬" }).ok, false, "răspunsul lui addPolicy, la fel");
 });

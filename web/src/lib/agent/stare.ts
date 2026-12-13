@@ -2,7 +2,7 @@
 // Un eveniment care nu se potrivește (stare greșită, id necunoscut, o versiune mai veche) întoarce același obiect, deci
 // o livrare repetată nu schimbă nimic, iar cine apelează vede din `nou === vechi` că nu s-a întâmplat nimic.
 import { oraLocala } from "../ora.ts";
-import type { Actiune, CeasSerii, Decizie, InstantaneuAgent, ModAgent, ParteTablou, StareAgent, TablouAgent } from "./tipuri";
+import type { Actiune, CeasSerii, Decizie, InstantaneuAgent, ModAgent, ParteTablou, Regula, StareAgent, TablouAgent } from "./tipuri";
 
 export type Eveniment =
   | { fel: "accepta"; decizieId: string }
@@ -13,6 +13,8 @@ export type Eveniment =
   | { fel: "anulare_refuzata"; decizieId: string; text: string }
   | { fel: "mod"; mod: ModAgent }
   | { fel: "sterge_regula"; id: string }
+  /** O regulă salvată de om din chat: se adaugă la capăt, dacă lista nu o are deja. */
+  | { fel: "regula_noua"; regula: Regula }
   /** O decizie nouă sau schimbată: din fluxul live, din răspunsul unei comenzi sau dintr-o punere la zi. */
   | { fel: "decizie_noua"; decizie: Decizie }
   /** Deciziile schimbate după o revizie, în ordinea reviziei, și id-urile celor care nu au putut fi citite. */
@@ -41,6 +43,7 @@ export const TABLOU_GOL: TablouAgent = {
   porti: [],
   scor: null,
   reguli: [],
+  posturi: null,
   oraSerii: "–",
   ceas: null,
   simulat: false,
@@ -142,6 +145,8 @@ function dinInstantaneu(t: TablouAgent, inst: InstantaneuAgent): TablouAgent {
     n = inst.scor.ok ? { ...n, scor: inst.scor.date, faraDate: fara(n.faraDate, "scor") } : { ...n, scor: null, faraDate: { ...n.faraDate, scor: inst.scor.text } };
   if (inst.reguli)
     n = inst.reguli.ok ? { ...n, reguli: inst.reguli.date, faraDate: fara(n.faraDate, "reguli") } : { ...n, faraDate: { ...n.faraDate, reguli: inst.reguli.text } };
+  // Personalul: datele noi sau de ce lipsesc; o citire eșuată nu lasă pe ecran cifrele de dinainte.
+  if (inst.posturi) n = { ...n, posturi: inst.posturi };
   return n;
 }
 
@@ -216,6 +221,8 @@ export function aplica(t: TablouAgent, ev: Eveniment): TablouAgent {
       const reguli = t.reguli.filter((r) => r.id !== ev.id);
       return reguli.length === t.reguli.length ? t : { ...t, reguli };
     }
+    case "regula_noua":
+      return t.reguli.some((r) => r.id === ev.regula.id) ? t : { ...t, reguli: [...t.reguli, ev.regula] };
     case "decizie_noua":
       return cuDecizie(t, ev.decizie);
     case "decizii_dupa":
