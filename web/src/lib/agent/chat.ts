@@ -141,7 +141,8 @@ function dinFlux(c: Conversatie, id: number, m: MesajPanou): Conversatie {
         : inSchimb(c, id, (s) => ({ ...s, raspuns, stare: "scrie" }));
     }
     case "propunere":
-      return inSchimb(c, id, (s) => ({ ...s, regula: { text: m.text, stare: { fel: "propusa" } } }));
+      // Prima propunere a răspunsului rămâne; una venită după ea (chiar după clicul pe „Salvează”) se ignoră.
+      return inSchimb(c, id, (s) => (s.regula ? null : { ...s, regula: { text: m.text, stare: { fel: "propusa" } } }));
     case "gata":
       return incheie(c, id, (s) => ({
         ...s,

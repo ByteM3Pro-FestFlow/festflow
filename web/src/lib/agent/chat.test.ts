@@ -112,7 +112,7 @@ test("un done fără text și fără regulă propusă este un eșec; cu regulă 
   assert.equal(d.schimburi[0].stare, "gata");
 });
 
-test("regula propusă se leagă de schimbul în zbor; ultima câștigă", () => {
+test("regula propusă se leagă de schimbul în zbor; prima a răspunsului rămâne, celelalte se ignoră", () => {
   let c = pasChat(CONVERSATIE_GOALA, { fel: "trimite", text: "a" });
   const id = c.inZbor!;
   c = pasi(
@@ -120,7 +120,7 @@ test("regula propusă se leagă de schimbul în zbor; ultima câștigă", () => 
     { fel: "flux", id, mesaj: { fel: "propunere", text: "Prima" } },
     { fel: "flux", id, mesaj: { fel: "propunere", text: "A doua" } },
   );
-  assert.deepEqual(c.schimburi[0].regula, { text: "A doua", stare: { fel: "propusa" } });
+  assert.deepEqual(c.schimburi[0].regula, { text: "Prima", stare: { fel: "propusa" } });
 });
 
 test("mesajele de după done, error, oprire sau o conversație nouă se ignoră", () => {
@@ -363,4 +363,18 @@ test("textul unui răspuns eșuat: oprit la mijloc doar cu text sosit; altfel mo
   assert.equal(textEsuat(c.schimburi[1]), "Serverul nu are încă chatul agentului.");
   c = pasi(c, { fel: "reincearca" }, { fel: "flux", id: 3, mesaj: { fel: "eroare", cod: "eroare" } });
   assert.equal(textEsuat(c.schimburi[1]), "Agentul nu a putut răspunde.");
+});
+
+test("o a doua propunere sosită după clicul pe „Salvează” nu înlocuiește regula care se salvează", () => {
+  let c = pasChat(CONVERSATIE_GOALA, { fel: "trimite", text: "a" });
+  const id = c.inZbor!;
+  c = pasi(c, { fel: "flux", id, mesaj: { fel: "propunere", text: "Prima" } }, { fel: "regula", id, pas: "salveaza" });
+  c = pasi(c, { fel: "flux", id, mesaj: { fel: "propunere", text: "A doua" } }, { fel: "regula", id, pas: "salvata" });
+  assert.deepEqual(c.schimburi[0].regula, { text: "Prima", stare: { fel: "salvata" } });
+});
+
+test("pentruIstoric: un spațiu exact pe indexul 4000 nu e punctul de tăiere (rezultatul are cel mult 4000)", () => {
+  const t = pentruIstoric(`${"x".repeat(4000)} ${"y".repeat(100)}`);
+  assert.equal(t, `${"x".repeat(3999)}…`);
+  assert.ok(t.length <= 4000);
 });
