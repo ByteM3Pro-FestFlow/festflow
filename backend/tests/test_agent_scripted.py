@@ -278,7 +278,7 @@ def test_rule_4_on_the_example_evening_leaves_a_full_zone_to_the_human():
     assert arguments == {
         "reasoning": (
             "Zona Food Corner se apropie de capacitate sau a depășit-o. Modelul cu reguli fixe "
-            "nu închide zone: hotărârea rămâne la om."
+            "nu închide zone: decizia rămâne la om."
         ),
         "evidence": ["zone.occupancy_ratio@zone:food-corner", "zone.occupancy@zone:food-corner"],
     }
@@ -415,6 +415,12 @@ def test_the_rules_are_at_the_top_of_the_module_in_romanian():
         'model = "scripted"', "decisions.precheck", "decisions.record",
     ):  # fmt: skip
         assert phrase in rules, phrase
+
+
+def test_no_text_of_the_loop_says_hotarare():
+    """Textele păstrate sau trimise spun „decizie”, niciodată „hotărâre”."""
+    for module in (agent_scripted, agent):
+        assert "hotărâr" not in inspect.getsource(module).lower(), module.__name__
 
 
 def test_the_module_uses_no_network_no_randomness_and_no_clock():

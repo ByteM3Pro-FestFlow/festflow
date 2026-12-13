@@ -54,7 +54,7 @@ NOTHING_TO_DO = "Verificarea periodică nu a găsit nimic care să ceară o acț
 NOT_HANDLED = "Modelul cu reguli fixe nu are o regulă pentru această situație; rămâne la om."
 REFUSED = "Acțiunea aleasă a fost refuzată de limite, deci nu o repet și nu fac nimic acum."
 UNDONE = (
-    "Un om a anulat de curând aceeași schimbare, deci nu o repet. Aștept ca omul să hotărască."
+    "Un om a anulat de curând aceeași schimbare, deci nu o repet. Aștept decizia omului."
 )
 CLOSED_WITHOUT_EVIDENCE = "Închei decizia cu acțiunea deja acceptată."
 
@@ -233,7 +233,7 @@ def _zone(plan: _Plan, zone_id: str) -> None:
     name = zone.get("name") or zone_id
     plan.nothing(
         f"Zona {name} se apropie de capacitate sau a depășit-o. Modelul cu reguli fixe nu "
-        "închide zone: hotărârea rămâne la om.",
+        "închide zone: decizia rămâne la om.",
         plan.cite(f"zone.occupancy_ratio@zone:{zone_id}", f"zone.occupancy@zone:{zone_id}"),
     )
 

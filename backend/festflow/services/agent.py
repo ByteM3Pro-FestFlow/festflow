@@ -1,6 +1,6 @@
 """Bucla agentului de operațiuni: o trecere, o decizie, sarcina de fundal și rezultatul deciziilor.
 
-Codul calculează fiecare cifră și hotărăște ce este permis; modelul doar alege dintre unelte și
+Codul calculează fiecare cifră și decide ce este permis; modelul doar alege dintre unelte și
 explică. Modulul acesta nu pune nicio comandă în coadă și nu scrie starea niciunei acțiuni: cheamă
 doar `decisions.precheck` (ce ar spune limitele) și `decisions.record` (care verifică din nou
 fiecare acțiune, pe tabloul cel mai nou, înainte să plece ceva). Tot ce citește modelul este
