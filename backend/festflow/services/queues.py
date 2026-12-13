@@ -6,8 +6,11 @@ punct, ca la porți: exacte, fără identitate, deci nu trec prin pragul de 10 p
 
 Regulile, cu cele pe care contractul le lasă deschise:
 
-- Contează doar citirile serii în curs, de la sfârșitul serii dinainte până acum. O citire cu
-  momentul în viitor nu spune nimic despre acum și se sare, ca la porți.
+- Contează doar citirile serii implicite, de la momentul în care regula a trecut la ea (12:00
+  ora locală după ce s-a încheiat seara dinainte, inclusiv; pentru prima seară, de la început)
+  până acum (contracts/README.md, „Seara implicită”, și `figures.windows`). Seara implicită nu
+  se închide înainte de acum, deci nu are nevoie de o margine de sus. O citire cu momentul în
+  viitor nu spune nimic despre acum și se sare, ca la porți.
 - Ultima citire este cea cu momentul cel mai târziu; la momente egale, cea primită ultima.
 - `level` iese din așteptarea estimată, când ultima citire o are: sub 3 minute `free`, sub 8
   minute `moderate`, altfel `busy`. Fără ea, din oameni: 0–3 `free`, 4–10 `moderate`, peste 10
@@ -117,7 +120,8 @@ def _columns(table: Any) -> tuple[Any, ...]:
 async def load(
     connection: AsyncConnection, clock: Clock, opens_at: datetime
 ) -> dict[str, list[Reading]]:
-    """Citirile serii de până acum, pe punct de interes.
+    """Citirile serii implicite de până acum, pe punct de interes: cele cu momentul în
+    `[opens_at, now]`.
 
     Dintre citirile `event` se aduc doar cele de care e nevoie: ultima a fiecărui punct și cele
     cu cel mult `TREND_REACH` înaintea ei. Cele `wall` sunt puține și se aduc toate, fiindcă
@@ -130,7 +134,7 @@ async def load(
         )
         .where(
             QueueReading.time_basis == "event",
-            QueueReading.measured_at > opens_at,
+            QueueReading.measured_at >= opens_at,
             QueueReading.measured_at <= clock.now,
         )
         .subquery()
@@ -143,7 +147,7 @@ async def load(
     for statement in (needed, on_wall_clock):
         for row in await connection.execute(statement):
             at = clock.to_event(row.measured_at, row.time_basis)
-            if not opens_at < at <= clock.now:
+            if not opens_at <= at <= clock.now:
                 continue
             wait = row.wait_seconds
             if wait is not None and row.time_basis == "wall":
