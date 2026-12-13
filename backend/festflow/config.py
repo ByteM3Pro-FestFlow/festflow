@@ -76,3 +76,6 @@ AGENT_UNDO_EVENT_SECONDS = int(os.environ.get("AGENT_UNDO_EVENT_SECONDS", "1800"
 AGENT_UNDO_REAL_SECONDS = int(os.environ.get("AGENT_UNDO_REAL_SECONDS", "120"))
 # Cât timp, după ce un om a anulat o acțiune, agentul nu atinge din nou același lucru.
 AGENT_UNDO_HOLD_SECONDS = int(os.environ.get("AGENT_UNDO_HOLD_SECONDS", "1800"))
+# Secunde reale după care eliberarea automată a unei mutări se trimite din nou, dacă ultima
+# comandă inversă a expirat fără rezultat sau a fost refuzată (`services/decisions.py`, D8.4).
+AGENT_RELEASE_RETRY_SECONDS = int(os.environ.get("AGENT_RELEASE_RETRY_SECONDS", "60"))
