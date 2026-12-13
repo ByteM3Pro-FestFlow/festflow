@@ -47,6 +47,7 @@ const tablou = (decizii: Decizie[], extra: Partial<TablouAgent> = {}): TablouAge
   necitite: [],
   modInZbor: null,
   reguliInZbor: [],
+  posturi: null,
   cerePin: true,
   ...extra,
 });

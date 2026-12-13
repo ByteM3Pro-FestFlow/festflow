@@ -43,6 +43,7 @@ export const TABLOU_GOL: TablouAgent = {
   porti: [],
   scor: null,
   reguli: [],
+  posturi: null,
   oraSerii: "–",
   ceas: null,
   simulat: false,
@@ -144,6 +145,8 @@ function dinInstantaneu(t: TablouAgent, inst: InstantaneuAgent): TablouAgent {
     n = inst.scor.ok ? { ...n, scor: inst.scor.date, faraDate: fara(n.faraDate, "scor") } : { ...n, scor: null, faraDate: { ...n.faraDate, scor: inst.scor.text } };
   if (inst.reguli)
     n = inst.reguli.ok ? { ...n, reguli: inst.reguli.date, faraDate: fara(n.faraDate, "reguli") } : { ...n, faraDate: { ...n.faraDate, reguli: inst.reguli.text } };
+  // Personalul: datele noi sau de ce lipsesc; o citire eșuată nu lasă pe ecran cifrele de dinainte.
+  if (inst.posturi) n = { ...n, posturi: inst.posturi };
   return n;
 }
 

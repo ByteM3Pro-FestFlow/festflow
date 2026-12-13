@@ -5,25 +5,24 @@
 // trimisă se termină și dacă pagina nu mai e deschisă. Magazinul se creează abia la prima abonare: cu secțiunea
 // oprită, nimeni nu se abonează și nu pleacă nicio cerere.
 import { useSyncExternalStore } from "react";
-import { creeazaMagazin, magazinLenes } from "./magazin";
+import { type Timp, creeazaMagazin, magazinLenes } from "./magazin";
 import { numeLoc } from "./nume-loc";
 import { TABLOU_GOL, asteaptaAccept } from "./stare";
-import type { ComenziAgent, TablouAgent } from "./tipuri";
+import type { ComenziAgent, Parte, PosturiServer, TablouAgent } from "./tipuri";
 import { transportBrowser } from "./transport";
 
-const magazin = magazinLenes(() =>
-  creeazaMagazin(
-    transportBrowser,
-    {
-      programeaza: (ms, f) => {
-        const id = setTimeout(f, ms);
-        return () => clearTimeout(id);
-      },
-      acum: () => Date.now(),
-    },
-    numeLoc,
-  ),
-);
+const TIMP: Timp = {
+  programeaza: (ms, f) => {
+    const id = setTimeout(f, ms);
+    return () => clearTimeout(id);
+  },
+  acum: () => Date.now(),
+};
+
+const magazin = magazinLenes(() => creeazaMagazin(transportBrowser, TIMP, numeLoc));
+// Angajatul (`/user`) nu are secțiunea „Agent”: magazinul lui citește doar personalul din tabloul operațional.
+const magazinPosturi = magazinLenes(() => creeazaMagazin(transportBrowser, TIMP, numeLoc, ["posturi"]));
+const posturiGol = () => TABLOU_GOL.posturi;
 
 export function useAgent(): { tablou: TablouAgent; comenzi: ComenziAgent; asteaptaAccept: number } {
   const t = useSyncExternalStore(magazin.abonare, magazin.stare, () => TABLOU_GOL);
@@ -32,3 +31,12 @@ export function useAgent(): { tablou: TablouAgent; comenzi: ComenziAgent; asteap
 
 /** Salvează o regulă propusă în chat; regula intră în lista paginii din răspunsul rutei. */
 export const adaugaRegula = (text: string) => magazin.adaugaRegula(text);
+/**
+ * Personalul din tabloul operațional, pentru „Unde e nevoie de oameni”, tabelul zonelor și echipa angajatului.
+ * `admin`: din magazinul secțiunii „Agent” (aceeași citire și același flux ca pagina ei); altfel, din magazinul care
+ * citește doar personalul.
+ */
+export function usePosturi(admin: boolean): Parte<PosturiServer> | null {
+  const m = admin ? magazin : magazinPosturi;
+  return useSyncExternalStore(m.abonare, () => m.stare().posturi, posturiGol);
+}

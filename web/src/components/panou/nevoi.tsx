@@ -5,10 +5,30 @@ import { type Cerere, situatie } from "@/lib/cereri";
 import { nivel } from "@/lib/incarcare";
 import type { Nevoie } from "@/lib/personal";
 import { ora } from "@/lib/program";
+import { plural } from "@/lib/romana";
 import { cn } from "@/lib/utils";
 
 const procent = (x: number) => `${Math.round(x * 100)}%`;
-export const angajati = (n: number) => (n === 1 ? "1 angajat" : `${n} angajați`);
+
+/**
+ * Eticheta de lângă titlu (blocul acesta și tabelul zonelor) când, cu AGENT_UI=1, personalul nu vine de pe server și
+ * panoul îl calculează singur (`lib/personal.ts`): fără server, sau cu un server care nu are încă tabloul operațional.
+ */
+export const ETICHETA_LOCAL = "Calcul local, fără server";
+export const ETICHETA_PANOU = "Calcul în panou: serverul nu trimite încă personalul";
+
+/** Titlul unui card, cu eticheta de mai sus lângă el când există; fără ea, titlul simplu, ca înainte. */
+export function TitluCuEticheta({ children, eticheta }: { children: React.ReactNode; eticheta?: string }) {
+  if (!eticheta) return <CardTitle>{children}</CardTitle>;
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+      <CardTitle>{children}</CardTitle>
+      <span className="rounded-full bg-foreground/8 px-2 py-0.5 text-xs text-muted-foreground">{eticheta}</span>
+    </div>
+  );
+}
+/** „1 angajat”, „2 angajați”, „20 de angajați”: aceeași regulă ca în blocul de pe server (`lib/romana.ts`). */
+export const angajati = (n: number) => plural(n, "angajat", "angajați");
 
 /** Primele nume, ca o zonă cu mulți angajați să nu umple cardul. */
 const nume = (alesi: { nume: string }[]) =>
@@ -125,6 +145,7 @@ export function Nevoi({
   onIntreaba,
   onConfirma,
   onAnuleaza,
+  eticheta,
 }: {
   lista: Nevoie[];
   /** Serverul nu are prognoză pe zone, deci nevoia e cea de acum. */
@@ -134,6 +155,8 @@ export function Nevoi({
   onIntreaba: (n: Nevoie) => void;
   onConfirma: (c: Cerere) => void;
   onAnuleaza: (c: Cerere) => void;
+  /** Cu AGENT_UI=1: de ce personalul se calculează în panou (`ETICHETA_LOCAL`, `ETICHETA_PANOU`). */
+  eticheta?: string;
 }) {
   const deschise = cereri.filter((c) => !c.inchisa);
   // O zonă cu o cerere deschisă apare doar ca cerere, ca echipa să nu fie întrebată de două ori.
@@ -141,7 +164,7 @@ export function Nevoi({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Unde e nevoie de oameni</CardTitle>
+        <TitluCuEticheta eticheta={eticheta}>Unde e nevoie de oameni</TitluCuEticheta>
         <CardDescription>{server ? "Pentru câți oameni sunt acum" : "Pentru ora următoare"}, cea mai plină zonă întâi</CardDescription>
       </CardHeader>
       <CardContent className="@container">
