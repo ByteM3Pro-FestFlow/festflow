@@ -191,7 +191,7 @@ def visible(devices):
 HIDDEN_ESTIMATE = schemas.Estimate(hidden=True)
 
 
-def gates_of(*rows, shown=True, ring_arriving=None, ring_arriving_hidden=False):
+def gates_of(*rows, shown=True, ring_arriving=None, ring_arriving_hidden=False, loose_late=0):
     """`GateApproach` din `(gate_id, pe drum, sosesc în 15 minute)`. Fără altă valoare, pe
     inele sosesc exact cei cu intrare."""
     return GateApproach(
@@ -200,6 +200,7 @@ def gates_of(*rows, shown=True, ring_arriving=None, ring_arriving_hidden=False):
         factors=estimates.NO_REFERENCE,
         ring_arriving=sum(soon for _, _, soon in rows) if ring_arriving is None else ring_arriving,
         ring_arriving_hidden=ring_arriving_hidden,
+        loose_late=loose_late,
     )
 
 
@@ -275,6 +276,26 @@ def test_n6f_a_hidden_ring_arriving_figure_hides_every_gate_when_phones_arrive_a
     assert split(visible(30 + number), hidden_ring) == ALL_HIDDEN
     expected = ALL_HIDDEN if is_small(number) else shown_split(10, number)
     assert split(visible(30 + number), shown_ring) == expected
+
+
+@pytest.mark.parametrize("number", SMALL)
+def test_n6g_few_ring_phones_without_a_gate_not_arriving_hide_every_gate_while_gates_are_shown(
+    number,
+):
+    rows = (("poarta-vest", 10, 10), ("poarta-est", 10, 10))
+    expected = ALL_HIDDEN if is_small(number) else shown_split(10, 10)
+    assert split(visible(20), gates_of(*rows, loose_late=number)) == expected
+    # Cu `gates[].on_the_way` ascuns, scăderea nu se poate face.
+    assert split(visible(20), gates_of(*rows, loose_late=number, shown=False)) == shown_split(10, 10)
+
+
+def test_n6g_the_late_phones_without_a_gate_come_from_rings():
+    # Pe inele: 10 spre Vest care nu sosesc, 10 fără zonă care sosesc, 5 fără zonă și 3 spre
+    # Poarta Arenei care nu sosesc: 8 fără intrare care nu sosesc.
+    _, approach = ring_view(
+        (10, 3000, VEST, 30), (10, 3000, None, 5), (5, 3000, None, 30), (3, 3000, ARENA, 30)
+    )
+    assert approach.loose_late == 8
 
 
 def test_n6ef_the_ring_facts_come_from_rings():
@@ -393,7 +414,7 @@ def test_no_small_group_can_be_found_by_subtraction_on_random_evenings():
         venue = forecast._estimate(Tally(expected), factors)
         shown = GateApproach(
             approach.gates, not approach.hidden, factors,
-            approach.ring_arriving, approach.ring_arriving_hidden,
+            approach.ring_arriving, approach.ring_arriving_hidden, approach.loose_late,
         )  # fmt: skip
         ring_soon = [published(forecast._estimate(r.arriving, factors, r.arriving_hidden)) for r in rings]
         arriving = {
@@ -436,6 +457,12 @@ def test_no_small_group_can_be_found_by_subtraction_on_random_evenings():
                 assert sum(arriving.values()) == 0
             else:
                 assert not is_small(sum(ring_soon) - sum(arriving.values()))
+            # N6-g: Σ inele (pe drum − sosesc) − Σ intrări (pe drum − sosesc).
+            figures = [*ring_on, *ring_soon, *gate_on.values()]
+            if all(value is not None for value in figures):
+                late_on_rings = sum(ring_on) - sum(ring_soon)
+                late_at_gates = sum(gate_on[gate] - arriving[gate] for gate in ENTRANCES)
+                assert not is_small(late_on_rings - late_at_gates)
     # Altfel testul ar verifica doar cifre ascunse.
     assert counts["gates shown"] > 500 and counts["arrivals shown"] > 500, counts
 
@@ -626,6 +653,46 @@ def test_with_the_flag_off_zones_change_no_answer(night, database, monkeypatch):
 
 
 # --- Criteriul 8: o seară prin bază și API, cu steagul pornit ---
+
+
+def test_n6g_through_the_api(night, monkeypatch):  # noqa: F811
+    # 20:50, toți la 3 km, trimiși la 20:45: 10 prin Aleea Vest cu ETA 21:15, 10 fără zonă cu
+    # ETA 20:50 și 5 fără zonă cu ETA 21:15.
+    monkeypatch.setattr(config, "APPROACH_ZONES_ENABLED", True)
+    night.each(night.crowd(10), approach("20:45", 1800, distance=3000, approach_zone_id=VEST))
+    night.each(night.crowd(10), approach("20:45", 300, distance=3000))
+    night.each(night.crowd(5), approach("20:45", 1800, distance=3000))
+    rings = night.get(f"{PATH}/approach-rings", evening="2025-07-12")
+    [ring] = [ring for ring in rings["rings"] if ring["distance_m"] == 3000]
+    assert (ring["on_the_way"]["devices"], ring["arriving_15m"]["devices"]) == (25, 10)
+    assert [gate["on_the_way"] for gate in rings["gates"]] == [
+        {"hidden": False, "people": 10, "devices": 10},
+        {"hidden": False, "people": 0, "devices": 0},
+    ]
+    assert night.arrivals()["next_15m"] == {"hidden": False, "people": 10, "devices": 10}
+    # Fără N6-g, Vest 0 și Est 0 ar da (25 − 10) − (10 − 0) = 5 telefoane.
+    answer = night.get(f"{PATH}/gate-staffing")
+    assert answer["arrivals_source"] == "approach_zones"
+    for row in answer["gates"]:
+        if row["gate_id"] in ENTRANCES:
+            assert row["arriving_15m"] == {"hidden": True} and row["inputs"] == []
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_gate_staffing_reads_one_outlook(night, monkeypatch, enabled):  # noqa: F811
+    # `night` pune `SHARED_SECONDS` la 0: fiecare citire a prognozei ar face un calcul nou.
+    monkeypatch.setattr(config, "APPROACH_ZONES_ENABLED", enabled)
+    zoned_evening(night)
+    real, calls = forecast._load, []
+
+    async def counted(*arguments):
+        calls.append(arguments[1:])
+        return await real(*arguments)
+
+    monkeypatch.setattr(forecast, "_load", counted)
+    answer = night.get(f"{PATH}/gate-staffing")
+    assert answer["arrivals_source"] == ("approach_zones" if enabled else "entry_share")
+    assert calls == [(EVENT, None)]
 
 
 def test_a_zoned_evening_through_the_api(night, monkeypatch):  # noqa: F811

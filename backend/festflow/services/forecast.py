@@ -145,9 +145,10 @@ Regulile pe care documentația le lasă deschise, hotărâte aici:
       complementului) și telefoanele cu intrare nu sunt zero. Zero se arată zero. Inelele nu se
       schimbă: aceleași cifre și aceeași ascundere, cu sau fără zone.
   Numărătoarea pe intrări și ascunderea sunt funcții pure: `Guest.gate`, `_rings`,
-  `_gates_hidden`. `/gate-staffing` citește de aici sosirile pe intrări (`get_gate_approach`),
-  împreună cu suma `arriving_15m` a inelelor și dacă vreunul e ascuns, cu regulile N5–N6 la
-  începutul fișierului `gate_staffing.py`.
+  `_gates_hidden`. `/gate-staffing` citește de aici, dintr-un singur calcul
+  (`get_arrivals_and_gates`), `next_15m` și sosirile pe intrări, împreună cu suma `arriving_15m`
+  a inelelor, dacă vreunul e ascuns și câți de pe inele, fără intrare, nu sosesc în 15 minute,
+  cu regulile N5–N6 la începutul fișierului `gate_staffing.py`.
 - **Scalarea** trece doar prin `_factors`: factorul publicului cu bilet din seara cerută, așa cum
   este acum, aplicat tuturor intervalelor, și celor trecute, ca în `visitor-split`. Cât porțile
   nu au numărat destul, factorul este 1; când apare, toate cele trei curbe cresc împreună.
@@ -381,6 +382,8 @@ class Approach:
     """Telefoanele care sosesc în 15 minute, adunate pe toate inelele (N6-e)."""
     ring_arriving_hidden: bool = False
     """Dacă vreun inel are `arriving_15m` ascuns (N6-f)."""
+    loose_late: int = 0
+    """Telefoanele de pe inele fără intrare care nu sosesc în 15 minute (N6-g)."""
 
 
 NO_APPROACH = Approach(gates=[], zoned=[], hidden=False)
@@ -684,6 +687,7 @@ def _rings(
     on_the_way = dict.fromkeys(nearest_first, Tally())
     arriving = dict.fromkeys(nearest_first, Tally())
     loose = dict.fromkeys(nearest_first, 0)
+    loose_late = 0
     gate_on = dict.fromkeys(entrances, Tally())
     gate_arriving = dict.fromkeys(entrances, Tally())
     puppets = []
@@ -708,6 +712,7 @@ def _rings(
                 gate_arriving[gate] = gate_arriving[gate].plus()
         else:
             loose[ring] += 1
+            loose_late += not soon
         if guest.puppet:
             puppets.append(
                 schemas.PuppetApproach(
@@ -748,6 +753,7 @@ def _rings(
         ),
         ring_arriving=sum(soon),
         ring_arriving_hidden=any(soon_hidden),
+        loose_late=loose_late,
     )
     return rings, puppets, approach
 
@@ -1077,7 +1083,10 @@ async def get_forecast(
 async def get_arrivals(
     engine: AsyncEngine, event_id: str, evening: date | None = None
 ) -> schemas.Arrivals:
-    outlook = await _shared.outlook(engine, event_id, evening)
+    return _arrivals(event_id, await _shared.outlook(engine, event_id, evening))
+
+
+def _arrivals(event_id: str, outlook: Outlook) -> schemas.Arrivals:
     next_15m, next_30m, next_60m = (
         _estimate(tally, outlook.factors) for tally in outlook.next_arrivals
     )
@@ -1135,21 +1144,24 @@ class GateApproach:
     """Suma `arriving_15m` de pe inele, în telefoane (N6-e)."""
     ring_arriving_hidden: bool = False
     """Dacă vreun inel are `arriving_15m` ascuns (N6-f)."""
+    loose_late: int = 0
+    """Telefoanele de pe inele fără intrare care nu sosesc în 15 minute (N6-g)."""
 
 
-async def get_gate_approach(engine: AsyncEngine, event_id: str) -> GateApproach | None:
-    """Intrările serii în curs, din același calcul ca `/arrivals`; `None` fără zone de apropiere
-    sau cu `APPROACH_ZONES_ENABLED` oprit."""
-    if not approach_zones_on():
-        return None
+async def get_arrivals_and_gates(
+    engine: AsyncEngine, event_id: str
+) -> tuple[schemas.Arrivals, GateApproach]:
+    """Sosirile serii în curs și intrările ei (N5–N6) din ACELAȘI calcul, ca `next_15m` și
+    cifrele pe intrări să fie de la același moment. Doar cu zonele de apropiere pornite."""
     outlook = await _shared.outlook(engine, event_id, None)
     approach = outlook.approach
-    return GateApproach(
+    return _arrivals(event_id, outlook), GateApproach(
         gates=approach.gates,
         shown=not approach.hidden,
         factors=outlook.factors,
         ring_arriving=approach.ring_arriving,
         ring_arriving_hidden=approach.ring_arriving_hidden,
+        loose_late=approach.loose_late,
     )
 
 

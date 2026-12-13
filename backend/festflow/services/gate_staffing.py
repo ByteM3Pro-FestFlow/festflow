@@ -104,8 +104,13 @@ N6. **Cifre ascunse cu `approach_zones`.** `arriving_15m` se ascunde la TOATE in
       `/gate-staffing` din `/approach-rings`;
     - (N6-f) un inel are `arriving_15m` ascuns pe `/approach-rings` (după numărul lui sau după
       regula complementului), iar intrările au împreună cel puțin un telefon care ajunge:
-      inelul ascuns s-ar afla din intrări, ca la a patra condiție din N4.
-    Suma inelelor și dacă vreunul este ascuns vin din același calcul `_rings` (`GateApproach`).
+      inelul ascuns s-ar afla din intrări, ca la a patra condiție din N4;
+    - (N6-g) `gates[].on_the_way` se vede (N4 hotărăște întâi) și telefoanele de pe inele fără
+      intrare care NU ajung în 15 minute sunt 1–9: altfel s-ar afla ca Σ inele (`on_the_way` −
+      `arriving_15m`) − Σ intrări (`gates[].on_the_way` − `arriving_15m` de aici).
+    Faptele inelelor vin din același calcul `_rings` (`GateApproach`), iar `next_15m` și
+    intrările se citesc dintr-un singur calcul (`forecast.get_arrivals_and_gates`), deci de la
+    același moment.
 
 Cifrele de aici despre poartă (culoare, coadă, angajați) sunt operaționale și nu se ascund;
 doar `arriving_15m` este despre vizitatori și trece prin `estimates`.
@@ -254,6 +259,9 @@ def approach_split(
     if estimates.is_hidden(approach.ring_arriving - at_gates):
         return hidden
     if approach.ring_arriving_hidden and at_gates > 0:
+        return hidden
+    # N6-g: pe drum minus cei care sosesc, pe inele și pe intrări.
+    if approach.shown and estimates.is_hidden(approach.loose_late):
         return hidden
     if approach.shown and any(
         estimates.is_hidden(gate.on_the_way.devices - gate.arriving.devices)
@@ -421,8 +429,12 @@ async def get_gate_staffing(engine: AsyncEngine, event_id: str) -> schemas.GateS
         perimeter_id, _ = await figures._zones(connection, event_id)
         gates = public_gates(await sensors.load_gates(connection, event_id, now))
         shown = await operations.latest(connection, event_id, now)
-    arrivals = await forecast.get_arrivals(engine, event_id)
-    approach = await forecast.get_gate_approach(engine, event_id)
+    # Cu zonele de apropiere, `next_15m` și intrările vin din același calcul (N7).
+    approach = None
+    if forecast.approach_zones_on():
+        arrivals, approach = await forecast.get_arrivals_and_gates(engine, event_id)
+    else:
+        arrivals = await forecast.get_arrivals(engine, event_id)
     return staffing(
         event_id, now, perimeter_id, gates, shown, arrivals.next_15m, arrivals.simulated, approach
     )
