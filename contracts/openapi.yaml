@@ -3024,6 +3024,27 @@ components:
         virtual:
           type: boolean
           description: Adevărat pentru citirile generate de simulator.
+        people_now:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: |
+            Câți oameni vede senzorul în dreptul lui la `measured_at`. Îl trimite doar un
+            senzor care poate deosebi doi sau trei oameni care trec împreună; ceilalți,
+            și senzorii virtuali, îl lasă deoparte.
+        inferred_count:
+          type: integer
+          minimum: 0
+          description: |
+            Câte dintre trecerile din `count` au fost văzute de un singur senzor sau
+            deduse, nu confirmate de amândoi. Cel mult `count`. Lipsește la senzorii care
+            nu fac deosebirea.
+        saturated:
+          type: boolean
+          description: |
+            Adevărat când, în interval, senzorul a fost la limita lui de ținte urmărite
+            deodată: `count` este atunci un minim, nu o numărătoare exactă. Lipsa
+            câmpului înseamnă că senzorul nu spune nimic despre asta.
     SensorReadingBatch:
       type: object
       required: [readings]
@@ -3659,6 +3680,49 @@ components:
           type: integer
           minimum: 0
           description: Trecerile din ultimele 5 minute.
+        people_now:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: |
+            Câți oameni sunt acum în dreptul senzorului, din ultima lui citire. Apare doar
+            la un senzor care trimite `people_now` și doar cât are semnal (`status: ok`).
+        inferred_total:
+          type: integer
+          minimum: 0
+          description: |
+            Câte dintre trecerile din `total` au fost văzute de un singur senzor sau
+            deduse. Lipsește la senzorii care nu trimit `inferred_count`.
+        saturated:
+          type: boolean
+          description: |
+            Adevărat dacă vreo citire din ultimele 5 minute a fost `saturated`: cifra
+            este atunci un minim, iar panoul scrie „numărătoare minimă”. Lipsește la
+            senzorii care nu trimit câmpul.
+        calibration:
+          $ref: '#/components/schemas/SensorCalibration'
+          description: Lipsește la un senzor necalibrat; panoul scrie atunci „Necalibrat”.
+    SensorCalibration:
+      type: object
+      description: |
+        Calibrarea unui senzor real, făcută de un om la poartă: numără de mână un număr
+        de treceri și le compară cu ce a numărat senzorul. Vine din proprietățile
+        senzorului din harta evenimentului (`map/demo-map.geojson`), ca să existe un
+        singur loc în care se scrie.
+      required: [measured_on, sample_passes, error_percent]
+      properties:
+        measured_on:
+          type: string
+          format: date
+          description: Ziua calibrării.
+        sample_passes:
+          type: integer
+          minimum: 1
+          description: Câte treceri au fost numărate de mână.
+        error_percent:
+          type: number
+          minimum: 0
+          description: Diferența dintre senzor și numărătoarea de mână, în procente din `sample_passes`.
     Queues:
       type: object
       required: [event_id, as_of, simulated, queues]

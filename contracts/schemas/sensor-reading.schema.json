@@ -53,6 +53,21 @@
     "virtual": {
       "type": "boolean",
       "description": "Adevărat pentru citirile generate de simulator."
+    },
+    "people_now": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3,
+      "description": "Câți oameni vede senzorul în dreptul lui la `measured_at`. Îl trimite doar un\nsenzor care poate deosebi doi sau trei oameni care trec împreună; ceilalți,\nși senzorii virtuali, îl lasă deoparte.\n"
+    },
+    "inferred_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Câte dintre trecerile din `count` au fost văzute de un singur senzor sau\ndeduse, nu confirmate de amândoi. Cel mult `count`. Lipsește la senzorii care\nnu fac deosebirea.\n"
+    },
+    "saturated": {
+      "type": "boolean",
+      "description": "Adevărat când, în interval, senzorul a fost la limita lui de ținte urmărite\ndeodată: `count` este atunci un minim, nu o numărătoare exactă. Lipsa\ncâmpului înseamnă că senzorul nu spune nimic despre asta.\n"
     }
   },
   "$defs": {
