@@ -87,7 +87,7 @@ test("tabelul are cele unsprezece cifre, cu etichetele cerute și trei coloane",
     ],
   );
   assert.deepEqual(ETICHETE, r.map((x) => x.eticheta));
-  assert.deepEqual(COLOANE(trei()), ["Cu agent", "Doar dispecer", "Fără dispecer"]);
+  assert.deepEqual(COLOANE(trei()), ["Rularea de acum", "Doar dispecer", "Fără dispecer"]);
   assert.deepEqual(r[0].valori, ["94%", "86%", "70%"]);
   assert.deepEqual(r[1].valori, ["38 min-om", "96 min-om", "212 min-om"]);
   assert.deepEqual(r[2].valori, ["9 min", "11 min", "19 min"]);
@@ -99,7 +99,7 @@ test("tabelul are cele unsprezece cifre, cu etichetele cerute și trei coloane",
 
 test("fără referințe, tabelul are o singură coloană", () => {
   const t = trei({ referinte: null });
-  assert.deepEqual(COLOANE(t), ["Cu agent"]);
+  assert.deepEqual(COLOANE(t), ["Rularea de acum"]);
   assert.ok(randuri(t)!.every((x) => x.valori.length === 1));
 });
 

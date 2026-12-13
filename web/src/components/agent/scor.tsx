@@ -39,7 +39,7 @@ export type PropsScor = {
 };
 
 /**
- * Scorul simulatorului: rularea de acum, cu agentul, lângă cele două rulări de referință ale aceleiași seri, luate la
+ * Scorul simulatorului: rularea de acum (cu agentul pornit sau oprit, cum e acum) lângă cele două rulări de referință ale aceleiași seri, luate la
  * aceeași oră. Cifrele se arată cum sunt: fără culori de câștigător, fără săgeți.
  */
 export function BandaScor({ scor, faraDate }: PropsScor) {
@@ -162,6 +162,7 @@ export function BandaScor({ scor, faraDate }: PropsScor) {
               <div key={c.eticheta} className="flex min-w-0 flex-col">
                 <dt className="text-xs text-muted-foreground">{c.eticheta}</dt>
                 <dd>
+                  <span className="sr-only">{coloane[0]}: </span>
                   <Valoare text={c.acum} numar="font-heading text-2xl tabular-nums" />
                 </dd>
                 {c.referinte && (

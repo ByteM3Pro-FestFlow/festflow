@@ -73,7 +73,7 @@ export function valoareSiUnitate(text: string): [string, string | null] {
 }
 
 /** Coloanele tabelului: rularea de acum și, dacă există, cele două de referință. */
-export const COLOANE = (t: TreiScoruri): string[] => (t.referinte ? ["Cu agent", "Doar dispecer", "Fără dispecer"] : ["Cu agent"]);
+export const COLOANE = (t: TreiScoruri): string[] => (t.referinte ? ["Rularea de acum", "Doar dispecer", "Fără dispecer"] : ["Rularea de acum"]);
 
 /** Cele unsprezece rânduri ale tabelului, cu câte o valoare pe coloană. `null` cât nu există un scor. */
 export function randuri(t: TreiScoruri | null): { eticheta: string; valori: string[] }[] | null {
