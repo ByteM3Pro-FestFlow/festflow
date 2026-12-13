@@ -131,18 +131,20 @@ verifica_valori_env() {
       case $nume in
         POSTGRES_PASSWORD) echo "  POSTGRES_PASSWORD=<rezultatul comenzii: openssl rand -hex 24; dacă baza există deja, parola cu care a fost creată>" ;;
         MCP_TOKEN) echo "  MCP_TOKEN=<rezultatul comenzii: openssl rand -hex 32>" ;;
-        CONTROL_PIN) echo "  CONTROL_PIN=<6 cifre alese de tine>" ;;
+        CONTROL_PIN) echo "  CONTROL_PIN=<10 cifre sau mai multe, de exemplu rezultatul comenzii: LC_ALL=C tr -dc 0-9 < /dev/urandom | head -c 10; echo>" ;;
       esac
     done
   } >&2
   exit 1
 }
 
-# PIN din 6 cifre, din octeți aleatori.
+# PIN din 10 cifre, din 7 octeți aleatori (56 de biți: rămân pozitivi în aritmetica bash, iar
+# restul împărțirii la 10^10 este practic uniform). Doar cifre: câmpul PIN-ului din camera de
+# control a simulatorului deschide pe iPhone tastatura numerică.
 pin_nou() {
   local hex
-  hex=$(openssl rand -hex 4)
-  printf '%06d' $(( 16#$hex % 1000000 ))
+  hex=$(openssl rand -hex 7)
+  printf '%010d' $(( 16#$hex % 10000000000 ))
 }
 
 # Creează .env din .env.example cu valori aleatoare. Un .env existent nu se rescrie niciodată.
