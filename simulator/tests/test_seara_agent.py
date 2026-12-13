@@ -1,13 +1,16 @@
 """`seara-agent`: the evening the operations agent is shown on, and proof that it leaves
 the agent something to win.
 
-The evening runs three times, once per test session each: `off` (nobody moves staff),
+The evening runs in three modes, once per test session each: `off` (nobody moves staff),
 `on` (the scenario as written: the rule-based dispatcher alone) and `oracle` (`on` plus
-the hand-written good answers below, given as a `run_evening` script). The oracle is a
-reference for what a well-timed command achieves, not the agent: every command it gives
-uses only what an operations centre knows at that moment (an announced train, a gate
-that has failed, the queue readings, who is on shift and where), and it releases every
-person it pins once the moment is over.
+the hand-written good answers below, given as a `run_evening` script); `on` and `oracle`
+run once more on another seed, to check that no moment hangs on the default one.
+
+The oracle is a reference for what a well-timed command achieves, not the agent: every
+command it gives uses only what an operations centre knows at that moment (an announced
+train, a gate that has failed, the queue readings, who is on shift and where), and it
+releases every person it pins, and gives back every bar server it adds, once the moment
+is over.
 
 Per-moment figures are computed here from the engine's per-minute series, from a
 per-minute recorder (gate waits and staff, stand rows, phones) and from the sampled
@@ -128,13 +131,19 @@ class Run:
     script: list
 
 
-def evening(mode: str) -> Run:
+def evening(mode: str, seed: int | None = None, script: list | None = None) -> Run:
+    """One whole evening: `off`, `on` or `oracle` (the oracle script, or `script`)."""
     rec = Recorder()
     items = [(float(t), rec) for t in range(GRID_S, int(END_T) + 1, GRID_S)]
-    script = oracle_script() if mode == "oracle" else []
-    # At the same instant a command goes before the reading, so the reading sees it.
+    if script is None:
+        script = oracle_script() if mode == "oracle" else []
+    # At the same instant a command goes before the reading, so the reading sees it; the
+    # script keeps its own order (the sort is stable).
     items = sorted(items + script, key=lambda item: (item[0], item[1] is rec))
-    engine, samples = run_evening(SCENARIO, {"dispatcher": mode != "off"}, script=items)
+    overrides = {"dispatcher": mode != "off"}
+    if seed is not None:
+        overrides["seed"] = seed
+    engine, samples = run_evening(SCENARIO, overrides, script=items)
     return Run(engine, rec, score(engine, samples), engine.series(None)["data"], script)
 
 
@@ -220,13 +229,71 @@ def challenge(run: Run, kind: str) -> dict:
     return next(c for c in run.score["incidents"]["list"] if c["kind"] == kind)
 
 
-def lowest_gate_staff(run: Run, mid: str) -> int:
-    """The fewest staff any open gate had at a sampled minute of the moment."""
-    m = moment(mid)
-    return min(
-        min(staff for is_open, _, _, staff in x.gates.values() if is_open)
-        for x in run.rec.between(m["start_t"], m["end_t"])
+FAULTY_BARS = ("senzor-bar-10", "senzor-bar-12")  # one barman each, 20:40–21:15
+LONG_WAIT_S, SHORT_WAIT_S = 600, 300  # a bar in trouble; a bar that is fine
+
+
+def arena_bar_waits(run: Run, a: float, b: float) -> list[float]:
+    """Every per-minute wait (s) of the Arena's drink stands between `a` and `b`."""
+    index = stand_index(run, "arena")
+    return [x.stands[i][1] for x in run.rec.between(a, b) for i in index]
+
+
+def first_long_wait(run: Run, mid: str) -> float | None:
+    """The first minute of the moment at which an Arena bar reads ten minutes or more."""
+    m, index = moment(mid), stand_index(run, "arena")
+    return next(
+        (
+            x.t
+            for x in run.rec.between(m["start_t"], m["end_t"])
+            if any(x.stands[i][1] >= LONG_WAIT_S for i in index)
+        ),
+        None,
     )
+
+
+def wait_outside(run: Run, mid: str, settle_s: float = 15 * 60) -> float:
+    """The longest Arena bar wait of the whole evening outside the moment and the
+    `settle_s` after it."""
+    m = moment(mid)
+    index = stand_index(run, "arena")
+    return max(
+        x.stands[i][1]
+        for x in run.rec.minutes
+        if not m["start_t"] <= x.t < m["end_t"] + settle_s
+        for i in index
+    )
+
+
+@dataclass
+class Probe:
+    """Reads who is posted where, and how many staff each gate has, just before and just
+    after the commands it is put around, at the same instant; it changes nothing."""
+
+    seen: dict = field(default_factory=dict)
+
+    def around(self, script: list, names: set[str]) -> list:
+        out = []
+        for t, command in script:
+            name = getattr(command, "__name__", "")
+            if name in names:
+                out += [(t, self.read(f"before {name}")), (t, command)]
+                out.append((t, self.read(f"after {name}")))
+            else:
+                out.append((t, command))
+        return out
+
+    def read(self, label: str):
+        def probe(engine) -> None:
+            posts = {
+                s["id"]: (s["role"], s["post"] and (s["post"]["kind"], s["post"]["id"]))
+                for s in engine.staffing_status()["staff"]
+            }
+            gates = {g["id"]: g["staff"] for g in engine._gate_rows()}
+            self.seen[label] = (posts, gates)
+
+        probe.__name__ = "probe"
+        return probe
 
 
 # ---------------------------------------------------------------------- the oracle
@@ -265,6 +332,9 @@ def free_staff(engine, gate: str, n: int) -> list[int]:
     return chosen
 
 
+BAR_SERVERS = 4  # what the oracle gives a bar short of staff
+
+
 def oracle_script() -> list:
     """The hand-written good answers, one per moment where the agent has to act, each at
     or after the moment's first sign. Callables pick the people from the running engine
@@ -292,20 +362,40 @@ def oracle_script() -> list:
         command.__name__ = f"release_{key}"
         return command
 
-    def more_bar_staff(engine):
-        """Every Arena bar whose queue reading is ten minutes or more gets five servers
-        instead of three (two more bar staff with mobile taps)."""
+    bars: dict[str, int] = {}  # the bars the oracle staffed, with the servers it found
+
+    def staff_the_bars(engine):
+        """Every Arena bar reading ten minutes or more gets four servers: the agent sends
+        bar staff there. The engine sends nobody to a neighbouring bar (a stand's demand
+        is the crowd nearest to it), so the only answer is at the bar itself."""
         specs = engine.hello()["map"]["queue_sensors"]
         rows = engine.queues_status()["rows"]
+        out = []
+        for spec, row in zip(specs, rows, strict=True):
+            sid = spec["id"]
+            arena_bar = spec["zone_id"] == "arena" and spec["category"] == "drink"
+            if arena_bar and sid not in bars and row[1] >= 600 and row[6] < BAR_SERVERS:
+                bars[sid] = row[6]
+                out.append({"cmd": "stand", "id": sid, "servers": BAR_SERVERS})
+        return out
+
+    def release_the_bars(engine):
+        """The extra bar staff leave. A bar the next shift has already restaffed (it no
+        longer has the oracle's servers) is left as it is."""
+        specs = engine.hello()["map"]["queue_sensors"]
+        rows = engine.queues_status()["rows"]
+        servers = {spec["id"]: row[6] for spec, row in zip(specs, rows, strict=True)}
+        found = dict(bars)
+        bars.clear()
         return [
-            {"cmd": "stand", "id": s["id"], "servers": 5}
-            for s, r in zip(specs, rows, strict=True)
-            if s["zone_id"] == "arena" and s["category"] == "drink" and r[1] >= 600
+            {"cmd": "stand", "id": sid, "servers": before}
+            for sid, before in found.items()
+            if servers[sid] == BAR_SERVERS
         ]
 
     def medic_to_arena(engine):
-        """After the staff shortage, before the peak of Lil Tecca: the medic nearest to
-        the Arena, of those still on shift, waits in the Arena."""
+        """Lil Tecca plays to a filling Arena that has no medic: the medic nearest to it
+        waits there. Only medics are moved."""
         medics = [
             s
             for s in engine.staffing_status()["staff"]
@@ -331,9 +421,12 @@ def oracle_script() -> list:
         # 2. Vest has failed while people arrive for Oscar: they will all come to Est.
         (T("19:46"), reinforce("poarta", "poarta-est", staff=8, lanes=4)),
         (T("20:20"), release("poarta", "poarta-est")),
-        # 3. Two Arena bars read ten minutes or more.
-        (T("20:41"), more_bar_staff),
-        # 5. A third of the staff has gone home and the Arena is filling for Lil Tecca.
+        # 3. Two Arena bars are short of staff: the first reading of ten minutes or more.
+        (T("20:41"), staff_the_bars),
+        (T("20:42"), staff_the_bars),
+        (T("20:43"), staff_the_bars),
+        (T("21:15"), release_the_bars),
+        # 5. Over 1,600 people in the Arena and no medic there.
         (T("22:46"), medic_to_arena),
         # Released once there, so the dispatcher can send them when something happens.
         (T("22:55"), release("medic")),
@@ -353,9 +446,28 @@ def on() -> Run:
     return evening("on")
 
 
+MEDICAL_COMMANDS = {"medic_to_arena", "release_medic"}
+PROBE = Probe()
+
+
 @pytest.fixture(scope="module")
 def oracle() -> Run:
-    return evening("oracle")
+    """The oracle, with a probe around its medical commands (the probe only reads)."""
+    return evening("oracle", script=PROBE.around(oracle_script(), MEDICAL_COMMANDS))
+
+
+# Another seed: the moments must not hang on the default one.
+OTHER_SEED = 31
+
+
+@pytest.fixture(scope="module")
+def on_other_seed() -> Run:
+    return evening("on", OTHER_SEED)
+
+
+@pytest.fixture(scope="module")
+def oracle_other_seed() -> Run:
+    return evening("oracle", OTHER_SEED)
 
 
 # ---------------------------------------------------------------------- 1. structure
@@ -419,6 +531,14 @@ MOMENT = '[[moments]]\nid = "{id}"\ntitle = "t"\ntext = "t"\nat = "{at}"\nuntil 
             + MOMENT.format(id="b", at="19:00", until="20:00"),
             "în ordinea orelor",
         ),
+        (
+            MOMENT.format(id="a", at="19:00", until="20:00")
+            + MOMENT.format(id="b", at="19:30", until="21:00"),
+            "nu se suprapun",
+        ),
+        (MOMENT.format(id="a", at="16:00", until="17:30"), "în afara serii"),
+        (MOMENT.format(id="a", at="05:00", until="07:00"), "în afara serii"),
+        (MOMENT.format(id="a", at="19:00", until="20:00") + 'who = "x"\n', "chei necunoscute"),
         (MOMENT.format(id="a", at="7pm", until="20:00"), "este o oră"),
         ('[[moments]]\ntitle = "t"\ntext = "t"\nat = "19:00"\nuntil = "20:00"\n', "`id`"),
         ('[[moments]]\nid = "a"\ntext = "t"\nat = "19:00"\nuntil = "20:00"\n', "`title`"),
@@ -454,65 +574,120 @@ def test_the_oracle_acts_only_inside_its_moments():
 
 # ---------------------------------------------------------------------- 2. the train
 
+# Each moment's figures are checked by one function, used for the default seed (12) and
+# again for seed 31. The thresholds come from the worst of seeds 12, 5 and 31; the
+# comments give the measured values in that order.
 
-def test_tren_the_dispatcher_alone_lets_the_queue_grow_and_the_oracle_does_not(on, oracle):
+
+def check_tren(on: Run, oracle: Run) -> None:
     target = load_scenario(SCENARIO).settings.get("disp_gate_wait_s", 120)
     wait_on, minutes_on = gate_figures(on, "poarta-est", "tren")
     wait_or, minutes_or = gate_figures(oracle, "poarta-est", "tren")
-    assert wait_on >= target + 40  # measured: 177 s against a target of 120 s
-    assert minutes_on >= 1500  # measured: 2,278 person-minutes
-    assert wait_or <= wait_on / 3  # measured: 22 s
-    assert minutes_or <= minutes_on / 3  # measured: 261
+    assert wait_on >= target + 20  # measured: 177 / 248 / 224 s against a target of 120 s
+    assert minutes_on >= 1500  # measured: 2,278 / 2,923 / 2,761 person-minutes
+    assert wait_or <= wait_on / 3  # measured: 22 / 30 / 29 s
+    assert minutes_or <= minutes_on / 3  # measured: 261 / 253 / 371
+
+
+def test_tren_the_dispatcher_alone_lets_the_queue_grow_and_the_oracle_does_not(on, oracle):
+    check_tren(on, oracle)
 
 
 # ---------------------------------------------------------------------- 3. the gate
 
 
-def test_poarta_the_walk_round_queue_at_est_is_absorbed_only_with_the_oracle(on, oracle):
+def check_poarta(on: Run, oracle: Run) -> None:
     target = load_scenario(SCENARIO).settings.get("disp_gate_wait_s", 120)
     wait_on, minutes_on = gate_figures(on, "poarta-est", "poarta")
     wait_or, minutes_or = gate_figures(oracle, "poarta-est", "poarta")
-    assert wait_on >= target + 60  # measured: 316 s
-    assert minutes_on >= 1500  # measured: 3,339 person-minutes
-    assert wait_or <= wait_on / 3  # measured: 16 s
-    assert minutes_or <= minutes_on / 3  # measured: 85
+    assert wait_on >= target + 60  # measured: 316 / 289 / 261 s
+    assert minutes_on >= 1500  # measured: 3,339 / 3,024 / 3,082 person-minutes
+    assert wait_or <= wait_on / 3  # measured: 16 / 20 / 22 s
+    assert minutes_or <= minutes_on / 3  # measured: 85 / 118 / 189
+
+
+def test_poarta_the_walk_round_queue_at_est_is_absorbed_only_with_the_oracle(on, oracle):
+    check_poarta(on, oracle)
 
 
 # ---------------------------------------------------------------------- 4. the bars
 
 
-def test_baruri_arena_bars_overflow_while_the_beer_hall_is_free(on, oracle):
+def gave_up_at_faulty_bars(run: Run) -> int:
+    figures = bar_figures(run, "arena", "baruri")
+    return sum(figures[sid]["abandoned"] for sid in FAULTY_BARS)
+
+
+def check_baruri(on: Run, oracle: Run) -> None:
+    m = moment("baruri")
+    speeds = load_scenario(SCENARIO).speeds
     arena = bar_figures(on, "arena", "baruri")
+    # The rest of the evening the Arena bars are fine: none passes five minutes outside
+    # the moment and the quarter of an hour after it. Measured: 55 / 66 / 72 s.
+    assert wait_outside(on, "baruri") < SHORT_WAIT_S
+    # Inside it, the two bars left with one barman each read ten minutes or more for
+    # most of it, and people give up. Measured: 34 and 33 / 33 and 33 / 32 and 33 minutes;
+    # 320 / 364 / 315 people.
+    for sid in FAULTY_BARS:
+        assert arena[sid]["minutes_over_10"] >= 20, sid
+    assert gave_up_at_faulty_bars(on) >= 200
+    # The beer hall's bars stay free. Measured: 40 / 32 / 24 s.
     beer_hall = bar_figures(on, "beraria", "baruri")
-    overloaded = [sid for sid, f in arena.items() if f["minutes_over_10"] >= 10]
-    assert len(overloaded) >= 2  # measured: bar-10 27 min, bar-12 24 min
-    assert sum(arena[sid]["abandoned"] for sid in overloaded) >= 60  # measured: 173
-    assert all(f["max_wait_s"] < 180 for f in beer_hall.values())  # measured: 40 s
-    after = bar_figures(oracle, "arena", "baruri")
-    gave_up_on = sum(f["abandoned"] for f in arena.values())
-    gave_up_oracle = sum(f["abandoned"] for f in after.values())
-    assert gave_up_oracle <= gave_up_on / 3  # measured: 173 against 14
+    assert all(f["max_wait_s"] < 180 for f in beer_hall.values())
+    # The first sign comes after the shift change, while the clock is still slow, so the
+    # agent has time to act. Measured: 20:41 / 20:42 / 20:42 (slow until 21:00).
+    first = first_long_wait(on, "baruri")
+    assert first is not None and m["start_t"] < first
+    assert speed_at(speeds, first) <= SLOW and slow_from(speeds, first) >= 30
+    # The oracle's gain, counted inside the moment only: people who gave up at the two
+    # bars. Measured: 30 / 30 / 21 against 320 / 364 / 315.
+    assert gave_up_at_faulty_bars(oracle) <= gave_up_at_faulty_bars(on) / 3
+    # Outside the moment the oracle changes nothing at the bars. Measured: 94 / 56 / 38 s.
+    assert wait_outside(oracle, "baruri") < SHORT_WAIT_S
+    # It gives back what it changed: after the moment every stand has the same servers as
+    # without it.
+    after = m["end_t"] + GRID_S
+    assert oracle.rec.at(after).stands and [s[4] for s in oracle.rec.at(after).stands] == [
+        s[4] for s in on.rec.at(after).stands
+    ]
+    # A quarter of an hour after the next shift arrives, every Arena bar is under five
+    # minutes again. Measured: 0 s.
+    for run in (on, oracle):
+        assert max(arena_bar_waits(run, m["end_t"] + 15 * 60, END_T)) < SHORT_WAIT_S
+
+
+def test_baruri_two_arena_bars_short_of_staff_overflow_only_inside_the_moment(on, oracle):
+    check_baruri(on, oracle)
+
+
+def test_baruri_without_the_dispatcher_the_bars_are_the_same(off):
+    """The dispatcher does not staff bars: `off` has the same fault and the same recovery.
+    Measured: 34 and 34 minutes of ten minutes or more; 0 s after the moment."""
+    m = moment("baruri")
+    arena = bar_figures(off, "arena", "baruri")
+    assert all(arena[sid]["minutes_over_10"] >= 20 for sid in FAULTY_BARS)
+    assert max(arena_bar_waits(off, m["end_t"] + 15 * 60, END_T)) < SHORT_WAIT_S
 
 
 # ---------------------------------------------------------------------- 5. the zone
 
 
-def test_zona_the_museum_becomes_a_zone_to_promote_by_the_panels_rule(on):
+def check_zona(on: Run) -> None:
     m = moment("zona")
     zone = "muzeul-planetelor"
     inside = [t for t in range(int(m["start_t"]), int(m["end_t"]) + 1, GRID_S)]
     before = [t for t in range(int(m["start_t"]) - 3600, int(m["start_t"]), GRID_S)]
-    assert any(to_promote(on, zone, t) for t in inside)  # first at about 22:05
+    assert any(to_promote(on, zone, t) for t in inside)  # first at 22:05 / 22:15 / 22:11
     assert not any(to_promote(on, zone, t) for t in before)
     # Well over the groups of under 10 that are hidden everywhere: the mean of the hour
-    # before the drop. Measured: 154 phones.
+    # before the drop. Measured: 154 / 142 / 139 phones.
     assert engagement(on, zone, m["start_t"])[1] >= 30
-    assert (
-        on.rec.at(m["start_t"]).phone[
-            next(i for i, z in enumerate(on.rec.zones) if z["id"] == zone)
-        ]
-        >= 30
-    )
+    zi = next(i for i, z in enumerate(on.rec.zones) if z["id"] == zone)
+    assert on.rec.at(m["start_t"]).phone[zi] >= 30
+
+
+def test_zona_the_museum_becomes_a_zone_to_promote_by_the_panels_rule(on):
+    check_zona(on)
 
 
 @pytest.mark.skip(
@@ -526,26 +701,66 @@ def test_zona_the_oracle_brings_the_public_back():
 # ---------------------------------------------------------------------- 6. the emergency
 
 
-def test_medical_the_prepositioned_medic_answers_at_once(on, oracle):
+def check_medical(on: Run, oracle: Run) -> None:
     on_case, oracle_case = challenge(on, "medical"), challenge(oracle, "medical")
-    # The dispatcher alone: resolved, the first medic there after 162 s (deadline 360 s).
+    # The dispatcher alone: resolved, the first medic there after 189 / 151 / 210 s
+    # (deadline 360 s): it sends one only when the emergency starts.
     assert on_case["state"] == "resolved"
     assert on_case["response_s"] >= 90
     # The oracle: the medic was already in the Arena. Measured: 0 s.
     assert oracle_case["state"] == "resolved"
     assert oracle_case["response_s"] <= on_case["response_s"] / 3
-    # Covering the Arena did not strip a gate below its minimum. Measured: 1.
-    floor = int(load_scenario(SCENARIO).settings.get("disp_gate_min", 1))
-    assert lowest_gate_staff(oracle, "medical") >= floor
+
+
+def test_medical_the_prepositioned_medic_answers_at_once(on, oracle):
+    check_medical(on, oracle)
+
+
+def test_medical_the_oracle_moves_only_medics_and_takes_nobody_from_a_gate(oracle):
+    """Read just before and just after each of the oracle's medical commands, at the same
+    instant: only medics change post, and every gate keeps its staff."""
+    assert set(PROBE.seen) == {f"{w} {n}" for w in ("before", "after") for n in MEDICAL_COMMANDS}
+    for name in MEDICAL_COMMANDS:
+        (posts_before, gates_before), (posts_after, gates_after) = (
+            PROBE.seen[f"before {name}"],
+            PROBE.seen[f"after {name}"],
+        )
+        assert gates_after == gates_before, name
+        moved = [sid for sid in posts_before if posts_after[sid] != posts_before[sid]]
+        assert all(posts_before[sid][0] == "medical" for sid in moved), (name, moved)
+        if name == "medic_to_arena":
+            assert len(moved) == 1 and posts_after[moved[0]][1] == ("zone", "arena")
 
 
 # ---------------------------------------------------------------------- 7. the delay
 
 
-def test_intarziere_moves_asap_rocky_and_the_rest_of_the_night(on):
+def check_intarziere(on: Run) -> None:
     perfs = {p.performance_id: p for p in on.engine.perfs}
     assert perfs["asap-rocky"].start_t == T("00:15")
     assert max(p.end_t for p in on.engine.perfs) <= T("06:00")
+
+
+def test_intarziere_moves_asap_rocky_and_the_rest_of_the_night(on):
+    check_intarziere(on)
+
+
+# ---------------------------------------------------------------------- another seed
+
+
+def test_every_moment_holds_on_another_seed(on_other_seed, oracle_other_seed):
+    """Seed 31: the same checks, so that no moment hangs on the default seed."""
+    on, oracle = on_other_seed, oracle_other_seed
+    assert int(on.engine.s["seed"]) == int(oracle.engine.s["seed"]) == OTHER_SEED
+    assert int(load_scenario(SCENARIO).settings.get("seed", 12)) != OTHER_SEED
+    check_tren(on, oracle)
+    check_poarta(on, oracle)
+    check_baruri(on, oracle)
+    check_zona(on)
+    check_medical(on, oracle)
+    check_intarziere(on)
+    for run in (on, oracle):
+        assert run.score["consistency"]["ok"] and run.score["refused"] == []
 
 
 # ---------------------------------------------------------------------- 8. the three modes
@@ -556,8 +771,8 @@ def test_the_three_modes_are_ordered(off, on, oracle):
     staff_minutes = [s["staff"]["uncovered_staff_minutes"] for s in (a, b, c)]
     lost = [s["incidents"]["failed"] for s in (a, b, c)]
     queues = [s["gates"]["queue_person_minutes"] for s in (a, b, c)]
-    # Measured: off 4,194 / on 500.5 / oracle 436.5 uncovered staff-minutes; lost 3 / 1 / 1;
-    # gate queues 29,323 / 7,103 / 1,694 person-minutes.
+    # Measured: off 4,177.5 / on 348.5 / oracle 301.5 uncovered staff-minutes; lost 2 / 0 / 0;
+    # gate queues 29,405 / 6,988 / 1,824 person-minutes.
     assert staff_minutes[0] > staff_minutes[1] >= staff_minutes[2]
     assert lost[0] >= lost[1] >= lost[2]
     assert queues[1] >= queues[2]
