@@ -12,7 +12,7 @@ cifră nu se calculează a doua oară și niciuna nu vine de la un model. Pragur
 | `gate_understaffed` | `/gate-staffing` are `operations_status: ok`, poarta este deschisă și `gap` ≥ 1 | 0,4 + 0,15 × min(gap; 4): 0,55, 0,70, 0,85, 1,0 | poarta | `gate.gap`, `gate.staff_needed`, `gate.staff_present` (angajați), `gate.arriving_15m` (estimare; doar dacă rândul o are și se vede), `gate.wait_seconds` (secunde), sursa `gate_staffing` |
 | `incident_understaffed` | un tablou operațional la zi are un incident `medical` sau `security`, în starea `open`, `responding` sau `working`, cu `responding` < `required` | medical 0,9, securitate 0,8; plus 0,1 când `responding` = 0; cel mult 1 | incidentul (id-ul lui, numele = `label`) | `incident.required`, `incident.responding`, `incident.present` (angajați), sursa `operations` |
 | `incident_deadline` | aceleași feluri, starea `open` sau `responding`, `present` = 0, are `deadline_at` și 0 ≤ deadline_at − acum ≤ 120 de secunde, pe ceasul evenimentului | 1,0 | incidentul | `incident.seconds_to_deadline` (secunde), `incident.responding`, sursa `operations` |
-| `forecast_peak` | vârful curbei corectate a prognozei începe în următoarele 20 de minute (0 < starts_at − acum ≤ 1200 de secunde), iar cifra lui se vede și nu este zero | 0,3 | fără | `forecast.peak` (estimare, oameni), `forecast.seconds_to_peak` (secunde), sursa `forecast` |
+| `forecast_peak` | vârful curbei corectate a prognozei începe în următoarele 20 de minute (0 < starts_at − acum ≤ 1200 de secunde), iar cifra lui se vede și are cel puțin 10 oameni | 0,3 | fără | `forecast.peak` (estimare, oameni), `forecast.seconds_to_peak` (secunde), sursa `forecast` |
 | `stale_data` | (a) există un tablou operațional, dar nu este la zi: `stale-data:operations`; (b) ceasul merge, există cel puțin un eveniment de locație în seara aceasta și `freshness_seconds` > 300: `stale-data:location`; (c) un senzor de poartă pentru public care a trimis cel puțin o citire în seara aceasta are `status: no_data`: `stale-data:sensors` | (a) 0,6; (b) 0,5; (c) 0,4 | fără | (a) `operations.age_seconds`, sursa `operations`; (b) `location.freshness_seconds`, sursa `data_quality`; (c) `sensors.silent` (număr), sursa `sensors` |
 
 Celelalte reguli:
@@ -33,30 +33,46 @@ Celelalte reguli:
   (din `LABELS`, în română), `source`, `as_of` (al serviciului care a dat cifra; pentru o durată
   socotită aici, `operations.age_seconds` și `incident.seconds_to_deadline`, ora evaluării) și
   exact una dintre `value` și `estimate`. Nicio estimare ascunsă nu ajunge dovadă.
+- **Nicio cifră de 1–9 oameni.** O estimare despre vizitatori ajunge în dovezi sau în text doar
+  dacă se vede și nu are între 1 și 9 oameni (`shown`): o rată de prezență sub 1 poate face din
+  10 telefoane 9 oameni. Zero rămâne zero. O zonă sau un vârf cu mai puțin de 10 oameni nu dă
+  problemă, iar sosirile unei porți cu 1–9 oameni lipsesc din dovezi. Citirile de coadă
+  (`stand.waiting`) sunt numărători într-un punct, fără telefoane, și rămân ca în `/queues`.
 - `summary` este o propoziție în română, scrisă de cod după un șablon pe fel, cu numele de afișat
-  al locului și cuvintele din `design/tokens.json`. Nicio cifră despre vizitatori sub 10
-  telefoane nu apare în ea: cifrele de oameni vin doar din estimări care se văd.
+  al locului și cuvintele din `design/tokens.json`. Verbul se acordă cu numărul („este trimis 1”,
+  „sunt trimiși 2”). Minutele sunt întregi, cu jumătățile în sus și cel puțin unul (61 s „1
+  minut”, 90 s „2 minute”). Vârful este al publicului cu bilet: curba prognozei îi numără doar
+  pe ei.
 - **Văzută prima oară.** Tabelul `situation_problems`. La fiecare evaluare, într-o singură
   tranzacție: o problemă găsită acum și aflată în tabel își păstrează `first_seen_at`, iar
   `last_seen_at`, `severity` și `kind` se actualizează; una găsită acum și absentă se adaugă cu
   `first_seen_at = last_seen_at = acum`; un rând negăsit acum se șterge, deci o problemă care
   dispare și reapare primește un `first_seen_at` nou. `agent_severity` și `agent_decision_id`
   nu se scriu niciodată aici și nu se pierd la actualizare.
-- **Concurență.** Tranzacția ia `evening_lock.writing` ÎNAINTE să citească serviciile și îl ține
-  până scrie: o golire a serii care începe între timp așteaptă și apoi șterge și rândurile
-  acestea, iar una care rulează deja se termină înainte ca evaluarea să citească ceva. Scrierea
-  propriu-zisă ia apoi blocajul evenimentului (`SITUATION_KEY` și `hashtext(event_id)`, două
-  chei de 32 de biți, deci alt spațiu decât cheia golirii), ca două evaluări deodată să scrie pe
-  rând, fără blocaj reciproc între rânduri și fără dubluri. Citirile serviciilor nu așteaptă pe
-  nimeni; doar scrierea scurtă, de câteva milisecunde, se face pe rând.
+- **O evaluare pe eveniment deodată** (`_Gate`, în acest proces). Cât rulează evaluarea unui
+  eveniment, orice alt apel pentru el așteaptă fără să țină o conexiune. Toți cei care așteaptă
+  când ea se termină împart O SINGURĂ evaluare următoare, pornită abia atunci: cifrele ei sunt
+  citite după sosirea fiecăruia, iar nimeni nu primește o evaluare începută înainte să sosească.
+  Așa, o evaluare mai veche nu poate scrie după una mai nouă (și șterge o problemă care există),
+  iar o evaluare ține cel mult două conexiuni (tranzacția ei și citirea serviciului de acum),
+  oricâte panouri ar întreba deodată: 50 de apeluri costă 2–3 evaluări. O eroare ajunge la toți
+  cei care împart evaluarea și eliberează poarta; cine renunță nu o oprește pentru ceilalți.
+  Regula presupune UN SINGUR proces de backend (ca fluxul live); cu mai multe, poarta ar trebui
+  să devină un blocaj în baza de date, luat înaintea citirilor.
+- **Blocajele din bază.** Tranzacția ia `evening_lock.writing` ÎNAINTE să citească serviciile și
+  îl ține până scrie: o golire a serii care începe între timp așteaptă și apoi șterge și
+  rândurile acestea, iar una care rulează deja se termină înainte ca evaluarea să citească ceva.
+  Scrierea propriu-zisă ia apoi blocajul evenimentului (`SITUATION_KEY` și
+  `hashtext(event_id)`, două chei de 32 de biți, deci alt spațiu decât cheia golirii), ca
+  scrierile să meargă pe rând și dacă poarta din proces ar fi ocolită.
 - Ordinea: gravitatea descrescător, apoi `first_seen_at` crescător, apoi `id`.
 - `as_of` este „acum” pe ceasul evenimentului. `simulated` este adevărat când ceasul este simulat,
   când oricare dintre serviciile citite spune `simulated` sau când există un tablou operațional
   (vine mereu de la simulator).
 """
 
-import math
-from collections.abc import Iterable
+import asyncio
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -68,8 +84,15 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from festflow import config, schemas
 from festflow.models import SituationProblem
 from festflow.services import clock as event_clock
-from festflow.services import data_quality, estimates, evening_lock, figures, forecast
-from festflow.services import gate_staffing, operations
+from festflow.services import (
+    data_quality,
+    estimates,
+    evening_lock,
+    figures,
+    forecast,
+    gate_staffing,
+    operations,
+)
 from festflow.services.clock import Clock
 from festflow.services.operations import Picture
 
@@ -169,6 +192,22 @@ def count(value: int, one: str, many: str) -> str:
     return f"{number(value)} {'de ' if of else ''}{many}"
 
 
+def minutes(seconds: float) -> str:
+    """Minute întregi, jumătățile în sus, cel puțin unul: 61 s „1 minut”, 90 s „2 minute”."""
+    return count(max(1, estimates.rounded(seconds / 60)), "minut", "minute")
+
+
+def shown(figure: schemas.Estimate | None) -> bool:
+    """O cifră despre vizitatori care se poate arăta: se vede și nu are 1–9 oameni.
+
+    Pragul de 10 telefoane îl aplică `estimates`; aici se adaugă cel pe oameni, fiindcă o rată
+    de prezență sub 1 poate face din 10 telefoane 9 oameni. Zero rămâne zero.
+    """
+    if figure is None or figure.hidden or figure.people is None:
+        return False
+    return not 0 < figure.people < estimates.MIN_GROUP
+
+
 def _evidence(
     metric: str, source: schemas.EvidenceSource, as_of: datetime, **figure: Any
 ) -> schemas.Evidence:
@@ -187,9 +226,9 @@ def value(
 def estimate(
     metric: str, figure: schemas.Estimate, source: schemas.EvidenceSource, as_of: datetime
 ) -> schemas.Evidence:
-    if figure.hidden:
-        # O cifră ascunsă nu ajunge niciodată dovadă; regulile o ocolesc înainte.
-        raise ValueError(f"{metric} este ascunsă")
+    if not shown(figure):
+        # O cifră ascunsă sau de 1–9 oameni nu ajunge niciodată dovadă; regulile o ocolesc.
+        raise ValueError(f"{metric} nu se poate arăta")
     return _evidence(metric, source, as_of, estimate=figure)
 
 
@@ -207,7 +246,7 @@ def zone_capacity(occupancy: schemas.Occupancy) -> list[Finding]:
     near, over = config.SITUATION_ZONE_NEAR_RATIO, config.SITUATION_ZONE_OVER_RATIO
     for zone in occupancy.zones:
         total = zone.people.total
-        if not zone.capacity or total.hidden or total.people is None:
+        if not zone.capacity or not shown(total):
             continue
         ratio = total.people / zone.capacity
         if ratio < near:
@@ -249,8 +288,7 @@ def stand_queues(queues: schemas.Queues) -> list[Finding]:
             if queue.wait_seconds < wait_limit:
                 continue
             excess = (queue.wait_seconds - wait_limit) / STAND_WAIT_SPAN_SECONDS
-            minutes = count(estimates.rounded(queue.wait_seconds / 60), "minut", "minute")
-            summary = f"La {queue.name} se așteaptă {minutes} la coadă."
+            summary = f"La {queue.name} se așteaptă {minutes(queue.wait_seconds)} la coadă."
             evidence.append(value("stand.wait_seconds", queue.wait_seconds, "queues", queues.as_of))
         else:
             if queue.waiting <= waiting_limit:
@@ -289,7 +327,7 @@ def gates_understaffed(staffing: schemas.GateStaffing) -> list[Finding]:
             value("gate.staff_needed", row.staff_needed, "gate_staffing", as_of),
             value("gate.staff_present", row.staff_present, "gate_staffing", as_of),
         ]
-        if row.arriving_15m is not None and not row.arriving_15m.hidden:
+        if shown(row.arriving_15m):
             evidence.append(estimate("gate.arriving_15m", row.arriving_15m, "gate_staffing", as_of))
         if row.wait_seconds is not None:
             evidence.append(value("gate.wait_seconds", row.wait_seconds, "gate_staffing", as_of))
@@ -323,6 +361,7 @@ def incidents_understaffed(picture: Picture | None) -> list[Finding]:
             continue
         grade = severity(base + (0.1 if incident.responding == 0 else 0.0))
         asked = count(incident.required, "angajat cerut", "angajați ceruți")
+        sent = "este trimis" if incident.responding == 1 else "sunt trimiși"
         found.append(
             Finding(
                 id=problem_id("incident_understaffed", incident.id),
@@ -331,7 +370,7 @@ def incidents_understaffed(picture: Picture | None) -> list[Finding]:
                 severity=grade,
                 summary=(
                     f"Pentru incidentul {INCIDENT_WORDS[incident.kind]} „{incident.label}” "
-                    f"sunt trimiși {incident.responding} din {asked}."
+                    f"{sent} {incident.responding} din {asked}."
                 ),
                 evidence=[
                     value("incident.required", incident.required, "operations", as_of),
@@ -378,20 +417,21 @@ def incident_deadlines(picture: Picture | None, now: datetime) -> list[Finding]:
 
 def forecast_peak(prognosis: schemas.Forecast) -> list[Finding]:
     peak = prognosis.peak.corrected
-    if peak.people.hidden or not peak.people.people:
+    if not shown(peak.people) or peak.people.people < estimates.MIN_GROUP:
         return []
     seconds = (peak.starts_at - prognosis.as_of).total_seconds()
     if not 0 < seconds <= config.SITUATION_PEAK_SECONDS:
         return []
     seconds = int(seconds)
-    minutes = count(math.ceil(seconds / 60), "minut", "minute")
     people = count(peak.people.people, "om", "oameni")
     return [
         Finding(
             id="forecast-peak:forecast",
             kind="forecast_peak",
             severity=0.3,
-            summary=f"Vârful prognozat începe în {minutes}: {people} în incintă.",
+            summary=(
+                f"Vârful prognozat al publicului cu bilet începe în {minutes(seconds)}: {people}."
+            ),
             evidence=[
                 estimate("forecast.peak", peak.people, "forecast", prognosis.as_of),
                 value("forecast.seconds_to_peak", seconds, "forecast", prognosis.as_of),
@@ -423,13 +463,12 @@ def stale_location(
         return []
     if freshness <= config.SITUATION_LOCATION_STALE_SECONDS:
         return []
-    minutes = count(freshness // 60, "minut", "minute")
     return [
         Finding(
             id="stale-data:location",
             kind="stale_data",
             severity=0.5,
-            summary=f"De {minutes} nu a mai sosit nicio locație de la telefoane.",
+            summary=f"De {minutes(freshness)} nu a mai sosit nicio locație de la telefoane.",
             evidence=[
                 value("location.freshness_seconds", freshness, "data_quality", quality.as_of)
             ],
@@ -543,9 +582,13 @@ async def remember(
     statement = insert(SituationProblem).values(
         [
             {
-                "event_id": event_id, "problem_id": finding.id, "kind": finding.kind,
-                "severity": finding.severity, "first_seen_at": now, "last_seen_at": now,
-            }  # fmt: skip
+                "event_id": event_id,
+                "problem_id": finding.id,
+                "kind": finding.kind,
+                "severity": finding.severity,
+                "first_seen_at": now,
+                "last_seen_at": now,
+            }
             for finding in sorted(found, key=lambda finding: finding.id)
         ]
     )
@@ -561,8 +604,76 @@ async def remember(
     return {row.problem_id: row.first_seen_at for row in await connection.execute(statement)}
 
 
+class _Gate:
+    """Cel mult o evaluare pe eveniment deodată, în acest proces, împărțită între cei care așteaptă.
+
+    Cine vine cât nu rulează nimic pornește o evaluare. Cine vine cât rulează una așteaptă, fără
+    nicio conexiune, următoarea; toți cei care așteaptă când se termină cea de acum o împart pe
+    aceeași, pornită abia atunci, deci citită după ce au sosit toți. O eroare ajunge la toți cei
+    care împart evaluarea, iar poarta se eliberează oricum. Cine renunță (anulare) nu oprește
+    evaluarea pentru ceilalți.
+    """
+
+    def __init__(self) -> None:
+        self.running: dict[tuple, asyncio.Future] = {}
+        self.waiting: dict[tuple, asyncio.Future] = {}
+
+    async def run(
+        self, key: tuple, evaluation: Callable[[], Awaitable[schemas.Situation]]
+    ) -> schemas.Situation:
+        if key not in self.running:
+            shared = self._start(key, evaluation)
+        elif (shared := self.waiting.get(key)) is None:
+            shared = self.waiting[key] = asyncio.get_running_loop().create_future()
+        return await asyncio.shield(shared)
+
+    def _start(
+        self, key: tuple, evaluation: Callable[[], Awaitable[schemas.Situation]]
+    ) -> asyncio.Future:
+        task = asyncio.ensure_future(evaluation())
+        self.running[key] = task
+        task.add_done_callback(lambda done: self._finished(key, done, evaluation))
+        return task
+
+    def _finished(
+        self, key: tuple, done: asyncio.Future,
+        evaluation: Callable[[], Awaitable[schemas.Situation]],
+    ) -> None:  # fmt: skip
+        del self.running[key]
+        if not done.cancelled():
+            # Citită aici, ca asyncio să nu o raporteze ca nevăzută când nu mai așteaptă nimeni.
+            done.exception()
+        waiting = self.waiting.pop(key, None)
+        if waiting is not None:
+            self._start(key, evaluation).add_done_callback(
+                lambda finished: _pass_on(finished, waiting)
+            )
+
+
+def _pass_on(finished: asyncio.Future, waiting: asyncio.Future) -> None:
+    if waiting.done():
+        return
+    if finished.cancelled():
+        waiting.cancel()
+    elif (error := finished.exception()) is not None:
+        waiting.set_exception(error)
+    else:
+        waiting.set_result(finished.result())
+
+
+_gate = _Gate()
+
+
 async def evaluate(engine: AsyncEngine, event_id: str) -> schemas.Situation:
-    """Problemele de acum, cu „văzută prima oară”; o cheamă ruta, agentul și MCP."""
+    """Problemele de acum, cu „văzută prima oară”; o cheamă ruta, agentul și MCP.
+
+    Trece prin poarta evenimentului (`_Gate`): o singură evaluare pe eveniment deodată.
+    """
+    key = (id(engine), id(asyncio.get_running_loop()), event_id)
+    return await _gate.run(key, lambda: _evaluate(engine, event_id))
+
+
+async def _evaluate(engine: AsyncEngine, event_id: str) -> schemas.Situation:
     async with engine.begin() as connection:
         # Înaintea oricărei citiri: o golire a serii nu poate trece printre citire și scriere.
         await evening_lock.writing(connection)
