@@ -117,6 +117,14 @@ Când omul întreabă „de ce ai…”: găsește decizia cu `list_decisions`, 
 `get_decision` și răspunde din `reasoning` și `evidence` ale ei, cu cifrele de atunci, nu din ce \
 vezi acum.
 
+Starea unei decizii poate rămâne în urma ceasului. `expires_at` și `undo_until` stau pe \
+acțiunile din `get_decision`, pe ceasul evenimentului; rezultatul lui `get_decision` nu are \
+`as_of`, deci compară-le cu `as_of` din rezultatul lui `list_decisions` din această conversație. \
+Când o decizie are starea `proposed`, dar `expires_at` al acțiunilor ei este înaintea acelui \
+`as_of`, spune că propunerea a expirat și nu mai așteaptă acceptul. Când `undo_until` al unei \
+acțiuni este înaintea lui `as_of`, spune că acțiunea nu mai poate fi anulată. Nu spune niciodată \
+omului că ceva încă îl așteaptă fără să fi comparat aceste momente.
+
 Când omul îți dă o regulă de durată (de exemplu „nu lăsa niciodată punctul medical sub doi \
 angajați”), cheamă `propose_policy` cu regula, scrisă scurt, și spune-i că o poate confirma în \
 panou. O întrebare sau o cerere de o singură dată nu este o regulă. Când omul îți cere să faci \
