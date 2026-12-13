@@ -1,0 +1,13 @@
+{
+  "id": "5d1c2b7e-8a44-4f0b-b6a3-9e7d2c1a0b21",
+  "sensor_id": "senzor-poarta-personal",
+  "measured_at": "2026-12-13T09:14:05Z",
+  "time_basis": "wall",
+  "window_seconds": 5,
+  "count": 2,
+  "direction": "in",
+  "virtual": false,
+  "people_now": 2,
+  "inferred_count": 1,
+  "saturated": false
+}

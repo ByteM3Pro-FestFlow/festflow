@@ -196,7 +196,7 @@ Neacoperit până acum: o seară întreagă pe „Supravegheat” cu modelul rea
 | Agentul care hotărăște (bucla, deciziile, limitele) | În `main` (PR #386); pornește cu `AGENT_ENABLED=1` și cu cheia Claude, puse pe server. Nu a rulat încă o seară întreagă cu modelul real |
 | Chatul pe partea de backend și uneltele MCP de citire ale agentului | În `main` (PR #385, PR #378) |
 | Mutarea angajaților și notificarea vizitatorilor prin comandă | În `main`: simulatorul le aplică și refuză cu un motiv din contract ce nu se poate (niciun angajat liber, post blocat, loc nepotrivit). Nu au fost verificate independent |
-| Zonele de apropiere | Contractul C2, zonele din hartă, potrivirea pe telefon (oprită implicit) și blocul „Spre intrări” din panou sunt în `main`. Sosirile pe poartă numărate din zone (#103) și telefoanele virtuale care trimit zona (#105) nu sunt |
+| Zonele de apropiere | Contractul C2, zonele din hartă, potrivirea pe telefon (oprită implicit), telefoanele virtuale care trimit zona și blocul „Spre intrări” din panou sunt în `main`. Sosirile pe poartă numărate din zone (#103) nu sunt: până atunci backendul primește zona, dar nu o numără, iar blocul „Spre intrări” nu apare |
 | Scorul rulării cu agent și latențele modelului | Nemăsurate |
 
 ### Cifrele măsurate
