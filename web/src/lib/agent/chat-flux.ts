@@ -94,7 +94,9 @@ export function cititorSse() {
     for (let m = SFARSIT_LINIE.exec(t); m; m = SFARSIT_LINIE.exec(t)) {
       // Un `\r` la capătul bucății poate fi urmat de `\n` în bucata următoare.
       if (m[0] === "\r" && m.index === t.length - 1) dupaCr = true;
-      const bucata = t.slice(de, m.index);
+      // Un comentariu întreg din bucata aceasta nu se copiază: contează doar că e un semn de viață (un potop de
+      // comentarii nu lasă în urmă câte un șir pentru fiecare linie).
+      const bucata = rest.length === 0 && t.charCodeAt(de) === 58 ? ":" : t.slice(de, m.index);
       const l = rest.length > 0 ? rest.join("") + bucata : bucata;
       rest = [];
       octetiRest = 0;
