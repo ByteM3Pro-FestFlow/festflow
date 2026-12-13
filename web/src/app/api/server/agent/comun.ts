@@ -3,7 +3,7 @@
 import { EVENIMENT, cereApi } from "@/lib/api/server";
 import { dinAltaParte } from "@/lib/api/origine";
 import { agentPornit } from "@/lib/agent/flag";
-import { ceasDinApi, decizieDinApi } from "@/lib/agent/din-api";
+import { decizieDinApi } from "@/lib/agent/din-api";
 import { numeLoc } from "@/lib/agent/nume-loc";
 import { COMENZI, type Comanda, type ComandaDecizie, type Eroare, type Iesire, TEXTE, eroare, idValid } from "@/lib/agent/rute";
 
@@ -38,14 +38,6 @@ export async function cere(
 
 export const reusit = (i: Iesire) => i.fel === "raspuns" && i.status >= 200 && i.status < 300;
 
-/** Ora serii de acum, pentru termenul propunerilor. `null` când ceasul nu răspunde: propunerile nu mai spun termenul. */
-export async function acumPeCeas(): Promise<number | null> {
-  const { iesire, date } = await cere("/v1/clock");
-  if (!reusit(iesire)) return null;
-  const c = ceasDinApi(date);
-  return c.ok ? c.valoare.acumMs : null;
-}
-
 const FARA_CACHE = { "Cache-Control": "no-store" };
 export const json = (corp: unknown, status = 200) => Response.json(corp, { status, headers: FARA_CACHE });
 export const gresit = (status: number, cod: Eroare["cod"]) => json({ ok: false, cod, text: TEXTE[cod as keyof typeof TEXTE] } satisfies Eroare, status);
@@ -63,14 +55,14 @@ export function pazaScriere(cerere: Request, { json: cuJson }: { json: boolean }
 /** Răspunsul unei comenzi pe o decizie: decizia nouă, sau eroarea cu decizia proaspătă când serverul spune 409. */
 export async function raspunsDecizie(comanda: Comanda, id: string, iesire: Iesire, date: unknown): Promise<Response> {
   if (reusit(iesire)) {
-    const d = decizieDinApi(date, { acumMs: await acumPeCeas(), numeLoc });
+    const d = decizieDinApi(date, { numeLoc });
     return d.ok ? json({ ok: true, decizie: d.valoare }) : json(eroare(comanda, { fel: "forma" }).corp, 502);
   }
   const { status, corp } = eroare(comanda, iesire);
   if (iesire.fel === "raspuns" && iesire.status === 409) {
     // Contractul nu pune decizia în 409, deci o citim din nou, ca omul să vadă de ce nu se mai poate.
-    const [proaspata, acumMs] = await Promise.all([cere(`${CALE}/agent/decisions/${id}`), acumPeCeas()]);
-    const d = reusit(proaspata.iesire) ? decizieDinApi(proaspata.date, { acumMs, numeLoc }) : null;
+    const proaspata = await cere(`${CALE}/agent/decisions/${id}`);
+    const d = reusit(proaspata.iesire) ? decizieDinApi(proaspata.date, { numeLoc }) : null;
     if (d?.ok) return json({ ...corp, decizie: d.valoare } satisfies Eroare, status);
   }
   return json(corp, status);

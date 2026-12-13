@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LISTA_DECIZII } from "./din-api.exemple.ts";
 import { MESAJ_FARA_RASPUNS, creeazaZbor } from "./flux.ts";
-import { BATAIE_MS, type ParteCeruta, type Transport, creeazaMagazin, magazinLenes } from "./magazin.ts";
+import { BATAIE_MS, RAR_MS, type ParteCeruta, type Transport, creeazaMagazin, magazinLenes } from "./magazin.ts";
+import { eticheta, textEticheta } from "./flux.ts";
 import type { RaspunsDecizii } from "./rute";
 import type { Actiune, Decizie, InstantaneuAgent, TablouAgent } from "./tipuri";
 
@@ -70,7 +71,7 @@ const instantaneu = (decizii: Decizie[], revizie: number, extra: Partial<Instant
   ceas: { acumMs: ACUM, viteza: 1, merge: true },
   simulat: true,
   agent: { ok: true, date: { mod: "supravegheat", stare: { fel: "activ" } } },
-  decizii: { ok: true, date: { decizii, revizie } },
+  decizii: { ok: true, date: { decizii, revizie, necitite: [] } },
   porti: { ok: true, date: [] },
   scor: { ok: true, date: null },
   reguli: { ok: true, date: [{ id: "r1", text: "Nu lăsa punctul medical sub doi oameni.", adaugataLa: "11:02" }] },
@@ -94,7 +95,7 @@ function retea() {
   const r: Retea = {
     cereri,
     tablou: () => instantaneu([decizie("d1", 10)], 10),
-    dupa: (_revizie: number): RaspunsDecizii | Promise<RaspunsDecizii> => ({ ok: true, decizii: [], revizie: _revizie }),
+    dupa: (_revizie: number): RaspunsDecizii | Promise<RaspunsDecizii> => ({ ok: true, decizii: [], revizie: _revizie, necitite: [] }),
     comanda: () => null,
     fluxDeschise: () => fluxuri,
     pe: () => pe,
@@ -170,7 +171,7 @@ test("la abonare: citește tabloul, deschide fluxul, bate; la plecare: închide 
   assert.deepEqual(stari(m.stare()), ["d1@10:propusa"]);
   assert.equal(m.stare().mod, "supravegheat");
   assert.ok(anunturi > 0);
-  assert.equal(c.timere(), 1);
+  assert.equal(c.timere(), 2, "bătaia de 5 s și secunda ceasului");
   opreste();
   assert.equal(c.timere(), 0);
   assert.equal(r.fluxDeschise(), 0);
@@ -203,7 +204,7 @@ test("cât fluxul nu merge, tabloul se citește la 5 secunde; cu fluxul deschis,
 test("la deschiderea fluxului se cer schimbările de după ultima revizie; la redeschidere, la fel", async () => {
   const c = ceas();
   const r = retea();
-  r.dupa = (rev) => (rev === 10 ? { ok: true, decizii: [decizie("d2", 11)], revizie: 11 } : { ok: true, decizii: [], revizie: rev });
+  r.dupa = (rev) => (rev === 10 ? { ok: true, decizii: [decizie("d2", 11)], revizie: 11, necitite: [] } : { ok: true, decizii: [], revizie: rev, necitite: [] });
   const m = creeazaMagazin(r.transport, c);
   const opreste = m.abonare(() => {});
   await gol();
@@ -214,7 +215,8 @@ test("la deschiderea fluxului se cer schimbările de după ultima revizie; la re
   // Pe flux, revizia urcă la 15.
   const d = deciziaApi(15);
   r.pe()!.mesaj("decision", d);
-  // Fluxul cade și revine: se cere de la 15, nu de la 10.
+  // Fluxul cade și revine: se citește tot tabloul (serverul e acum la revizia 15), apoi se cere de la 15, nu de la 10.
+  r.tablou = () => instantaneu([decizie("d1", 10)], 15);
   r.pe()!.inchis();
   r.pe()!.deschis();
   await gol();
@@ -410,20 +412,292 @@ test("la întoarcere, tabloul se citește din nou", async () => {
   opreste();
 });
 
-test("termenele propunerilor merg cu ceasul serii, la fiecare bătaie", async () => {
+
+// --- O parte căzută se citește din nou (D2) ---
+
+test("o parte căzută se citește singură la 5 s, cu fluxul deschis; una fără endpoint (404) la 30 s", async () => {
   const c = ceas();
   const r = retea();
-  const expira = ACUM + 6 * 60_000;
-  r.tablou = () => instantaneu([{ ...decizie("p", 1), actiuni: [actiune("propusa", { expiraLaMs: expira, expiraInMin: 6 })] }], 1, { ceas: { acumMs: ACUM, viteza: 12, merge: true } });
+  let decizii: InstantaneuAgent["decizii"] = { ok: false, text: "serverul a răspuns cu o eroare" };
+  r.tablou = (parti) => {
+    const tot = instantaneu([decizie("d1", 10)], 10, { decizii, agent: { ok: false, text: "serverul nu are încă agentul de operațiuni.", neimplementat: true } });
+    if (!parti) return tot;
+    const doar: InstantaneuAgent = { ceas: tot.ceas, simulat: tot.simulat };
+    for (const p of parti) (doar as Record<string, unknown>)[p] = tot[p];
+    return doar;
+  };
   const m = creeazaMagazin(r.transport, c);
   const opreste = m.abonare(() => {});
   await gol();
   r.pe()!.deschis();
-  await c.treci(BATAIE_MS * 3); // 15 s reale × 12 = 3 minute ale serii
-  assert.equal(m.stare().decizii[0].actiuni[0].expiraInMin, 3);
-  // Simularea se oprește: termenul nu mai scade.
-  r.pe()!.mesaj("clock", { now: new Date(ACUM + 3 * 60_000).toISOString().replace(".000", ""), speed: 12, running: false });
+  await gol();
+  assert.equal(m.stare().faraDate.decizii, "serverul a răspuns cu o eroare");
+  r.cereri.length = 0;
+  await c.treci(BATAIE_MS);
+  assert.deepEqual(r.cereri, ["tablou decizii"], "doar partea căzută, nu și agentul fără endpoint");
+  decizii = { ok: true, date: { decizii: [decizie("d1", 10)], revizie: 10, necitite: [] } };
+  await c.treci(BATAIE_MS);
+  assert.equal(m.stare().faraDate.decizii, undefined);
+  assert.deepEqual(m.stare().decizii.map((d) => d.id), ["d1"]);
+  r.cereri.length = 0;
   await c.treci(BATAIE_MS * 3);
-  assert.equal(m.stare().decizii[0].actiuni[0].expiraInMin, 3);
+  assert.ok(!r.cereri.includes("tablou decizii"), "partea revenită nu se mai citește");
+  // Agentul fără endpoint: la 30 s de la ultima încercare.
+  await c.treci(RAR_MS - BATAIE_MS * 5);
+  assert.ok(r.cereri.some((x) => x.startsWith("tablou") && x.includes("agent")), r.cereri.join(" | "));
+  opreste();
+});
+
+test("când fluxul revine după ce a căzut, se citește tot tabloul din nou", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  r.cereri.length = 0;
+  r.pe()!.inchis();
+  r.pe()!.deschis();
+  await gol();
+  assert.equal(r.cereri[0], "tablou toate");
+  opreste();
+});
+
+test("pagina pornește cu serverul căzut; serverul revine: fluxul se redeschide și totul vine", async () => {
+  const c = ceas();
+  const r = retea();
+  const jos = { ok: false as const, text: "serverul nu răspunde" };
+  r.tablou = () => ({ ceas: null, simulat: null, agent: jos, decizii: jos, porti: jos, scor: jos, reguli: jos });
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.inchis(); // fluxul nu se deschide cât serverul e jos
+  assert.equal(m.stare().stare.fel, "indisponibil");
+  r.tablou = () => instantaneu([decizie("d1", 10)], 10);
+  r.pe()!.deschis();
+  await gol();
+  assert.equal(m.stare().stare.fel, "activ");
+  assert.deepEqual(m.stare().faraDate, {});
+  assert.equal(m.stare().decizii.length, 1);
+  opreste();
+});
+
+test("regulile nu au mesaj live: se citesc din nou la 30 s cât cineva se uită", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  r.cereri.length = 0;
+  await c.treci(RAR_MS - BATAIE_MS);
+  assert.deepEqual(r.cereri, []);
+  await c.treci(BATAIE_MS);
+  assert.deepEqual(r.cereri, ["tablou reguli"]);
+  opreste();
+  r.cereri.length = 0;
+  await c.treci(RAR_MS * 3);
+  assert.deepEqual(r.cereri, [], "fără abonați, nicio cerere");
+});
+
+// --- Răspunsuri vechi (D3, D4) ---
+
+test("o citire pornită înainte de un mesaj live `agent` nu îi înlocuiește starea, nici la eșec, nici la reușită", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  let raspunde: (x: InstantaneuAgent) => void = () => {};
+  r.tablou = () => new Promise((g) => (raspunde = g));
+  r.pe()!.inchis(); // bătaia citește tot tabloul, iar serverul întârzie
+  await c.treci(BATAIE_MS);
+  r.pe()!.mesaj("agent", { event_id: "e", mode: "supervised", status: "running", available: true, updated_at: "2026-12-13T09:14:05Z" });
+  raspunde(instantaneu([decizie("d1", 10)], 10, { agent: { ok: false, text: "serverul nu a răspuns la timp." } }));
+  await gol();
+  assert.deepEqual(m.stare().stare, { fel: "activ" });
+  assert.equal(m.stare().mod, "supravegheat");
+  // La fel o reușită veche: modul „oprit” de dinainte nu se întoarce.
+  r.pe()!.mesaj("agent", { event_id: "e", mode: "autonomous", status: "running", available: true, updated_at: "2026-12-13T09:14:06Z" });
+  r.tablou = () => new Promise((g) => (raspunde = g));
+  await c.treci(BATAIE_MS);
+  r.pe()!.mesaj("agent", { event_id: "e", mode: "autonomous", status: "running", available: true, updated_at: "2026-12-13T09:14:07Z" });
+  raspunde(instantaneu([decizie("d1", 10)], 10, { agent: { ok: true, date: { mod: "oprit", stare: { fel: "oprit" } } } }));
+  await gol();
+  assert.equal(m.stare().mod, "autonom");
+  opreste();
+});
+
+test("răspunsul unei comenzi pornite înainte de golirea serii nu aduce înapoi o decizie ștearsă", async () => {
+  const c = ceas();
+  const r = retea();
+  let raspunde: (x: unknown) => void = () => {};
+  r.comanda = () => new Promise((g) => (raspunde = g));
+  const m = creeazaMagazin(r.transport, c);
+  const zbor = creeazaZbor();
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  const rezultat = zbor.ruleaza("d1", "accepta", () => m.comenzi.accepta("d1"));
+  await gol();
+  r.tablou = () => instantaneu([], 0); // după golire, serverul nu mai are nicio decizie
+  r.pe()!.mesaj("operations_updated", { as_of: "2025-07-12T18:41:01Z", topics: ["decisions"] });
+  assert.deepEqual(m.stare().decizii, []);
+  raspunde({ ok: true, decizie: decizie("d1", 11, "in_executie") });
+  assert.deepEqual(await rezultat, { ok: true });
+  assert.deepEqual(m.stare().decizii, [], "decizia ștearsă nu revine");
+  assert.deepEqual(zbor.stare(), { inZbor: {}, erori: {} }, "comanda nu mai e în zbor");
+  opreste();
+});
+
+test("o listă cu revizia mai mică decât cea știută înseamnă o seară luată de la capăt: deciziile vechi pleacă", async () => {
+  const c = ceas();
+  const r = retea();
+  r.tablou = () => instantaneu([decizie("d1", 40), decizie("d2", 51, "aplicata", 40)], 51);
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  assert.equal(m.stare().decizii.length, 2);
+  // Fluxul era căzut cât seara s-a golit; lista nouă are o singură decizie, la revizia 3.
+  r.tablou = () => instantaneu([decizie("n1", 3)], 3);
+  await c.treci(BATAIE_MS);
+  assert.deepEqual(stari(m.stare()), ["n1@3:propusa"]);
+  opreste();
+});
+
+// --- Comenzi eșuate (N1, N12) ---
+
+test("o comandă fără răspuns: se pun la zi deciziile; dacă s-a aplicat totuși, eroarea dispare", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  r.comanda = () => ({ ok: false, cod: "timp", text: "Serverul nu a răspuns la timp. Încearcă din nou." });
+  r.dupa = (rev) => ({ ok: true, decizii: [decizie("d1", 11, "in_executie")], revizie: Math.max(rev, 11), necitite: [] });
+  r.cereri.length = 0;
+  assert.deepEqual(await m.comenzi.accepta("d1"), { ok: true });
+  assert.deepEqual(r.cereri, ["POST /api/server/agent/decizii/d1/accepta", "dupa 10"]);
+  assert.deepEqual(stari(m.stare()), ["d1@11:in_executie"]);
+  opreste();
+});
+
+test("o comandă fără răspuns, iar serverul nu a schimbat nimic: butoanele rămân, cu textul erorii", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const zbor = creeazaZbor();
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  r.comanda = () => ({ ok: false, cod: "timp", text: "Serverul nu a răspuns la timp. Încearcă din nou." });
+  assert.deepEqual(await zbor.ruleaza("d1", "accepta", () => m.comenzi.accepta("d1")), {
+    ok: false,
+    mesaj: "Serverul nu a răspuns la timp. Încearcă din nou.",
+  });
+  assert.ok(r.cereri.includes("dupa 10"));
+  assert.deepEqual(stari(m.stare()), ["d1@10:propusa"], "propunerea rămâne, cu butoanele ei");
+  assert.deepEqual(zbor.stare().inZbor, {});
+  // Rețeaua cade de tot: aceeași regulă.
+  r.comanda = () => {
+    throw new Error("rețea");
+  };
+  assert.deepEqual(await m.comenzi.accepta("d1"), { ok: false, mesaj: MESAJ_FARA_RASPUNS });
+  opreste();
+});
+
+test("un 404 la o comandă: cardul rămâne, fără butoane, cu „Decizia nu mai există pe server.”", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.comanda = () => ({ ok: false, cod: "negasit", text: "Decizia nu mai există pe server." });
+  assert.deepEqual(await m.comenzi.accepta("d1"), { ok: true });
+  const d = m.stare().decizii[0];
+  assert.equal(d.negasita, true);
+  assert.equal(textEticheta(eticheta(d)), "Decizia nu mai există pe server.");
+  assert.equal(m.asteaptaAccept(), 0);
+  opreste();
+});
+
+// --- Ceasul serii (D5, N6) ---
+
+test("ceasul serii merge în pagină o dată pe secundă, după viteza lui; „seara la …” vine și din mesajul live", async () => {
+  const c = ceas();
+  const r = retea();
+  const expira = ACUM + 40 * 60_000;
+  r.tablou = () =>
+    instantaneu([{ ...decizie("p", 1), actiuni: [actiune("propusa", { expiraLaMs: expira })] }], 1, { ceas: { acumMs: ACUM, viteza: 24, merge: true } });
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  const text = () => textEticheta(eticheta(m.stare().decizii[0], m.stare().ceas));
+  // 18:41 UTC este 21:41 la București; 40 de minute ale serii la 24× sunt 100 s reale.
+  assert.equal(m.stare().oraSerii, "21:41");
+  assert.equal(text(), "Așteaptă acceptul · expiră la 22:21 · în circa 1 min");
+  await c.treci(11_000);
+  assert.equal(text(), "Așteaptă acceptul · expiră la 22:21 · în circa 89 s");
+  await c.treci(1_000);
+  assert.equal(text(), "Așteaptă acceptul · expiră la 22:21 · în circa 88 s", "o secundă reală mai târziu");
+  // Mesajul live: ceasul stă la 22:00. (Citirile de reguli de acum înainte nu mai aduc ceasul vechi al testului.)
+  r.tablou = () => ({ ceas: null, simulat: null, reguli: { ok: true, date: [] } });
+  r.pe()!.mesaj("clock", { mode: "simulated", now: new Date(ACUM + 19 * 60_000).toISOString(), speed: 72, running: false });
+  assert.equal(m.stare().oraSerii, "22:00");
+  assert.equal(text(), "Așteaptă acceptul · expiră la 22:21 · ceasul serii stă");
+  await c.treci(10_000);
+  assert.equal(m.stare().oraSerii, "22:00", "ceasul oprit nu merge");
+  // Pornește la 72×: 21 de minute ale serii sunt 17,5 s reale.
+  r.pe()!.mesaj("clock", { mode: "simulated", now: new Date(ACUM + 19 * 60_000).toISOString(), speed: 72, running: true });
+  assert.equal(text(), "Așteaptă acceptul · expiră la 22:21 · în circa 18 s");
+  await c.treci(18_000);
+  assert.equal(text(), "Așteaptă acceptul · expiră la 22:21 · acum");
+  opreste();
+});
+
+test("ceasul care nu a răspuns la încărcare se cere din nou; o citire veche nu înlocuiește un ceas live mai nou", async () => {
+  const c = ceas();
+  const r = retea();
+  r.tablou = (parti) => instantaneu([], 0, { ceas: null, ...(parti && { agent: undefined, decizii: undefined, porti: undefined, scor: undefined, reguli: undefined }) });
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.deschis();
+  await gol();
+  assert.equal(m.stare().oraSerii, "–");
+  r.cereri.length = 0;
+  r.tablou = () => ({ ceas: { acumMs: ACUM, viteza: 1, merge: true }, simulat: null });
+  await c.treci(BATAIE_MS);
+  assert.deepEqual(r.cereri, ["tablou "], "doar ceasul");
+  assert.equal(m.stare().oraSerii, "21:41");
+  // O citire pornește, apoi vine un mesaj `clock`: citirea întârziată nu îl înlocuiește.
+  let raspunde: (x: InstantaneuAgent) => void = () => {};
+  r.tablou = () => new Promise((g) => (raspunde = g));
+  r.pe()!.mesaj("operations_updated", { as_of: "2025-07-12T18:41:00Z", topics: ["gate_staffing"] });
+  r.pe()!.mesaj("clock", { mode: "simulated", now: new Date(ACUM + 60 * 60_000).toISOString(), speed: 1, running: false });
+  raspunde({ ceas: { acumMs: ACUM, viteza: 1, merge: true }, simulat: null, porti: { ok: true, date: [] } });
+  await gol();
+  assert.equal(m.stare().oraSerii, "22:41");
+  opreste();
+});
+
+test("o decizie stricată din fluxul live se numără", async () => {
+  const c = ceas();
+  const r = retea();
+  const m = creeazaMagazin(r.transport, c);
+  const opreste = m.abonare(() => {});
+  await gol();
+  r.pe()!.mesaj("decision", { id: "rupta" });
+  assert.deepEqual(m.stare().necitite, ["rupta"]);
   opreste();
 });

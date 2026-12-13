@@ -38,9 +38,7 @@ export type Actiune = {
   treapta: Treapta;
   stare: StareActiune;
   loc: Loc | null;
-  /** Minute ale serii până expiră propunerea; doar la "propusa". */
-  expiraInMin?: number;
-  /** Momentul expirării pe ceasul serii, în ms; din el se pune la zi `expiraInMin` cât trece seara. */
+  /** Momentul expirării pe ceasul serii, în ms; doar la "propusa". Eticheta îl pune lângă ceasul serii din tablou. */
   expiraLaMs?: number;
   /** Textul limitei care a oprit-o; doar la "refuzata". */
   motivRefuz?: string;
@@ -78,6 +76,8 @@ export type Decizie = {
   revizie?: number;
   /** Momentul deciziei pe ceasul serii, în ms, ca o decizie sosită mai târziu să-și găsească locul în flux. */
   moment?: number;
+  /** O comandă a primit 404: serverul nu mai are decizia. Cardul rămâne, fără butoane, și spune asta. */
+  negasita?: true;
 };
 /** Personalul unei porți față de sosirile din următoarele 15 minute. Toate cifrele vin calculate de backend. */
 export type PoartaPersonal = {
@@ -132,14 +132,23 @@ export type TablouAgent = {
   scor: TreiScoruri | null;
   reguli: Regula[];
   oraSerii: string;
+  /** Ceasul serii pus la zi în pagină (o dată pe secundă), pentru termenele propunerilor; `null` cât nu se știe. */
+  ceas: CeasSerii | null;
   simulat: boolean;
   /** Părțile pe care serverul nu le-a dat la ultima citire, cu motivul: pagina scrie „fără date”, nu zero. */
   faraDate: Partial<Record<ParteTablou, string>>;
+  /** Pagina ține doar cele mai noi 200 de decizii; `true` când au fost mai multe și cele vechi au plecat. */
+  deciziiTaiate: boolean;
+  /** Id-urile deciziilor trimise de server care nu au forma contractului (sau `?N` fără id): se numără, nu se arată. */
+  necitite: string[];
 };
 /** O citire a ceasului serii: ora de acum și cât de repede merge, ca pagina să știe ora și între două citiri. */
 export type CeasSerii = { acumMs: number; viteza: number; merge: boolean };
-/** O parte a tabloului citită de server: datele, sau de ce lipsesc, în cuvinte. */
-export type Parte<T> = { ok: true; date: T } | { ok: false; text: string };
+/**
+ * O parte a tabloului citită de server: datele, sau de ce lipsesc, în cuvinte. `neimplementat`: serverul a răspuns 404,
+ * adică nu are încă endpoint-ul; pagina o reîncearcă mai rar.
+ */
+export type Parte<T> = { ok: true; date: T } | { ok: false; text: string; neimplementat?: true };
 /**
  * Ce întoarce ruta `GET /api/server/agent`: părțile cerute, fiecare reușită sau nu pe cont propriu. O parte care
  * lipsește din obiect nu a fost cerută. `revizie` este numărul de la care se cer schimbările deciziilor.
@@ -148,7 +157,7 @@ export type InstantaneuAgent = {
   ceas: CeasSerii | null;
   simulat: boolean | null;
   agent?: Parte<{ mod: ModAgent; stare: StareAgent }>;
-  decizii?: Parte<{ decizii: Decizie[]; revizie: number }>;
+  decizii?: Parte<{ decizii: Decizie[]; revizie: number; necitite: string[] }>;
   porti?: Parte<PoartaPersonal[]>;
   scor?: Parte<TreiScoruri | null>;
   reguli?: Parte<Regula[]>;

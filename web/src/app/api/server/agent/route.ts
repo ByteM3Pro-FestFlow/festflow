@@ -10,7 +10,11 @@ type NumeParte = "agent" | "decizii" | "porti" | "scor" | "reguli";
 
 /** Ce a răspuns serverul la un apel, ca parte a paginii: datele transformate sau de ce lipsesc. */
 function parte<T>(r: { iesire: Iesire; date: unknown }, transforma: (date: unknown) => Mapat<T>, text = textParte): Parte<T> {
-  if (!reusit(r.iesire)) return { ok: false, text: text(r.iesire) };
+  if (!reusit(r.iesire)) {
+    // 404: serverul nu are încă endpoint-ul; pagina reîncearcă mai rar.
+    const neimplementat = r.iesire.fel === "raspuns" && r.iesire.status === 404;
+    return { ok: false, text: text(r.iesire), ...(neimplementat && { neimplementat: true as const }) };
+  }
   const m = transforma(r.date);
   return m.ok ? { ok: true, date: m.valoare } : { ok: false, text: text({ fel: "forma" }) };
 }
@@ -38,7 +42,7 @@ export async function GET(cerere: Request) {
   ]);
 
   const c = reusit(ceas.iesire) ? ceasDinApi(ceas.date) : null;
-  const ctx = { acumMs: c?.ok ? c.valoare.acumMs : null, numeLoc };
+  const ctx = { numeLoc };
   const opDate = operatiuni && reusit(operatiuni.iesire) ? operatiuni.date : null;
   const tot: InstantaneuAgent = { ceas: c?.ok ? c.valoare : null, simulat: null };
   const simulate: boolean[] = [];
@@ -47,7 +51,7 @@ export async function GET(cerere: Request) {
   if (lista) {
     const p = parte(lista, (d) => deciziiDinApi(d, ctx));
     if (p.ok) simulate.push(p.date.simulat);
-    tot.decizii = p.ok ? { ok: true, date: { decizii: p.date.decizii, revizie: p.date.revizie } } : p;
+    tot.decizii = p.ok ? { ok: true, date: { decizii: p.date.decizii, revizie: p.date.revizie, necitite: p.date.necitite } } : p;
   }
   if (necesar) {
     const p = parte(necesar, (d) => portiDinApi(d, opDate, numeLoc));

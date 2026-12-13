@@ -10,7 +10,7 @@ export type Eroare = { ok: false; cod: CodEroare; text: string; decizie?: Decizi
 export type RaspunsDecizie = { ok: true; decizie: Decizie } | Eroare;
 export type RaspunsMod = { ok: true; mod: ModAgent; stare: StareAgent } | Eroare;
 export type RaspunsRegula = { ok: true } | Eroare;
-export type RaspunsDecizii = { ok: true; decizii: Decizie[]; revizie: number } | Eroare;
+export type RaspunsDecizii = { ok: true; decizii: Decizie[]; revizie: number; necitite: string[] } | Eroare;
 
 /** Comenzile pe o decizie: calea din panou și calea din contract. */
 export const COMENZI = { accepta: "accept", respinge: "reject", anuleaza: "undo" } as const;

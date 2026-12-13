@@ -1,7 +1,8 @@
 // Ce arată fluxul deciziilor și inspectorul: eticheta stării, butoanele, dovezile de pe card, rezultatul după 10 minute
 // și comenzile aflate în zbor. Totul e pur, ca să se poată testa fără browser; componentele doar îl afișează.
+import { oraLocala } from "../ora.ts";
 import { numarCuSemn, plural, stareaDeciziei, textCifra, textSecunde } from "./text.ts";
-import type { Actiune, Cifra, Decizie, Raspuns, Rezultat, StareActiune } from "./tipuri";
+import type { Actiune, CeasSerii, Cifra, Decizie, Raspuns, Rezultat, StareActiune } from "./tipuri";
 
 /**
  * Starea unei decizii este a acțiunii ei care vine întâi în ordinea: propusa, in_executie, in_anulare, aplicata,
@@ -12,22 +13,37 @@ export const stareDecizie = (d: Decizie): StareActiune | null => stareaDeciziei(
 /** `accent`: doar „Așteaptă acceptul”. `eroare`: refuzată sau eșuată. Restul, `discret`. */
 export type Ton = "accent" | "eroare" | "discret";
 /**
- * `text` este eticheta; `detaliu`, când există, se adaugă după un punct median, mai discret: „expiră în 4 min”.
+ * `text` este eticheta; `detaliu`, când există, se adaugă după un punct median, mai discret: „expiră la 21:40 · în circa 40 s”.
  * `nota` este un rând discret sub etichetă: „Anularea a fost refuzată: …”.
  */
 export type Eticheta = { text: string; ton: Ton; detaliu?: string; nota?: string };
 
 export const textEticheta = (e: Eticheta) => (e.detaliu ? `${e.text} · ${e.detaliu}` : e.text);
 
-/** Eticheta unei stări, din acțiunile aflate în ea (cel puțin una). */
-function etichetaStare(stare: StareActiune, actiuni: Actiune[]): Eticheta {
+/**
+ * Când expiră o propunere: mereu ora serii („expiră la 21:40”), iar când ceasul serii se știe, merge și are viteză,
+ * și timpul real rămas omului: minutele serii împărțite la viteză, ca la 72× să nu scrie 72 de minute când omul are
+ * un minut. Sub 90 de secunde reale în secunde, altfel în minute întregi, rotunjite în jos. Ceasul oprit: „ceasul
+ * serii stă”. Termenul trecut, cât serverul nu a spus altceva: „acum”.
+ */
+export function textExpira(laMs: number, ceas: CeasSerii | null): string {
+  const la = `expiră la ${oraLocala(laMs)}`;
+  if (!ceas || !Number.isFinite(ceas.acumMs)) return la;
+  if (!ceas.merge) return `${la} · ceasul serii stă`;
+  if (!Number.isFinite(ceas.viteza) || ceas.viteza <= 0) return la;
+  const sec = (laMs - ceas.acumMs) / ceas.viteza / 1000;
+  if (sec <= 0) return `${la} · acum`;
+  return sec < 90 ? `${la} · în circa ${Math.ceil(sec)} s` : `${la} · în circa ${Math.floor(sec / 60)} min`;
+}
+
+/** Eticheta unei stări, din acțiunile aflate în ea (cel puțin una). `ceas` este ceasul serii, pus la zi în pagină. */
+function etichetaStare(stare: StareActiune, actiuni: Actiune[], ceas: CeasSerii | null): Eticheta {
   switch (stare) {
     case "propusa": {
-      // Un termen care nu e un număr finit se tratează ca lipsă.
-      const termene = actiuni.flatMap((a) => (a.expiraInMin !== undefined && Number.isFinite(a.expiraInMin) ? [a.expiraInMin] : []));
+      // Un termen care nu e un număr finit se tratează ca lipsă; cu mai multe, cel mai apropiat.
+      const termene = actiuni.flatMap((a) => (a.expiraLaMs !== undefined && Number.isFinite(a.expiraLaMs) ? [a.expiraLaMs] : []));
       if (termene.length === 0) return { text: "Așteaptă acceptul", ton: "accent" };
-      const n = Math.max(0, Math.ceil(Math.min(...termene))) || 0;
-      return { text: "Așteaptă acceptul", ton: "accent", detaliu: n === 0 ? "expiră acum" : `expiră în ${n} min` };
+      return { text: "Așteaptă acceptul", ton: "accent", detaliu: textExpira(Math.min(...termene), ceas) };
     }
     case "in_executie":
       return { text: "Se aplică", ton: "discret" };
@@ -59,10 +75,11 @@ function etichetaStare(stare: StareActiune, actiuni: Actiune[]): Eticheta {
   }
 }
 
-export const etichetaActiune = (a: Actiune): Eticheta => etichetaStare(a.stare, [a]);
+export const etichetaActiune = (a: Actiune, ceas: CeasSerii | null = null): Eticheta => etichetaStare(a.stare, [a], ceas);
 
 /** Eticheta de pe cardul unei decizii: starea care are întâietate sau felul deciziei, când nu are acțiuni. */
-export function eticheta(d: Decizie): Eticheta {
+export function eticheta(d: Decizie, ceas: CeasSerii | null = null): Eticheta {
+  if (d.negasita) return { text: TEXT_NEGASITA, ton: "eroare" };
   if (d.fel === "fara_actiune") return { text: "Nicio acțiune", ton: "discret" };
   if (d.fel === "intrebare") return { text: "Agentul întreabă", ton: "discret" };
   const stare = stareDecizie(d);
@@ -70,14 +87,18 @@ export function eticheta(d: Decizie): Eticheta {
   return etichetaStare(
     stare,
     d.actiuni.filter((a) => a.stare === stare),
+    ceas,
   );
 }
+
+/** O comandă a primit 404: serverul nu mai are decizia. */
+export const TEXT_NEGASITA = "Decizia nu mai există pe server.";
 
 export type Butoane = { accepta: boolean; respinge: boolean; anuleaza: boolean };
 
 /** Ce poate face omul cu o decizie: acceptă sau respinge o propunere, anulează ce s-a aplicat, dacă serverul mai permite. */
 export function butoane(d: Decizie): Butoane {
-  const stare = d.fel === "actiune" ? stareDecizie(d) : null;
+  const stare = d.fel === "actiune" && !d.negasita ? stareDecizie(d) : null;
   return {
     accepta: stare === "propusa",
     respinge: stare === "propusa",
@@ -93,7 +114,7 @@ export const locDecizie = (d: Decizie): string | null => d.actiuni.find((a) => a
 
 export type Filtru = "toate" | "asteapta";
 
-const asteapta = (d: Decizie) => d.fel === "actiune" && stareDecizie(d) === "propusa";
+const asteapta = (d: Decizie) => d.fel === "actiune" && !d.negasita && stareDecizie(d) === "propusa";
 
 export const filtreaza = (decizii: Decizie[], filtru: Filtru): Decizie[] => (filtru === "toate" ? decizii : decizii.filter(asteapta));
 

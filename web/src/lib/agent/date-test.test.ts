@@ -29,8 +29,8 @@ test("o notificare către vizitatori propusă, cu termen de expirare", () => {
   const a = actiuni().find((x) => x.stare === "propusa" && x.fel === "notifica_vizitatori");
   assert.ok(a);
   assert.equal(a.treapta, "cu_accept");
-  assert.equal(typeof a.expiraInMin, "number");
-  assert.ok(a.expiraInMin! > 0);
+  assert.equal(typeof a.expiraLaMs, "number");
+  assert.ok(TABLOU_PROBA.ceas && a.expiraLaMs! > TABLOU_PROBA.ceas.acumMs);
 });
 
 test("o mutare de angajați aplicată care se poate anula și una care nu", () => {
@@ -63,7 +63,7 @@ test("o decizie are două acțiuni", () => {
 
 test("câmpurile care țin de o stare apar doar la ea", () => {
   for (const a of actiuni()) {
-    if (a.expiraInMin !== undefined) assert.equal(a.stare, "propusa", a.id);
+    if (a.expiraLaMs !== undefined) assert.equal(a.stare, "propusa", a.id);
     if (a.motivRefuz !== undefined) assert.equal(a.stare, "refuzata", a.id);
     if (a.aplicataLa !== undefined) assert.ok(a.stare === "aplicata" || a.stare === "in_anulare" || a.stare === "anulata", a.id);
     if (a.anulareRefuzata !== undefined) assert.equal(a.stare, "aplicata", a.id);

@@ -14,6 +14,9 @@ export const TABLOU_PROBA: TablouAgent = {
   mod: "autonom",
   stare: { fel: "activ" },
   oraSerii: "21:40",
+  ceas: { acumMs: Date.UTC(2025, 6, 12, 18, 40), viteza: 1, merge: true },
+  deciziiTaiate: false,
+  necitite: [],
   faraDate: {},
   simulat: true,
   decizii: [
@@ -38,7 +41,7 @@ export const TABLOU_PROBA: TablouAgent = {
           treapta: "cu_accept",
           stare: "propusa",
           loc: VEST,
-          expiraInMin: 6,
+          expiraLaMs: Date.UTC(2025, 6, 12, 18, 46),
           sePoateAnula: false,
         },
       ],

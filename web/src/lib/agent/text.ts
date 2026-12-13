@@ -83,3 +83,10 @@ export const textFaraDate = (ce: string, motiv: string) => `${ce}: fără date, 
 
 /** Un număr de vizitatori: un grup sub 10 nu se arată. Zero rămâne zero. */
 export const textVizitatori = (n: number | null) => (!bun(n) ? "–" : n > 0 && n < 10 ? "prea puțini" : textNumar(n));
+
+/** Deciziile trimise de server pe care panoul nu le-a putut citi: „O decizie nu a putut fi citită.”; nimic la zero. */
+export const textNecitite = (n: number) =>
+  n <= 0 ? "" : n === 1 ? "O decizie nu a putut fi citită." : `${plural(n, "decizie", "decizii")} nu au putut fi citite.`;
+
+/** Rândul de la capătul fluxului când pagina a tăiat lista la cele mai noi decizii. */
+export const textTaiate = (n: number) => `Se arată cele mai noi ${plural(n, "decizie", "decizii")}.`;

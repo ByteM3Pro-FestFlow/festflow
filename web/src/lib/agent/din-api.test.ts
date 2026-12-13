@@ -25,7 +25,7 @@ type DecizieApi = S["Decision"];
 type ActiuneApi = S["DecisionAction"];
 
 const ms = (ts: string) => Date.parse(ts);
-const CTX = { acumMs: ms("2025-07-12T18:41:00Z") };
+const CTX = {};
 const copie = <T>(x: T): T => structuredClone(x);
 const DECIZIE = LISTA_DECIZII.decisions[0];
 
@@ -170,19 +170,13 @@ test("ora aplicării apare doar la aplicată, în anulare și anulată", () => {
   for (const status of ["executing", "failed"] as const) assert.equal(decizie(cuActiune({ status })).actiuni[0].aplicataLa, undefined);
 });
 
-test("o propunere: treapta, termenul pe ceasul serii și fără ceas doar momentul expirării", () => {
+test("o propunere: treapta și momentul expirării pe ceasul serii; eticheta spune ora", () => {
   const x = cuActiune({ status: "proposed", autonomy: "needs_acceptance", expires_at: "2025-07-12T18:47:00Z", applied_at: undefined, undoable: false });
   const a = decizie(x).actiuni[0];
   assert.equal(a.treapta, "cu_accept");
   assert.equal(a.expiraLaMs, ms("2025-07-12T18:47:00Z"));
-  assert.equal(a.expiraInMin, 6);
-  assert.equal(eticheta(decizie(x)).detaliu, "expiră în 6 min");
-  const fara = decizie(x, { acumMs: null }).actiuni[0];
-  assert.equal(fara.expiraInMin, undefined);
-  assert.equal(fara.expiraLaMs, ms("2025-07-12T18:47:00Z"));
-  assert.deepEqual(eticheta(decizie(x, { acumMs: null })), { text: "Așteaptă acceptul", ton: "accent" });
-  // Termenul trecut, cât serverul nu a trimis încă „expirată”: „expiră acum”, niciodată un număr negativ.
-  assert.equal(eticheta(decizie(x, { acumMs: ms("2025-07-12T18:50:00Z") })).detaliu, "expiră acum");
+  assert.equal(eticheta(decizie(x)).detaliu, "expiră la 21:47");
+  assert.equal(eticheta(decizie(x), { acumMs: ms("2025-07-12T18:41:00Z"), viteza: 72, merge: true }).detaliu, "expiră la 21:47 · în circa 5 s");
   // Termenul apare doar la o propunere.
   assert.equal(decizie(cuActiune({ status: "rejected", expires_at: "2025-07-12T18:47:00Z" })).actiuni[0].expiraLaMs, undefined);
 });
@@ -190,7 +184,7 @@ test("o propunere: treapta, termenul pe ceasul serii și fără ceas doar moment
 test("o propunere expirată: eticheta spune că nu a fost acceptată la timp", () => {
   const d = decizie(cuActiune({ status: "expired", applied_at: undefined, undoable: false }));
   assert.equal(d.actiuni[0].stare, "expirata");
-  assert.equal(d.actiuni[0].expiraInMin, undefined);
+  assert.equal(d.actiuni[0].expiraLaMs, undefined);
   assert.equal(eticheta(d).text, "Expirată: nu a fost acceptată la timp");
 });
 
@@ -372,10 +366,11 @@ test("o decizie fără forma contractului este o eroare; în listă se lasă deo
     { ...copie(DECIZIE), outcome: { figures: [] } },
   ];
   for (const x of stricate) assert.equal(decizieDinApi(x, CTX).ok, false, JSON.stringify(x)?.slice(0, 60));
-  const m = deciziiDinApi({ ...LISTA_DECIZII, decisions: [DECIZIE, stricate[1]] }, CTX);
+  const m = deciziiDinApi({ ...LISTA_DECIZII, decisions: [DECIZIE, stricate[1], { ...copie(DECIZIE), id: "rupta", revision: "x" }] }, CTX);
   assert.ok(m.ok);
   assert.equal(m.valoare.decizii.length, 1);
-  assert.equal(m.valoare.ignorate, 1);
+  // Cu id, după id (ca o versiune bună venită mai târziu să o scoată); fără id, după locul din listă.
+  assert.deepEqual(m.valoare.necitite, ["?1", "rupta"]);
   assert.equal(m.valoare.revizie, 42);
   assert.equal(deciziiDinApi({ decisions: [] }, CTX).ok, false);
   // Câmpuri opționale `null` nu strică nimic.
@@ -576,6 +571,7 @@ test("mesajele fluxului live care privesc agentul", () => {
   assert.equal(mesajDinApi("clock", { now: "2025-07-12T18:41:00Z", speed: 10, running: false }, CTX)?.fel, "ceas");
   // Ce nu privește agentul sau nu are forma contractului nu oprește nimic.
   assert.equal(mesajDinApi("positions", {}, CTX), null);
-  assert.equal(mesajDinApi("decision", { id: 1 }, CTX), null);
+  assert.deepEqual(mesajDinApi("decision", { id: 1 }, CTX), { fel: "decizie_necitita", id: null });
+  assert.deepEqual(mesajDinApi("decision", { id: "rupta" }, CTX), { fel: "decizie_necitita", id: "rupta" });
   assert.equal(mesajDinApi("operations_updated", {}, CTX), null);
 });

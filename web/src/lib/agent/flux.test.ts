@@ -24,7 +24,7 @@ import {
   vizibila,
 } from "./flux.ts";
 import { textCifra, textSecunde } from "./text.ts";
-import type { Actiune, Decizie, Dovada, Raspuns, Rezultat, StareActiune } from "./tipuri.ts";
+import type { Actiune, CeasSerii, Decizie, Dovada, Raspuns, Rezultat, StareActiune } from "./tipuri.ts";
 
 const actiune = (stare: StareActiune, extra: Partial<Actiune> = {}, i = 0): Actiune => ({
   id: `a${i}`,
@@ -54,25 +54,47 @@ const decizie = (actiuni: Actiune[], extra: Partial<Decizie> = {}): Decizie => (
 const cu = (...stari: StareActiune[]) => decizie(stari.map((s, i) => actiune(s, {}, i)));
 const text = (d: Decizie) => textEticheta(eticheta(d));
 
+// Termenul unei propuneri: mereu ora serii la care expiră, plus cât timp real mai are omul, din ceasul serii.
+// 18:40 UTC este 21:40 la București, în iulie.
+const EXPIRA = Date.UTC(2025, 6, 12, 18, 40);
+const ceasLa = (minuteInainte: number, viteza: number, merge = true): CeasSerii => ({ acumMs: EXPIRA - minuteInainte * 60_000, viteza, merge });
+const propusa = (laMs = EXPIRA, i = 0) => actiune("propusa", { expiraLaMs: laMs }, i);
+
 // Criteriul 1: fiecare stare, cu eticheta și butoanele din tabel.
-test("o propunere așteaptă acceptul, cu termenul ei, și oferă Acceptă și Respinge", () => {
-  const d = decizie([actiune("propusa", { expiraInMin: 4 })]);
-  assert.equal(text(d), "Așteaptă acceptul · expiră în 4 min");
+test("o propunere așteaptă acceptul, cu ora la care expiră, și oferă Acceptă și Respinge", () => {
+  const d = decizie([propusa()]);
+  assert.equal(text(d), "Așteaptă acceptul · expiră la 21:40");
   assert.equal(eticheta(d).ton, "accent");
   assert.equal(eticheta(d).text, "Așteaptă acceptul");
   assert.deepEqual(butoane(d), { accepta: true, respinge: true, anuleaza: false });
 });
 
-test("o propunere fără termen nu spune când expiră; cu termen zero „expiră acum”", () => {
+test("termenul spune și timpul real rămas, după viteza serii: sub 90 s în secunde, altfel în minute întregi", () => {
+  const d = decizie([propusa()]);
+  const cu = (c: CeasSerii | null) => textEticheta(eticheta(d, c));
+  // 40 de minute ale serii înainte de termen.
+  assert.equal(cu(ceasLa(40, 1)), "Așteaptă acceptul · expiră la 21:40 · în circa 40 min");
+  assert.equal(cu(ceasLa(40, 24)), "Așteaptă acceptul · expiră la 21:40 · în circa 1 min", "100 s reale");
+  assert.equal(cu(ceasLa(40, 72)), "Așteaptă acceptul · expiră la 21:40 · în circa 34 s", "33,3 s reale");
+  assert.equal(cu(ceasLa(1, 1)), "Așteaptă acceptul · expiră la 21:40 · în circa 60 s");
+  assert.equal(cu(ceasLa(1.5, 1)), "Așteaptă acceptul · expiră la 21:40 · în circa 1 min", "90 s fix trece la minute");
+  assert.equal(cu(ceasLa(3.99, 1)), "Așteaptă acceptul · expiră la 21:40 · în circa 3 min", "rotunjit în jos");
+  // Ceasul stă, nu se știe, sau termenul a trecut fără ca serverul să spună altceva.
+  assert.equal(cu(ceasLa(40, 24, false)), "Așteaptă acceptul · expiră la 21:40 · ceasul serii stă");
+  assert.equal(cu(null), "Așteaptă acceptul · expiră la 21:40");
+  assert.equal(cu({ acumMs: EXPIRA, viteza: 0, merge: true }), "Așteaptă acceptul · expiră la 21:40", "viteza nu se știe");
+  assert.equal(cu(ceasLa(0, 1)), "Așteaptă acceptul · expiră la 21:40 · acum");
+  assert.equal(cu(ceasLa(-2, 72)), "Așteaptă acceptul · expiră la 21:40 · acum");
+});
+
+test("o propunere fără termen nu spune când expiră", () => {
   assert.equal(text(cu("propusa")), "Așteaptă acceptul");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: 0 })])), "Așteaptă acceptul · expiră acum");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: -2 })])), "Așteaptă acceptul · expiră acum");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: 1 })])), "Așteaptă acceptul · expiră în 1 min");
+  assert.equal(textEticheta(eticheta(cu("propusa"), ceasLa(5, 1))), "Așteaptă acceptul");
 });
 
 test("cu două propuneri, termenul este cel mai apropiat", () => {
-  const d = decizie([actiune("propusa", { expiraInMin: 6 }, 0), actiune("propusa", { expiraInMin: 3 }, 1)]);
-  assert.equal(text(d), "Așteaptă acceptul · expiră în 3 min");
+  const d = decizie([propusa(EXPIRA + 6 * 60_000, 0), propusa(EXPIRA, 1)]);
+  assert.equal(textEticheta(eticheta(d, ceasLa(3, 1))), "Așteaptă acceptul · expiră la 21:40 · în circa 3 min");
 });
 
 test("în execuție: „Se aplică”, fără butoane", () => {
@@ -122,7 +144,7 @@ test("refuzată spune limita, iar fără motiv doar „Refuzată”; eșuată sp
 });
 
 test("eticheta unei singure acțiuni folosește același tabel", () => {
-  assert.equal(textEticheta(etichetaActiune(actiune("propusa", { expiraInMin: 2 }))), "Așteaptă acceptul · expiră în 2 min");
+  assert.equal(textEticheta(etichetaActiune(propusa(), ceasLa(2, 1))), "Așteaptă acceptul · expiră la 21:40 · în circa 2 min");
   assert.equal(textEticheta(etichetaActiune(actiune("aplicata", { aplicataLa: "21:10" }))), "Aplicată la 21:10");
   assert.equal(textEticheta(etichetaActiune(actiune("refuzata", { motivRefuz: "Limita." }))), "Refuzată: Limita.");
 });
@@ -260,10 +282,10 @@ test("cifrele ciudate: un număr care nu e finit e „–”, iar −0 e „0”
   assert.equal(textSecunde(NaN), "–");
   assert.equal(textSecunde(Infinity), "–");
   assert.equal(textSecunde(-0), "0 s");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: NaN })])), "Așteaptă acceptul");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: Infinity })])), "Așteaptă acceptul");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: NaN }, 0), actiune("propusa", { expiraInMin: 3 }, 1)])), "Așteaptă acceptul · expiră în 3 min");
-  assert.equal(text(decizie([actiune("propusa", { expiraInMin: -0 })])), "Așteaptă acceptul · expiră acum");
+  assert.equal(text(decizie([propusa(NaN)])), "Așteaptă acceptul");
+  assert.equal(text(decizie([propusa(Infinity)])), "Așteaptă acceptul");
+  assert.equal(textEticheta(eticheta(decizie([propusa(NaN, 0), propusa(EXPIRA, 1)]), ceasLa(3, 1))), "Așteaptă acceptul · expiră la 21:40 · în circa 3 min");
+  assert.equal(textEticheta(eticheta(decizie([propusa()]), { acumMs: NaN, viteza: 1, merge: true })), "Așteaptă acceptul · expiră la 21:40");
 });
 
 test("în datele de probă, nicio dovadă de pe card nu arată o cifră de vizitatori între 1 și 9 sau 0 pentru una ascunsă", () => {

@@ -32,7 +32,6 @@ type SActiune = {
   treapta: STreapta;
   stare: SStareActiune;
   loc: SLoc | null;
-  expiraInMin?: number;
   expiraLaMs?: number;
   motivRefuz?: string;
   aplicataLa?: string;
@@ -56,6 +55,7 @@ type SDecizie = {
   intrebare?: string;
   revizie?: number;
   moment?: number;
+  negasita?: true;
 };
 type SPoartaPersonal = {
   id: string;
@@ -101,17 +101,20 @@ type STablouAgent = {
   scor: STreiScoruri | null;
   reguli: SRegula[];
   oraSerii: string;
+  ceas: SCeasSerii | null;
   simulat: boolean;
   faraDate: Partial<Record<SParteTablou, string>>;
+  deciziiTaiate: boolean;
+  necitite: string[];
 };
 type SParteTablou = "decizii" | "porti" | "scor" | "reguli";
 type SCeasSerii = { acumMs: number; viteza: number; merge: boolean };
-type SParte<D> = { ok: true; date: D } | { ok: false; text: string };
+type SParte<D> = { ok: true; date: D } | { ok: false; text: string; neimplementat?: true };
 type SInstantaneuAgent = {
   ceas: SCeasSerii | null;
   simulat: boolean | null;
   agent?: SParte<{ mod: SModAgent; stare: SStareAgent }>;
-  decizii?: SParte<{ decizii: SDecizie[]; revizie: number }>;
+  decizii?: SParte<{ decizii: SDecizie[]; revizie: number; necitite: string[] }>;
   porti?: SParte<SPoartaPersonal[]>;
   scor?: SParte<STreiScoruri | null>;
   reguli?: SParte<SRegula[]>;

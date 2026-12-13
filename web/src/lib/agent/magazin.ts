@@ -1,29 +1,39 @@
 // Magazinul secțiunii „Agent”: tabloul, ascultătorii și comenzile, pe datele serverului.
 //
-// - Cât are ascultători: citește tabloul (`GET /api/server/agent`), ascultă fluxul live și bate la 5 secunde. Bătaia
-//   pune la zi termenele propunerilor și, cât fluxul nu merge, citește din nou tot tabloul. Fără ascultători nu rulează
-//   nimic: fluxul se închide, bătaia se oprește. La întoarcere se citește din nou totul.
-// - Deciziile: lista dă punctul de plecare și revizia ei; fluxul live aduce fiecare schimbare; la fiecare deschidere a
-//   fluxului se cer schimbările de după ultima revizie știută, ca nimic din timpul cât fluxul a căzut să nu se piardă.
-//   O decizie venită de două ori (pe flux și în listă) nu se dublează, iar o versiune mai veche nu o înlocuiește pe
-//   cea nouă (`stare.ts`).
-// - O comandă trimisă se termină și dacă nimeni nu mai ascultă: răspunsul serverului înlocuiește decizia, modul sau
-//   regula; un eșec întoarce textul rutei, pe care componenta îl arată lângă butoane.
+// - Cât are ascultători: citește tabloul (`GET /api/server/agent`), ascultă fluxul live, bate la 5 secunde și mișcă
+//   ceasul serii o dată pe secundă. Fără ascultători nu rulează nimic și nu pleacă nicio cerere; la întoarcere se
+//   citește din nou totul.
+// - Bătaia: cât fluxul nu merge, citește tot tabloul. Cât merge, citește doar ce lipsește: o parte căzută la fiecare
+//   bătaie (una fără endpoint, 404, la 30 s), regulile la 30 s (nu au mesaj live), ceasul cât nu se știe. Când fluxul
+//   revine după ce a căzut, se citește tot tabloul.
+// - Deciziile: lista dă punctul de plecare și revizia ei; fluxul live aduce fiecare schimbare; după fiecare deschidere a
+//   fluxului se cer schimbările de după ultima revizie știută, ca nimic să nu se piardă. O decizie venită de două ori nu
+//   se dublează, iar o versiune mai veche nu o înlocuiește pe cea nouă (`stare.ts`). O listă cu revizia mai mică decât
+//   cea știută la pornirea citirii înseamnă că seara a fost golită: deciziile vechi pleacă.
+// - Răspunsuri vechi: o citire pornită înainte de un mesaj live `agent` sau `clock` nu le înlocuiește; o comandă pornită
+//   înainte de golirea serii nu aduce înapoi decizia ștearsă.
+// - O comandă se termină și dacă nimeni nu mai ascultă. Fără răspuns (timp, rețea, 5xx) se pun la zi deciziile pe loc:
+//   dacă serverul a făcut totuși ce s-a cerut, eroarea dispare; altfel butoanele rămân, cu textul ei.
 //
 // Ceasul și rețeaua vin din afară (`Timp`, `Transport`), ca testele să le conducă.
 import { MESAJ_FARA_RASPUNS } from "./flux.ts";
 import { type NumeLoc, mesajDinApi } from "./din-api.ts";
 import type { ComandaDecizie, Eroare, RaspunsDecizii } from "./rute";
 import { type Eveniment, TABLOU_GOL, aplica, asteaptaAccept } from "./stare.ts";
+import { stareaDeciziei } from "./text.ts";
 import type { CeasSerii, ComenziAgent, Decizie, InstantaneuAgent, ModAgent, Raspuns, StareAgent, TablouAgent } from "./tipuri";
 
 export const BATAIE_MS = 5000;
+/** Cât de rar se citește o parte fără endpoint (404) și regulile, care nu au mesaj live. */
+export const RAR_MS = 30_000;
+/** Ceasul serii se mișcă în pagină o dată pe secundă, ca timpul rămas al unei propuneri să nu sară. */
+export const SECUNDA_MS = 1000;
 
 export type ParteCeruta = "agent" | "decizii" | "porti" | "scor" | "reguli";
 const TOATE: ParteCeruta[] = ["agent", "decizii", "porti", "scor", "reguli"];
 
 export type Transport = {
-  /** Tabloul, cu părțile cerute (`null`: toate). Aruncă dacă ruta nu răspunde cu un tablou. */
+  /** Tabloul, cu părțile cerute (`null`: toate; `[]`: doar ceasul). Aruncă dacă ruta nu răspunde cu un tablou. */
   citeste(parti: ParteCeruta[] | null): Promise<InstantaneuAgent>;
   /** Deciziile schimbate după o revizie. Aruncă dacă ruta nu răspunde. */
   citesteDupa(revizie: number): Promise<RaspunsDecizii>;
@@ -39,6 +49,9 @@ export type Timp = {
   /** Ceasul real, în ms. */
   acum(): number;
 };
+
+/** Erorile după care nu se știe dacă serverul a făcut comanda: se pun la zi deciziile înainte de a spune ceva. */
+const NESIGURE: ReadonlySet<Eroare["cod"]> = new Set(["timp", "retea", "server", "forma"]);
 
 type RaspunsRuta = { ok: true; decizie?: Decizie; mod?: ModAgent; stare?: StareAgent } | Eroare;
 
@@ -58,14 +71,25 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
   let revizie: number | null = null;
   /** Ultima citire a ceasului serii și momentul real al ei. */
   let ceas: { c: CeasSerii; la: number } | null = null;
-  /** Crește la golirea serii: o citire pornită înainte nu mai aduce decizii șterse. */
+  /** Crește la golirea serii: o citire sau o comandă pornită înainte nu mai aduce decizii șterse. */
   let epoca = 0;
+  /** Cresc la fiecare mesaj live `agent` (și la un mod schimbat de om) și `clock`: o citire pornită înainte e mai veche. */
+  let versiuneAgent = 0;
+  let versiuneCeas = 0;
 
   let fluxDeschis = false;
+  /** Fluxul a căzut de la ultima deschidere: la revenire se citește tot tabloul. */
+  let fluxCazut = false;
   /** După deschiderea fluxului, schimbările de după `revizie` au fost citite: de acum, fluxul ține revizia la zi. */
   let laZi = false;
   let opresteFlux: (() => void) | null = null;
   let opresteBataia: (() => void) | null = null;
+  let opresteSecunda: (() => void) | null = null;
+
+  /** Părțile căzute la ultima citire: când a pornit citirea și dacă serverul nu are endpoint-ul (404). */
+  const cazute = new Map<ParteCeruta, { la: number; neimplementat: boolean }>();
+  /** Când a pornit ultima citire a fiecărei părți. */
+  const citita = new Map<ParteCeruta, number>();
 
   const trimite = (ev: Eveniment) => {
     const nou = aplica(tablou, ev);
@@ -74,7 +98,9 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
     for (const f of ascultatori) f();
   };
 
-  const acumMs = () => (ceas ? ceas.c.acumMs + (ceas.c.merge ? (timp.acum() - ceas.la) * ceas.c.viteza : 0) : null);
+  /** Ceasul serii de acum: ultima citire, mers mai departe cu timpul real scurs și viteza lui. */
+  const ceasAcum = (): CeasSerii | null =>
+    ceas && { ...ceas.c, acumMs: ceas.c.acumMs + (ceas.c.merge ? (timp.acum() - ceas.la) * ceas.c.viteza : 0) };
 
   // --- Citirile, câte una deodată: ce se cere între timp se adună într-o singură citire următoare. ---
   let inCurs = false;
@@ -96,6 +122,11 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
 
   async function citeste(parti: ParteCeruta[]) {
     const e = epoca;
+    const va = versiuneAgent;
+    const vc = versiuneCeas;
+    const revizieLaPornire = revizie;
+    const pornita = timp.acum();
+    for (const p of parti) citita.set(p, pornita);
     let inst: InstantaneuAgent;
     try {
       inst = await transport.citeste(parti.length === TOATE.length ? null : parti);
@@ -106,42 +137,73 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
       for (const p of parti) inst[p] = lipsa;
       if (parti.includes("agent")) inst.agent = { ok: false, text: "panoul nu primește date de la server." };
     }
-    if (inst.ceas) ceas = { c: inst.ceas, la: timp.acum() };
+    inst = { ...inst };
+    // Un mesaj live venit cât citirea era pe drum e mai nou decât ea.
+    if (vc !== versiuneCeas) inst.ceas = null;
+    if (va !== versiuneAgent) delete inst.agent;
     // O golire a serii în timpul citirii: lista e dinainte, deci nu se folosește; urmează alta.
-    if (e !== epoca) inst = { ...inst, decizii: undefined };
-    if (inst.decizii?.ok) revizie = Math.max(revizie ?? 0, inst.decizii.date.revizie);
+    if (e !== epoca) delete inst.decizii;
+    for (const p of TOATE) {
+      const x = inst[p];
+      if (!x) continue;
+      if (x.ok) cazute.delete(p);
+      else cazute.set(p, { la: pornita, neimplementat: x.neimplementat === true });
+    }
+    if (inst.ceas) ceas = { c: inst.ceas, la: timp.acum() };
+    if (inst.decizii?.ok) {
+      const r = inst.decizii.date.revizie;
+      // Revizia de pe server nu scade niciodată; o listă sub ce știam la pornire vine după o golire a serii.
+      if (revizieLaPornire !== null && r < revizieLaPornire) {
+        epoca++;
+        trimite({ fel: "decizii_golite" });
+        revizie = r;
+      } else revizie = Math.max(revizie ?? 0, r);
+    }
     trimite({ fel: "instantaneu", inst });
     if (fluxDeschis && !laZi && inst.decizii?.ok) void puneLaZi();
   }
 
-  /** Schimbările deciziilor de după ultima revizie știută, după ce fluxul s-a (re)deschis. */
-  let puneLaZiInCurs = false;
-  async function puneLaZi() {
-    if (revizie === null || puneLaZiInCurs) return;
-    puneLaZiInCurs = true;
-    const e = epoca;
-    try {
-      const r = await transport.citesteDupa(revizie);
-      if (!r.ok || e !== epoca) return;
-      trimite({ fel: "decizii_dupa", decizii: r.decizii });
-      revizie = Math.max(revizie ?? 0, r.revizie);
-      laZi = fluxDeschis;
-    } catch {
-      // Se încearcă din nou la următoarea bătaie.
-    } finally {
-      puneLaZiInCurs = false;
-    }
+  /** Schimbările deciziilor de după ultima revizie știută. O singură punere la zi deodată. */
+  let puneLaZiInCurs: Promise<void> | null = null;
+  function puneLaZi(): Promise<void> {
+    if (revizie === null) return Promise.resolve();
+    puneLaZiInCurs ??= (async () => {
+      const e = epoca;
+      try {
+        const r = await transport.citesteDupa(revizie!);
+        if (!r.ok || e !== epoca) return;
+        trimite({ fel: "decizii_dupa", decizii: r.decizii, necitite: r.necitite });
+        revizie = Math.max(revizie ?? 0, r.revizie);
+        laZi = fluxDeschis;
+      } catch {
+        // Se încearcă din nou la următoarea bătaie.
+      } finally {
+        puneLaZiInCurs = null;
+      }
+    })();
+    return puneLaZiInCurs;
+  }
+
+  /** Deciziile puse la zi acum, după o comandă fără răspuns: o punere la zi pornită înainte nu ajunge. */
+  async function recupereaza() {
+    if (puneLaZiInCurs) await puneLaZiInCurs;
+    if (revizie === null) await citeste(["decizii"]);
+    else await puneLaZi();
   }
 
   function mesaj(nume: string, date: unknown) {
-    const m = mesajDinApi(nume, date, { acumMs: acumMs(), numeLoc });
+    const m = mesajDinApi(nume, date, { numeLoc });
     if (!m) return;
     switch (m.fel) {
       case "decizie":
         trimite({ fel: "decizie_noua", decizie: m.decizie });
         if (laZi && m.decizie.revizie !== undefined) revizie = Math.max(revizie ?? 0, m.decizie.revizie);
         return;
+      case "decizie_necitita":
+        trimite({ fel: "decizie_necitita", id: m.id });
+        return;
       case "agent":
+        versiuneAgent++;
         trimite({ fel: "stare_agent", mod: m.mod, stare: m.stare });
         return;
       case "operatiuni": {
@@ -154,17 +216,32 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
         return;
       }
       case "ceas":
+        versiuneCeas++;
         ceas = { c: m.ceas, la: timp.acum() };
-        trimite({ fel: "termene", acumMs: m.ceas.acumMs });
+        trimite({ fel: "ceas", ceas: m.ceas });
     }
   }
 
   function bate() {
-    const acum = acumMs();
-    if (acum !== null) trimite({ fel: "termene", acumMs: acum });
-    if (!fluxDeschis) cere(TOATE);
-    else if (!laZi) void puneLaZi();
+    const acum = timp.acum();
+    const de = new Set<ParteCeruta>();
+    if (!fluxDeschis) for (const p of TOATE) de.add(p);
+    else {
+      for (const p of cazute.keys()) de.add(p);
+      if (acum - (citita.get("reguli") ?? -Infinity) >= RAR_MS) de.add("reguli");
+      if (!laZi) void puneLaZi();
+    }
+    // O parte pe care serverul nu o are încă (404) se cere doar la 30 s.
+    for (const [p, c] of cazute) if (c.neimplementat && acum - c.la < RAR_MS) de.delete(p);
+    if (de.size > 0) cere([...de]);
+    else if (!ceas) cere([]);
     opresteBataia = timp.programeaza(BATAIE_MS, bate);
+  }
+
+  function secunda() {
+    const c = ceasAcum();
+    if (c) trimite({ fel: "ceas", ceas: c });
+    opresteSecunda = timp.programeaza(SECUNDA_MS, secunda);
   }
 
   function porneste() {
@@ -174,21 +251,28 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
       deschis() {
         fluxDeschis = true;
         laZi = false;
-        void puneLaZi();
+        if (fluxCazut) {
+          // Cât a lipsit fluxul s-a putut schimba orice: tot tabloul, apoi schimbările deciziilor.
+          fluxCazut = false;
+          cere(TOATE);
+        } else void puneLaZi();
       },
       inchis() {
         fluxDeschis = false;
+        fluxCazut = true;
         laZi = false;
       },
     });
     opresteBataia = timp.programeaza(BATAIE_MS, bate);
+    opresteSecunda = timp.programeaza(SECUNDA_MS, secunda);
   }
 
   function opreste() {
     opresteFlux?.();
     opresteBataia?.();
-    opresteFlux = opresteBataia = null;
-    fluxDeschis = laZi = false;
+    opresteSecunda?.();
+    opresteFlux = opresteBataia = opresteSecunda = null;
+    fluxDeschis = laZi = fluxCazut = false;
   }
 
   // --- Comenzile ---
@@ -201,12 +285,31 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
     }
   }
 
+  const gaseste = (id: string) => tablou.decizii.find((d) => d.id === id) ?? null;
+  /** Serverul a schimbat decizia: o revizie nouă sau altă stare. */
+  const schimbata = (inainte: Decizie | null, dupa: Decizie | null) =>
+    !!inainte && !!dupa && (dupa.revizie !== inainte.revizie || stareaDeciziei(dupa) !== stareaDeciziei(inainte));
+
   const peDecizie = (comanda: ComandaDecizie) => async (decizieId: string): Promise<Raspuns> => {
+    const e = epoca;
+    const inainte = gaseste(decizieId);
     const r = await trimiteComanda(`/api/server/agent/decizii/${encodeURIComponent(decizieId)}/${comanda}`, "POST", {});
-    if (!r) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
+    // Seara a fost golită cât comanda era pe drum: decizia nu mai există în pagină, răspunsul nu o aduce înapoi.
+    if (e !== epoca) return { ok: true };
     // Și la 409 vine decizia proaspătă, ca omul să vadă de ce nu se mai poate.
-    if (r.decizie) trimite({ fel: "decizie_noua", decizie: r.decizie });
-    return r.ok ? { ok: true } : { ok: false, mesaj: r.text };
+    if (r?.decizie) trimite({ fel: "decizie_noua", decizie: r.decizie });
+    if (r?.ok) return { ok: true };
+    if (r && r.cod === "negasit") {
+      // Cardul rămâne, fără butoane, și spune că serverul nu mai are decizia; nu e o eroare de arătat lângă butoane.
+      trimite({ fel: "decizie_negasita", decizieId });
+      return { ok: true };
+    }
+    if (!r || NESIGURE.has(r.cod)) {
+      await recupereaza();
+      if (e !== epoca) return { ok: true };
+      if (schimbata(inainte, gaseste(decizieId))) return { ok: true };
+    }
+    return { ok: false, mesaj: r ? r.text : MESAJ_FARA_RASPUNS };
   };
 
   const comenzi: ComenziAgent = {
@@ -217,7 +320,10 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
       const r = await trimiteComanda("/api/server/agent/mod", "POST", { mod });
       if (!r) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
       if (!r.ok) return { ok: false, mesaj: r.text };
-      if (r.mod && r.stare) trimite({ fel: "stare_agent", mod: r.mod, stare: r.stare });
+      if (r.mod && r.stare) {
+        versiuneAgent++;
+        trimite({ fel: "stare_agent", mod: r.mod, stare: r.stare });
+      }
       return { ok: true };
     },
     async stergeRegula(id) {

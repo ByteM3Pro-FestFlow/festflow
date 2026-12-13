@@ -5,7 +5,7 @@ import { FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { esteAngajati, eticheta, etichetaActiune, etichetaSimulat, randuriRezultat, textValoare } from "@/lib/agent/flux";
-import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
+import type { CeasSerii, ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
 import { ButoaneDecizie, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, idCard, recupereazaFocus } from "./decizie-piese";
 
@@ -13,7 +13,8 @@ export type PropsInspector = {
   /** Decizia aleasă în flux; `null` când nu e aleasă niciuna. */
   decizie: Decizie | null;
   comenzi: Pick<ComenziAgent, "accepta" | "respinge" | "anuleaza">;
-  oraSerii: string;
+  /** Ceasul serii pus la zi, pentru termenul unei propuneri. */
+  ceas: CeasSerii | null;
   onInchide: () => void;
 };
 
@@ -35,7 +36,7 @@ export function Inspector({ decizie, ...rest }: PropsInspector) {
   return <Detalii decizie={decizie} {...rest} />;
 }
 
-function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "decizie"> & { decizie: Decizie }) {
+function Detalii({ decizie: d, comenzi, ceas, onInchide }: Omit<PropsInspector, "decizie"> & { decizie: Decizie }) {
   const radacina = useRef<HTMLDivElement>(null);
 
   // La închidere, focusul care era în inspector se întoarce pe cardul deciziei, ca tastatura să nu-și piardă locul;
@@ -77,7 +78,7 @@ function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "deciz
             {d.rezumat}
           </h2>
           <p className="text-xs text-muted-foreground">
-            <time className="font-mono">{d.laOra}</time> · <EtichetaStare e={eticheta(d)} />
+            <time className="font-mono">{d.laOra}</time> · <EtichetaStare e={eticheta(d, ceas)} />
           </p>
         </div>
         <Button id={ID_INCHIDE} variant="ghost" size="sm" className="motion-reduce:transition-none motion-reduce:active:scale-100" onClick={inchide}>
@@ -142,7 +143,7 @@ function Detalii({ decizie: d, comenzi, onInchide }: Omit<PropsInspector, "deciz
                   <span>{a.text}</span>
                   <span className="text-xs">
                     <span className="text-muted-foreground">{a.treapta === "automata" ? "Se aplică automat" : "Cere acceptul omului"} · </span>
-                    <EtichetaStare e={etichetaActiune(a)} />
+                    <EtichetaStare e={etichetaActiune(a, ceas)} />
                   </span>
                 </li>
               ))}
