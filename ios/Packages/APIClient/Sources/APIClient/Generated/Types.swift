@@ -49,6 +49,13 @@ public protocol APIProtocol: Sendable {
     /// Duratele sunt pe ceasul evenimentului; o vizită încă deschisă intră cu durata
     /// de până la `as_of`.
     ///
+    /// `visits` și `stay` sunt pentru povestea „Festivalul tău” din aplicație: telefonul
+    /// suprapune vizitele la scene cu programul și află la ce artiști a stat vizitatorul.
+    /// Sunt intervale pe zone, fără coordonate, derivate la fiecare citire din evenimentele
+    /// telefonului: nu se păstrează separat și dispar odată cu ele. Rămân doar în acest
+    /// răspuns. Nu intră în fluxul live, în rapoarte sau în MCP, iar panoul, care cere
+    /// răspunsul doar pentru marionete, nu le afișează.
+    ///
     ///
     /// - Remark: HTTP `GET /v1/devices/{device_id}/events/{event_id}/stats`.
     /// - Remark: Generated from `#/paths//v1/devices/{device_id}/events/{event_id}/stats/get(getVisitorStats)`.
@@ -220,6 +227,13 @@ extension APIProtocol {
     /// arate cronometrul unei zone oprindu-se și al alteia pornind. Nu are unealtă MCP.
     /// Duratele sunt pe ceasul evenimentului; o vizită încă deschisă intră cu durata
     /// de până la `as_of`.
+    ///
+    /// `visits` și `stay` sunt pentru povestea „Festivalul tău” din aplicație: telefonul
+    /// suprapune vizitele la scene cu programul și află la ce artiști a stat vizitatorul.
+    /// Sunt intervale pe zone, fără coordonate, derivate la fiecare citire din evenimentele
+    /// telefonului: nu se păstrează separat și dispar odată cu ele. Rămân doar în acest
+    /// răspuns. Nu intră în fluxul live, în rapoarte sau în MCP, iar panoul, care cere
+    /// răspunsul doar pentru marionete, nu le afișează.
     ///
     ///
     /// - Remark: HTTP `GET /v1/devices/{device_id}/events/{event_id}/stats`.

@@ -154,8 +154,13 @@ def test_whole_evening_figures_follow_their_definitions():
         row = result["gates"]["by_gate"][gid]
         assert row["queue_person_minutes"] == sum(data[f"queue:{gid}"])
         assert row["peak_queue"] == max(data[f"queue:{gid}"])
-    assert result["gates"]["queue_person_minutes"] == sum(
-        sum(data[f"queue:{gid}"]) for gid in gates
+    # Entrance person-minutes: the queues plus the minutes lost walking round a closed gate
+    # (the 00:20 gate failure sends a few people round), read from the engine's raw series.
+    diverted = data["gate_diverted_person_minutes"][int(result["until_t"] // 60) - 1]
+    assert diverted > 0
+    assert result["gates"]["diverted_person_minutes"] == diverted
+    assert result["gates"]["queue_person_minutes"] == round(
+        sum(sum(data[f"queue:{gid}"]) for gid in gates) + diverted, 1
     )
     # Coverage: the per-minute series from 18:00 (t = 3600) to closing (06:00), excluded.
     window = [v for i, v in enumerate(data["coverage"]) if 3600 <= 60 * (i + 1) < 46800]
@@ -193,8 +198,11 @@ def test_one_wave_by_hand(count, lanes):
     assert gate["queue_person_minutes"] == pytest.approx(triangle, rel=0.15)
     # The total also counts the Arena gate, where some of the wave queue later on.
     by_gate = result["gates"]["by_gate"]
-    assert result["gates"]["queue_person_minutes"] == sum(
-        g["queue_person_minutes"] for g in by_gate.values()
+    series = engine.series(["gate_diverted_person_minutes"])["data"]
+    diverted = series["gate_diverted_person_minutes"][-1]
+    assert diverted == result["gates"]["diverted_person_minutes"] == 0.0  # no gate closed
+    assert result["gates"]["queue_person_minutes"] == round(
+        sum(g["queue_person_minutes"] for g in by_gate.values()) + diverted, 1
     )
 
 
@@ -642,3 +650,29 @@ def test_check_baselines_with_nothing_to_check(make, tmp_path, monkeypatch, caps
 def test_scenario_and_dispatcher_are_required(args, capsys):
     assert cli.main(["score", *args]) == 2
     assert capsys.readouterr().out == ""
+
+
+# ---------------------------------------------------------------------- live totals
+
+
+@pytest.mark.parametrize("dispatcher", [True, False], ids=["on", "off"])
+def test_totals_now_equals_the_timeline_point(dispatcher):
+    """`totals_now` on a live engine, read at every 600-second grid point of a headless
+    run (a callable in the script runs at that instant, before the sample), equals the
+    timeline point the score keeps for it."""
+    seen: dict[float, dict] = {}
+
+    def read(engine: Engine) -> None:
+        seen[engine.t] = score.totals_now(engine)
+
+    script = [(float(t), read) for t in range(600, 48601, 600)]
+    engine, samples = score.run_evening(
+        "seara-provocari", {"dispatcher": dispatcher}, script=script
+    )
+    result = score.score(engine, samples)
+    assert len(seen) == 81 and samples.refused == []
+    for t, live in seen.items():
+        point = score.score_at(result, t)
+        assert point["t"] == t
+        assert live == {k: point[k] for k in score.TIMELINE_KEYS}, t
+    assert result == provocari(dispatcher)  # reading it did not change the evening

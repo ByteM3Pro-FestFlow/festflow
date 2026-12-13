@@ -306,6 +306,8 @@ final class APIFestivalService: FestivalService {
     // MARK: Statistici
 
     /// Serverul răspunde pe câte o seară. Serile în care vizitatorul nu a fost lipsesc din poveste.
+    /// Vizitele și șederea vin tot de acolo, din evenimentele trimise de acest telefon: din ele iese
+    /// povestea (artiștii prinși, favoriții, noaptea). Un server mai vechi dă doar totalurile.
     func statistics() async throws -> VisitorStatistics {
         // Un telefon uitat de server ar primi 404 pe fiecare seară, adică „nu ai fost”.
         registration = nil
@@ -324,7 +326,12 @@ final class APIFestivalService: FestivalService {
                 timeInVenue: TimeInterval(stats.totalSeconds),
                 zones: stats.zones.filter { $0.seconds > 0 }.map {
                     .init(zoneID: $0.zoneId, duration: TimeInterval($0.seconds))
-                }
+                },
+                stay: stats.stay.map {
+                    // Cât telefonul este înăuntru, serverul pune ora cifrelor în locul plecării.
+                    .init(arrival: $0.arrival, departure: $0.departure, isOngoing: stats.inVenue && $0.departure >= stats.asOf)
+                },
+                visits: (stats.visits ?? []).map { .init(zoneID: $0.zoneId, start: $0.start, end: $0.end) }
             ))
         }
         return VisitorStatistics(days: days, asOf: asOf ?? event.startsAt)

@@ -190,6 +190,17 @@ class VisitorTypeTime(Output):
     seconds: Counted
 
 
+class VisitorVisit(Output):
+    zone_id: Slug
+    start: Timestamp
+    end: Timestamp
+
+
+class VisitorStay(Output):
+    arrival: Timestamp
+    departure: Timestamp
+
+
 class VisitorStats(Output):
     device_id: Uuid
     event_id: Slug
@@ -201,6 +212,10 @@ class VisitorStats(Output):
     total_seconds: Counted
     zones: list[VisitorZoneTime]
     by_type: list[VisitorTypeTime]
+    # Opțională doar în contract, pentru clienții care citesc un server mai vechi.
+    # De aici pleacă mereu.
+    visits: list[VisitorVisit] = None
+    stay: VisitorStay = None
 
 
 # --- Conținut ---
@@ -289,6 +304,36 @@ class ZoneFeature(Output):
 class ZoneCollection(Output):
     type: Literal["FeatureCollection"]
     features: list[ZoneFeature]
+
+
+class PointGeometry(Output):
+    type: Literal["Point"]
+    coordinates: LonLat
+
+
+class PoiProperties(Output):
+    kind: Literal["poi"]
+    id: Slug
+    name: str
+    category: PoiCategory
+    zone_id: Slug
+    brand: str = None
+    legend: str = None
+    legend_section: str = None
+    footprint_m: Annotated[
+        list[Annotated[float, Field(gt=0)]], Field(min_length=2, max_length=2)
+    ] = None
+
+
+class PoiFeature(Output):
+    type: Literal["Feature"]
+    geometry: PointGeometry
+    properties: PoiProperties
+
+
+class PoiCollection(Output):
+    type: Literal["FeatureCollection"]
+    features: list[PoiFeature]
 
 
 # --- Ingestie ---
@@ -476,6 +521,30 @@ class ScalingFactor(Output):
 
 
 SensorStatus = Literal["ok", "no_data"]
+
+
+class SampleSize(Output):
+    active_devices: Count
+    devices_inside: Count
+
+
+class SensorHealth(Output):
+    sensor_id: Slug
+    status: SensorStatus
+    virtual: bool
+    last_reading_at: Timestamp = None
+
+
+class DataQuality(Output):
+    event_id: Slug
+    as_of: Timestamp
+    simulated: bool
+    min_group_size: int
+    last_event_at: Timestamp = None
+    freshness_seconds: Counted = None
+    sample: SampleSize
+    scaling: list[ScalingFactor]
+    sensors: list[SensorHealth]
 
 
 class PoiQueue(Output):
@@ -694,3 +763,611 @@ class Forecast(Output):
     curve: list[CurvePoint]
     peak: ForecastPeaks
     artists: list[ArtistCard]
+
+
+# --- Operațiuni și agent (C1) ---
+# Ce trimite simulatorul (tabloul, rezultatele comenzilor) și ce trimite panoul (modul
+# agentului, regulile, chatul) are `additionalProperties: false`: modelele moștenesc `Input`.
+# Valorile lor sunt stricte: un text în loc de număr sau de valoare logică este refuzat.
+# Un întreg se citește ca `Natural`: contractul este JSON Schema 2020-12, unde `115.0` este
+# un `integer` valid, deci `3.0` trece și se păstrează ca `3`, iar `2.5`, `"3"` și `true` nu.
+# Fără plafonul lui `Natural`: tabloul și comenzile stau în JSONB, nu în coloane întregi.
+# Răspunsurile moștenesc `Output`.
+
+Flag = Annotated[bool, Field(strict=True)]
+Quantity = Annotated[int, Field(ge=0), BeforeValidator(_number)]
+Share = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
+Ratio = Annotated[float, Field(ge=0, le=1)]
+UniqueSlugs = Annotated[
+    list[Slug], Field(json_schema_extra={"uniqueItems": True}), AfterValidator(_unique)
+]
+
+PathId = Annotated[
+    str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*$", max_length=130)
+]
+PlaceId = Annotated[str, Field(pattern=r"^[a-z0-9]+(-{1,2}[a-z0-9]+)*$", max_length=130)]
+PlaceKind = Literal["gate", "zone", "path", "poi", "incident"]
+StaffRole = Literal["gate", "security", "medical"]
+IncidentKind = Literal[
+    "medical", "security", "gate_surge", "crowd", "staff_shortage", "gate_failure"
+]
+IncidentState = Literal["open", "responding", "working", "resolved", "failed"]
+UniquePathIds = Annotated[
+    list[PathId], Field(json_schema_extra={"uniqueItems": True}), AfterValidator(_unique)
+]
+
+
+class PlaceRef(Input):
+    kind: PlaceKind
+    id: PlaceId
+
+
+class Place(Input):
+    """Un loc cu nume din harta demo sau un incident; fără coordonate, deci fără poziția unui om."""
+
+    kind: PlaceKind
+    id: PlaceId
+    name: Annotated[PlainText, Field(max_length=80)] = None
+
+
+class DispatcherSettings(Input):
+    enabled: Flag
+    gate_target_wait_seconds: Annotated[int, Field(ge=1), BeforeValidator(_number)]
+    gate_lane_rate_per_minute: Annotated[
+        float, Field(strict=True, gt=0, allow_inf_nan=False)
+    ]
+    gate_min_staff: Quantity
+    gate_max_staff: Quantity
+
+
+class GateOperations(Input):
+    gate_id: Slug
+    name: Annotated[PlainText, Field(max_length=80)] = None
+    open: Flag
+    lanes: Annotated[int, Field(ge=0, le=100), BeforeValidator(_number)]
+    base_lanes: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)]
+    staff: Quantity
+    queue: Quantity
+    wait_seconds: Quantity
+    entries_5m: Quantity
+
+
+class PostStaffByRole(Input):
+    role: StaffRole
+    present: Quantity
+    en_route: Quantity
+
+
+class PostStaffing(Input):
+    place: Place
+    label: Annotated[PlainText, Field(max_length=120)] = None
+    required: Quantity
+    present: Quantity
+    en_route: Quantity
+    pinned: Quantity
+    shortfall: Quantity
+    severity: Share
+    since: Timestamp = None
+    detail: Annotated[PlainText, Field(max_length=200)] = None
+    staff: list[PostStaffByRole]
+
+
+class Incident(Input):
+    id: Annotated[str, Field(pattern=r"^incident-[0-9]{1,9}$")]
+    kind: IncidentKind
+    label: Annotated[PlainText, Field(max_length=120)]
+    place: Place = None
+    state: IncidentState
+    opened_at: Timestamp
+    deadline_at: Timestamp = None
+    resolved_at: Timestamp = None
+    required: Quantity
+    present: Quantity
+    responding: Quantity
+    progress: Share = None
+    text: Annotated[PlainText, Field(max_length=200)] = None
+
+
+class StaffPool(Input):
+    role: StaffRole
+    total: Quantity
+    free: Quantity
+    pinned: Quantity
+
+
+class StandOperations(Input):
+    poi_id: Slug
+    open: Flag
+    servers: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)]
+
+
+class ScoreNow(Input):
+    coverage: Share
+    needs_open: Quantity
+    staff_shortfall: Quantity
+    incidents_open: Quantity
+
+
+class ScoreTotals(Input):
+    coverage_mean: Share
+    uncovered_staff_minutes: Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
+    max_gate_wait_seconds: Quantity
+    gate_queue_person_minutes: Annotated[
+        float, Field(strict=True, ge=0, allow_inf_nan=False)
+    ] = None
+    incidents_resolved: Quantity
+    incidents_failed: Quantity
+    mean_response_seconds: Quantity = None
+    stand_served: Quantity = None
+    stand_abandoned: Quantity = None
+    entered: Quantity = None
+    moves: Quantity
+
+
+class ScoreBaselines(Input):
+    no_dispatcher: ScoreTotals
+    dispatcher_only: ScoreTotals
+
+
+class OperationsScore(Input):
+    """Scorul simulatorului, din adevărul simulării: se arată ca atare și nu ajunge la agent."""
+
+    now: ScoreNow
+    live: ScoreTotals
+    baselines: ScoreBaselines = None
+
+
+class OperationsUpdate(Input):
+    """Tabloul operațional complet trimis de simulator; îl înlocuiește pe cel dinainte."""
+
+    event_id: Slug
+    run_id: Annotated[PlainText, Field(min_length=1, max_length=64)]
+    as_of: Timestamp
+    dispatcher: DispatcherSettings
+    gates: list[GateOperations]
+    posts: list[PostStaffing]
+    incidents: list[Incident]
+    staff_pool: list[StaffPool]
+    stands: list[StandOperations] = None
+    closed_zone_ids: UniqueSlugs = None
+    closed_path_ids: UniquePathIds = None
+    score: OperationsScore
+
+
+class Operations(Output):
+    event_id: Slug
+    run_id: str = None
+    as_of: Timestamp = None
+    received_at: Timestamp = None
+    age_seconds: Counted = None
+    status: SensorStatus
+    simulated: bool
+    dispatcher: DispatcherSettings = None
+    gates: list[GateOperations]
+    posts: list[PostStaffing]
+    incidents: list[Incident]
+    staff_pool: list[StaffPool]
+    stands: list[StandOperations] = None
+    closed_zone_ids: list[Slug] = None
+    closed_path_ids: list[PathId] = None
+    score: OperationsScore = None
+
+
+class OperationsUpdated(Output):
+    as_of: Timestamp
+    topics: list[Literal["operations", "gate_staffing", "situation", "decisions"]]
+
+
+# --- Comenzi pentru simulator (C1) ---
+
+
+class MoveStaffAction(Input):
+    # `from` este cuvânt rezervat în Python: câmpul se numește `from_`, dar pe rețea rămâne `from`.
+    model_config = ConfigDict(serialize_by_alias=True)
+
+    kind: Literal["move_staff"]
+    role: StaffRole
+    count: Annotated[int, Field(ge=1, le=20), BeforeValidator(_number)]
+    from_: Annotated[PlaceRef, Field(alias="from")] = None
+    to: PlaceRef
+
+    @classmethod
+    def of(cls, **values: Any) -> Self:
+        """Construiește mutarea din cod, cu numele din Python: `of(..., from_=loc)`.
+
+        Pe rețea rămâne doar `from`. `validate_by_name` ar face și `from_` primit de oricine
+        validează fără `by_name=False`, inclusiv corpurile din FastAPI, deci nu se folosește.
+        """
+        if "from_" in values:
+            if "from" in values:
+                raise TypeError("`from` și `from_` sunt același câmp; dă-l o singură dată")
+            values["from"] = values.pop("from_")
+        return super().of(**values)
+
+
+class ReleaseStaffAction(Input):
+    kind: Literal["release_staff"]
+    command_id: Uuid
+
+
+class SetGateLanesAction(Input):
+    kind: Literal["set_gate_lanes"]
+    gate_id: Slug
+    lanes: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)]
+
+
+class SetGateOpenAction(Input):
+    kind: Literal["set_gate_open"]
+    gate_id: Slug
+    open: Flag
+
+
+class SetStandServersAction(Input):
+    kind: Literal["set_stand_servers"]
+    poi_id: Slug
+    servers: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)]
+
+
+class SetStandOpenAction(Input):
+    kind: Literal["set_stand_open"]
+    poi_id: Slug
+    open: Flag
+
+
+class SetZoneClosedAction(Input):
+    kind: Literal["set_zone_closed"]
+    zone_id: Slug
+    closed: Flag
+
+
+class SetPathClosedAction(Input):
+    kind: Literal["set_path_closed"]
+    path_id: PathId
+    closed: Flag
+
+
+class NotifyVisitorsAction(Input):
+    kind: Literal["notify_visitors"]
+    target: PlaceRef
+    suggest: PlaceRef = None
+    message: Annotated[PlainText, Field(min_length=1, max_length=180)]
+
+
+class SetDispatcherAction(Input):
+    kind: Literal["set_dispatcher"]
+    enabled: Flag
+
+
+# Ordinea este cea din `oneOf` în contract.
+Action = Annotated[
+    MoveStaffAction
+    | ReleaseStaffAction
+    | SetGateLanesAction
+    | SetGateOpenAction
+    | SetStandServersAction
+    | SetStandOpenAction
+    | SetZoneClosedAction
+    | SetPathClosedAction
+    | NotifyVisitorsAction
+    | SetDispatcherAction,
+    Field(discriminator="kind"),
+]
+
+CommandIssuer = Literal["agent", "human"]
+CommandStatus = Literal["pending", "applied", "refused", "expired"]
+
+
+class Refusal(Input):
+    code: Annotated[str, Field(pattern=r"^[a-z0-9]+(_[a-z0-9]+)*$", max_length=64)]
+    message: Annotated[PlainText, Field(max_length=300)]
+
+
+class NotifiedCount(Input):
+    """Ca `Count`, dar trimis de simulator: între 1 și 9 telefoane, `hidden` și fără `value`."""
+
+    hidden: Flag
+    value: Quantity = None
+
+
+class CommandEffect(Input):
+    staff_moved: Quantity = None
+    previous_lanes: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)] = None
+    previous_servers: Annotated[int, Field(ge=1, le=40), BeforeValidator(_number)] = None
+    previous_open: Flag = None
+    previous_closed: Flag = None
+    previous_enabled: Flag = None
+    notified: NotifiedCount = None
+
+
+class AppliedResult(Input):
+    status: Literal["applied"]
+    applied_at: Timestamp
+    effect: CommandEffect = None
+
+
+class RefusedResult(Input):
+    status: Literal["refused"]
+    applied_at: Timestamp
+    reason: Refusal
+
+
+CommandResult = Annotated[AppliedResult | RefusedResult, Field(discriminator="status")]
+
+
+class SimulationCommand(Input):
+    id: Uuid
+    sequence: Annotated[int, Field(ge=1)]
+    event_id: Slug
+    run_id: Annotated[str, Field(min_length=1, max_length=64)] = None
+    issuer: CommandIssuer
+    decision_id: Uuid = None
+    action: Action
+    status: CommandStatus
+    created_at: Timestamp
+    result: CommandResult = None
+
+
+class SimulationCommandList(Output):
+    commands: Annotated[list[SimulationCommand], Field(max_length=100)]
+
+
+# --- Necesar pe porți și probleme (C1) ---
+
+
+class GateStaffingRow(Output):
+    gate_id: Slug
+    name: str = None
+    zone_id: Slug
+    open: bool = None
+    arriving_15m: Estimate = None
+    arrival_share: Ratio = None
+    entries_5m: Counted = None
+    queue: Counted = None
+    wait_seconds: Counted = None
+    lanes: Counted = None
+    base_lanes: Counted = None
+    lanes_needed: Counted = None
+    staff_needed: Counted = None
+    staff_present: Counted = None
+    staff_en_route: Counted = None
+    gap: int = None
+    inputs: Annotated[
+        list[Literal["arrivals", "approach_zones", "entry_share", "queue", "entries", "operations"]],
+        Field(json_schema_extra={"uniqueItems": True}),
+        AfterValidator(_unique),
+    ]
+
+
+class GateStaffing(Output):
+    event_id: Slug
+    as_of: Timestamp
+    simulated: bool
+    horizon_seconds: int
+    arrivals_source: Literal["approach_zones", "entry_share"]
+    operations_status: SensorStatus
+    operations_as_of: Timestamp = None
+    target_wait_seconds: int
+    lane_rate_per_minute: float
+    min_staff: int
+    max_staff: int
+    gates: list[GateStaffingRow]
+
+
+ProblemKind = Literal[
+    "zone_near_capacity",
+    "zone_over_capacity",
+    "stand_queue",
+    "gate_understaffed",
+    "incident_understaffed",
+    "incident_deadline",
+    "forecast_peak",
+    "stale_data",
+]
+EvidenceSource = Literal[
+    "occupancy",
+    "arrivals",
+    "approach",
+    "forecast",
+    "queues",
+    "sensors",
+    "operations",
+    "gate_staffing",
+    "lineup",
+    "data_quality",
+]
+MetricKey = Annotated[str, Field(pattern=r"^[a-z0-9_]+(\.[a-z0-9_]+)*$", max_length=64)]
+MetricUnit = Literal["people", "staff", "lanes", "seconds", "ratio", "count"]
+
+
+class Evidence(Output):
+    """O cifră din spatele unei probleme sau decizii: exact unul dintre `value` și `estimate`."""
+
+    metric: MetricKey
+    label: str
+    unit: MetricUnit = None
+    place: Place = None
+    value: float = None
+    estimate: Estimate = None
+    source: EvidenceSource
+    as_of: Timestamp
+
+
+class Problem(Output):
+    id: Annotated[str, Field(max_length=200)]
+    kind: ProblemKind
+    place: Place = None
+    severity: Ratio
+    first_seen_at: Timestamp
+    summary: str
+    evidence: list[Evidence]
+
+
+class Situation(Output):
+    event_id: Slug
+    as_of: Timestamp
+    simulated: bool
+    problems: list[Problem]
+
+
+# --- Agent (C1) ---
+
+AgentMode = Literal["off", "supervised", "autonomous"]
+ActionAutonomy = Literal["automatic", "needs_acceptance"]
+ActionStatus = Literal[
+    "proposed", "executing", "applied", "undoing", "undone", "refused", "failed", "rejected", "expired"
+]
+DecisionStatus = Literal[
+    "proposed",
+    "executing",
+    "undoing",
+    "applied",
+    "undone",
+    "refused",
+    "failed",
+    "rejected",
+    "expired",
+    "noted",
+]
+DecisionKind = Literal["action", "no_action", "question"]
+
+
+class AgentModeUpdate(Input):
+    mode: AgentMode
+
+
+class AgentState(Output):
+    event_id: Slug
+    mode: AgentMode
+    status: Literal["off", "running", "paused"]
+    available: bool
+    paused_reason: Refusal = None
+    model: str = None
+    last_decision_at: Timestamp = None
+    updated_at: Timestamp
+
+
+class RefusalBy(Output):
+    by: Literal["guardrail", "simulator"]
+    code: Annotated[str, Field(pattern=r"^[a-z0-9]+(_[a-z0-9]+)*$", max_length=64)]
+    message: Annotated[str, Field(max_length=300)]
+
+
+class DecisionTrigger(Output):
+    kind: Literal["problem", "incident", "heartbeat"]
+    problem_id: Annotated[str, Field(max_length=200)] = None
+    problem_kind: ProblemKind = None
+    incident_id: Slug = None
+    place: Place = None
+
+
+class DecisionAction(Output):
+    id: Uuid
+    action: Action
+    summary: Annotated[str, Field(max_length=200)]
+    autonomy: ActionAutonomy
+    status: ActionStatus
+    refusal: RefusalBy = None
+    command_id: Uuid = None
+    expires_at: Timestamp = None
+    accepted_at: Timestamp = None
+    applied_at: Timestamp = None
+    effect: CommandEffect = None
+    undoable: bool
+    undo_until: Timestamp = None
+    undo_command_id: Uuid = None
+    undone_at: Timestamp = None
+    undo_refusal: Refusal = None
+
+
+class OutcomeFigure(Output):
+    metric: MetricKey
+    label: str
+    unit: MetricUnit = None
+    place: Place = None
+    source: EvidenceSource
+    before: float = None
+    after: float = None
+    before_estimate: Estimate = None
+    after_estimate: Estimate = None
+    better: Literal["lower", "higher"] = None
+
+
+class DecisionOutcome(Output):
+    measured_at: Timestamp
+    figures: list[OutcomeFigure]
+
+
+class Decision(Output):
+    id: Uuid
+    event_id: Slug
+    run_id: str = None
+    revision: Annotated[int, Field(ge=1)]
+    kind: DecisionKind
+    status: DecisionStatus
+    mode: AgentMode = None
+    trigger: DecisionTrigger
+    summary: Annotated[str, Field(max_length=200)]
+    reasoning: Annotated[str, Field(max_length=1000)]
+    question: Annotated[str, Field(max_length=300)] = None
+    evidence: list[Evidence]
+    actions: list[DecisionAction]
+    outcome: DecisionOutcome = None
+    model: str = None
+    decided_at: Timestamp
+    created_at: Timestamp
+    updated_at: Timestamp
+    simulated: bool
+
+
+class DecisionList(Output):
+    event_id: Slug
+    as_of: Timestamp
+    simulated: bool
+    revision: Counted
+    decisions: list[Decision]
+
+
+PolicySource = Literal["human", "chat"]
+
+
+class Policy(Output):
+    id: Uuid
+    text: Annotated[str, Field(min_length=1, max_length=280)]
+    source: PolicySource
+    created_at: Timestamp
+
+
+class PolicyCreate(Input):
+    text: Annotated[PlainText, Field(min_length=1, max_length=280)]
+    source: PolicySource = None
+
+
+class PolicyList(Output):
+    event_id: Slug
+    policies: Annotated[list[Policy], Field(max_length=20)]
+
+
+class ChatMessage(Input):
+    role: Literal["user", "assistant"]
+    text: Annotated[PlainText, Field(min_length=1, max_length=4000)]
+
+
+class ChatRequest(Input):
+    messages: Annotated[list[ChatMessage], Field(min_length=1, max_length=40)]
+
+
+class ChatDelta(Output):
+    text: str
+
+
+class ChatPolicyProposal(Output):
+    text: Annotated[str, Field(min_length=1, max_length=280)]
+
+
+class ChatDone(Output):
+    decision_ids: list[Uuid]
+
+
+class ChatError(Output):
+    code: str
+    message: str

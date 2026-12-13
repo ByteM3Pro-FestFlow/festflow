@@ -16,9 +16,12 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Identity,
     Index,
     MetaData,
+    Sequence,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -269,3 +272,242 @@ class PuppetTarget(Base):
     lat: Mapped[float]
     lon: Mapped[float]
     sequence: Mapped[int]
+
+
+class OperationsSnapshot(Base):
+    """Ultimul tablou operațional al unui eveniment. Un tablou nou îl înlocuiește pe cel dinainte.
+
+    `picture` este corpul `OperationsUpdate`, așa cum a sosit. `as_of` este pe ceasul
+    evenimentului; `received_at` este ora reală a serverului.
+
+    Orice tranzacție care scrie aici ia întâi `evening_lock.writing`, ca o golire a serii care
+    rulează în același timp să nu lase în urmă rânduri din seara veche.
+    """
+
+    __tablename__ = "operations_snapshots"
+
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), primary_key=True)
+    run_id: Mapped[str]
+    as_of: Mapped[datetime]
+    received_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    picture: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class SimulationCommand(Base):
+    """Comenzile pe care le citește simulatorul, în ordinea din `sequence`.
+
+    `sequence` îl dă doar baza și nu o ia niciodată de la capăt, nici după ce golirea serii
+    șterge comenzile. `action` este corpul `Action`, iar `result` corpul `CommandResult`.
+    `decision_id` și `action_id` nu au cheie străină: golirea șterge deciziile separat.
+
+    `issued_at` este pe ceasul evenimentului, la intrarea în coadă. `created_at` și `resolved_at`
+    sunt ore reale; `resolved_at` este momentul în care a sosit rezultatul sau a expirat comanda.
+
+    Orice tranzacție care scrie aici ia întâi `evening_lock.writing`, ca o golire a serii care
+    rulează în același timp să nu lase în urmă rânduri din seara veche.
+    `sequence` se trage când rulează instrucțiunea, nu la commit. De aceea cine trage unul ia întâi
+    blocajul de ordine (`commands.order_lock`), după `evening_lock.writing` și niciodată înaintea
+    lui: numerele intră în ordinea în care au fost trase, iar un cititor care merge după
+    `after` nu sare niciunul. Cititorii nu iau niciun blocaj.
+    """
+
+    __tablename__ = "simulation_commands"
+    __table_args__ = (
+        CheckConstraint("issuer IN ('agent', 'human')", name="issuer"),
+        CheckConstraint("purpose IN ('apply', 'undo')", name="purpose"),
+        CheckConstraint("status IN ('pending', 'applied', 'refused', 'expired')", name="status"),
+        Index(None, "status", "sequence"),
+    )
+
+    sequence: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    id: Mapped[UUID] = mapped_column(unique=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"))
+    # Rularea simulatorului din tabloul de atunci; lipsește cât nu a sosit niciun tablou.
+    run_id: Mapped[str | None]
+    issuer: Mapped[str]
+    decision_id: Mapped[UUID | None]
+    action_id: Mapped[UUID | None]
+    purpose: Mapped[str] = mapped_column(server_default="apply")
+    action: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(server_default="pending")
+    issued_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    resolved_at: Mapped[datetime | None]
+
+
+# De aici vine `agent_decisions.revision`, la scriere și la fiecare schimbare. O singură
+# numărătoare pentru toate deciziile, trasă sub blocajul de ordine (vezi `AgentDecision`): decizia
+# schimbată ultima are cel mai mare număr după ce tranzacția ei face commit. Golirea serii nu o
+# atinge.
+DECISION_REVISION = Sequence("agent_decision_revision_seq", metadata=Base.metadata)
+
+
+class AgentDecision(Base):
+    """O decizie a agentului: ce a văzut, ce a hotărât și ce a ieșit. Acțiunile ei au tabelul lor.
+
+    La fiecare schimbare, serviciul pune din nou `revision = DECISION_REVISION.next_value()`.
+    `trigger`, `evidence` și `outcome` sunt corpurile din contract.
+
+    `decided_at` și `outcome_due_at` (când trebuie măsurat rezultatul) sunt pe ceasul
+    evenimentului; `created_at` și `updated_at` sunt ore reale.
+
+    Orice tranzacție care scrie aici ia întâi `evening_lock.writing`, ca o golire a serii care
+    rulează în același timp să nu lase în urmă rânduri din seara veche.
+    `revision` se trage când rulează instrucțiunea, nu la commit. De aceea cine trage unul ia întâi
+    blocajul de ordine (`commands.order_lock`), după `evening_lock.writing` și niciodată înaintea
+    lui: numerele intră în ordinea în care au fost trase, iar un cititor care merge după
+    `after_revision` nu sare niciunul. Cititorii nu iau niciun blocaj.
+    """
+
+    __tablename__ = "agent_decisions"
+    __table_args__ = (
+        CheckConstraint("kind IN ('action', 'no_action', 'question')", name="kind"),
+        CheckConstraint(
+            "status IN ('proposed', 'executing', 'undoing', 'applied', 'undone', 'refused', "
+            "'failed', 'rejected', 'expired', 'noted')",
+            name="status",
+        ),
+        CheckConstraint("mode IN ('off', 'supervised', 'autonomous')", name="mode"),
+        Index(None, "event_id", "revision"),
+        Index(None, "event_id", "decided_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"))
+    run_id: Mapped[str | None]
+    revision: Mapped[int] = mapped_column(server_default=DECISION_REVISION.next_value(), unique=True)
+    kind: Mapped[str]
+    status: Mapped[str]
+    # Modul agentului în clipa deciziei.
+    mode: Mapped[str | None]
+    trigger: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    summary: Mapped[str]
+    reasoning: Mapped[str]
+    question: Mapped[str | None]
+    evidence: Mapped[list[Any]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    outcome: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    outcome_due_at: Mapped[datetime | None]
+    model: Mapped[str | None]
+    decided_at: Mapped[datetime]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    simulated: Mapped[bool]
+
+
+class AgentDecisionAction(Base):
+    """Acțiunile unei decizii, în ordinea din `position`. Se șterg odată cu decizia.
+
+    `action` este corpul `Action`; `refusal`, `effect` și `undo_refusal` sunt cele din contract.
+    `command_id` și `undo_command_id` numesc comenzile trimise simulatorului, fără cheie străină.
+
+    Toate momentele sunt pe ceasul evenimentului.
+
+    Orice tranzacție care scrie aici ia întâi `evening_lock.writing`, ca o golire a serii care
+    rulează în același timp să nu lase în urmă rânduri din seara veche.
+    """
+
+    __tablename__ = "agent_decision_actions"
+    __table_args__ = (
+        CheckConstraint("autonomy IN ('automatic', 'needs_acceptance')", name="autonomy"),
+        CheckConstraint("position >= 0", name="position"),
+        CheckConstraint(
+            "status IN ('proposed', 'executing', 'applied', 'undoing', 'undone', 'refused', "
+            "'failed', 'rejected', 'expired')",
+            name="status",
+        ),
+        UniqueConstraint("decision_id", "position"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    decision_id: Mapped[UUID] = mapped_column(ForeignKey("agent_decisions.id", ondelete="CASCADE"))
+    position: Mapped[int]
+    action: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    summary: Mapped[str]
+    autonomy: Mapped[str]
+    status: Mapped[str]
+    refusal: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    effect: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    undo_refusal: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    command_id: Mapped[UUID | None]
+    undo_command_id: Mapped[UUID | None]
+    expires_at: Mapped[datetime | None]
+    accepted_at: Mapped[datetime | None]
+    applied_at: Mapped[datetime | None]
+    undo_until: Mapped[datetime | None]
+    undone_at: Mapped[datetime | None]
+
+
+class AgentPolicy(Base):
+    """Regulile organizatorului pentru agent: texte scurte. Golirea serii nu le atinge.
+
+    `created_at` este ora reală.
+    """
+
+    __tablename__ = "agent_policies"
+    __table_args__ = (
+        CheckConstraint("char_length(text) BETWEEN 1 AND 280", name="text"),
+        CheckConstraint("source IN ('human', 'chat')", name="source"),
+        Index(None, "event_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"))
+    text: Mapped[str]
+    source: Mapped[str] = mapped_column(server_default="human")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AgentState(Base):
+    """Starea agentului, un rând pe eveniment. Fără rând, agentul este oprit.
+
+    Golirea serii păstrează rândul și `mode`, ales de om, și golește pauza și ultimele momente;
+    doar dacă a golit ceva, pune `updated_at` la ora reală.
+
+    `last_decision_at` și `last_heartbeat_at` sunt pe ceasul evenimentului; `updated_at` este
+    ora reală.
+    """
+
+    __tablename__ = "agent_state"
+    __table_args__ = (
+        CheckConstraint("mode IN ('off', 'supervised', 'autonomous')", name="mode"),
+        # Codul și mesajul pauzei vin împreună.
+        CheckConstraint("(paused_code IS NULL) = (paused_message IS NULL)", name="paused"),
+    )
+
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), primary_key=True)
+    mode: Mapped[str] = mapped_column(server_default="off")
+    # De ce s-a oprit singur agentul; goale cât merge sau cât este oprit de om.
+    paused_code: Mapped[str | None]
+    paused_message: Mapped[str | None]
+    last_decision_at: Mapped[datetime | None]
+    last_heartbeat_at: Mapped[datetime | None]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class SituationProblem(Base):
+    """Problemele pe care detectorul le vede acum, ca „văzută prima oară” să țină între evaluări.
+
+    `first_seen_at` și `last_seen_at` sunt pe ceasul evenimentului.
+
+    Orice tranzacție care scrie aici ia întâi `evening_lock.writing`, ca o golire a serii care
+    rulează în același timp să nu lase în urmă rânduri din seara veche.
+    """
+
+    __tablename__ = "situation_problems"
+    __table_args__ = (
+        CheckConstraint("severity BETWEEN 0 AND 1", name="severity"),
+        CheckConstraint(
+            "agent_severity IS NULL OR agent_severity BETWEEN 0 AND 1", name="agent_severity"
+        ),
+    )
+
+    event_id: Mapped[str] = mapped_column(ForeignKey("events.id"), primary_key=True)
+    problem_id: Mapped[str] = mapped_column(primary_key=True)
+    kind: Mapped[str]
+    severity: Mapped[float]
+    first_seen_at: Mapped[datetime]
+    last_seen_at: Mapped[datetime]
+    # Gravitatea la care agentul s-a ocupat ultima oară de problemă și decizia de atunci.
+    agent_severity: Mapped[float | None]
+    agent_decision_id: Mapped[UUID | None]

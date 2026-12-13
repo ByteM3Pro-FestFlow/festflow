@@ -122,6 +122,7 @@ class ObserveMixin:
         row["coverage"] = round(score["coverage"], 3)
         row["needs_open"] = score["needs_open"]
         row["staff_shortfall"] = score["shortfall"]
+        row["gate_diverted_person_minutes"] = round(score["gate_diverted_person_minutes"], 1)
         row["stand_queue"] = int(self.q_len.sum())
         row["stand_wait_max"] = int(self._stand_wait_s().max()) if len(self.stands) else 0
         for key, value in row.items():
@@ -212,7 +213,7 @@ class ObserveMixin:
                     "out_total": g.out_total,
                     "in_5m": delta["gate_in"][i],
                     "out_5m": delta["gate_out"][i],
-                    "wait_s": round(len(g.queue) / rate * 60) if rate > 0 else 0,
+                    "wait_s": round(self._gate_wait_s(g)),  # closed: counts the time closed
                 }
             )
         return rows

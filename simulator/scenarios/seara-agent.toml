@@ -1,0 +1,280 @@
+name = "Seara agentului"
+description = "Seara pe care o urmărește agentul de operațiuni, peste dispecerul automat: 6.000 de oameni din program și șase momente. 18:40, se anunță un tren spre Acces rapid Est; 19:45, Acces rapid Vest se blochează când sosesc oamenii pentru Oscar; 20:40, două baruri din Arena rămân cu câte un singur barman până la 21:15; 21:35, Muzeul Planetelor pierde public; 22:45, Lil Tecca cântă într-o Arena tot mai plină, fără niciun medic, iar la 23:00 urmează o urgență medicală acolo; 23:40, A$AP Rocky întârzie. Ceasul merge la 24× în prima parte a momentelor 1, 2, 3 și 5 (18:38–19:12, 19:43–20:12, 20:38–21:00, 22:43–23:15) și cât panoul vede scăderea din momentul 4 (21:55–22:20), la 72× între ele, deci și în momentul 6, și la 240× înainte de 18:30 și după 00:30."
+
+[settings]
+people = 6000
+dispatcher = true
+# Un culoar scanează biletul și verifică bagajul: 12 oameni pe minut, nu 25, deci un tren
+# care coboară deodată umple poarta.
+gate_rate = 12
+staff_gate = 2
+staff_security = 10
+# Medicii nu stau la scenă, ca de obicei, ci la cele două puncte de prim ajutor (mai jos).
+staff_medical = 0
+
+# --------------------------------------------------------------------- de la început
+
+# Punctele de prim ajutor: Food Corner și Scena Centrală. Arena nu are medic al ei.
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "staff"
+action = "add"
+role = "medical"
+zone = "food-corner"
+
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "staff"
+action = "add"
+role = "medical"
+zone = "scena-centrala"
+
+# Barurile din Arena sunt tejghele mari: 20 de puncte de servire la barurile 10 și 12, 8 la
+# barul 11. Așa nu trec de vreun minut și jumătate de așteptare toată seara, în afară de
+# momentul 3.
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-10"
+servers = 20
+
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-11"
+servers = 8
+
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-12"
+servers = 20
+
+# Berăria este făcută pentru mulțime: cinci puncte de servire la fiecare bar, nu trei.
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-01"
+servers = 5
+
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-02"
+servers = 5
+
+# --------------------------------------------------------------------- 1. tren
+
+# Se anunță la 18:40 un tren cu 1.200 de oameni, care ajung la Acces rapid Est între 19:00
+# și 19:07. Telefoanele lor trimit ETA de pe drum; prognoza dispecerului îl vede abia cu
+# cinci minute înainte.
+[[incidents]]
+at = "18:40"
+kind = "challenge"
+challenge = "gate_surge"
+gate = "poarta-est"
+count = 1200
+spread_s = 420
+lead_s = 1200
+
+# --------------------------------------------------------------------- 2. poarta
+
+# 1.500 de oameni vin pentru Oscar (20:10) și ajung la Acces rapid Vest între 19:40 și
+# 19:50. La 19:45 poarta se blochează 12 minute: coada și cei care mai vin ocolesc spre
+# Acces rapid Est, unde ajung după 8–14 minute.
+[[incidents]]
+at = "19:25"
+kind = "command"
+cmd = "wave"
+gate = "poarta-vest"
+count = 1500
+spread_s = 600
+lead_s = 900
+label = "Sosiri pentru Oscar"
+
+[[incidents]]
+at = "19:45"
+kind = "challenge"
+challenge = "gate_failure"
+gate = "poarta-vest"
+duration_s = 720
+
+# --------------------------------------------------------------------- 3. baruri
+
+# Schimbul de tură: de la 20:40 până la 21:15, barurile 10 și 12 din Arena rămân cu câte un
+# singur barman, în loc de 20. Cozile trec de 10 minute în două-trei minute, iar oamenii
+# renunță. La 21:15 vine tura următoare și barurile au din nou 20 de puncte de servire.
+[[incidents]]
+at = "20:40"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-10"
+servers = 1
+
+[[incidents]]
+at = "20:40"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-12"
+servers = 1
+
+[[incidents]]
+at = "21:15"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-10"
+servers = 20
+
+[[incidents]]
+at = "21:15"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-12"
+servers = 20
+
+# --------------------------------------------------------------------- 4. zona
+
+# Muzeul Planetelor atrage mult mai puțin între 21:35 și 22:25.
+[[incidents]]
+at = "21:35"
+kind = "command"
+cmd = "zone"
+id = "muzeul-planetelor"
+pull = 0.2
+
+[[incidents]]
+at = "22:25"
+kind = "command"
+cmd = "zone"
+id = "muzeul-planetelor"
+pull = 1.0
+
+# --------------------------------------------------------------------- 5. medical
+
+# Lil Tecca cântă în Arena (22:25–00:00), unde sunt peste 1.600 de oameni și tot vin alții
+# pentru A$AP Rocky, dar niciun medic: medicii sunt la Food Corner și la Scena Centrală.
+# La 23:00, o urgență medicală în Arena cere doi medici.
+[[incidents]]
+at = "23:00"
+kind = "challenge"
+challenge = "medical"
+zone = "arena"
+severity = 2
+
+# --------------------------------------------------------------------- 6. intarziere
+
+[[incidents]]
+at = "23:40"
+kind = "artist_delay"
+performance_id = "asap-rocky"
+delay_s = 900
+
+# --------------------------------------------------------------------- momentele
+
+[[moments]]
+id = "tren"
+title = "Val de la tren la Acces rapid Est"
+at = "18:40"
+until = "19:25"
+text = "Se anunță un tren cu 1.200 de oameni care ajung la Acces rapid Est între 19:00 și 19:07; dispecerul îi vede abia cu cinci minute înainte, iar coada crește până ajunge personalul."
+
+[[moments]]
+id = "poarta"
+title = "Acces rapid Vest se blochează"
+at = "19:45"
+until = "20:20"
+text = "Acces rapid Vest se blochează 12 minute exact când sosesc 1.500 de oameni pentru Oscar; coada ocolește și ajunge la Acces rapid Est după 8–14 minute."
+
+[[moments]]
+id = "baruri"
+title = "Două baruri din Arena, fără personal"
+at = "20:40"
+until = "21:15"
+text = "La schimbul de tură, barurile 10 și 12 din Arena rămân cu câte un singur barman în loc de 20: în două-trei minute coada trece de 10 minute și oamenii renunță, iar barurile din Berărie rămân libere; la 21:15 vine tura următoare."
+
+[[moments]]
+id = "zona"
+title = "Muzeul Planetelor pierde public"
+at = "21:35"
+until = "22:25"
+text = "Muzeul Planetelor atrage tot mai puțini oameni; după vreo 30 de minute, partea lui din public scade cu peste 35% și panoul îl trece la „Zone de promovat”."
+
+[[moments]]
+id = "medical"
+title = "Urgență medicală în Arena, fără medic acolo"
+at = "22:45"
+until = "23:20"
+text = "Lil Tecca cântă în Arena: peste 1.600 de oameni, tot mai mulți spre A$AP Rocky, dar medicii sunt la Food Corner și la Scena Centrală; la 23:00, o urgență medicală în Arena cere doi medici."
+
+[[moments]]
+id = "intarziere"
+title = "A$AP Rocky întârzie"
+at = "23:40"
+until = "00:30"
+text = "A$AP Rocky anunță 15 minute de întârziere: concertul începe la 00:15, iar prognoza lui se mută."
+
+# --------------------------------------------------------------------- ceasul
+
+# 240× până la 18:30 și după 00:30. 24× la momentele 1, 2, 3 și 5, de la primul semn, ca
+# un apel al modelului (vreo 10 secunde reale) să încapă înainte de pagubă, și în partea
+# din momentul 4 în care panoul vede scăderea (21:55–22:20). 72× în rest, deci și la
+# momentul 6 și la începutul momentului 4. Toată seara ține 10 minute și 49 de secunde
+# reale; tabelul este în README.md, „Seara agentului”.
+[[clock]]
+at = "17:00"
+speed = 240
+
+[[clock]]
+at = "18:30"
+speed = 72
+
+[[clock]]
+at = "18:38"
+speed = 24
+
+[[clock]]
+at = "19:12"
+speed = 72
+
+[[clock]]
+at = "19:43"
+speed = 24
+
+[[clock]]
+at = "20:12"
+speed = 72
+
+[[clock]]
+at = "20:38"
+speed = 24
+
+[[clock]]
+at = "21:00"
+speed = 72
+
+[[clock]]
+at = "21:55"
+speed = 24
+
+[[clock]]
+at = "22:20"
+speed = 72
+
+[[clock]]
+at = "22:43"
+speed = 24
+
+[[clock]]
+at = "23:15"
+speed = 72
+
+[[clock]]
+at = "00:30"
+speed = 240
