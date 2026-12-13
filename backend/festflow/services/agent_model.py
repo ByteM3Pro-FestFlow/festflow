@@ -18,8 +18,11 @@ API-ului nu îl atinge, deci nici `anthropic` nu se încarcă.
   un motiv necunoscut) dă `ModelUnavailable("model_incomplete")`.
 - Erorile SDK-ului devin `ModelUnavailable` cu un cod, de la cea mai precisă la cea mai
   generală (tabelul `ERRORS`). Textul excepției nu ajunge nicăieri: poate purta detalii ale
-  cererii. Jurnalul primește doar felul excepției și `status_code`, iar `ModelUnavailable` nu
-  păstrează excepția inițială.
+  cererii. Jurnalul primește doar felul excepției și `status_code`. `ModelUnavailable` se ridică
+  după blocul `except`, deci are `__cause__` și `__context__` goale: din el nu se mai ajunge la
+  eroarea SDK-ului, a cărei cerere poartă cheia în antete.
+- `AGENT_EFFORT` se citește la construirea modelului, fără spații și cu litere mici, și trebuie
+  să fie `low`, `medium`, `high`, `xhigh` sau `max`; altfel constructorul dă `ValueError`.
 - `Reply.content` este conținutul asistentului neschimbat (inclusiv blocurile de gândire), ca
   bucla să-l pună înapoi ca atare; `Reply.tool_calls` sunt blocurile `tool_use`, în ordinea lor,
   cu intrarea deja citită de SDK (`block.input`). `Reply.model` este modelul care a răspuns de
@@ -41,6 +44,7 @@ MAX_TOKENS = 16000
 MAX_RETRIES = 1
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 PROCESSED = frozenset({"tool_use", "end_turn"})
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 # De la cea mai precisă la cea mai generală: prima potrivire câștigă.
 ERRORS: tuple[tuple[type[Exception], str], ...] = (
@@ -110,6 +114,16 @@ def reply_from(response: Any) -> Reply:
     return Reply(stop_reason=stop_reason, content=content, tool_calls=calls, model=response.model)
 
 
+def effort(value: str) -> str:
+    """`AGENT_EFFORT` fără spații și cu litere mici; altă valoare decât cele permise dă `ValueError`."""
+    normalised = value.strip().lower()
+    if normalised not in EFFORTS:
+        raise ValueError(
+            f"AGENT_EFFORT trebuie să fie unul dintre {', '.join(EFFORTS)}, nu {value!r}."
+        )
+    return normalised
+
+
 def _unavailable(error: Exception) -> ModelUnavailable:
     code = next(code for kind, code in ERRORS if isinstance(error, kind))
     status_code = getattr(error, "status_code", None)
@@ -123,6 +137,7 @@ class AnthropicModel:
     """Modelul din API-ul Anthropic. `client` se dă doar în teste, ca un obiect fără rețea."""
 
     def __init__(self, client: Any = None) -> None:
+        self._effort = effort(config.AGENT_EFFORT)
         if client is None:
             client = anthropic.AsyncAnthropic(
                 timeout=config.AGENT_TIMEOUT_SECONDS, max_retries=MAX_RETRIES
@@ -136,7 +151,7 @@ class AnthropicModel:
             "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             "tools": tools,
             "messages": messages,
-            "output_config": {"effort": config.AGENT_EFFORT},
+            "output_config": {"effort": self._effort},
         }
         try:
             if config.AGENT_FALLBACKS:
@@ -146,5 +161,9 @@ class AnthropicModel:
             else:
                 response = await self._client.messages.create(**arguments)
         except anthropic.AnthropicError as error:
-            raise _unavailable(error) from None
-        return reply_from(response)
+            # Eroarea se ridică după blocul `except`, nu din el: așa nu are `__context__`, iar
+            # eroarea SDK-ului (cu cererea și antetele ei) nu mai este atinsă de nimic.
+            unavailable = _unavailable(error)
+        else:
+            return reply_from(response)
+        raise unavailable
