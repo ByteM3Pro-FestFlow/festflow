@@ -20,7 +20,7 @@
   "$defs": {
     "ApproachEvent": {
       "type": "object",
-      "description": "Telefonul unui vizitator cu bilet a trecut un prag de distanță pe drumul spre\nlocație. Nu conține coordonate, doar distanța și ETA.\n",
+      "description": "Telefonul unui vizitator cu bilet a trecut un prag de distanță pe drumul spre\nlocație sau a intrat într-o zonă de apropiere. Nu conține coordonate, doar\ndistanța, ETA și, dacă este cazul, id-ul zonei de apropiere.\n\nUn telefon aflat într-o zonă de apropiere poate trimite un `approach` și fără să\nfi trecut un prag nou, cel mult o dată pe seară pentru fiecare zonă. Pentru\nserver contează ultimul `approach` al telefonului: unul fără `approach_zone_id`\nîl scoate din cifrele porții spre care ducea zona.\n",
       "required": [
         "id",
         "device_id",
@@ -58,6 +58,10 @@
           "type": "integer",
           "minimum": 0,
           "description": "Timpul de drum rămas, în secunde, socotit de la `occurred_at`, pe același\nceas ca `time_basis`; serverul îl trece pe ceasul evenimentului. Lipsește dacă\ntelefonul nu l-a putut calcula; atunci serverul îl estimează din distanță.\n"
+        },
+        "approach_zone_id": {
+          "$ref": "#/$defs/Slug",
+          "description": "Zona de apropiere în care se află telefonul: `id`-ul unui element cu\n`kind: approach_zone` din harta evenimentului (`map/demo-map.geojson`), care\nare și `gate_id`, intrarea în complex spre care duce. Telefonul își\npotrivește singur poziția cu zonele, pe dispozitiv; poziția nu pleacă de pe\nel. Lipsește când telefonul nu este în nicio zonă. Un id necunoscut hărții\nnu respinge evenimentul: se tratează ca lipsă.\n"
         }
       }
     },
