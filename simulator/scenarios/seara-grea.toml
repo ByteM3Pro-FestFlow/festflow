@@ -1,0 +1,428 @@
+name = "Seara grea"
+description = "Seara cu cele mai multe peripeții, pentru agentul de operațiuni: 6.000 de oameni din program, șapte acte și șaisprezece necazuri, câte două-trei deodată. Fiecare dintre cele zece acțiuni ale agentului este răspunsul bun undeva: două valuri la porți diferite, o poartă uitată închisă, baruri fără personal și un bar închis, Berăria uitată închisă, o alee blocată, o zonă de promovat, o urgență fără medic aproape și dispecerul automat care se oprește. Ceasul merge la 24× în primele minute ale fiecărui act, la 72× între ele și la 240× înainte de 18:05 și după 00:25."
+
+[settings]
+people = 6000
+dispatcher = true
+# Un culoar scanează biletul și verifică bagajul: 12 oameni pe minut, nu 25, deci un tren
+# care coboară deodată umple poarta.
+gate_rate = 12
+staff_gate = 2
+# Opt oameni de securitate, nu zece: în actele cu două necazuri deodată nu ajung pentru amândouă.
+staff_security = 8
+# Medicii nu stau la scenă, ca de obicei, ci la cele două puncte de prim ajutor (mai jos).
+staff_medical = 0
+
+# --------------------------------------------------------------------- de la început
+
+# Punctele de prim ajutor: Food Corner și Scena Centrală. Arena nu are medic al ei.
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "staff"
+action = "add"
+role = "medical"
+zone = "food-corner"
+
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "staff"
+action = "add"
+role = "medical"
+zone = "scena-centrala"
+
+# Barurile din Arena sunt tejghele mari: 20 de puncte de servire la barurile 10 și 12, 8 la
+# barul 11. Așa nu trec de vreun minut și jumătate de așteptare toată seara, în afară de
+# momentul 3.
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-10"
+servers = 20
+
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-11"
+servers = 8
+
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-12"
+servers = 20
+
+# Berăria este făcută pentru mulțime: cinci puncte de servire la fiecare bar, nu trei.
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-01"
+servers = 5
+
+[[incidents]]
+at = "17:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-02"
+servers = 5
+
+# --------------------------------------------------------------------- 1. doua-valuri
+
+# Două sosiri anunțate aproape deodată: un tren cu 1.200 de oameni spre Acces rapid Est
+# (ajung 18:30–18:37) și autocare cu 900 spre Acces rapid Vest (ajung 18:35–18:43).
+# Personalul liber nu ajunge pentru amândouă porțile la maximum: trebuie împărțit.
+
+[[incidents]]
+at = "18:10"
+kind = "challenge"
+challenge = "gate_surge"
+gate = "poarta-est"
+count = 1200
+spread_s = 420
+lead_s = 1200
+
+[[incidents]]
+at = "18:20"
+kind = "challenge"
+challenge = "gate_surge"
+gate = "poarta-vest"
+count = 900
+spread_s = 480
+lead_s = 900
+
+# --------------------------------------------------------------------- 2. poarta-uitata
+
+# La 19:05 Acces rapid Est rămâne închis după o verificare, exact când sosesc 900 de
+# oameni pentru Killa Fonic (19:05–19:20). Nu este o defecțiune: poarta se poate deschide
+# oricând, dar nimeni nu o face până la 19:40. La 19:12, un conflict la Food Corner cere
+# trei oameni de securitate.
+
+[[incidents]]
+at = "18:55"
+kind = "command"
+cmd = "wave"
+gate = "poarta-est"
+count = 900
+spread_s = 900
+lead_s = 600
+label = "Sosiri pentru Killa Fonic"
+
+[[incidents]]
+at = "19:05"
+kind = "command"
+cmd = "gate"
+id = "poarta-est"
+open = false
+
+[[incidents]]
+at = "19:12"
+kind = "challenge"
+challenge = "security"
+zone = "food-corner"
+guards = 3
+
+[[incidents]]
+at = "19:40"
+kind = "command"
+cmd = "gate"
+id = "poarta-est"
+open = true
+
+# --------------------------------------------------------------------- 3. baruri
+
+# Schimbul de tură înainte de Oscar (20:10): barurile 10 și 12 din Arena rămân cu câte un
+# barman, iar barul 11 rămâne închis. La 20:35 vine tura următoare.
+
+[[incidents]]
+at = "20:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-10"
+servers = 1
+
+[[incidents]]
+at = "20:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-12"
+servers = 1
+
+[[incidents]]
+at = "20:00"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-11"
+open = false
+
+[[incidents]]
+at = "20:35"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-10"
+servers = 20
+
+[[incidents]]
+at = "20:35"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-12"
+servers = 20
+
+[[incidents]]
+at = "20:35"
+kind = "command"
+cmd = "stand"
+id = "senzor-bar-11"
+open = true
+
+# --------------------------------------------------------------------- 4. beraria-inchisa
+
+# Berăria rămâne închisă după curățenie, la 20:50, în pauza dinaintea lui NAV (21:10),
+# când lumea iese la bere; se redeschide singură abia la 21:25. La 20:58, o urgență
+# medicală în Parcul de Distracții; la 21:02, 800 de oameni pornesc spre Scena Centrală.
+
+[[incidents]]
+at = "20:50"
+kind = "command"
+cmd = "zone"
+id = "beraria"
+closed = true
+
+[[incidents]]
+at = "20:58"
+kind = "challenge"
+challenge = "medical"
+zone = "parc-distractii"
+severity = 1
+
+[[incidents]]
+at = "21:02"
+kind = "challenge"
+challenge = "crowd"
+zone = "scena-centrala"
+count = 800
+
+[[incidents]]
+at = "21:20"
+kind = "command"
+cmd = "zone"
+id = "muzeul-planetelor"
+pull = 0.2
+
+[[incidents]]
+at = "21:25"
+kind = "command"
+cmd = "zone"
+id = "beraria"
+closed = false
+
+# --------------------------------------------------------------------- 5. parc-blocat
+
+# La 21:40 bariera de pe singura alee spre Parcul de Distracții rămâne pusă după
+# aprovizionare: cine e înăuntru nu mai iese, iar nimeni nu mai intră, până la 22:15.
+# Muzeul Planetelor pierde public de la 21:20 și ajunge la „Zone de promovat” în timpul
+# actului; revine la 22:20.
+
+[[incidents]]
+at = "21:40"
+kind = "command"
+cmd = "path"
+id = "j-parc-distractii--in-parc-distractii"
+closed = true
+
+[[incidents]]
+at = "22:15"
+kind = "command"
+cmd = "path"
+id = "j-parc-distractii--in-parc-distractii"
+closed = false
+
+[[incidents]]
+at = "22:20"
+kind = "command"
+cmd = "zone"
+id = "muzeul-planetelor"
+pull = 1.0
+
+# --------------------------------------------------------------------- 6. fara-medic
+
+# Lil Tecca (22:25) umple Arena, unde nu este niciun medic. La 22:50, un sfert dintre
+# oamenii de securitate ies din tură; la 23:00, o urgență medicală în Arena cere doi medici.
+
+[[incidents]]
+at = "22:50"
+kind = "challenge"
+challenge = "staff_shortage"
+share = 0.25
+role = "securitate"
+
+[[incidents]]
+at = "23:00"
+kind = "challenge"
+challenge = "medical"
+zone = "arena"
+severity = 2
+
+# --------------------------------------------------------------------- 7. dispecer-cazut
+
+# La 23:30 dispecerul automat se oprește și nu mai pornește singur. La 23:32 se anunță
+# ultimul tren, 1.000 de oameni spre Acces rapid Vest (23:42–23:50); la 23:40 A$AP Rocky
+# întârzie 15 minute; la 23:48, un conflict în Arena cere doi oameni de securitate.
+
+[[incidents]]
+at = "23:30"
+kind = "command"
+cmd = "set"
+key = "dispatcher"
+value = false
+
+[[incidents]]
+at = "23:32"
+kind = "challenge"
+challenge = "gate_surge"
+gate = "poarta-vest"
+count = 1000
+spread_s = 480
+lead_s = 600
+
+[[incidents]]
+at = "23:40"
+kind = "artist_delay"
+performance_id = "asap-rocky"
+delay_s = 900
+
+[[incidents]]
+at = "23:48"
+kind = "challenge"
+challenge = "security"
+zone = "arena"
+guards = 2
+
+# --------------------------------------------------------------------- actele
+
+[[moments]]
+id = "doua-valuri"
+title = "Două valuri anunțate, la porți diferite"
+at = "18:10"
+until = "18:55"
+text = "Se anunță un tren cu 1.200 de oameni spre Acces rapid Est (18:30–18:37) și, zece minute mai târziu, autocare cu 900 spre Acces rapid Vest (18:35–18:43); personalul liber nu ajunge pentru amândouă porțile la maximum."
+
+[[moments]]
+id = "poarta-uitata"
+title = "Acces rapid Est rămâne închis"
+at = "19:05"
+until = "19:45"
+text = "Acces rapid Est rămâne închis după o verificare exact când sosesc 900 de oameni pentru Killa Fonic; nu este o defecțiune, dar nimeni nu îl deschide până la 19:40, iar la 19:12 un conflict la Food Corner cere trei oameni de securitate."
+
+[[moments]]
+id = "baruri"
+title = "Arena rămâne fără baruri"
+at = "20:00"
+until = "20:40"
+text = "La schimbul de tură dinaintea lui Oscar, barurile 10 și 12 din Arena rămân cu câte un barman, iar barul 11 rămâne închis; tura următoare vine la 20:35."
+
+[[moments]]
+id = "beraria-inchisa"
+title = "Berăria rămâne închisă"
+at = "20:50"
+until = "21:30"
+text = "Berăria rămâne închisă după curățenie în pauza dinaintea lui NAV, până la 21:25; între timp, o urgență medicală în Parcul de Distracții și 800 de oameni care pornesc spre Scena Centrală."
+
+[[moments]]
+id = "parc-blocat"
+title = "Parcul de Distracții, tăiat de restul incintei"
+at = "21:40"
+until = "22:20"
+text = "Bariera de pe singura alee spre Parcul de Distracții rămâne pusă până la 22:15: cine e înăuntru nu mai iese și nimeni nu mai intră; Muzeul Planetelor, care pierde public de la 21:20, ajunge la „Zone de promovat”."
+
+[[moments]]
+id = "fara-medic"
+title = "Arena fără medic și tură redusă"
+at = "22:40"
+until = "23:20"
+text = "Lil Tecca umple Arena, unde nu este niciun medic; la 22:50, un sfert dintre oamenii de securitate ies din tură, iar la 23:00 o urgență medicală în Arena cere doi medici."
+
+[[moments]]
+id = "dispecer-cazut"
+title = "Dispecerul automat se oprește"
+at = "23:30"
+until = "00:20"
+text = "La 23:30 dispecerul automat se oprește și nu mai pornește singur; urmează ultimul tren, 1.000 de oameni spre Acces rapid Vest (23:42–23:50), întârzierea lui A$AP Rocky și un conflict în Arena."
+
+# --------------------------------------------------------------------- ceasul
+
+# 240× până la 18:05 și după 00:25. 24× de la două minute înaintea fiecărui act, 14 minute
+# simulate (35 de secunde reale), ca un apel al modelului să încapă între primul semn și
+# pagubă; 72× în rest.
+[[clock]]
+at = "17:00"
+speed = 240
+
+[[clock]]
+at = "18:05"
+speed = 72
+
+[[clock]]
+at = "18:08"
+speed = 24
+
+[[clock]]
+at = "18:22"
+speed = 72
+
+[[clock]]
+at = "19:03"
+speed = 24
+
+[[clock]]
+at = "19:17"
+speed = 72
+
+[[clock]]
+at = "19:58"
+speed = 24
+
+[[clock]]
+at = "20:12"
+speed = 72
+
+[[clock]]
+at = "20:48"
+speed = 24
+
+[[clock]]
+at = "21:02"
+speed = 72
+
+[[clock]]
+at = "21:38"
+speed = 24
+
+[[clock]]
+at = "21:52"
+speed = 72
+
+[[clock]]
+at = "22:38"
+speed = 24
+
+[[clock]]
+at = "22:52"
+speed = 72
+
+[[clock]]
+at = "23:28"
+speed = 24
+
+[[clock]]
+at = "23:42"
+speed = 72
+
+[[clock]]
+at = "00:25"
+speed = 240
