@@ -523,6 +523,42 @@ def test_text_only_gets_one_reminder_per_round_then_no_action(evening, database)
     assert queued(database) == []
 
 
+def empty_reply() -> agent_model.Reply:
+    """Un răspuns fără niciun bloc: fără gândire, fără text, fără unelte."""
+    answer = reply(thinking=False)
+    assert isinstance(answer, agent_model.Reply) and answer.content == []
+    return answer
+
+
+def no_empty_assistant_turn(model: Model) -> bool:
+    return all(
+        item["content"]
+        for request in model.requests
+        for item in request.messages
+        if item["role"] == "assistant"
+    )
+
+
+def test_an_empty_reply_is_never_sent_back_and_ends_with_no_action(evening, database):
+    model = Model(empty_reply())
+    decision = step(evening, model)
+    # API-ul refuză un mesaj gol al asistentului: modelul nu mai este chemat.
+    assert model.calls == 1 and no_empty_assistant_turn(model)
+    assert (decision.kind, decision.reasoning) == ("no_action", "Modelul nu a dat niciun răspuns.")
+    assert decision.reasoning == agent.EMPTY_REPLY and decision.summary == agent.NO_ACTION_SUMMARY
+    assert decision.actions == [] and queued(database) == []
+    # Fără dovezi citate: cele ale problemei care a declanșat apelul.
+    assert [(item.metric, item.value) for item in decision.evidence][0] == ("gate.gap", 2)
+
+
+def test_an_empty_reply_after_an_accepted_action_drops_the_action(evening, database):
+    model = Model(reply(move()), empty_reply())
+    decision = step(evening, model)
+    assert model.calls == 2 and no_empty_assistant_turn(model)
+    assert (decision.kind, decision.reasoning) == ("no_action", agent.EMPTY_REPLY)
+    assert decision.actions == [] and queued(database) == []
+
+
 def test_rounds_run_out_with_an_accepted_action(evening, database):
     model = Model(reply(move()), *(reply(text="Încă mă gândesc.") for _ in range(3)))
     decision = step(evening, model)

@@ -40,6 +40,9 @@ decizie păstrată și la fiecare apel eșuat. Rularea pentru care a fost pus se
 - Fiecare bloc `tool_use` primește exact un `tool_result`, toate într-un singur mesaj al
   utilizatorului, în aceeași ordine; conținutul asistentului se pune înapoi neschimbat.
 - Un răspuns fără nicio unealtă primește o singură frază de reamintire și se numără ca rundă.
+- Un răspuns cu conținutul gol nu se pune niciodată înapoi ca mesaj al asistentului (API-ul
+  refuză un mesaj gol al asistentului): rundele se opresc acolo, cu o decizie `no_action` și
+  textul fix `EMPTY_REPLY`, fără acțiuni, chiar dacă unele fuseseră acceptate.
 - La sfârșitul rundelor: cu acțiuni acceptate, decizia le păstrează, cu rândul scris de cod al
   primei acțiuni ca `summary`; fără, o decizie `no_action`. Textele sunt în `agent_tools`.
 - Dovezile deciziei: faptele citate de model, în ordinea lui; dacă nu a citat niciunul și
@@ -108,7 +111,8 @@ altfel `AnthropicModel`, și se construiește o singură dată, la pornirea apli
 greșită oprește pornirea, nu pune agentul în pauză mai târziu. Cheia o citește doar SDK-ul.
 
 Conținutul unui răspuns (`Reply.content`) sunt blocurile SDK-ului: bucla le pune înapoi ca atare
-și nu citește din ele; apelurile de unelte se citesc doar din `Reply.tool_calls`.
+și nu citește din ele (vede doar dacă lista este goală); apelurile de unelte se citesc doar din
+`Reply.tool_calls`.
 """
 
 import asyncio
@@ -157,6 +161,7 @@ NO_ACTION_SUMMARY = "Nicio acțiune de făcut acum."
 QUESTION_SUMMARY = "Agentul are o întrebare pentru centrul de operațiuni."
 CHANGED_SUMMARY = "Nicio acțiune: situația s-a schimbat."
 CHANGED = "Situația s-a schimbat cât a durat analiza; nu mai este nevoie de acțiune."
+EMPTY_REPLY = "Modelul nu a dat niciun răspuns."
 # Erorile de unealtă pe care le scrie bucla (celelalte vin din `agent_tools`).
 UNKNOWN_TOOL = "Unealta aceasta nu există. Folosește doar uneltele date."
 TOO_MANY_ACTIONS = (
@@ -330,7 +335,16 @@ async def _decide(
         # Fără conexiune și fără tranzacție: doar blocajul apelului, luat de `step`.
         reply = await model.respond(agent_tools.SYSTEM_PROMPT, agent_tools.TOOLS, messages)
         answered_by = reply.model
-        messages.append({"role": "assistant", "content": reply.content})
+        # Conținutul se pune înapoi întreg; din el se vede doar dacă este gol.
+        content = reply.content
+        if not content:
+            # Un mesaj gol al asistentului nu se trimite înapoi: rundele se opresc aici.
+            draft = decisions.Draft(
+                kind="no_action", trigger=cause, summary=NO_ACTION_SUMMARY, reasoning=EMPTY_REPLY,
+                evidence=_problem_evidence(context, trigger), actions=[], model=answered_by,
+            )  # fmt: skip
+            return draft, []
+        messages.append({"role": "assistant", "content": content})
         if not reply.tool_calls:
             messages.append({"role": "user", "content": agent_tools.REMINDER})
             continue
