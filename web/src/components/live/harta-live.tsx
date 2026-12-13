@@ -1019,7 +1019,7 @@ export const HartaLive = memo(function HartaLive({
                     <button
                       type="button"
                       onClick={() => laPoarta(p.id)}
-                      aria-label={`${p.nume}: ${p.fel === "ascuns" ? "sub 10 oameni pe drum" : p.text}. Vezi personalul porții în „Agent”.`}
+                      aria-label={`${p.nume}: ${p.fel === "ascuns" ? "cifra oamenilor de pe drum este ascunsă" : p.text}. Vezi personalul porții în „Agent”.`}
                       className={cn(rand, "outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring")}
                     >
                       {continut}

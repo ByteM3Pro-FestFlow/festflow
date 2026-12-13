@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SUB_10, alinieriDeIncercat, cutieEticheta, grupeApropiere, idCardPoarta, locEticheta, spreIntrari, textPeDrum, zoneApropiere } from "./spre-intrari.ts";
+import { ASCUNS, alinieriDeIncercat, cutieEticheta, grupeApropiere, idCardPoarta, locEticheta, spreIntrari, textPeDrum, zoneApropiere } from "./spre-intrari.ts";
 
 const HARTA = new Map([
   ["poarta-vest", "Acces rapid Vest"],
@@ -26,7 +26,7 @@ test("cifra vizibilă devine „N oameni pe drum”, în ordinea primită", () =
   });
 });
 
-test("o cifră ascunsă este „sub 10”, niciodată zero sau un număr", () => {
+test("o cifră ascunsă este „cifră ascunsă”, niciodată zero, un număr sau „sub 10”", () => {
   const v = spreIntrari(
     {
       gates: [
@@ -37,7 +37,7 @@ test("o cifră ascunsă este „sub 10”, niciodată zero sau un număr", () =>
     },
     HARTA,
   )!;
-  assert.deepEqual(v.porti.map((p) => [p.fel, p.text]), [["ascuns", SUB_10], ["ascuns", SUB_10]]);
+  assert.deepEqual(v.porti.map((p) => [p.fel, p.text]), [["ascuns", ASCUNS], ["ascuns", ASCUNS]]);
   assert.ok(v.porti.every((p) => !p.text.includes("7") && !p.text.includes("0 oameni")));
 });
 
@@ -87,7 +87,7 @@ test("închis la eroare: `hidden` lipsă ascunde, `people` lipsă dă „–”,
     },
     HARTA,
   )!;
-  assert.deepEqual(v.porti.map((p) => [p.fel, p.text]), [["ascuns", SUB_10], ["lipsa", "–"]]);
+  assert.deepEqual(v.porti.map((p) => [p.fel, p.text]), [["ascuns", ASCUNS], ["lipsa", "–"]]);
   assert.equal(v.toateAscunse, false);
 });
 

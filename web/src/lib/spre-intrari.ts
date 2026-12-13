@@ -14,9 +14,13 @@ export type SpreIntrari = { porti: PoartaPeDrum[]; toateAscunse: boolean };
 /** „1 om pe drum”, „2 oameni pe drum”, „20 de oameni pe drum”, „101 oameni pe drum”. */
 export const textPeDrum = (n: number) => `${plural(n, "om", "oameni")} pe drum`;
 
-/** Sub 10 telefoane cifra nu se arată: nici zero, nici număr. */
-export const SUB_10 = "sub 10";
-export const NOTA_ASCUNSE = "Cifra unei intrări apare de la 10 telefoane pe drum în sus; sub atât rămâne ascunsă.";
+/**
+ * O cifră ascunsă nu se arată: nici zero, nici număr. Nu spunem „sub 10”: serverul ascunde cifrele tuturor intrărilor
+ * deodată când un singur grup de 1–9 telefoane (o intrare, un inel sau restul de pe drum) s-ar putea afla prin scădere,
+ * deci o intrare ascunsă poate avea sute de oameni pe drum.
+ */
+export const ASCUNS = "cifră ascunsă";
+export const NOTA_ASCUNSE = "Cifrele pe intrări se arată doar împreună: se ascund toate cât timp un grup de 1–9 telefoane s-ar putea afla din ele.";
 
 /**
  * Rândurile „Spre intrări”, în ordinea primită, sau `null` când serverul nu dă `gates` (fără zone de apropiere în
@@ -29,7 +33,7 @@ export function spreIntrari(inele: Pick<Inele, "gates"> | null | undefined, nume
   const randuri = porti.map((g): PoartaPeDrum => {
     const nume = g.name?.trim() || numeHarta.get(g.gate_id) || g.gate_id;
     const e = g.on_the_way;
-    if (e?.hidden !== false) return { id: g.gate_id, nume, fel: "ascuns", text: SUB_10 };
+    if (e?.hidden !== false) return { id: g.gate_id, nume, fel: "ascuns", text: ASCUNS };
     const n = e.people;
     return typeof n === "number" && Number.isFinite(n)
       ? { id: g.gate_id, nume, fel: "valoare", text: textPeDrum(n) }
