@@ -183,7 +183,7 @@ Rezerve care țin de tot demo-ul:
 **Pe server, cu modelul real.** Două lucruri, măsurate o dată fiecare:
 
 - Chatul a răspuns la întrebarea din momentul 3 în 7,2 secunde, cu cifrele deciziei păstrate.
-- Într-o seară rulată pe „Autonom” la circa 47×, agentul a luat 12 decizii. Cinci au fost aplicate prin simulator: o mutare de personal la Acces rapid Est și patru suplimentări la standuri. Șapte au fost doar notate, dintre care patru cu „situația s-a schimbat”, pentru că la viteza aceea răspunsul modelului a venit prea târziu. De aici regula: momentele cu decizii nu se rulează mai repede de 24×.
+- Într-o seară rulată pe „Autonom” la circa 47×, agentul a luat 12 decizii. Cinci au fost aplicate prin simulator: o mutare de personal la Acces rapid Est și patru suplimentări la standuri. Șapte au fost doar notate, dintre care patru cu „situația s-a schimbat”, pentru că la viteza aceea răspunsul modelului a venit prea târziu. Scenariul rulează momentele cu decizii la 24×, viteză neîncercată încă cu modelul real. Dacă și la 24× deciziile vin prea târziu, viteza acelor momente trebuie coborâtă în scenariu (o schimbare în `simulator/`), ceea ce lungește demo-ul.
 
 Neacoperit până acum: o seară întreagă pe „Supravegheat” cu modelul real, o notificare ajunsă pe un telefon și întrebarea din Claude prin MCP (#97).
 
