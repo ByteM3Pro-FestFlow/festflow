@@ -1,0 +1,4 @@
+# FestFlow: demo cu date simulate. Ghidul pentru asistenții AI: /llms.txt
+User-agent: *
+Allow: /
+Disallow: /api/

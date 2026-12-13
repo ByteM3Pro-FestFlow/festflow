@@ -1,0 +1,23 @@
+# FestFlow
+
+> Un agent AI de operațiuni pentru festivaluri, supravegheat de om. Telefoanele vizitatorilor (aplicație iOS, cu acord, doar geofencing) și un senzor radar la fiecare intrare dau cifre agregate despre public în timp real; un agent pe Claude vede problemele cu 15–30 de minute înainte și propune acțiuni prin unelte, în limite puse în cod; organizatorul acceptă, respinge sau anulează. Demo pentru festivalul Nibiru, echipa ByteM3 Pro, HackStage 12–13 decembrie 2026. Toate datele de pe acest site sunt simulate (6.000 de vizitatori virtuali).
+
+English summary: this site is the live demo of FestFlow, a human-supervised AI operations agent for festivals. Opt-in phone geofencing plus a radar gate sensor produce aggregate, real-time crowd numbers; a Claude-based agent anticipates problems (gate jams, bar queues losing customers, missing staff) and proposes actions within code-enforced limits; a human accepts, rejects or undoes them. The same numbers are available to the organiser's own Claude through an MCP server with 14 read tools. All data here is simulated; no login is needed. The pages are rendered in the browser and update live, so a text-only reader sees little of them: the source repository describes what each one shows.
+
+## Paginile demo-ului
+
+- [Alegerea rolului](https://festflow.andreinita.com/): intrarea în panou, fără parolă
+- [Admin](https://festflow.andreinita.com/admin): unde lipsește personal, cererile către echipă, derularea serii; cu agentul pornit, fluxul de decizii cu Acceptă, Respinge și Anulează, cardurile porților, scorul și chatul „Întreabă agentul”
+- [Angajat](https://festflow.andreinita.com/user): cererea adminului, cu drumul până acolo; angajatul răspunde dacă poate merge
+- [Urmărire live](https://festflow.andreinita.com/live): harta din API, cu ocuparea pe zone, sosirile, telefoanele echipei și controlul simulării
+- [Parteneri](https://festflow.andreinita.com/business): vânzări și clienți pierduți la coadă pe fiecare stand, cu export CSV
+- [Camera de control a simulării](https://festflow.andreinita.com/simulare): harta cu toți oamenii simulați; comenzile cer PIN-ul operatorului
+
+## API
+
+- [Starea API-ului](https://api.andreinita.com/health)
+- Serverul MCP: `https://api.andreinita.com/mcp`, cu token; 14 unelte de citire: ocupare, sosiri, prognoze, situația, personalul pe poartă, deciziile agentului, calitatea datelor
+
+## Codul sursă
+
+- [Repository-ul](https://github.com/ByteM3Pro-FestFlow/festflow): `README.md` și `llms.txt` din rădăcină sunt punctele de plecare; documentația, în română, este în `docs/`
