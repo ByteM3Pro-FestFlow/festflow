@@ -1,6 +1,7 @@
 // Ce arată fluxul deciziilor și inspectorul: eticheta stării, butoanele, dovezile de pe card, rezultatul după 10 minute
 // și comenzile aflate în zbor. Totul e pur, ca să se poată testa fără browser; componentele doar îl afișează.
 import { oraLocala } from "../ora.ts";
+import { textAngajati } from "./cuvinte.ts";
 import { numarCuSemn, plural, procentIntreg, stareaDeciziei, textCifra, textSecunde } from "./text.ts";
 import type { Actiune, CeasSerii, Cifra, Decizie, Raspuns, Rezultat, StareActiune } from "./tipuri";
 
@@ -120,7 +121,7 @@ export const filtreaza = (decizii: Decizie[], filtru: Filtru): Decizie[] => (fil
 
 export const numarAsteapta = (decizii: Decizie[]): number => decizii.filter(asteapta).length;
 
-export const textAngajati = (n: number) => plural(n, "angajat", "angajați");
+export { textAngajati };
 export const textOameni = (n: number) => plural(n, "om", "oameni");
 
 /** Unitatea cifrelor despre angajați; ele se colorează cu violetul angajaților. */
