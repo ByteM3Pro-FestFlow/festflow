@@ -345,3 +345,29 @@ test("2xx: doar `text/event-stream` (cu sau fără parametri) e flux; altceva e 
     assert.equal(await r.text(), `${sse("delta", { text: "Da." })}${sse("done", { decizii: [] })}`, tip);
   }
 });
+
+// --- E3: o eroare în traducător eliberează locul pe loc ---
+
+test("E3: dacă traducătorul aruncă, locul se eliberează imediat, apelul spre API se oprește, iar browserul primește eroarea", { timeout: 3000 }, async () => {
+  const a = api();
+  const ruta = creeazaRutaChat({
+    cale: "/chat",
+    cereApi: a.cere,
+    traducator: () => ({
+      bucata: () => {
+        throw new Error("traducător stricat");
+      },
+      inactiv: () => sse("error", { cod: "eroare" }),
+      sfarsit: () => sse("error", { cod: "eroare" }),
+    }),
+  });
+  const r = await ruta.raspunde(MESAJE, new AbortController().signal);
+  assert.equal(ruta.deschise(), 1);
+  a.cereri[0].scrie(sse("delta", { text: "x" }));
+  const text = await r.text();
+  assert.equal(text, sse("error", { cod: "eroare" }));
+  assert.equal(ruta.deschise(), 0, "locul nu așteaptă cele 180 s");
+  assert.equal(a.cereri[0].semnal.aborted, true);
+  assert.equal(a.cereri[0].anulat(), true);
+});
+

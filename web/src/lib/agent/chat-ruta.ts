@@ -32,7 +32,8 @@ export const LIMITE_CHAT: LimiteChat = {
 };
 
 /** Coada spre browser de la care ruta nu mai citește din API (cel mult un sfert din limită, cel mult 64 KiB). */
-const pragCitire = (l: LimiteChat) => Math.max(1, Math.min(64 * 1024, Math.floor(l.COADA_OCTETI / 4)));
+const pragCitire = (l: LimiteChat) =>
+  Math.max(1, Math.min(64 * 1024, Math.floor(l.COADA_OCTETI / 4)));
 
 export type CereApi = (
   cale: string,
@@ -49,7 +50,8 @@ const ANTETE_FLUX = {
 };
 
 /** Tipul media al răspunsului, fără parametri, cu litere mici. */
-const tipMedia = (r: Response) => (r.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
+const tipMedia = (r: Response) =>
+  (r.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
 
 /** Un răspuns bun al API-ului e un flux SSE; o pagină HTML cu 200 (tunelul) nu e. */
 const esteFlux = (r: Response) => tipMedia(r) === "text/event-stream";
@@ -86,14 +88,33 @@ async function agentIndisponibil(r: Response): Promise<boolean> {
   }
 }
 
-const json = (corp: unknown, status: number) => Response.json(corp, { status, headers: { "Cache-Control": "no-store" } });
+const json = (corp: unknown, status: number) =>
+  Response.json(corp, { status, headers: { "Cache-Control": "no-store" } });
 
-export function creeazaRutaChat({ cale, cereApi, limite = LIMITE_CHAT }: { cale: string; cereApi: CereApi; limite?: LimiteChat }) {
+export function creeazaRutaChat({
+  cale,
+  cereApi,
+  limite = LIMITE_CHAT,
+  traducator: fabricaTraducator = traducator,
+}: {
+  cale: string;
+  cereApi: CereApi;
+  limite?: LimiteChat;
+  /** Doar pentru teste: traducătorul fluxului. */
+  traducator?: () => Pick<
+    ReturnType<typeof traducator>,
+    "bucata" | "inactiv" | "sfarsit"
+  >;
+}) {
   let deschise = 0;
 
   /** Conversația, deja verificată, spre agent; răspunsul este fluxul panoului sau o eroare JSON. */
-  async function raspunde(mesaje: { role: "user" | "assistant"; text: string }[], semnalCerere: AbortSignal): Promise<Response> {
-    if (deschise >= limite.FLUXURI) return json({ ok: false, cod: "ocupat", text: TEXTE.ocupat }, 429);
+  async function raspunde(
+    mesaje: { role: "user" | "assistant"; text: string }[],
+    semnalCerere: AbortSignal,
+  ): Promise<Response> {
+    if (deschise >= limite.FLUXURI)
+      return json({ ok: false, cod: "ocupat", text: TEXTE.ocupat }, 429);
     deschise++;
     let eliberat = false;
     // Locul se eliberează o singură dată, oricum s-ar termina cererea.
@@ -106,15 +127,26 @@ export function creeazaRutaChat({ cale, cereApi, limite = LIMITE_CHAT }: { cale:
     // Apelul se oprește când browserul pleacă, când antetele nu vin la timp, când fluxul tace prea mult sau durează prea mult.
     const oprire = new AbortController();
     const semnal = AbortSignal.any([semnalCerere, oprire.signal]);
-    const asteptare = setTimeout(() => oprire.abort(new DOMException("antete", "TimeoutError")), limite.ANTET_MS);
+    const asteptare = setTimeout(
+      () => oprire.abort(new DOMException("antete", "TimeoutError")),
+      limite.ANTET_MS,
+    );
     let r: Response;
     try {
       // Fără redirecționări: un 3xx nu duce conversația (și tokenul) spre altă adresă; devine „Serverul nu răspunde”.
-      r = await cereApi(cale, semnal, JSON.stringify({ messages: mesaje }), "POST", { redirect: "error" });
+      r = await cereApi(
+        cale,
+        semnal,
+        JSON.stringify({ messages: mesaje }),
+        "POST",
+        { redirect: "error" },
+      );
     } catch {
       clearTimeout(asteptare);
       elibereaza();
-      const { status, corp } = eroareChat(oprire.signal.aborted ? { fel: "timp" } : { fel: "retea" });
+      const { status, corp } = eroareChat(
+        oprire.signal.aborted ? { fel: "timp" } : { fel: "retea" },
+      );
       return json(corp, status);
     }
 
@@ -126,15 +158,22 @@ export function creeazaRutaChat({ cale, cereApi, limite = LIMITE_CHAT }: { cale:
       oprire.abort();
       await r.body?.cancel().catch(() => {});
       elibereaza();
-      if (indisponibil) return json({ ok: false, cod: "indisponibil", text: TEXTE.indisponibil }, 503);
-      if (r.status === 422) return json({ ok: false, cod: "corp", text: TEXTE.corp }, 400);
-      const { status, corp } = eroareChat(r.ok ? { fel: "forma" } : { fel: "raspuns", status: r.status });
+      if (indisponibil)
+        return json(
+          { ok: false, cod: "indisponibil", text: TEXTE.indisponibil },
+          503,
+        );
+      if (r.status === 422)
+        return json({ ok: false, cod: "corp", text: TEXTE.corp }, 400);
+      const { status, corp } = eroareChat(
+        r.ok ? { fel: "forma" } : { fel: "raspuns", status: r.status },
+      );
       return json(corp, status);
     }
     clearTimeout(asteptare);
 
     const sursa = r.body.getReader();
-    const t = traducator();
+    const t = fabricaTraducator();
     const codor = new TextEncoder();
     const prag = pragCitire(limite);
     let iesire: ReadableStreamDefaultController<Uint8Array> | null = null;
@@ -202,30 +241,12 @@ export function creeazaRutaChat({ cale, cereApi, limite = LIMITE_CHAT }: { cale:
         // bucată care nu dă nimic de trimis (semne de viață, evenimente necunoscute) nu oprește citirea: fluxul cere o
         // citire nouă doar după ce primește ceva, deci aici se citește până iese ceva sau până se închide.
         async pull() {
-          while (!inchis) {
+          try {
+            await pompa();
+          } catch {
+            // Orice eroare neprevăzută (în traducător, de pildă) închide fluxul pe loc și eliberează locul.
             clearTimeout(tacere);
-            tacere = setTimeout(opresteCuEroare, limite.TACERE_MS);
-            let x: ReadableStreamReadResult<Uint8Array>;
-            try {
-              x = await sursa.read();
-            } catch {
-              // Legătura cu API-ul a căzut în mijlocul răspunsului.
-              clearTimeout(tacere);
-              opresteCuEroare();
-              return;
-            }
-            clearTimeout(tacere);
-            if (inchis) return;
-            if (x.done) {
-              // Fără `done` sau `error` înainte, răspunsul s-a rupt: `sfarsit` scrie eroarea.
-              scrie(t.sfarsit());
-              inchide();
-              return;
-            }
-            const { text, gata } = t.bucata(x.value);
-            scrie(text);
-            if (gata) inchide();
-            if (text !== "") return;
+            opresteCuEroare();
           }
         },
         cancel() {
@@ -235,6 +256,34 @@ export function creeazaRutaChat({ cale, cereApi, limite = LIMITE_CHAT }: { cale:
       },
       new ByteLengthQueuingStrategy({ highWaterMark: prag }),
     );
+
+    async function pompa() {
+      while (!inchis) {
+        clearTimeout(tacere);
+        tacere = setTimeout(opresteCuEroare, limite.TACERE_MS);
+        let x: ReadableStreamReadResult<Uint8Array>;
+        try {
+          x = await sursa.read();
+        } catch {
+          // Legătura cu API-ul a căzut în mijlocul răspunsului.
+          clearTimeout(tacere);
+          opresteCuEroare();
+          return;
+        }
+        clearTimeout(tacere);
+        if (inchis) return;
+        if (x.done) {
+          // Fără `done` sau `error` înainte, răspunsul s-a rupt: `sfarsit` scrie eroarea.
+          scrie(t.sfarsit());
+          inchide();
+          return;
+        }
+        const { text, gata } = t.bucata(x.value);
+        scrie(text);
+        if (gata) inchide();
+        if (text !== "") return;
+      }
+    }
 
     return new Response(flux, { headers: ANTETE_FLUX });
   }

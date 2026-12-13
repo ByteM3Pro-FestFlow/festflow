@@ -622,3 +622,20 @@ test("lista de reguli: o regulă cu id care nu e UUID sau cu text peste 280 de c
   assert.ok(r.ok);
   assert.deepEqual(r.valoare.map((x) => x.id), [bun.id, "0d9c3a11-5b7e-4f60-8a21-3c4d5e6f7a81"]);
 });
+
+test("lista de reguli: o regulă invizibilă după curățare se aruncă; textul arătat e cel curățat (fără U+202E)", () => {
+  const bun = REGULI.policies[0];
+  const id = (n: number) => `0d9c3a11-5b7e-4f60-8a21-3c4d5e6f7a${String(n).padStart(2, "0")}`;
+  const r = reguliDinApi({
+    ...REGULI,
+    policies: [
+      { ...bun, id: id(1), text: "‎‏" },
+      { ...bun, id: id(2), text: "Nu închide ‮Acces rapid Vest" },
+      { ...bun, id: id(3), text: "ㅤ⠀" },
+      { ...bun, id: id(4), text: "\u{E0041}­" },
+    ],
+  });
+  assert.ok(r.ok);
+  assert.deepEqual(r.valoare.map((x) => [x.id, x.text]), [[id(2), "Nu închide Acces rapid Vest"]]);
+  assert.equal(regulaDinApi({ ...bun, text: "‪‬" }).ok, false, "răspunsul lui addPolicy, la fel");
+});

@@ -81,7 +81,8 @@ function jsonSigur(corp: string): unknown {
 
 /**
  * Corpul cererii de chat, în cuvintele panoului: `{ "mesaje": [{ "rol": "om" | "agent", "text": "…" }] }`, 1..40 mesaje,
- * fiecare text de 1..4000 de caractere (lungimea șirului, ca în contract), ultimul al omului. Întoarce mesajele în
+ * fiecare text de 1..4000 de caractere (lungimea șirului, ca în contract), ultimul al omului; o întrebare a omului doar
+ * din spații se refuză. Întoarce mesajele în
  * cuvintele contractului (`ChatMessage`), sau `null` pentru orice altă formă.
  */
 export function chatDinCorp(corp: string): { role: "user" | "assistant"; text: string }[] | null {
@@ -95,8 +96,9 @@ export function chatDinCorp(corp: string): { role: "user" | "assistant"; text: s
       obiectCu(m, ["rol", "text"]) &&
       (m.rol === "om" || m.rol === "agent") &&
       typeof m.text === "string" &&
-      m.text.length >= 1 &&
-      m.text.length <= LIMITA_TEXT,
+      m.text.length <= LIMITA_TEXT &&
+      // O întrebare doar din spații nu pleacă; textul trimis rămâne cel scris.
+      (m.rol === "agent" ? m.text.length >= 1 : m.text.trim().length >= 1),
   );
   if (!bune) return null;
   const toate = mesaje as { rol: "om" | "agent"; text: string }[];
@@ -104,18 +106,33 @@ export function chatDinCorp(corp: string): { role: "user" | "assistant"; text: s
   return toate.map((m) => ({ role: ROL_SPRE_API[m.rol], text: m.text }));
 }
 
-/** Lățime zero (U+200B–U+200D, U+2060, U+FEFF) și caracterele de control C0 și C1. */
-const INVIZIBILE = /[\u200B-\u200D\u2060\uFEFF\u0000-\u001F\u007F-\u009F]/g;
+/** Caracterele de control (Cc). Cele care sunt spații (tab, rând nou) devin un spațiu, ca două cuvinte să nu se lipească. */
+const CONTROL = /\p{Cc}/gu;
+/**
+ * Caracterele de format (Cf: lățime zero, direcția textului ca U+202E, cratima moale, etichetele U+E0000…) și surogatele
+ * singure (Cs). Nu se văd sau schimbă felul în care se arată restul textului, deci o regulă ar putea arăta altfel decât
+ * e salvată.
+ */
+const FORMAT = /[\p{Cf}\p{Cs}]/gu;
+/** Spațiile, plus caracterele care se văd ca spațiu gol: umplutura Hangul (U+3164, U+115F, U+1160) și Braille gol (U+2800). */
+const SPATII = /[\s\u3164\u2800\u115F\u1160]+/gu;
+/** O regulă are cel puțin o literă sau o cifră. */
+const LITERA_SAU_CIFRA = /[\p{L}\p{N}]/u;
 
 /**
- * Textul folosibil al unei reguli, același la salvare și la propunerea din chat: fără caracterele de lățime zero și de
- * control (nu se văd, deci o regulă doar din ele și spații e goală) și fără spațiile de la capete, apoi 1..280 de
- * caractere. `null`: nu e o regulă.
+ * Textul folosibil al unei reguli, același pentru regula salvată de om, pentru propunerea din chat și pentru lista de
+ * reguli de la API: fără caracterele de control, de format și surogatele singure, cu fiecare șir de spații făcut unul,
+ * fără spațiile de la capete; apoi cel puțin o literă sau o cifră și 1..280 de caractere. Textul curățat este cel care
+ * pleacă spre API, se arată și se păstrează. `null`: nu e o regulă.
  */
 export function textRegulaCurat(x: unknown): string | null {
   if (typeof x !== "string") return null;
-  const text = x.replace(INVIZIBILE, "").trim();
-  return text.length >= 1 && text.length <= LIMITA_REGULA ? text : null;
+  const text = x
+    .replace(CONTROL, (c) => (/\s/u.test(c) ? " " : ""))
+    .replace(FORMAT, "")
+    .replace(SPATII, " ")
+    .trim();
+  return text.length >= 1 && text.length <= LIMITA_REGULA && LITERA_SAU_CIFRA.test(text) ? text : null;
 }
 
 /** Corpul unei reguli noi: `{ "text": "…" }`; textul curățat (`textRegulaCurat`). */

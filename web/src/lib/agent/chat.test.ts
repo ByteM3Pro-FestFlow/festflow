@@ -399,3 +399,12 @@ test("un răspuns tăiat la 20 000 de caractere spune de ce; unul oprit la mijlo
   c = pasi(c, { fel: "trimite", text: "b" }, delta(2, "Încep"), { fel: "rupt", id: 2 });
   assert.equal(textEsuat(c.schimburi[1]), "Răspunsul s-a oprit înainte de final.");
 });
+
+test("E1: conversația ignoră o propunere doar din caractere de format și păstrează una curățată de U+202E", () => {
+  let c = pasChat(CONVERSATIE_GOALA, { fel: "trimite", text: "a" });
+  const id = c.inZbor!;
+  c = pasChat(c, { fel: "flux", id, mesaj: { fel: "propunere", text: "‪⁦­\u{E0041}" } });
+  assert.equal(c.schimburi[0].regula, null);
+  c = pasChat(c, { fel: "flux", id, mesaj: { fel: "propunere", text: "Nu închide ‮Acces rapid Vest" } });
+  assert.equal(c.schimburi[0].regula?.text, "Nu închide Acces rapid Vest");
+});

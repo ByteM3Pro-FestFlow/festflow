@@ -343,3 +343,11 @@ test("cititorul: exact 128 KiB într-un mesaj trec, un octet în plus nu", () =>
   assert.equal(bun[0].fel, "mesaj");
   assert.deepEqual(cititorSse().citeste(mesaj(LIMITA_LINIE_OCTETI + 1)), [{ fel: "prea_lung" }]);
 });
+
+test("E1: o propunere doar din caractere de format nu iese; U+202E dintr-o propunere dispare", () => {
+  for (const gol of ["‎‏", "‮", "⁦⁩", "­", "\u{E0041}", "ㅤ", "⠀", "️", "͏", "\ud800"]) {
+    assert.equal(dinApi(m("policy_proposal", { text: gol })), null, gol.codePointAt(0)!.toString(16));
+    assert.equal(dinPanou(m("policy_proposal", { text: gol })), null, gol.codePointAt(0)!.toString(16));
+  }
+  assert.deepEqual(dinApi(m("policy_proposal", { text: "Nu închide ‮Acces rapid Vest" })), { fel: "propunere", text: "Nu închide Acces rapid Vest" });
+});

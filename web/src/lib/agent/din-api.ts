@@ -9,7 +9,7 @@
 // - Un obiect care nu are forma contractului întoarce `{ ok: false }`, nu un obiect pe jumătate umplut.
 import type { components } from "../api/schema";
 import { oraLocala } from "../ora.ts";
-import { idValid } from "./rute.ts";
+import { idValid, textRegulaCurat } from "./rute.ts";
 import type {
   Actiune,
   CeasSerii,
@@ -456,17 +456,15 @@ export function scorDinApi(x: unknown): Mapat<{ scor: TreiScoruri | null; simula
 // --- Regulile ------------------------------------------------------------------------------------------------------
 
 /**
- * O regulă de arătat: id-ul un UUID (altfel nu ajunge nici în browser, nici într-o cale spre server) și textul de
- * 1..280 de caractere, ca în contract.
+ * O regulă de arătat: id-ul un UUID (altfel nu ajunge nici în browser, nici într-o cale spre server) și un text care,
+ * curățat (`textRegulaCurat`: fără caractere de control și de format, cu o literă sau o cifră), are 1..280 de caractere.
  */
-const esteRegula = (p: unknown): p is J =>
-  obiect(p) && idValid(p.id) && text(p.text) && p.text.length >= 1 && p.text.length <= LIMITA_REGULA && moment(p.created_at);
-const LIMITA_REGULA = 280;
+const esteRegula = (p: unknown): p is J => obiect(p) && idValid(p.id) && textRegulaCurat(p.text) !== null && moment(p.created_at);
 /** `source` din contract: `chat` (propusă în chat, confirmată de om), `human` (scrisă în panou); altceva, necunoscut. */
 const SURSE_REGULA: Record<string, Regula["sursa"]> = { chat: "chat", human: "panou" };
 const regula = (p: J): Regula => ({
   id: p.id as string,
-  text: p.text as string,
+  text: textRegulaCurat(p.text) as string,
   sursa: typeof p.source === "string" && Object.hasOwn(SURSE_REGULA, p.source) ? SURSE_REGULA[p.source] : null,
 });
 

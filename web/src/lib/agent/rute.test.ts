@@ -171,3 +171,55 @@ test("textul folosibil al unei reguli: aceeași curățare ca la salvare, apoi 1
   assert.equal(textRegulaCurat("x".repeat(281)), null);
   for (const t of [" \u200bA\u0007 b ", "x".repeat(281), PROPUNERI_GOALE[0]]) assert.equal(regulaDinCorp(JSON.stringify({ text: t })), textRegulaCurat(t));
 });
+
+// --- E1: caracterele care nu se văd sau schimbă cum se arată textul ---
+
+/** Codurile găsite de verificator: fiecare singur nu e o regulă. */
+const INVIZIBILE_VERIFICATOR = [
+  "‎‏",
+  ...["‪", "‫", "‬", "‭", "‮", "⁦", "⁧", "⁨", "⁩"],
+  ...["­", "⁡", "⁢", "⁣", "⁤", "᠎", "͏", "؜", "️", "ㅤ", "⠀", "\u{E0041}", "\ud800", "\udc00"],
+  ...["ᅟ", "ᅠ"],
+];
+
+test("E1: fiecare caracter invizibil al verificatorului, singur, nu e o regulă (nici la salvare, nici ca propunere)", () => {
+  for (const c of INVIZIBILE_VERIFICATOR) {
+    const nume = [...c].map((x) => x.codePointAt(0)!.toString(16)).join(",");
+    assert.equal(textRegulaCurat(c), null, nume);
+    assert.equal(textRegulaCurat(` ${c} ${c}\t`), null, nume);
+    assert.equal(regulaDinCorp(JSON.stringify({ text: c })), null, nume);
+  }
+});
+
+test("E1: în mijlocul unei reguli, caracterele de format și de control dispar, iar restul rămâne întreg", () => {
+  const PRE = "Nu închide ";
+  const POST = "Acces rapid Vest";
+  // Cc, Cf și Cs se scot de tot; spațiile „pline” (U+3164, U+2800, U+115F, U+1160) devin un spațiu.
+  for (const c of ["‎", "‏", "‪", "‫", "‬", "‭", "‮", "⁦", "⁧", "⁨", "⁩", "­", "⁡", "⁤", "᠎", "؜", "\u{E0041}", "\ud800", "\udfff"])
+    assert.equal(textRegulaCurat(`${PRE}${c}${POST}`), `${PRE}${POST}`, c.codePointAt(0)!.toString(16));
+  for (const c of ["ㅤ", "⠀", "ᅟ", "ᅠ"]) assert.equal(textRegulaCurat(`${PRE}${c}${POST}`), `${PRE}${POST}`, c.codePointAt(0)!.toString(16));
+  // Semnele care se combină cu litera dinainte (Mn) nu sunt de format: rămân, nu schimbă ordinea textului.
+  for (const c of ["͏", "️"]) assert.equal(textRegulaCurat(`${PRE}${c}${POST}`), `${PRE}${c}${POST}`);
+  assert.equal(textRegulaCurat("Nu închide ‮Acces rapid Vest"), "Nu închide Acces rapid Vest", "suprascrierea direcției a dispărut");
+  assert.doesNotMatch(textRegulaCurat("‮abc‬ ⁧x⁩")!, /[‪-‮⁦-⁩]/);
+});
+
+test("E1: o regulă obișnuită, cu diacritice și punctuație, rămâne neschimbată; spațiile multiple devin unul", () => {
+  const bun = "Punctul medical de la Nibiru Arena rămâne cu cel puțin doi oameni (după ora 22:00), „mereu”; fără excepții!";
+  assert.equal(textRegulaCurat(bun), bun);
+  assert.equal(regulaDinCorp(JSON.stringify({ text: bun })), bun);
+  assert.equal(textRegulaCurat("  Șase   oameni\n\tla  Vest  "), "Șase oameni la Vest");
+  assert.equal(textRegulaCurat("12"), "12", "o cifră ajunge");
+  for (const fara of ["...", "—", "!!! ???", "⠀⠀", "( )"]) assert.equal(textRegulaCurat(fara), null, `${fara}: nicio literă sau cifră`);
+  assert.equal(textRegulaCurat(`${"a".repeat(280)}‮   `), "a".repeat(280));
+  assert.equal(textRegulaCurat(`${"a ".repeat(140)}b`), null, "281 de caractere după curățare");
+});
+
+// --- E4: o întrebare doar din spații ---
+
+test("E4: o întrebare doar din spații se refuză; una bună pleacă așa cum a fost scrisă", () => {
+  const corp = (text: string) => JSON.stringify({ mesaje: [{ rol: "om", text }] });
+  for (const gol of [" ", "   \n\t  ", " 　"]) assert.equal(chatDinCorp(corp(gol)), null, JSON.stringify(gol));
+  assert.deepEqual(chatDinCorp(corp("  Unde lipsesc oameni?\n")), [{ role: "user", text: "  Unde lipsesc oameni?\n" }]);
+  assert.equal(chatDinCorp(corp(`x${" ".repeat(4000)}`)), null, "lungimea de 4000 se măsoară pe textul trimis");
+});
