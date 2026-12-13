@@ -125,7 +125,7 @@ def parse(body: str) -> list[tuple[str, dict | None]]:
 def enabled(api, monkeypatch):
     """Agentul pornit, cu cheie în mediu; modelul se alege în fiecare test cu `talk`."""
     monkeypatch.setattr(config, "AGENT_ENABLED", True)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", KEY)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
     monkeypatch.setattr(config, "AGENT_SCRIPTED", False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
     return api
@@ -525,7 +525,7 @@ def test_without_the_agent_there_is_no_stream(api, monkeypatch):
 def test_the_scripted_agent_without_a_key_has_no_chat(api, monkeypatch):
     monkeypatch.setattr(config, "AGENT_ENABLED", True)
     monkeypatch.setattr(config, "AGENT_SCRIPTED", True)
-    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", False)
     from festflow.services import agent_state
 
     assert agent_state.available()
