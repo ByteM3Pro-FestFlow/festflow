@@ -172,7 +172,10 @@ async def _change_pause(
 
 async def pause(engine: AsyncEngine, event_id: str, code: str, message: str) -> schemas.AgentState:
     """Agentul se oprește singur: `code` ca în `Refusal`, `message` în română, cel mult 300 de
-    caractere. Un cod sau un mesaj greșit este o greșeală de program și ridică `ValueError`."""
+    caractere. Un cod sau un mesaj greșit, gol ori doar din spații, este o greșeală de program și
+    ridică `ValueError`, înainte să se scrie sau să se anunțe ceva."""
+    if not code.strip() or not message.strip():
+        raise ValueError("O pauză cere un cod și un mesaj care nu sunt goale.")
     return await _change_pause(engine, event_id, schemas.Refusal(code=code, message=message))
 
 
@@ -215,11 +218,6 @@ async def list_policies(connection: AsyncConnection, event_id: str) -> schemas.P
 async def add_policy(
     engine: AsyncEngine, event_id: str, body: schemas.PolicyCreate
 ) -> schemas.Policy:
-    text = body.text.strip()
-    if not 1 <= len(text) <= MAX_POLICY_LENGTH:
-        raise ApiError(
-            422, "invalid", f"Regula trebuie să aibă între 1 și {MAX_POLICY_LENGTH} de caractere."
-        )
     async with engine.begin() as connection:
         # Rândul evenimentului ține adăugările la rând. `FOR NO KEY UPDATE` nu oprește scrierile
         # care doar arată spre eveniment.
@@ -228,6 +226,14 @@ async def add_policy(
         )
         if found is None:
             await require_event(connection, event_id)
+        # Textul se verifică după eveniment: un eveniment necunoscut dă 404 și cu un text gol.
+        text = body.text.strip()
+        if not 1 <= len(text) <= MAX_POLICY_LENGTH:
+            raise ApiError(
+                422,
+                "invalid",
+                f"Regula trebuie să aibă între 1 și {MAX_POLICY_LENGTH} de caractere.",
+            )
         count = await connection.scalar(
             select(func.count()).select_from(AgentPolicy).where(AgentPolicy.event_id == event_id)
         )

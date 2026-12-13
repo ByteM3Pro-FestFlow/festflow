@@ -269,6 +269,21 @@ def test_a_bad_pause_is_a_programming_error(available, api, code, message):
     assert api.get(MODE).json()["status"] == "running"
 
 
+@pytest.mark.parametrize(
+    "code, message",
+    [("model_unavailable", ""), ("model_unavailable", "   "), ("model_unavailable", "\n\t "),
+     ("", "Mesaj."), ("   ", "Mesaj.")],
+)  # fmt: skip
+def test_an_empty_pause_is_a_programming_error(available, api, code, message):
+    before = put_mode(api, "supervised")
+    heard = Heard(api)
+    with pytest.raises(ValueError):
+        call(api, agent_state.pause, EVENT, code, message)
+    # Nimic scris, nimic anunțat.
+    assert api.get(MODE).json() == before
+    assert heard.agent() == []
+
+
 def test_mode_and_note_decision_for_the_agent_loop(available, api):
     engine = api.app.state.engine
 
@@ -480,6 +495,12 @@ def test_unknown_event_is_not_found(api, method, path, body):
     response = api.request(method, f"/v1/events/alt-festival/{path}", json=body)
     assert response.status_code == 404
     assert response.json()["code"] == "not_found"
+
+
+@pytest.mark.parametrize("text", ["   ", "\n\t "])
+def test_a_blank_policy_for_an_unknown_event_is_not_found(api, text):
+    response = api.post("/v1/events/alt-festival/agent/policies", json={"text": text})
+    assert (response.status_code, response.json()["code"]) == (404, "not_found")
 
 
 @pytest.mark.parametrize("method, path, body", ROUTES)
