@@ -55,6 +55,10 @@ Celelalte reguli:
   eveniment, orice alt apel pentru el așteaptă fără să țină o conexiune. Toți cei care așteaptă
   când ea se termină împart O SINGURĂ evaluare următoare, pornită abia atunci: cifrele ei sunt
   citite după sosirea fiecăruia, iar nimeni nu primește o evaluare începută înainte să sosească.
+  Excepție: prognoza își păstrează propria citire comună timp de o secundă
+  (`forecast.SHARED_SECONDS`), deci părțile care vin din ea (`forecast_peak` și `arriving_15m`
+  al porților) pot fi cu cel mult aproximativ o secundă plus o încărcare mai vechi decât sosirea
+  celui care întreabă; evaluarea de după ea vede datele noi.
   Așa, o evaluare mai veche nu poate scrie după una mai nouă (și șterge o problemă care există),
   iar o evaluare ține cel mult două conexiuni (tranzacția ei și citirea serviciului de acum),
   oricâte panouri ar întreba deodată: 50 de apeluri costă 2–3 evaluări. O eroare ajunge la toți
