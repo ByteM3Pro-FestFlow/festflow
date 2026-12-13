@@ -1,5 +1,5 @@
 import { VIATA, traducator } from "@/lib/agent/chat-flux";
-import { LIMITA_CORP_CHAT, TEXTE, chatDinCorp, eroare } from "@/lib/agent/rute";
+import { LIMITA_CORP_CHAT, TEXTE, chatDinCorp, eroareChat } from "@/lib/agent/rute";
 import { cereApi } from "@/lib/api/server";
 import { CALE, gresit, json, pazaScriere } from "../comun";
 
@@ -27,7 +27,7 @@ const ANTETE_FLUX = {
  */
 export async function POST(cerere: Request) {
   // Originea (403), secțiunea (404), PIN-ul (401; fiecare întrebare costă apeluri la model), apoi `Content-Length` cel
-  // mult 256 KiB (413), toate înainte de a citi corpul.
+  // mult 1 MiB (413), toate înainte de a citi corpul.
   const paza = pazaScriere(cerere, { json: true, maxCorp: LIMITA_CORP_CHAT });
   if (paza) return paza;
   const mesaje = chatDinCorp(await cerere.text());
@@ -41,7 +41,7 @@ export async function POST(cerere: Request) {
   try {
     r = await cereApi(`${CALE}/agent/chat`, semnal, JSON.stringify({ messages: mesaje }), "POST");
   } catch {
-    const { status, corp: e } = eroare("chat", oprire.signal.aborted ? { fel: "timp" } : { fel: "retea" });
+    const { status, corp: e } = eroareChat(oprire.signal.aborted ? { fel: "timp" } : { fel: "retea" });
     return json(e, status);
   } finally {
     clearTimeout(asteptare);
@@ -52,7 +52,7 @@ export async function POST(cerere: Request) {
     await r.body?.cancel().catch(() => {});
     if (r.status === 503) return json({ ok: false, cod: "indisponibil", text: TEXTE.indisponibil }, 503);
     if (r.status === 422) return gresit(400, "corp");
-    const { status, corp: e } = eroare("chat", r.status === 200 ? { fel: "forma" } : { fel: "raspuns", status: r.status });
+    const { status, corp: e } = eroareChat(r.status === 200 ? { fel: "forma" } : { fel: "raspuns", status: r.status });
     return json(e, status);
   }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LIMITA_CORP_CHAT, TEXTE, chatDinCorp, eroare, idValid, modDinCorp, regulaDinCorp, revizieDinCerere, textAgentLipsa, textParte } from "./rute.ts";
+import { LIMITA_CORP_CHAT, TEXTE, chatDinCorp, eroare, eroareChat, idValid, modDinCorp, regulaDinCorp, revizieDinCerere, textAgentLipsa, textParte } from "./rute.ts";
 
 test("doar un UUID trece drept id; nimic care poate schimba calea spre server", () => {
   assert.ok(idValid("6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90"));
@@ -85,7 +85,7 @@ test("corpul unei reguli noi: doar `text`, fără spațiile de la capete, 1..280
 test("chatul și regula nouă au textele lor pentru 404 și 409", () => {
   assert.equal(eroare("regula_noua", { fel: "raspuns", status: 409 }).corp.cod, "limita_reguli");
   assert.equal(eroare("regula_noua", { fel: "raspuns", status: 409 }).corp.text, "Sunt deja 20 de reguli. Șterge una ca să o poți salva pe aceasta.");
-  assert.equal(eroare("chat", { fel: "raspuns", status: 404 }).corp.cod, "negasit");
+  assert.equal(eroareChat({ fel: "raspuns", status: 404 }).corp.cod, "negasit");
   assert.equal(TEXTE.indisponibil, "Agentul nu este disponibil acum, deci nu poate răspunde.");
 });
 
@@ -109,3 +109,41 @@ test("paza unei scrieri: originea, secțiunea pornită, PIN-ul, apoi mărimea co
   assert.deepEqual(verificaScriere({ ...bun, pinBun: false, lungime: { valoare: "10485760", max: 200 } }), { status: 401, cod: "pin" });
 });
 
+test("chat: limita corpului lasă orice conversație permisă de contract (1 MiB), verificată din Content-Length", async () => {
+  const { verificaScriere } = await import("./rute.ts");
+  assert.equal(LIMITA_CORP_CHAT, 1024 * 1024);
+  const octeti = (s: string) => new TextEncoder().encode(s).length;
+  const doi = JSON.stringify({ mesaje: Array.from({ length: 39 }, (_, i) => ({ rol: i % 2 ? "agent" : "om", text: "ă".repeat(4000) })) });
+  const sase = JSON.stringify({ mesaje: Array.from({ length: 40 }, (_, i) => ({ rol: i % 2 ? "om" : "agent", text: "\u0001".repeat(4000) })) });
+  const bun = { altaParte: false, cuJson: true, contentType: "application/json", pornit: true, pinBun: true };
+  for (const corp of [doi, sase]) {
+    assert.ok(octeti(corp) <= LIMITA_CORP_CHAT, String(octeti(corp)));
+    assert.equal(verificaScriere({ ...bun, lungime: { valoare: String(octeti(corp)), max: LIMITA_CORP_CHAT } }), null);
+    assert.notEqual(chatDinCorp(corp), null);
+  }
+  const peste = { valoare: String(LIMITA_CORP_CHAT + 1), max: LIMITA_CORP_CHAT };
+  assert.deepEqual(verificaScriere({ ...bun, lungime: peste }), { status: 413, cod: "prea_mare" });
+  // Ordinea: PIN-ul (401) înaintea mărimii (413), fără PIN sau cu unul greșit; nimic nu se citește și nu pleacă spre API.
+  assert.deepEqual(verificaScriere({ ...bun, pinBun: false, lungime: peste }), { status: 401, cod: "pin" });
+  assert.deepEqual(verificaScriere({ ...bun, pinBun: false, lungime: { valoare: "20", max: LIMITA_CORP_CHAT } }), { status: 401, cod: "pin" });
+  assert.deepEqual(verificaScriere({ ...bun, pornit: false, pinBun: false, lungime: peste }), { status: 404, cod: "oprit" });
+});
+
+test("chat: un răspuns peste 4000 de caractere rămâne refuzat de rută", () => {
+  assert.equal(chatDinCorp(JSON.stringify({ mesaje: [{ rol: "om", text: "a" }, { rol: "agent", text: "x".repeat(4001) }, { rol: "om", text: "b" }] })), null);
+});
+
+test("chat: textele unei cereri care nu a ajuns la agent sunt ale chatului, nu ale comenzilor", () => {
+  const nuRaspunde = "Serverul nu răspunde. Întrebarea nu a ajuns la agent.";
+  assert.deepEqual(eroareChat({ fel: "raspuns", status: 404 }), { status: 404, corp: { ok: false, cod: "negasit", text: "Serverul nu are încă chatul agentului." } });
+  for (const s of [401, 403])
+    assert.deepEqual(eroareChat({ fel: "raspuns", status: s }), {
+      status: 502,
+      corp: { ok: false, cod: "acces", text: "Serverul a refuzat accesul panoului. Întrebarea nu a ajuns la agent." },
+    });
+  assert.deepEqual(eroareChat({ fel: "retea" }).corp.text, nuRaspunde);
+  assert.deepEqual(eroareChat({ fel: "timp" }), { status: 504, corp: { ok: false, cod: "timp", text: nuRaspunde } });
+  for (const s of [500, 502, 504, 418]) assert.equal(eroareChat({ fel: "raspuns", status: s }).corp.text, nuRaspunde);
+  assert.equal(eroareChat({ fel: "forma" }).corp.text, nuRaspunde);
+  for (const i of [{ fel: "retea" as const }, { fel: "raspuns" as const, status: 403 }]) assert.doesNotMatch(eroareChat(i).corp.text, /Comanda/);
+});

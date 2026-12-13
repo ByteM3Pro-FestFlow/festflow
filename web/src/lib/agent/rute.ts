@@ -55,8 +55,12 @@ export function revizieDinCerere(valoare: string | null): number | null {
   return Number(valoare);
 }
 
-/** Cât poate avea corpul unei cereri de chat, în octeți; cererea mai mare se refuză înainte de a fi citită toată. */
-export const LIMITA_CORP_CHAT = 256 * 1024;
+/**
+ * Cât poate avea corpul unei cereri de chat, în octeți; cererea mai mare se refuză înainte de a fi citită. Încape orice
+ * conversație permisă de contract: 40 de mesaje × 4000 de caractere, fiecare scris în JSON în cel mult 6 octeți
+ * (`\u0001`), plus restul JSON-ului.
+ */
+export const LIMITA_CORP_CHAT = 1024 * 1024;
 const LIMITA_MESAJE = 40;
 const LIMITA_TEXT = 4000;
 const LIMITA_REGULA = 280;
@@ -150,7 +154,7 @@ export function verificaScriere(p: {
 }
 
 /** Ce înseamnă 409 („nu se mai poate”) și 404 pentru fiecare comandă, după contract. */
-const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula" | "regula_noua" | "chat", { nu_mai_merge: string; negasit: string }> = {
+const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula" | "regula_noua", { nu_mai_merge: string; negasit: string }> = {
   accepta: { nu_mai_merge: "Decizia nu mai așteaptă acceptul: a fost respinsă sau a expirat.", negasit: "Decizia nu mai există pe server." },
   respinge: {
     nu_mai_merge: "Decizia nu mai poate fi respinsă: a fost acceptată, s-a aplicat singură sau a expirat.",
@@ -160,7 +164,6 @@ const PE_COMANDA: Record<ComandaDecizie | "mod" | "regula" | "regula_noua" | "ch
   mod: { nu_mai_merge: "Modul nu se poate schimba acum.", negasit: "Serverul nu are agentul de operațiuni." },
   regula: { nu_mai_merge: "Regula nu se poate șterge acum.", negasit: "Regula nu mai există." },
   regula_noua: { nu_mai_merge: TEXTE.limita_reguli, negasit: "Serverul nu are încă regulile agentului." },
-  chat: { nu_mai_merge: TEXTE.server, negasit: "Serverul nu are încă chatul agentului." },
 };
 
 export type Comanda = keyof typeof PE_COMANDA;
@@ -187,6 +190,24 @@ export function eroare(comanda: Comanda, iesire: Iesire): { status: number; corp
     default:
       return e(502, "server", TEXTE.server);
   }
+}
+
+/** Textele chatului când întrebarea nu a ajuns la agent: nu e o comandă, deci nu „nu s-a aplicat”. */
+export const TEXTE_CHAT = {
+  negasit: "Serverul nu are încă chatul agentului.",
+  acces: "Serverul a refuzat accesul panoului. Întrebarea nu a ajuns la agent.",
+  nu_raspunde: "Serverul nu răspunde. Întrebarea nu a ajuns la agent.",
+} as const;
+
+/** Eroarea rutei de chat când cererea spre API nu a mers (503 și 422 le tratează ruta). */
+export function eroareChat(iesire: Iesire): { status: number; corp: Eroare } {
+  const e = (status: number, cod: CodEroare, text: string) => ({ status, corp: { ok: false as const, cod, text } });
+  if (iesire.fel === "timp") return e(504, "timp", TEXTE_CHAT.nu_raspunde);
+  if (iesire.fel === "retea") return e(502, "retea", TEXTE_CHAT.nu_raspunde);
+  if (iesire.fel === "forma") return e(502, "forma", TEXTE_CHAT.nu_raspunde);
+  if (iesire.status === 404) return e(404, "negasit", TEXTE_CHAT.negasit);
+  if (iesire.status === 401 || iesire.status === 403) return e(502, "acces", TEXTE_CHAT.acces);
+  return e(502, "server", TEXTE_CHAT.nu_raspunde);
 }
 
 /** De ce lipsește o parte a paginii, pentru rândul „fără date”. 404 înseamnă că serverul nu are încă endpoint-ul. */
