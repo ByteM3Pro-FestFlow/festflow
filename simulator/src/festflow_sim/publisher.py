@@ -18,6 +18,15 @@ at most two leave in a real second, a 404 is said once and asked again every 30 
 seconds, and a picture the API refuses (422) is dropped and reported, never resent. A
 picture is whole, so dropping an older unsent one loses nothing.
 
+With `operations` the publisher also reads the backend's command queue
+(`GET /v1/simulation/commands`) on a third thread, once a real second and at once after a
+result was posted, also while the clock stands. Commands go to the control room in
+`sequence` order (`take_commands`); the control room applies each once (`inbox.py`) and
+hands its result back (`offer_command_result`), which is posted to
+`POST /v1/simulation/commands/{id}/result` until the API answers. The cursor (`after`) moves
+past a command only once its result got a final answer, so a result is never lost while the
+process lives: a network failure keeps it and tries again on the next poll.
+
 A second thread reads the puppets' targets (`GET /v1/simulation/puppets`) a few times a
 second, so that a puppet dragged in the FestFlow panel moves in the engine too. The same
 thread reads, once a minute, the favourite artists each real phone chose in the app: a
@@ -44,6 +53,11 @@ QUEUE_PATH = "/v1/queue-readings"
 OPERATIONS_PATH = "/v1/simulation/operations"
 OPERATIONS_PERIOD_S = 0.5  # at most two pictures in a real second
 OPERATIONS_MISSING_RETRY_S = 30.0  # an API without the endpoint is asked again this often
+COMMANDS_PATH = "/v1/simulation/commands"
+COMMANDS_POLL_S = 1.0  # the queue is read once a real second, and at once after a result
+COMMANDS_MIN_GAP_S = 0.1  # never two reads closer than this, even after results
+COMMANDS_MISSING_RETRY_S = 30.0  # an API without the queue is asked again this often
+COMMANDS_TIMEOUT_S = 3.0
 DROP_STATUSES = {422}  # the contract: only an unreadable batch is thrown away
 PUPPET_POLL_S = 0.2  # a drag in the panel reaches the engine well within a second
 PUPPET_TIMEOUT_S = 2.0
@@ -87,6 +101,22 @@ class Publisher:
         self._picture_missing = False  # the API answered 404: said once, retried rarely
         self._picture_errors: list[str] = []  # refused pictures, for the control room's log
         self.sent_operations = 0
+        # The command queue: read with the operations picture, never without it.
+        self.commands_enabled = self.operations_enabled
+        self._commands_inbox: list[dict] = []  # read, not yet taken by the control room
+        self._results_out: dict[str, dict] = {}  # command id -> result, not yet answered
+        self._unanswered: dict[str, int] = {}  # command id -> sequence, no final answer yet
+        self._seq_seen = 0  # the highest `sequence` read
+        self._from_zero = False  # the API refused the cursor: read from 0 once
+        self._commands_next = 0.0  # no read of the queue before this moment
+        self._commands_last = 0.0  # when the queue was last read
+        self._commands_missing = False  # the API answered 404 at 0: said once, retried rarely
+        self._commands_failing = False  # the queue's last call failed: counted once
+        self._result_gone_said = False  # a result for a command the API no longer has
+        self._command_notes: list[tuple[str, str]] = []  # (level, text) for the log
+        self._commands_wake = threading.Event()
+        self.commands_applied = 0
+        self.commands_refused = 0
         self.clock: dict | None = None
         self.reset_remote = reset_remote
         self._reset_due = False
@@ -122,6 +152,8 @@ class Publisher:
             self._thread = threading.Thread(target=self._run, name="publisher", daemon=True)
             self._thread.start()
             threading.Thread(target=self._poll_puppets, name="puppets", daemon=True).start()
+            if self.commands_enabled:
+                threading.Thread(target=self._poll_commands, name="commands", daemon=True).start()
 
     @property
     def wants_events(self) -> bool:
@@ -215,6 +247,11 @@ class Publisher:
             self._puppets.clear()
             self._puppet_seq.clear()
             self._moves.clear()
+            # The old run's commands not answered yet are read again: the control room,
+            # emptied too, refuses them with `stale_run`.
+            self._commands_inbox.clear()
+            self._results_out.clear()
+            self._result_gone_said = False
         self._wake.set()
 
     def release(self) -> None:
@@ -226,6 +263,7 @@ class Publisher:
     def close(self) -> None:
         self._stop = True
         self._wake.set()
+        self._commands_wake.set()
         if self._out is not None:
             self._out.close()
 
@@ -249,7 +287,206 @@ class Publisher:
             "puppet_moves": self.puppet_moves,
             "operations_enabled": self.operations_enabled,
             "sent_operations": self.sent_operations,
+            "commands_applied": self.commands_applied,
+            "commands_refused": self.commands_refused,
         }
+
+    # ------------------------------------------------------------------ commands
+
+    def take_commands(self) -> list[dict]:
+        """The commands read from the queue since the last call, in `sequence` order. A
+        command may come again (it stays listed until its result is stored): the control
+        room applies it once and answers with the result it kept."""
+        with self._lock:
+            commands, self._commands_inbox = self._commands_inbox, []
+        return commands
+
+    def offer_command_result(self, command_id: str, result: dict, fresh: bool = True) -> None:
+        """The result of one command, to post until the API answers. `fresh` is false for a
+        result sent again for a command read again: it is not counted twice."""
+        if not self.commands_enabled:
+            return
+        with self._lock:
+            self._results_out[command_id] = result
+            if fresh:
+                if result.get("status") == "applied":
+                    self.commands_applied += 1
+                else:
+                    self.commands_refused += 1
+        self._commands_wake.set()
+
+    def take_command_notes(self) -> list[tuple[str, str]]:
+        """What went wrong with posting results since the last call, `(level, text)`."""
+        with self._lock:
+            notes, self._command_notes = self._command_notes, []
+        return notes
+
+    def pending_results(self) -> int:
+        with self._lock:
+            return len(self._results_out)
+
+    def _cursor(self) -> int:
+        """Called with the lock held. Past every command read, except one still waiting
+        for a final answer to its result: the read starts just before the oldest such."""
+        if self._unanswered:
+            return min(self._unanswered.values()) - 1
+        return self._seq_seen
+
+    def _commands_in(self, listed: list) -> None:
+        """A page of the queue, as the API listed it: into the inbox in `sequence` order.
+        A command already waiting in the inbox is not added twice."""
+        commands = [
+            c
+            for c in listed
+            if isinstance(c, dict)
+            and isinstance(c.get("id"), str)
+            and isinstance(c.get("sequence"), int)
+            and not isinstance(c.get("sequence"), bool)
+        ]
+        commands.sort(key=lambda c: c["sequence"])
+        listed_ids = {c["id"] for c in commands}
+        with self._lock:
+            waiting = {c["id"] for c in self._commands_inbox}
+            for c in commands:
+                self._seq_seen = max(self._seq_seen, c["sequence"])
+                # Listed means pending on the API: the cursor stays before it until our
+                # result for it gets a final answer.
+                self._unanswered.setdefault(c["id"], c["sequence"])
+                if c["id"] not in waiting:
+                    self._commands_inbox.append(c)
+                    waiting.add(c["id"])
+            # Not listed any more (answered, or expired on the API) and no result of ours
+            # waiting: nothing to keep the cursor for.
+            for gone in [
+                i
+                for i in self._unanswered
+                if i not in listed_ids and i not in self._results_out and i not in waiting
+            ]:
+                del self._unanswered[gone]
+
+    def _read_commands(self, generation: int) -> None:
+        with self._lock:
+            after = 0 if self._from_zero else self._cursor()
+        try:
+            answer = self._call(
+                "GET", f"{COMMANDS_PATH}?after={after}", None, timeout=COMMANDS_TIMEOUT_S
+            )
+        except urllib.error.HTTPError as error:
+            if error.code in (404, 422) and after > 0:
+                # The API does not know this cursor (its evening was emptied): from 0.
+                with self._lock:
+                    self._from_zero = True
+                self._commands_next = 0.0
+                return
+            if error.code == 404:
+                self._commands_next = time.monotonic() + COMMANDS_MISSING_RETRY_S
+                if not self._commands_missing:
+                    self._commands_missing = True
+                    self.errors += 1
+                    self.last_error = (
+                        f"{COMMANDS_PATH}: HTTP 404, API-ul nu are încă coada de comenzi; "
+                        f"reîncerc la {COMMANDS_MISSING_RETRY_S:g} s, restul pleacă normal"
+                    )
+                    print(self.last_error, flush=True)
+                return
+            self._commands_fail(f"{COMMANDS_PATH}: HTTP {error.code}")
+            return
+        except Exception as error:  # the network: read again in a second
+            self._commands_fail(f"{COMMANDS_PATH}: {str(error)[:150]}")
+            return
+        self._commands_failing = False
+        if self._commands_missing:
+            self._commands_missing = False
+            print(f"{COMMANDS_PATH}: API-ul are acum coada de comenzi", flush=True)
+        with self._lock:
+            if generation != self._generation:
+                return  # read for the old run: the next read is for the new one
+            self._from_zero = False
+        listed = answer.get("commands") if isinstance(answer, dict) else None
+        self._commands_in(listed if isinstance(listed, list) else [])
+
+    def _commands_fail(self, text: str) -> None:
+        """A failed call to the queue: said in `last_error`, counted in `errors` once per
+        spell of failures, not once a second while the API is away."""
+        if not self._commands_failing:
+            self._commands_failing = True
+            self.errors += 1
+        self.last_error = text
+
+    def _post_results(self) -> bool:
+        """Post every result that waits. A result leaves only on a final answer: 200
+        (stored), 404 (the API's evening was emptied: dropped, said once), 409 (the API
+        holds another status: a defect somewhere) or 422 (never accepted). Anything else is
+        tried again on the next poll. Returns whether any was stored."""
+        with self._lock:
+            waiting = list(self._results_out.items())
+        stored = False
+        for command_id, result in waiting:
+            note = None
+            try:
+                self._call(
+                    "POST",
+                    f"{COMMANDS_PATH}/{urllib.parse.quote(command_id, safe='')}/result",
+                    result,
+                    timeout=COMMANDS_TIMEOUT_S,
+                )
+                stored = True
+                self._commands_failing = False
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    if not self._result_gone_said:
+                        self._result_gone_said = True
+                        note = (
+                            "warn",
+                            "Backend-ul nu mai are comanda la care răspund (seara lui a fost "
+                            "golită, HTTP 404); rezultatul nu se mai trimite",
+                        )
+                elif error.code in (409, 422):
+                    message = _server_message(error)
+                    note = (
+                        "error",
+                        f"Rezultatul unei comenzi a fost respins (HTTP {error.code}): {message}",
+                    )
+                    self.errors += 1
+                    self.last_error = f"{COMMANDS_PATH}: HTTP {error.code}: {message}"
+                    if error.code == 422:
+                        self.rejected += 1
+                else:  # 5xx, 401: this one waits for the next poll, the others go
+                    self._commands_fail(f"{COMMANDS_PATH}: rezultat, HTTP {error.code}")
+                    continue
+            except Exception as error:  # the network: every result waits for the next poll
+                self._commands_fail(f"{COMMANDS_PATH}: rezultat: {str(error)[:150]}")
+                break
+            with self._lock:
+                if self._results_out.get(command_id) is result:
+                    del self._results_out[command_id]
+                self._unanswered.pop(command_id, None)
+                if note is not None:
+                    self._command_notes.append(note)
+        return stored
+
+    def _poll_commands(self) -> None:
+        """Post the results that wait, then read the queue: once a real second, at once
+        after a result was stored (never two reads closer than COMMANDS_MIN_GAP_S), and
+        every 30 real seconds only while the API has no queue."""
+        while not self._stop:
+            pause = min(COMMANDS_POLL_S, self._commands_next - time.monotonic())
+            self._commands_wake.wait(timeout=max(0.01, pause))
+            self._commands_wake.clear()
+            if self._stop:
+                return
+            if self.waiting:
+                continue
+            with self._lock:
+                generation = self._generation
+            if self._post_results() and not self._commands_missing:
+                self._commands_next = self._commands_last + COMMANDS_MIN_GAP_S
+            now = time.monotonic()
+            if now < self._commands_next:
+                continue
+            self._commands_last = now
+            self._commands_next = now + COMMANDS_POLL_S
+            self._read_commands(generation)
 
     # ------------------------------------------------------------------ puppets
 

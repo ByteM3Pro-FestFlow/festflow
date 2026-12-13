@@ -285,8 +285,9 @@ def main(argv: list[str] | None = None) -> int:
         "--operations",
         action="store_true",
         help="with --publish: also send the operations picture (staff per post, gates, "
-        "incidents, stands, the score) to PUT /v1/simulation/operations; "
-        "FESTFLOW_OPERATIONS=1 does the same",
+        "incidents, stands, the score) to PUT /v1/simulation/operations, and apply the "
+        "backend's commands from GET /v1/simulation/commands; FESTFLOW_OPERATIONS=1 does "
+        "the same",
     )
     run_parser.add_argument(
         "--events-out",

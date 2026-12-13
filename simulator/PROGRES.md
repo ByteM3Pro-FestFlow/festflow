@@ -2,6 +2,17 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: simulatorul citește coada de comenzi și răspunde la fiecare (pasul S2, jumătatea cozii)
+
+**Stare:** gata, cu teste, în spatele aceleiași opțiuni ca tabloul operațional (`--operations` sau `FESTFLOW_OPERATIONS=1`). Motorul, scenariile, seara de aur și reperele sunt neatinse; fără opțiune nu pleacă nicio cerere spre coadă. Stă peste tabloul operațional (#305).
+
+- **Ce face:** citește `GET /v1/simulation/commands` o dată pe secundă reală (și imediat după un rezultat primit), aplică fiecare comandă o singură dată, pe firul camerei de control, și trimite `applied` cu `previous_*` sau `refused` cu un cod stabil din contract la `POST /v1/simulation/commands/{id}/result`. Și în pauză, la ora simulată de atunci. Detaliile, tabelul felurilor și al refuzurilor: `README.md`, „Coada de comenzi”.
+- **Cod:** `src/festflow_sim/inbox.py` (singurul loc care știe ambele vocabulare), `publisher.py` (firul `commands`, cursorul, rezultatele care așteaptă), `server.py` (`pull_commands`).
+- **Ce lipsește din motor, deocamdată:** ordinele pentru personal, notificările și jurnalul cu `issuer` sunt în alte taskuri. `inbox.engine_supports` le caută; până atunci `move_staff`, `release_staff` și `notify_visitors` sunt refuzate cu `unsupported_action`. Maparea lor este testată acum pe un motor de probă care le are exact cum le descriu taskurile lor; testele pe motorul real sunt scrise și se omit până ajung piesele.
+- **Protocol:** `status.publisher.commands_applied`, `commands_refused`; în jurnal, `kind: "agent"` și `kind: "human"`.
+- **Teste:** `tests/test_inbox.py`: fiecare fel aplicat, cu rezultat valid după `CommandResult`; fiecare acțiune și inversa ei aduc lumea înapoi; fiecare cod de refuz al simulatorului din contract, fără nicio schimbare în motor; numerele 1–9 ascunse; nicio etichetă de angajat în 60 de comenzi amestecate; o singură aplicare față de un API fals (citiri repetate, POST-uri picate, 404, 409, 422, cursor nevalid); răspuns în două secunde cu ceasul oprit, prin bucla reală; ordinea `sequence`; o rulare nouă; fără opțiune, nicio cerere.
+- **Față de backend-ul adevărat** (local, pe 8030): cele șapte feluri care merg azi și inversele lor, toate `applied`, cu rezultatul la 0,55–1,05 secunde de la `created_at` și tabloul cu schimbarea la cel mult 0,49 secunde după; refuzurile `unknown_place`, `unsupported_place` și `unsupported_action` la 0,06–0,57 secunde; o comandă pusă în coadă cu ceasul oprit, aplicată la 14:00:00, ora simulată de atunci. `lanes: 41` nu ajunge în coadă (backend-ul o respinge la validare). O comandă a rulării vechi pusă chiar înainte de „Repornește” a ieșit `expired`: tabloul rulării noi a ajuns înaintea citirii, deci `stale_run` nu s-a putut produce cu backend-ul adevărat (este testat pe API-ul fals).
+
 ## 13 decembrie 2026: tabloul operațional pleacă la backend (pasul S1)
 
 **Stare:** gata, cu teste, în spatele opțiunii `--operations` (sau `FESTFLOW_OPERATIONS=1`). Motorul, scenariile, seara de aur și reperele sunt neatinse; fără opțiune, simulatorul se poartă exact ca înainte.
