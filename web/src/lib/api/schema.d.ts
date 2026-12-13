@@ -1530,8 +1530,9 @@ export interface components {
          *
          *     Un telefon aflat într-o zonă de apropiere poate trimite un `approach` și fără să
          *     fi trecut un prag nou, cel mult o dată pe seară pentru fiecare zonă. Pentru
-         *     server contează ultimul `approach` al telefonului: unul fără `approach_zone_id`
-         *     îl scoate din cifrele porții spre care ducea zona.
+         *     intrarea spre care vine telefonul contează ultimul lui `approach` care numește o
+         *     zonă, trimis în seara aceea, după ultima ieșire: un `approach` de după, fără
+         *     `approach_zone_id`, îi schimbă inelul, nu și intrarea.
          */
         ApproachEvent: {
             id: components["schemas"]["Uuid"];
@@ -1731,8 +1732,8 @@ export interface components {
         /**
          * @description Publicul cu bilet aflat pe drum, pe inelele de distanță din `approach_thresholds_m`.
          *     Doar telefoanele cu bilet trimit `approach`; publicul de promenadă nu este urmărit în
-         *     afara perimetrului. Serverul știe inelul fiecărui telefon, nu și direcția: nu există
-         *     coordonate. Un telefon este pe drum cât ultimul lui semn este un `approach` trimis
+         *     afara perimetrului. Serverul știe inelul fiecărui telefon și, cu zone de apropiere în
+         *     hartă, intrarea în complex spre care vine; nu există coordonate. Un telefon este pe drum cât ultimul lui semn este un `approach` trimis
          *     după ultima ieșire și nu a intrat încă; iese din cifre la 30 de minute după ora la
          *     care trebuia să ajungă, dacă nu a intrat.
          */
@@ -1749,12 +1750,13 @@ export interface components {
             /**
              * @description Câte un element pentru fiecare intrare în complex spre care duce cel puțin o
              *     zonă de apropiere din hartă, în ordinea din hartă. Lipsește când harta nu
-             *     are zone de apropiere. Telefoanele pe drum care nu sunt în nicio zonă apar
+             *     are zone de apropiere. Telefoanele pe drum care nu au numit nicio zonă apar
              *     doar pe inele.
              *
-             *     **Cifre ascunse.** Dacă vreo intrare ar avea între 1 și 9 telefoane,
-             *     `on_the_way` este ascuns la toate, ca în `/gate-staffing`: altfel cifra
-             *     ascunsă s-ar afla prin scădere.
+             *     **Cifre ascunse.** `on_the_way` este ascuns la toate intrările dacă vreo
+             *     intrare ar avea între 1 și 9 telefoane sau dacă telefoanele pe drum care nu
+             *     au numit nicio zonă ar fi între 1 și 9, în total sau pe vreun inel: altfel
+             *     cifra ascunsă s-ar afla prin scădere, din celelalte intrări sau din inele.
              */
             gates?: components["schemas"]["ApproachGate"][];
             /**
@@ -1781,14 +1783,14 @@ export interface components {
         };
         /**
          * @description O intrare în complex și publicul cu bilet care vine spre ea: telefoanele pe drum
-         *     al căror ultim `approach` numește o zonă de apropiere legată de această intrare
-         *     (`gate_id` din hartă).
+         *     al căror ultim `approach` cu zonă numește o zonă de apropiere legată de această
+         *     intrare (`gate_id` din hartă).
          */
         ApproachGate: {
             /** @description O intrare în complex din hartă; niciodată o poartă din interior sau una de personal. */
             gate_id: components["schemas"]["Slug"];
             name?: string;
-            /** @description Oamenii aflați acum în zonele de apropiere ale intrării, care nu au intrat încă. */
+            /** @description Oamenii pe drum spre această intrare, care nu au intrat încă. */
             on_the_way: components["schemas"]["Estimate"];
         };
         /** @description Un iPhone al echipei aflat pe drum și inelul în care se află. */
