@@ -2,25 +2,15 @@
 
 // Inelele de distanță din jurul intrării (docs/05, „Inelele de distanță pe hartă”), prin ruta /api/server/inele.
 import { useEffect, useState } from "react";
+import type { components } from "./api/schema";
 import type { Estimare } from "./live";
 import type { Punct } from "./harta";
 
 /** Comutatorul „Incintă / Drum” de pe hartă. Fals îl ascunde cu totul. */
 export const INELE_DRUM = true;
 
-/**
- * Oglindește contractul `GET /v1/events/{event_id}/approach-rings`, care nu este încă în `contracts/`.
- * Când intră, tipul se ia din `api/schema.d.ts` și acesta dispare.
- */
-export type Inele = {
-  event_id: string;
-  evening: string;
-  as_of: string;
-  simulated: boolean;
-  /** De la cel mai depărtat la cel mai apropiat. `distance_m` este pragul trecut ultima oară. */
-  rings: { distance_m: number; on_the_way: Estimare; arriving_15m: Estimare }[];
-  puppets: { device_id: string; label?: string; distance_m: number; eta_seconds?: number | null }[];
-};
+/** `GET /v1/events/{event_id}/approach-rings`, cu tipul generat din contract (`ApproachRings`). */
+export type Inele = components["schemas"]["ApproachRings"];
 export type RaspunsInele = { lipsa: true } | { lipsa: false; inele: Inele };
 export type StareInele = { fel: "asteapta" } | { fel: "lipsa" } | { fel: "eroare" } | { fel: "ok"; inele: Inele };
 
