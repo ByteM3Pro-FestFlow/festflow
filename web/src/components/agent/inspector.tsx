@@ -4,16 +4,17 @@ import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import { FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { esteAngajati, eticheta, etichetaActiune, randuriRezultat, textValoare } from "@/lib/agent/flux";
-import type { ComenziAgent, Decizie } from "@/lib/agent/tipuri";
+import { esteAngajati, eticheta, etichetaActiune, etichetaSimulat, randuriRezultat, textValoare, tintaFocus } from "@/lib/agent/flux";
+import type { CeasSerii, ComenziAgent, Decizie } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
-import { ButoaneDecizie, ButonHarta, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, type LaLoc, idCard, locPeHarta, recupereazaFocus } from "./decizie-piese";
+import { ButoaneDecizie, ButonHarta, EtichetaStare, ID_FILTRU, ID_TITLU_INSPECTOR, type LaLoc, idCard, locPeHarta } from "./decizie-piese";
 
 export type PropsInspector = {
   /** Decizia aleasă în flux; `null` când nu e aleasă niciuna. */
   decizie: Decizie | null;
   comenzi: Pick<ComenziAgent, "accepta" | "respinge" | "anuleaza">;
-  oraSerii: string;
+  /** Ceasul serii pus la zi, pentru termenul unei propuneri. */
+  ceas: CeasSerii | null;
   onInchide: () => void;
   /** Arată locul deciziei pe harta panoului; fără el, inspectorul nu oferă „Arată pe hartă”. */
   onLoc?: LaLoc;
@@ -37,16 +38,19 @@ export function Inspector({ decizie, ...rest }: PropsInspector) {
   return <Detalii decizie={decizie} {...rest} />;
 }
 
-function Detalii({ decizie: d, comenzi, onInchide, onLoc }: Omit<PropsInspector, "decizie"> & { decizie: Decizie }) {
+function Detalii({ decizie: d, comenzi, ceas, onInchide, onLoc }: Omit<PropsInspector, "decizie"> & { decizie: Decizie }) {
   const radacina = useRef<HTMLDivElement>(null);
 
   // La închidere, focusul care era în inspector se întoarce pe cardul deciziei, ca tastatura să nu-și piardă locul;
-  // dacă filtrul a scos cardul din listă, pe filtru.
+  // dacă filtrul a scos cardul din listă, pe filtru. Se mută înainte ca inspectorul să dispară, deci nu trece pe <body>.
   const inchide = () => {
     const activ = document.activeElement;
     const inauntru = !activ || activ === document.body || radacina.current?.contains(activ);
+    if (inauntru) {
+      const id = tintaFocus([idCard(d.id), ID_FILTRU], (x) => document.getElementById(x) !== null);
+      if (id) document.getElementById(id)?.focus();
+    }
     onInchide();
-    if (inauntru) recupereazaFocus([idCard(d.id), ID_FILTRU]);
   };
   const laEscape = useEffectEvent((e: KeyboardEvent) => {
     if (e.key === "Escape" && !e.defaultPrevented) inchide();
@@ -80,7 +84,7 @@ function Detalii({ decizie: d, comenzi, onInchide, onLoc }: Omit<PropsInspector,
             {d.rezumat}
           </h2>
           <p className="text-xs text-muted-foreground">
-            <time className="font-mono">{d.laOra}</time> · <EtichetaStare e={eticheta(d)} />
+            <time className="font-mono">{d.laOra}</time> · <EtichetaStare e={eticheta(d, ceas)} />
           </p>
           {loc && (
             <p className="text-xs text-muted-foreground">
@@ -96,10 +100,10 @@ function Detalii({ decizie: d, comenzi, onInchide, onLoc }: Omit<PropsInspector,
 
       <div className="flex flex-col gap-4 px-(--card-spacing) text-sm">
         <div className="flex flex-col gap-1.5">
-          {d.simulat && (
+          {etichetaSimulat(d) && (
             <p className="flex items-center gap-1.5 text-xs font-medium">
               <FlaskConical aria-hidden className="size-3.5" />
-              Date simulate
+              {etichetaSimulat(d)}
             </p>
           )}
           <p className="text-muted-foreground">{d.motiv}</p>
@@ -113,7 +117,7 @@ function Detalii({ decizie: d, comenzi, onInchide, onLoc }: Omit<PropsInspector,
           </div>
         )}
 
-        <ButoaneDecizie decizie={d} comenzi={comenzi} revino={[ID_TITLU_INSPECTOR, ID_FILTRU]} alerta />
+        <ButoaneDecizie decizie={d} comenzi={comenzi} tinta={ID_TITLU_INSPECTOR} alerta />
 
         {d.dovezi.length > 0 && (
           <Sectiune titlu="Pe ce cifre">
@@ -135,7 +139,7 @@ function Detalii({ decizie: d, comenzi, onInchide, onLoc }: Omit<PropsInspector,
                     <td className={cn("py-1.5 pr-3 text-right font-medium whitespace-nowrap tabular-nums", esteAngajati(x.unitate) && "text-angajat")}>
                       {textValoare(x.cifra, x.unitate, x.vizitatori)}
                     </td>
-                    <td className="py-1.5 text-right font-mono text-xs text-muted-foreground">{x.laOra}</td>
+                    <td className="py-1.5 text-right font-mono text-xs whitespace-nowrap text-muted-foreground">{x.laOra}</td>
                   </tr>
                 ))}
               </tbody>
@@ -151,7 +155,7 @@ function Detalii({ decizie: d, comenzi, onInchide, onLoc }: Omit<PropsInspector,
                   <span>{a.text}</span>
                   <span className="text-xs">
                     <span className="text-muted-foreground">{a.treapta === "automata" ? "Se aplică automat" : "Cere acceptul omului"} · </span>
-                    <EtichetaStare e={etichetaActiune(a)} />
+                    <EtichetaStare e={etichetaActiune(a, ceas)} />
                   </span>
                 </li>
               ))}

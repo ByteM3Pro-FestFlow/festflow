@@ -17,8 +17,10 @@ type SStareAgent =
   | { fel: "indisponibil"; text: string }
   | { fel: "activ" }
   | { fel: "oprit" }
-  | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din: string };
-type SStareActiune = "propusa" | "in_executie" | "in_anulare" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata";
+  | { fel: "pauza"; motiv: "api" | "om" | "necunoscut"; text: string; din?: string }
+  | { fel: "necitit" };
+type SStareActiune =
+  | "propusa" | "in_executie" | "in_anulare" | "aplicata" | "refuzata" | "respinsa" | "anulata" | "expirata" | "esuata" | "necunoscuta";
 type STreapta = "automata" | "cu_accept";
 type SAutor = "regula" | "agent" | "om";
 type SLoc = { fel: "poarta" | "zona" | "stand" | "alee" | "incident"; id: string; nume: string };
@@ -30,7 +32,7 @@ type SActiune = {
   treapta: STreapta;
   stare: SStareActiune;
   loc: SLoc | null;
-  expiraInMin?: number;
+  expiraLaMs?: number;
   motivRefuz?: string;
   aplicataLa?: string;
   anulareRefuzata?: string;
@@ -51,6 +53,9 @@ type SDecizie = {
   simulat: boolean;
   fel: "actiune" | "fara_actiune" | "intrebare";
   intrebare?: string;
+  revizie?: number;
+  moment?: number;
+  negasita?: true;
 };
 type SPoartaPersonal = {
   id: string;
@@ -65,23 +70,28 @@ type SPoartaPersonal = {
   lipsa: number | null;
   sursa: "zone_apropiere" | "impartire" | "intrari";
   laOra: string;
-  vechimeSec: number;
+  vechimeSec: number | null;
   invechit: boolean;
 };
 type SScor = {
-  acoperireMedie: number;
-  minuteNeacoperite: number;
-  asteptareMaxSec: number;
-  minuteCoadaPorti: number;
-  incidenteRezolvate: number;
-  incidentePierdute: number;
+  acoperireMedie: number | null;
+  minuteNeacoperite: number | null;
+  asteptareMaxSec: number | null;
+  minuteCoadaPorti: number | null;
+  incidenteRezolvate: number | null;
+  incidentePierdute: number | null;
   raspunsMediuSec: number | null;
-  serviti: number;
-  renuntari: number;
-  intrati: number;
-  mutari: number;
+  serviti: number | null;
+  renuntari: number | null;
+  intrati: number | null;
+  mutari: number | null;
 };
-type STreiScoruri = { laOra: string; acum: SScor | null; referinte: { faraDispecer: SScor; doarDispecer: SScor } | null };
+type STreiScoruri = {
+  laOra: string;
+  acum: SScor | null;
+  referinte: { faraDispecer: SScor; doarDispecer: SScor } | null;
+  vechi?: boolean;
+};
 type SRegula = { id: string; text: string; adaugataLa: string };
 type STablouAgent = {
   mod: SModAgent;
@@ -91,9 +101,29 @@ type STablouAgent = {
   scor: STreiScoruri | null;
   reguli: SRegula[];
   oraSerii: string;
+  ceas: SCeasSerii | null;
   simulat: boolean;
+  faraDate: Partial<Record<SParteTablou, string>>;
+  deciziiTaiate: boolean;
+  necitite: string[];
+  modInZbor: SModAgent | null;
+  reguliInZbor: string[];
+  cerePin: boolean | null;
 };
-type SRaspuns = { ok: true } | { ok: false; mesaj: string };
+type SParteTablou = "decizii" | "porti" | "scor" | "reguli";
+type SCeasSerii = { acumMs: number; viteza: number; merge: boolean };
+type SParte<D> = { ok: true; date: D } | { ok: false; text: string; neimplementat?: true };
+type SInstantaneuAgent = {
+  ceas: SCeasSerii | null;
+  simulat: boolean | null;
+  agent?: SParte<{ mod: SModAgent; stare: SStareAgent }>;
+  decizii?: SParte<{ decizii: SDecizie[]; revizie: number; necitite: string[] }>;
+  porti?: SParte<SPoartaPersonal[]>;
+  scor?: SParte<STreiScoruri | null>;
+  reguli?: SParte<SRegula[]>;
+  cerePin?: boolean;
+};
+type SRaspuns = { ok: true } | { ok: false; mesaj: string; anulat?: true; revizie?: number };
 type SComenziAgent = {
   accepta(decizieId: string): Promise<SRaspuns>;
   respinge(decizieId: string): Promise<SRaspuns>;
@@ -120,6 +150,10 @@ const verificari = [
   egal<Egal<T.TreiScoruri, STreiScoruri>>(),
   egal<Egal<T.Regula, SRegula>>(),
   egal<Egal<T.TablouAgent, STablouAgent>>(),
+  egal<Egal<T.ParteTablou, SParteTablou>>(),
+  egal<Egal<T.CeasSerii, SCeasSerii>>(),
+  egal<Egal<T.Parte<number>, SParte<number>>>(),
+  egal<Egal<T.InstantaneuAgent, SInstantaneuAgent>>(),
   egal<Egal<T.Raspuns, SRaspuns>>(),
   egal<Egal<T.ComenziAgent, SComenziAgent>>(),
 ];
@@ -142,6 +176,10 @@ const NUME = [
   "TreiScoruri",
   "Regula",
   "TablouAgent",
+  "ParteTablou",
+  "CeasSerii",
+  "Parte",
+  "InstantaneuAgent",
   "Raspuns",
   "ComenziAgent",
 ];

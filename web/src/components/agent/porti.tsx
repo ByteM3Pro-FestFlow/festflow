@@ -1,4 +1,5 @@
 import { Card } from "@/components/ui/card";
+import { textFaraDate } from "@/lib/agent/text";
 import { type Ton, aspectPoarta, esteCuvant, linieCoada, textAngajati, textLipsa, textSosiri, textSursa } from "@/lib/agent/porti";
 import type { PoartaPersonal } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
@@ -6,6 +7,8 @@ import { cn } from "@/lib/utils";
 export type PropsPorti = {
   porti: PoartaPersonal[];
   oraSerii: string;
+  /** De ce serverul nu a dat necesarul pe porți; atunci cardul spune „fără date”, nu „nicio poartă”. */
+  faraDate?: string;
 };
 
 const TON: Record<Ton, string> = {
@@ -62,7 +65,7 @@ function Poarta({ p }: { p: PoartaPersonal }) {
 }
 
 /** Personalul fiecărei porți publice față de câți vizitatori sosesc acolo în următoarele 15 minute. */
-export function CarduriPorti({ porti }: PropsPorti) {
+export function CarduriPorti({ porti, faraDate }: PropsPorti) {
   return (
     <section aria-labelledby="porti-titlu" className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline gap-x-2 px-1">
@@ -71,7 +74,11 @@ export function CarduriPorti({ porti }: PropsPorti) {
         </h2>
         <p className="text-xs text-muted-foreground">sosiri în următoarele 15 minute</p>
       </div>
-      {porti.length === 0 ? (
+      {faraDate !== undefined ? (
+        <Card size="sm" className="px-3.5 py-2.5">
+          <p className="text-sm text-muted-foreground">{textFaraDate("Porți", faraDate)}</p>
+        </Card>
+      ) : porti.length === 0 ? (
         <Card size="sm" className="px-3.5 py-2.5">
           <p className="text-sm text-muted-foreground">Nicio poartă în tabloul operațional.</p>
         </Card>

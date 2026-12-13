@@ -89,3 +89,45 @@ test("formatele nu arată niciodată „NaN”, o cifră negativă care nu poate
   assert.equal(textMinuteOm(-0), "0 min-om");
   assert.equal(textDurata(-0), "0 s");
 });
+
+test("o parte fără date: ce, apoi motivul, cu un singur punct", async () => {
+  const { textFaraDate } = await import("./text.ts");
+  assert.equal(textFaraDate("Porți", "serverul nu răspunde"), "Porți: fără date, serverul nu răspunde.");
+  assert.equal(textFaraDate("Porți", "serverul nu răspunde."), "Porți: fără date, serverul nu răspunde.");
+});
+
+test("câte decizii așteaptă acceptul, cu pluralul românesc", async () => {
+  const { textDeciziiAsteapta } = await import("./text.ts");
+  const asteptat: [number, string][] = [
+    [1, "1 decizie așteaptă acceptul"],
+    [2, "2 decizii așteaptă acceptul"],
+    [19, "19 decizii așteaptă acceptul"],
+    [20, "20 de decizii așteaptă acceptul"],
+    [21, "21 de decizii așteaptă acceptul"],
+    [100, "100 de decizii așteaptă acceptul"],
+    [101, "101 decizii așteaptă acceptul"],
+    [119, "119 decizii așteaptă acceptul"],
+    [120, "120 de decizii așteaptă acceptul"],
+  ];
+  for (const [n, text] of asteptat) assert.equal(textDeciziiAsteapta(n), text, String(n));
+  assert.equal(textDeciziiAsteapta(0), "");
+});
+
+test("deciziile care nu au putut fi citite și lista tăiată, în cuvinte", async () => {
+  const { textNecitite, textTaiate } = await import("./text.ts");
+  assert.equal(textNecitite(0), "");
+  assert.equal(textNecitite(1), "O decizie nu a putut fi citită.");
+  assert.equal(textNecitite(2), "2 decizii nu au putut fi citite.");
+  assert.equal(textNecitite(21), "21 de decizii nu au putut fi citite.");
+  assert.equal(textTaiate(200), "Se arată cele mai noi 200 de decizii.");
+});
+
+test("−0 se arată ca 0, nu „-0”, pe fiecare drum al unei cifre", async () => {
+  const { procentIntreg, textDurata, textNumar } = await import("./text.ts");
+  assert.ok(Object.is(procentIntreg(-0.004), 0));
+  assert.ok(Object.is(procentIntreg(-0), 0));
+  assert.equal(textNumar(-0), "0");
+  assert.equal(textDurata(-0), "0 s");
+  assert.equal(textProcent(-0), "0%");
+  assert.equal(textCifra({ fel: "valoare", n: -0 }, "oameni"), "0 oameni");
+});

@@ -2,7 +2,7 @@
 // trimis agentul fiecărui loc. Totul e pur; harta vine ca parametru, fiindcă `lib/harta.ts` citește un `.geojson` pe
 // care testele nu îl pot încărca (în aplicație, `CATALOG_HARTA` din `catalog-harta.ts`).
 import type { Selectie } from "../simulator";
-import { textAngajati } from "./flux.ts";
+import { textAngajati } from "./cuvinte.ts";
 import type { Decizie, Loc, StareActiune } from "./tipuri";
 
 /**
