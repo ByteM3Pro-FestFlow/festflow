@@ -164,7 +164,10 @@ for _section, _names in {
         "zone_people zone_staff zone_closed zone_capacity zone_pull zone_in zone_out "
         "dwell_sum dwell_n zone_gate edge_n edge_closed _dist _next arena _zone_centroids"
     ),
-    "staff": ("staff_list edge_stewards needs _need_since decisions dispatch_score _gate_joined"),
+    "staff": (
+        "staff_list edge_stewards needs _need_since decisions dispatch_score _gate_joined "
+        "orders staff_order"
+    ),
     "challenges": "challenges _challenge_seq incidents _incident_seq network_down",
     "stands": (
         "q_len q_arrivals q_served q_abandoned q_nearby q_max_wait q_credit q_servers "

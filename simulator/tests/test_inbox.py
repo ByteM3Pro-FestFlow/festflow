@@ -525,6 +525,32 @@ def test_without_the_pieces_staff_and_notify_are_unsupported_for_now():
             assert "personal" in result["reason"]["message"]
 
 
+def test_describing_a_malformed_action_never_raises():
+    """The log line and the page describe whatever the queue holds: fields of a type the
+    contract does not allow get a neutral text, and the command itself is refused."""
+    e = make("teren-gol")
+    broken = [
+        {"kind": "move_staff", "role": ["gate"], "count": 1, "to": {"kind": "gate", "id": "x"}},
+        {"kind": "move_staff", "role": "gate", "count": 1, "to": {"kind": [], "id": {}}},
+        {"kind": "move_staff", "role": {"a": 1}, "count": [], "to": [], "from": {"kind": {}}},
+        {"kind": "set_gate_lanes", "gate_id": ["poarta-est"], "lanes": 3},
+        {"kind": "set_zone_closed", "zone_id": {"x": 1}, "closed": True},
+        {"kind": "notify_visitors", "target": {"kind": [1], "id": [2]}, "message": 5},
+        {"kind": ["x"]},
+        [],
+        None,
+    ]
+    for action in broken:
+        text = inbox.describe(e, action)
+        assert isinstance(text, str) and text
+        c = command(action) if isinstance(action, dict) else {"id": "x", "action": action}
+        before = state(e)
+        result = inbox.apply(e, c, RUN)
+        assert result["status"] == "refused" and state(e) == before
+        level, kind, line = inbox.log_entry(e, c, result)
+        assert level == "warn" and isinstance(line, str) and line
+
+
 # ---------------------------------------------------------------------- 2. undo round trip
 
 

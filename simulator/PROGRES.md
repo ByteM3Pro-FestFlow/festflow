@@ -2,6 +2,21 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: ordine pentru personal în motor (`staff_send`, `staff_free`)
+
+**Stare:** gata, cu teste. `move_staff` și `release_staff` din coada de comenzi se aplică acum în motor; înainte erau refuzate cu `unsupported_action`.
+
+- **Comenzile:** `staff_send` (rol, număr 1–20, destinație, opțional plecare, id-ul ordinului) alege oamenii, îi fixează și îi trimite; `staff_free` îi eliberează pe cei pe care ordinul îi mai ține. Sunt în `engine/orders.py` (`OrdersMixin`). Totul sau nimic: un ordin refuzat lasă amprenta stării neschimbată.
+- **Cine e liber:** o singură regulă în motor (`free_staff`), aceeași cu a tabloului operațional; `tests/test_orders.py` le compară pe toată `seara-provocari`, cu dispecerul pornit și oprit.
+- **Locuri:** poartă, zonă, alee, provocare cu oameni (`incident-<id>`). Un medic poate aștepta într-o zonă. Abatere de la planul inițial: tabelul rolurilor pe fel de loc este scris în `orders.py`, iar un test îl ține egal cu rolurile pe care le trimite dispecerul, plus medicul în zonă.
+- **Refuzuri:** `CommandError` are acum `code` (implicit `invalid_command`); codurile ordinelor sunt `out_of_range`, `unknown_place`, `unsupported_place`, `no_staff_available`, `unreachable`, `post_locked`, `conflict`, `nothing_to_release`, `finished`. Mesajele spun locul, rolul și numerele, niciodată un om.
+- **Fixarea se termină singură:** la sfârșitul provocării la care a trimis ordinul, la ieșirea din tură, la o mutare sau eliberare de mână, la sfârșitul serii.
+- **Citiri noi:** `staffing.free`, `staffing.orders`, `staff[].order` (`PROTOCOL.md`). Verificarea `staffing` numără și oamenii ținuți de ordine.
+- **Ce nu s-a schimbat:** o seară fără ordine. Seara de aur și reperele trec neatinse.
+- **Teste:** `tests/test_orders.py` (46): regula celor liberi, alegerea după drum, fiecare cod de refuz cu starea neschimbată, plecarea dintr-un post, provocarea rezolvată de oamenii trimiși prin ordin cu dispecerul oprit, medicul care așteaptă în zonă și răspunde în 0 s, eliberarea cu dispecerul pornit și oprit, o seară întreagă cu 30 de ordine, repetată cu aceeași amprentă.
+- **Testele rulează în paralel:** `pytest-xdist`, un proces pe nucleu și un fișier de teste pe proces (`addopts` din `pyproject.toml`). Suita ajunsese la 18–19 minute în CI, la limita de 20 a jobului, iar prima rulare a acestui PR a fost oprită la limită. Pe laptop: 649 s pe rând, 357 s pe două procese, 222 s pe toate nucleele, cu aceleași rezultate.
+- **Ce lipsește:** pagina nu arată încă ordinele; jurnalul cu cine a dat comanda și notificările către vizitatori sunt taskuri separate.
+
 ## 13 decembrie 2026: seara agentului, scenariul `seara-agent` (parte din #134)
 
 **Stare:** gata, cu teste. Motorul, scorul, celelalte scenarii, seara de aur și reperele existente sunt neatinse. `seara-demo` a rămas cum era; momentul cerut de #134 stă acum în `seara-agent`, seara pe care rulează demo-ul.

@@ -205,6 +205,18 @@ Fiecare mutare apare în jurnal cu motivul ei, de exemplu „Trimit Securitate 4
 
 Numerele din textele dispecerului (jurnal, nevoi, provocări) au virgulă zecimală.
 
+### Ordine pentru personal
+
+Camera de control mută oamenii unul câte unul. Agentul de operațiuni nu vede oameni, ci roluri și numere: „doi oameni de poartă la Acces rapid Vest”. Pentru el sunt două comenzi ale motorului, în `engine/orders.py`: `staff_send` (rol, număr, destinație, opțional de unde) și `staff_free` (ordinul). Coada de comenzi le cheamă pentru `move_staff` și `release_staff`.
+
+- **Cine poate fi luat.** Fără plecare, doar oamenii liberi: nefixați, fără provocare, în patrulare sau ajunși la un post peste ce cere nevoia lui. Este aceeași regulă care dă `staff_pool.free` din tabloul operațional și `staffing.free` din camera de control; un test le compară pe toată seara. Cu plecare, doar cei cu postul acolo: întâi cei nefixați, apoi cei ținuți de un ordin mai vechi. Cei fixați de mână nu se iau, iar dintr-o poartă cu așteptarea peste țintă nu pleacă nimeni.
+- **Cine pleacă.** Cei care ajung cel mai repede, apoi id-ul cel mai mic. Niciun număr la întâmplare: o seară fără ordine este aceeași ca înainte, iar aceleași ordine la aceleași ore dau aceeași seară.
+- **Totul sau nimic.** Un ordin refuzat nu schimbă nimic; refuzul are un cod stabil și un text fără numele vreunui om.
+- **Unde.** O poartă, o zonă, o alee sau o provocare la care se răspunde cu oameni. Un medic poate fi trimis să aștepte într-o zonă: nu acoperă nicio nevoie acolo, dar este aproape când se întâmplă ceva (momentul `medical` din `seara-agent`).
+- **Când se termină.** La `staff_free`, la sfârșitul provocării la care i-a trimis ordinul, când omul iese din tură, când camera de control îl mută sau îl eliberează de mână și la sfârșitul serii.
+
+Câmpurile, răspunsurile și codurile de refuz sunt în `PROTOCOL.md`, „Ordine pentru personal”.
+
 ### Senzorii din incintă
 
 Unitatea reală din `sensors/` are două moduri, iar simulatorul le are pe amândouă, ca senzori virtuali:
@@ -463,7 +475,7 @@ Un `after` pe care backend-ul nu îl recunoaște (404 sau 422) face ca citirea s
 
 Înaintea oricărei acțiuni: o comandă cu `run_id` al altei rulări este refuzată cu `stale_run` (fără `run_id` se aplică); după sfârșitul serii, `finished`; un `kind` necunoscut, `unsupported_action`. Orice alt refuz al motorului este `invalid_command`, cu mesajul lui. Un refuz nu schimbă nimic. Mesajele au cel mult 300 de caractere și nu numesc niciun angajat: un mesaj al motorului care ar numi unul este înlocuit cu un text neutru. O eroare a motorului care nu este un refuz se scrie în jurnal ca `error` și primește `invalid_command`, cu un mesaj neutru; camera de control merge mai departe.
 
-**Ce lipsește încă din motor.** Ordinele pentru personal (`staff_send`, `staff_free`, codurile de refuz ale motorului), notificările (`notify`) și jurnalul cu `issuer` sunt construite în alte taskuri. `inbox.engine_supports(engine)` le caută în motor și este singurul loc care întreabă. Până ajung, `move_staff`, `release_staff` și `notify_visitors` sunt refuzate cu `unsupported_action` și un mesaj în română, iar motorul primește comanda fără cine a cerut-o. Refuzurile celor șapte feluri care merg azi sunt verificate de simulator înainte de a chema motorul, nu deduse din textul lui.
+**Ce lipsește încă din motor.** Ordinele pentru personal sunt în motor (`staff_send`, `staff_free`, cu codurile lor de refuz; vezi „Ordine pentru personal”), deci `move_staff` și `release_staff` se aplică. Notificările (`notify`) și jurnalul cu `issuer` sunt construite în alte taskuri. `inbox.engine_supports(engine)` le caută în motor și este singurul loc care întreabă. Până ajung, `notify_visitors` este refuzată cu `unsupported_action` și un mesaj în română, iar motorul primește comanda fără cine a cerut-o. Refuzurile celor șapte feluri care nu țin de personal sunt verificate de simulator înainte de a chema motorul, nu deduse din textul lui.
 
 **În pauză și după o repornire.** Cât ceasul stă, comenzile se aplică la ora simulată de atunci (`applied_at`), iar efectul se vede când ceasul pornește; tabloul nou pleacă imediat. „Repornește” (o rulare nouă, alt `run_id`) golește comenzile citite, rezultatele netrimise și rezultatele ținute minte; comenzile rulării vechi care mai apar în coadă sunt refuzate cu `stale_run`. În practică backend-ul le expiră deja când primește tabloul rulării noi, înainte ca simulatorul să le citească.
 
@@ -486,6 +498,7 @@ Cele două culori ale celor care emit comenzi sunt două nume noi în `style.css
 
 ```bash
 uv run pytest                           # testele, inclusiv seara de aur
+uv run pytest -n 0                      # aceleași teste, pe rând, într-un singur proces
 uv run ruff check . && uv run ruff format --check .
 node tools/ui_smoke.mjs                 # verifică protocolul pe un server pornit
 node tools/ui_smoke.mjs ws://127.0.0.1:8765/ws --agent=full   # cere fila Agent completă (machetă: tools/mock_server.py)

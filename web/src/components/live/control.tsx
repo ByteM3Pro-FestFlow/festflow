@@ -602,7 +602,7 @@ export function Control({
           >
             <label className="flex flex-1 flex-col gap-1 text-sm">
               PIN-ul operatorului, apoi repetă comanda
-              <input type="password" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} className={CAMP} />
+              <input type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} value={pin} onChange={(e) => setPin(e.target.value)} className={CAMP} />
             </label>
             <Button type="submit" className="h-11">
               Salvează
