@@ -31,6 +31,7 @@ import numpy as np
 from . import settings as settings_mod
 from .autowalk import AutoWalkMixin
 from .dispatch import DispatchMixin
+from .notify import NotifyMixin
 from .observe import ObserveMixin
 from .orders import OrdersMixin
 from .phones import PhoneMixin
@@ -287,7 +288,9 @@ def travel_seconds(distance_m: float) -> float:
     return 300.0 + near / 5.5 + mid / 12.5 + far / 19.5
 
 
-class Engine(PhoneMixin, ObserveMixin, DispatchMixin, OrdersMixin, QueueMixin, AutoWalkMixin):
+class Engine(
+    PhoneMixin, ObserveMixin, DispatchMixin, OrdersMixin, QueueMixin, NotifyMixin, AutoWalkMixin
+):
     _ev_autowalk = EV_AUTOWALK
 
     # The last five kilometres, one ring per kilometre (docs/05-localizare-geofencing.md).
@@ -384,6 +387,7 @@ class Engine(PhoneMixin, ObserveMixin, DispatchMixin, OrdersMixin, QueueMixin, A
         self._init_dispatch()
         self._init_orders()
         self._init_queues()
+        self._init_notify()
         self._init_autowalk()
 
         self._refresh_routes()

@@ -26,6 +26,8 @@
   {"t": 10000, "command": {"cmd": "gate", "id": "poarta-est", "open": false}},
   {"t": 10900.5, "command": {"cmd": "gate", "id": "poarta-est", "open": true}},
   {"t": 11000, "command": {"cmd": "zone", "id": "beraria", "closed": true}},
+  {"t": 11400.25, "command": {"cmd": "notify", "audience": {"zone": "food-corner"}, "suggest": {"zone": "muzeul-planetelor"}, "text": "Muzeul Planetelor este liber acum"}},
+  {"t": 11700, "command": {"cmd": "notify", "audience": {"all": true}, "text": "Doar o informare"}},
   {"t": 12000, "command": {"cmd": "zone", "id": "beraria", "closed": false}},
   {"t": 12500, "as": "evacuation", "command": {"cmd": "incident", "kind": "evacuate", "zone_id": "sala-comedie"}},
   {"t": 13100.3, "command": {"cmd": "incident", "kind": "clear", "id": "$evacuation.id"}},

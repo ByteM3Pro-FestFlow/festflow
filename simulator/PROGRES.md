@@ -2,6 +2,20 @@
 
 Jurnalul de lucru al domeniului `simulator/`. Cele mai noi intrări sunt sus.
 
+## 13 decembrie 2026: vizitatorii reacționează la o notificare (`notify`, prima parte din #240)
+
+**Stare:** gata pentru zone, cu teste. `notify_visitors` din coada de comenzi se aplică acum în motor.
+
+- **Comanda:** `notify` cu `audience` (zonă, stand, intrare, regiune sau toată incinta), opțional `suggest` (o zonă sau un stand dintr-o zonă), `share`, `text`. Este în `engine/notify.py` (`NotifyMixin`).
+- **Cine este atins:** doar vizitatorii cu aplicația din locul ales. Fără propunere este doar o informare: nu se trage niciun număr și nu se mișcă nimeni.
+- **Cine reacționează:** o tragere pe grup atins, din `notify_rng` (generator separat); sub 35% implicit, grupul merge în zona propusă dacă poate. Nu pleacă cei dirijați de mână, cei care pleacă acasă, cei pe care zona nu îi primește și fanii cu concertul în curs sau în următoarele 30 de minute. Cei care merg rămân oameni liberi.
+- **Măsurat** pe `seara-provocari` la 20:30, notificare către toată incinta cu Muzeul Planetelor propus: 1.038 de telefoane atinse, 159 de grupuri (454 de oameni) pleacă; în muzeu sunt 306 oameni înainte și în jur de 790 după 8 minute.
+- **Refuzuri cu cod:** `unknown_place`, `unsupported_place`, `conflict`, `out_of_range`, `finished`, altfel `invalid_command`; un refuz nu schimbă nimic și nu trage niciun număr.
+- **Amprenta:** `notify_rng`, `notifications` și `_notify_seq` au secțiunea lor în `engine/digest.py`; scriptul de determinism are două notificări.
+- **Cititorul de comenzi:** limita textului este 180, ca în contract.
+- **Teste:** `tests/test_notify.py` (37): cine este atins pentru fiecare fel de audiență, doar aplicația (seara fără telefoane este aceeași cu și fără notificare), partea 0, 1 și cea implicită, o tragere pe grup atins, cei dirijați și cei care pleacă, fanii, zona fără bilet, fiecare refuz cu starea neschimbată, aceeași notificare de două ori dă aceeași seară.
+- **Ce lipsește din #240:** propunerea unei alte intrări (mutarea grupurilor între porți), scurtarea pe loc a cozilor de la standuri (`redirected`), setările pentru partea care reacționează și `status.notifications`. Momentul `zona` din `seara-agent` are acum răspuns: răspunsul scris de mână trimite la 22:11 o notificare către toată incinta cu Muzeul Planetelor propus (1.838 de telefoane, 217 grupuri, 654 de oameni pe sămânța 12); la 22:25 în muzeu sunt 747 de oameni față de 99 cu dispecerul singur, iar panoul nu îl mai listează din 22:18. Cifrele răspunsului scris de mână din `README.md` sunt remăsurate.
+
 ## 13 decembrie 2026: ordine pentru personal în motor (`staff_send`, `staff_free`)
 
 **Stare:** gata, cu teste. `move_staff` și `release_staff` din coada de comenzi se aplică acum în motor; înainte erau refuzate cu `unsupported_action`.

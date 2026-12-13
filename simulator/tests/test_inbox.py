@@ -37,7 +37,7 @@ import pytest
 
 from festflow_sim import inbox
 from festflow_sim import publisher as publisher_mod
-from festflow_sim.engine import CommandError
+from festflow_sim.engine import CommandError, notify
 from festflow_sim.engine.core import STAFF
 from festflow_sim.operations import build_picture
 from festflow_sim.publisher import COMMANDS_PATH, OPERATIONS_PATH, Publisher
@@ -466,10 +466,10 @@ def test_notify_audiences(target, audience):
 
 def test_notify_text_is_cut_to_what_the_engine_takes():
     e = stub()
-    text = "Ă" * 180  # the contract allows 180, the engine's `notify` keeps 140
+    text = "Ă" * 200  # the contract and the engine's `notify` both stop at 180
     action = {"kind": "notify_visitors", "target": {"kind": "zone", "id": "arena"}, "message": text}
     assert inbox.apply(e, command(action), RUN)["status"] == "applied"
-    assert len(e.calls[-1][0]["text"]) <= inbox.NOTIFY_TEXT_MAX
+    assert len(e.calls[-1][0]["text"]) == inbox.NOTIFY_TEXT_MAX == notify.TEXT_MAX == 180
 
 
 @pytest.mark.skipif(

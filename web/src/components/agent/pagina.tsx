@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FlaskConical } from "lucide-react";
+import { createPortal } from "react-dom";
+import { FlaskConical, MessageCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { tintaFocus } from "@/lib/agent/flux";
 import { TEXT_FARA_PIN } from "@/lib/agent/mod";
 import { useAgent } from "@/lib/agent/use-agent";
-import type { LaLoc } from "./decizie-piese";
+import { chat } from "@/lib/agent/use-chat";
+import { ChatAgent, ID_CHAT } from "./chat";
+import { ID_FILTRU, type LaLoc, idCard } from "./decizie-piese";
 import { FluxDecizii } from "./flux";
 import { Inspector } from "./inspector";
 import { ModAgent } from "./mod";
@@ -42,6 +47,34 @@ export function PaginaAgent({
   const setDecizieAleasa = onDecizieAleasa ?? setAleasaAici;
   const decizie = tablou.decizii.find((d) => d.id === decizieAleasa) ?? null;
 
+  // Chatul și inspectorul nu se văd deodată: o decizie aleasă închide chatul, chatul deschis închide inspectorul.
+  // Conversația rămâne în `use-chat.ts`.
+  const [chatDeschis, setChatDeschis] = useState(false);
+  const butonChat = useRef<HTMLButtonElement>(null);
+  const alege = (id: string | null) => {
+    setDecizieAleasa(id);
+    if (id !== null) setChatDeschis(false);
+  };
+  /** O decizie citată în chat: focusul pe cardul ei din flux (sau pe filtru, dacă filtrul l-a ascuns). */
+  const laDecizieCitata = (id: string) =>
+    requestAnimationFrame(() => {
+      const tinta = tintaFocus([idCard(id), ID_FILTRU], (x) => document.getElementById(x) !== null);
+      if (tinta) document.getElementById(tinta)?.focus();
+    });
+
+  // Omul părăsește pagina (altă adresă, nu altă secțiune): ce e în zbor în chat se oprește, conversația se uită.
+  // Next.js poate păstra pagina ascunsă (cu starea ei) și o arată din nou la „Înapoi”: sertarul revine închis.
+  useEffect(
+    () => () => {
+      setTimeout(() => {
+        if (window.location.pathname.startsWith("/admin")) return;
+        chat.paraseste();
+        setChatDeschis(false);
+      }, 0);
+    },
+    [],
+  );
+
   // Înălțimea barei modului (crește cu pauza, confirmarea sau o eroare): coloana din dreapta se lipește sub ea.
   const pagina = useRef<HTMLDivElement>(null);
   const bara = useRef<HTMLDivElement>(null);
@@ -76,7 +109,32 @@ export function PaginaAgent({
         ref={bara}
         className="min-w-0 lg:sticky lg:top-(--bara-sus) lg:z-20 lg:col-span-2 lg:row-start-2 lg:-my-3 lg:bg-background lg:py-3"
       >
-        <ModAgent mod={tablou.mod} stare={tablou.stare} onMod={comenzi.schimbaModul} inZbor={tablou.modInZbor} />
+        <ModAgent
+          mod={tablou.mod}
+          stare={tablou.stare}
+          onMod={comenzi.schimbaModul}
+          inZbor={tablou.modInZbor}
+          langaComutator={
+            <Button
+              ref={butonChat}
+              variant="secondary"
+              aria-expanded={chatDeschis}
+              aria-controls={ID_CHAT}
+              className="h-10 shrink-0 motion-reduce:transition-none motion-reduce:active:scale-100 sm:h-8"
+              onClick={() => {
+                if (chatDeschis) {
+                  setChatDeschis(false);
+                  return;
+                }
+                setDecizieAleasa(null);
+                setChatDeschis(true);
+              }}
+            >
+              <MessageCircle aria-hidden />
+              Întreabă agentul
+            </Button>
+          }
+        />
         {/* Doar când serverul panoului spune că nu are PIN; până la prima citire nu se știe și nu apare. */}
         {tablou.cerePin === false && <p className="mt-1.5 px-1 text-xs text-muted-foreground">{TEXT_FARA_PIN}</p>}
       </div>
@@ -94,7 +152,7 @@ export function PaginaAgent({
             <FluxDecizii
               decizii={tablou.decizii}
               aleasa={decizieAleasa}
-              onAlege={setDecizieAleasa}
+              onAlege={alege}
               comenzi={comenzi}
               ceas={tablou.ceas}
               faraDate={tablou.faraDate.decizii}
@@ -116,8 +174,25 @@ export function PaginaAgent({
           </div>
         </>
       )}
-      {/* Fereastra PIN-ului operatorului, pentru scrierile spre agent; se deschide doar când serverul cere PIN. */}
-      <DialogPin />
+      <ChatAgent
+        deschis={chatDeschis}
+        onInchide={() => setChatDeschis(false)}
+        buton={butonChat}
+        decizii={tablou.decizii}
+        agentIndisponibil={tablou.stare.fel === "indisponibil" || tablou.stare.fel === "oprit" || tablou.mod === "oprit"}
+        onDecizie={laDecizieCitata}
+      />
+      {/*
+        Fereastra PIN-ului operatorului, pentru scrierile spre agent și întrebările din chat; se deschide doar când
+        serverul cere PIN. Stă direct în <body>, lângă sertarul de chat, ca pagina făcută inertă de sertar sub 1024 px
+        să nu o facă și pe ea inertă.
+      */}
+      {createPortal(
+        <div className="hig" data-sare-inert="">
+          <DialogPin />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

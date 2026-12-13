@@ -19,6 +19,8 @@ export type Salut = {
   run_id: number; scenario: string; scenarios: { id: string; name: string; description: string }[]; settings: Setare[];
   lineup: { performance_id: string; name: string }[]; staff_roles: { id: string; name: string }[]; challenges?: FelProvocare[];
   map: { gates: { id: string; x: number; y: number }[] };
+  /** Momentele de urmărit ale scenariului, în secunde simulate; lipsesc la un simulator mai vechi. Se citesc cu `citesteMomente`. */
+  moments?: { id: string; title: string; text: string; start_t: number; end_t: number }[];
 };
 export type ZonaSim = { id: ZonaId; people: number; capacity: number; closed: boolean; pull: number; in_5m: number; out_5m: number };
 export type PoartaSim = {
@@ -35,7 +37,7 @@ export type Provocare = {
   deadline_t: number | null; progress: number; text: string;
 };
 export type StareSim = {
-  t: number; mode: "auto" | "manual";
+  t: number; mode: "auto" | "manual"; run_id?: number;
   clock: { running: boolean; speed: number; local: string; finished: boolean };
   totals: { people: number; inside: number; approaching: number; queued: number; departed: number; staff: number; held: number };
   zones: ZonaSim[]; gates: PoartaSim[]; paths: { id: string; n: number; closed: boolean; density: number }[];

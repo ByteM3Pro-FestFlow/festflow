@@ -6,6 +6,7 @@ import { arePin, pinBun } from "@/lib/api/simulator";
 import { creeazaAvertismente } from "@/lib/agent/avertismente";
 import { agentPornit } from "@/lib/agent/flag";
 import { decizieDinApi } from "@/lib/agent/din-api";
+import { jsonMarginit } from "@/lib/agent/json-marginit";
 import { numeLoc } from "@/lib/agent/nume-loc";
 import { COMENZI, type Comanda, type ComandaDecizie, type Eroare, type Iesire, TEXTE, eroare, idValid, verificaScriere } from "@/lib/agent/rute";
 
@@ -21,7 +22,8 @@ export async function cere(
 ): Promise<{ iesire: Iesire; date: unknown }> {
   try {
     // Fără redirecționări: un 3xx de la server nu duce tokenul și corpul spre altă cale.
-    const r = await cereApi(cale, AbortSignal.timeout(TIMP_MS), corp, metoda, { redirect: "error" });
+    const oprire = new AbortController();
+    const r = await cereApi(cale, AbortSignal.any([AbortSignal.timeout(TIMP_MS), oprire.signal]), corp, metoda, { redirect: "error" });
     if (!r.ok) {
       // Corpul unei erori nu se citește: nu ajunge nicăieri.
       await r.body?.cancel().catch(() => {});
@@ -29,7 +31,8 @@ export async function cere(
     }
     if (r.status === 204) return { iesire: { fel: "raspuns", status: 204 }, date: null };
     try {
-      return { iesire: { fel: "raspuns", status: r.status }, date: await r.json() };
+      // Cel mult 2 MiB (`LIMITA_JSON_API`); peste, sau un JSON stricat, e un răspuns fără forma contractului.
+      return { iesire: { fel: "raspuns", status: r.status }, date: await jsonMarginit(r, oprire) };
     } catch {
       return { iesire: { fel: "forma" }, date: null };
     }

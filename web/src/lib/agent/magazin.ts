@@ -3,6 +3,8 @@
 // - Cât are ascultători: citește tabloul (`GET /api/server/agent`), ascultă fluxul live, bate la 5 secunde și mișcă
 //   ceasul serii o dată pe secundă. Fără ascultători nu rulează nimic și nu pleacă nicio cerere; la întoarcere se
 //   citește din nou totul.
+// - Personalul (`posturi`) vine din tabloul operațional, ca porțile și scorul: se recitește la `operations_updated` cu
+//   subiectul `operations` și, căzut, după aceleași reguli ca orice parte.
 // - Bătaia: cât fluxul nu merge, citește tot tabloul. Cât merge, citește doar ce lipsește: o parte căzută la fiecare
 //   bătaie (una fără endpoint, 404, la 30 s), regulile la 30 s (nu au mesaj live), ceasul cât nu se știe. Când fluxul
 //   revine după ce a căzut, se citește tot tabloul.
@@ -21,7 +23,7 @@ import { type NumeLoc, mesajDinApi } from "./din-api.ts";
 import type { ComandaDecizie, Eroare, RaspunsDecizii } from "./rute";
 import { type Eveniment, TABLOU_GOL, aplica, asteaptaAccept } from "./stare.ts";
 import { stareaDeciziei } from "./text.ts";
-import type { CeasSerii, ComenziAgent, Decizie, InstantaneuAgent, ModAgent, Raspuns, StareAgent, TablouAgent } from "./tipuri";
+import type { CeasSerii, ComenziAgent, Decizie, InstantaneuAgent, ModAgent, Raspuns, Regula, StareAgent, TablouAgent } from "./tipuri";
 
 export const BATAIE_MS = 5000;
 /** Cât de rar se citește o parte fără endpoint (404) și regulile, care nu au mesaj live. */
@@ -29,8 +31,8 @@ export const RAR_MS = 30_000;
 /** Ceasul serii se mișcă în pagină o dată pe secundă, ca timpul rămas al unei propuneri să nu sară. */
 export const SECUNDA_MS = 1000;
 
-export type ParteCeruta = "agent" | "decizii" | "porti" | "scor" | "reguli";
-const TOATE: ParteCeruta[] = ["agent", "decizii", "porti", "scor", "reguli"];
+export type ParteCeruta = "agent" | "decizii" | "porti" | "scor" | "reguli" | "posturi";
+const TOATE: ParteCeruta[] = ["agent", "decizii", "porti", "scor", "reguli", "posturi"];
 
 export type Transport = {
   /** Tabloul, cu părțile cerute (`null`: toate; `[]`: doar ceasul). Aruncă dacă ruta nu răspunde cu un tablou. */
@@ -56,7 +58,15 @@ const ANULAT: Raspuns = { ok: false, mesaj: "", anulat: true };
 /** Erorile după care nu se știe dacă serverul a făcut comanda: se pun la zi deciziile înainte de a spune ceva. */
 const NESIGURE: ReadonlySet<Eroare["cod"]> = new Set(["timp", "retea", "server", "forma"]);
 
-type RaspunsRuta = { ok: true; decizie?: Decizie; mod?: ModAgent; stare?: StareAgent } | Eroare;
+type RaspunsRuta = { ok: true; decizie?: Decizie; mod?: ModAgent; stare?: StareAgent; regula?: unknown } | Eroare;
+
+/** O regulă din răspunsul rutei: forma modelului de vedere, altfel nimic. */
+const regulaDinRuta = (x: unknown): Regula | null => {
+  if (typeof x !== "object" || x === null) return null;
+  const r = x as Record<string, unknown>;
+  const sursa = r.sursa === "chat" || r.sursa === "panou" ? r.sursa : null;
+  return typeof r.id === "string" && typeof r.text === "string" ? { id: r.id, text: r.text, sursa } : null;
+};
 
 /** Un răspuns de la rutele panoului: `{ ok }`, cu textul erorii la eșec. Altceva înseamnă că ruta nu a răspuns. */
 function raspunsRuta(x: unknown): RaspunsRuta | null {
@@ -66,7 +76,12 @@ function raspunsRuta(x: unknown): RaspunsRuta | null {
   return r.ok === false && typeof r.text === "string" ? r : null;
 }
 
-export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeLoc) {
+/**
+ * `parti`: ce citește magazinul (implicit tot tabloul). Angajatul (`/user`) citește doar `posturi`: nu are secțiunea
+ * „Agent”, deci nu cere deciziile, modul sau regulile.
+ */
+export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeLoc, citite: readonly ParteCeruta[] = TOATE) {
+  const toate = TOATE.filter((p) => citite.includes(p));
   let tablou = TABLOU_GOL;
   const ascultatori = new Set<() => void>();
 
@@ -79,6 +94,11 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
   /** Cresc la fiecare mesaj live `agent` (și la un mod schimbat de om) și `clock`: o citire pornită înainte e mai veche. */
   let versiuneAgent = 0;
   let versiuneCeas = 0;
+  /**
+   * Crește când se termină o adăugare sau o ștergere de regulă din pagină: o listă a regulilor citită de o cerere
+   * pornită înainte nu o știe, deci nu se folosește (altfel regula salvată ar dispărea până la citirea următoare).
+   */
+  let versiuneReguli = 0;
 
   let fluxDeschis = false;
   /** Fluxul a căzut de la ultima deschidere: la revenire se citește tot tabloul. */
@@ -127,6 +147,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
     const e = epoca;
     const va = versiuneAgent;
     const vc = versiuneCeas;
+    const vr = versiuneReguli;
     const revizieLaPornire = revizie;
     const pornita = timp.acum();
     for (const p of parti) citita.set(p, pornita);
@@ -144,6 +165,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
     // Un mesaj live venit cât citirea era pe drum e mai nou decât ea.
     if (vc !== versiuneCeas) inst.ceas = null;
     if (va !== versiuneAgent) delete inst.agent;
+    if (vr !== versiuneReguli) delete inst.reguli;
     // O golire a serii în timpul citirii: lista e dinainte, deci nu se folosește; urmează alta.
     if (e !== epoca) delete inst.decizii;
     for (const p of TOATE) {
@@ -214,7 +236,13 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
           epoca++;
           trimite({ fel: "decizii_golite" });
         }
-        const parti: ParteCeruta[] = [...(m.golite ? ["decizii" as const] : []), ...(m.porti ? ["porti" as const] : []), ...(m.scor ? ["scor" as const] : [])];
+        const ce: [boolean, ParteCeruta][] = [
+          [m.golite, "decizii"],
+          [m.porti, "porti"],
+          [m.scor, "scor"],
+          [m.posturi, "posturi"],
+        ];
+        const parti = ce.filter(([da, p]) => da && toate.includes(p)).map(([, p]) => p);
         if (parti.length > 0) cere(parti);
         return;
       }
@@ -228,10 +256,10 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
   function bate() {
     const acum = timp.acum();
     const de = new Set<ParteCeruta>();
-    if (!fluxDeschis) for (const p of TOATE) de.add(p);
+    if (!fluxDeschis) for (const p of toate) de.add(p);
     else {
       for (const p of cazute.keys()) de.add(p);
-      if (acum - (citita.get("reguli") ?? -Infinity) >= RAR_MS) de.add("reguli");
+      if (toate.includes("reguli") && acum - (citita.get("reguli") ?? -Infinity) >= RAR_MS) de.add("reguli");
       if (!laZi) void puneLaZi();
     }
     // O parte pe care serverul nu o are încă (404) se cere doar la 30 s.
@@ -248,7 +276,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
   }
 
   function porneste() {
-    cere(TOATE);
+    cere(toate);
     opresteFlux = transport.flux({
       mesaj,
       deschis() {
@@ -257,7 +285,7 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
         if (fluxCazut) {
           // Cât a lipsit fluxul s-a putut schimba orice: tot tabloul, apoi schimbările deciziilor.
           fluxCazut = false;
-          cere(TOATE);
+          cere(toate);
         } else void puneLaZi();
       },
       inchis() {
@@ -355,13 +383,31 @@ export function creeazaMagazin(transport: Transport, timp: Timp, numeLoc?: NumeL
         }
         return { ok: false, mesaj: r.text };
       } finally {
+        versiuneReguli++;
         trimite({ fel: "zbor_regula", id, inZbor: false });
       }
     },
   };
 
+  /**
+   * Salvează o regulă propusă în chat. Ruta întoarce regula, care intră în listă pe loc, fără o citire nouă; o listă
+   * citită mai târziu o aduce o singură dată (`stare.ts`).
+   */
+  async function adaugaRegula(text: string): Promise<Raspuns> {
+    const r = await trimiteComanda("/api/server/agent/reguli", "POST", { text });
+    versiuneReguli++;
+    if (!r) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
+    if (!r.ok && r.cod === "anulat") return ANULAT;
+    if (!r.ok) return { ok: false, mesaj: r.text };
+    const regula = regulaDinRuta(r.regula);
+    if (!regula) return { ok: false, mesaj: MESAJ_FARA_RASPUNS };
+    trimite({ fel: "regula_noua", regula });
+    return { ok: true };
+  }
+
   return {
     stare: () => tablou,
+    adaugaRegula,
     abonare(f: () => void) {
       ascultatori.add(f);
       if (ascultatori.size === 1) porneste();
@@ -393,6 +439,7 @@ export function magazinLenes(fabrica: () => Magazin) {
   };
   return {
     stare: (): TablouAgent => m?.stare() ?? TABLOU_GOL,
+    adaugaRegula: (text: string) => ia().adaugaRegula(text),
     abonare: (f: () => void) => ia().abonare(f),
     comenzi,
   };

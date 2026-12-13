@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { type EvRegula, RAND_LINISTIT, REGULI, type RandRegula, pasRegula } from "@/lib/agent/mod";
+import { type EvRegula, RAND_LINISTIT, REGULI, type RandRegula, pasRegula, textSursaRegula } from "@/lib/agent/mod";
 import { textFaraDate } from "@/lib/agent/text";
 import type { Raspuns, Regula } from "@/lib/agent/tipuri";
 import { cn } from "@/lib/utils";
@@ -93,9 +93,7 @@ export function ReguliPermanente({ reguli, onSterge, faraDate, inZbor: inZborMag
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm">{r.text}</p>
-                      <p className="text-xs text-muted-foreground">
-                        Adăugată la <time>{r.adaugataLa}</time>
-                      </p>
+                      {textSursaRegula(r.sursa) && <p className="text-xs text-muted-foreground">{textSursaRegula(r.sursa)}</p>}
                     </div>
                     {faza === "linistit" && (
                       <Button

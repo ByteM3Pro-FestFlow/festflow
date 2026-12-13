@@ -42,3 +42,6 @@ next-env.d.ts
 
 # copiat din node_modules la instalare
 /public/maplibre/
+
+# rezultatele testului de fum (capturi la eșec)
+/e2e/rezultate/
