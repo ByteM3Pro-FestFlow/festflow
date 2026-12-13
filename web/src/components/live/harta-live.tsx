@@ -4,19 +4,20 @@ import NumberFlow from "@number-flow/react";
 import { memo, useEffect, useRef, useState } from "react";
 import type { Map as HartaGL } from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
-import { DoorClosed, DoorOpen, FlaskConical, Lock, Maximize, Minus, Plus, Radio, Smartphone } from "lucide-react";
+import { ChevronRight, DoorClosed, DoorOpen, FlaskConical, Lock, Maximize, Minus, Plus, Radio, Smartphone } from "lucide-react";
 import {
   CATEGORII, CENTRE, STRATURI_DOAR_INCINTA, STRATURI_DRUM, adaugaInele, benziInele, cate, creeazaHarta, culoare, incadreaza,
   incadreazaDrum, pictograma,
 } from "@/components/panou/harta";
 import { Button } from "@/components/ui/button";
-import { type CategoriePunct, PORTI, PUNCTE_INTERES, type Punct, ZONE, type ZonaId, elemente } from "@/lib/harta";
+import { type CategoriePunct, PORTI, PUNCTE_INTERES, type Punct, ZONE, ZONE_APROPIERE, type ZonaId, elemente } from "@/lib/harta";
 import { INELE_DRUM, INTRARE, type Inele, LATIME_INEL, PRAGURI, cifra, km, laDistanta, pragul, spre, useInele } from "@/lib/inele";
 import { intensitate, nivel } from "@/lib/incarcare";
 import { pozitieInsigna, scurtAgent, textAgent, textAgentLa } from "@/lib/agent/harta";
 import { ANUNT_MS, type Marioneta, type Ocupare, type PunctLive, type Senzor, type Sosire } from "@/lib/live";
 import { oameniAcum, useOameni } from "@/lib/oameni";
 import type { Alegere, Selectie, StareSim, Transformare } from "@/lib/simulator";
+import { MUTARE_ETICHETA, NOTA_ASCUNSE, alinieriDeIncercat, cutieEticheta, grupeApropiere, locEticheta, spreIntrari } from "@/lib/spre-intrari";
 import { cn } from "@/lib/utils";
 
 const ALUNECARE_MS = 900;
@@ -36,6 +37,10 @@ const LANGA_POARTA = 22;
 const RAZA_INCINTA = 400;
 /** Nu știm din ce parte vine un telefon: până e tras undeva, stă sub intrare, ca să nu acopere cifrele inelelor. */
 const EVANTAI = [0, 40, -40, 80, -80];
+/** Numele intrărilor din hartă, pentru rândurile „Spre intrări” și etichetele zonelor de apropiere. */
+const NUME_PORTI = new Map(PORTI.map((g) => [g.id, g.nume]));
+/** Zonele de apropiere ale fiecărei intrări: o singură etichetă pe intrare, oricâte zone ar avea. */
+const GRUPE_APROPIERE = new Map(grupeApropiere(ZONE_APROPIERE).map((g) => [g.poarta, g.colturi]));
 const VEDERI = [
   { id: "incinta", nume: "Incintă" },
   { id: "drum", nume: "Drum" },
@@ -80,6 +85,7 @@ export const HartaLive = memo(function HartaLive({
   onSelectie,
   alegere,
   agent,
+  laPoarta,
 }: {
   puncte: PunctLive[];
   ocupare: Ocupare | null;
@@ -99,6 +105,8 @@ export const HartaLive = memo(function HartaLive({
   alegere: Alegere | null;
   /** Angajații trimiși de agent, pe locuri; doar cu secțiunea „Agent” pornită. Fără ea, harta nu arată nimic în plus. */
   agent?: { selectie: Selectie; n: number }[];
+  /** Duce la cardul de personal al unei porți din „Agent”; doar cu secțiunea pornită. Fără ea, rândurile sunt text. */
+  laPoarta?: (poarta: string) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -129,6 +137,10 @@ export const HartaLive = memo(function HartaLive({
   /** Direcția în care a fost lăsat ultima oară fiecare telefon; serverul știe doar distanța. */
   const directii = useRef(new Map<string, number>());
   const eticheteInele = useRef(new Map<number, HTMLElement>());
+  const eticheteApropiere = useRef(new Map<string, HTMLElement>());
+  // Publicul pe drum spre fiecare intrare, doar când serverul îl dă (harta are zone de apropiere).
+  const intrari = spreIntrari(inele, NUME_PORTI);
+  const numeIntrare = (id: string) => intrari?.porti.find((p) => p.id === id)?.nume ?? NUME_PORTI.get(id) ?? id;
   useEffect(() => {
     peDrum.current = { drum, telefoane: new Map(drum ? inele?.puppets.map((p) => [p.device_id, p]) : []) };
   }, [drum, inele]);
@@ -327,7 +339,10 @@ export const HartaLive = memo(function HartaLive({
       // scrierile, ca browserul să nu recalculeze pagina pentru fiecare etichetă.
       if (mutat) {
         marimi.clear();
-        for (const el of [...etichetePorti.current.values(), ...etichete.current.values(), ...butoane.current.values(), ...insigne.current.values()])
+        for (const el of [
+          ...etichetePorti.current.values(), ...etichete.current.values(), ...butoane.current.values(), ...insigne.current.values(),
+          ...eticheteInele.current.values(), ...eticheteApropiere.current.values(),
+        ])
           marimi.set(el, { w: el.offsetWidth, h: el.offsetHeight });
         const cutiiPorti: { x: number; y: number; w: number; h: number }[] = [];
         const etichetaSub = new Map<string, boolean>();
@@ -346,9 +361,34 @@ export const HartaLive = memo(function HartaLive({
           el.style.visibility = ascunsa ? "hidden" : "";
         }
         // Cifrele inelelor urcă de la intrare spre marginea de sus, la mijlocul fiecărei benzi.
+        const cutiiInele: { x: number; y: number; w: number; h: number }[] = [];
         for (const [prag, el] of eticheteInele.current) {
           const { x, y } = harta.project(laDistanta(INTRARE, prag - LATIME_INEL / 2, harta.getBearing()));
+          const { w: lat, h: inalt } = marimi.get(el)!;
+          cutiiInele.push({ x: x - lat / 2, y: y - inalt / 2, w: lat, h: inalt });
           el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        }
+        // Numele intrării lângă zonele ei, în afara lor, departe de incintă; peste cifrele inelelor nu se scrie: rămâne
+        // în „Spre intrări”.
+        const centru = harta.project(INTRARE);
+        for (const [poarta, el] of eticheteApropiere.current) {
+          const colturi = GRUPE_APROPIERE.get(poarta)!.map((p) => harta.project(p));
+          const { w: lat, h: inalt } = marimi.get(el)!;
+          const libera = (loc: { x: number; y: number }, a: keyof typeof MUTARE_ETICHETA) => {
+            const b = cutieEticheta(loc, a, lat, inalt);
+            return !cutiiInele.some((c) => b.x < c.x + c.w && c.x < b.x + b.w && b.y < c.y + c.h && c.y < b.y + b.h);
+          };
+          // Pe un ecran îngust, zonele stau sub cifre: se încearcă celelalte laturi ale punctului, apoi un punct mai
+          // depărtat pe aceeași direcție.
+          let ales: { x: number; y: number; aliniere: keyof typeof MUTARE_ETICHETA } | null = null;
+          for (let mai = 0; mai <= 96 && !ales; mai += 12) {
+            const loc = locEticheta(centru, colturi, 6 + mai);
+            const a = alinieriDeIncercat(loc.aliniere).find((x) => libera(loc, x));
+            if (a) ales = { ...loc, aliniere: a };
+          }
+          const pus = ales ?? locEticheta(centru, colturi);
+          el.style.transform = `translate(${pus.x}px, ${pus.y}px) ${MUTARE_ETICHETA[pus.aliniere]}`;
+          el.style.visibility = ales ? "" : "hidden";
         }
         cutii = [];
         for (const [id, el] of etichete.current) {
@@ -766,6 +806,24 @@ export const HartaLive = memo(function HartaLive({
         </ul>
       )}
 
+      {drum && harta && GRUPE_APROPIERE.size > 0 && (
+        <ul aria-label="Zone de apropiere" className="pointer-events-none absolute inset-0">
+          {[...GRUPE_APROPIERE.keys()].map((poarta) => (
+            <li
+              key={poarta}
+              ref={(el) => {
+                if (el) eticheteApropiere.current.set(poarta, el);
+                else eticheteApropiere.current.delete(poarta);
+              }}
+              className="absolute top-0 left-0 rounded-md bg-background/80 px-1.5 py-0.5 text-[11px] leading-[1.2] font-medium whitespace-nowrap text-bilet"
+            >
+              <span className="sr-only">Spre </span>
+              {numeIntrare(poarta)}
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div className={cn("pointer-events-none absolute inset-0", !harta && "invisible")}>
         {marionete.map((m) => {
           const inel = drum ? inele?.puppets.find((p) => p.device_id === m.device_id) : undefined;
@@ -919,6 +977,7 @@ export const HartaLive = memo(function HartaLive({
       </div>
     </div>
     {drum ? (
+      <>
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
           inel gol
@@ -933,6 +992,50 @@ export const HartaLive = memo(function HartaLive({
           </span>
         )}
       </p>
+      {intrari && (
+        <section aria-labelledby="spre-intrari-titlu" className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-baseline gap-x-2 px-1">
+            <h3 id="spre-intrari-titlu" className="text-xs font-semibold">
+              Spre intrări
+            </h3>
+            <p className="text-xs text-muted-foreground">vizitatori cu bilet în zonele de apropiere</p>
+          </div>
+          <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-2">
+            {intrari.porti.map((p) => {
+              const continut = (
+                <>
+                  <span className="min-w-0 truncate font-medium" title={p.nume}>
+                    {p.nume}
+                  </span>
+                  <span className={cn("ml-auto whitespace-nowrap tabular-nums", p.fel === "valoare" ? "text-foreground" : "text-muted-foreground")}>
+                    {p.text}
+                  </span>
+                </>
+              );
+              const rand = "flex min-h-11 w-full items-center gap-3 rounded-lg bg-card px-3 py-2 text-left text-sm ring-1 ring-foreground/8 lg:min-h-9";
+              return (
+                <li key={p.id} className="min-w-0">
+                  {laPoarta ? (
+                    <button
+                      type="button"
+                      onClick={() => laPoarta(p.id)}
+                      aria-label={`${p.nume}: ${p.fel === "ascuns" ? "sub 10 oameni pe drum" : p.text}. Vezi personalul porții în „Agent”.`}
+                      className={cn(rand, "outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring")}
+                    >
+                      {continut}
+                      <ChevronRight aria-hidden className="size-4 shrink-0 text-angajat" />
+                    </button>
+                  ) : (
+                    <div className={rand}>{continut}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {intrari.toateAscunse && <p className="px-1 text-xs text-muted-foreground">{NOTA_ASCUNSE}</p>}
+        </section>
+      )}
+      </>
     ) : (
     <>
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

@@ -2,6 +2,8 @@ name = "Seară plină"
 description = "15.000 de oameni și porți cu personal puțin: cozi la intrări."
 
 [settings]
+# Telefoanele de pe drum numesc zona de apropiere prin care trec (map/README.md).
+approach_zones = true
 people = 15000
 ticket_share = 0.7
 staff_gate = 1

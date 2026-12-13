@@ -177,10 +177,11 @@ for _section, _names in {
     "phones": (
         "APP ACC SIG ERRX ERRY RX RY HASFIX CONF CAND CAND_T CANDX CANDY OUTC OUT_T OUTX "
         "OUTY PER_CONF PER_CAND PER_CAND_T PCX PCY PER_OUTC PER_OUT_T POX POY NEXT_LOC EVN "
-        "ph_enter ph_exit per_enter per_exit fixes fixes_ignored ev_counts"
+        "ph_enter ph_exit per_enter per_exit fixes fixes_ignored ev_counts "
+        "approach_zone_phones"
     ),
     "heap": "_heap",
-    "generators": "rng nprng queue_rng notify_rng",
+    "generators": "rng nprng queue_rng notify_rng approach_rng",
     "autowalk": "autowalks playback_speed",
     "sensors": "sensor_window_s _sensor_start _sensor_epoch sensor_sent",
     "programme": "perfs",

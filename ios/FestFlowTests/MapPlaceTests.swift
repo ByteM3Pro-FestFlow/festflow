@@ -20,6 +20,29 @@ struct MapPlaceTests {
         #expect(places.allSatisfy { !$0.name.isEmpty })
     }
 
+    /// Zonele de apropiere vin din hartă, în ordinea ei; restul elementelor sunt sărite. Harta comună nu are
+    /// încă niciuna, deci motorul nu potrivește nimic.
+    @Test func approachZonesComeFromTheMap() throws {
+        let map = Data(#"""
+            {"type":"FeatureCollection","features":[
+             {"type":"Feature","properties":{"kind":"approach_zone","id":"apropiere-gara","gate_id":"poarta-vest"},
+              "geometry":{"type":"Polygon","coordinates":[[[28.60,43.96],[28.61,43.96],[28.61,43.97],[28.60,43.97],[28.60,43.96]]]}},
+             {"type":"Feature","properties":{"kind":"approach_zone","id":"fara-poarta"},
+              "geometry":{"type":"Polygon","coordinates":[[[28.60,43.96],[28.61,43.96],[28.61,43.97]]]}},
+             {"type":"Feature","properties":{"kind":"zone","id":"arena","gate_id":"poarta-vest"},
+              "geometry":{"type":"Polygon","coordinates":[[[28.60,43.96],[28.61,43.96],[28.61,43.97]]]}},
+             {"type":"Feature","properties":{"kind":"approach_zone","id":"punct","gate_id":"poarta-est"},
+              "geometry":{"type":"Point","coordinates":[28.60,43.96]}}
+            ]}
+            """#.utf8)
+        let zones = ApproachZone.approachZones(in: map)
+        #expect(zones.map(\.id) == ["apropiere-gara"])
+        #expect(zones.first?.gateID == "poarta-vest")
+        #expect(zones.first?.polygon.vertices.count == 4)
+        #expect(zones.first?.polygon.contains(GeoPoint(latitude: 43.965, longitude: 28.605)) == true)
+        #expect(ApproachZone.bundled.allSatisfy { !$0.id.isEmpty && !$0.gateID.isEmpty })
+    }
+
     /// Activările din lista „Mă interesează” vin din aceleași locuri.
     @Test func activationsKeepTheirBrandAndZone() throws {
         let essence = try #require(MapPlace.bundled.first { $0.id == "partener-essence" })

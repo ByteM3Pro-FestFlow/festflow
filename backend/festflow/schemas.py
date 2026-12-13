@@ -372,7 +372,8 @@ class ApproachEvent(_LocationEvent):
     type: Literal["approach"]
     distance_m: Natural
     eta_seconds: Natural = None
-    # Primit și nepăstrat: numărătoarea pe porți din zonele de apropiere nu există încă.
+    # Se păstrează dacă harta cunoaște zona (altfel NULL); nu apare în niciun răspuns. Cifrele pe
+    # intrări care ies din ea apar doar cu `APPROACH_ZONES_ENABLED`.
     approach_zone_id: Slug = None
 
 

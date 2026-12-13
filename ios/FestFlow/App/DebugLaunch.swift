@@ -21,6 +21,7 @@ import Foundation
 /// - `-FFPlaces <categorie>`, `-FFPlace <id loc>`, `-FFPlaceList YES`: împreună cu `-FFTab map`, harta pornește cu
 ///   filtrul de locuri, cu un loc ales sau cu lista de locuri deschisă (citit în `VenueMapScreen.swift`).
 /// - `-FFColoring crowding`: împreună cu `-FFTab map`, harta pornește colorată după aglomerație (tot acolo).
+/// - `-FFApproachZones YES`: pornește zonele de apropiere, ca `APPROACH_ZONES_ENABLED = YES` (citit în `FeatureFlags`).
 enum DebugLaunch {
     private static var arguments: UserDefaults { .standard }
 
@@ -33,6 +34,8 @@ enum DebugLaunch {
         // Argumentele de pornire stau în alt domeniu, deci rămân.
         UserDefaults.standard.removePersistentDomain(forName: domain)
     }
+
+    static var approachZones: Bool { arguments.bool(forKey: "FFApproachZones") }
 
     static var interestID: String? { arguments.string(forKey: "FFInterests") }
 

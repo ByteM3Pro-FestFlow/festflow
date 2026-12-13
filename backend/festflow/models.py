@@ -182,6 +182,11 @@ class LocationEvent(Base):
     distance_m: Mapped[int | None]
     eta_seconds: Mapped[int | None]
     received_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    approach_zone_id: Mapped[str | None]
+    """Doar la `approach`: zona de apropiere numită, dacă harta are un `approach_zone` cu acel id.
+
+    Nu apare în niciun răspuns, în MCP sau în jurnal; din ea se află doar poarta (`forecast.py`).
+    """
 
 
 class Sensor(Base):

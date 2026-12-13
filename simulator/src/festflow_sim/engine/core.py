@@ -295,6 +295,10 @@ class Engine(
 
     # The last five kilometres, one ring per kilometre (docs/05-localizare-geofencing.md).
     APPROACH_THRESHOLDS_M = (5000, 4000, 3000, 2000, 1000)
+    # Approach zones (`approach_zones` on): the share of groups that come by a road with
+    # zones on it, and how far inside a zone a phone is when it matches it.
+    APPROACH_ZONE_SHARE = 0.8
+    APPROACH_ZONE_FIX_M = 20.0
 
     def __init__(
         self,
@@ -389,6 +393,9 @@ class Engine(
         self._init_queues()
         self._init_notify()
         self._init_autowalk()
+        # Its own generator: naming the approach zones must never change the evening itself.
+        self.approach_rng = random.Random(int(self.s["seed"]) * 1_000_003 + 0xA20E)
+        self.approach_zone_phones: dict[str, int] = {}  # zone id → phones that named it
 
         self._refresh_routes()
         self._push(30.0, EV_REFRESH, None, 0)
@@ -695,7 +702,25 @@ class Engine(
                     when = arrive_t - travel_seconds(d)
                     if d < g.origin_m and when >= self.t:
                         self._push(when, EV_APPROACH, a, (d, arrive_t))
+            self._plan_approach_zones(g, arrive_t)
         return g
+
+    def _plan_approach_zones(self, g: Group, arrive_t: float) -> None:
+        """Phones of a group that comes by a road with approach zones name each zone once,
+        a few metres inside it (or where the trip starts, if that is already inside)."""
+        bands = self.world.approach_bands.get(g.gate)
+        if not self.s["approach_zones"] or not bands:
+            return
+        if self.approach_rng.random() >= self.APPROACH_ZONE_SHARE:
+            return  # a road with no zone on it: these phones stay on the rings only
+        for zone_id, near, far in bands:
+            d = min(far - self.APPROACH_ZONE_FIX_M, g.origin_m)
+            when = arrive_t - travel_seconds(d)
+            if d <= near or when < self.t:
+                continue
+            for a in g.members:
+                if a.app:
+                    self._push(when, EV_APPROACH, a, (d, arrive_t, zone_id))
 
     def _initial_staff(self) -> None:
         w = self.world
@@ -838,13 +863,17 @@ class Engine(
             self._pursue(a, g.goal)
 
     def _on_approach(self, a: Agent, arg) -> None:
-        distance, planned = arg
+        distance, planned, *zone = arg
         g = a.group
         if g.arrive_t - planned > 0.5:  # the trip got longer since this was scheduled
-            self._push(self.t + (g.arrive_t - planned), EV_APPROACH, a, (distance, g.arrive_t))
+            self._push(
+                self.t + (g.arrive_t - planned), EV_APPROACH, a, (distance, g.arrive_t, *zone)
+            )
             return
-        eta = max(0.0, (g.arrive_t - self.t) * (1.0 + self.rng.gauss(0.0, 0.08)))
-        self._emit_approach(a, distance, int(round(eta)))
+        # A zone event draws from its own generator, so the evening is the same with and without.
+        rng = self.approach_rng if zone else self.rng
+        eta = max(0.0, (g.arrive_t - self.t) * (1.0 + rng.gauss(0.0, 0.08)))
+        self._emit_approach(a, distance, int(round(eta)), *zone)
 
     # ================================================================== walking
 

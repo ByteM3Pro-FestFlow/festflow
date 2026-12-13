@@ -98,7 +98,7 @@ Cele două roluri folosesc aceeași aplicație web, gândită pentru un ecran de
 
 - **Bara laterală:** comutatorul de rol (Admin sau Angajat), secțiunile „Acum”, „Seara” și „Zone” (la admin, cu flagul paginii de supraveghere pornit, și „Agent”, prima), legăturile spre Urmărire și Simulare, butonul „Demo” și starea datelor. Lângă „Acum” stă numărul de cereri care așteaptă: la admin cele deschise, la angajat cele fără răspuns.
 - **Bara de instrumente:** numele secțiunii și ora serii. Adminul are aici și derularea serii, cât aplicația rulează pe simularea din browser.
-- **„Acum”:** cele patru cifre mari și harta live, iar în dreapta, inspectorul cu ce este de făcut. La admin: „Unde e nevoie de oameni” și „Zone de promovat”. La angajat: cererea adminului, zona lui și zonele trecute de 80%.
+- **„Acum”:** cele patru cifre mari și harta live, iar în dreapta, inspectorul cu ce este de făcut. La admin: „Unde e nevoie de oameni” și „Zone de promovat”. La angajat: cererea adminului, zona lui și zonele trecute de 80%. Harta are două vederi, „Incintă” și „Drum”. „Drum” arată inelele de distanță și zonele de apropiere din hartă, desenate plat, cu numele intrării spre care duc, o singură etichetă pe intrare. Când serverul trimite publicul pe drum pe intrări, sub hartă apare blocul „Spre intrări”: câte un rând pe intrare, cu „N oameni pe drum” sau „sub 10”, iar cu secțiunea „Agent” pornită rândul duce la cardul porții. Fără lista de la server, vederea arată doar inelele.
 - **„Seara”:** graficul cu cele trei curbe și artiștii care urmează.
 - **„Zone”:** tabelul zonelor, în care adminul scrie câți angajați sunt, și senzorii de la intrări.
 

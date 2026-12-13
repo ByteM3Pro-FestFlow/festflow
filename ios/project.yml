@@ -66,7 +66,7 @@ targetTemplates:
         NSLocationWhenInUseUsageDescription: >-
           Locația îți arată pe hartă unde ești și cât timp petreci în fiecare zonă. Zonele vizitate și poziții rare din incintă se trimit la serverul FestFlow fără numele tău, iar organizatorul vede doar totaluri de grup, ca să știe de câți oameni are nevoie la baruri și la intrări.
         NSLocationAlwaysAndWhenInUseUsageDescription: >-
-          Cu „Întotdeauna”, timpul petrecut în zone se numără și cu telefonul în buzunar, doar în zilele evenimentului. Cu bilet activ, aplicația trimite și cât de aproape ești și ora estimată a sosirii. Zonele vizitate și pozițiile rare se trimit fără numele tău, iar organizatorul vede doar totaluri de grup. Poți opri oricând din Setări.
+          Cu „Întotdeauna”, timpul petrecut în zone se numără și cu telefonul în buzunar, doar în zilele evenimentului. Cu bilet activ, aplicația trimite și cât de aproape ești, prin ce loc de pe drum treci (de exemplu gara sau o parcare) și ora estimată a sosirii. Zonele vizitate și pozițiile rare se trimit fără numele tău, iar organizatorul vede doar totaluri de grup. Poți opri oricând din Setări.
 
 targets:
   FestFlow:
@@ -80,6 +80,7 @@ targets:
         CFBundleDisplayName: FestFlow
         FFAPIBaseURL: $(API_BASE_URL)
         FFAPIToken: $(API_TOKEN)
+        FFApproachZonesEnabled: $(APPROACH_ZONES_ENABLED)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [location]

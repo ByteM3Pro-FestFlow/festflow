@@ -4,8 +4,9 @@ Codul calculează fiecare cifră și decide ce este permis; modelul doar alege d
 explică. Modulul acesta nu pune nicio comandă în coadă și nu scrie starea niciunei acțiuni: cheamă
 doar `decisions.precheck` (ce ar spune limitele) și `decisions.record` (care verifică din nou
 fiecare acțiune, pe tabloul cel mai nou, înainte să plece ceva). Tot ce citește modelul este
-`agent_context.render(context)`, propoziția declanșatorului scrisă de cod și rezultatele
-uneltelor; dovezile unei decizii vin doar din `context.facts`.
+`agent_context.render(context)`, propoziția declanșatorului scrisă de cod, rândul ceasului
+(`local_time.clock_line`: ora locală de acum, în fusul `Event.timezone`, lângă `context.as_of` în
+UTC) și rezultatele uneltelor; dovezile unei decizii vin doar din `context.facts`.
 
 **Declanșatorii** (`agent_triggers.pick`, în ordine, primul câștigă):
 
@@ -157,6 +158,7 @@ from festflow.services import (
     decisions,
     evening_lock,
     guardrails,
+    local_time,
     operations,
     situation,
 )
@@ -345,7 +347,12 @@ async def _decide(
 
     Ridică `ModelUnavailable` (modelul nu a dat un răspuns folosibil) sau `_Dropped`.
     """
-    first = agent_tools.user_message(_sentence(trigger, context), agent_context.render(context))
+    async with engine.connect() as connection:
+        timezone = await local_time.event_timezone(connection, event_id)
+    line = local_time.clock_line(context.as_of, timezone) if timezone else None
+    first = agent_tools.user_message(
+        _sentence(trigger, context), agent_context.render(context), line
+    )
     messages: list[dict[str, Any]] = [{"role": "user", "content": first}]
     accepted: list[schemas.Action] = []
     answered_by = None
