@@ -1029,11 +1029,50 @@ def test_d12_outcomes_are_due_after_ten_minutes_and_stored_once(world, heard):
     assert [str(found) for found in _due(world, after(600))] == [decision["id"]]
     engine = world.app.state.engine
     outcome = schemas.DecisionOutcome.model_validate(OUTCOME)
-    changed = world.portal.call(decisions.set_outcome, engine, EVENT, UUID(decision["id"]), outcome)
+    changed = set_outcome(world, decision["id"], outcome, decision["run_id"])
     assert changed.revision > decision["revision"]
     assert dumped(changed)["outcome"] == OUTCOME
     assert decision_messages(heard)[-1] == changed
     assert _due(world, after(900)) == []
+
+
+def set_outcome(api, decision_id, outcome, run_id):
+    call = functools.partial(
+        decisions.set_outcome, api.app.state.engine, EVENT, UUID(str(decision_id)), outcome,
+        run_id=run_id,
+    )  # fmt: skip
+    return api.portal.call(call)
+
+
+def stored_outcome(database, decision_id):
+    return database.execute(
+        "SELECT outcome, revision FROM agent_decisions WHERE id = %s", [decision_id]
+    ).fetchone()
+
+
+def test_d12_an_outcome_is_never_overwritten(world, database, heard):
+    decision = record(world, MOVE)
+    first = schemas.DecisionOutcome.model_validate(OUTCOME)
+    other = schemas.DecisionOutcome.model_validate({**OUTCOME, "measured_at": after(900)})
+    assert set_outcome(world, decision["id"], first, decision["run_id"]) is not None
+    before = stored_outcome(database, decision["id"])
+    count = len(decision_messages(heard))
+    assert set_outcome(world, decision["id"], other, decision["run_id"]) is None
+    assert stored_outcome(database, decision["id"]) == before
+    assert before[0]["measured_at"] == OUTCOME["measured_at"]
+    assert len(decision_messages(heard)) == count
+
+
+@pytest.mark.parametrize("run_id", ["alta-rulare", ""])
+def test_d12_an_outcome_of_another_run_is_not_written(world, database, heard, run_id):
+    decision = record(world, MOVE)
+    count = len(decision_messages(heard))
+    outcome = schemas.DecisionOutcome.model_validate(OUTCOME)
+    assert set_outcome(world, decision["id"], outcome, run_id) is None
+    assert stored_outcome(database, decision["id"]) == (None, decision["revision"])
+    assert len(decision_messages(heard)) == count
+    # Rămâne de măsurat în rularea ei.
+    assert [str(found) for found in _due(world, after(600))] == [decision["id"]]
 
 
 def test_d12_skip_outcome_keeps_the_revision(world, heard):

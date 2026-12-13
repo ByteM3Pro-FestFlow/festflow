@@ -1745,6 +1745,60 @@ def test_concurrent_measurements_store_one_outcome(evening, database, monkeypatc
     assert stored(database)[0]["outcome"] is not None
 
 
+def test_an_outcome_is_never_measured_on_another_runs_figures(evening, database, monkeypatch):
+    """Un tablou al rulării B sosește între `due_outcomes` și context: rezultatul deciziei din
+    rularea A nu primește cifrele lui B, nici acum, nici la o trecere următoare."""
+    decision = applied_decision(evening, database)
+    later(evening, 600)
+    engine = engine_of(evening)
+    real = agent_context.build
+    injected = []
+
+    async def build(*arguments, **keywords):
+        if not injected:
+            injected.append(True)
+            await store(engine, picture(run_id="alta-rulare", vest_staff=3, as_of=after(600)))
+        return await real(*arguments, **keywords)
+
+    monkeypatch.setattr(agent_context, "build", build)
+    measure(evening)
+    assert injected == [True]
+    [row] = stored(database)
+    assert str(row["id"]) == str(decision.id) and row["run_id"] == "seara-agent-7f3a"
+    assert row["outcome"] is None
+    measure(evening)
+    assert stored(database)[0]["outcome"] is None
+
+
+def test_a_second_measurement_of_the_same_decision_does_not_overwrite_the_first(
+    evening, database, monkeypatch
+):
+    """Două măsurători care au citit aceeași listă de decizii la termen: doar prima scrie."""
+    decision = applied_decision(evening, database)
+    later(evening, 600, vest_staff=2)
+    real = decisions.due_outcomes
+    seen = []
+
+    async def due_outcomes(*arguments, **keywords):
+        # A doua măsurătoare primește lista citită de prima, dinainte de scriere.
+        if not seen:
+            seen.append(await real(*arguments, **keywords))
+        return seen[0]
+
+    monkeypatch.setattr(decisions, "due_outcomes", due_outcomes)
+    measure(evening)
+    [first] = stored(database)
+    assert first["outcome"]["measured_at"] == after(600)
+    later(evening, 900, vest_staff=3)
+    heard = []
+    monkeypatch.setattr(live, "publish", lambda *sent: heard.append(sent))
+    measure(evening)
+    [row] = stored(database)
+    assert str(row["id"]) == str(decision.id)
+    assert row["outcome"] == first["outcome"] and row["revision"] == first["revision"]
+    assert heard == []
+
+
 def test_a_decision_without_an_applied_action_is_never_measured(evening, database):
     set_mode(evening, "supervised")
     proposed = step(evening, Model(reply(move(), finish())))

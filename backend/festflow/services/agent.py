@@ -103,6 +103,10 @@ fără nicio acțiune aplicată (`applied`, `undoing` sau `undone`) nu se măsoa
 (`decisions.skip_outcome`); altfel fiecare dovadă a ei se pune lângă cifra cu aceeași cheie din
 contextul de acum (`agent_context.outcome_figures`, cu cifrele ascunse acum păstrate ascunse).
 Fără nicio cifră, tot `skip_outcome`. Rulează o singură dată deodată pe eveniment, în proces.
+Un rezultat se păstrează doar dacă rularea contextului pe care s-a măsurat este rularea deciziei;
+altfel nu se păstrează nimic pentru ea, nici acum, nici mai târziu (`due_outcomes` dă doar
+deciziile rulării de acum). Scrierea (`decisions.set_outcome(..., run_id=...)`) mai verifică o
+dată, sub blocările ei, că decizia nu are încă un rezultat și că este a rulării date.
 
 **Sarcina de fundal** (`start`, `run`) pornește din `main.py` doar cu `AGENT_ENABLED` și doar
 dacă agentul este disponibil: la fiecare `AGENT_POLL_SECONDS` secunde reale, o trecere pentru
@@ -706,6 +710,9 @@ async def measure_outcomes(engine: AsyncEngine, event_id: str) -> None:
                 continue
             if context is None:
                 context = await agent_context.build(engine, event_id)
+            if context.run_id is None or context.run_id != decision.run_id:
+                # Cifrele altei rulări (sau ale niciuneia) nu sunt rezultatul acestei decizii.
+                continue
             figures = agent_context.outcome_figures(
                 decision.evidence, context.facts, hidden_now=context.hidden
             )
@@ -713,7 +720,9 @@ async def measure_outcomes(engine: AsyncEngine, event_id: str) -> None:
                 await decisions.skip_outcome(engine, event_id, decision.id)
                 continue
             outcome = schemas.DecisionOutcome(measured_at=context.as_of, figures=figures)
-            await decisions.set_outcome(engine, event_id, decision.id, outcome)
+            await decisions.set_outcome(
+                engine, event_id, decision.id, outcome, run_id=context.run_id
+            )
     finally:
         _measuring.discard(event_id)
 

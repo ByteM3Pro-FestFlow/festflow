@@ -70,8 +70,9 @@ Regulile (numerotate ca în testele din `tests/test_decisions.py`):
 - D10 `list_`: fără `after_revision`, cele mai noi după `decided_at`; cu el, cele cu `revision` mai
   mare, crescător. `revision` din răspuns este ca în contract (`DecisionList`).
 - D11 golirea serii anunță `operations_updated` cu subiectul `decisions` (`announce_reset`).
-- D12 `set_outcome` păstrează rezultatul și anunță decizia; `due_outcomes` dă doar deciziile
-  rulării de acum.
+- D12 `set_outcome` păstrează rezultatul și anunță decizia, doar dacă decizia nu are încă unul și
+  este a rulării pe care s-a măsurat (`run_id`, dat de apelant); altfel întoarce `None` fără
+  nicio schimbare. `due_outcomes` dă doar deciziile rulării de acum.
 - D13 textele de aici sunt în română și spun „decizie”.
 
 Rezultatele comenzilor (`_result_step`, funcție pură): `result_*` și `no_result` doar pentru
@@ -1267,17 +1268,32 @@ async def undo(engine: AsyncEngine, event_id: str, decision_id: UUID) -> schemas
 
 
 async def set_outcome(
-    engine: AsyncEngine, event_id: str, decision_id: UUID, outcome: schemas.DecisionOutcome
-) -> schemas.Decision:
-    """D12: păstrează rezultatul măsurat și anunță decizia."""
+    engine: AsyncEngine,
+    event_id: str,
+    decision_id: UUID,
+    outcome: schemas.DecisionOutcome,
+    *,
+    run_id: str,
+) -> schemas.Decision | None:
+    """D12: păstrează rezultatul măsurat și anunță decizia.
+
+    `run_id` este rularea tabloului pe care s-a măsurat. Scrie doar dacă decizia nu are încă un
+    rezultat și este a acelei rulări; altfel nu schimbă nimic, nu anunță nimic și întoarce `None`.
+    """
     async with engine.begin() as connection:
         await _writing(connection, event_id)
         await _lock(connection, event_id, decision_id)
-        await connection.execute(
+        written = await connection.execute(
             update(AgentDecision)
-            .where(AgentDecision.id == decision_id)
+            .where(
+                AgentDecision.id == decision_id,
+                AgentDecision.outcome.is_(None),
+                AgentDecision.run_id == run_id,
+            )
             .values(outcome=_dump(outcome))
         )
+        if written.rowcount != 1:
+            return None
         decisions = await _finish(connection, event_id, [decision_id])
     _announce(event_id, decisions)
     return decisions[0]
