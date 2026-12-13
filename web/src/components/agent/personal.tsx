@@ -22,7 +22,7 @@ import {
   textSursa,
   vederePersonal,
 } from "@/lib/agent/posturi";
-import { plural } from "@/lib/agent/text";
+import { numar, plural } from "@/lib/romana";
 import type { Post, PosturiServer } from "@/lib/agent/tipuri";
 import { usePosturi } from "@/lib/agent/use-agent";
 
@@ -48,7 +48,7 @@ function CardPost({ post }: { post: Post }) {
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="min-w-0 font-heading text-base font-semibold">{loc.nume}</h3>
         <p className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
-          ai <Angajati>{prezenti}</Angajati> din <Angajati>{necesar}</Angajati>
+          ai <Angajati>{numar(prezenti)}</Angajati> din <Angajati>{numar(necesar)}</Angajati>
         </p>
       </div>
       <p className="font-heading text-2xl">

@@ -5,18 +5,19 @@ import type { ZonaId } from "@/lib/harta";
 import { intensitate, nivel } from "@/lib/incarcare";
 import type { Personal } from "@/lib/personal";
 import { type StareZona, VIZITATORI_PER_ANGAJAT, afiseaza } from "@/lib/simulare";
+import { numar } from "@/lib/romana";
 import { cn } from "@/lib/utils";
 import { tendinta } from "./piese";
 
-/** Angajații unei zone de pe server, „3/6”; „–” fără post, „fără date” când tabloul nu vine. */
+/** Angajații unei zone de pe server, „3/6” (doar „3” fără necesar); „–” fără post, „fără date” când tabloul nu vine. */
 function PeZonaDinServer({ vedere, zona }: { vedere: DinServer; zona: ZonaId }) {
   if (vedere.fel === "fara_date") return <span className="text-muted-foreground">fără date</span>;
   const p = vedere.fel === "server" ? vedere.peZona[zona] : undefined;
   if (!p) return <span className="font-mono text-muted-foreground">–</span>;
   return (
     <span className="font-mono">
-      <span className="text-angajat">{p.prezenti}</span>
-      <span className="text-muted-foreground">/{p.necesar}</span>
+      <span className="text-angajat">{numar(p.prezenti)}</span>
+      {p.necesar > 0 && <span className="text-muted-foreground">/{numar(p.necesar)}</span>}
     </span>
   );
 }

@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DinServer } from "@/lib/agent/posturi";
 import type { ZonaId } from "@/lib/harta";
 import { nivel } from "@/lib/incarcare";
+import { numar, plural } from "@/lib/romana";
 import type { StareZona } from "@/lib/simulare";
 import { cn } from "@/lib/utils";
 import { Eticheta, InelMare, Numar, tendinta } from "./piese";
@@ -18,6 +19,11 @@ function Rand({ nume, children }: { nume: string; children: React.ReactNode }) {
     </div>
   );
 }
+
+/** „Lipsește un coleg”, „Lipsesc 2 colegi”, „Lipsesc 20 de colegi”. */
+const lipsescColegi = (n: number) => (n === 1 ? "Lipsește un coleg" : `Lipsesc ${plural(n, "coleg", "colegi")}`);
+/** „unul este pe drum”, „3 sunt pe drum”. */
+const peDrum = (n: number) => (n === 1 ? "unul este pe drum" : `${numar(n)} sunt pe drum`);
 
 /** Câți angajați sunt în zonă față de câți trebuie, la 1 angajat la 250 de vizitatori. */
 export function Echipa({ prezenti, necesar }: { prezenti: number; necesar: number | null }) {
@@ -45,7 +51,7 @@ export function Echipa({ prezenti, necesar }: { prezenti: number; necesar: numbe
         {necesar === null
           ? "Prea puțini oameni în zonă ca să calculăm necesarul."
           : lipsa > 0
-            ? `${lipsa === 1 ? "Lipsește un coleg" : `Lipsesc ${lipsa} colegi`}. Adminul poate chema oameni din alte zone.`
+            ? `${lipsescColegi(lipsa)}. Adminul poate chema oameni din alte zone.`
             : `Echipa e completă${lipsa < 0 ? `, cu ${-lipsa} în plus` : ""}.`}
       </p>
     </div>
@@ -54,7 +60,8 @@ export function Echipa({ prezenti, necesar }: { prezenti: number; necesar: numbe
 
 /**
  * Echipa zonei din tabloul operațional al serverului (AGENT_UI=1): prezenți din necesari, cum îi numără serverul.
- * „fără date” când tabloul nu mai vine, „–” cât se citește sau când serverul nu are un post în zonă.
+ * „fără date” când tabloul nu mai vine, „–” cât se citește sau când serverul nu are un post în zonă. Fără necesar
+ * (zero), doar câți sunt.
  */
 export function EchipaDinServer({ vedere, zona }: { vedere: DinServer; zona: ZonaId }) {
   const p = vedere.fel === "server" ? (vedere.peZona[zona] ?? null) : null;
@@ -68,18 +75,18 @@ export function EchipaDinServer({ vedere, zona }: { vedere: DinServer; zona: Zon
           <span className="text-muted-foreground">fără date</span>
         ) : p ? (
           <span>
-            <span className="font-medium text-angajat">{p.prezenti}</span>
-            <span className="text-muted-foreground"> din {p.necesar} necesari</span>
+            <span className="font-medium text-angajat">{numar(p.prezenti)}</span>
+            {p.necesar > 0 && <span className="text-muted-foreground"> din {numar(p.necesar)} necesari</span>}
           </span>
         ) : (
           <span className="text-muted-foreground">–</span>
         )}
       </div>
-      {p && (
+      {p && p.necesar > 0 && (
         <span className="h-1 overflow-hidden rounded-full bg-foreground/8" aria-hidden>
           <span
             className="block h-full rounded-full bg-angajat transition-[width] duration-300"
-            style={{ width: `${p.necesar === 0 ? 100 : Math.min(100, (p.prezenti / p.necesar) * 100)}%` }}
+            style={{ width: `${Math.min(100, (p.prezenti / p.necesar) * 100)}%` }}
           />
         </span>
       )}
@@ -90,10 +97,26 @@ export function EchipaDinServer({ vedere, zona }: { vedere: DinServer; zona: Zon
             ? "Se citește tabloul operațional…"
             : !p
               ? "Tabloul operațional nu are un post în această zonă."
-              : p.lipsa > 0
-                ? `${p.lipsa === 1 ? "Lipsește un coleg" : `Lipsesc ${p.lipsa} colegi`}${p.peDrum > 0 ? `, iar ${p.peDrum === 1 ? "unul este" : `${p.peDrum} sunt`} pe drum` : ""}. Mutările le propune agentul.`
-                : `Echipa e completă${p.peDrum > 0 ? `; ${p.peDrum === 1 ? "unul este" : `${p.peDrum} sunt`} pe drum` : ""}.`}
+              : p.necesar === 0
+                ? "Zona nu mai are nevoie de angajați acum."
+                : p.lipsa > 0
+                  ? `${lipsescColegi(p.lipsa)}${p.peDrum > 0 ? `, iar ${peDrum(p.peDrum)}` : ""}. Mutările le propune agentul.`
+                  : `Echipa e completă${p.peDrum > 0 ? `; ${peDrum(p.peDrum)}` : ""}.`}
       </p>
+    </div>
+  );
+}
+
+/**
+ * Angajatul fără zonă fixă, când personalul vine de pe server: niciun număr din browser, ci rezerva serverului, scrisă
+ * ca în „Unde e nevoie de oameni”; „fără date” când tabloul nu mai vine; doar rândul de sus cât se citește.
+ */
+export function MobilDinServer({ vedere }: { vedere: DinServer }) {
+  const sub = vedere.fel === "server" ? vedere.rezerva : vedere.fel === "fara_date" ? vedere.text : "";
+  return (
+    <div className="flex flex-col gap-1 border-t border-foreground/8 pt-3">
+      <p className="text-sm">Ești în echipa fără zonă fixă.</p>
+      {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
     </div>
   );
 }
