@@ -156,31 +156,35 @@ export function creeazaRutaChat({ cale, cereApi, limite = LIMITE_CHAT }: { cale:
           if (semnalCerere.aborted) inchide();
           else semnalCerere.addEventListener("abort", inchide, { once: true });
         },
-        // Ruta citește din API doar când coada spre browser are loc: un browser care nu citește oprește citirea.
+        // Ruta citește din API doar când coada spre browser are loc: un browser care nu citește oprește citirea. O
+        // bucată care nu dă nimic de trimis (semne de viață, evenimente necunoscute) nu oprește citirea: fluxul cere o
+        // citire nouă doar după ce primește ceva, deci aici se citește până iese ceva sau până se închide.
         async pull() {
-          if (inchis) return;
-          clearTimeout(tacere);
-          tacere = setTimeout(opresteCuEroare, limite.TACERE_MS);
-          let x: ReadableStreamReadResult<Uint8Array>;
-          try {
-            x = await sursa.read();
-          } catch {
-            // Legătura cu API-ul a căzut în mijlocul răspunsului.
+          while (!inchis) {
             clearTimeout(tacere);
-            opresteCuEroare();
-            return;
+            tacere = setTimeout(opresteCuEroare, limite.TACERE_MS);
+            let x: ReadableStreamReadResult<Uint8Array>;
+            try {
+              x = await sursa.read();
+            } catch {
+              // Legătura cu API-ul a căzut în mijlocul răspunsului.
+              clearTimeout(tacere);
+              opresteCuEroare();
+              return;
+            }
+            clearTimeout(tacere);
+            if (inchis) return;
+            if (x.done) {
+              // Fără `done` sau `error` înainte, răspunsul s-a rupt: `sfarsit` scrie eroarea.
+              scrie(t.sfarsit());
+              inchide();
+              return;
+            }
+            const { text, gata } = t.bucata(x.value);
+            scrie(text);
+            if (gata) inchide();
+            if (text !== "") return;
           }
-          clearTimeout(tacere);
-          if (inchis) return;
-          if (x.done) {
-            // Fără `done` sau `error` înainte, răspunsul s-a rupt: `sfarsit` scrie eroarea.
-            scrie(t.sfarsit());
-            inchide();
-            return;
-          }
-          const { text, gata } = t.bucata(x.value);
-          scrie(text);
-          if (gata) inchide();
         },
         cancel() {
           // Browserul a închis cererea („Oprește”, pagina părăsită): se oprește și apelul spre API.

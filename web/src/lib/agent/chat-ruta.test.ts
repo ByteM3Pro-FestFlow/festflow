@@ -163,13 +163,17 @@ test("un API care nu răspunde la antete sau răspunde cu eroare eliberează loc
 test("un browser care nu citește: ruta nu mai citește din API cât coada e plină, deci memoria rămâne mărginită", async () => {
   let citite = 0;
   let anulat = false;
-  const bucata = codor.encode(": ping\n\n".repeat(2048)); // 16 KiB de semne de viață, fiecare trimis mai departe
+  // Fiecare bucată a API-ului dă ~1 KiB spre browser; limita de 64 KiB a textului nu se atinge în test.
+  const bucata = codor.encode(sse("delta", { text: "x".repeat(1000) }));
+  const limite = { ...LIMITE_CHAT, COADA_OCTETI: 8 * 1024 };
   const ruta = creeazaRutaChat({
     cale: "/chat",
+    limite,
     cereApi: async () =>
       new Response(
         new ReadableStream<Uint8Array>({
-          pull(c) {
+          async pull(c) {
+            await asteapta(1);
             citite++;
             c.enqueue(bucata);
           },
@@ -181,15 +185,15 @@ test("un browser care nu citește: ruta nu mai citește din API cât coada e pli
       ),
   });
   const r = await ruta.raspunde(MESAJE, new AbortController().signal);
-  for (let i = 0; i < 50; i++) await asteapta(2);
+  await asteapta(100);
   const dupaUnTimp = citite;
-  for (let i = 0; i < 50; i++) await asteapta(2);
+  await asteapta(100);
   assert.equal(citite, dupaUnTimp, "nu se mai citește nimic cât browserul nu citește");
-  assert.ok(citite * 16 * 1024 <= 2 * LIMITE_CHAT.COADA_OCTETI, `${citite} bucăți citite`);
+  assert.ok(citite <= 6, `${citite} bucăți citite (pragul de citire e 2 KiB)`);
+  assert.equal(ruta.deschise(), 1);
   // Browserul începe să citească: fluxul merge mai departe.
   const cititor = r.body!.getReader();
-  await cititor.read();
-  await asteapta(10);
+  for (let i = 0; i < 10; i++) await cititor.read();
   assert.ok(citite > dupaUnTimp);
   await cititor.cancel();
   await gol();
@@ -229,7 +233,8 @@ test("semnele de viață ale rutei: doar când coada e goală, deci nu se adună
 
 test("un milion de linii de comentariu de la API: câteva semne de viață spre browser, memoria nu crește", async () => {
   const a = api();
-  const ruta = creeazaRutaChat({ cale: "/chat", cereApi: a.cere, limite: { ...LIMITE_CHAT, VIATA_MS: 1000 } });
+  // Semnele de viață ale rutei rar (60 s): fluxul trebuie să meargă singur, fără ele, până la `done`.
+  const ruta = creeazaRutaChat({ cale: "/chat", cereApi: a.cere, limite: { ...LIMITE_CHAT, VIATA_MS: 60_000 } });
   const r = await ruta.raspunde(MESAJE, new AbortController().signal);
   const inainte = process.memoryUsage().heapUsed;
   const t0 = Date.now();
@@ -240,6 +245,7 @@ test("un milion de linii de comentariu de la API: câteva semne de viață spre 
   const secunde = (Date.now() - t0) / 1000;
   const viata = text.split(": \n\n").length - 1;
   assert.ok(viata <= Math.ceil(secunde) + 1, `${viata} semne de viață în ${secunde} s`);
+  assert.ok(secunde < 3, `${secunde} s: citirea nu trebuie să aștepte semnele de viață`);
   assert.ok(text.endsWith(sse("done", { decizii: [] })));
   assert.ok(text.length < 200, `${text.length} octeți spre browser`);
   assert.ok(process.memoryUsage().heapUsed - inainte < 32 * 1024 * 1024);
