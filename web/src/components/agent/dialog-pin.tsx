@@ -107,8 +107,9 @@ export function DialogPin() {
         <input
           ref={camp}
           type="password"
-          inputMode="numeric"
           autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
           aria-label="PIN"
           aria-invalid={gresit}
           required
