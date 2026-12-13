@@ -225,6 +225,33 @@ def problems(shown=None, rows=None, zones=None, waits=None, peak=None):
     )
 
 
+def mistaken_peak(prognosis):
+    """Problema de vârf a unui detector greșit: cea a lui `situation.forecast_peak`, fără paza
+    de 10 oameni, cu cifra mică în text și în dovezi.
+
+    Detectorul adevărat nu mai dă problema sub 10 oameni, iar `situation.estimate` refuză cifra,
+    deci dovada se scrie aici, cu eticheta și unitatea detectorului.
+    """
+    peak = prognosis.peak.corrected
+    seconds = int((peak.starts_at - prognosis.as_of).total_seconds())
+    people = situation.count(peak.people.people, "om", "oameni")
+    label, unit = situation.LABELS["forecast.peak"]
+    return situation.Finding(
+        id="forecast-peak:forecast", kind="forecast_peak", severity=0.3,
+        summary=(
+            "Vârful prognozat al publicului cu bilet începe în "
+            f"{situation.minutes(seconds)}: {people}."
+        ),
+        evidence=[
+            schemas.Evidence.of(
+                metric="forecast.peak", label=label, unit=unit, source="forecast",
+                as_of=prognosis.as_of, estimate=peak.people,
+            ),
+            situation.value("forecast.seconds_to_peak", seconds, "forecast", prognosis.as_of),
+        ],
+    ).problem(FIRST_SEEN["forecast-peak:forecast"])  # fmt: skip
+
+
 def move(count=2):
     return schemas.MoveStaffAction.of(
         kind="move_staff", role="gate", count=count,
@@ -813,12 +840,20 @@ def test_a_small_group_shown_by_mistake_is_hidden_here():
     """Un serviciu greșit: 5 telefoane arătate, 4747 de oameni; 9 oameni din 10 telefoane."""
     wrong = zone("beraria", "Berăria Nibiru", visible(4747, 5), 1000, 4.747, zone_type="bar")
     peak = visible(9, 10)
+    # Detectorul adevărat nu dă vârful de 9 oameni: problema greșită se dă direct.
+    found = [
+        item for item in problems(zones=occupancy(wrong), peak=prognosis(peak))
+        if item.id != "forecast-peak:forecast"
+    ]  # fmt: skip
+    wrong_peak = mistaken_peak(prognosis(peak))
+    assert "9 oameni" in wrong_peak.summary
+    assert wrong_peak.evidence[0].estimate == peak
     shown = inputs(
         occupancy=occupancy(wrong),
         forecast=prognosis(peak),
         situation=schemas.Situation(
             event_id=EVENT, as_of=NOW, simulated=True,
-            problems=problems(zones=occupancy(wrong), peak=prognosis(peak)),
+            problems=situation.ordered([*found, wrong_peak]),
         ),
         data_quality=quality(active=count(7)),
     )  # fmt: skip
