@@ -127,7 +127,7 @@ Scenariul își pune singur viteza: 240× până la 18:30 și după 00:30, 24× 
 
 ## Desfășurarea demo-ului
 
-Demo-ul are cinci momente și rulează pe `seara-agent`. Scenariul de mai jos spune și ce nu este încă în `main`; un moment care depinde de așa ceva are rezerva lui și se arată doar dacă piesa a ajuns și a fost încercată. Nicio cifră a agentului nu este scrisă aici: latențele modelului și scorul rulării cu agent nu au fost măsurate încă și se trec, cu data rulării, după punctul de verificare K3.
+Demo-ul are cinci momente și rulează pe `seara-agent`, pe server, cu modelul real. Scenariul de mai jos spune și ce nu este încă în `main`; un moment care depinde de așa ceva are rezerva lui și se arată doar dacă piesa a ajuns și a fost încercată. Momentele sunt legate de ce provoacă scenariul (valul trenului, coada de la standuri), nu de un text anume al agentului: modelul real alege singur ce propune și când, deci minutele din tabel sunt orientative. Ce s-a văzut până acum este în „Repetiția din 13 decembrie 2026”, mai jos. O seară întreagă pe „Supravegheat” cu modelul real nu a fost rulată încă, iar scorul rulării cu agent nu a fost măsurat.
 
 ### Înainte
 
@@ -148,10 +148,10 @@ Seara pornește cu butonul „Demo” din `/admin`: cere PIN-ul, repornește `se
 
 | Moment | Minutul din prezentare (plan) | Ora serii, viteza | Ce apasă prezentatorul | Ce vede sala | Rezerva |
 | --- | --- | --- | --- | --- | --- |
-| 1. Agentul vorbește primul | 0:00–0:55 | 17:00–18:40, 240×; de la 18:38, 24× | „Demo”, PIN-ul. La 18:40 nu apasă nimic | Bara anunță trenul. În fluxul de decizii apare propunerea agentului pentru Acces rapid Est, cu cifrele pe care se sprijină și cu ora lor | Agentul nu răspunde: bara modului spune de ce, iar dispecerul lucrează singur. Prezentatorul arată cardurile porților: necesarul la Est crește înainte să existe coada |
-| 2. Omul acceptă și coada scade | 0:55–2:20 | 18:40–19:25, 24×, apoi 72× | „Acceptă” pe card, PIN-ul; „Arată pe hartă”; „Înapoi la decizie” | Cardul trece pe „Aplicată”. Pe hartă, poarta e scoasă în evidență. După zece minute ale serii (25 de secunde la 24×), cardul arată înainte și după | Simulatorul refuză acțiunea: cardul spune „Refuzată” cu motivul, ceea ce arată limitele din cod. Fără agent: prezentatorul deschide „Acum” și arată coada de la Est cu dispecerul singur |
-| 3. O întrebare și o notificare | 2:20–4:00 | 19:43–20:20, momentul `poarta`, 24×, apoi 72× | „Întreabă agentul”: „De ce ai trimis oameni la Acces rapid Est?”; apoi „Acceptă” pe propunerea de notificare | Răspunsul sosește în flux, cu cifrele deciziei. Notificarea ajunge pe iPhone-ul de pe masă | Chatul răspunde „Agentul nu este disponibil”: prezentatorul deschide decizia în inspector, unde motivul și dovezile sunt scrise. Notificarea nu ajunge: se trimite din camera de control, cu `puppet notify`, telefonului ales |
-| 4. Scorul în trei moduri | 4:00–5:20 | 20:38–21:15, momentul `baruri`, 24×, apoi 72× | Nimic; arată banda de scor | Scorul rulării de acum lângă cele două rulări de referință: fără dispecer și cu dispecerul singur | Banda spune „fără date”: prezentatorul arată tabelul măsurat din `simulator/README.md` (mai jos) |
+| 1. Agentul vorbește primul | 0:00–2:20 | 17:00–19:25; 240× până la 18:30, apoi 24× în fereastra trenului | „Demo”, PIN-ul. Apoi nu apasă nimic | Bara anunță trenul de la 18:40. Agentul intervine primul în flux, fără ca cineva să fi apăsat ceva: o propunere pentru Acces rapid Est, cu cifrele pe care se sprijină și cu ora lor, sau, dacă nu are oameni liberi, o întrebare către dispecer. Prezentatorul arată cardurile porților, unde se vede necesarul de la Est | Agentul nu răspunde: bara modului spune de ce, iar dispecerul lucrează singur. Prezentatorul arată cardurile porților: necesarul la Est crește înainte să existe coada |
+| 2. Omul acceptă și poarta se acoperă | 2:20–3:40 | Când apare propunerea de personal pentru Acces rapid Est: în fereastra trenului sau în momentul `poarta` (19:43–20:20), 24× | „Acceptă” pe propunere, PIN-ul; „Arată pe hartă”; „Înapoi la decizie”. O propunere așteaptă cam un minut real la 24×, apoi expiră | Cardul trece pe „Aplicată”. Pe hartă, poarta e scoasă în evidență. După zece minute ale serii (25 de secunde la 24×), cardul arată înainte și după: angajații de la poartă și cei lipsă | Propunerea a expirat: prezentatorul o arată în flux, cu motivul și cifrele ei, și trece mai departe. Simulatorul refuză acțiunea: cardul spune „Refuzată” cu motivul, ceea ce arată limitele din cod. Fără agent: prezentatorul deschide „Acum” și arată coada de la Est cu dispecerul singur |
+| 3. O întrebare și o notificare | 3:40–4:20 | 20:20–20:38, 72× | „Întreabă agentul”: „De ce ai trimis oameni la Acces rapid Est?”; „Acceptă” pe propunerea de notificare, dacă agentul a făcut una | Răspunsul sosește în flux, cu cifrele deciziei. Notificarea acceptată ajunge pe iPhone-ul de pe masă | Chatul răspunde „Agentul nu este disponibil”: prezentatorul deschide decizia în inspector, unde motivul și dovezile sunt scrise. Agentul nu propune nicio notificare sau ea nu ajunge: se trimite din camera de control, cu `puppet notify`, telefonului ales |
+| 4. Scorul în trei moduri | 4:20–5:20 | 20:38–21:15, momentul `baruri`, 24×, apoi 72× | Opțional, înainte de 20:43: „Autonom”, confirmarea și PIN-ul. Apoi arată banda de scor | Pe „Autonom”, decizia de stand care urmează se aplică singură și cardul ei are „Anulează”. Scorul rulării de acum stă lângă cele două rulări de referință: fără dispecer și cu dispecerul singur | Banda spune „fără date”: prezentatorul arată tabelul măsurat din `simulator/README.md` (mai jos) |
 | 5. Aceeași întrebare din Claude | 5:20–6:30 | 21:35 și după, 72× | În Claude: „Ce a hotărât agentul la Acces rapid Est și de ce?” | Claude răspunde prin MCP cu aceeași decizie și aceleași cifre ca panoul | MCP nu se conectează sau unealta lipsește: întrebarea de rezervă este „Câți oameni sunt la Scena centrală și cât stau în medie?”, la care MCP răspunde de dinaintea pivotului |
 
 Rezerve care țin de tot demo-ul:
@@ -160,6 +160,32 @@ Rezerve care țin de tot demo-ul:
 - **Tunelul sau internetul cade.** Se trece pe laptop: `http://localhost:3000/admin`, aceeași seară, pornită din nou cu „Demo”. MCP nu merge în rezervă.
 - **Simulatorul trebuie repornit.** „Demo” repornește seara de la 17:00; primul moment vine după 34 de secunde.
 - **PIN greșit.** Fereastra spune „PIN greșit.” și așteaptă; comanda nu se pierde.
+
+### Repetiția din 13 decembrie 2026
+
+**Pe laptop, cu agentul pe reguli fixe.** Scenariul a fost rulat de două ori cap-coadă: panoul, backendul și simulatorul din `main`, cu `AGENT_SCRIPTED=1`, fără modelul real și fără cheia lui. Ambele rulări au pornit doar din butonul „Demo” și s-au încheiat singure, după 10 minute și 35 de secunde, fără erori în pagină și fără nicio intervenție de mână. Regulile fixe sunt puține (o întrebare când nu sunt oameni liberi, o mutare de personal, locuri de servire la standuri), deci ce a propus agentul aici nu spune ce va propune modelul real.
+
+| Ce | Rezultat |
+| --- | --- |
+| Turul pornește seara și se încheie singur | Da, de două ori |
+| Agentul intervine primul în fereastra trenului | Da: o întrebare, la 19:10 („lipsesc 5 angajați de poartă și niciunul nu este liber”) |
+| „Acceptă” pe mutarea de personal de la Acces rapid Est (propusă la 19:45) | „Aplicată”; după zece minute cardul arată înainte și după |
+| „Arată pe hartă” și „Înapoi la decizie” | Da |
+| „Acceptă”, apoi „Anulează” pe o decizie de stand | „Aplicată”, apoi „Anulată” |
+| „Respinge” | „Respinsă” |
+| „Oprit” | Nicio decizie nouă cât a stat oprit (peste 20 de minute ale serii) |
+| „Autonom” | O decizie de stand s-a aplicat singură, la 20:47 |
+| Banda de scor | Rularea de acum lângă cele două repere |
+| Chatul | „Agentul nu este disponibil acum”: chatul are nevoie de cheia modelului, deci pe reguli fixe nu răspunde |
+| Notificarea pentru vizitatori | Nicio propunere de notificare; regulile fixe o fac doar când nu pot suplimenta un stand |
+| După 21:01 | Agentul nu a mai propus nimic; momentele `zona`, `medical` și `intarziere` au dat doar „Nicio acțiune” |
+
+**Pe server, cu modelul real.** Două lucruri, măsurate o dată fiecare:
+
+- Chatul a răspuns la întrebarea din momentul 3 în 7,2 secunde, cu cifrele deciziei păstrate.
+- Într-o seară rulată pe „Autonom” la circa 47×, agentul a luat 12 decizii. Cinci au fost aplicate prin simulator: o mutare de personal la Acces rapid Est și patru suplimentări la standuri. Șapte au fost doar notate, dintre care patru cu „situația s-a schimbat”, pentru că la viteza aceea răspunsul modelului a venit prea târziu. Scenariul rulează momentele cu decizii la 24×, viteză neîncercată încă cu modelul real. Dacă și la 24× deciziile vin prea târziu, viteza acelor momente trebuie coborâtă în scenariu (o schimbare în `simulator/`), ceea ce lungește demo-ul.
+
+Neacoperit până acum: o seară întreagă pe „Supravegheat” cu modelul real, o notificare ajunsă pe un telefon și întrebarea din Claude prin MCP (#97).
 
 ### Ce este în `main` și ce nu
 
@@ -170,7 +196,7 @@ Rezerve care țin de tot demo-ul:
 | Agentul care hotărăște (bucla, deciziile, limitele) | În `main` (PR #386); pornește cu `AGENT_ENABLED=1` și cu cheia Claude, puse pe server. Nu a rulat încă o seară întreagă cu modelul real |
 | Chatul pe partea de backend și uneltele MCP de citire ale agentului | În `main` (PR #385, PR #378) |
 | Mutarea angajaților și notificarea vizitatorilor prin comandă | În `main`: simulatorul le aplică și refuză cu un motiv din contract ce nu se poate (niciun angajat liber, post blocat, loc nepotrivit). Nu au fost verificate independent |
-| Zonele de apropiere | Contractul C2, zonele din hartă, potrivirea pe telefon (oprită implicit) și blocul „Spre intrări” din panou sunt în `main`. Sosirile pe poartă numărate din zone (#103) și telefoanele virtuale care trimit zona (#105) nu sunt |
+| Zonele de apropiere | Contractul C2, zonele din hartă, potrivirea pe telefon (oprită implicit), telefoanele virtuale care trimit zona și blocul „Spre intrări” din panou sunt în `main`. Sosirile pe poartă numărate din zone (#103) nu sunt: până atunci backendul primește zona, dar nu o numără, iar blocul „Spre intrări” nu apare |
 | Scorul rulării cu agent și latențele modelului | Nemăsurate |
 
 ### Cifrele măsurate
