@@ -2,6 +2,8 @@ name = "Seară cu provocări"
 description = "Dispecerul automat este pornit și primește șapte provocări la ore fixe: val la poartă, urgențe medicale, mulțime, personal redus, incident de securitate, poartă blocată."
 
 [settings]
+# Telefoanele de pe drum numesc zona de apropiere prin care trec (map/README.md).
+approach_zones = true
 people = 6000
 dispatcher = true
 staff_gate = 2

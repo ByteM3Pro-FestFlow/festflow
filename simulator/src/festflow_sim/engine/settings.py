@@ -192,6 +192,15 @@ SPECS = [
         help="Timp continuu în zonă până când telefonul trimite intrarea.",
     ),
     _b(
+        "approach_zones",
+        "Zone de apropiere",
+        T,
+        False,
+        live=False,
+        help="Pe drum, telefoanele spun și zona de apropiere prin care trec, deci intrarea "
+        "spre care vin. Oprit, trimit doar inelele de distanță.",
+    ),
+    _b(
         "dispatcher",
         "Dispecer automat",
         D,
