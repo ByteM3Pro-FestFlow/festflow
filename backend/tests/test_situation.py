@@ -375,6 +375,38 @@ def test_stale_location(freshness, fires):
     ])  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    "seconds, words",
+    [
+        (0, "mai puțin de un minut"), (59, "mai puțin de un minut"), (60, "1 minut"),
+        (119, "1 minut"), (120, "2 minute"), (330, "5 minute"), (450, "7 minute"),
+        (1199, "19 minute"), (1200, "20 de minute"),
+    ],
+)  # fmt: skip
+def test_minutes_passed_are_rounded_down(seconds, words):
+    assert situation.minutes_passed(seconds) == words
+
+
+@pytest.mark.parametrize("freshness, words", [(330, "5 minute"), (450, "7 minute"), (3599, "59 de minute")])
+def test_the_stale_location_sentence_counts_whole_minutes_passed(freshness, words):
+    assert one(situation.stale_location(quality(freshness), True, OPENS_AT)) == (
+        f"De {words} nu a mai sosit nicio locație de la telefoane."
+    )
+
+
+def test_the_stale_location_sentence_below_one_minute(monkeypatch):
+    # Cu pragul coborât, ca regula să vorbească și sub un minut.
+    monkeypatch.setattr(situation.config, "SITUATION_LOCATION_STALE_SECONDS", 0)
+    for freshness, words in ((59, "mai puțin de un minut"), (60, "1 minut"), (119, "1 minut")):
+        assert one(situation.stale_location(quality(freshness), True, OPENS_AT)) == (
+            f"De {words} nu a mai sosit nicio locație de la telefoane."
+        )
+
+
+def test_queue_and_peak_minutes_still_round_half_up():
+    assert situation.minutes(450) == "8 minute" and situation.minutes(330) == "6 minute"
+
+
 def test_stale_location_needs_a_running_clock_and_an_event_this_evening():
     assert situation.stale_location(quality(3600), False, OPENS_AT) == []
     assert situation.stale_location(quality(), True, OPENS_AT) == []

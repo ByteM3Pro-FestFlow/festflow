@@ -41,7 +41,9 @@ Celelalte reguli:
 - `summary` este o propoziție în română, scrisă de cod după un șablon pe fel, cu numele de afișat
   al locului și cuvintele din `design/tokens.json`. Verbul se acordă cu numărul („este trimis 1”,
   „sunt trimiși 2”). Minutele sunt întregi, cu jumătățile în sus și cel puțin unul (61 s „1
-  minut”, 90 s „2 minute”). Vârful este al publicului cu bilet: curba prognozei îi numără doar
+  minut”, 90 s „2 minute”), la cozi și la vârf. Excepție: la `stale-data:location` sunt minutele
+  trecute de tot, rotunjite în jos (330 s „De 5 minute”, 450 s „De 7 minute”), iar sub un minut
+  „De mai puțin de un minut”. Vârful este al publicului cu bilet: curba prognozei îi numără doar
   pe ei.
 - **Văzută prima oară.** Tabelul `situation_problems`. La fiecare evaluare, într-o singură
   tranzacție: o problemă găsită acum și aflată în tabel își păstrează `first_seen_at`, iar
@@ -72,6 +74,7 @@ Celelalte reguli:
 """
 
 import asyncio
+import math
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
@@ -195,6 +198,13 @@ def count(value: int, one: str, many: str) -> str:
 def minutes(seconds: float) -> str:
     """Minute întregi, jumătățile în sus, cel puțin unul: 61 s „1 minut”, 90 s „2 minute”."""
     return count(max(1, estimates.rounded(seconds / 60)), "minut", "minute")
+
+
+def minutes_passed(seconds: float) -> str:
+    """Minutele trecute de tot, rotunjite în jos: 330 s „5 minute”, 450 s „7 minute”; sub un
+    minut, „mai puțin de un minut”."""
+    whole = math.floor(seconds / 60)
+    return "mai puțin de un minut" if whole < 1 else count(whole, "minut", "minute")
 
 
 def shown(figure: schemas.Estimate | None) -> bool:
@@ -468,7 +478,7 @@ def stale_location(
             id="stale-data:location",
             kind="stale_data",
             severity=0.5,
-            summary=f"De {minutes(freshness)} nu a mai sosit nicio locație de la telefoane.",
+            summary=f"De {minutes_passed(freshness)} nu a mai sosit nicio locație de la telefoane.",
             evidence=[
                 value("location.freshness_seconds", freshness, "data_quality", quality.as_of)
             ],
