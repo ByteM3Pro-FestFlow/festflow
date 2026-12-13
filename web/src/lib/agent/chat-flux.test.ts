@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  LIMITA_DELTA_OCTETI,
+  type MesajPanou,
+  VIATA,
+  cititorSse,
+  dinApi,
+  dinPanou,
+  textSse,
+  traducator,
+} from "./chat-flux.ts";
+
+const octeti = (s: string) => new TextEncoder().encode(s);
+const ID1 = "6b1f0c52-7d3e-4a2b-9c41-0e5f8a7d2b90";
+const ID2 = "0d9c3a11-5b7e-4f60-8a21-3c4d5e6f7a80";
+
+/** Trece un text prin cititor bucată cu bucată, tăiat în punctele date (în octeți). */
+function citesteTaiat(text: string, taieturi: number[]) {
+  const b = octeti(text);
+  const c = cititorSse();
+  const iesire = [];
+  let de = 0;
+  for (const t of [...taieturi, b.length]) {
+    iesire.push(...c.citeste(b.slice(de, t)));
+    de = t;
+  }
+  iesire.push(...c.termina());
+  return iesire;
+}
+
+// --- Cititorul SSE ---
+
+test("un mesaj cu nume și date, cu LF sau cu CRLF", () => {
+  for (const sep of ["\n", "\r\n", "\r"]) {
+    const m = citesteTaiat(`event: delta${sep}data: {"text":"a"}${sep}${sep}`, []);
+    assert.deepEqual(m, [{ fel: "mesaj", nume: "delta", date: '{"text":"a"}' }], JSON.stringify(sep));
+  }
+});
+
+test("liniile tăiate între bucăți, inclusiv un CRLF tăiat între \\r și \\n", () => {
+  const text = 'event: delta\r\ndata: {"text":"ab"}\r\n\r\nevent: done\r\ndata: {"decision_ids":[]}\r\n\r\n';
+  const asteptat = [
+    { fel: "mesaj", nume: "delta", date: '{"text":"ab"}' },
+    { fel: "mesaj", nume: "done", date: '{"decision_ids":[]}' },
+  ];
+  for (let i = 1; i < text.length; i++) assert.deepEqual(citesteTaiat(text, [i]), asteptat, `tăiat la ${i}`);
+  // Câte un octet pe bucată.
+  assert.deepEqual(citesteTaiat(text, [...Array(text.length).keys()].slice(1)), asteptat);
+});
+
+test("o literă de mai mulți octeți tăiată între două bucăți rămâne întreagă", () => {
+  const text = 'event: delta\ndata: {"text":"ăîșțâ „Ploaie” ț"}\n\n';
+  const b = octeti(text);
+  for (let i = 1; i < b.length; i++) {
+    const m = citesteTaiat(text, [i]);
+    assert.deepEqual(m, [{ fel: "mesaj", nume: "delta", date: '{"text":"ăîșțâ „Ploaie” ț"}' }], `tăiat la octetul ${i}`);
+  }
+});
+
+test("`data:` cu sau fără spațiu; mai multe linii `data:` se unesc cu \\n", () => {
+  assert.deepEqual(citesteTaiat('event: x\ndata:{"a":1}\n\n', []), [{ fel: "mesaj", nume: "x", date: '{"a":1}' }]);
+  assert.deepEqual(citesteTaiat("event: x\ndata: a\ndata:b\ndata:  c\n\n", []), [{ fel: "mesaj", nume: "x", date: "a\nb\n c" }]);
+});
+
+test("un mesaj fără date nu se trimite; fără nume se numește „message”; câmpurile necunoscute se ignoră", () => {
+  assert.deepEqual(citesteTaiat("event: delta\n\n", []), []);
+  assert.deepEqual(citesteTaiat("data: 1\n\n", []), [{ fel: "mesaj", nume: "message", date: "1" }]);
+  assert.deepEqual(citesteTaiat("id: 3\nretry: 10\nevent: x\nciudat\ndata: 1\n\n", []), [{ fel: "mesaj", nume: "x", date: "1" }]);
+});
+
+test("liniile care încep cu `:` sunt semne de viață", () => {
+  assert.deepEqual(citesteTaiat(": ping\n\n:\n\nevent: x\ndata: 1\n\n", []), [{ fel: "viata" }, { fel: "viata" }, { fel: "mesaj", nume: "x", date: "1" }]);
+});
+
+test("un mesaj neterminat la sfârșitul fluxului se aruncă", () => {
+  assert.deepEqual(citesteTaiat('event: delta\ndata: {"text":"a"}\n', []), []);
+});
+
+// --- Din API spre panou ---
+
+const m = (nume: string, date: unknown) => ({ nume, date: typeof date === "string" ? date : JSON.stringify(date) });
+
+test("delta: doar textul; altceva sau JSON stricat se aruncă", () => {
+  assert.deepEqual(dinApi(m("delta", { text: "Bună", secret: "x" })), { fel: "delta", text: "Bună" });
+  assert.equal(dinApi(m("delta", { text: 5 })), null);
+  assert.equal(dinApi(m("delta", "{nu e json")), null);
+  assert.equal(dinApi(m("delta", "[]")), null);
+  assert.equal(dinApi(m("delta", { text: "" })), null);
+});
+
+test("policy_proposal: un text de 1..280 caractere, altfel se aruncă", () => {
+  assert.deepEqual(dinApi(m("policy_proposal", { text: "Nu lăsa punctul medical sub doi oameni.", id: 3 })), {
+    fel: "propunere",
+    text: "Nu lăsa punctul medical sub doi oameni.",
+  });
+  assert.deepEqual(dinApi(m("policy_proposal", { text: "x".repeat(280) })), { fel: "propunere", text: "x".repeat(280) });
+  assert.equal(dinApi(m("policy_proposal", { text: "x".repeat(281) })), null);
+  assert.equal(dinApi(m("policy_proposal", { text: "" })), null);
+  assert.equal(dinApi(m("policy_proposal", "nu")), null);
+});
+
+test("done: doar id-urile valide; unul stricat devine eroare", () => {
+  assert.deepEqual(dinApi(m("done", { decision_ids: [ID1, "../mode", 5, ID2], extra: 1 })), { fel: "gata", decizii: [ID1, ID2] });
+  assert.deepEqual(dinApi(m("done", { decision_ids: [] })), { fel: "gata", decizii: [] });
+  for (const rau of ["{", "[]", "null", '{"decision_ids":"x"}', "{}"]) assert.deepEqual(dinApi(m("done", rau)), { fel: "eroare", cod: "eroare" }, rau);
+});
+
+test("error: agent_unavailable devine „indisponibil”, orice altceva „eroare”; mesajul serverului nu trece", () => {
+  assert.deepEqual(dinApi(m("error", { code: "agent_unavailable", message: "SECRET" })), { fel: "eroare", cod: "indisponibil" });
+  assert.deepEqual(dinApi(m("error", { code: "model_timeout", message: "SECRET" })), { fel: "eroare", cod: "eroare" });
+  assert.deepEqual(dinApi(m("error", "stricat")), { fel: "eroare", cod: "eroare" });
+});
+
+test("un nume necunoscut se aruncă", () => {
+  assert.equal(dinApi(m("tool_use", { text: "x" })), null);
+  assert.equal(dinApi(m("message", { text: "x" })), null);
+});
+
+// --- Traducătorul de pe server ---
+
+function traduce(bucati: string[]) {
+  const t = traducator();
+  let iesire = "";
+  let gata = false;
+  for (const b of bucati) {
+    const r = t.bucata(octeti(b));
+    iesire += r.text;
+    gata ||= r.gata;
+  }
+  return { iesire, gata, t };
+}
+
+test("traducătorul trimite doar ce înțelege panoul, cu câmpurile lui, și se oprește după done", () => {
+  const { iesire, gata } = traduce([
+    ': ping\n\nevent: delta\ndata: {"text":"Am mutat ","model":"x"}\n\n',
+    'event: thinking\ndata: {"text":"SECRET"}\n\n',
+    'event: policy_proposal\ndata: {"text":"Regula"}\n\n',
+    `event: done\ndata: {"decision_ids":["${ID1}"]}\n\n`,
+    'event: delta\ndata: {"text":"după"}\n\n',
+  ]);
+  assert.equal(gata, true);
+  assert.equal(
+    iesire,
+    VIATA +
+      'event: delta\ndata: {"text":"Am mutat "}\n\n' +
+      'event: policy_proposal\ndata: {"text":"Regula"}\n\n' +
+      `event: done\ndata: {"decizii":["${ID1}"]}\n\n`,
+  );
+  assert.doesNotMatch(iesire, /SECRET|model/);
+});
+
+test("traducătorul: error închide fluxul, fără mesajul serverului", () => {
+  const { iesire, gata } = traduce(['event: delta\ndata: {"text":"a"}\n\nevent: error\ndata: {"code":"x","message":"SECRET"}\n\n']);
+  assert.equal(gata, true);
+  assert.equal(iesire, 'event: delta\ndata: {"text":"a"}\n\nevent: error\ndata: {"cod":"eroare"}\n\n');
+});
+
+test("traducătorul: un flux terminat fără done, sau o tăcere prea lungă, devine eroare; după închidere nu mai iese nimic", () => {
+  const { t } = traduce(['event: delta\ndata: {"text":"a"}\n\n']);
+  assert.equal(t.sfarsit(), 'event: error\ndata: {"cod":"eroare"}\n\n');
+  assert.equal(t.sfarsit(), "");
+  assert.equal(t.inactiv(), "");
+  const doi = traduce([]).t;
+  assert.equal(doi.inactiv(), 'event: error\ndata: {"cod":"eroare"}\n\n');
+  assert.deepEqual(doi.bucata(octeti('event: delta\ndata: {"text":"a"}\n\n')), { text: "", gata: true });
+  const trei = traduce([`event: done\ndata: {"decision_ids":[]}\n\n`]).t;
+  assert.equal(trei.sfarsit(), "", "după done, sfârșitul fluxului e firesc");
+});
+
+test("traducătorul: un done stricat închide cu eroare", () => {
+  const { iesire, gata } = traduce(['event: done\ndata: {"decision_ids":7}\n\n']);
+  assert.equal(gata, true);
+  assert.equal(iesire, 'event: error\ndata: {"cod":"eroare"}\n\n');
+});
+
+test("traducătorul: peste 64 KiB de text în delta, eroare și închidere", () => {
+  const bucata = "ă".repeat(1000); // 2000 de octeți
+  const n = Math.floor(LIMITA_DELTA_OCTETI / 2000);
+  const mesaje = Array.from({ length: n }, () => `event: delta\ndata: ${JSON.stringify({ text: bucata })}\n\n`);
+  const sub = traduce(mesaje);
+  assert.equal(sub.gata, false);
+  const peste = traduce([...mesaje, `event: delta\ndata: ${JSON.stringify({ text: bucata })}\n\n`]);
+  assert.equal(peste.gata, true);
+  assert.ok(peste.iesire.endsWith('event: error\ndata: {"cod":"eroare"}\n\n'));
+  assert.equal(peste.iesire.split("event: delta").length - 1, n, "delta de peste limită nu mai trece");
+});
+
+// --- În browser: fluxul panoului ---
+
+test("textSse și dinPanou fac drumul întreg; în browser, doar câmpurile panoului", () => {
+  const toate: MesajPanou[] = [
+    { fel: "delta", text: "Bună „seara” ăîșț\nrând" },
+    { fel: "propunere", text: "Regula" },
+    { fel: "gata", decizii: [ID1] },
+    { fel: "eroare", cod: "indisponibil" },
+    { fel: "eroare", cod: "eroare" },
+  ];
+  const c = cititorSse();
+  const citite = c.citeste(octeti(toate.map(textSse).join("") + VIATA)).flatMap((x) => (x.fel === "mesaj" ? [dinPanou(x)] : []));
+  assert.deepEqual(citite, toate);
+  assert.equal(dinPanou(m("delta", { text: 1 })), null);
+  assert.equal(dinPanou(m("done", { decizii: ["x", ID2] })), null, "un id nevalid strică mesajul în browser");
+  assert.equal(dinPanou(m("error", { cod: "altceva" })), null);
+  assert.equal(dinPanou(m("policy_proposal", { text: "x".repeat(281) })), null);
+  assert.equal(dinPanou(m("ciudat", { text: "x" })), null);
+});
