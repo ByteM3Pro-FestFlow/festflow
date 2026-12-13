@@ -116,7 +116,9 @@ care numește setarea și intervalul, ca o limită greșită. Apoi, doar dacă a
 la fiecare `AGENT_POLL_SECONDS` secunde reale, o trecere pentru fiecare eveniment cu modul altul
 decât `off`. Modelul este `ScriptedModel` cu `AGENT_SCRIPTED`, altfel `AnthropicModel`, și se
 construiește o singură dată, la pornirea aplicației: o setare greșită oprește pornirea, nu pune
-agentul în pauză mai târziu. Cheia o citește doar SDK-ul.
+agentul în pauză mai târziu. Cheia o citește doar SDK-ul. Sarcina nu se oprește pe tăcute: dacă
+`run` se încheie altfel decât prin anularea de la oprirea aplicației (o excepție care nu este
+`Exception`, de pildă), jurnalul primește un singur rând ERROR cu felul excepției, fără textul ei.
 
 **Ce nu verifică nimeni.** Textul liber al modelului (`summary`, `reasoning`, o întrebare) se
 păstrează așa cum l-a scris, limitat doar ca lungime (`agent_tools`). Promptul de sistem îi
@@ -817,4 +819,16 @@ def start(app: Any) -> asyncio.Task | None:
     settings()
     if not agent_state.available():
         return None
-    return asyncio.create_task(run(app, build_model()))
+    task = asyncio.create_task(run(app, build_model()))
+    task.add_done_callback(_ended)
+    return task
+
+
+def _ended(task: asyncio.Task) -> None:
+    """Sarcina de fundal nu se oprește pe tăcute: în afară de anularea de la oprirea aplicației,
+    orice sfârșit lasă un singur rând ERROR, cu felul excepției și fără textul ei."""
+    if task.cancelled():
+        return
+    error = task.exception()
+    ending = "fără excepție" if error is None else type(error).__name__
+    log.error("Sarcina de fundal a agentului s-a oprit: %s", ending)

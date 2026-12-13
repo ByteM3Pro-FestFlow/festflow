@@ -2173,6 +2173,73 @@ def test_with_the_agent_off_a_bad_loop_setting_is_not_checked():
     assert imported(script, AGENT_POLL_SECONDS="abc", AGENT_RETRY_SECONDS="-1") == []
 
 
+class Stopped(BaseException):
+    """O excepție care nu este `Exception`: `run` nu o prinde."""
+
+
+def task_endings(caplog) -> list[str]:
+    return [
+        record.getMessage() for record in caplog.records
+        if record.levelno == logging.ERROR and "Sarcina de fundal a agentului" in record.getMessage()
+    ]  # fmt: skip
+
+
+def run_task(monkeypatch, run, *, cancel=False):
+    """`agent.start` cu `run` înlocuit, într-o buclă nouă; întoarce sarcina după sfârșit."""
+    monkeypatch.setattr(config, "AGENT_ENABLED", True)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", True)
+    monkeypatch.setattr(agent, "build_model", lambda: Model())
+    monkeypatch.setattr(agent, "run", run)
+
+    async def go():
+        task = agent.start(object())
+        await asyncio.sleep(0)
+        if cancel:
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        await asyncio.sleep(0)
+        return task
+
+    return asyncio.run(go())
+
+
+@pytest.mark.parametrize("ending", ["base_exception", "exception", "return"])
+def test_the_task_never_ends_silently(monkeypatch, caplog, ending):
+    caplog.set_level(logging.DEBUG)
+
+    async def run(app, model):
+        if ending == "base_exception":
+            raise Stopped(MARKER)
+        if ending == "exception":
+            raise RuntimeError(MARKER)
+
+    task = run_task(monkeypatch, run)
+    assert task.done() and not task.cancelled()
+    expected = {"base_exception": "Stopped", "exception": "RuntimeError", "return": "fără excepție"}
+    assert task_endings(caplog) == [f"Sarcina de fundal a agentului s-a oprit: {expected[ending]}"]
+    # Doar felul excepției: textul ei nu ajunge în jurnal.
+    assert MARKER not in caplog.text
+
+
+def test_a_cancelled_task_at_shutdown_logs_nothing(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+
+    async def run(app, model):
+        await asyncio.Event().wait()
+
+    assert run_task(monkeypatch, run, cancel=True).cancelled()
+    assert task_endings(caplog) == []
+
+
+def test_a_normal_shutdown_of_the_application_logs_no_ending(background, database, caplog):
+    caplog.set_level(logging.DEBUG)
+    with background(Model(answer=lambda messages: reply(nothing()))) as api:
+        task = api.app.state.agent_task
+        prepare(api)
+        wait_for(lambda: len(stored(database)) == 1)
+    assert task.cancelled() and task_endings(caplog) == []
+
+
 def test_the_scripted_model_starts_the_task_without_a_key(background, database, monkeypatch):
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY_SET", False)
     monkeypatch.setattr(config, "AGENT_SCRIPTED", True)
