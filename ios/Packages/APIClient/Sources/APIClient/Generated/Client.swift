@@ -1487,7 +1487,8 @@ public struct Client: APIProtocol {
     /// Coada de acum la fiecare punct de interes care are senzor de coadă.
     ///
     /// Câte un element pentru fiecare punct de interes care a trimis cel puțin o citire
-    /// în seara în curs, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
+    /// ce ține de seara implicită (vezi „Seara implicită” în `contracts/README.md`),
+    /// până la `as_of`, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
     /// listă; asta nu înseamnă că este liber.
     ///
     /// Sunt numărători într-un punct, ca la senzorii de la porți: exacte, fără

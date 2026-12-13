@@ -871,10 +871,23 @@ public enum Operations {
             /// - Remark: Generated from `#/paths/v1/devices/{device_id}/events/{event_id}/stats/GET/query`.
             public struct Query: Sendable, Hashable {
                 /// Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-                /// seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-                /// evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-                /// modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-                /// seară; panoul trimite seara explicit până pornește simularea.
+                /// seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+                /// întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+                /// pe fiecare concert).
+                ///
+                /// Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+                /// real, și după ferestrele din `Event.evenings`:
+                ///
+                /// 1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+                /// 2. între două seri, cea abia încheiată, până la 12:00 ora locală
+                ///    (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+                /// 3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+                ///    12:00, ultima.
+                ///
+                /// Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+                /// Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+                /// implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+                /// întoarce tot programul.
                 ///
                 ///
                 /// - Remark: Generated from `#/paths/v1/devices/{device_id}/events/{event_id}/stats/GET/query/evening`.
@@ -1375,10 +1388,23 @@ public enum Operations {
             /// - Remark: Generated from `#/paths/v1/events/{event_id}/lineup/GET/query`.
             public struct Query: Sendable, Hashable {
                 /// Seara cerută, ca data locală la care începe (de exemplu `2025-07-12` pentru
-                /// seara care se termină pe 13 iulie la 06:00). Implicit: seara în curs pe ceasul
-                /// evenimentului; între seri, următoarea; după ultima, ultima. Cât ceasul este în
-                /// modul `real`, evenimentul demo este în trecut, deci implicit iese ultima lui
-                /// seară; panoul trimite seara explicit până pornește simularea.
+                /// seara care se termină pe 13 iulie la 06:00). O seară cerută explicit are mereu
+                /// întâietate, iar răspunsul spune în `evening` ce seară a folosit (la `getLineup`,
+                /// pe fiecare concert).
+                ///
+                /// Fără ea, seara se alege după „acum” de pe ceasul evenimentului, nu de pe cel
+                /// real, și după ferestrele din `Event.evenings`:
+                ///
+                /// 1. seara în curs, dacă `starts_at` ≤ acum < `ends_at`;
+                /// 2. între două seri, cea abia încheiată, până la 12:00 ora locală
+                ///    (`Event.timezone`) din ziua în care s-a încheiat; de la 12:00, următoarea;
+                /// 3. înainte de prima seară, prima; după ce ultima s-a încheiat, chiar și după
+                ///    12:00, ultima.
+                ///
+                /// Așa, seara demo rămâne aceeași și după 06:00, cât simularea mai rulează.
+                /// Cât ceasul este în modul `real`, evenimentul demo este în trecut, deci
+                /// implicit iese ultima lui seară. `getLineup` nu alege o seară: fără `evening`,
+                /// întoarce tot programul.
                 ///
                 ///
                 /// - Remark: Generated from `#/paths/v1/events/{event_id}/lineup/GET/query/evening`.
@@ -2314,7 +2340,8 @@ public enum Operations {
     /// Coada de acum la fiecare punct de interes care are senzor de coadă.
     ///
     /// Câte un element pentru fiecare punct de interes care a trimis cel puțin o citire
-    /// în seara în curs, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
+    /// ce ține de seara implicită (vezi „Seara implicită” în `contracts/README.md`),
+    /// până la `as_of`, în ordinea `poi_id`. Un punct fără nicio citire lipsește din
     /// listă; asta nu înseamnă că este liber.
     ///
     /// Sunt numărători într-un punct, ca la senzorii de la porți: exacte, fără

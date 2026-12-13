@@ -43,6 +43,8 @@ final class LocationEngine: NSObject {
         var nearby: NearbyActivations?
         /// Opțională din același motiv.
         var interests: InterestNudges?
+        /// Opțională din același motiv.
+        var approachZones: ApproachZoneTracker?
     }
 
     /// Ce se știe acum despre aglomerație, pentru activările de interes: încărcarea zonelor și cozile de la standuri.
@@ -95,6 +97,8 @@ final class LocationEngine: NSObject {
     @ObservationIgnored private let onNearby: (NearbyActivations.Announcement) -> Void
     /// Nil când activările de interes sunt oprite.
     @ObservationIgnored private let interestSource: InterestSource?
+    /// Zonele de apropiere din hartă; goală cât setarea `APPROACH_ZONES_ENABLED` e oprită.
+    @ObservationIgnored private let approachZones: [ApproachZone]
     /// Ultima poziție precisă, pentru verificările de interes dintre două poziții.
     @ObservationIgnored private var lastPreciseFix: LocationFix?
     @ObservationIgnored private let log = Logger(subsystem: "FestFlow", category: "localizare")
@@ -137,9 +141,10 @@ final class LocationEngine: NSObject {
         service: any TrackingService, store: any EventStore, stateURL: URL,
         hasTicket: @escaping () -> Bool, onDelivery: @escaping () async -> Void,
         activations: [Activation] = [], onNearby: @escaping (NearbyActivations.Announcement) -> Void = { _ in },
-        interests: InterestSource? = nil
+        interests: InterestSource? = nil, approachZones: [ApproachZone] = []
     ) {
         interestSource = interests
+        self.approachZones = approachZones
         self.service = service
         self.store = store
         self.stateURL = stateURL
@@ -230,6 +235,7 @@ final class LocationEngine: NSObject {
         log.notice("Locul se anunță din nou: \(reason, privacy: .public)")
         saved.visits.restart()
         saved.approach.restart()
+        saved.approachZones?.restart()
         doubt = nil
         showPlace()
         save()
@@ -491,6 +497,10 @@ final class LocationEngine: NSObject {
 
     /// Doar cu bilet, și doar pe drumul spre incintă: după ce telefonul a fost înăuntru, în seara aceea nu mai
     /// pleacă niciun prag, nici la plecarea acasă.
+    ///
+    /// Pe ultima parte a drumului, sub cel mai mic prag, evenimentul poartă și zona de apropiere în care este
+    /// telefonul, potrivită aici, pe telefon. Intrarea într-o zonă încă neanunțată în seara aceasta trimite un
+    /// `approach` și fără prag nou. Pleacă doar id-ul zonei, niciodată poziția.
     private func approach(
         _ location: CLLocation, at point: GeoPoint, plan: TrackingPlan, evening: TrackingPlan.Evening
     ) {
@@ -500,15 +510,26 @@ final class LocationEngine: NSObject {
             if saved.approach != before { save() }
             return
         }
-        guard hasTicket(),
-            let distance = saved.approach.observe(
-                point, destination: plan.destination, thresholds: plan.approachThresholds, evening: evening.id)
-        else { return }
+        guard hasTicket() else { return }
+        let crossed = saved.approach.observe(
+            point, destination: plan.destination, thresholds: plan.approachThresholds, evening: evening.id)
+        var zoneID: String?
+        if !approachZones.isEmpty {
+            var zones = saved.approachZones ?? ApproachZoneTracker()
+            zoneID = zones.zone(
+                forApproachAt: point, accuracy: location.horizontalAccuracy,
+                distance: point.distance(to: plan.destination), thresholds: plan.approachThresholds,
+                crossedThreshold: crossed != nil, isOnTheWay: saved.approach.isOnTheWay, zones: approachZones,
+                evening: evening.id)
+            saved.approachZones = zones
+        }
+        guard crossed != nil || zoneID != nil else { return }
+        let distance = crossed ?? point.distance(to: plan.destination)
         save()
         let at = location.timestamp
         Task {
             let eta = await Self.travelTime(from: location.coordinate, to: .init(plan.destination))
-            record([.approach(at: at, distance: distance, eta: eta)])
+            record([.approach(at: at, distance: distance, eta: eta, zoneID: zoneID)])
         }
     }
 
@@ -638,7 +659,7 @@ private final class BackgroundTime {
 extension TrackedEvent {
     var date: Date {
         switch self {
-        case .enter(_, let at, _), .exit(_, let at, _), .point(let at, _), .approach(let at, _, _): at
+        case .enter(_, let at, _), .exit(_, let at, _), .point(let at, _), .approach(let at, _, _, _): at
         }
     }
 }

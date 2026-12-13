@@ -74,10 +74,11 @@ extension APIFestivalService: TrackingService {
             .location(.init(
                 id: id, deviceId: deviceID, _type: .location, occurredAt: at, timeBasis: .wall,
                 position: Self.position(fix)))
-        case .approach(let at, let distance, let eta):
+        // Fără coordonate: doar distanța, timpul de drum și, dacă este, id-ul zonei de apropiere.
+        case .approach(let at, let distance, let eta, let zoneID):
             .approach(.init(
                 id: id, deviceId: deviceID, _type: .approach, occurredAt: at, timeBasis: .wall,
-                distanceM: Int(distance), etaSeconds: eta.map { Int($0) }))
+                distanceM: Int(distance), etaSeconds: eta.map { Int($0) }, approachZoneId: zoneID))
         }
         return try Self.encoder.encode(message)
     }
