@@ -371,6 +371,8 @@ class ApproachEvent(_LocationEvent):
     type: Literal["approach"]
     distance_m: Natural
     eta_seconds: Natural = None
+    # Primit și nepăstrat: numărătoarea pe porți din zonele de apropiere nu există încă.
+    approach_zone_id: Slug = None
 
 
 LocationEvent = Annotated[
@@ -710,6 +712,12 @@ class ApproachRing(Output):
     arriving_15m: Estimate
 
 
+class ApproachGate(Output):
+    gate_id: Slug
+    name: str = None
+    on_the_way: Estimate
+
+
 class PuppetApproach(Output):
     device_id: Uuid
     label: str
@@ -723,6 +731,7 @@ class ApproachRings(Output):
     as_of: Timestamp
     simulated: bool
     rings: list[ApproachRing]
+    gates: list[ApproachGate] = None
     puppets: list[PuppetApproach]
 
 

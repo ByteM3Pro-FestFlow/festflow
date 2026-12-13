@@ -594,6 +594,7 @@ paths:
       description: |
         Doar telefoanele cu bilet trimit `approach`, deci publicul de promenadă nu apare
         pe inele. Un telefon este pe drum după aceeași regulă ca în prognoză și în sosiri.
+        Cu zone de apropiere în hartă, `gates` spune și spre ce intrare în complex vin.
       parameters:
         - $ref: '#/components/parameters/EventId'
         - $ref: '#/components/parameters/Evening'
@@ -625,6 +626,13 @@ paths:
                   - distance_m: 1000
                     on_the_way: {hidden: false, people: 0, devices: 0}
                     arriving_15m: {hidden: false, people: 0, devices: 0}
+                gates:
+                  - gate_id: poarta-vest
+                    name: Acces rapid Vest
+                    on_the_way: {hidden: false, people: 95, devices: 19}
+                  - gate_id: poarta-est
+                    name: Acces rapid Est
+                    on_the_way: {hidden: false, people: 60, devices: 12}
                 puppets:
                   - device_id: 3f2b8f2e-6c1d-4e0a-9b57-2f8f0f6f5c10
                     label: iPhone 1
@@ -2927,7 +2935,14 @@ components:
       type: object
       description: |
         Telefonul unui vizitator cu bilet a trecut un prag de distanță pe drumul spre
-        locație. Nu conține coordonate, doar distanța și ETA.
+        locație sau a intrat într-o zonă de apropiere. Nu conține coordonate, doar
+        distanța, ETA și, dacă este cazul, id-ul zonei de apropiere.
+
+        Un telefon aflat într-o zonă de apropiere poate trimite un `approach` și fără să
+        fi trecut un prag nou, cel mult o dată pe seară pentru fiecare zonă. Pentru
+        intrarea spre care vine telefonul contează ultimul lui `approach` care numește o
+        zonă, trimis în seara aceea, după ultima ieșire: un `approach` de după, fără
+        `approach_zone_id`, îi schimbă inelul, nu și intrarea.
       required: [id, device_id, type, occurred_at, time_basis, distance_m]
       additionalProperties: false
       properties:
@@ -2953,6 +2968,15 @@ components:
             Timpul de drum rămas, în secunde, socotit de la `occurred_at`, pe același
             ceas ca `time_basis`; serverul îl trece pe ceasul evenimentului. Lipsește dacă
             telefonul nu l-a putut calcula; atunci serverul îl estimează din distanță.
+        approach_zone_id:
+          $ref: '#/components/schemas/Slug'
+          description: |
+            Zona de apropiere în care se află telefonul: `id`-ul unui element cu
+            `kind: approach_zone` din harta evenimentului (`map/demo-map.geojson`), care
+            are și `gate_id`, intrarea în complex spre care duce. Telefonul își
+            potrivește singur poziția cu zonele, pe dispozitiv; poziția nu pleacă de pe
+            el. Lipsește când telefonul nu este în nicio zonă. Un id necunoscut hărții
+            nu respinge evenimentul: se tratează ca lipsă.
     LocationEventBatch:
       type: object
       required: [events]
@@ -3246,8 +3270,8 @@ components:
       description: |
         Publicul cu bilet aflat pe drum, pe inelele de distanță din `approach_thresholds_m`.
         Doar telefoanele cu bilet trimit `approach`; publicul de promenadă nu este urmărit în
-        afara perimetrului. Serverul știe inelul fiecărui telefon, nu și direcția: nu există
-        coordonate. Un telefon este pe drum cât ultimul lui semn este un `approach` trimis
+        afara perimetrului. Serverul știe inelul fiecărui telefon și, cu zone de apropiere în
+        hartă, intrarea în complex spre care vine; nu există coordonate. Un telefon este pe drum cât ultimul lui semn este un `approach` trimis
         după ultima ieșire și nu a intrat încă; iese din cifre la 30 de minute după ora la
         care trebuia să ajungă, dacă nu a intrat.
       required: [event_id, evening, as_of, simulated, rings, puppets]
@@ -3267,6 +3291,20 @@ components:
             depărtat la cel mai apropiat.
           items:
             $ref: '#/components/schemas/ApproachRing'
+        gates:
+          type: array
+          description: |
+            Câte un element pentru fiecare intrare în complex spre care duce cel puțin o
+            zonă de apropiere din hartă, în ordinea din hartă. Lipsește când harta nu
+            are zone de apropiere. Telefoanele pe drum care nu au numit nicio zonă apar
+            doar pe inele.
+
+            **Cifre ascunse.** `on_the_way` este ascuns la toate intrările dacă vreo
+            intrare ar avea între 1 și 9 telefoane sau dacă telefoanele pe drum care nu
+            au numit nicio zonă ar fi între 1 și 9, în total sau pe vreun inel: altfel
+            cifra ascunsă s-ar afla prin scădere, din celelalte intrări sau din inele.
+          items:
+            $ref: '#/components/schemas/ApproachGate'
         puppets:
           type: array
           description: |
@@ -3294,6 +3332,22 @@ components:
             Dintre ei, cei așteptați să ajungă în următoarele 15 minute, după timpul lor de
             drum. Aceeași regulă ca `next_15m` din sosiri: ora sosirii înainte de `as_of`
             plus 15 minute.
+    ApproachGate:
+      type: object
+      description: |
+        O intrare în complex și publicul cu bilet care vine spre ea: telefoanele pe drum
+        al căror ultim `approach` cu zonă numește o zonă de apropiere legată de această
+        intrare (`gate_id` din hartă).
+      required: [gate_id, on_the_way]
+      properties:
+        gate_id:
+          $ref: '#/components/schemas/Slug'
+          description: O intrare în complex din hartă; niciodată o poartă din interior sau una de personal.
+        name:
+          type: string
+        on_the_way:
+          $ref: '#/components/schemas/Estimate'
+          description: Oamenii pe drum spre această intrare, care nu au intrat încă.
     PuppetApproach:
       type: object
       description: Un iPhone al echipei aflat pe drum și inelul în care se află.
@@ -4957,6 +5011,14 @@ components:
         și `arrival_share` lipsește la toate: altfel cifra ascunsă s-ar afla prin
         scădere din `/arrivals`. Atunci sosirile pe minut sunt doar cele
         măsurate, iar `inputs` nu conține `arrivals`.
+
+        Cu `approach_zones`, o intrare în complex spre care nu duce nicio zonă are
+        `arriving_15m` zero, iar `arriving_15m` se ascunde la toate intrările în complex
+        și când telefoanele așteptate în următoarele 15 minute care nu au numit nicio
+        zonă ar fi între 1 și 9, sau când, la vreo intrare, telefoanele de pe drum spre
+        ea care nu ajung în 15 minute ar fi între 1 și 9, iar `gates` din
+        `/approach-rings` se vede: altfel s-ar afla prin scădere din `/arrivals`,
+        respectiv din `gates`.
 
         **Fără un tablou operațional la zi** (`operations_status: no_data`) nu se știe
         nimic despre poartă: lipsesc `open`, `queue`, `wait_seconds`, `lanes`,
